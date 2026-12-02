@@ -11,6 +11,7 @@ mod secrets;
 mod speech;
 mod studio;
 mod team;
+mod viewing;
 
 use eframe::egui;
 

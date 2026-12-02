@@ -1,6 +1,24 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.13 可用 2D 图层角色、3D 动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持协作制稿、定时开停播、故障接管、远程插播与审核，以及按房间和场次对账。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.14 可用 2D 图层角色、3D 动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持协作制稿、定时开停播、故障接管、远程插播与审核，以及按房间和场次对账。
+
+## 加密推流与观看核验
+
+RTMPS 默认使用系统信任库。使用企业接收器时可只给某个目的地添加 CA 公共证书，并核对指纹。本机中控和团队中控允许按发送连接登记观看端音画结果，附上本地证据文件的 SHA-256。接管和重连后会保留旧记录，新连接等待复核。[操作和诊断说明](packaging/windows/platforms.md)
+
+本机 RTMPS 回归使用临时 CA、三个 TLS 终端和独立 FFmpeg 收流。测试播放实际中文合成语音，切换服务端证书以覆盖错误主机名、错误信任链、同一地址不同目的地的信任隔离和恢复后的关键帧。证书私钥位于临时测试目录。设置 `FFMPEG_BIN` 为包含 ffmpeg 与 ffprobe 的目录后，可运行：
+
+```powershell
+cargo build --release --locked -p orange-media-worker -p orange-avatar-worker
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_TEST_OPENSSL = 'C:\Program Files\Git\usr\bin\openssl.exe'
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+cargo test --locked -p orange-media-worker --test interop scoped_tls_rejects -- --ignored --nocapture
+```
+
+团队排期测试设置同一 `ORANGE_TEST_OPENSSL` 后，会为两个团队各配置一路 RTMPS 和一路 RTMP；核对故障前后的真实接收片段、观察记录、模型与用量。保留证据时，独立 TLS 测试生成 `result.json` 和 `diagnostics.jsonl`，团队测试生成 `viewer-checks.json` 与对应录像。
+
+2026-12-03，在 Windows 开发机上用实际安装的 0.1.14 验证。错误主机名、错误证书链和未配置私有 CA 的连接均未传出 RTMP 应用数据。同一主机端口的其他目的地没有继承专用 CA。换回正确证书后 3.65 秒恢复发送，恢复视频首包为关键帧。健康加密路收到 604 个视频包和 1,130 个音频包，最大间隔分别为 40 ms 和 22 ms；重叠时段按源时间戳逐包核对了媒体负载。团队试验从终止执行进程到解出备用首帧为 34.93 秒。两个执行代次分别保留了原节目有声、备用节目静音的受控接收端记录，重新计算的录像 SHA-256 均与记录吻合。0.1.13 的安装升级、旧账单读取、卸载重装和房间数据保留通过。真实平台播放器、双物理节点与长播另行验收。
 
 ## 观众评论与推流平台
 

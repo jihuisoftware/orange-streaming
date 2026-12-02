@@ -48,6 +48,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("schedules.sql"),
         include_str!("usage.sql"),
         include_str!("audience.sql"),
+        include_str!("viewing.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -229,6 +230,14 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::ViewerCheck {
+            id,
+            generation,
+            check,
+        } => {
+            crate::viewing::save(&tx, team, user.id, id, generation, &check).await?;
+            Reply::Console(crate::control::console(&tx, team, id).await?)
+        }
         Action::Audience {
             show,
             generation,

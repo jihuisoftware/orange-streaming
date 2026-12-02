@@ -408,6 +408,22 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("upgrade.log"),
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
+        if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_RTMPS_TRIAL") {
+            let status = std::process::Command::new(test)
+                .args([
+                    "scoped_tls_rejects_untrusted_peers_and_recovers_on_a_keyframe",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env(
+                    "ORANGE_TEST_PROGRAM_WORKER",
+                    trial.folder.join("orange-media-worker.exe"),
+                )
+                .status()?;
+            if !status.success() {
+                return Err("installed RTMPS output failed playback validation".into());
+            }
+        }
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_AVATAR_TRIAL") {
             let status = std::process::Command::new(test)
                 .args([

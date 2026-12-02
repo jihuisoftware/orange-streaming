@@ -115,6 +115,8 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         .unwrap_or_default();
     let rows=tx.query("SELECT id,kind,state FROM os_live_cues WHERE schedule=$1 AND generation=$2 ORDER BY id DESC LIMIT 16",&[&id,&generation]).await.map_err(|_|DB)?;
     Ok(Console {
+        delivery: serde_json::from_value(status["delivery"].clone()).unwrap_or_default(),
+        observations: crate::viewing::latest(tx, team, id, generation).await?,
         audience: crate::audience::feed(tx, id).await?,
         show: id,
         generation,

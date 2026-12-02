@@ -102,7 +102,7 @@ async fn ok(client: &Client, url: &str, token: &str, op: Value) -> Value {
     assert_eq!(status, StatusCode::OK);
     body["data"].clone()
 }
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "starts a disposable password-authenticated PostgreSQL cluster and two successive real HTTP services"]
 async fn postgres_membership_revocation_and_draft_isolation() {
     let bin =
@@ -198,7 +198,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             .output()
             .unwrap();
         let version = String::from_utf8_lossy(&version.stdout);
-        if matches!(version.trim(), "2" | "3") {
+        if matches!(version.trim(), "2" | "3" | "4") {
             Some((
                 version.trim() == "2",
                 scheduling::legacy(&dsn, &client, dir.path(), &old).await,

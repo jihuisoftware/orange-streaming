@@ -277,7 +277,14 @@ impl Panel {
                 let page = self.billing.first_page();
                 self.send(ctx, page);
             }
-            Ok(Reply::Runs { id, attempts }) => self.schedule.history = Some((id, attempts)),
+            Ok(Reply::Runs {
+                id,
+                attempts,
+                observations,
+            }) => {
+                self.schedule.history = Some((id, attempts));
+                self.schedule.observations = observations;
+            }
             Ok(Reply::Booking(show)) => {
                 self.schedule.ack();
                 self.status = format!("场次 #{} · {}", show.id, calendar::state(&show.state));

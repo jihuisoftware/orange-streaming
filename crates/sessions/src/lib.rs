@@ -49,6 +49,8 @@ impl Launch {
     }
 }
 pub struct Target {
+    transport: &'static str,
+    pub ca_sha256: Option<String>,
     pub platform: orange_program::output::Platform,
     pub id: String,
     pub host: String,
@@ -64,6 +66,12 @@ impl Target {
         Self {
             id,
             host,
+            transport: if canonical_server.starts_with("rtmps://") {
+                "rtmps"
+            } else {
+                "rtmp"
+            },
+            ca_sha256: None,
             canvas: None,
             platform: Default::default(),
             fingerprint: format!("{:x}", h.finalize()),
@@ -90,10 +98,16 @@ fn db(dir: &Path) -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS output_claims(hash TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id));
         CREATE TABLE IF NOT EXISTS broadcast_platforms(session TEXT NOT NULL,id TEXT NOT NULL,platform TEXT NOT NULL,
             PRIMARY KEY(session,id),FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
+        CREATE TABLE IF NOT EXISTS broadcast_transports(session TEXT NOT NULL,id TEXT NOT NULL,transport TEXT NOT NULL,ca_sha256 TEXT,
+            PRIMARY KEY(session,id),FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_canvases(
           session TEXT NOT NULL,id TEXT NOT NULL,canvas TEXT NOT NULL,PRIMARY KEY(session,id),
           FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_rundowns(session TEXT PRIMARY KEY REFERENCES broadcasts(id),contents TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS viewer_checks(
+          seq INTEGER PRIMARY KEY, session TEXT NOT NULL,target TEXT NOT NULL,request_id TEXT NOT NULL,
+          at INTEGER NOT NULL,contents TEXT NOT NULL,UNIQUE(session,request_id),
+          FOREIGN KEY(session,target) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_events(
           seq INTEGER PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id),at INTEGER NOT NULL,
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
@@ -322,6 +336,10 @@ impl Journal {
                     params![spec.id, target.id, canvas.key()],
                 )?;
             }
+            tx.execute(
+                "INSERT INTO broadcast_transports VALUES(?1,?2,?3,?4)",
+                params![spec.id, target.id, target.transport, target.ca_sha256],
+            )?;
             if target.platform != orange_program::output::Platform::Custom {
                 tx.execute(
                     "INSERT INTO broadcast_platforms VALUES(?1,?2,?3)",
@@ -426,6 +444,8 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
     Ok(rows)
 }
 pub struct Stats {
+    pub transport: Option<String>,
+    pub ca_sha256: Option<String>,
     pub platform: String,
     pub canvas: String,
     pub id: String,
@@ -436,6 +456,7 @@ pub struct Stats {
     pub retries: u64,
 }
 pub struct Record {
+    pub viewing: Vec<orange_program::viewing::Observation>,
     pub rundown: Rundown,
     pub revision: i64,
     pub actor: String,
@@ -444,6 +465,77 @@ pub struct Record {
     pub lost: u64,
     pub outputs: Vec<Stats>,
     pub events: Vec<(String, String, String, String)>,
+}
+use orange_program::viewing::{Check, Observation};
+const CHECKS: &str = "SELECT seq,strftime('%Y-%m-%d %H:%M:%f',at/1000.0,'unixepoch'),contents FROM viewer_checks WHERE session=?1";
+fn observation(r: &rusqlite::Row<'_>) -> rusqlite::Result<Observation> {
+    Ok(Observation {
+        sequence: r.get(0)?,
+        at_utc: r.get(1)?,
+        generation: 1,
+        member: None,
+        check: serde_json::from_str(r.get_ref(2)?.as_str()?).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(e))
+        })?,
+    })
+}
+pub fn observe_viewer(
+    dir: &Path,
+    room: i64,
+    session: &str,
+    check: &Check,
+    is_current: impl FnOnce() -> bool,
+) -> Result<Observation> {
+    if !check.valid() {
+        return Err("无效的观看端记录".into());
+    }
+    let mut db = db(dir)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let ended: Option<i64> = tx.query_row(
+        "SELECT ended FROM broadcasts WHERE id=?1 AND room_id=?2",
+        params![session, room],
+        |r| r.get(0),
+    )?;
+    let lookup = format!("{CHECKS} AND request_id=?2");
+    if let Some(old) = tx
+        .query_row(&lookup, params![session, check.request_id], observation)
+        .optional()?
+    {
+        if old.check != *check {
+            return Err("观看端记录编号冲突".into());
+        }
+        return Ok(old);
+    }
+    if ended.is_some() || !is_current() {
+        return Err("发送连接已变化，请重新核验当前观看端".into());
+    }
+    let at = now();
+    tx.execute(
+        "INSERT INTO viewer_checks(session,target,request_id,at,contents) VALUES(?1,?2,?3,?4,?5)",
+        params![
+            session,
+            check.destination,
+            check.request_id,
+            at,
+            serde_json::to_string(check)?
+        ],
+    )?;
+    event(
+        &tx,
+        session,
+        at,
+        &check.destination,
+        "viewer_check",
+        &format!(
+            "{} · {} · #{}",
+            check.receiver.label(),
+            check.result(),
+            check.connection
+        ),
+    )?;
+    let saved = tx.query_row(&lookup, params![session, check.request_id], observation)?;
+    tx.commit()?;
+    Ok(saved)
 }
 pub fn sessions(dir: &Path, room: i64) -> Result<Vec<Summary>> {
     let mut db = db(dir)?;
@@ -458,10 +550,11 @@ pub fn sessions(dir: &Path, room: i64) -> Result<Vec<Summary>> {
 }
 // Native sessions before per-target layouts always sent 1280x720.
 const TARGET_DETAILS: &str = "SELECT t.id,t.host,t.state,t.bytes,t.sending_ms,t.retries,
-    COALESCE(c.canvas,CASE WHEN b.mode='native' THEN 'landscape' ELSE 'source' END),coalesce(p.platform,'custom')
+    COALESCE(c.canvas,CASE WHEN b.mode='native' THEN 'landscape' ELSE 'source' END),coalesce(p.platform,'custom'),x.transport,x.ca_sha256
     FROM broadcast_targets t JOIN broadcasts b ON b.id=t.session
     LEFT JOIN broadcast_canvases c ON c.session=t.session AND c.id=t.id
     LEFT JOIN broadcast_platforms p ON p.session=t.session AND p.id=t.id
+    LEFT JOIN broadcast_transports x ON x.session=t.session AND x.id=t.id
     WHERE t.session=?1 ORDER BY t.id";
 
 pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
@@ -472,6 +565,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                viewing: vec![],
                 rundown: Rundown::default(),
                 revision: r.get(0)?,
                 actor: r.get(1)?,
@@ -493,6 +587,10 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
     if let Some(contents) = contents {
         record.rundown = serde_json::from_str(&contents)?;
     }
+    record.viewing = tx
+        .prepare(&format!("{CHECKS} ORDER BY seq DESC LIMIT 200"))?
+        .query_map([id], observation)?
+        .collect::<rusqlite::Result<_>>()?;
     record.outputs = tx
         .prepare(TARGET_DETAILS)?
         .query_map([id], |r| {
@@ -505,6 +603,8 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
                 retries: r.get(5)?,
                 canvas: r.get(6)?,
                 platform: r.get(7)?,
+                transport: r.get(8)?,
+                ca_sha256: r.get(9)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -526,11 +626,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
     let (revision,mode,start,end,reason,lost):(i64,String,i64,Option<i64>,String,i64)=tx.query_row(
         "SELECT revision,mode,started,ended,reason,lost FROM broadcasts WHERE room_id=?1 AND id=?2",params![room,id],
         |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
+    let has_checks: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM viewer_checks WHERE session=?1)",
+        [id],
+        |r| r.get(0),
+    )?;
     writeln!(
         out,
         "{}",
         serde_json::json!({"format":"orange-session-diagnostics","version":1,"session":id,"room":room,"revision":revision,
-        "mode":mode,"started_ms":start,"ended_ms":end,"reason":reason,"dropped_observations":lost,"viewer_confirmation":"unverified"})
+        "mode":mode,"started_ms":start,"ended_ms":end,"reason":reason,"dropped_observations":lost,"viewer_confirmation":if has_checks{"see_per_connection_observations"}else{"unverified"}})
     )?;
     let mut targets = tx.prepare(TARGET_DETAILS)?;
     let mut rows = targets.query([id])?;
@@ -539,7 +644,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
             out,
             "{}",
             serde_json::json!({"type":"destination","id":r.get::<_,String>(0)?,"host":r.get::<_,String>(1)?,
-            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?,"canvas":r.get::<_,String>(6)?,"platform":r.get::<_,String>(7)?})
+            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?,"canvas":r.get::<_,String>(6)?,"platform":r.get::<_,String>(7)?,
+            "transport":r.get::<_,Option<String>>(8)?,"ca_sha256":r.get::<_,Option<String>>(9)?})
+        )?;
+    }
+    let mut checks = tx.prepare(&format!("{CHECKS} ORDER BY seq"))?;
+    for check in checks.query_map([id], observation)? {
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({"type":"viewer_check","observation":check?})
         )?;
     }
     let mut events = tx.prepare(

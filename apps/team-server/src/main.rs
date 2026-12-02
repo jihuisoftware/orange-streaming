@@ -4,6 +4,7 @@ mod control;
 mod playout;
 mod schedule;
 mod store;
+mod viewing;
 mod youtube;
 use axum::{
     Json, Router,

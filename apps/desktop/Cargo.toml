@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+sha2="0.10"
 orange-credentials={path="../../crates/credentials"}
 chrono = {version="0.4",default-features=false,features=["clock","std"]}
 reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}

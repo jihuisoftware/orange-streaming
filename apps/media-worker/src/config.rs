@@ -36,6 +36,8 @@ pub struct NativeSource {
 #[serde(deny_unknown_fields)]
 pub struct Destination {
     #[serde(default)]
+    pub trust_anchor: Option<orange_credentials::rtmps::TrustAnchor>,
+    #[serde(default)]
     pub platform: orange_program::output::Platform,
     #[serde(default)]
     pub canvas: Option<orange_program::canvas::Canvas>,
@@ -113,6 +115,9 @@ impl Config {
                 return Err("destination IDs must be unique ASCII identifiers");
             }
             let url = dest.url()?;
+            if let Some(anchor) = &dest.trust_anchor {
+                anchor.validate(&url)?;
+            }
             if !endpoints.insert((url, &dest.stream_key)) {
                 return Err("duplicate output endpoint");
             }

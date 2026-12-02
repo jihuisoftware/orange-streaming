@@ -20,7 +20,11 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
             reason: r.get(4),
         })
         .collect();
-    Ok(orange_program::team::Reply::Runs { id, attempts })
+    Ok(orange_program::team::Reply::Runs {
+        id,
+        attempts,
+        observations: crate::viewing::history(tx, team, id).await?,
+    })
 }
 const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,ends,
     to_char(to_timestamp(starts) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),

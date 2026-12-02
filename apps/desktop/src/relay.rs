@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Default, Clone, Deserialize, serde::Serialize)]
 struct Target {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trust_anchor: Option<orange_credentials::rtmps::TrustAnchor>,
     #[serde(default)]
     platform: Platform,
     #[serde(skip)]
@@ -43,6 +45,7 @@ fn split_publish_url(raw: &str) -> Result<(String, String), &'static str> {
 }
 
 enum Action {
+    ViewerCheck(orange_program::viewing::Check),
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, String, String),
@@ -63,6 +66,13 @@ struct NativeStart {
 
 #[derive(Deserialize)]
 struct Output {
+    #[serde(default)]
+    connection: i64,
+    #[serde(default)]
+    viewing: Vec<orange_program::viewing::Observation>,
+    #[serde(default)]
+    transport: String,
+    error_kind: Option<String>,
     #[serde(default)]
     platform: Platform,
     canvas: Option<Canvas>,
@@ -167,7 +177,7 @@ impl Manager {
         }
         let dest: Vec<_> = targets
             .into_iter()
-            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"platform":target.platform,"canvas":native.as_ref().map(|_|target.canvas)}))
+            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"platform":target.platform,"trust_anchor":target.trust_anchor,"canvas":native.as_ref().map(|_|target.canvas)}))
             .collect();
         let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
@@ -223,6 +233,7 @@ impl Manager {
     fn execute(&self, action: Action, expected: Option<String>) -> io::Result<Option<Snapshot>> {
         let stopping = matches!(action, Action::Stop);
         let mut message = match action {
+            Action::ViewerCheck(check) => json!({"command":"viewer_check","check":check}),
             Action::Review(id, text) => json!({"command":"review","generation":id,"text":text}),
             Action::Script(id, revision, operation) => {
                 json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
@@ -248,6 +259,7 @@ impl Manager {
 }
 
 pub struct Relay {
+    viewer: crate::viewing::Editor,
     preview_canvas: Canvas,
     review_id: Option<u64>,
     review_text: String,
@@ -297,6 +309,7 @@ impl Relay {
         });
         let mut relay = Self {
             preview_canvas: Canvas::default(),
+            viewer: Default::default(),
             review_id: None,
             review_text: String::new(),
             input,
@@ -743,6 +756,9 @@ impl Relay {
             for target in &snapshot.destinations {
                 ui.horizontal(|ui| {
                     ui.strong(&target.destination);
+                    if !target.transport.is_empty() {
+                        ui.label(target.transport.to_ascii_uppercase());
+                    }
                     if target.platform != Platform::Custom {
                         ui.label(target.platform.name());
                     }
@@ -758,6 +774,9 @@ impl Relay {
                         "stopped" => "已停止",
                         _ => "状态未知",
                     };
+                    if target.error_kind.as_deref() == Some("tls_handshake") {
+                        ui.label("TLS 握手失败，请检查证书、主机名及服务端配置");
+                    }
                     ui.label(format!(
                         "{label} · 本次连接 {:.2} MiB",
                         target.media_bytes as f64 / 1048576.0
@@ -776,6 +795,25 @@ impl Relay {
                         action = Some(Action::Toggle(target.destination.clone(), !target.enabled));
                     }
                 });
+                if let Some(session) = &snapshot.session_id {
+                    let connection = if target.state == "sending" {
+                        target.connection
+                    } else {
+                        0
+                    };
+                    let current = target
+                        .viewing
+                        .iter()
+                        .filter(|v| v.check.connection == connection);
+                    ui.push_id(("viewing", &target.destination), |ui| {
+                        if let Some(check) =
+                            self.viewer
+                                .show(ui, session, &target.destination, connection, current)
+                        {
+                            action = Some(Action::ViewerCheck(check));
+                        }
+                    });
+                }
             }
             ui.add_space(12.0);
             if ui
@@ -812,6 +850,42 @@ impl Relay {
                             }
                         });
                     ui.label(target.platform.instructions());
+                    if target.server.trim_start().starts_with("rtmps://")
+                        || target.trust_anchor.is_some()
+                    {
+                        ui.collapsing(format!("TLS 信任设置 · 目标 {}", i + 1), |ui| {
+                            if let Some(anchor) = &target.trust_anchor {
+                                ui.label(format!("专用 CA · {}", anchor.scope()));
+                                if let Ok(hash) = anchor.fingerprint() {
+                                    ui.monospace(hash);
+                                }
+                                if ui.button("恢复系统信任").clicked() {
+                                    target.trust_anchor = None;
+                                }
+                            } else {
+                                ui.label("使用系统受信任的证书机构");
+                            }
+                            if ui.button("为此主机和端口选择 CA 公共证书").clicked()
+                                && let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("X.509 公共证书", &["pem", "cer", "crt", "der"])
+                                    .pick_file()
+                            {
+                                match orange_program::output::server_url(
+                                    target.server.trim(),
+                                    "check",
+                                )
+                                .and_then(|u| {
+                                    orange_credentials::rtmps::TrustAnchor::import(&u, &path)
+                                }) {
+                                    Ok(anchor) => {
+                                        target.trust_anchor = Some(anchor);
+                                        self.error.clear();
+                                    }
+                                    Err(e) => self.error = e.into(),
+                                }
+                            }
+                        });
+                    }
                     if self.use_actor {
                         ui.horizontal(|ui| {
                             for canvas in [Canvas::Landscape, Canvas::Portrait] {
@@ -884,6 +958,7 @@ impl Relay {
                         (
                             format!("output-{}", i + 1),
                             Target {
+                                trust_anchor: t.trust_anchor.clone(),
                                 platform: t.platform,
                                 combined: String::new(),
                                 canvas: t.canvas,
@@ -893,6 +968,19 @@ impl Relay {
                         )
                     })
                     .collect();
+                for target in &self.inputs {
+                    if target.server.trim().is_empty() {
+                        continue;
+                    }
+                    if let Some(anchor) = &target.trust_anchor
+                        && let Err(e) =
+                            orange_program::output::server_url(target.server.trim(), "check")
+                                .and_then(|url| anchor.validate(&url))
+                    {
+                        self.error = e.into();
+                        return;
+                    }
+                }
                 match serde_json::to_vec(&self.inputs)
                     .map_err(std::io::Error::other)
                     .and_then(|bytes| {
@@ -985,6 +1073,7 @@ mod tests {
         };
         let first = create();
         let target = Target {
+            trust_anchor: None,
             platform: Platform::Custom,
             combined: String::new(),
             canvas: Canvas::default(),

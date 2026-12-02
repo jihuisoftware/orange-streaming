@@ -8,13 +8,13 @@ pub struct History {
     export_status: String,
     exporting: Option<mpsc::Receiver<orange_sessions::Result<std::path::PathBuf>>>,
     rows: Vec<Summary>,
-    detail: Option<(String, Record)>,
+    detail: Option<(String, Box<Record>)>,
     error: String,
     pending: Option<mpsc::Receiver<orange_sessions::Result<Loaded>>>,
 }
 enum Loaded {
     List(Vec<Summary>),
-    Detail(String, Record),
+    Detail(String, Box<Record>),
 }
 impl History {
     fn export(&mut self, ctx: &egui::Context, room: i64, id: String, path: std::path::PathBuf) {
@@ -53,7 +53,8 @@ impl History {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let result = orange_sessions::user_data().and_then(|dir| match id {
-                Some(id) => orange_sessions::record(&dir, room, &id).map(|r| Loaded::Detail(id, r)),
+                Some(id) => orange_sessions::record(&dir, room, &id)
+                    .map(|r| Loaded::Detail(id, Box::new(r))),
                 None => orange_sessions::sessions(&dir, room).map(Loaded::List),
             });
             let _ = tx.send(result);
@@ -187,6 +188,13 @@ impl History {
             for o in &r.outputs {
                 ui.group(|ui| {
                     ui.strong(format!("{} · {}", o.id, o.host));
+                    if let Some(t) = &o.transport {
+                        ui.label(t.to_ascii_uppercase());
+                    }
+                    if let Some(hash) = &o.ca_sha256 {
+                        ui.label("本场专用 CA · SHA-256");
+                        ui.monospace(hash);
+                    }
                     if let Some(p) = orange_program::output::Platform::ALL.into_iter().find(|p| {
                         p.key() == o.platform && *p != orange_program::output::Platform::Custom
                     }) {
@@ -206,7 +214,18 @@ impl History {
                     ));
                 });
             }
-            ui.label("观看端状态：待平台核验");
+            if r.viewing.is_empty() {
+                ui.label("观看端状态：待核验");
+            } else {
+                ui.collapsing("观看端人工记录（按连接）", |ui| {
+                    for o in &r.viewing {
+                        ui.label(crate::viewing::summary(o));
+                        if let Some(hash) = &o.check.evidence_sha256 {
+                            ui.monospace(hash);
+                        }
+                    }
+                });
+            }
             if ui
                 .add_enabled(self.exporting.is_none(), egui::Button::new("导出脱敏诊断"))
                 .clicked()

@@ -102,6 +102,11 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    ViewerCheck {
+        id: i64,
+        generation: i32,
+        check: crate::viewing::Check,
+    },
     Audience {
         show: i64,
         generation: i32,
@@ -183,6 +188,7 @@ impl Action {
             Self::CreateRoom { .. }
             | Self::Console { .. }
             | Self::LiveCue { .. }
+            | Self::ViewerCheck { .. }
             | Self::Audience { .. }
             | Self::UpdateRoom { .. }
             | Self::Book { .. }
@@ -199,6 +205,7 @@ impl Action {
             self,
             Self::CreateRoom { .. }
                 | Self::LiveCue { .. }
+                | Self::ViewerCheck { .. }
                 | Self::Audience { .. }
                 | Self::UpdateRoom { .. }
                 | Self::SetUsagePolicy { .. }
@@ -224,6 +231,8 @@ pub enum Reply {
     Runs {
         id: i64,
         attempts: Vec<Run>,
+        #[serde(default)]
+        observations: Vec<crate::viewing::Observation>,
     },
     Calendar(Calendar),
     Booking(Show),
@@ -244,6 +253,10 @@ pub enum LiveCue {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default)]
+    pub delivery: Vec<crate::viewing::Delivery>,
+    #[serde(default)]
+    pub observations: Vec<crate::viewing::Observation>,
     #[serde(default)]
     pub audience: Option<AudienceFeed>,
     pub show: i64,

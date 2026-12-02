@@ -173,6 +173,15 @@ pub(super) async fn reconcile(
     book["booking"]["revision"] = 4.into();
     let id = ok(c, url, &a.token, book).await["id"].clone();
     wait_state(c, url, a, &id, "sending").await;
+    let ready = wait_outputs(c, url, a, &id, None).await;
+    let first_connection = ready["delivery"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["destination"] == "out0")
+        .unwrap()["connection"]
+        .as_i64()
+        .unwrap();
     pricing(c, url, a, policy(7500, 0, false)).await;
     sleep(Duration::from_secs(3)).await;
     // Receiver 0 is deliberately terminated; receiver 1 stays online until the show stops.
@@ -192,6 +201,7 @@ pub(super) async fn reconcile(
     }
     sleep(Duration::from_secs(2)).await;
     let mut recovered = receivers(tools, dir, &servers[..1], "billing-recovered");
+    wait_outputs(c, url, a, &id, Some(first_connection)).await;
     let model = std::env::var("ORANGE_TEST_TEAM_MODEL").ok();
     let mut quiet_frames = 0;
     if let Some(name) = &model {

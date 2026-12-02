@@ -32,6 +32,8 @@ struct Profile {
 #[serde(deny_unknown_fields)]
 struct Target {
     #[serde(default)]
+    ca_file: Option<std::path::PathBuf>,
+    #[serde(default)]
     platform: orange_program::output::Platform,
     id: String,
     server: String,
@@ -89,6 +91,14 @@ impl Output {
             hashes.push(format!("{:x}", h.finalize()));
             let mut destination =
                 json!({"id":d.id,"server":url.as_str(),"stream_key":key,"canvas":d.canvas});
+            if let Some(ca) = &d.ca_file {
+                let parent = std::path::Path::new(file)
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                let anchor =
+                    orange_credentials::rtmps::TrustAnchor::import(&url, &parent.join(ca))?;
+                destination["trust_anchor"] = json!(anchor);
+            }
             // Preserve immutable fingerprints of routes created before named profiles.
             if d.platform != orange_program::output::Platform::Custom {
                 destination["platform"] = json!(d.platform);
@@ -369,7 +379,11 @@ async fn play(
         Grant::Lost => return Ok(("interrupted", Media::default())),
     }
     let initial = json!({"config":config,"lease_until_ms":initial_until});
-    input.write_all(format!("{initial}\n").as_bytes()).await?;
+    let payload = format!("{initial}\n");
+    if payload.len() > 256 * 1024 {
+        return Ok(("failed", Media::default()));
+    }
+    input.write_all(payload.as_bytes()).await?;
     let outcome = loop {
         if *drain.borrow() {
             break "interrupted";

@@ -24,6 +24,9 @@ use tokio::task::JoinSet;
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    ViewerCheck {
+        check: orange_program::viewing::Check,
+    },
     Review {
         generation: u64,
         text: Option<String>,
@@ -71,6 +74,9 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
+        Command::ViewerCheck { .. } => {
+            serde_json::json!({"error":"use authenticated session management"})
+        }
         Command::Review { generation, text } => match room
             .voice
             .as_ref()
@@ -194,6 +200,29 @@ async fn management(
         socket.write_all(b"{\"error\":\"stale session\"}\n").await?;
         return Ok(());
     }
+    if let Command::ViewerCheck { check } = cmd {
+        let reply = if let Some(spec) = room.config.session.clone() {
+            tokio::task::spawn_blocking(move || {
+                match orange_sessions::user_data().and_then(|dir| {
+                    orange_sessions::observe_viewer(&dir, spec.room_id, &spec.id, &check, || {
+                        monitor::connection_is_sending(&check.destination, check.connection)
+                    })
+                }) {
+                    Ok(entry) => {
+                        monitor::viewed(&entry);
+                        serde_json::json!({"observation":entry})
+                    }
+                    Err(_) => serde_json::json!({"error":"核验未保存，请刷新连接后重试"}),
+                }
+            })
+            .await
+            .map_err(io::Error::other)?
+        } else {
+            serde_json::json!({"error":"该场次没有持久记录"})
+        };
+        socket.write_all(format!("{reply}\n").as_bytes()).await?;
+        return Ok(());
+    }
     let shutdown = matches!(cmd, Command::Shutdown);
     if shutdown {
         // Acknowledge before stopping the listener and cancelling its in-flight handlers.
@@ -258,6 +287,12 @@ async fn main() -> io::Result<()> {
             );
             target.canvas = config.native.as_ref().map(|_| d.canvas.unwrap_or_default());
             target.platform = d.platform;
+            target.ca_sha256 = d
+                .trust_anchor
+                .as_ref()
+                .map(|a| a.fingerprint())
+                .transpose()
+                .map_err(io::Error::other)?;
             targets.push(target);
         }
         Some(

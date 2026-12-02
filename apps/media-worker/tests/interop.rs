@@ -3,6 +3,8 @@
 mod latency;
 #[path = "interop/rooms.rs"]
 mod rooms;
+#[path = "interop/rtmps.rs"]
+mod rtmps;
 #[path = "interop/rundown.rs"]
 mod rundown;
 use serde_json::{Value, json};

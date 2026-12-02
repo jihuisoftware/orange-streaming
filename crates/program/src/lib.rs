@@ -5,6 +5,7 @@ pub mod output;
 pub mod rundown;
 pub mod team;
 pub mod usage;
+pub mod viewing;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 

@@ -105,6 +105,12 @@ pub fn report(mut event: Value) {
         .as_str()
         .and_then(|id| monitor.outputs.get_mut(id))
     {
+        if event.get("state").is_some()
+            && (event["state"] != "sending" || output["connection"] != event["connection"])
+        {
+            output.as_object_mut().unwrap().remove("viewing");
+            output.as_object_mut().unwrap().remove("connection");
+        }
         for (key, value) in event.as_object().expect("event object") {
             output[key] = value.clone();
         }
@@ -131,6 +137,43 @@ pub fn report(mut event: Value) {
         cue.remove("draft");
     }
     let _ = monitor.events.try_send(event);
+}
+pub fn connection_is_sending(id: &str, connection: i64) -> bool {
+    let m = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    m.outputs
+        .get(id)
+        .is_some_and(|o| o["state"] == "sending" && o["connection"] == connection)
+}
+pub fn viewed(observation: &orange_program::viewing::Observation) {
+    let mut m = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    if let Some(o) = m.outputs.get_mut(&observation.check.destination)
+        && o["state"] == "sending"
+        && o["connection"] == observation.check.connection
+    {
+        if !o["viewing"].is_array() {
+            o["viewing"] = json!([]);
+        }
+        let list = o["viewing"].as_array_mut().unwrap();
+        let saved = json!(observation);
+        if let Some(old) = list
+            .iter_mut()
+            .find(|v| v["check"]["receiver"] == saved["check"]["receiver"])
+        {
+            if old["sequence"].as_i64().unwrap_or(0) <= observation.sequence {
+                *old = saved;
+            }
+        } else {
+            list.push(saved);
+        }
+    }
 }
 
 pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -> Value {

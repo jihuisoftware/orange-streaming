@@ -6,6 +6,8 @@ use std::{
 use tokio::time::sleep;
 #[path = "billing.rs"]
 mod billing;
+#[path = "../../../../tools/test-support/rtmps.rs"]
+mod gateway;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -102,8 +104,12 @@ async fn fixture(
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            json!({"id":format!("out{i}"),"server":s,
-        "key_env":"ORANGE_OUTPUT_TEST","canvas":if i==0{"landscape"}else{"portrait"}})
+            let mut target = json!({"id":format!("out{i}"),"server":s,
+                "key_env":"ORANGE_OUTPUT_TEST","canvas":if i==0{"landscape"}else{"portrait"}});
+            if s.starts_with("rtmps://") {
+                target["ca_file"] = "team-root.pem".into();
+            }
+            target
         })
         .collect();
     std::fs::write(&path,serde_json::to_vec(&json!({"team":team,"room":room,"name":"试播线路","actor":if idx==1{"orange-duck"}else{"copper-fox"},"destinations":destinations})).unwrap()).unwrap();
@@ -203,6 +209,36 @@ async fn wait_state(client: &Client, url: &str, f: &Fixture, id: &Value, state: 
         sleep(Duration::from_millis(250)).await;
     }
 }
+async fn wait_outputs(
+    c: &Client,
+    url: &str,
+    f: &Fixture,
+    id: &Value,
+    previous: Option<i64>,
+) -> Value {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let desk = ok(c, url, &f.token, json!({"operation":"console","id":id})).await;
+        let targets = desk["delivery"].as_array().unwrap();
+        if targets.len() == 2
+            && targets
+                .iter()
+                .all(|d| d["state"] == "sending" && d["connection"].as_i64().is_some_and(|n| n > 0))
+            && previous.is_none_or(|old| {
+                targets
+                    .iter()
+                    .any(|d| d["destination"] == "out0" && d["connection"] != old)
+            })
+        {
+            return desk;
+        }
+        assert!(
+            Instant::now() < until,
+            "destinations did not finish connecting: {targets:?}"
+        );
+        sleep(Duration::from_millis(200)).await;
+    }
+}
 fn receivers(tools: &Path, dir: &Path, servers: &[String], prefix: &str) -> Vec<Service> {
     servers
         .iter()
@@ -256,10 +292,30 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         .iter()
         .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()))
         .collect();
+    let backends: Vec<_> = ports.iter().map(|p| p.local_addr().unwrap()).collect();
     drop(ports);
     let mut sinks = receivers(tools, dir, &servers, "out");
-    let mut a = fixture(dsn, &client, &url, dir, 1, &servers[..2]).await;
-    let b = fixture(dsn, &client, &url, dir, 2, &servers[2..]).await;
+    let mut publish = servers.clone();
+    let mut gateways = vec![];
+    if std::env::var_os("ORANGE_TEST_OPENSSL").is_some() {
+        let private = tempfile::tempdir().unwrap();
+        gateway::authority(private.path(), "team-root");
+        let identity =
+            gateway::identity(private.path(), "receiver", "localhost", "team-root", "91");
+        let certs = std::sync::Arc::new([identity.clone(), identity.clone(), identity]);
+        std::fs::copy(
+            private.path().join("team-root.pem"),
+            dir.join("team-root.pem"),
+        )
+        .unwrap();
+        for i in [0, 2] {
+            let proxy = gateway::Listener::open(&certs, backends[i]).await;
+            publish[i] = proxy.server.clone();
+            gateways.push(proxy);
+        }
+    }
+    let mut a = fixture(dsn, &client, &url, dir, 1, &publish[..2]).await;
+    let b = fixture(dsn, &client, &url, dir, 2, &publish[2..]).await;
     admission(dsn, &client, &url, dir, &a, &b).await;
     billing::budget(&client, &url, &a).await;
     let start_at = now() + 5;
@@ -299,6 +355,10 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     assert_eq!(live_a["title"], "冻结节目1");
     assert_eq!(live_a["attempts"], 1);
     assert_eq!(live_b["attempts"], 1);
+    tokio::join!(
+        wait_outputs(&client, &url, &a, &s["id"], None),
+        wait_outputs(&client, &url, &b, &sb["id"], None)
+    );
     sleep(Duration::from_secs(5)).await;
     ok(
         &client,
@@ -396,13 +456,86 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     let other = ok(&client, &url, &b.token, booking(&b, 0, 110, 22)).await;
     let live = wait_state(&client, &url, &a, &first["id"], "sending").await;
     wait_state(&client, &url, &b, &other["id"], "sending").await;
+    tokio::join!(
+        wait_outputs(&client, &url, &a, &first["id"], None),
+        wait_outputs(&client, &url, &b, &other["id"], None)
+    );
     let runner = live["runner"].as_str().unwrap();
     let owner = a
         ._agents
         .iter()
         .position(|p| runner.contains(&format!("-{}-", p.0.id())))
         .unwrap();
+    // A TLS target can join after the short opening. Send a new audible cue once
+    // both receivers are connected, just as a director would during a viewer check.
+    ok(&client,&url,&a.token,json!({"operation":"live_cue","id":first["id"],"generation":1,"request_id":format!("{:032x}",350),
+        "cue":{"kind":"speak","text":"两路观看端现在都可以听到这段试播声音。"}})).await;
     sleep(Duration::from_secs(3)).await;
+    let public_check = |generation: i32, connection: i64, nonce: u64, hash: String, sound: bool| {
+        json!({"operation":"viewer_check","id":first["id"],"generation":generation,"check":{
+        "request_id":format!("{nonce:032x}"),"destination":"out0","connection":connection,"receiver":"controlled_receiver","picture":true,"sound":sound,"evidence_sha256":hash}})
+    };
+    let first_control = ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"console","id":first["id"]}),
+    )
+    .await;
+    let connection = |control: &Value| {
+        control["delivery"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["destination"] == "out0" && d["state"] == "sending")
+            .unwrap()["connection"]
+            .as_i64()
+            .unwrap()
+    };
+    let seen = public_check(
+        1,
+        connection(&first_control),
+        351,
+        view_sample(tools, dir, "primary-0", true),
+        true,
+    );
+    assert_eq!(
+        call(&client, &url, &b.token, seen.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let reviewer = ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"invite","invite":{"name":"观看端运营","role":"operator"}}),
+    )
+    .await;
+    let read = ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"invite","invite":{"name":"观看端只读","role":"viewer"}}),
+    )
+    .await;
+    assert_eq!(
+        call(&client, &url, read["token"].as_str().unwrap(), seen.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let operator = reviewer["token"].as_str().unwrap();
+    let observed = ok(&client, &url, operator, seen.clone()).await;
+    assert_eq!(observed["observations"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        ok(&client, &url, operator, seen.clone()).await["observations"],
+        observed["observations"]
+    );
+    let mut conflict = seen.clone();
+    conflict["check"]["sound"] = false.into();
+    assert_eq!(
+        call(&client, &url, operator, conflict).await.0,
+        StatusCode::CONFLICT
+    );
     let lost = Instant::now();
     drop(a._agents.remove(owner)); // Terminate only the supervisor represented by our own OS handle.
     for sink in &mut primary[..2] {
@@ -469,6 +602,29 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         sleep(Duration::from_millis(150)).await;
     }
     sleep(Duration::from_secs(2)).await;
+    let next = ok(
+        &client,
+        &url,
+        operator,
+        json!({"operation":"console","id":first["id"]}),
+    )
+    .await;
+    assert_eq!(next["generation"], 2);
+    assert!(next["observations"].as_array().unwrap().is_empty());
+    let mut stale = seen;
+    stale["check"]["request_id"] = format!("{:032x}", 352).into();
+    assert_eq!(
+        call(&client, &url, operator, stale).await.0,
+        StatusCode::CONFLICT
+    );
+    let second = public_check(
+        2,
+        connection(&next),
+        353,
+        view_sample(tools, dir, "standby-0", false),
+        false,
+    );
+    ok(&client, &url, operator, second).await;
     for (f, id) in [(&a, &first["id"]), (&b, &other["id"])] {
         ok(
             &client,
@@ -494,6 +650,18 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .await;
     let runs = history["attempts"].as_array().unwrap();
+    let seen = history["observations"].as_array().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0]["generation"], 2);
+    assert_eq!(seen[0]["check"]["sound"], false);
+    assert_eq!(seen[1]["generation"], 1);
+    assert_eq!(seen[1]["check"]["sound"], true);
+    assert_eq!(seen[1]["member"], reviewer["id"]);
+    std::fs::write(
+        dir.join("viewer-checks.json"),
+        serde_json::to_vec_pretty(seen).unwrap(),
+    )
+    .unwrap();
     assert_eq!(runs.len(), 2);
     assert_eq!(runs[1]["reason"], "lease_expired");
     assert_eq!(runs[0]["reason"], "ended");
@@ -567,6 +735,12 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     .await;
     drop(_restored);
     billing::replay_checkpoints(dsn, dir).await;
+    for gate in &gateways {
+        use std::sync::atomic::Ordering;
+        assert_eq!(*gate.mode.borrow(), 0);
+        assert!(gate.media[0].load(Ordering::SeqCst) >= 2);
+        assert!(gate.attempts[0].load(Ordering::SeqCst) >= gate.media[0].load(Ordering::SeqCst));
+    }
     let (_restarted, url) = start(dsn);
     let csv = client
         .post(url.replace("/v1/team", "/v1/team/usage.csv"))
@@ -580,4 +754,58 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         csv.text().await.unwrap(),
         std::fs::read_to_string(dir.join("usage.csv")).unwrap()
     );
+}
+fn view_sample(tools: &Path, dir: &Path, receiver: &str, voiced: bool) -> String {
+    use sha2::{Digest, Sha256};
+    let sample = dir.join(format!("{receiver}-observed.flv"));
+    let copied = Command::new(tools.join("ffmpeg"))
+        .args(["-nostdin", "-v", "error", "-i"])
+        .arg(dir.join(format!("{receiver}.flv")))
+        .args(["-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "flv"])
+        .arg(&sample)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    let video = Command::new(tools.join("ffmpeg"))
+        .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+        .arg(&sample)
+        .args([
+            "-map",
+            "0:v:0",
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=64:36",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        video.status.success()
+            && video.stdout.len() == 64 * 36 * 3
+            && video.stdout.iter().max() > video.stdout.iter().min()
+    );
+    let audio = Command::new(tools.join("ffmpeg"))
+        .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+        .arg(&sample)
+        .args(["-map", "0:a:0", "-f", "s16le", "-"])
+        .output()
+        .unwrap();
+    assert!(audio.status.success() && audio.stdout.len() > 48000);
+    assert_eq!(
+        audio
+            .stdout
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter(|v| i16::from_le_bytes(**v).unsigned_abs() > 600)
+            .count()
+            > 1000,
+        voiced
+    );
+    format!("{:x}", Sha256::digest(std::fs::read(sample).unwrap()))
 }

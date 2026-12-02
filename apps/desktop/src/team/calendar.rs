@@ -27,6 +27,7 @@ fn local_time(seconds: i64) -> String {
 pub struct Editor {
     pub console: super::console::Panel,
     pub history: Option<(i64, Vec<Run>)>,
+    pub observations: Vec<orange_program::viewing::Observation>,
     calendar: Option<Calendar>,
     route: Option<i64>,
     capacity: i32,
@@ -41,6 +42,7 @@ impl Default for Editor {
         Self {
             console: Default::default(),
             history: None,
+            observations: vec![],
             calendar: None,
             route: None,
             capacity: 2,
@@ -216,6 +218,16 @@ impl Editor {
                 if let Some((id, runs)) = &self.history
                     && *id == s.id
                 {
+                    for o in &self.observations {
+                        ui.label(format!(
+                            "第 {} 代 · {}",
+                            o.generation,
+                            crate::viewing::summary(o)
+                        ));
+                        if let Some(hash) = &o.check.evidence_sha256 {
+                            ui.monospace(hash);
+                        }
+                    }
                     for r in runs {
                         ui.label(format!(
                             "第 {} 次 · {} · {} · {}",

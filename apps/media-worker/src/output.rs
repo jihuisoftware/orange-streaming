@@ -16,9 +16,21 @@ use tokio::time::timeout;
 fn status(id: &str, state: &str, bytes: u64) {
     crate::monitor::report(serde_json::json!({"destination":id,"state":state,"media_bytes":bytes}));
 }
+#[derive(Debug)]
+struct TlsHandshake;
+impl std::fmt::Display for TlsHandshake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RTMPS TLS handshake failed")
+    }
+}
+impl std::error::Error for TlsHandshake {}
 
 pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch::Receiver<bool>) {
-    crate::monitor::report(serde_json::json!({"destination":dest.id,"platform":dest.platform}));
+    let secure = dest.url().is_ok_and(|url| url.scheme() == "rtmps");
+    crate::monitor::report(
+        serde_json::json!({"destination":dest.id,"platform":dest.platform,"transport":if secure{"rtmps"}else{"rtmp"},
+            "ca_sha256":dest.trust_anchor.as_ref().and_then(|a|a.fingerprint().ok())}),
+    );
     loop {
         if !*enabled.borrow_and_update() {
             status(&dest.id, "stopped", 0);
@@ -32,7 +44,9 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
             changed = enabled.changed() => if changed.is_err() {return;},
             result = forward(&dest, &feed) => {
                 // Peer errors can contain credentials. Expose only the error category.
-                let kind = result.err().map(|e|format!("{:?}",e.kind()));
+                let kind = result.err().map(|e|if e.get_ref().is_some_and(|inner|inner.is::<TlsHandshake>()){
+                    "tls_handshake".into()
+                }else{format!("{:?}",e.kind())});
                 crate::meter::retry(&dest.id);
                 crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind}));
                 tokio::select! {
@@ -59,13 +73,13 @@ impl Publisher {
             TcpStream::connect((host, url.port().unwrap_or(if tls { 443 } else { 1935 }))).await?;
         tcp.set_nodelay(true)?;
         let mut socket: Box<dyn Socket> = if tls {
-            let connector =
-                tokio_native_tls::native_tls::TlsConnector::new().map_err(io::Error::other)?;
+            let connector = orange_credentials::rtmps::connector(&url, dest.trust_anchor.as_ref())
+                .map_err(io::Error::other)?;
             Box::new(
                 tokio_native_tls::TlsConnector::from(connector)
                     .connect(host, tcp)
                     .await
-                    .map_err(io::Error::other)?,
+                    .map_err(|_| io::Error::other(TlsHandshake))?,
             )
         } else {
             Box::new(tcp)
@@ -175,7 +189,9 @@ impl Drop for Attempt<'_> {
     }
 }
 async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
+    static CONNECTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
     let mut publisher = timeout(Duration::from_secs(12), Publisher::connect(dest)).await??;
+    let connection = CONNECTION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (mut headers, mut rx) = feed.subscribe();
     let mut base = None;
     let mut attempt = Attempt {
@@ -225,7 +241,7 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
                     crate::meter::packet(&dest.id,len,frame);
                     attempt.bytes += len as u64;
                     if first || last_report.elapsed() >= Duration::from_secs(1) {
-                        status(&dest.id,"sending",attempt.bytes);
+                        crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes}));
                         last_report = Instant::now();
                     }
                 }

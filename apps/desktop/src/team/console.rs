@@ -3,6 +3,7 @@ use orange_program::team::{Action, AudienceFeed, AudienceOp, Console, LiveCue, S
 
 #[derive(Default)]
 pub struct Panel {
+    viewer: crate::viewing::Editor,
     forget: bool,
     current: Option<Console>,
     text: String,
@@ -44,6 +45,56 @@ impl Panel {
         let c = self.current.as_ref()?;
         if c.generation != s.attempts {
             return Some(Action::Console { id: s.id });
+        }
+        for target in &c.delivery {
+            let conn = if target.state == "sending" {
+                target.connection
+            } else {
+                0
+            };
+            let current = c.observations.iter().filter(|o| {
+                o.generation == c.generation
+                    && o.check.destination == target.destination
+                    && o.check.connection == conn
+            });
+            let result = ui.push_id(("team-viewer", &target.destination), |ui| {
+                ui.label(format!(
+                    "{} · {} · {} · {}",
+                    target.destination,
+                    target.platform.name(),
+                    target.transport.to_ascii_uppercase(),
+                    match target.state.as_str() {
+                        "sending" => "正在发送",
+                        "connecting" => "连接中",
+                        "waiting_keyframe" => "等待关键帧",
+                        "retrying" => "重试中",
+                        "stopped" => "已停止",
+                        _ => "等待节目源",
+                    }
+                ));
+                if target.error_kind.as_deref() == Some("tls_handshake") {
+                    ui.label("TLS 握手失败，请检查证书、主机名及服务端配置");
+                }
+                if let Some(hash) = &target.ca_sha256 {
+                    ui.collapsing("本场专用 CA 指纹", |ui| {
+                        ui.monospace(hash);
+                    });
+                }
+                self.viewer.show(
+                    ui,
+                    &format!("{}-{}", s.id, c.generation),
+                    &target.destination,
+                    conn,
+                    current,
+                )
+            });
+            if let Some(check) = result.inner {
+                return Some(Action::ViewerCheck {
+                    id: s.id,
+                    generation: c.generation,
+                    check,
+                });
+            }
         }
         ui.label(format!(
             "执行代次 {} · 语音状态 {} · 模型请求剩余 {} 次",
@@ -337,6 +388,8 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            delivery: vec![],
+            observations: vec![],
             show: 9,
             generation: 4,
             remaining_calls: 5,

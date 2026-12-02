@@ -25,4 +25,5 @@ serde_json.workspace = true
 orange-program = { path = "../../crates/program" }
 
 [dev-dependencies]
+tokio-native-tls="0.3"
 csv="1"
