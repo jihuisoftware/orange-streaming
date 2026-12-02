@@ -1,6 +1,8 @@
 //! Run with FFMPEG_BIN pointing at a directory containing ffmpeg and ffprobe.
 #[path = "interop/latency.rs"]
 mod latency;
+#[path = "interop/rooms.rs"]
+mod rooms;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs::File;

@@ -126,7 +126,15 @@ async fn management(
     if token.as_str().is_none() || token.as_str() != room.config.control_token.as_deref() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+    let expected = object.remove("session_id");
     let cmd = serde_json::from_value(value).map_err(|_| io::ErrorKind::InvalidInput)?;
+    if !matches!(cmd, Command::Snapshot { .. })
+        && let Some(spec) = &room.config.session
+        && expected.as_ref().and_then(serde_json::Value::as_str) != Some(spec.id.as_str())
+    {
+        socket.write_all(b"{\"error\":\"stale session\"}\n").await?;
+        return Ok(());
+    }
     let shutdown = matches!(cmd, Command::Shutdown);
     if shutdown {
         // Acknowledge before stopping the listener and cancelling its in-flight handlers.
@@ -169,7 +177,39 @@ async fn main() -> io::Result<()> {
         None
     };
     let control_addr = admin.as_ref().map(TcpListener::local_addr).transpose()?;
-    monitor::init(config.destinations.iter().map(|d| d.id.as_str()));
+    let mut history = if let Some(spec) = &config.session {
+        let mut targets = Vec::new();
+        for d in &config.destinations {
+            let url = d.url().map_err(io::Error::other)?;
+            targets.push(orange_sessions::Target::new(
+                d.id.clone(),
+                url.host_str().unwrap_or_default().into(),
+                url.as_str(),
+                &d.stream_key,
+            ));
+        }
+        Some(
+            orange_sessions::Journal::begin(
+                &orange_sessions::user_data().map_err(io::Error::other)?,
+                spec,
+                if config.native.is_some() {
+                    "native"
+                } else {
+                    "external"
+                },
+                config.native.as_ref().map_or("", |s| s.opening.as_str()),
+                &targets,
+            )
+            .map_err(io::Error::other)?,
+        )
+    } else {
+        None
+    };
+    monitor::init(
+        config.destinations.iter().map(|d| d.id.as_str()),
+        config.session.as_ref().map(|s| s.id.clone()),
+        history.as_ref().map(|s| s.reporter()),
+    );
     let switches = config
         .destinations
         .iter()
@@ -216,10 +256,10 @@ async fn main() -> io::Result<()> {
     };
     let slots = Arc::new(Semaphore::new(8));
     let admin_slots = Arc::new(Semaphore::new(8));
-    loop {
+    let reason = loop {
         tokio::select! {
-            _ = stopped.changed() => break,
-            _ = tokio::signal::ctrl_c() => break,
+            _ = stopped.changed() => break "operator_stop",
+            _ = tokio::signal::ctrl_c() => break "process_stop",
             Some(_) = clients.join_next() => (),
             accepted = async {
                 match &admin {
@@ -227,7 +267,7 @@ async fn main() -> io::Result<()> {
                     None=>std::future::pending().await,
                 }
             } => {
-                let (socket,_) = accepted?;
+                let Ok((socket,_)) = accepted else{break "listener_error";};
                 if let Ok(slot)=Arc::clone(&admin_slots).try_acquire_owned() {
                     let room=Arc::clone(&room);
                     let stop=keepalive.clone();
@@ -238,7 +278,7 @@ async fn main() -> io::Result<()> {
                 }
             }
             conn = listener.accept() => {
-                let (socket, _) = conn?;
+                let Ok((socket,_)) = conn else{break "listener_error";};
                 if native_session.is_some(){drop(socket);continue;}
                 if let Ok(slot) = Arc::clone(&slots).try_acquire_owned() {
                     let room = Arc::clone(&room);
@@ -250,11 +290,14 @@ async fn main() -> io::Result<()> {
                 }
             }
         }
-    }
+    };
     keepalive.send_replace(true);
     clients.shutdown().await;
     if let Some(job) = native_session {
         let _ = job.await;
+    }
+    if let Some(journal) = history.as_mut() {
+        journal.close(reason).map_err(io::Error::other)?;
     }
     Ok(())
 }

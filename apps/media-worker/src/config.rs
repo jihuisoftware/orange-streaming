@@ -7,6 +7,8 @@ use url::Url;
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
+    pub session: Option<orange_sessions::Launch>,
+    #[serde(default)]
     pub native: Option<NativeSource>,
     pub listen: SocketAddr,
     pub app: String,
@@ -38,6 +40,9 @@ pub struct Destination {
 
 impl Config {
     pub fn validate(&self) -> Result<(), &'static str> {
+        if self.session.as_ref().is_some_and(|s| !s.valid()) {
+            return Err("invalid room session snapshot");
+        }
         if self
             .native
             .as_ref()

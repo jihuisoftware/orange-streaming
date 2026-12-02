@@ -10,10 +10,24 @@ use std::time::{Duration, Instant};
 const INK: Color32 = Color32::from_rgb(34, 39, 38);
 const ACCENT: Color32 = Color32::from_rgb(201, 75, 25);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Rooms,
+    Rehearsal,
+    Live,
+    History,
+}
+
 pub struct Studio {
     mic: Microphone,
     characters: crate::characters::Characters,
-    relay_view: bool,
+    view: View,
+    past: crate::history::History,
+    overview: crate::history::Overview,
+    navigation: Option<(i64, View)>,
+    creating: bool,
+    new_title: String,
+    room_error: String,
     relay: Option<crate::relay::Relay>,
     relay_error: String,
     store: RoomStore,
@@ -53,7 +67,13 @@ impl Studio {
         Ok(Self {
             mic: Microphone::default(),
             characters,
-            relay_view: false,
+            view: View::Rehearsal,
+            past: Default::default(),
+            overview: Default::default(),
+            navigation: None,
+            creating: false,
+            new_title: String::new(),
+            room_error: String::new(),
             relay: None,
             relay_error: String::new(),
             store,
@@ -268,6 +288,13 @@ impl eframe::App for Studio {
                 }
             }
         }
+        let previous_view = self.view;
+        let mut pick = None;
+        if let Some((room, view)) = self.navigation.take() {
+            pick = Some(room);
+            self.view = view;
+        }
+        let mut changed_room = false;
         egui::TopBottomPanel::top("title").show(ctx, |ui| {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -278,40 +305,154 @@ impl eframe::App for Studio {
                         .color(INK),
                 );
                 ui.separator();
-                if ui
-                    .selectable_value(&mut self.relay_view, false, "角色排练")
-                    .changed()
-                    && let Some(relay) = &mut self.relay
-                {
-                    relay.cancel_input();
-                }
-                if ui
-                    .selectable_value(&mut self.relay_view, true, "直播中控")
-                    .changed()
-                {
-                    self.mic.cancel();
-                    self.stop();
-                    self.characters.suspend();
-                    if self.relay.is_none() {
-                        match crate::relay::Relay::open(&mut self.store, &self.model) {
-                            Ok(relay) => self.relay = Some(relay),
-                            Err(e) => self.relay_error = format!("无法载入本机转推凭据：{e}"),
+                egui::ComboBox::from_id_salt("room-picker")
+                    .width(136.)
+                    .selected_text(&self.room.title)
+                    .show_ui(ui, |ui| match self.store.rooms() {
+                        Ok(rooms) => {
+                            for (id, title) in rooms {
+                                if ui
+                                    .selectable_label(
+                                        id == self.room.id,
+                                        if title.is_empty() {
+                                            "未命名房间"
+                                        } else {
+                                            &title
+                                        },
+                                    )
+                                    .clicked()
+                                {
+                                    pick = Some(id);
+                                }
+                            }
                         }
-                    }
+                        Err(e) => self.room_error = e.to_string(),
+                    });
+                if ui.button("新建房间").clicked() {
+                    self.creating = true;
+                    self.room_error.clear();
                 }
+                ui.selectable_value(&mut self.view, View::Rooms, "总览");
+                ui.selectable_value(&mut self.view, View::Rehearsal, "角色排练");
+                ui.selectable_value(&mut self.view, View::Live, "直播中控");
+                ui.selectable_value(&mut self.view, View::History, "场次记录");
             });
             ui.add_space(8.0);
         });
-        if self.relay_view {
+        let mut create = false;
+        if self.creating {
+            egui::Window::new("新建直播间")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.label("房间名称");
+                    ui.add(egui::TextEdit::singleline(&mut self.new_title).char_limit(80));
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                !self.new_title.trim().is_empty(),
+                                egui::Button::new("创建"),
+                            )
+                            .clicked()
+                        {
+                            create = true;
+                        }
+                        if ui.button("取消").clicked() {
+                            self.creating = false;
+                        }
+                    });
+                });
+        }
+        let new_room = if create {
+            Some(self.store.create(&self.new_title))
+        } else {
+            pick.filter(|id| *id != self.room.id)
+                .map(|id| self.store.select(id).map_err(Into::into))
+        };
+        if let Some(result) = new_room {
+            match result
+                .and_then(|r| Ok((r, crate::characters::Characters::open(&self.store, ctx)?)))
+            {
+                Ok((room, characters)) => {
+                    self.stop();
+                    self.mic = Microphone::default();
+                    self.relay = None;
+                    self.relay_error.clear();
+                    self.room = room;
+                    self.characters = characters;
+                    self.history.clear();
+                    self.question.clear();
+                    self.room_error.clear();
+                    self.new_title.clear();
+                    self.creating = false;
+                    self.status = "草稿已载入".into();
+                    self.past = Default::default();
+                    changed_room = true;
+                }
+                Err(e) => {
+                    self.room_error = format!("无法切换房间：{e}");
+                    let _ = self.store.select(self.room.id);
+                }
+            }
+        }
+        if previous_view != self.view || changed_room {
+            self.mic.cancel();
+            if let Some(relay) = &mut self.relay {
+                relay.cancel_input();
+            }
+            if self.view != View::Rehearsal {
+                self.stop();
+                self.characters.suspend();
+            }
+            match self.view {
+                View::Live if self.relay.is_none() => {
+                    match crate::relay::Relay::open(&mut self.store, &self.model) {
+                        Ok(relay) => self.relay = Some(relay),
+                        Err(e) => self.relay_error = format!("无法打开直播中控：{e}"),
+                    }
+                }
+                View::History => self.past.refresh(ctx, self.room.id),
+                _ => (),
+            }
+        }
+        if !self.room_error.is_empty() {
+            egui::TopBottomPanel::top("room-error").show(ctx, |ui| {
+                ui.colored_label(ui.visuals().error_fg_color, &self.room_error);
+            });
+        }
+        if self.view == View::Rooms {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| match self.store.rooms() {
+                    Ok(rooms) => {
+                        if let Some((id, live)) = self.overview.show(ui, &rooms) {
+                            self.navigation =
+                                Some((id, if live { View::Live } else { View::Rehearsal }));
+                            ctx.request_repaint();
+                        }
+                    }
+                    Err(e) => {
+                        ui.label(e.to_string());
+                    }
+                })
+            });
+            return;
+        }
+        if self.view == View::History {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| self.past.show(ui, self.room.id));
+            });
+            return;
+        }
+        if self.view == View::Live {
             egui::CentralPanel::default().show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     if let Some(relay) = &mut self.relay {
                         relay.show(
                             ui,
-                            &self.store,
+                            &mut self.store,
                             self.characters.asset(),
                             self.characters.name(),
-                            &self.room.opening,
+                            &mut self.room,
                         );
                     } else {
                         ui.label(&self.relay_error);

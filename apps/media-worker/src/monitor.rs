@@ -6,6 +6,8 @@ use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 struct Monitor {
+    history: Option<orange_sessions::Reporter>,
+    session: Option<String>,
     preview_until: Option<Instant>,
     picture: Value,
     mode: String,
@@ -19,7 +21,11 @@ struct Monitor {
 
 static MONITOR: OnceLock<Mutex<Monitor>> = OnceLock::new();
 
-pub fn init<'a>(ids: impl Iterator<Item = &'a str>) {
+pub fn init<'a>(
+    ids: impl Iterator<Item = &'a str>,
+    session: Option<String>,
+    history: Option<orange_sessions::Reporter>,
+) {
     let (events, incoming) = mpsc::sync_channel::<Value>(128);
     std::thread::spawn(move || {
         let mut out = io::stdout().lock();
@@ -40,6 +46,8 @@ pub fn init<'a>(ids: impl Iterator<Item = &'a str>) {
     assert!(
         MONITOR
             .set(Mutex::new(Monitor {
+                history,
+                session,
                 preview_until: None,
                 picture: Value::Null,
                 mode: "external".into(),
@@ -113,6 +121,9 @@ pub fn report(mut event: Value) {
         }
     }
     // Console capture is best effort. A stalled/closed UI pipe cannot stall a stream.
+    if let Some(history) = &monitor.history {
+        history.observe(&event);
+    }
     // Live operators may inspect the answer in the authenticated snapshot. Keep text out of logs.
     if let Some(cue) = event.get_mut("cue").and_then(Value::as_object_mut) {
         cue.remove("utterance");
@@ -129,7 +140,11 @@ pub fn snapshot(preview: bool) -> Value {
     if preview {
         m.preview_until = Some(Instant::now() + Duration::from_secs(2));
     }
-    json!({"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":if preview{&m.picture}else{&Value::Null},"destinations":m.outputs.values().collect::<Vec<_>>()})
+    let history = m.history.as_ref().map(|r| {
+        let (online, lost) = r.status();
+        json!({"online":online,"lost":lost})
+    });
+    json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":if preview{&m.picture}else{&Value::Null},"destinations":m.outputs.values().collect::<Vec<_>>()})
 }
 
 /// Sample the actual pre-encode programme only while an authenticated monitor is watching.

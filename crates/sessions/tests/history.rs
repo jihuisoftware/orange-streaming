@@ -1,0 +1,70 @@
+use orange_sessions::*;
+use serde_json::json;
+fn spec(room: i64, seq: u64) -> Launch {
+    Launch {
+        id: format!("{seq:032x}"),
+        room_id: room,
+        revision: 3,
+        title: format!("房间 {room}"),
+        actor_key: "copper-fox".into(),
+    }
+}
+fn target(key: &str) -> Target {
+    Target::new(
+        "main".into(),
+        "test.invalid".into(),
+        "rtmp://test.invalid/app",
+        key,
+    )
+}
+
+#[test]
+fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let a = spec(1, 11);
+    let b = spec(2, 12);
+    let mut live = Journal::begin(dir, &a, "native", "开场词 A", &[target("secret-a")]).unwrap();
+    assert!(Journal::begin(dir, &spec(1, 99), "native", "", &[target("secret-other")]).is_err());
+    assert!(Journal::begin(dir, &b, "external", "", &[target("secret-a")]).is_err());
+    assert!(sessions(dir, 2).unwrap().is_empty());
+    let mut second = Journal::begin(dir, &b, "external", "", &[target("secret-b")]).unwrap();
+    assert!(sessions(dir, 1).unwrap()[0].end.is_none());
+    let reporter = live.reporter();
+    for msg in [
+        json!({"destination":"main","state":"connecting","media_bytes":0}),
+        json!({"destination":"main","state":"sending","media_bytes":300}),
+        json!({"destination":"main","state":"sending","media_bytes":400}),
+        json!({"destination":"main","completed_bytes":450}),
+        json!({"destination":"main","state":"retrying","error_kind":"ConnectionReset"}),
+        json!({"destination":"main","state":"connecting","media_bytes":0}),
+        json!({"destination":"main","state":"sending","media_bytes":180}),
+        json!({"cue":{"generation":2,"state":"finished","utterance":"private-transcript"}}),
+    ] {
+        reporter.observe(&msg);
+    }
+    live.close("operator_stop").unwrap();
+    second.close("operator_stop").unwrap();
+    let r = record(dir, 1, &a.id).unwrap();
+    assert_eq!(r.opening, "开场词 A");
+    assert_eq!(r.outputs[0].bytes, 630);
+    assert_eq!(r.outputs[0].retries, 1);
+    assert_eq!(r.revision, 3);
+    assert_eq!(r.lost, 0);
+    assert!(record(dir, 2, &a.id).is_err());
+    let mut export = Vec::new();
+    orange_sessions::export(dir, 1, &a.id, &mut export).unwrap();
+    let lines = String::from_utf8(export).unwrap();
+    for private in ["开场词 A", "secret-a", "private-transcript", "rtmp://"] {
+        assert!(!lines.contains(private));
+    }
+    assert!(
+        lines
+            .lines()
+            .all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok())
+    );
+    assert!(lines.contains("ConnectionReset") && lines.contains("operator_stop"));
+    assert!(r.events.iter().all(|e| !e.3.contains("private-transcript")));
+    let mut next = Journal::begin(dir, &spec(2, 13), "native", "", &[target("secret-a")]).unwrap();
+    next.close("operator_stop").unwrap();
+}

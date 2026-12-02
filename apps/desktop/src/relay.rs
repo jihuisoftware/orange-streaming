@@ -1,7 +1,8 @@
 use crate::microphone::{Input, Microphone};
-use crate::room::RoomStore;
+use crate::room::{Room, RoomStore};
 use base64::Engine as _;
 use eframe::egui;
+use orange_sessions::Launch;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -10,9 +11,6 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-
-const INPUT: &str = "127.0.0.1:19350";
-const ADMIN: &str = "127.0.0.1:19351";
 
 #[derive(Default, Clone, Deserialize, serde::Serialize)]
 struct Target {
@@ -23,7 +21,7 @@ struct Target {
 enum Action {
     Ask(String, String, String),
     Inspect,
-    Start(Vec<(String, Target)>, Option<NativeStart>),
+    Start(Vec<(String, Target)>, Option<NativeStart>, Launch),
     Toggle(String, bool),
     Speak(String, String),
     Interrupt,
@@ -46,6 +44,10 @@ struct Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    history: Value,
+    #[serde(default)]
+    session_id: Option<String>,
     #[serde(default)]
     preview: Option<Picture>,
     source: String,
@@ -117,6 +119,7 @@ impl Manager {
         &self,
         targets: Vec<(String, Target)>,
         native: Option<NativeStart>,
+        session: Option<Launch>,
     ) -> io::Result<Option<Snapshot>> {
         if let Some(active) = self.inspect()? {
             return Ok(Some(active));
@@ -125,13 +128,13 @@ impl Manager {
             .into_iter()
             .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key}))
             .collect();
-        let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,
+        let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
         let mut child = Command::new(&self.executable)
             .creation_flags(0x08000000)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()?;
         let started = (|| {
             if let Some(mut pipe) = child.stdin.take() {
@@ -143,6 +146,15 @@ impl Manager {
                     return Ok(Some(active));
                 }
                 if child.try_wait()?.is_some() {
+                    let mut details = String::new();
+                    if let Some(pipe) = child.stderr.take() {
+                        let _ = pipe.take(4096).read_to_string(&mut details);
+                    }
+                    if details.contains("推流目标已被") {
+                        return Err(io::Error::other(
+                            "目的地已被另一场直播占用，或目标登记失败。请检查场次记录。",
+                        ));
+                    }
                     return Err(io::Error::other(
                         "媒体进程未启动，请检查地址格式、重复目标或端口占用",
                     ));
@@ -160,47 +172,32 @@ impl Manager {
         started
     }
 
-    fn execute(&self, action: Action) -> io::Result<Option<Snapshot>> {
-        match action {
+    fn execute(&self, action: Action, expected: Option<String>) -> io::Result<Option<Snapshot>> {
+        let stopping = matches!(action, Action::Stop);
+        let mut message = match action {
+            Action::Inspect => return self.inspect(),
+            Action::Start(targets, native, spec) => return self.start(targets, native, Some(spec)),
             Action::Ask(id, model, question) => {
-                request(
-                    self.address,
-                    &self.token,
-                    json!({"command":"ask","request_id":id,"model":model,"question":question}),
-                )?;
-                self.inspect()
+                json!({"command":"ask","request_id":id,"model":model,"question":question})
             }
-            Action::Inspect => self.inspect(),
-            Action::Start(targets, native) => self.start(targets, native),
-            Action::Speak(request_id, text) => {
-                request(
-                    self.address,
-                    &self.token,
-                    json!({"command":"speak","request_id":request_id,"text":text}),
-                )?;
-                self.inspect()
-            }
-            Action::Interrupt => {
-                request(self.address, &self.token, json!({"command":"interrupt"}))?;
-                self.inspect()
-            }
+            Action::Speak(id, text) => json!({"command":"speak","request_id":id,"text":text}),
+            Action::Interrupt => json!({"command":"interrupt"}),
             Action::Toggle(id, enabled) => {
-                request(
-                    self.address,
-                    &self.token,
-                    json!({"command":"set_enabled","id":id,"enabled":enabled}),
-                )?;
-                self.inspect()
+                json!({"command":"set_enabled","id":id,"enabled":enabled})
             }
-            Action::Stop => {
-                request(self.address, &self.token, json!({"command":"shutdown"}))?;
-                Ok(None)
-            }
+            Action::Stop => json!({"command":"shutdown"}),
+        };
+        if let Some(session) = expected {
+            message["session_id"] = session.into();
         }
+        request(self.address, &self.token, message)?;
+        if stopping { Ok(None) } else { self.inspect() }
     }
 }
 
 pub struct Relay {
+    input: SocketAddr,
+    inspecting: bool,
     mic: Microphone,
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
@@ -209,7 +206,7 @@ pub struct Relay {
     announce: String,
     inputs: [Target; 2],
     ingest_key: String,
-    commands: mpsc::Sender<Action>,
+    commands: mpsc::Sender<(Action, Option<String>)>,
     replies: mpsc::Receiver<io::Result<Option<Snapshot>>>,
     snapshot: Option<Snapshot>,
     busy: bool,
@@ -226,23 +223,26 @@ impl Relay {
         rehearsal_model: &str,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let [token, ingest_key] = store.relay_keys()?;
+        let (input, address) = store.ports()?;
         let manager = Manager {
             executable: std::env::current_exe()?.with_file_name("orange-media-worker.exe"),
-            input: INPUT.parse()?,
-            address: ADMIN.parse()?,
+            input,
+            address,
             token,
             ingest_key: ingest_key.clone(),
         };
         let (commands, jobs) = mpsc::channel();
         let (result, replies) = mpsc::channel();
         std::thread::spawn(move || {
-            for action in jobs {
-                if result.send(manager.execute(action)).is_err() {
+            for (action, session) in jobs {
+                if result.send(manager.execute(action, session)).is_err() {
                     break;
                 }
             }
         });
         let mut relay = Self {
+            input,
+            inspecting: false,
             mic: Microphone::default(),
             preview: None,
             question: String::new(),
@@ -266,7 +266,12 @@ impl Relay {
     }
 
     fn submit(&mut self, action: Action) {
-        self.busy = self.commands.send(action).is_ok();
+        self.inspecting = matches!(action, Action::Inspect);
+        if !self.inspecting {
+            self.error.clear();
+        }
+        let session = self.snapshot.as_ref().and_then(|s| s.session_id.clone());
+        self.busy = self.commands.send((action, session)).is_ok();
         if !self.busy {
             self.error = "后台控制线程已退出".into();
         }
@@ -275,10 +280,10 @@ impl Relay {
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
-        store: &RoomStore,
+        store: &mut RoomStore,
         asset: &orange_avatar::Asset,
         actor_name: &str,
-        opening: &str,
+        room: &mut Room,
     ) {
         self.mic.guard(ui.ctx());
         if let Ok(reply) = self.replies.try_recv() {
@@ -324,8 +329,14 @@ impl Relay {
                     } else {
                         self.preview = None;
                     }
+                    if self.snapshot.as_ref().and_then(|s| s.session_id.as_ref())
+                        != snapshot.as_ref().and_then(|s| s.session_id.as_ref())
+                    {
+                        self.mic.cancel();
+                        self.question.clear();
+                        self.announce.clear();
+                    }
                     self.snapshot = snapshot;
-                    self.error.clear();
                 }
                 Err(e) => self.error = e.to_string(),
             }
@@ -371,9 +382,9 @@ impl Relay {
                 "在 OBS 中选择自定义推流服务。启动接收后，即可把一路节目同时发送到选定目的地。",
             );
             ui.horizontal(|ui| {
-                ui.monospace(format!("rtmp://{INPUT}/live"));
+                ui.monospace(format!("rtmp://{}/live", self.input));
                 if ui.button("复制服务器地址").clicked() {
-                    ui.ctx().copy_text(format!("rtmp://{INPUT}/live"));
+                    ui.ctx().copy_text(format!("rtmp://{}/live", self.input));
                 }
                 if ui.button("复制输入推流码").clicked() {
                     ui.ctx().copy_text(self.ingest_key.clone());
@@ -391,6 +402,14 @@ impl Relay {
             });
             if let Some(e) = &snapshot.source_error {
                 ui.colored_label(ui.visuals().error_fg_color, e);
+            }
+            if snapshot.history["online"] == false
+                || snapshot.history["lost"].as_u64().unwrap_or(0) > 0
+            {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    "场次记录写入不完整，请检查数据盘并查看历史。",
+                );
             }
             let mut action = None;
             if native && snapshot.source == "publishing" {
@@ -596,17 +615,42 @@ impl Relay {
                     .map_err(std::io::Error::other)
                     .and_then(|bytes| {
                         store
-                            .save_destinations(&bytes)
+                            .save_destinations(room, &bytes)
                             .map_err(std::io::Error::other)
                     }) {
-                    Ok(()) => self.submit(Action::Start(
-                        targets,
-                        self.use_actor.then(|| NativeStart {
-                            name: actor_name.to_owned(),
-                            asset: asset.clone(),
-                            opening: opening.to_owned(),
-                        }),
-                    )),
+                    Ok(()) => {
+                        let id = match crate::secrets::token() {
+                            Ok(id) => id,
+                            Err(e) => {
+                                self.error = e.to_string();
+                                return;
+                            }
+                        };
+                        let actor_key = match asset {
+                            orange_avatar::Asset::Builtin { id } => id,
+                            orange_avatar::Asset::Directory { digest, .. } => digest,
+                        };
+                        let spec = Launch {
+                            id,
+                            room_id: room.id,
+                            revision: room.revision,
+                            title: room.title.clone(),
+                            actor_key: if self.use_actor {
+                                actor_key.clone()
+                            } else {
+                                "RTMP".into()
+                            },
+                        };
+                        self.submit(Action::Start(
+                            targets,
+                            self.use_actor.then(|| NativeStart {
+                                name: actor_name.to_owned(),
+                                asset: asset.clone(),
+                                opening: room.opening.clone(),
+                            }),
+                            spec,
+                        ))
+                    }
                     Err(e) => self.error = format!("保存目的地失败：{e}"),
                 }
             }
@@ -640,7 +684,7 @@ mod tests {
             key: "test".into(),
         };
         let initial = first
-            .start(vec![("output-1".into(), target)], None)
+            .start(vec![("output-1".into(), target)], None, None)
             .unwrap()
             .unwrap();
         drop(first);
@@ -649,14 +693,14 @@ mod tests {
             assert_eq!(initial.source, "idle");
             assert!(request(address, "not-authorized", json!({"command":"shutdown"})).is_err());
             let state = second
-                .execute(Action::Toggle("output-1".into(), false))?
+                .execute(Action::Toggle("output-1".into(), false), None)?
                 .unwrap();
             assert!(!state.destinations[0].enabled);
-            let restored = second.start(vec![], None)?.unwrap();
+            let restored = second.start(vec![], None, None)?.unwrap();
             assert_eq!(restored.destinations[0].state, "stopped");
             Ok(())
         })();
-        second.execute(Action::Stop).unwrap();
+        second.execute(Action::Stop, None).unwrap();
         result.unwrap();
     }
 }

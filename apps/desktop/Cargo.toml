@@ -7,8 +7,10 @@ publish.workspace = true
 [dependencies]
 eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "x11"] }
 orange-program = { path = "../../crates/program" }
+orange-sessions={path="../../crates/sessions"}
 orange-avatar = { path = "../../crates/avatar" }
 rfd = "0.15"
+tempfile="3"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json.workspace = true
 serde.workspace = true

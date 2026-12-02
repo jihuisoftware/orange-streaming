@@ -2,6 +2,7 @@
 
 mod characters;
 mod dialogue;
+mod history;
 mod microphone;
 mod relay;
 mod room;

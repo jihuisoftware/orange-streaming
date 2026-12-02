@@ -1,0 +1,555 @@
+//! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+    mpsc,
+};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+pub fn user_data() -> Result<PathBuf> {
+    Ok(
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("missing LOCALAPPDATA")?)
+            .join("Orange Streaming"),
+    )
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launch {
+    pub id: String,
+    pub room_id: i64,
+    pub revision: i64,
+    pub title: String,
+    pub actor_key: String,
+}
+impl Launch {
+    pub fn valid(&self) -> bool {
+        self.id.len() == 32
+            && self.id.bytes().all(|b| b.is_ascii_hexdigit())
+            && self.room_id > 0
+            && self.revision > 0
+            && self.title.len() <= 4096
+            && self.actor_key.len() <= 256
+    }
+}
+pub struct Target {
+    pub id: String,
+    pub host: String,
+    fingerprint: String,
+}
+impl Target {
+    pub fn new(id: String, host: String, canonical_server: &str, key: &str) -> Self {
+        let mut h = Sha256::new();
+        h.update(canonical_server.as_bytes());
+        h.update([0]);
+        h.update(key.as_bytes());
+        Self {
+            id,
+            host,
+            fingerprint: format!("{:x}", h.finalize()),
+        }
+    }
+}
+fn db(dir: &Path) -> Result<Connection> {
+    std::fs::create_dir_all(dir)?;
+    let db = Connection::open(dir.join("studio.sqlite3"))?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    db.execute_batch("PRAGMA journal_mode=WAL;
+        PRAGMA foreign_keys=ON;
+        CREATE TABLE IF NOT EXISTS broadcasts(
+          id TEXT PRIMARY KEY,room_id INTEGER NOT NULL,revision INTEGER NOT NULL,title TEXT NOT NULL,
+          actor TEXT NOT NULL,mode TEXT NOT NULL,opening TEXT NOT NULL,started INTEGER NOT NULL,
+          seen INTEGER NOT NULL,ended INTEGER,reason TEXT NOT NULL DEFAULT '',lost INTEGER NOT NULL DEFAULT 0);
+        CREATE UNIQUE INDEX IF NOT EXISTS active_room ON broadcasts(room_id) WHERE ended IS NULL;
+        CREATE INDEX IF NOT EXISTS room_broadcasts ON broadcasts(room_id,started DESC);
+        CREATE TABLE IF NOT EXISTS broadcast_targets(
+          session TEXT NOT NULL REFERENCES broadcasts(id),id TEXT NOT NULL,host TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'waiting_source',bytes INTEGER NOT NULL DEFAULT 0,
+          sending_ms INTEGER NOT NULL DEFAULT 0,retries INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(session,id));
+        CREATE TABLE IF NOT EXISTS output_claims(hash TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id));
+        CREATE TABLE IF NOT EXISTS broadcast_events(
+          seq INTEGER PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id),at INTEGER NOT NULL,
+          target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);")?;
+    Ok(db)
+}
+fn lease(dir: &Path, id: &str) -> Result<File> {
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("invalid session identity".into());
+    }
+    let folder = dir.join("session-leases");
+    std::fs::create_dir_all(&folder)?;
+    Ok(OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(folder.join(id))?)
+}
+fn event(
+    tx: &Transaction<'_>,
+    id: &str,
+    at: i64,
+    target: &str,
+    kind: &str,
+    detail: &str,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO broadcast_events(session,at,target,kind,detail) VALUES(?1,?2,?3,?4,?5)",
+        params![id, at, target, kind, detail],
+    )?;
+    Ok(())
+}
+fn finish(tx: &Transaction<'_>, id: &str, at: i64, reason: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE broadcasts SET ended=MAX(started,?2),reason=?3 WHERE id=?1 AND ended IS NULL",
+        params![id, at, reason],
+    )?;
+    tx.execute("DELETE FROM output_claims WHERE session=?1", [id])?;
+    event(tx, id, at, "", "ended", reason)
+}
+fn reconcile(tx: &Transaction<'_>, dir: &Path) -> Result<()> {
+    let active = tx
+        .prepare("SELECT id,seen FROM broadcasts WHERE ended IS NULL")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, seen) in active {
+        let lock = lease(dir, &id)?;
+        match lock.try_lock() {
+            Ok(()) => finish(tx, &id, seen, "worker_lost")?,
+            Err(TryLockError::WouldBlock) => (),
+            Err(TryLockError::Error(e)) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
+struct Entry {
+    at: i64,
+    target: Option<String>,
+    state: Option<String>,
+    bytes: Option<u64>,
+    note: Option<(String, String)>,
+}
+impl Entry {
+    fn from_signal(v: &Value) -> Option<Self> {
+        let at = now();
+        let target = v["destination"].as_str().map(str::to_owned);
+        let state = target
+            .as_ref()
+            .and_then(|_| v["state"].as_str())
+            .map(str::to_owned);
+        let bytes = v["completed_bytes"].as_u64().or(v["media_bytes"].as_u64());
+        // Only these fields are safe to persist. Never serialize raw monitor or command objects.
+        let note = if let Some(source) = v["source"].as_str() {
+            Some(("source".into(), source.into()))
+        } else if let Some(enabled) = v["enabled"].as_bool() {
+            Some((
+                "operator".into(),
+                if enabled {
+                    "target_enabled"
+                } else {
+                    "target_disabled"
+                }
+                .into(),
+            ))
+        } else if let Some(cue) = v["cue"]["state"].as_str() {
+            Some((
+                "cue".into(),
+                format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
+            ))
+        } else if v["programme"]["state"] == "fallback" {
+            Some(("renderer".into(), "fallback".into()))
+        } else {
+            v["error_kind"]
+                .as_str()
+                .filter(|_| target.is_some())
+                .map(|kind| ("output_error".into(), kind.into()))
+        };
+        if note.is_none() && state.is_none() && bytes.is_none() {
+            return None;
+        }
+        Some(Self {
+            at,
+            target,
+            state,
+            bytes,
+            note,
+        })
+    }
+}
+enum Work {
+    Entry(Entry),
+    End(String),
+}
+#[derive(Clone)]
+pub struct Reporter {
+    tx: mpsc::SyncSender<Work>,
+    lost: Arc<AtomicU64>,
+    failed: Arc<std::sync::atomic::AtomicBool>,
+}
+impl Reporter {
+    pub fn status(&self) -> (bool, u64) {
+        (
+            !self.failed.load(Ordering::Acquire),
+            self.lost.load(Ordering::Relaxed),
+        )
+    }
+    pub fn observe(&self, signal: &Value) {
+        if let Some(e) = Entry::from_signal(signal)
+            && self.tx.try_send(Work::Entry(e)).is_err()
+        {
+            self.lost.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+#[derive(Clone)]
+struct Output {
+    state: String,
+    total: u64,
+    attempt: u64,
+    sending_ms: u64,
+    retries: u64,
+    updated: i64,
+}
+impl Output {
+    fn advance(&mut self, at: i64) {
+        if self.state == "sending" {
+            self.sending_ms += at.saturating_sub(self.updated).max(0) as u64;
+        }
+        self.updated = self.updated.max(at);
+    }
+    fn save(&self, tx: &Transaction<'_>, session: &str, id: &str) -> rusqlite::Result<()> {
+        tx.execute("UPDATE broadcast_targets SET state=?3,bytes=?4,sending_ms=?5,retries=?6 WHERE session=?1 AND id=?2",
+            params![session,id,self.state,self.total,self.sending_ms,self.retries])?;
+        Ok(())
+    }
+}
+pub struct Journal {
+    reporter: Reporter,
+    thread: Option<std::thread::JoinHandle<Result<()>>>,
+    _owner: File,
+}
+impl Journal {
+    pub fn begin(
+        dir: &Path,
+        spec: &Launch,
+        mode: &str,
+        opening: &str,
+        targets: &[Target],
+    ) -> Result<Self> {
+        if !spec.valid() {
+            return Err("invalid session metadata".into());
+        }
+        let mut connection = db(dir)?;
+        let lock = lease(dir, &spec.id)?;
+        lock.try_lock()
+            .map_err(|_| "session already has an owner")?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        reconcile(&tx, dir)?;
+        let start = now();
+        tx.execute("INSERT INTO broadcasts(id,room_id,revision,title,actor,mode,opening,started,seen) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
+            params![spec.id,spec.room_id,spec.revision,spec.title,spec.actor_key,mode,opening,start])
+            .map_err(|e|format!("无法创建场次，房间可能已在直播：{e}"))?;
+        let mut outputs = HashMap::new();
+        for target in targets {
+            tx.execute(
+                "INSERT INTO output_claims VALUES(?1,?2)",
+                params![target.fingerprint, spec.id],
+            )
+            .map_err(|_| "推流目标已被进行中的场次占用，或无法登记目标")?;
+            tx.execute(
+                "INSERT INTO broadcast_targets(session,id,host) VALUES(?1,?2,?3)",
+                params![spec.id, target.id, target.host],
+            )?;
+            outputs.insert(
+                target.id.clone(),
+                Output {
+                    state: "waiting_source".into(),
+                    total: 0,
+                    attempt: 0,
+                    sending_ms: 0,
+                    retries: 0,
+                    updated: start,
+                },
+            );
+        }
+        event(&tx, &spec.id, start, "", "started", mode)?;
+        tx.commit()?;
+        let session = spec.id.clone();
+        let (send, recv) = mpsc::sync_channel(256);
+        let lost = Arc::new(AtomicU64::new(0));
+        let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let reporter = Reporter {
+            tx: send,
+            lost: Arc::clone(&lost),
+            failed: Arc::clone(&failed),
+        };
+        let thread = std::thread::spawn(move || {
+            let result = write_events(&mut connection, &session, outputs, recv, &lost);
+            if result.is_err() {
+                failed.store(true, Ordering::Release);
+            }
+            result
+        });
+        Ok(Self {
+            reporter,
+            thread: Some(thread),
+            _owner: lock,
+        })
+    }
+    pub fn reporter(&self) -> Reporter {
+        self.reporter.clone()
+    }
+    pub fn close(&mut self, reason: &str) -> Result<()> {
+        let Some(thread) = self.thread.take() else {
+            return Ok(());
+        };
+        let _ = self.reporter.tx.send(Work::End(reason.into()));
+        thread
+            .join()
+            .map_err(|_| "history writer stopped unexpectedly")?
+    }
+}
+impl Drop for Journal {
+    fn drop(&mut self) {
+        let _ = self.close("worker_error");
+    }
+}
+
+pub struct Summary {
+    pub id: String,
+    pub title: String,
+    pub start: String,
+    pub end: Option<String>,
+    pub duration_ms: i64,
+    pub reason: String,
+}
+pub struct RunningRoom {
+    pub id: i64,
+    pub elapsed_ms: i64,
+    pub sending: u32,
+    pub retrying: u32,
+    pub targets: u32,
+    pub stale: bool,
+}
+pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
+    let mut db = db(dir)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    reconcile(&tx, dir)?;
+    let rows = tx
+        .prepare(
+            "SELECT b.room_id,MAX(0,?1-b.started),COUNT(t.id),
+        SUM(CASE WHEN t.state='sending' THEN 1 ELSE 0 END),
+        SUM(CASE WHEN t.state='retrying' THEN 1 ELSE 0 END),?1-b.seen>10000
+        FROM broadcasts b LEFT JOIN broadcast_targets t ON t.session=b.id
+        WHERE b.ended IS NULL GROUP BY b.id ORDER BY b.room_id",
+        )?
+        .query_map([now()], |r| {
+            Ok(RunningRoom {
+                id: r.get(0)?,
+                elapsed_ms: r.get(1)?,
+                targets: r.get(2)?,
+                sending: r.get(3)?,
+                retrying: r.get(4)?,
+                stale: r.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    tx.commit()?;
+    Ok(rows)
+}
+pub struct Stats {
+    pub id: String,
+    pub host: String,
+    pub state: String,
+    pub bytes: u64,
+    pub sending_ms: u64,
+    pub retries: u64,
+}
+pub struct Record {
+    pub revision: i64,
+    pub actor: String,
+    pub mode: String,
+    pub opening: String,
+    pub lost: u64,
+    pub outputs: Vec<Stats>,
+    pub events: Vec<(String, String, String, String)>,
+}
+pub fn sessions(dir: &Path, room: i64) -> Result<Vec<Summary>> {
+    let mut db = db(dir)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    reconcile(&tx, dir)?;
+    tx.commit()?;
+    Ok(db.prepare("SELECT id,title,strftime('%Y-%m-%d %H:%M:%S',started/1000,'unixepoch','localtime'),
+        strftime('%Y-%m-%d %H:%M:%S',ended/1000,'unixepoch','localtime'),MAX(0,COALESCE(ended,?2)-started),reason
+        FROM broadcasts WHERE room_id=?1 ORDER BY started DESC,rowid DESC LIMIT 100")?
+        .query_map(params![room,now()],|r|Ok(Summary{id:r.get(0)?,title:r.get(1)?,start:r.get(2)?,end:r.get(3)?,duration_ms:r.get(4)?,reason:r.get(5)?}))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
+    let mut db = db(dir)?;
+    let tx = db.transaction()?;
+    let mut record = tx.query_row(
+        "SELECT revision,actor,mode,opening,lost FROM broadcasts WHERE room_id=?1 AND id=?2",
+        params![room, id],
+        |r| {
+            Ok(Record {
+                revision: r.get(0)?,
+                actor: r.get(1)?,
+                mode: r.get(2)?,
+                opening: r.get(3)?,
+                lost: r.get(4)?,
+                outputs: vec![],
+                events: vec![],
+            })
+        },
+    )?;
+    record.outputs=tx.prepare("SELECT id,host,state,bytes,sending_ms,retries FROM broadcast_targets WHERE session=?1 ORDER BY id")?
+        .query_map([id],|r|Ok(Stats{id:r.get(0)?,host:r.get(1)?,state:r.get(2)?,bytes:r.get(3)?,sending_ms:r.get(4)?,retries:r.get(5)?}))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    record.events = tx
+        .prepare(
+            "SELECT strftime('%H:%M:%f',at/1000.0,'unixepoch','localtime'),target,kind,detail
+        FROM broadcast_events WHERE session=?1 ORDER BY seq DESC LIMIT 200",
+        )?
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(record)
+}
+
+/// Export a consistent read transaction as UTF-8 JSON lines, including the entire event log.
+/// Room titles, scripts, platform paths, control tokens, dialogue and source credentials are omitted.
+pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<()> {
+    let mut db = db(dir)?;
+    let tx = db.transaction()?;
+    let (revision,mode,start,end,reason,lost):(i64,String,i64,Option<i64>,String,i64)=tx.query_row(
+        "SELECT revision,mode,started,ended,reason,lost FROM broadcasts WHERE room_id=?1 AND id=?2",params![room,id],
+        |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
+    writeln!(
+        out,
+        "{}",
+        serde_json::json!({"format":"orange-session-diagnostics","version":1,"session":id,"room":room,"revision":revision,
+        "mode":mode,"started_ms":start,"ended_ms":end,"reason":reason,"dropped_observations":lost,"viewer_confirmation":"unverified"})
+    )?;
+    let mut targets=tx.prepare("SELECT id,host,state,bytes,sending_ms,retries FROM broadcast_targets WHERE session=?1 ORDER BY id")?;
+    let mut rows = targets.query([id])?;
+    while let Some(r) = rows.next()? {
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({"type":"destination","id":r.get::<_,String>(0)?,"host":r.get::<_,String>(1)?,
+            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?})
+        )?;
+    }
+    let mut events = tx.prepare(
+        "SELECT seq,at,target,kind,detail FROM broadcast_events WHERE session=?1 ORDER BY seq",
+    )?;
+    let mut rows = events.query([id])?;
+    while let Some(r) = rows.next()? {
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
+            "destination":r.get::<_,String>(2)?,"kind":r.get::<_,String>(3)?,"detail":r.get::<_,String>(4)?})
+        )?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
+fn write_events(
+    db: &mut Connection,
+    id: &str,
+    mut outputs: HashMap<String, Output>,
+    rx: mpsc::Receiver<Work>,
+    lost: &AtomicU64,
+) -> Result<()> {
+    let mut last_flush = Instant::now();
+    loop {
+        let wait = Duration::from_secs(2).saturating_sub(last_flush.elapsed());
+        let work = match rx.recv_timeout(wait) {
+            Ok(w) => Some(w),
+            Err(mpsc::RecvTimeoutError::Timeout) => None,
+            Err(_) => Some(Work::End("worker_error".into())),
+        };
+        let at = now();
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(Work::Entry(e)) = work {
+            let target = e.target.as_deref().unwrap_or("");
+            if let Some(o) = outputs.get_mut(target) {
+                o.advance(e.at);
+                if let Some(state) = e.state {
+                    if state == "connecting" {
+                        o.attempt = 0;
+                    }
+                    if state == "retrying" {
+                        o.retries += 1;
+                    }
+                    if state != o.state {
+                        event(&tx, id, e.at, target, "output", &state)?;
+                        o.state = state;
+                    }
+                }
+                if let Some(value) = e.bytes
+                    && value > o.attempt
+                {
+                    o.total += value - o.attempt;
+                    o.attempt = value;
+                }
+                o.save(&tx, id, target)?;
+            }
+            if let Some((kind, detail)) = e.note {
+                event(&tx, id, e.at, target, &kind, &detail)?;
+                if kind == "source" && matches!(detail.as_str(), "idle" | "failed") {
+                    for (key, o) in &mut outputs {
+                        o.advance(e.at);
+                        if o.state != "stopped" {
+                            o.state = "waiting_source".into();
+                        }
+                        o.save(&tx, id, key)?;
+                    }
+                }
+            }
+        } else if let Some(Work::End(reason)) = work {
+            for (key, o) in &mut outputs {
+                o.advance(at);
+                o.save(&tx, id, key)?;
+            }
+            tx.execute(
+                "UPDATE broadcasts SET lost=?2,seen=?3 WHERE id=?1",
+                params![id, lost.load(Ordering::Relaxed), at],
+            )?;
+            finish(&tx, id, at, &reason)?;
+            tx.commit()?;
+            return Ok(());
+        }
+        if last_flush.elapsed() >= Duration::from_secs(2) {
+            tx.execute(
+                "UPDATE broadcasts SET seen=?2,lost=?3 WHERE id=?1",
+                params![id, at, lost.load(Ordering::Relaxed)],
+            )?;
+            for (key, o) in &mut outputs {
+                o.advance(at);
+                o.save(&tx, id, key)?;
+            }
+            last_flush = Instant::now();
+        }
+        tx.commit()?;
+    }
+}

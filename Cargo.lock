@@ -2441,7 +2441,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "glam",
  "gltf",
@@ -2454,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar-worker"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "orange-avatar",
  "serde_json",
@@ -2462,7 +2462,7 @@ dependencies = [
 
 [[package]]
 name = "orange-dialogue"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "reqwest",
  "serde",
@@ -2472,13 +2472,14 @@ dependencies = [
 
 [[package]]
 name = "orange-media-worker"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "bytes",
  "image",
  "orange-avatar",
  "orange-dialogue",
+ "orange-sessions",
  "orange-voice",
  "rml_rtmp",
  "serde",
@@ -2491,14 +2492,25 @@ dependencies = [
 
 [[package]]
 name = "orange-program"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde",
 ]
 
 [[package]]
+name = "orange-sessions"
+version = "0.1.6"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "orange-streaming"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "cpal",
@@ -2507,18 +2519,20 @@ dependencies = [
  "orange-avatar",
  "orange-dialogue",
  "orange-program",
+ "orange-sessions",
  "orange-voice",
  "rfd",
  "rusqlite",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "orange-voice"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "hound",
  "windows 0.62.2",
@@ -4539,7 +4553,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "orange-avatar",
  "orange-program",

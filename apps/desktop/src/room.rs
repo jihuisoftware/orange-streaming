@@ -3,21 +3,24 @@ use std::error::Error;
 use std::path::PathBuf;
 
 pub struct Room {
+    pub id: i64,
     pub title: String,
     pub opening: String,
-    revision: i64,
+    pub revision: i64,
 }
 
-pub struct RoomStore(Connection);
+pub struct RoomStore {
+    db: Connection,
+    active: i64,
+}
 
 impl RoomStore {
     pub fn saved_destinations(&self) -> Result<Option<Vec<u8>>, Box<dyn Error + Send + Sync>> {
-        self.0.execute_batch("CREATE TABLE IF NOT EXISTS relay_destinations(id INTEGER PRIMARY KEY, sealed BLOB NOT NULL)")?;
         let sealed: Option<Vec<u8>> = self
-            .0
+            .db
             .query_row(
-                "SELECT sealed FROM relay_destinations WHERE id=1",
-                [],
+                "SELECT sealed FROM relay_destinations WHERE id=?1",
+                [self.active],
                 |r| r.get(0),
             )
             .optional()?;
@@ -26,29 +29,69 @@ impl RoomStore {
             .transpose()?)
     }
 
-    pub fn save_destinations(&self, bytes: &[u8]) -> Result<(), Box<dyn Error + Send + Sync>> {
-        let sealed = crate::secrets::transform(bytes, true)?;
-        self.0.execute("INSERT INTO relay_destinations(id,sealed) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET sealed=excluded.sealed",[sealed])?;
+    pub fn save_destinations(
+        &mut self,
+        room: &mut Room,
+        bytes: &[u8],
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let revision: i64 =
+            tx.query_row("SELECT revision FROM rooms WHERE id=?1", [room.id], |r| {
+                r.get(0)
+            })?;
+        if self.active != room.id || revision != room.revision {
+            return Err("房间草稿已更新，请重新载入后开播".into());
+        }
+        let previous: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT sealed FROM relay_destinations WHERE id=?1",
+                [room.id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let changed = previous
+            .map(|blob| crate::secrets::transform(&blob, false))
+            .transpose()?
+            .as_deref()
+            != Some(bytes);
+        if changed {
+            let sealed = crate::secrets::transform(bytes, true)?;
+            tx.execute("INSERT INTO relay_destinations(id,sealed) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET sealed=excluded.sealed",params![room.id,sealed])?;
+            tx.execute(
+                "UPDATE rooms SET revision=revision+1 WHERE id=?1",
+                [room.id],
+            )?;
+        }
+        tx.commit()?;
+        if changed {
+            room.revision += 1;
+        }
         Ok(())
     }
 
     /// A restart or second window addresses the same worker without storing secrets in plaintext.
     pub fn relay_keys(&mut self) -> Result<[String; 2], Box<dyn Error + Send + Sync>> {
         let tx = self
-            .0
+            .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS relay_identity(id INTEGER PRIMARY KEY, sealed BLOB NOT NULL)")?;
         let sealed: Option<Vec<u8>> = tx
-            .query_row("SELECT sealed FROM relay_identity WHERE id=1", [], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT sealed FROM relay_identity WHERE id=?1",
+                [self.active],
+                |row| row.get(0),
+            )
             .optional()?;
         let keys = if let Some(data) = sealed {
             serde_json::from_slice(&crate::secrets::transform(&data, false)?)?
         } else {
             let keys = [crate::secrets::token()?, crate::secrets::token()?];
             let data = crate::secrets::transform(&serde_json::to_vec(&keys)?, true)?;
-            tx.execute("INSERT INTO relay_identity(id,sealed) VALUES(1,?1)", [data])?;
+            tx.execute(
+                "INSERT INTO relay_identity(id,sealed) VALUES(?1,?2)",
+                params![self.active, data],
+            )?;
             keys
         };
         tx.commit()?;
@@ -65,8 +108,10 @@ impl RoomStore {
     }
 
     fn initialize(db: Connection) -> rusqlite::Result<Self> {
+        db.busy_timeout(std::time::Duration::from_secs(3))?;
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS rooms (
+            "PRAGMA journal_mode=WAL;
+             CREATE TABLE IF NOT EXISTS rooms (
                  id INTEGER PRIMARY KEY,
                  title TEXT NOT NULL,
                  opening TEXT NOT NULL,
@@ -78,9 +123,91 @@ impl RoomStore {
                  asset_id TEXT NOT NULL, version TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL UNIQUE,
                  PRIMARY KEY (asset_id,version)
              );
-             CREATE TABLE IF NOT EXISTS room_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS room_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS last_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), room_id INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_ports(room_id INTEGER PRIMARY KEY, input_port INTEGER NOT NULL UNIQUE CHECK(input_port%2=0));
+             CREATE TABLE IF NOT EXISTS relay_identity(id INTEGER PRIMARY KEY,sealed BLOB NOT NULL);
+             CREATE TABLE IF NOT EXISTS relay_destinations(id INTEGER PRIMARY KEY,sealed BLOB NOT NULL);
+             INSERT OR IGNORE INTO room_ports VALUES(1,19350);",
         )?;
-        Ok(Self(db))
+        let active = db
+            .query_row(
+                "SELECT r.id FROM rooms r JOIN last_room s ON s.room_id=r.id WHERE s.singleton=1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(1);
+        Ok(Self { db, active })
+    }
+
+    pub fn rooms(&self) -> rusqlite::Result<Vec<(i64, String)>> {
+        self.db
+            .prepare("SELECT id,title FROM rooms ORDER BY id")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    }
+    pub fn select(&mut self, id: i64) -> rusqlite::Result<Room> {
+        let room = self.load_id(id)?;
+        self.db.execute("INSERT INTO last_room VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET room_id=excluded.room_id",[id])?;
+        self.active = id;
+        Ok(room)
+    }
+    pub fn create(&mut self, name: &str) -> orange_avatar::Result<Room> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 80 {
+            return Err("房间名需要 1–80 个字符".into());
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT INTO rooms(title,opening,revision) VALUES(?1,'欢迎来到直播间。',1)",
+            [name],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute("INSERT INTO last_room VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET room_id=excluded.room_id",[id])?;
+        tx.commit()?;
+        self.active = id;
+        Ok(self.load()?)
+    }
+    /// The original room retains its old OBS address. Each additional room reserves a distinct
+    /// even/odd ingest and control pair for reattachment across desktop restarts.
+    pub fn ports(&mut self) -> orange_avatar::Result<(std::net::SocketAddr, std::net::SocketAddr)> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let port: Option<u16> = tx
+            .query_row(
+                "SELECT input_port FROM room_ports WHERE room_id=?1",
+                [self.active],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let local = |p| std::net::SocketAddr::from(([127, 0, 0, 1], p));
+        let port = if let Some(port) = port {
+            port
+        } else {
+            let base: u16 =
+                tx.query_row("SELECT MAX(input_port) FROM room_ports", [], |r| r.get(0))?;
+            let mut selected = None;
+            for p in (u32::from(base) + 2..=65534).step_by(2) {
+                let p = p as u16;
+                if let Ok(_input) = std::net::TcpListener::bind(local(p))
+                    && let Ok(_admin) = std::net::TcpListener::bind(local(p + 1))
+                {
+                    tx.execute(
+                        "INSERT INTO room_ports VALUES(?1,?2)",
+                        params![self.active, p],
+                    )?;
+                    selected = Some(p);
+                    break;
+                }
+            }
+            selected.ok_or("无法为房间分配可用的本机端口")?
+        };
+        tx.commit()?;
+        Ok((local(port), local(port + 1)))
     }
 
     pub fn characters(&self) -> orange_avatar::Result<(Vec<crate::characters::Entry>, String)> {
@@ -99,7 +226,7 @@ impl RoomStore {
         }
         let root = library_path()?;
         let mut stmt = self
-            .0
+            .db
             .prepare("SELECT name, version, digest FROM character_packs ORDER BY name,version")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
@@ -121,10 +248,10 @@ impl RoomStore {
             });
         }
         let selected: Option<String> = self
-            .0
+            .db
             .query_row(
-                "SELECT asset_key FROM room_characters WHERE room_id=1",
-                [],
+                "SELECT asset_key FROM room_characters WHERE room_id=?1",
+                [self.active],
                 |r| r.get(0),
             )
             .optional()?;
@@ -146,7 +273,7 @@ impl RoomStore {
             return Ok(id.to_owned());
         }
         let tx = self
-            .0
+            .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute(
             "INSERT OR IGNORE INTO character_packs VALUES(?1,?2,?3,?4)",
@@ -165,27 +292,31 @@ impl RoomStore {
     }
     pub fn choose_character(&mut self, room: &mut Room, key: &str) -> orange_avatar::Result<()> {
         let tx = self
-            .0
+            .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         if tx.execute(
-            "UPDATE rooms SET revision=revision+1 WHERE id=1 AND revision=?1",
-            [room.revision],
+            "UPDATE rooms SET revision=revision+1 WHERE id=?1 AND revision=?2",
+            params![room.id, room.revision],
         )? != 1
         {
             return Err("房间已在其他窗口更新，请重新打开".into());
         }
-        tx.execute("INSERT INTO room_characters VALUES(1,?1) ON CONFLICT(room_id) DO UPDATE SET asset_key=excluded.asset_key",[key])?;
+        tx.execute("INSERT INTO room_characters VALUES(?1,?2) ON CONFLICT(room_id) DO UPDATE SET asset_key=excluded.asset_key",params![room.id,key])?;
         tx.commit()?;
         room.revision += 1;
         Ok(())
     }
 
     pub fn load(&self) -> rusqlite::Result<Room> {
-        self.0.query_row(
-            "SELECT title, opening, revision FROM rooms WHERE id = 1",
-            [],
+        self.load_id(self.active)
+    }
+    fn load_id(&self, id: i64) -> rusqlite::Result<Room> {
+        self.db.query_row(
+            "SELECT title, opening, revision FROM rooms WHERE id = ?1",
+            [id],
             |row| {
                 Ok(Room {
+                    id,
                     title: row.get(0)?,
                     opening: row.get(1)?,
                     revision: row.get(2)?,
@@ -195,10 +326,10 @@ impl RoomStore {
     }
 
     pub fn save(&self, room: &mut Room) -> Result<(), Box<dyn Error>> {
-        let changed = self.0.execute(
+        let changed = self.db.execute(
             "UPDATE rooms SET title = ?1, opening = ?2, revision = revision + 1
-             WHERE id = 1 AND revision = ?3",
-            params![room.title, room.opening, room.revision],
+             WHERE id = ?4 AND revision = ?3",
+            params![room.title, room.opening, room.revision, room.id],
         )?;
         if changed == 0 {
             return Err("其他窗口已更新这份草稿。请复制当前修改，然后重新打开工作台。".into());
@@ -211,6 +342,57 @@ impl RoomStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_room_migrates_and_new_drafts_stay_separate_across_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = folder.path().join("studio.sqlite3");
+        let legacy = Connection::open(&db).unwrap();
+        legacy.execute_batch("CREATE TABLE rooms(id INTEGER PRIMARY KEY,title TEXT NOT NULL,opening TEXT NOT NULL,revision INTEGER NOT NULL);
+            INSERT INTO rooms VALUES(1,'原房间','原台词',9);").unwrap();
+        let mut store = RoomStore::initialize(legacy).unwrap();
+        let old = store.load().unwrap();
+        assert_eq!((old.id, old.revision), (1, 9));
+        assert_eq!(store.ports().unwrap().0.port(), 19350);
+        let mut second = store.create("第二直播间").unwrap();
+        second.opening = "第二套台词".into();
+        store.save(&mut second).unwrap();
+        store.choose_character(&mut second, "copper-fox").unwrap();
+        let ports = store.ports().unwrap();
+        assert_ne!(ports.0.port(), 19350);
+        assert_eq!(ports.0.port() + 1, ports.1.port());
+        drop(store);
+        let mut reopened = RoomStore::initialize(Connection::open(db).unwrap()).unwrap();
+        assert_eq!(reopened.load().unwrap().id, second.id);
+        assert_eq!(reopened.ports().unwrap(), ports);
+        assert_eq!(reopened.characters().unwrap().1, "copper-fox");
+        assert_eq!(reopened.select(1).unwrap().opening, "原台词");
+        assert_eq!(reopened.characters().unwrap().1, "orange-duck");
+        assert_eq!(reopened.rooms().unwrap().len(), 2);
+    }
+
+    #[test]
+    #[ignore = "requires Windows per-user DPAPI"]
+    fn encrypted_targets_and_worker_keys_are_room_scoped() {
+        let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let a = store.relay_keys().unwrap();
+        let mut draft = store.load().unwrap();
+        let mut stale = store.load().unwrap();
+        store.save_destinations(&mut draft, b"private-a").unwrap();
+        assert!(
+            store
+                .save_destinations(&mut stale, b"older-target")
+                .is_err()
+        );
+        let mut second = store.create("第二间").unwrap();
+        let b = store.relay_keys().unwrap();
+        assert_ne!(a[0], b[0]);
+        assert_ne!(a[1], b[1]);
+        assert!(store.saved_destinations().unwrap().is_none());
+        store.save_destinations(&mut second, b"private-b").unwrap();
+        store.select(1).unwrap();
+        assert_eq!(store.relay_keys().unwrap(), a);
+        assert_eq!(store.saved_destinations().unwrap().unwrap(), b"private-a");
+    }
 
     #[test]
     fn character_choice_is_versioned_and_survives_reopening_the_room() {
@@ -248,10 +430,11 @@ mod tests {
         assert_eq!(first, store.relay_keys().unwrap());
         assert!(store.saved_destinations().unwrap().is_none());
         let plain = b"example-test-stream-secret";
-        store.save_destinations(plain).unwrap();
+        let mut draft = store.load().unwrap();
+        store.save_destinations(&mut draft, plain).unwrap();
         assert_eq!(store.saved_destinations().unwrap().unwrap(), plain);
         let blob: Vec<u8> = store
-            .0
+            .db
             .query_row(
                 "SELECT sealed FROM relay_destinations WHERE id=1",
                 [],

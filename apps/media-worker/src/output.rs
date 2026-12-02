@@ -161,11 +161,25 @@ impl Publisher {
     }
 }
 
+struct Attempt<'a> {
+    id: &'a str,
+    bytes: u64,
+}
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        crate::monitor::report(
+            serde_json::json!({"destination":self.id,"completed_bytes":self.bytes}),
+        );
+    }
+}
 async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
     let mut publisher = timeout(Duration::from_secs(12), Publisher::connect(dest)).await??;
     let (mut headers, mut rx) = feed.subscribe();
     let mut base = None;
-    let mut bytes = 0;
+    let mut attempt = Attempt {
+        id: &dest.id,
+        bytes: 0,
+    };
     let mut last_report = Instant::now();
     let mut startup = true;
     let mut buf = [0; 8192];
@@ -202,12 +216,12 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
                 let elapsed = ts.wrapping_sub(origin);
                 if !startup || elapsed as i32 >= 0 {
                     if elapsed >= 1000 {startup=false;}
-                    let first = bytes == 0;
+                    let first = attempt.bytes == 0;
                     let len = data.len();
                     publisher.media(video,elapsed,data).await?;
-                    bytes += len as u64;
+                    attempt.bytes += len as u64;
                     if first || last_report.elapsed() >= Duration::from_secs(1) {
-                        status(&dest.id,"sending",bytes);
+                        status(&dest.id,"sending",attempt.bytes);
                         last_report = Instant::now();
                     }
                 }
