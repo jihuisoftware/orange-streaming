@@ -127,6 +127,8 @@ pub fn report(mut event: Value) {
     // Live operators may inspect the answer in the authenticated snapshot. Keep text out of logs.
     if let Some(cue) = event.get_mut("cue").and_then(Value::as_object_mut) {
         cue.remove("utterance");
+        cue.remove("material_refs");
+        cue.remove("draft");
     }
     let _ = monitor.events.try_send(event);
 }

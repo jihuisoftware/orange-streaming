@@ -19,6 +19,8 @@ struct Target {
 }
 
 enum Action {
+    Review(u64, Option<String>),
+    Script(String, u64, Value),
     Ask(String, String, String),
     Inspect,
     Start(Vec<(String, Target)>, Option<NativeStart>, Launch),
@@ -29,6 +31,7 @@ enum Action {
 }
 #[derive(serde::Serialize)]
 struct NativeStart {
+    rundown: orange_program::rundown::Rundown,
     name: String,
     asset: orange_avatar::Asset,
     opening: String,
@@ -44,6 +47,8 @@ struct Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    rundown: Value,
     #[serde(default)]
     history: Value,
     #[serde(default)]
@@ -89,8 +94,12 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     BufReader::new(socket.take(128 * 1024)).read_line(&mut reply)?;
     let reply: Value =
         serde_json::from_str(&reply).map_err(|_| io::Error::other("无法验证媒体进程响应"))?;
-    if reply.get("error").is_some() {
-        return Err(io::Error::other("媒体进程拒绝操作"));
+    if let Some(error) = reply["error"].as_str() {
+        return Err(io::Error::other(match error {
+            "programme changed" => "节目播放位置已改变，请查看当前段后重试",
+            "stale session" => "当前场次已更换，请刷新中控后重试",
+            _ => "媒体进程拒绝操作",
+        }));
     }
     Ok(Some(reply))
 }
@@ -130,6 +139,12 @@ impl Manager {
             .collect();
         let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
+        let payload = serde_json::to_vec(&config)?;
+        if payload.len() + 1 > 256 * 1024 {
+            return Err(io::Error::other(
+                "开播配置超过 256 KiB，请减少节目内容或资料数量",
+            ));
+        }
         let mut child = Command::new(&self.executable)
             .creation_flags(0x08000000)
             .stdin(Stdio::piped())
@@ -138,7 +153,8 @@ impl Manager {
             .spawn()?;
         let started = (|| {
             if let Some(mut pipe) = child.stdin.take() {
-                writeln!(pipe, "{config}")?;
+                pipe.write_all(&payload)?;
+                pipe.write_all(b"\n")?;
             }
             let end = Instant::now() + Duration::from_secs(5);
             loop {
@@ -175,6 +191,10 @@ impl Manager {
     fn execute(&self, action: Action, expected: Option<String>) -> io::Result<Option<Snapshot>> {
         let stopping = matches!(action, Action::Stop);
         let mut message = match action {
+            Action::Review(id, text) => json!({"command":"review","generation":id,"text":text}),
+            Action::Script(id, revision, operation) => {
+                json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
+            }
             Action::Inspect => return self.inspect(),
             Action::Start(targets, native, spec) => return self.start(targets, native, Some(spec)),
             Action::Ask(id, model, question) => {
@@ -196,6 +216,8 @@ impl Manager {
 }
 
 pub struct Relay {
+    review_id: Option<u64>,
+    review_text: String,
     input: SocketAddr,
     inspecting: bool,
     mic: Microphone,
@@ -241,6 +263,8 @@ impl Relay {
             }
         });
         let mut relay = Self {
+            review_id: None,
+            review_text: String::new(),
             input,
             inspecting: false,
             mic: Microphone::default(),
@@ -333,6 +357,8 @@ impl Relay {
                         != snapshot.as_ref().and_then(|s| s.session_id.as_ref())
                     {
                         self.mic.cancel();
+                        self.review_id = None;
+                        self.review_text.clear();
                         self.question.clear();
                         self.announce.clear();
                     }
@@ -413,6 +439,96 @@ impl Relay {
             }
             let mut action = None;
             if native && snapshot.source == "publishing" {
+                if let Some(segments) = snapshot.rundown["segments"].as_array() {
+                    let run = &snapshot.rundown;
+                    let index = run["index"].as_u64().map(|i| i as usize);
+                    let state = run["state"].as_str().unwrap_or("");
+                    let title = index
+                        .and_then(|i| segments.get(i))
+                        .and_then(|s| s["title"].as_str())
+                        .unwrap_or("节目单已结束");
+                    let mut op = None;
+                    ui.group(|ui| {
+                        ui.strong(format!("节目单 · 第 {} 轮 · {title}", run["cycle"]));
+                        ui.label(format!(
+                            "{}　{:.1} / {:.1} 秒",
+                            match state {
+                                "playing" => "正在播报",
+                                "paused" => "已暂停",
+                                "held" => "等待恢复",
+                                "interrupted" => "人工插播中",
+                                "waiting_output" => "等待目的地",
+                                "completed" => "已播完",
+                                "failed" => "素材准备失败",
+                                _ => "正在准备",
+                            },
+                            run["position_ms"].as_u64().unwrap_or(0) as f64 / 1000.,
+                            run["total_ms"].as_u64().unwrap_or(0) as f64 / 1000.
+                        ));
+                        if let Some(error) = run["error"].as_str() {
+                            ui.colored_label(ui.visuals().error_fg_color, error);
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            let resume =
+                                matches!(state, "paused" | "held" | "completed" | "failed");
+                            if ui
+                                .add_enabled(
+                                    !self.busy,
+                                    egui::Button::new(if resume {
+                                        "恢复 / 重播"
+                                    } else {
+                                        "暂停节目单"
+                                    }),
+                                )
+                                .clicked()
+                            {
+                                op = Some(json!({"action":if resume{"resume"}else{"pause"}}));
+                            }
+                            if ui
+                                .add_enabled(
+                                    !self.busy && index.is_some(),
+                                    egui::Button::new("跳过本段"),
+                                )
+                                .clicked()
+                            {
+                                op = Some(json!({"action":"skip"}));
+                            }
+                            egui::ComboBox::from_id_salt("live-script-jump")
+                                .selected_text("定位段落")
+                                .show_ui(ui, |ui| {
+                                    for (i, s) in segments.iter().enumerate() {
+                                        if ui
+                                            .selectable_label(
+                                                index == Some(i),
+                                                format!(
+                                                    "{}　{}",
+                                                    i + 1,
+                                                    s["title"].as_str().unwrap_or("")
+                                                ),
+                                            )
+                                            .clicked()
+                                        {
+                                            op = Some(json!({"action":"jump","index":i}));
+                                        }
+                                    }
+                                });
+                        });
+                    });
+                    if let Some(operation) = op
+                        && !self.busy
+                    {
+                        match crate::secrets::token() {
+                            Ok(id) => {
+                                action = Some(Action::Script(
+                                    id,
+                                    run["revision"].as_u64().unwrap_or(0),
+                                    operation,
+                                ))
+                            }
+                            Err(e) => self.error = e.to_string(),
+                        }
+                    }
+                }
                 if let Some((_, tex)) = &self.preview {
                     ui.image((tex.id(), egui::vec2(320., 180.)));
                 }
@@ -462,12 +578,58 @@ impl Relay {
                         "speaking" => "正在播报",
                         "failed" => "本轮播报失败",
                         "cancelled" => "已打断",
+                        "expired" => "等待已超时，本轮不会播出",
+                        "awaiting_review" => "回答等待人工审核",
+                        "approved" => "已批准播出",
+                        "rejected" => "回答已丢弃",
                         "finished" => "播报结束",
                         _ => "待机",
                     });
                 }
                 if let Some(text) = snapshot.cue["utterance"].as_str() {
                     ui.label(text);
+                }
+                if snapshot.cue["state"] == "awaiting_review"
+                    && let Some(id) = snapshot.cue["generation"].as_u64()
+                {
+                    if self.review_id != Some(id) {
+                        self.review_id = Some(id);
+                        self.review_text = snapshot.cue["draft"].as_str().unwrap_or("").into();
+                    }
+                    ui.label("待审核回答");
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.review_text)
+                            .desired_rows(3)
+                            .char_limit(2000),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                !self.busy && !self.review_text.trim().is_empty(),
+                                egui::Button::new("批准并播出"),
+                            )
+                            .clicked()
+                        {
+                            action = Some(Action::Review(id, Some(self.review_text.trim().into())));
+                        }
+                        if ui
+                            .add_enabled(!self.busy, egui::Button::new("丢弃回答"))
+                            .clicked()
+                        {
+                            action = Some(Action::Review(id, None));
+                        }
+                    });
+                }
+                if let Some(refs) = snapshot.cue["material_refs"].as_array()
+                    && !refs.is_empty()
+                {
+                    ui.label(format!(
+                        "参考资料：{}",
+                        refs.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join("、")
+                    ));
                 }
                 if let Some(err) = snapshot.cue["error"].as_str() {
                     ui.colored_label(ui.visuals().error_fg_color, err);
@@ -596,6 +758,12 @@ impl Relay {
                 )
                 .clicked()
             {
+                if self.use_actor
+                    && let Err(e) = room.rundown.validate(true)
+                {
+                    self.error = e;
+                    return;
+                }
                 let targets = self
                     .inputs
                     .iter()
@@ -644,6 +812,10 @@ impl Relay {
                         self.submit(Action::Start(
                             targets,
                             self.use_actor.then(|| NativeStart {
+                                rundown: orange_program::rundown::Rundown {
+                                    materials: room.rundown.materials.published(),
+                                    ..room.rundown.clone()
+                                },
                                 name: actor_name.to_owned(),
                                 asset: asset.clone(),
                                 opening: room.opening.clone(),

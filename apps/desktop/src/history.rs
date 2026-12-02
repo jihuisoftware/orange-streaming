@@ -4,6 +4,7 @@ use std::sync::mpsc;
 
 #[derive(Default)]
 pub struct History {
+    pub template: Option<(String, orange_program::rundown::Rundown, String)>,
     export_status: String,
     exporting: Option<mpsc::Receiver<orange_sessions::Result<std::path::PathBuf>>>,
     rows: Vec<Summary>,
@@ -149,6 +150,40 @@ impl History {
                     ui.label(&r.opening);
                 });
             }
+            if r.mode == "native" {
+                if !r.rundown.materials.cards.is_empty() {
+                    ui.collapsing(
+                        format!("本场已审核资料 · {} 条", r.rundown.materials.cards.len()),
+                        |ui| {
+                            for card in &r.rundown.materials.cards {
+                                ui.strong(format!("{}　{}", card.code, card.title));
+                                ui.label(&card.facts);
+                            }
+                        },
+                    );
+                }
+                ui.collapsing(
+                    format!("冻结节目单 · {} 段", r.rundown.items.len()),
+                    |ui| {
+                        for (i, segment) in r.rundown.items.iter().enumerate() {
+                            ui.strong(format!(
+                                "{}　{}　{}",
+                                i + 1,
+                                segment.kind.label(),
+                                segment.title
+                            ));
+                            ui.label(&segment.text);
+                        }
+                    },
+                );
+                if ui
+                    .button("用本场节目新建房间")
+                    .on_hover_text("复制角色、开场词与冻结节目单，目的地留空。")
+                    .clicked()
+                {
+                    self.template = Some((r.opening.clone(), r.rundown.clone(), r.actor.clone()));
+                }
+            }
             for o in &r.outputs {
                 ui.group(|ui| {
                     ui.strong(format!("{} · {}", o.id, o.host));
@@ -223,6 +258,7 @@ fn label(value: &str) -> &str {
         "failed" => "失败",
         "preparing" => "准备中",
         "cue" => "播报",
+        "script" => "节目单",
         "renderer" => "渲染器",
         "fallback" => "使用备用画面",
         other => other,

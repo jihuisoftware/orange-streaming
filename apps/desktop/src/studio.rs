@@ -12,6 +12,7 @@ const ACCENT: Color32 = Color32::from_rgb(201, 75, 25);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
+    Programme,
     Rooms,
     Rehearsal,
     Live,
@@ -19,6 +20,8 @@ enum View {
 }
 
 pub struct Studio {
+    editor: crate::programme::Editor,
+    template: Option<(String, orange_program::rundown::Rundown, String)>,
     mic: Microphone,
     characters: crate::characters::Characters,
     view: View,
@@ -48,6 +51,7 @@ pub struct Studio {
     model: String,
     question: String,
     model_busy: bool,
+    reference_codes: Vec<String>,
     chat_status: String,
     pending_question: Option<String>,
     waiting_for_speech: Option<Exchange>,
@@ -65,6 +69,8 @@ impl Studio {
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
         Ok(Self {
+            editor: Default::default(),
+            template: None,
             mic: Microphone::default(),
             characters,
             view: View::Rehearsal,
@@ -94,6 +100,7 @@ impl Studio {
             model: String::new(),
             question: String::new(),
             model_busy: false,
+            reference_codes: Vec::new(),
             chat_status: String::new(),
             pending_question: None,
             waiting_for_speech: None,
@@ -118,6 +125,7 @@ impl Studio {
     }
 
     fn stop(&mut self) {
+        self.reference_codes.clear();
         self.speech_origin = None;
         self.speech_sample = None;
         self.characters.invalidate_pose();
@@ -235,11 +243,13 @@ impl Studio {
             self.mic.cancel();
             self.stop();
             let question = self.question.trim().to_owned();
-            self.dialogue.ask(
+            self.reference_codes = self.dialogue.ask_with_materials(
                 &self.model,
                 self.characters.name(),
                 &self.history,
                 &question,
+                &self.room.rundown.materials,
+                false,
             );
             self.pending_question = Some(question);
             self.question.clear();
@@ -247,6 +257,9 @@ impl Studio {
             self.chat_status = "正在等待本地模型回答…".into();
         }
         ui.label(&self.chat_status);
+        if !self.reference_codes.is_empty() {
+            ui.label(format!("参考资料：{}", self.reference_codes.join("、")));
+        }
     }
 }
 
@@ -329,11 +342,13 @@ impl eframe::App for Studio {
                         Err(e) => self.room_error = e.to_string(),
                     });
                 if ui.button("新建房间").clicked() {
+                    self.template = None;
                     self.creating = true;
                     self.room_error.clear();
                 }
                 ui.selectable_value(&mut self.view, View::Rooms, "总览");
                 ui.selectable_value(&mut self.view, View::Rehearsal, "角色排练");
+                ui.selectable_value(&mut self.view, View::Programme, "节目单");
                 ui.selectable_value(&mut self.view, View::Live, "直播中控");
                 ui.selectable_value(&mut self.view, View::History, "场次记录");
             });
@@ -364,7 +379,12 @@ impl eframe::App for Studio {
                 });
         }
         let new_room = if create {
-            Some(self.store.create(&self.new_title))
+            Some(if let Some((opening, sheet, actor)) = &self.template {
+                self.store
+                    .create_template(&self.new_title, opening, sheet, actor)
+            } else {
+                self.store.create(&self.new_title)
+            })
         } else {
             pick.filter(|id| *id != self.room.id)
                 .map(|id| self.store.select(id).map_err(Into::into))
@@ -384,6 +404,8 @@ impl eframe::App for Studio {
                     self.question.clear();
                     self.room_error.clear();
                     self.new_title.clear();
+                    self.template = None;
+                    self.editor = Default::default();
                     self.creating = false;
                     self.status = "草稿已载入".into();
                     self.past = Default::default();
@@ -441,6 +463,39 @@ impl eframe::App for Studio {
             egui::CentralPanel::default().show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.past.show(ui, self.room.id));
             });
+            if let Some(template) = self.past.template.take() {
+                self.template = Some(template);
+                self.creating = true;
+                self.new_title = format!("{} 节目副本", self.room.title);
+            }
+            return;
+        }
+        if self.view == View::Programme {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(action) =
+                        self.editor
+                            .show(ui, &mut self.store, &mut self.room, self.speaking)
+                    {
+                        self.stop();
+                        if let crate::programme::Audition::Speak(text) = action {
+                            match self.speech.speak(&text) {
+                                Ok(()) => {
+                                    self.speaking = true;
+                                    self.speech_status = "正在试听本段…".into();
+                                }
+                                Err(e) => self.speech_status = e.to_string(),
+                            }
+                        }
+                    }
+                    if !self.speech_status.is_empty() {
+                        ui.label(&self.speech_status);
+                    }
+                })
+            });
+            if self.speaking {
+                ctx.request_repaint_after(Duration::from_millis(35));
+            }
             return;
         }
         if self.view == View::Live {

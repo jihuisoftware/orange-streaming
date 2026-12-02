@@ -13,6 +13,7 @@ url = "2"
 serde.workspace = true
 serde_json.workspace = true
 orange-avatar = { path = "../../crates/avatar" }
+orange-program = { path="../../crates/program" }
 orange-voice = { path = "../../crates/voice" }
 orange-dialogue = { path = "../../crates/dialogue" }
 orange-sessions={path="../../crates/sessions"}

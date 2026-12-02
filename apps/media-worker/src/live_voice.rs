@@ -31,6 +31,10 @@ struct Clip {
     pcm: Vec<i16>,
 }
 struct Turn {
+    review_required: bool,
+    draft_ready: bool,
+    approved: Option<String>,
+    deadline: std::time::Instant,
     clauses: usize,
     id: u64,
     question: Option<String>,
@@ -66,12 +70,24 @@ impl State {
 }
 
 pub struct Voice {
+    review_answers: bool,
+    wait_limit: Duration,
     generation: Arc<AtomicU64>,
     jobs: watch::Sender<Option<(u64, Prompt)>>,
     state: Arc<Mutex<State>>,
 }
+struct Host {
+    character: String,
+    materials: orange_program::materials::Catalog,
+    review: bool,
+}
 impl Voice {
-    pub fn start(character: String) -> io::Result<Self> {
+    pub fn start(
+        character: String,
+        wait_limit: Duration,
+        materials: orange_program::materials::Catalog,
+        review_answers: bool,
+    ) -> io::Result<Self> {
         let generation = Arc::new(AtomicU64::new(0));
         let active = Arc::clone(&generation);
         let state = Arc::new(Mutex::new(State::default()));
@@ -81,13 +97,18 @@ impl Voice {
             .enable_all()
             .build()?;
         let mut dialogue = Dialogue::open()?;
+        let host = Host {
+            character,
+            materials,
+            review: review_answers,
+        };
         std::thread::spawn(move || {
             while rt.block_on(changes.changed()).is_ok() {
                 let Some((id, prompt)) = changes.borrow_and_update().clone() else {
                     continue;
                 };
                 let cancelled = || active.load(Ordering::Acquire) != id;
-                let result = prepare(id, prompt, &character, &pipeline, &mut dialogue, &cancelled);
+                let result = prepare(id, prompt, &host, &pipeline, &mut dialogue, &cancelled);
                 if let Err(error) = result {
                     let mut state = pipeline.lock().expect("live voice");
                     if state.turn.as_ref().is_some_and(|turn| turn.id == id) {
@@ -100,6 +121,8 @@ impl Voice {
             }
         });
         Ok(Self {
+            review_answers,
+            wait_limit,
             generation,
             jobs,
             state,
@@ -132,6 +155,10 @@ impl Voice {
             Prompt::Say(_) => (None, "synthesizing"),
         };
         s.turn = Some(Turn {
+            review_required: self.review_answers && question.is_some(),
+            draft_ready: false,
+            approved: None,
+            deadline: std::time::Instant::now() + self.wait_limit,
             id,
             question,
             ready: VecDeque::new(),
@@ -145,6 +172,53 @@ impl Voice {
         monitor::report(json!({"cue":{"generation":id,"state":status}}));
         self.jobs.send_replace(Some((id, prompt)));
         Ok(id)
+    }
+    pub fn review(&self, id: u64, approved: Option<String>) -> Result<(), &'static str> {
+        let mut s = self.state.lock().expect("live voice");
+        let t = s
+            .turn
+            .as_mut()
+            .filter(|t| t.id == id)
+            .ok_or("stale answer")?;
+        if !t.review_required
+            || !t.draft_ready
+            || t.first_sample.is_none() && std::time::Instant::now() >= t.deadline
+        {
+            return Err("answer not awaiting review");
+        }
+        if let Some(text) = approved {
+            let text = text.trim();
+            if text.is_empty() || text.chars().count() > 2000 {
+                return Err("invalid reviewed text");
+            }
+            if let Some(previous) = &t.approved {
+                return if previous == text {
+                    Ok(())
+                } else {
+                    Err("review already committed")
+                };
+            }
+            t.approved = Some(text.into());
+            t.deadline = std::time::Instant::now() + self.wait_limit;
+            monitor::report(json!({"cue":{"generation":id,"state":"approved","draft":null}}));
+        } else {
+            if t.approved.is_some() {
+                return Err("review already committed");
+            }
+            self.generation.fetch_add(1, Ordering::AcqRel);
+            s.abandon();
+            self.jobs.send_replace(None);
+            monitor::report(json!({"cue":{"generation":id,"state":"rejected","draft":null}}));
+        }
+        Ok(())
+    }
+    pub fn waiting_for_approval(&self, id: u64) -> bool {
+        self.state
+            .lock()
+            .expect("live voice")
+            .turn
+            .as_ref()
+            .is_some_and(|t| t.id == id && t.review_required && t.approved.is_none())
     }
     pub fn cancel(&self) -> u64 {
         let mut s = self.state.lock().expect("live voice");
@@ -160,7 +234,7 @@ impl Voice {
 fn prepare(
     id: u64,
     prompt: Prompt,
-    character: &str,
+    host: &Host,
     state: &Mutex<State>,
     dialogue: &mut Dialogue,
     cancelled: &impl Fn() -> bool,
@@ -215,14 +289,53 @@ fn prepare(
         }
         Prompt::Ask { model, question } => {
             let history = state.lock().expect("live voice").history.clone();
-            dialogue.ask_streaming(&model, character, &history, &question);
+            let references = dialogue.ask_with_materials(
+                &model,
+                &host.character,
+                &history,
+                &question,
+                &host.materials,
+                !host.review,
+            );
+            monitor::report(json!({"cue":{"generation":id,"material_refs":references}}));
             loop {
                 if cancelled() {
                     dialogue.cancel();
                     return Ok(());
                 }
                 match dialogue.poll() {
-                    Some(Reply::Clause(text)) => synthesize(text)?,
+                    Some(Reply::Clause(text)) if !host.review => synthesize(text)?,
+                    Some(Reply::Clause(_)) => return Err("unexpected unreviewed stream".into()),
+                    Some(Reply::Answer(full)) if host.review => {
+                        {
+                            let mut s = state.lock().expect("live voice");
+                            let Some(t) = s.turn.as_mut().filter(|t| t.id == id) else {
+                                return Ok(());
+                            };
+                            t.draft_ready = true;
+                            monitor::report(
+                                json!({"cue":{"generation":id,"state":"awaiting_review","draft":full}}),
+                            );
+                        }
+                        let reviewed = loop {
+                            if cancelled() {
+                                return Ok(());
+                            }
+                            let decision = state
+                                .lock()
+                                .expect("live voice")
+                                .turn
+                                .as_ref()
+                                .filter(|t| t.id == id)
+                                .and_then(|t| t.approved.clone());
+                            if let Some(text) = decision {
+                                break text;
+                            }
+                            std::thread::sleep(Duration::from_millis(20));
+                        };
+                        synthesize(reviewed.clone())?;
+                        break reviewed;
+                    }
                     Some(Reply::Answer(full)) => break full,
                     Some(Reply::Error(e)) => return Err(e),
                     Some(Reply::Models(_) | Reply::Warmed(_)) => {
@@ -259,14 +372,28 @@ pub struct Track {
     completed: Vec<String>,
 }
 impl Track {
-    pub fn block(&mut self, voice: &Voice, sample: u64) -> ([i16; FRAME_SAMPLES], u8) {
+    pub fn block(&mut self, voice: &Voice, sample: u64) -> ([i16; FRAME_SAMPLES], u8, Option<u64>) {
         let mut block = [0; FRAME_SAMPLES];
         let mut s = voice.state.lock().expect("live voice");
+        if let Some(turn) = &s.turn
+            && turn.first_sample.is_none()
+            && std::time::Instant::now() >= turn.deadline
+        {
+            let id = turn.id;
+            voice.generation.fetch_add(1, Ordering::AcqRel);
+            s.abandon();
+            voice.jobs.send_replace(None);
+            monitor::report(json!({"cue":{"generation":id,"state":"expired"}}));
+        }
         let Some(turn) = &mut s.turn else {
             *self = Self::default();
             self.silence_id = s.pending_stop;
-            return (block, 0);
+            return (block, 0, None);
         };
+        if turn.review_required && turn.approved.is_none() {
+            *self = Self::default();
+            return (block, 0, None);
+        }
         if self.id != turn.id {
             *self = Self {
                 id: turn.id,
@@ -298,7 +425,7 @@ impl Track {
         }
         if pos == 0 {
             self.mouth = 0.;
-            return (block, 0);
+            return (block, 0, Some(self.id));
         }
         turn.end_sample = sample + pos as u64;
         if turn.first_audible.is_none() {
@@ -316,12 +443,13 @@ impl Track {
             / FRAME_SAMPLES as f32)
             .sqrt();
         self.mouth = self.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
-        (block, self.mouth.round() as u8)
+        (block, self.mouth.round() as u8, Some(self.id))
     }
-    pub fn encoded(&mut self, voice: &Voice, audible: bool) {
+    pub fn encoded(&mut self, voice: &Voice, audible: bool, silent: bool) {
         let mut s = voice.state.lock().expect("live voice");
         if let Some(id) = self.silence_id.take()
             && s.pending_stop == Some(id)
+            && silent
         {
             s.pending_stop = None;
             monitor::report(json!({"programme_silence":{"generation":id}}));
@@ -368,6 +496,10 @@ mod tests {
     fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
         let mut state = State {
             turn: Some(Turn {
+                review_required: false,
+                draft_ready: false,
+                approved: None,
+                deadline: std::time::Instant::now() + Duration::from_secs(60),
                 clauses: 2,
                 id: 8,
                 question: Some("现在播到哪里了？".into()),

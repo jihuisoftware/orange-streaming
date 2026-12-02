@@ -116,7 +116,8 @@ async fn produce(
         .voice
         .as_ref()
         .ok_or("native speech controller unavailable")?;
-    let mut opening = (!source.opening.trim().is_empty()).then(|| source.opening.clone());
+    let mut opening = (room.script.is_none() && !source.opening.trim().is_empty())
+        .then(|| source.opening.clone());
     let mut track = Track::default();
     let mut tick = 0u64;
     let mut rgba = vec![0; (W * H * 4) as usize];
@@ -139,7 +140,17 @@ async fn produce(
         {
             voice.submit("opening".into(), crate::live_voice::Prompt::Say(text), true)?;
         }
-        let (pcm, mouth) = track.block(voice, tick * FRAME_SAMPLES as u64);
+        let (voice_pcm, voice_mouth, manual) = track.block(voice, tick * FRAME_SAMPLES as u64);
+        let scripted = room.script.as_ref().and_then(|p| {
+            p.block(
+                manual,
+                monitor::has_sending_target(),
+                tick * FRAME_SAMPLES as u64,
+            )
+        });
+        let (pcm, mouth) = scripted
+            .as_ref()
+            .map_or((&voice_pcm, voice_mouth), |b| (&b.pcm, b.mouth));
         let pose = FrameRequest {
             sample_48k: tick * FRAME_SAMPLES as u64,
             mouth,
@@ -175,10 +186,20 @@ async fn produce(
         if tick.is_multiple_of(5) {
             monitor::preview_frame(pose.sample_48k, &rgba, W, H);
         }
-        for packet in enc.frame(&rgba, if renderer.is_some() { &pcm } else { &silence })? {
+        let programme_pcm = if renderer.is_some() { pcm } else { &silence };
+        for packet in enc.frame(&rgba, programme_pcm)? {
             feed.send(packet)?;
         }
-        track.encoded(voice, renderer.is_some());
+        track.encoded(
+            voice,
+            renderer.is_some(),
+            programme_pcm.iter().all(|&v| v == 0),
+        );
+        if renderer.is_some()
+            && let (Some(player), Some(block)) = (&room.script, &scripted)
+        {
+            player.encoded(block);
+        }
         measured_frames += 1;
         let window = measured_since.elapsed();
         if (tick == 0 || window >= Duration::from_secs(1))

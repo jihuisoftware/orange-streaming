@@ -24,6 +24,8 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct NativeSource {
     #[serde(default)]
+    pub rundown: orange_program::rundown::Rundown,
+    #[serde(default)]
     pub name: String,
     pub asset: orange_avatar::Asset,
     #[serde(default)]
@@ -40,6 +42,20 @@ pub struct Destination {
 
 impl Config {
     pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .native
+            .as_ref()
+            .is_some_and(|s| s.rundown.materials.cards.iter().any(|c| !c.approved))
+        {
+            return Err("unapproved material in broadcast snapshot");
+        }
+        if self
+            .native
+            .as_ref()
+            .is_some_and(|n| n.rundown.validate(true).is_err())
+        {
+            return Err("invalid programme rundown");
+        }
         if self.session.as_ref().is_some_and(|s| !s.valid()) {
             return Err("invalid room session snapshot");
         }

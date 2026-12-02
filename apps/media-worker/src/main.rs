@@ -5,6 +5,7 @@ mod live_voice;
 mod monitor;
 mod native;
 mod output;
+mod playout;
 mod rtmp;
 
 use config::Config;
@@ -20,6 +21,15 @@ use tokio::task::JoinSet;
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    Review {
+        generation: u64,
+        text: Option<String>,
+    },
+    Script {
+        request_id: String,
+        revision: u64,
+        operation: playout::Control,
+    },
     Ask {
         request_id: String,
         model: String,
@@ -49,6 +59,28 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
+        Command::Review { generation, text } => match room
+            .voice
+            .as_ref()
+            .ok_or("not a character programme")
+            .and_then(|v| v.review(generation, text))
+        {
+            Ok(()) => serde_json::json!({"reviewed":generation}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::Script {
+            request_id,
+            revision,
+            operation,
+        } => match room
+            .script
+            .as_ref()
+            .ok_or("no programme")
+            .and_then(|p| p.command(request_id, revision, operation))
+        {
+            Ok(ack) => serde_json::json!({"revision":ack}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
         Command::Ask {
             request_id,
             model,
@@ -58,11 +90,17 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
             .as_ref()
             .ok_or("not a character programme")
             .and_then(|v| {
-                v.submit(
+                let id = v.submit(
                     request_id,
                     live_voice::Prompt::Ask { model, question },
                     false,
-                )
+                )?;
+                if v.waiting_for_approval(id)
+                    && let Some(p) = &room.script
+                {
+                    p.release_input_hold();
+                }
+                Ok(id)
             }) {
             Ok(id) => serde_json::json!({"generation":id}),
             Err(e) => serde_json::json!({"error":e}),
@@ -78,13 +116,22 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
         },
         Command::Interrupt => {
             if let Some(v) = &room.voice {
+                if let Some(script) = &room.script {
+                    script.hold();
+                }
                 let generation = v.cancel();
                 serde_json::json!({"interrupted":true,"generation":generation})
             } else {
                 serde_json::json!({"error":"not a character programme"})
             }
         }
-        Command::Snapshot { preview } => monitor::snapshot(preview),
+        Command::Snapshot { preview } => {
+            let mut s = monitor::snapshot(preview);
+            if let Some(p) = &room.script {
+                s["rundown"] = p.snapshot();
+            }
+            s
+        }
         Command::Shutdown => {
             stop.send_replace(true);
             serde_json::json!({"stopping":true})
@@ -149,8 +196,8 @@ async fn management(
 
 fn line(input: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut line = String::new();
-    let size = input.take(64 * 1024 + 1).read_line(&mut line)?;
-    if size > 64 * 1024 {
+    let size = input.take(256 * 1024 + 1).read_line(&mut line)?;
+    if size > 256 * 1024 {
         return Err(io::Error::other("control message too large"));
     }
     Ok((size > 0).then_some(line))
@@ -189,7 +236,7 @@ async fn main() -> io::Result<()> {
             ));
         }
         Some(
-            orange_sessions::Journal::begin(
+            orange_sessions::Journal::begin_programme(
                 &orange_sessions::user_data().map_err(io::Error::other)?,
                 spec,
                 if config.native.is_some() {
@@ -198,6 +245,11 @@ async fn main() -> io::Result<()> {
                     "external"
                 },
                 config.native.as_ref().map_or("", |s| s.opening.as_str()),
+                config
+                    .native
+                    .as_ref()
+                    .map(|s| &s.rundown)
+                    .unwrap_or(&orange_program::rundown::Rundown::default()),
                 &targets,
             )
             .map_err(io::Error::other)?,
@@ -216,10 +268,21 @@ async fn main() -> io::Result<()> {
         .map(|_| watch::channel(true).0)
         .collect();
     let room = Arc::new(Room {
+        script: config
+            .native
+            .as_ref()
+            .and_then(|s| playout::Player::new(&s.opening, &s.rundown)),
         voice: config
             .native
             .as_ref()
-            .map(|source| live_voice::Voice::start(source.name.clone()))
+            .map(|source| {
+                live_voice::Voice::start(
+                    source.name.clone(),
+                    std::time::Duration::from_secs(u64::from(source.rundown.insert_wait_secs)),
+                    source.rundown.materials.clone(),
+                    source.rundown.review_answers,
+                )
+            })
             .transpose()?,
         config,
         switches,
@@ -295,6 +358,9 @@ async fn main() -> io::Result<()> {
     clients.shutdown().await;
     if let Some(job) = native_session {
         let _ = job.await;
+    }
+    if let Some(script) = &room.script {
+        script.shutdown();
     }
     if let Some(journal) = history.as_mut() {
         journal.close(reason).map_err(io::Error::other)?;

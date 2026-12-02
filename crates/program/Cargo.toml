@@ -6,3 +6,4 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
+csv="1.3"

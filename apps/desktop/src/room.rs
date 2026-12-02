@@ -3,6 +3,7 @@ use std::error::Error;
 use std::path::PathBuf;
 
 pub struct Room {
+    pub rundown: orange_program::rundown::Rundown,
     pub id: i64,
     pub title: String,
     pub opening: String,
@@ -37,12 +38,17 @@ impl RoomStore {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let revision: i64 =
-            tx.query_row("SELECT revision FROM rooms WHERE id=?1", [room.id], |r| {
-                r.get(0)
-            })?;
+        let (revision,title,opening,sheet):(i64,String,String,String)=tx.query_row(
+            "SELECT r.revision,r.title,r.opening,COALESCE(p.contents,'{}') FROM rooms r LEFT JOIN room_rundowns p ON p.room_id=r.id WHERE r.id=?1",
+            [room.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
         if self.active != room.id || revision != room.revision {
             return Err("房间草稿已更新，请重新载入后开播".into());
+        }
+        if title != room.title
+            || opening != room.opening
+            || serde_json::from_str::<orange_program::rundown::Rundown>(&sheet)? != room.rundown
+        {
+            return Err("当前编辑内容尚未保存，请先保存节目草稿".into());
         }
         let previous: Option<Vec<u8>> = tx
             .query_row(
@@ -124,6 +130,7 @@ impl RoomStore {
                  PRIMARY KEY (asset_id,version)
              );
              CREATE TABLE IF NOT EXISTS room_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_rundowns(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS last_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), room_id INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS room_ports(room_id INTEGER PRIMARY KEY, input_port INTEGER NOT NULL UNIQUE CHECK(input_port%2=0));
              CREATE TABLE IF NOT EXISTS relay_identity(id INTEGER PRIMARY KEY,sealed BLOB NOT NULL);
@@ -154,6 +161,16 @@ impl RoomStore {
         Ok(room)
     }
     pub fn create(&mut self, name: &str) -> orange_avatar::Result<Room> {
+        self.create_template(name, "欢迎来到直播间。", &Default::default(), "orange-duck")
+    }
+    pub fn create_template(
+        &mut self,
+        name: &str,
+        opening: &str,
+        sheet: &orange_program::rundown::Rundown,
+        actor: &str,
+    ) -> orange_avatar::Result<Room> {
+        sheet.validate(false)?;
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 80 {
             return Err("房间名需要 1–80 个字符".into());
@@ -162,10 +179,18 @@ impl RoomStore {
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute(
-            "INSERT INTO rooms(title,opening,revision) VALUES(?1,'欢迎来到直播间。',1)",
-            [name],
+            "INSERT INTO rooms(title,opening,revision) VALUES(?1,?2,1)",
+            params![name, opening],
         )?;
         let id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO room_rundowns VALUES(?1,?2)",
+            params![id, serde_json::to_string(sheet)?],
+        )?;
+        tx.execute(
+            "INSERT INTO room_characters VALUES(?1,?2)",
+            params![id, actor],
+        )?;
         tx.execute("INSERT INTO last_room VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET room_id=excluded.room_id",[id])?;
         tx.commit()?;
         self.active = id;
@@ -312,10 +337,18 @@ impl RoomStore {
     }
     fn load_id(&self, id: i64) -> rusqlite::Result<Room> {
         self.db.query_row(
-            "SELECT title, opening, revision FROM rooms WHERE id = ?1",
+            "SELECT r.title,r.opening,r.revision,COALESCE(p.contents,'{}') FROM rooms r
+             LEFT JOIN room_rundowns p ON p.room_id=r.id WHERE r.id=?1",
             [id],
             |row| {
                 Ok(Room {
+                    rundown: serde_json::from_str(&row.get::<_, String>(3)?).map_err(|e| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            3,
+                            rusqlite::types::Type::Text,
+                            Box::new(e),
+                        )
+                    })?,
                     id,
                     title: row.get(0)?,
                     opening: row.get(1)?,
@@ -325,8 +358,12 @@ impl RoomStore {
         )
     }
 
-    pub fn save(&self, room: &mut Room) -> Result<(), Box<dyn Error>> {
-        let changed = self.db.execute(
+    pub fn save(&mut self, room: &mut Room) -> Result<(), Box<dyn Error>> {
+        room.rundown.validate(false)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
             "UPDATE rooms SET title = ?1, opening = ?2, revision = revision + 1
              WHERE id = ?4 AND revision = ?3",
             params![room.title, room.opening, room.revision, room.id],
@@ -334,6 +371,8 @@ impl RoomStore {
         if changed == 0 {
             return Err("其他窗口已更新这份草稿。请复制当前修改，然后重新打开工作台。".into());
         }
+        tx.execute("INSERT INTO room_rundowns VALUES(?1,?2) ON CONFLICT(room_id) DO UPDATE SET contents=excluded.contents",params![room.id,serde_json::to_string(&room.rundown)?])?;
+        tx.commit()?;
         room.revision += 1;
         Ok(())
     }
@@ -342,6 +381,62 @@ impl RoomStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edited_draft_cannot_change_published_rundown_or_new_room_template() {
+        use orange_program::materials::{Card, Type};
+        use orange_program::rundown::{Kind, Rundown, Segment};
+        let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let mut source = store.load().unwrap();
+        source.rundown.looping = true;
+        source.rundown.items.push(Segment {
+            title: "节目一".into(),
+            text: "本场的台词".into(),
+            kind: Kind::Product,
+        });
+        source.rundown.materials.cards.push(Card {
+            code: "LOCAL-1".into(),
+            title: "房间资料".into(),
+            kind: Type::Product,
+            facts: "测试事实".into(),
+            approved: true,
+            ..Default::default()
+        });
+        store.save(&mut source).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let spec = orange_sessions::Launch {
+            id: format!("{:032x}", 77),
+            room_id: source.id,
+            revision: source.revision,
+            title: source.title.clone(),
+            actor_key: "copper-fox".into(),
+        };
+        let mut journal = orange_sessions::Journal::begin_programme(
+            dir.path(),
+            &spec,
+            "native",
+            &source.opening,
+            &source.rundown,
+            &[],
+        )
+        .unwrap();
+        source.rundown = Rundown::default();
+        store.save(&mut source).unwrap();
+        journal.close("operator_stop").unwrap();
+        let frozen = orange_sessions::record(dir.path(), source.id, &spec.id).unwrap();
+        assert_eq!(frozen.rundown.items[0].text, "本场的台词");
+        assert_eq!(frozen.rundown.materials.cards[0].facts, "测试事实");
+        let copy = store
+            .create_template("复用上场", &frozen.opening, &frozen.rundown, &frozen.actor)
+            .unwrap();
+        assert_eq!(copy.rundown, frozen.rundown);
+        assert_eq!(store.characters().unwrap().1, "copper-fox");
+        assert!(store.saved_destinations().unwrap().is_none());
+        assert!(store.select(source.id).unwrap().rundown.items.is_empty());
+        let mut evidence = Vec::new();
+        orange_sessions::export(dir.path(), source.id, &spec.id, &mut evidence).unwrap();
+        let evidence = String::from_utf8(evidence).unwrap();
+        assert!(!evidence.contains("本场的台词") && !evidence.contains("测试事实"));
+    }
     #[test]
     fn old_room_migrates_and_new_drafts_stay_separate_across_restart() {
         let folder = tempfile::tempdir().unwrap();
@@ -446,7 +541,7 @@ mod tests {
 
     #[test]
     fn stale_window_does_not_overwrite_saved_edits() {
-        let store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
         let mut first = store.load().unwrap();
         let mut other = store.load().unwrap();
         first.opening = String::from("第一段播报");

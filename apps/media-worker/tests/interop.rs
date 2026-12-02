@@ -3,6 +3,8 @@
 mod latency;
 #[path = "interop/rooms.rs"]
 mod rooms;
+#[path = "interop/rundown.rs"]
+mod rundown;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs::File;
@@ -191,9 +193,20 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     );
     let character_id =
         std::env::var("ORANGE_TEST_CHARACTER").unwrap_or_else(|_| "orange-duck".into());
-    let cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
+    let grounded = std::env::var("ORANGE_TEST_GROUNDED").as_deref() == Ok("1");
+    let review = std::env::var("ORANGE_TEST_REVIEW").as_deref() == Ok("1");
+    let mut cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
         "native":{"asset":{"source":"builtin","id":character_id},"name":"测试主播"},
         "destinations":[{"id":"a","server":servers[0],"stream_key":"alpha"},{"id":"b","server":servers[1],"stream_key":"beta"}]});
+    if grounded {
+        cfg["native"]["rundown"] = json!({"materials":{"cards":[
+            {"code":"CUP-CHECK","kind":"product","title":"砂橘样杯","aliases":"砂橘杯","facts":"砂橘样杯的封签词是云杉九号，杯身是雾青色。","approved":true},
+            {"code":"OTHER","kind":"product","title":"海蓝水壶","facts":"水壶为朱红色。","approved":true}
+        ]}});
+    }
+    if review {
+        cfg["native"]["rundown"]["review_answers"] = true.into();
+    }
     writeln!(worker.0.stdin.take().unwrap(), "{cfg}").unwrap();
     let (tx, rx) = mpsc::channel();
     let stdout = worker.0.stdout.take().unwrap();
@@ -242,6 +255,7 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     let preview = image::load_from_memory(&jpeg).unwrap();
     assert_eq!((preview.width(), preview.height()), (320, 180));
     let mut answer_ranges = Vec::new();
+    let mut review_silences = Vec::new();
     if let Ok(model) = std::env::var("ORANGE_TEST_NATIVE_MODEL") {
         let voice_input = std::env::var("ORANGE_TEST_VOICE_INPUT").as_deref() == Ok("1");
         if std::env::var("ORANGE_TEST_PREWARM").as_deref() == Ok("1") {
@@ -265,7 +279,15 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
                 start.elapsed().as_secs_f64()
             );
         }
-        let (questions, expected) = if voice_input {
+        let (questions, expected) = if grounded {
+            (
+                [
+                    "砂橘杯的封签词是什么？只说封签词。",
+                    "它的杯身是什么颜色？只说颜色。",
+                ],
+                "雾青",
+            )
+        } else if voice_input {
             (
                 [
                     "我最喜欢的水果是苹果。请回答收到。",
@@ -306,6 +328,61 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
                 json!({"command":"ask","request_id":key,"model":model,"question":question}),
             );
             let id = requested["generation"].as_u64().unwrap();
+            let reviewed = if review {
+                let draft = wait_event(
+                    &rx,
+                    |e| {
+                        e["cue"]["generation"] == id
+                            && matches!(
+                                e["cue"]["state"].as_str(),
+                                Some("awaiting_review" | "failed")
+                            )
+                    },
+                    Duration::from_secs(205),
+                );
+                assert_eq!(draft["cue"]["state"], "awaiting_review", "{draft}");
+                assert!(
+                    draft["cue"].get("draft").is_none(),
+                    "private draft appeared in diagnostic event"
+                );
+                let snapshot = admin(addr, json!({"command":"snapshot"}));
+                let original = snapshot["cue"]["draft"].as_str().unwrap();
+                if grounded {
+                    assert!(
+                        original.contains(if key == "qa-one" {
+                            "云杉九号"
+                        } else {
+                            "雾青"
+                        }),
+                        "unexpected grounded draft: {original}"
+                    );
+                }
+                assert!(snapshot["cue"].get("start_sample_48k").is_none());
+                let mark = wait_event(
+                    &rx,
+                    |e| e["programme"]["rendering"] == true,
+                    Duration::from_secs(4),
+                )["programme"]["sample_48k"]
+                    .as_u64()
+                    .unwrap();
+                wait_event(
+                    &rx,
+                    |e| {
+                        e["programme"]["sample_48k"]
+                            .as_u64()
+                            .is_some_and(|s| s >= mark + 48000)
+                    },
+                    Duration::from_secs(4),
+                );
+                review_silences.push(mark);
+                let edited = format!("经确认，{original}");
+                let approval = json!({"command":"review","generation":id,"text":edited});
+                assert_eq!(admin(addr, approval.clone())["reviewed"], id);
+                assert_eq!(admin(addr, approval)["reviewed"], id);
+                Some(edited)
+            } else {
+                None
+            };
             let speaking = wait_event(
                 &rx,
                 |e| {
@@ -330,7 +407,19 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
             assert_eq!(done["cue"]["state"], "finished", "{done}");
             let live = admin(addr, json!({"command":"snapshot"}));
             let answer = live["cue"]["utterance"].as_str().unwrap();
+            if let Some(expected) = reviewed {
+                assert_eq!(answer, expected);
+            }
             let cue = &live["cue"];
+            if grounded {
+                assert_eq!(cue["material_refs"], json!(["CUP-CHECK"]));
+                if key == "qa-one" {
+                    assert!(
+                        answer.contains("云杉九号"),
+                        "unverified product response: {answer}"
+                    );
+                }
+            }
             answer_ranges.push((
                 cue["start_sample_48k"].as_u64().unwrap(),
                 cue["samples"].as_u64().unwrap(),
@@ -345,6 +434,24 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
                 "{model} {key} ({} spoken clauses): {answer}",
                 cue["clauses"]
             );
+        }
+        if review {
+            let id=admin(addr,json!({"command":"ask","request_id":"discarded","model":model,"question":"请说一句欢迎词"}))["generation"].as_u64().unwrap();
+            wait_event(
+                &rx,
+                |e| e["cue"]["generation"] == id && e["cue"]["state"] == "awaiting_review",
+                Duration::from_secs(190),
+            );
+            assert_eq!(
+                admin(
+                    addr,
+                    json!({"command":"review","generation":id,"text":null})
+                )["reviewed"],
+                id
+            );
+            let state = admin(addr, json!({"command":"snapshot"}));
+            assert_eq!(state["cue"]["state"], "rejected");
+            assert!(state["cue"].get("start_sample_48k").is_none());
         }
         assert_eq!(
             admin(
@@ -513,6 +620,13 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
             .unwrap()
             * 48;
         let audio_offset = (seconds(&ap[0]) * 48_000.).round() as u64;
+        for mark in &review_silences {
+            let start = (mark + 9600 - origin - audio_offset) as usize;
+            assert!(
+                rms(&pcm[start..start + 24000]) < 30.,
+                "unapproved reply reached {name}"
+            );
+        }
         for &(start_sample, length) in &answer_ranges {
             let lo = (start_sample - origin - audio_offset) as usize;
             let hi = lo + length as usize;

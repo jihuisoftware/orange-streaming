@@ -1,5 +1,6 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use orange_program::rundown::Rundown;
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -83,6 +84,7 @@ fn db(dir: &Path) -> Result<Connection> {
           sending_ms INTEGER NOT NULL DEFAULT 0,retries INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(session,id));
         CREATE TABLE IF NOT EXISTS output_claims(hash TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id));
+        CREATE TABLE IF NOT EXISTS broadcast_rundowns(session TEXT PRIMARY KEY REFERENCES broadcasts(id),contents TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS broadcast_events(
           seq INTEGER PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id),at INTEGER NOT NULL,
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
@@ -174,6 +176,18 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(kind) = v["script_event"]["kind"].as_str() {
+            let index = v["script_event"]["index"]
+                .as_u64()
+                .map(|i| (i + 1).to_string())
+                .unwrap_or_else(|| "-".into());
+            Some((
+                "script".into(),
+                format!(
+                    "{kind} · {index} · {}",
+                    v["script_event"]["cycle"].as_u64().unwrap_or(0)
+                ),
+            ))
         } else if v["programme"]["state"] == "fallback" {
             Some(("renderer".into(), "fallback".into()))
         } else {
@@ -254,6 +268,17 @@ impl Journal {
         opening: &str,
         targets: &[Target],
     ) -> Result<Self> {
+        Self::begin_programme(dir, spec, mode, opening, &Rundown::default(), targets)
+    }
+    pub fn begin_programme(
+        dir: &Path,
+        spec: &Launch,
+        mode: &str,
+        opening: &str,
+        sheet: &Rundown,
+        targets: &[Target],
+    ) -> Result<Self> {
+        sheet.validate(true)?;
         if !spec.valid() {
             return Err("invalid session metadata".into());
         }
@@ -268,6 +293,10 @@ impl Journal {
             params![spec.id,spec.room_id,spec.revision,spec.title,spec.actor_key,mode,opening,start])
             .map_err(|e|format!("无法创建场次，房间可能已在直播：{e}"))?;
         let mut outputs = HashMap::new();
+        tx.execute(
+            "INSERT INTO broadcast_rundowns VALUES(?1,?2)",
+            params![spec.id, serde_json::to_string(sheet)?],
+        )?;
         for target in targets {
             tx.execute(
                 "INSERT INTO output_claims VALUES(?1,?2)",
@@ -384,6 +413,7 @@ pub struct Stats {
     pub retries: u64,
 }
 pub struct Record {
+    pub rundown: Rundown,
     pub revision: i64,
     pub actor: String,
     pub mode: String,
@@ -411,6 +441,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                rundown: Rundown::default(),
                 revision: r.get(0)?,
                 actor: r.get(1)?,
                 mode: r.get(2)?,
@@ -421,6 +452,16 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
             })
         },
     )?;
+    let contents: Option<String> = tx
+        .query_row(
+            "SELECT contents FROM broadcast_rundowns WHERE session=?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(contents) = contents {
+        record.rundown = serde_json::from_str(&contents)?;
+    }
     record.outputs=tx.prepare("SELECT id,host,state,bytes,sending_ms,retries FROM broadcast_targets WHERE session=?1 ORDER BY id")?
         .query_map([id],|r|Ok(Stats{id:r.get(0)?,host:r.get(1)?,state:r.get(2)?,bytes:r.get(3)?,sending_ms:r.get(4)?,retries:r.get(5)?}))?.collect::<rusqlite::Result<Vec<_>>>()?;
     record.events = tx

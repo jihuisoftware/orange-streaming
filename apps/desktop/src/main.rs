@@ -4,6 +4,7 @@ mod characters;
 mod dialogue;
 mod history;
 mod microphone;
+mod programme;
 mod relay;
 mod room;
 mod secrets;
