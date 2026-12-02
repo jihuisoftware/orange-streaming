@@ -197,6 +197,7 @@ pub struct Player {
     shared: Arc<Shared>,
 }
 pub struct Block {
+    pub caption: Option<crate::captions::Cue>,
     pub pcm: [i16; FRAME_SAMPLES],
     pub mouth: u8,
     epoch: u64,
@@ -280,7 +281,13 @@ impl Player {
             "cursor_samples":s.position,"sample_48k":s.clock,"position_ms":s.position as u64*1000/RATE as u64,"total_ms":total,"error":error,
             "segments":s.items.iter().map(|i|json!({"title":i.title,"kind":i.kind})).collect::<Vec<_>>()})
     }
-    pub fn block(&self, manual: Option<u64>, can_send: bool, sample: u64) -> Option<Block> {
+    pub fn block(
+        &self,
+        manual: Option<u64>,
+        can_send: bool,
+        sample: u64,
+        captions: bool,
+    ) -> Option<Block> {
         let mut s = self.shared.state.lock().expect("programme");
         s.clock = sample;
         if s.set_override(manual) {
@@ -299,6 +306,15 @@ impl Player {
             return None;
         };
         let count = (samples.len() - s.position).min(FRAME_SAMPLES);
+        let caption = captions.then(|| {
+            let segment = &s.items[i];
+            let title = if segment.kind == Kind::Product {
+                segment.title.as_str()
+            } else {
+                ""
+            };
+            crate::captions::Cue::new(&segment.text, title, s.position + count / 2, samples.len())
+        });
         let mut pcm = [0; FRAME_SAMPLES];
         pcm[..count].copy_from_slice(&samples[s.position..s.position + count]);
         let rms = (pcm
@@ -309,6 +325,7 @@ impl Player {
             .sqrt();
         s.mouth = s.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
         Some(Block {
+            caption,
             pcm,
             mouth: s.mouth.round() as u8,
             epoch: s.epoch,

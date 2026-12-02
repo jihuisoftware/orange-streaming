@@ -1,4 +1,5 @@
 //! Renderer-independent controls timed in audio samples since the start of a session.
+pub mod canvas;
 pub mod materials;
 pub mod rundown;
 use serde::{Deserialize, Serialize};

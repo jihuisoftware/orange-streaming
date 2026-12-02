@@ -37,6 +37,9 @@ impl Editor {
         ui.label("房间开场词先播一次，随后按列表顺序播出。开播后编辑的是下一场草稿。");
         let sheet = &mut room.rundown;
         changed |= ui
+            .checkbox(&mut sheet.show_captions, "画面显示播报字幕和商品段标题")
+            .changed();
+        changed |= ui
             .checkbox(&mut sheet.review_answers, "本场模型回答须人工确认后播出")
             .changed();
         ui.horizontal_wrapped(|ui| {

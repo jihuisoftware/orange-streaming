@@ -2,6 +2,7 @@ use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
 use base64::Engine as _;
 use eframe::egui;
+use orange_program::canvas::Canvas;
 use orange_sessions::Launch;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,6 +15,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Default, Clone, Deserialize, serde::Serialize)]
 struct Target {
+    #[serde(default)]
+    canvas: Canvas,
     server: String,
     key: String,
 }
@@ -22,7 +25,7 @@ enum Action {
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, String, String),
-    Inspect,
+    Inspect(Canvas),
     Start(Vec<(String, Target)>, Option<NativeStart>, Launch),
     Toggle(String, bool),
     Speak(String, String),
@@ -39,6 +42,7 @@ struct NativeStart {
 
 #[derive(Deserialize)]
 struct Output {
+    canvas: Option<Canvas>,
     destination: String,
     enabled: bool,
     state: String,
@@ -67,6 +71,8 @@ struct Snapshot {
 }
 #[derive(Deserialize)]
 struct Picture {
+    #[serde(default)]
+    canvas: Canvas,
     sample_48k: u64,
     jpeg: String,
 }
@@ -114,14 +120,17 @@ struct Manager {
 
 impl Manager {
     fn inspect(&self) -> io::Result<Option<Snapshot>> {
-        request(
-            self.address,
-            &self.token,
-            json!({"command":"snapshot","preview":true}),
-        )?
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(io::Error::other)
+        self.preview(Canvas::default())
+    }
+    fn preview(&self, canvas: Canvas) -> io::Result<Option<Snapshot>> {
+        let mut cmd = json!({"command":"snapshot","preview":true});
+        if canvas == Canvas::Portrait {
+            cmd["canvas"] = json!(canvas);
+        }
+        request(self.address, &self.token, cmd)?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(io::Error::other)
     }
 
     fn start(
@@ -135,7 +144,7 @@ impl Manager {
         }
         let dest: Vec<_> = targets
             .into_iter()
-            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key}))
+            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"canvas":native.as_ref().map(|_|target.canvas)}))
             .collect();
         let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
@@ -195,7 +204,7 @@ impl Manager {
             Action::Script(id, revision, operation) => {
                 json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
             }
-            Action::Inspect => return self.inspect(),
+            Action::Inspect(canvas) => return self.preview(canvas),
             Action::Start(targets, native, spec) => return self.start(targets, native, Some(spec)),
             Action::Ask(id, model, question) => {
                 json!({"command":"ask","request_id":id,"model":model,"question":question})
@@ -216,6 +225,7 @@ impl Manager {
 }
 
 pub struct Relay {
+    preview_canvas: Canvas,
     review_id: Option<u64>,
     review_text: String,
     input: SocketAddr,
@@ -263,6 +273,7 @@ impl Relay {
             }
         });
         let mut relay = Self {
+            preview_canvas: Canvas::default(),
             review_id: None,
             review_text: String::new(),
             input,
@@ -285,12 +296,12 @@ impl Relay {
             last: Instant::now(),
             error: String::new(),
         };
-        relay.submit(Action::Inspect);
+        relay.submit(Action::Inspect(Canvas::default()));
         Ok(relay)
     }
 
     fn submit(&mut self, action: Action) {
-        self.inspecting = matches!(action, Action::Inspect);
+        self.inspecting = matches!(action, Action::Inspect(_));
         if !self.inspecting {
             self.error.clear();
         }
@@ -315,27 +326,41 @@ impl Relay {
             self.last = Instant::now();
             match reply {
                 Ok(snapshot) => {
+                    if let Some(s) = &snapshot
+                        && !s
+                            .destinations
+                            .iter()
+                            .any(|o| o.canvas == Some(self.preview_canvas))
+                    {
+                        self.preview_canvas = s
+                            .destinations
+                            .iter()
+                            .find_map(|o| o.canvas)
+                            .unwrap_or_default();
+                    }
                     if let Some(pic) = snapshot.as_ref().and_then(|s| s.preview.as_ref()) {
-                        if self
-                            .preview
-                            .as_ref()
-                            .is_none_or(|(stamp, _)| *stamp != pic.sample_48k)
-                            && let Ok(bytes) =
-                                base64::engine::general_purpose::STANDARD.decode(&pic.jpeg)
+                        if self.preview.as_ref().is_none_or(|(stamp, tex)| {
+                            *stamp != pic.sample_48k
+                                || tex.size()[0] != pic.canvas.size().0 as usize / 4
+                        }) && let Ok(bytes) =
+                            base64::engine::general_purpose::STANDARD.decode(&pic.jpeg)
                             && image::ImageReader::with_format(
                                 std::io::Cursor::new(&bytes),
                                 image::ImageFormat::Jpeg,
                             )
                             .into_dimensions()
                             .ok()
-                                == Some((320, 180))
+                                == Some((pic.canvas.size().0 / 4, pic.canvas.size().1 / 4))
                             && let Ok(img) = image::load_from_memory_with_format(
                                 &bytes,
                                 image::ImageFormat::Jpeg,
                             )
                         {
                             let rgb = img.into_rgb8();
-                            let color = egui::ColorImage::from_rgb([320, 180], rgb.as_raw());
+                            let color = egui::ColorImage::from_rgb(
+                                [rgb.width() as usize, rgb.height() as usize],
+                                rgb.as_raw(),
+                            );
                             if let Some((stamp, tex)) = &mut self.preview {
                                 *stamp = pic.sample_48k;
                                 tex.set(color, egui::TextureOptions::LINEAR);
@@ -373,7 +398,7 @@ impl Relay {
             Duration::from_secs(2)
         };
         if !self.busy && self.last.elapsed() >= interval {
-            self.submit(Action::Inspect);
+            self.submit(Action::Inspect(self.preview_canvas));
         }
         ui.ctx().request_repaint_after(if self.busy {
             Duration::from_millis(100)
@@ -388,7 +413,7 @@ impl Relay {
                 ui.selectable_value(&mut self.use_actor, false, "外部节目");
             });
             if self.use_actor {
-                ui.label(format!("节目源：{actor_name} · 720p / 25 fps"));
+                ui.label(format!("节目源：{actor_name} · 25 fps"));
                 ui.label("开播后，后台会使用房间的开场词生成中文播报。");
             }
         }
@@ -529,8 +554,19 @@ impl Relay {
                         }
                     }
                 }
+                ui.horizontal(|ui| {
+                    for canvas in [Canvas::Landscape, Canvas::Portrait] {
+                        if snapshot
+                            .destinations
+                            .iter()
+                            .any(|o| o.canvas == Some(canvas))
+                        {
+                            ui.selectable_value(&mut self.preview_canvas, canvas, canvas.label());
+                        }
+                    }
+                });
                 if let Some((_, tex)) = &self.preview {
-                    ui.image((tex.id(), egui::vec2(320., 180.)));
+                    ui.image((tex.id(), tex.size_vec2()));
                 }
                 if snapshot.programme["rendering"] == false {
                     ui.label("角色渲染暂时中断，正在发送备用画面。");
@@ -684,6 +720,9 @@ impl Relay {
             for target in &snapshot.destinations {
                 ui.horizontal(|ui| {
                     ui.strong(&target.destination);
+                    if let Some(canvas) = target.canvas {
+                        ui.label(canvas.label());
+                    }
                     let label = match target.state.as_str() {
                         "sending" => "正在发送",
                         "retrying" => "断线重试",
@@ -729,6 +768,13 @@ impl Relay {
             for (i, target) in self.inputs.iter_mut().enumerate() {
                 ui.group(|ui| {
                     ui.strong(format!("目的地 {}", i + 1));
+                    if self.use_actor {
+                        ui.horizontal(|ui| {
+                            for canvas in [Canvas::Landscape, Canvas::Portrait] {
+                                ui.selectable_value(&mut target.canvas, canvas, canvas.label());
+                            }
+                        });
+                    }
                     ui.horizontal(|ui| {
                         ui.label("服务器");
                         ui.add(
@@ -773,6 +819,7 @@ impl Relay {
                         (
                             format!("output-{}", i + 1),
                             Target {
+                                canvas: t.canvas,
                                 server: t.server.trim().into(),
                                 key: t.key.trim().into(),
                             },
@@ -852,6 +899,7 @@ mod tests {
         };
         let first = create();
         let target = Target {
+            canvas: Canvas::default(),
             server: "rtmp://127.0.0.1:9/live".into(),
             key: "test".into(),
         };

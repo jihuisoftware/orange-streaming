@@ -363,6 +363,7 @@ fn prepare(
 
 #[derive(Default)]
 pub struct Track {
+    pub caption: Option<crate::captions::Cue>,
     silence_id: Option<u64>,
     onset: Option<u64>,
     id: u64,
@@ -372,7 +373,13 @@ pub struct Track {
     completed: Vec<String>,
 }
 impl Track {
-    pub fn block(&mut self, voice: &Voice, sample: u64) -> ([i16; FRAME_SAMPLES], u8, Option<u64>) {
+    pub fn block(
+        &mut self,
+        voice: &Voice,
+        sample: u64,
+        captions: bool,
+    ) -> ([i16; FRAME_SAMPLES], u8, Option<u64>) {
+        self.caption = None;
         let mut block = [0; FRAME_SAMPLES];
         let mut s = voice.state.lock().expect("live voice");
         if let Some(turn) = &s.turn
@@ -416,6 +423,14 @@ impl Track {
             }
             let clip = self.clip.as_ref().unwrap();
             let n = (clip.pcm.len() - self.cursor).min(FRAME_SAMPLES - pos);
+            if captions && n > 0 && (pos == 0 || n >= FRAME_SAMPLES / 2) {
+                self.caption = Some(crate::captions::Cue::new(
+                    &clip.text,
+                    "",
+                    self.cursor + n / 2,
+                    clip.pcm.len(),
+                ));
+            }
             block[pos..pos + n].copy_from_slice(&clip.pcm[self.cursor..self.cursor + n]);
             self.cursor += n;
             pos += n;

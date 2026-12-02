@@ -18,12 +18,7 @@ fn main() -> Result<()> {
     let mut output = io::BufWriter::new(io::stdout().lock());
     let session: Session = serde_json::from_slice(&line(&mut input)?.ok_or("expected session")?)?;
     let character = (|| {
-        if session.width == 0
-            || session.height == 0
-            || u64::from(session.width) * u64::from(session.height) > 4096 * 2160
-        {
-            return Err("invalid renderer dimensions".into());
-        }
+        session.canvases()?;
         session.asset.read()?.load()
     })();
     let character = match character {
@@ -31,7 +26,8 @@ fn main() -> Result<()> {
             writeln!(
                 output,
                 "{}",
-                serde_json::json!({"ready":ch.manifest.name,"animated":ch.animated(),"format":"RGBA8","version":1})
+                serde_json::json!({"ready":ch.manifest.name,"animated":ch.animated(),"format":"RGBA8",
+                    "version":if session.additional.is_empty(){1}else{2},"canvases":session.canvases()?})
             )?;
             ch
         }
@@ -42,11 +38,14 @@ fn main() -> Result<()> {
         }
     };
     output.flush()?;
+    let views = session.canvases()?;
     while let Some(data) = line(&mut input)? {
         let cmd: FrameRequest = serde_json::from_slice(&data)?;
-        let frame = character.render(cmd.pose()?, session.width, session.height)?;
+        let pose = cmd.pose()?;
         output.write_all(&cmd.sample_48k.to_le_bytes())?;
-        output.write_all(frame.as_raw())?;
+        for &[w, h] in &views {
+            output.write_all(character.render(pose, w, h)?.as_raw())?;
+        }
         output.flush()?;
     }
     Ok(())

@@ -50,6 +50,7 @@ pub struct Segment {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rundown {
+    pub show_captions: bool,
     pub review_answers: bool,
     pub materials: crate::materials::Catalog,
     pub items: Vec<Segment>,
@@ -60,6 +61,7 @@ pub struct Rundown {
 impl Default for Rundown {
     fn default() -> Self {
         Self {
+            show_captions: false,
             review_answers: false,
             materials: Default::default(),
             items: vec![],

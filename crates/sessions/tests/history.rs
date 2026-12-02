@@ -24,7 +24,9 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     let dir = root.path();
     let a = spec(1, 11);
     let b = spec(2, 12);
-    let mut live = Journal::begin(dir, &a, "native", "开场词 A", &[target("secret-a")]).unwrap();
+    let mut portrait = target("secret-a");
+    portrait.canvas = Some(orange_program::canvas::Canvas::Portrait);
+    let mut live = Journal::begin(dir, &a, "native", "开场词 A", &[portrait]).unwrap();
     assert!(Journal::begin(dir, &spec(1, 99), "native", "", &[target("secret-other")]).is_err());
     assert!(Journal::begin(dir, &b, "external", "", &[target("secret-a")]).is_err());
     assert!(sessions(dir, 2).unwrap().is_empty());
@@ -48,6 +50,8 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     let r = record(dir, 1, &a.id).unwrap();
     assert_eq!(r.opening, "开场词 A");
     assert_eq!(r.outputs[0].bytes, 630);
+    assert_eq!(r.outputs[0].canvas, "portrait");
+    assert_eq!(record(dir, 2, &b.id).unwrap().outputs[0].canvas, "source");
     assert_eq!(r.outputs[0].retries, 1);
     assert_eq!(r.revision, 3);
     assert_eq!(r.lost, 0);
@@ -55,6 +59,7 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     let mut export = Vec::new();
     orange_sessions::export(dir, 1, &a.id, &mut export).unwrap();
     let lines = String::from_utf8(export).unwrap();
+    assert!(lines.contains("\"canvas\":\"portrait\""));
     for private in ["开场词 A", "secret-a", "private-transcript", "rtmp://"] {
         assert!(!lines.contains(private));
     }

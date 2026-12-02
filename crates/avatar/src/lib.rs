@@ -270,9 +270,33 @@ impl Asset {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Session {
+    /// Further canvases for the same pose, following the primary frame on the wire.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional: Vec<[u32; 2]>,
     pub asset: Asset,
     pub width: u32,
     pub height: u32,
+}
+impl Session {
+    pub fn canvases(&self) -> Result<Vec<[u32; 2]>> {
+        let mut dimensions = vec![[self.width, self.height]];
+        if self.additional.len() > 1 {
+            return Err("最多支持两种同时渲染的画幅".into());
+        }
+        for &extra in &self.additional {
+            if dimensions.contains(&extra) {
+                return Err("重复的渲染画幅".into());
+            }
+            dimensions.push(extra);
+        }
+        if dimensions
+            .iter()
+            .any(|&[w, h]| w == 0 || h == 0 || u64::from(w) * u64::from(h) > 4096 * 2160)
+        {
+            return Err("渲染尺寸不合法".into());
+        }
+        Ok(dimensions)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,3 +1,4 @@
+mod captions;
 mod config;
 mod encode;
 mod ingest;
@@ -45,6 +46,8 @@ enum Command {
         enabled: bool,
     },
     Snapshot {
+        #[serde(default)]
+        canvas: Option<orange_program::canvas::Canvas>,
         #[serde(default)]
         preview: bool,
     },
@@ -125,8 +128,8 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
                 serde_json::json!({"error":"not a character programme"})
             }
         }
-        Command::Snapshot { preview } => {
-            let mut s = monitor::snapshot(preview);
+        Command::Snapshot { preview, canvas } => {
+            let mut s = monitor::snapshot(preview, canvas);
             if let Some(p) = &room.script {
                 s["rundown"] = p.snapshot();
             }
@@ -228,12 +231,14 @@ async fn main() -> io::Result<()> {
         let mut targets = Vec::new();
         for d in &config.destinations {
             let url = d.url().map_err(io::Error::other)?;
-            targets.push(orange_sessions::Target::new(
+            let mut target = orange_sessions::Target::new(
                 d.id.clone(),
                 url.host_str().unwrap_or_default().into(),
                 url.as_str(),
                 &d.stream_key,
-            ));
+            );
+            target.canvas = config.native.as_ref().map(|_| d.canvas.unwrap_or_default());
+            targets.push(target);
         }
         Some(
             orange_sessions::Journal::begin_programme(

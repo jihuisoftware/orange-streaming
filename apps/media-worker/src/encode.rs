@@ -279,21 +279,22 @@ fn avc_frame(data: &[u8]) -> Result<Bytes> {
     Ok(flv.into())
 }
 
-pub struct Encoder {
+pub struct VideoEncoder {
     video: Transform,
-    audio: Transform,
     w: usize,
     h: usize,
     nv12: Vec<u8>,
-    pcm: Vec<i16>,
-    audio_sample: u64,
     video_sample: u64,
     // Drop COM transforms before terminating the runtime.
     _runtime: Runtime,
 }
-impl Encoder {
+impl VideoEncoder {
     pub fn new(w: u32, h: u32) -> Result<Self> {
-        if w < 16 || h < 16 || w > 1920 || h > 1080 || !w.is_multiple_of(2) || !h.is_multiple_of(2)
+        if w.min(h) < 16
+            || w.max(h) > 1920
+            || w.min(h) > 1080
+            || !w.is_multiple_of(2)
+            || !h.is_multiple_of(2)
         {
             return Err("unsupported video dimensions".into());
         }
@@ -305,43 +306,23 @@ impl Encoder {
             true,
         )
         .map_err(|e| format!("H.264 encoder: {e}"))?;
-        let audio = Transform::configure(
-            &AACMFTEncoder,
-            &audio_type(&MFAudioFormat_PCM)?,
-            &audio_type(&MFAudioFormat_AAC)?,
-            false,
-        )
-        .map_err(|e| format!("AAC encoder: {e}"))?;
         Ok(Self {
             video,
-            audio,
             w: w as usize,
             h: h as usize,
             nv12: vec![0; (w * h * 3 / 2) as usize],
-            pcm: vec![],
-            audio_sample: 0,
             video_sample: 0,
             _runtime: runtime,
         })
     }
-    pub fn headers(&self) -> Result<Vec<Message>> {
-        let audio = self.audio.header(&MF_MT_USER_DATA)?;
-        let asc = audio
-            .get(12..)
-            .filter(|v| v.len() >= 2)
-            .ok_or("missing AAC AudioSpecificConfig")?;
-        let mut a = vec![0xaf, 0];
-        a.extend(asc);
-        Ok(vec![
-            Message::Video(
-                0,
-                avc_header(&self.video.header(&MF_MT_MPEG_SEQUENCE_HEADER)?)?,
-            ),
-            Message::Audio(0, a.into()),
-        ])
+    pub fn header(&self) -> Result<Message> {
+        Ok(Message::Video(
+            0,
+            avc_header(&self.video.header(&MF_MT_MPEG_SEQUENCE_HEADER)?)?,
+        ))
     }
-    pub fn frame(&mut self, rgba: &[u8], pcm: &[i16]) -> Result<Vec<Message>> {
-        if rgba.len() != 4 * self.w * self.h || pcm.len() != FRAME_SAMPLES {
+    pub fn frame(&mut self, rgba: &[u8]) -> Result<Vec<Message>> {
+        if rgba.len() != 4 * self.w * self.h {
             return Err(io::Error::other("invalid programme frame size").into());
         }
         rgba_nv12(rgba, self.w, self.h, &mut self.nv12);
@@ -353,6 +334,48 @@ impl Encoder {
             packets.push(Message::Video(ts, avc_frame(&data)?));
         }
         self.video_sample += FRAME_SAMPLES as u64;
+        Ok(packets)
+    }
+}
+
+pub struct AudioEncoder {
+    audio: Transform,
+    pcm: Vec<i16>,
+    audio_sample: u64,
+    _runtime: Runtime,
+}
+impl AudioEncoder {
+    pub fn new() -> Result<Self> {
+        let runtime = Runtime::start()?;
+        let audio = Transform::configure(
+            &AACMFTEncoder,
+            &audio_type(&MFAudioFormat_PCM)?,
+            &audio_type(&MFAudioFormat_AAC)?,
+            false,
+        )
+        .map_err(|e| format!("AAC encoder: {e}"))?;
+        Ok(Self {
+            audio,
+            pcm: Vec::new(),
+            audio_sample: 0,
+            _runtime: runtime,
+        })
+    }
+    pub fn header(&self) -> Result<Message> {
+        let info = self.audio.header(&MF_MT_USER_DATA)?;
+        let asc = info
+            .get(12..)
+            .filter(|v| v.len() >= 2)
+            .ok_or("missing AAC AudioSpecificConfig")?;
+        let mut bytes = vec![0xaf, 0];
+        bytes.extend(asc);
+        Ok(Message::Audio(0, bytes.into()))
+    }
+    pub fn frame(&mut self, pcm: &[i16]) -> Result<Vec<Message>> {
+        if pcm.len() != FRAME_SAMPLES {
+            return Err(io::Error::other("invalid programme audio block").into());
+        }
+        let mut packets = vec![];
         self.pcm.extend_from_slice(pcm);
         for chunk in self.pcm.as_chunks::<1024>().0 {
             let mut bytes = [0u8; 2048];
@@ -377,15 +400,21 @@ mod tests {
     #[test]
     #[ignore = "requires Windows Media Foundation encoders"]
     fn produces_avc_aac_headers_and_periodic_keyframes() {
-        let mut enc = Encoder::new(320, 180).unwrap();
-        let headers = enc.headers().unwrap();
+        let mut enc = VideoEncoder::new(320, 180).unwrap();
+        let mut sound = AudioEncoder::new().unwrap();
+        let headers = [enc.header().unwrap(), sound.header().unwrap()];
         assert!(matches!(&headers[0],Message::Video(0,v) if v.starts_with(&[0x17,0,0,0,0,1])));
         assert!(matches!(&headers[1],Message::Audio(0,v) if v.starts_with(&[0xaf,0,0x11,0x88])));
         let mut keyframes = 0;
         let mut audio = 0;
         for i in 0..65 {
             let frame = vec![i; 320 * 180 * 4];
-            for packet in enc.frame(&frame, &[0; FRAME_SAMPLES]).unwrap() {
+            for packet in enc
+                .frame(&frame)
+                .unwrap()
+                .into_iter()
+                .chain(sound.frame(&[0; FRAME_SAMPLES]).unwrap())
+            {
                 match packet {
                     Message::Video(_, d) if d[0] == 0x17 => keyframes += 1,
                     Message::Audio(_, _) => audio += 1,

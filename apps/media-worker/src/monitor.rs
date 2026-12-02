@@ -9,7 +9,7 @@ struct Monitor {
     history: Option<orange_sessions::Reporter>,
     session: Option<String>,
     preview_until: Option<Instant>,
-    picture: Value,
+    pictures: BTreeMap<orange_program::canvas::Canvas, Value>,
     mode: String,
     programme: Value,
     cue: Value,
@@ -49,7 +49,7 @@ pub fn init<'a>(
                 history,
                 session,
                 preview_until: None,
-                picture: Value::Null,
+                pictures: BTreeMap::new(),
                 mode: "external".into(),
                 programme: Value::Null,
                 cue: Value::Null,
@@ -133,7 +133,7 @@ pub fn report(mut event: Value) {
     let _ = monitor.events.try_send(event);
 }
 
-pub fn snapshot(preview: bool) -> Value {
+pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -> Value {
     let mut m = MONITOR
         .get()
         .expect("initialized monitor")
@@ -146,11 +146,18 @@ pub fn snapshot(preview: bool) -> Value {
         let (online, lost) = r.status();
         json!({"online":online,"lost":lost})
     });
-    json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":if preview{&m.picture}else{&Value::Null},"destinations":m.outputs.values().collect::<Vec<_>>()})
+    let picture = preview
+        .then(|| {
+            m.pictures
+                .get(&canvas.unwrap_or_default())
+                .or_else(|| m.pictures.values().next())
+        })
+        .flatten();
+    json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":m.outputs.values().collect::<Vec<_>>()})
 }
 
 /// Sample the actual pre-encode programme only while an authenticated monitor is watching.
-pub fn preview_frame(sample: u64, rgba: &[u8], width: u32, height: u32) {
+pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::Canvas) {
     let monitor = MONITOR.get().expect("initialized monitor");
     if !monitor
         .lock()
@@ -160,7 +167,8 @@ pub fn preview_frame(sample: u64, rgba: &[u8], width: u32, height: u32) {
     {
         return;
     }
-    let (w, h) = (320, 180);
+    let (width, height) = canvas.size();
+    let (w, h) = (width / 4, height / 4);
     let mut rgb = Vec::with_capacity((w * h * 3) as usize);
     for y in 0..h {
         for x in 0..w {
@@ -174,7 +182,7 @@ pub fn preview_frame(sample: u64, rgba: &[u8], width: u32, height: u32) {
         .is_ok()
         && jpeg.len() < 48 * 1024
     {
-        monitor.lock().expect("monitor lock").picture = json!({"sample_48k":sample,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)});
+        monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
     }
 }
 

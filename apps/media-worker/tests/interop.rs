@@ -162,6 +162,16 @@ fn stop_test_renderer(pid: u32, expected: &Path) {
 #[test]
 #[ignore = "requires Windows Mandarin synthesis, release avatar/media workers and independent FFmpeg receivers"]
 fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
+    check_native_programme(false);
+}
+
+#[test]
+#[ignore = "requires release workers, Windows Mandarin synthesis and independent local FFmpeg receivers"]
+fn landscape_and_portrait_keep_the_same_spoken_programme() {
+    check_native_programme(true);
+}
+
+fn check_native_programme(mixed: bool) {
     let executable = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
         .expect("set ORANGE_TEST_PROGRAM_WORKER to the release media worker");
     let dir = std::env::temp_dir().join(format!(
@@ -174,7 +184,7 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     ));
     std::fs::create_dir(&dir).unwrap();
     eprintln!("Native programme evidence: {}", dir.display());
-    let ports: Vec<_> = (0..2)
+    let ports: Vec<_> = (0..if mixed { 3 } else { 2 })
         .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
         .collect();
     let servers: Vec<_> = ports
@@ -184,6 +194,7 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     drop(ports);
     let mut a = receiver(&format!("{}/alpha", servers[0]), &dir, "native-a");
     let mut b = receiver(&format!("{}/beta", servers[1]), &dir, "native-b");
+    let mut c = mixed.then(|| receiver(&format!("{}/gamma", servers[2]), &dir, "native-c"));
     let mut worker = Process(
         Command::new(&executable)
             .stdin(Stdio::piped())
@@ -198,11 +209,21 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     let mut cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
         "native":{"asset":{"source":"builtin","id":character_id},"name":"测试主播"},
         "destinations":[{"id":"a","server":servers[0],"stream_key":"alpha"},{"id":"b","server":servers[1],"stream_key":"beta"}]});
+    if mixed {
+        cfg["destinations"][1]["canvas"] = "portrait".into();
+        cfg["destinations"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"c","server":servers[2],"stream_key":"gamma","canvas":"landscape"}));
+    }
     if grounded {
         cfg["native"]["rundown"] = json!({"materials":{"cards":[
             {"code":"CUP-CHECK","kind":"product","title":"砂橘样杯","aliases":"砂橘杯","facts":"砂橘样杯的封签词是云杉九号，杯身是雾青色。","approved":true},
             {"code":"OTHER","kind":"product","title":"海蓝水壶","facts":"水壶为朱红色。","approved":true}
         ]}});
+    }
+    if mixed {
+        cfg["native"]["rundown"]["show_captions"] = true.into();
     }
     if review {
         cfg["native"]["rundown"]["review_answers"] = true.into();
@@ -223,7 +244,7 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     let addr = listening["control"].as_str().unwrap();
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut started = HashSet::new();
-    while started.len() < 2 {
+    while started.len() < servers.len() {
         let e = wait_event(
             &rx,
             |e| e["source"] == "failed" || e["state"] == "sending",
@@ -254,6 +275,25 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     .unwrap();
     let preview = image::load_from_memory(&jpeg).unwrap();
     assert_eq!((preview.width(), preview.height()), (320, 180));
+    assert_eq!(watched["programme"]["audio_encoders"], 1);
+    assert_eq!(
+        watched["programme"]["video_encoders"],
+        if mixed { 2 } else { 1 }
+    );
+    if mixed {
+        let vertical = admin(
+            addr,
+            json!({"command":"snapshot","preview":true,"canvas":"portrait"}),
+        );
+        let bytes = base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            vertical["preview"]["jpeg"].as_str().unwrap(),
+        )
+        .unwrap();
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (180, 320));
+        assert_eq!(vertical["preview"]["canvas"], "portrait");
+    }
     let mut answer_ranges = Vec::new();
     let mut review_silences = Vec::new();
     if let Ok(model) = std::env::var("ORANGE_TEST_NATIVE_MODEL") {
@@ -508,7 +548,10 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(admin(addr, json!({"command":"shutdown"}))["stopping"], true);
     let end = Instant::now() + Duration::from_secs(6);
-    for p in [&mut worker, &mut a, &mut b] {
+    for p in [&mut worker, &mut a, &mut b]
+        .into_iter()
+        .chain(c.iter_mut())
+    {
         while p.0.try_wait().unwrap().is_none() {
             assert!(Instant::now() < end);
             std::thread::sleep(Duration::from_millis(50));
@@ -518,39 +561,98 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
         .unwrap()
         .load()
         .unwrap();
-    let neutral = actor.render(Default::default(), 320, 180).unwrap();
-    let open = actor
-        .render(
-            orange_avatar::Pose {
-                mouth: 100,
-                ..Default::default()
-            },
-            320,
-            180,
-        )
-        .unwrap();
-    let half = actor
-        .render(
-            orange_avatar::Pose {
-                mouth: 30,
-                ..Default::default()
-            },
-            320,
-            180,
-        )
-        .unwrap();
-    let moving: Vec<_> = neutral
-        .pixels()
-        .zip(open.pixels())
+    let mut reference_audio = std::collections::BTreeMap::new();
+    let mut reference_video = std::collections::BTreeMap::new();
+    for (output_index, name) in ["native-a", "native-b", "native-c"]
+        .into_iter()
+        .take(servers.len())
         .enumerate()
-        .filter(|(_, (a, b))| (0..3).map(|c| u16::from(a[c].abs_diff(b[c]))).sum::<u16>() > 48)
-        .map(|(idx, _)| (idx % 320, idx / 320))
-        .collect();
-    assert!(moving.len() > 20);
-    for (output_index, name) in ["native-a", "native-b"].into_iter().enumerate() {
+    {
+        let portrait = mixed && output_index == 1;
+        let (width, height) = if portrait { (180, 320) } else { (320, 180) };
+        let neutral = actor.render(Default::default(), width, height).unwrap();
+        let open = actor
+            .render(
+                orange_avatar::Pose {
+                    mouth: 100,
+                    ..Default::default()
+                },
+                width,
+                height,
+            )
+            .unwrap();
+        let half = actor
+            .render(
+                orange_avatar::Pose {
+                    mouth: 30,
+                    ..Default::default()
+                },
+                width,
+                height,
+            )
+            .unwrap();
+        let moving: Vec<_> = neutral
+            .pixels()
+            .zip(open.pixels())
+            .enumerate()
+            .filter(|(_, (a, b))| (0..3).map(|c| u16::from(a[c].abs_diff(b[c]))).sum::<u16>() > 48)
+            .map(|(idx, _)| (idx % width as usize, idx / width as usize))
+            .collect();
+        assert!(moving.len() > 20);
         let path = dir.join(format!("{name}.flv"));
+        let probe = tool("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height",
+                "-of",
+                "json",
+            ])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(probe.status.success());
+        let info: Value = serde_json::from_slice(&probe.stdout).unwrap();
+        assert_eq!(info["streams"][0]["width"], width * 4);
+        assert_eq!(info["streams"][0]["height"], height * 4);
         let vp = packets(&path, "v:0");
         let ap = packets(&path, "a:0");
+        let offset_ms = watched["destinations"][output_index]["source_origin_ms"]
+            .as_u64()
+            .unwrap();
+        for (pkts, archive, same) in [
+            (&ap, &mut reference_audio, true),
+            (&vp, &mut reference_video, !portrait),
+        ] {
+            let mut compared = 0;
+            let mut different = 0;
+            for packet in pkts {
+                let stamp = (seconds(packet) * 1000.).round() as u64 + offset_ms;
+                let digest = packet["data_hash"].as_str().unwrap();
+                if output_index == 0 {
+                    archive.insert(stamp, digest.to_owned());
+                } else if let Some(expected) = archive.get(&stamp) {
+                    if same {
+                        assert_eq!(digest, expected);
+                    } else if digest != expected {
+                        different += 1;
+                    }
+                    compared += 1;
+                }
+            }
+            if output_index > 0 {
+                assert!(
+                    compared > 125,
+                    "insufficient packets on common clock: {compared}"
+                );
+            }
+            if !same {
+                assert!(different > 125);
+            }
+        }
         assert!(vp.len() > 125 && ap.len() > 250);
         assert!(vp[0]["flags"].as_str().unwrap().contains('K'));
         let rgb = decode(
@@ -559,7 +661,7 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
                 "-map",
                 "0:v:0",
                 "-vf",
-                "scale=320:180",
+                &format!("scale={width}:{height}"),
                 "-fps_mode",
                 "passthrough",
                 "-pix_fmt",
@@ -591,7 +693,7 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
             }
             let mut distance = [0u64; 3];
             for &(x, y) in &moving {
-                let begin = (y * 320 + x) * 3;
+                let begin = (y * width as usize + x) * 3;
                 for (sum, reference) in distance.iter_mut().zip([&neutral, &half, &open]) {
                     for channel in 0..3 {
                         *sum += u64::from(

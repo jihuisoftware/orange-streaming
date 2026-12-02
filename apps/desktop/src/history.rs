@@ -187,6 +187,11 @@ impl History {
             for o in &r.outputs {
                 ui.group(|ui| {
                     ui.strong(format!("{} · {}", o.id, o.host));
+                    ui.label(match o.canvas.as_str() {
+                        "portrait" => "竖屏 9:16",
+                        "landscape" => "横屏 16:9",
+                        _ => "输入源画幅",
+                    });
                     ui.label(format!(
                         "最后状态 {}　发送 {:.2} MiB　发送时长 {:.1} 秒　重试 {} 次",
                         label(&o.state),

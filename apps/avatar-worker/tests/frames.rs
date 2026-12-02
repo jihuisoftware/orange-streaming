@@ -15,6 +15,7 @@ fn frames(asset: Asset, requests: &[FrameRequest]) -> Vec<Vec<u8>> {
         input,
         "{}",
         serde_json::to_string(&Session {
+            additional: vec![],
             asset,
             width,
             height

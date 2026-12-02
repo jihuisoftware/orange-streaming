@@ -51,6 +51,7 @@ impl Launch {
 pub struct Target {
     pub id: String,
     pub host: String,
+    pub canvas: Option<orange_program::canvas::Canvas>,
     fingerprint: String,
 }
 impl Target {
@@ -62,6 +63,7 @@ impl Target {
         Self {
             id,
             host,
+            canvas: None,
             fingerprint: format!("{:x}", h.finalize()),
         }
     }
@@ -84,6 +86,9 @@ fn db(dir: &Path) -> Result<Connection> {
           sending_ms INTEGER NOT NULL DEFAULT 0,retries INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(session,id));
         CREATE TABLE IF NOT EXISTS output_claims(hash TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id));
+        CREATE TABLE IF NOT EXISTS broadcast_canvases(
+          session TEXT NOT NULL,id TEXT NOT NULL,canvas TEXT NOT NULL,PRIMARY KEY(session,id),
+          FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_rundowns(session TEXT PRIMARY KEY REFERENCES broadcasts(id),contents TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS broadcast_events(
           seq INTEGER PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id),at INTEGER NOT NULL,
@@ -307,6 +312,12 @@ impl Journal {
                 "INSERT INTO broadcast_targets(session,id,host) VALUES(?1,?2,?3)",
                 params![spec.id, target.id, target.host],
             )?;
+            if let Some(canvas) = target.canvas {
+                tx.execute(
+                    "INSERT INTO broadcast_canvases(session,id,canvas) VALUES(?1,?2,?3)",
+                    params![spec.id, target.id, canvas.key()],
+                )?;
+            }
             outputs.insert(
                 target.id.clone(),
                 Output {
@@ -405,6 +416,7 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
     Ok(rows)
 }
 pub struct Stats {
+    pub canvas: String,
     pub id: String,
     pub host: String,
     pub state: String,
@@ -433,6 +445,13 @@ pub fn sessions(dir: &Path, room: i64) -> Result<Vec<Summary>> {
         .query_map(params![room,now()],|r|Ok(Summary{id:r.get(0)?,title:r.get(1)?,start:r.get(2)?,end:r.get(3)?,duration_ms:r.get(4)?,reason:r.get(5)?}))?
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
+// Native sessions before per-target layouts always sent 1280x720.
+const TARGET_DETAILS: &str = "SELECT t.id,t.host,t.state,t.bytes,t.sending_ms,t.retries,
+    COALESCE(c.canvas,CASE WHEN b.mode='native' THEN 'landscape' ELSE 'source' END)
+    FROM broadcast_targets t JOIN broadcasts b ON b.id=t.session
+    LEFT JOIN broadcast_canvases c ON c.session=t.session AND c.id=t.id
+    WHERE t.session=?1 ORDER BY t.id";
+
 pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
     let mut db = db(dir)?;
     let tx = db.transaction()?;
@@ -462,8 +481,20 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
     if let Some(contents) = contents {
         record.rundown = serde_json::from_str(&contents)?;
     }
-    record.outputs=tx.prepare("SELECT id,host,state,bytes,sending_ms,retries FROM broadcast_targets WHERE session=?1 ORDER BY id")?
-        .query_map([id],|r|Ok(Stats{id:r.get(0)?,host:r.get(1)?,state:r.get(2)?,bytes:r.get(3)?,sending_ms:r.get(4)?,retries:r.get(5)?}))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    record.outputs = tx
+        .prepare(TARGET_DETAILS)?
+        .query_map([id], |r| {
+            Ok(Stats {
+                id: r.get(0)?,
+                host: r.get(1)?,
+                state: r.get(2)?,
+                bytes: r.get(3)?,
+                sending_ms: r.get(4)?,
+                retries: r.get(5)?,
+                canvas: r.get(6)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     record.events = tx
         .prepare(
             "SELECT strftime('%H:%M:%f',at/1000.0,'unixepoch','localtime'),target,kind,detail
@@ -488,14 +519,14 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         serde_json::json!({"format":"orange-session-diagnostics","version":1,"session":id,"room":room,"revision":revision,
         "mode":mode,"started_ms":start,"ended_ms":end,"reason":reason,"dropped_observations":lost,"viewer_confirmation":"unverified"})
     )?;
-    let mut targets=tx.prepare("SELECT id,host,state,bytes,sending_ms,retries FROM broadcast_targets WHERE session=?1 ORDER BY id")?;
+    let mut targets = tx.prepare(TARGET_DETAILS)?;
     let mut rows = targets.query([id])?;
     while let Some(r) = rows.next()? {
         writeln!(
             out,
             "{}",
             serde_json::json!({"type":"destination","id":r.get::<_,String>(0)?,"host":r.get::<_,String>(1)?,
-            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?})
+            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?,"canvas":r.get::<_,String>(6)?})
         )?;
     }
     let mut events = tx.prepare(

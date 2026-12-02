@@ -35,6 +35,8 @@ pub struct NativeSource {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Destination {
+    #[serde(default)]
+    pub canvas: Option<orange_program::canvas::Canvas>,
     pub id: String,
     pub server: String,
     pub stream_key: String,
@@ -95,6 +97,9 @@ impl Config {
         }
         let mut endpoints = HashSet::new();
         for dest in &self.destinations {
+            if self.native.is_none() && dest.canvas.is_some() {
+                return Err("external programme uses its original canvas");
+            }
             if dest.id.is_empty()
                 || dest.id.len() > 64
                 || !dest

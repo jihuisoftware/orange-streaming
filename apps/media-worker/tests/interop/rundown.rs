@@ -81,13 +81,13 @@ fn frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample() {
             .unwrap(),
     );
     let id = "1234567890abcdef1234567890abcdef";
-    let sheet = json!({"looping":true,"after_insert":"continue","insert_wait_secs":60,
+    let sheet = json!({"show_captions":true,"looping":true,"after_insert":"continue","insert_wait_secs":60,
         "items":[{"title":"独家节目草稿","text":"接下来为大家介绍今天的直播节目。请听我说完这段话，再进入互动环节。","kind":"product"},
                  {"title":"互动","text":"我们继续。","kind":"interaction"}]});
     let cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
         "session":{"id":id,"room_id":1,"revision":17,"title":"节目单验收","actor_key":"copper-fox"},
         "native":{"asset":{"source":"builtin","id":"copper-fox"},"opening":"欢迎。","rundown":sheet},
-        "destinations":servers.iter().enumerate().map(|(i,s)|json!({"id":format!("out-{i}"),"server":s,"stream_key":"check"})).collect::<Vec<_>>()});
+        "destinations":servers.iter().enumerate().map(|(i,s)|json!({"id":format!("out-{i}"),"server":s,"stream_key":"check","canvas":if i==0 {"landscape"} else {"portrait"}})).collect::<Vec<_>>()});
     writeln!(worker.0.stdin.take().unwrap(), "{cfg}").unwrap();
     let stdout = worker.0.stdout.take().unwrap();
     let (tx, rx) = mpsc::channel();
@@ -189,7 +189,49 @@ fn frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample() {
                     .windows(2)
                     .all(|p| (seconds(&p[1]) - seconds(&p[0]) - 0.04).abs() < 0.001)
         );
-        decode(&path, &["-map", "0:v:0", "-f", "null"]);
+        let (width, height) = if i == 0 { (1280, 720) } else { (720, 1280) };
+        let source_origin = paused["destinations"][i]["source_origin_ms"]
+            .as_u64()
+            .unwrap()
+            * 48;
+        // Inspect the actual encoded title and subtitle plates, away from character pixels and glyph edges.
+        for (x, y) in [
+            (width / 10 + 4, height / 10 + 4),
+            (width / 2, height * 87 / 100 - 5),
+        ] {
+            let pixels = decode(
+                &path,
+                &[
+                    "-map",
+                    "0:v:0",
+                    "-vf",
+                    &format!("crop=2:2:{x}:{y}"),
+                    "-fps_mode",
+                    "passthrough",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                ],
+            );
+            let samples = pixels.as_chunks::<12>().0;
+            assert_eq!(samples.len(), vp.len());
+            let brightness = |clock: u64| {
+                let stamp = (clock - source_origin) as f64 / 48_000.;
+                let index = vp.iter().position(|p| seconds(p) >= stamp).unwrap();
+                samples[index][..3]
+                    .iter()
+                    .map(|&v| u32::from(v))
+                    .sum::<u32>()
+                    / 3
+            };
+            let on = brightness(first["rundown"]["sample_48k"].as_u64().unwrap() - 4800);
+            let off = brightness(paused_at + 9600);
+            assert!(
+                off > on + 40,
+                "output {i}, ({x},{y}): playing {on}, paused {off}"
+            );
+        }
         let bytes = decode(
             &path,
             &["-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le"],

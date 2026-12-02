@@ -54,6 +54,7 @@ impl Worker {
         let mut input = child.stdin.take().ok_or("renderer missing stdin")?;
         let mut output = BufReader::new(child.stdout.take().ok_or("renderer missing stdout")?);
         let mut init = serde_json::to_vec(&Session {
+            additional: vec![],
             asset: asset.clone(),
             width: W,
             height: H,
