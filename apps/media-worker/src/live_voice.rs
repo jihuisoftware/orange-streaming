@@ -96,7 +96,7 @@ impl Voice {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        let mut dialogue = Dialogue::open()?;
+        let mut dialogue = Dialogue::with_dispatch_observer(crate::meter::model_dispatch)?;
         let host = Host {
             character,
             materials,

@@ -5,12 +5,15 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+tempfile="3"
+futures-util="0.3"
+tokio-util={version="0.7",features=["io"]}
 axum = "0.8"
 deadpool-postgres = "0.14"
 native-tls = "0.2"
 postgres-native-tls = "0.5"
 tokio-postgres = "0.7"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time","process","io-util"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time","process","io-util","fs"] }
 rand = "0.8"
 sha2 = "0.10"
 serde.workspace = true
@@ -18,5 +21,6 @@ serde_json.workspace = true
 orange-program = { path = "../../crates/program" }
 
 [dev-dependencies]
+csv="1"
+chrono={version="0.4",default-features=false,features=["clock","std"]}
 reqwest = { version = "0.12", default-features=false, features=["json"] }
-tempfile = "3"

@@ -32,6 +32,7 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
             result = forward(&dest, &feed) => {
                 // Peer errors can contain credentials. Expose only the error category.
                 let kind = result.err().map(|e|format!("{:?}",e.kind()));
+                crate::meter::retry(&dest.id);
                 crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind}));
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(1)) => (),
@@ -218,7 +219,9 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
                     if elapsed >= 1000 {startup=false;}
                     let first = attempt.bytes == 0;
                     let len = data.len();
+                    let frame=(video && data.get(1)==Some(&1)).then_some(ts);
                     publisher.media(video,elapsed,data).await?;
+                    crate::meter::packet(&dest.id,len,frame);
                     attempt.bytes += len as u64;
                     if first || last_report.elapsed() >= Duration::from_secs(1) {
                         status(&dest.id,"sending",attempt.bytes);

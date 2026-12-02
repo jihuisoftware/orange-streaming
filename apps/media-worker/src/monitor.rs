@@ -28,8 +28,8 @@ pub fn init<'a>(
 ) {
     let (events, incoming) = mpsc::sync_channel::<Value>(128);
     std::thread::spawn(move || {
-        let mut out = io::stdout().lock();
         for event in incoming {
+            let mut out = io::stdout().lock();
             if writeln!(out, "{event}").and_then(|_| out.flush()).is_err() {
                 break;
             }

@@ -25,6 +25,7 @@ fn local_time(seconds: i64) -> String {
         .unwrap_or_default()
 }
 pub struct Editor {
+    pub console: super::console::Panel,
     pub history: Option<(i64, Vec<Run>)>,
     calendar: Option<Calendar>,
     route: Option<i64>,
@@ -38,6 +39,7 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         Self {
+            console: Default::default(),
             history: None,
             calendar: None,
             route: None,
@@ -195,6 +197,12 @@ impl Editor {
         }
         for s in &cal.shows {
             ui.group(|ui| {
+                if role != Role::Viewer
+                    && s.state == "sending"
+                    && let Some(command) = self.console.show(ui, s, status)
+                {
+                    action = Some(command);
+                }
                 if s.attempts > 1 && s.state == "sending" {
                     ui.strong("已接管 · 正在发送备用节目");
                 }

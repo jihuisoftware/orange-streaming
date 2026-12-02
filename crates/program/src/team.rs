@@ -102,33 +102,86 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Runs { id: i64 },
-    SetCapacity { limit: i32, room: i64 },
-    Calendar { room: i64 },
-    Book { booking: Booking },
-    StopBooking { id: i64 },
+    Console {
+        id: i64,
+    },
+    LiveCue {
+        id: i64,
+        generation: i32,
+        request_id: String,
+        cue: LiveCue,
+    },
+    Usage {
+        month: String,
+        room: Option<i64>,
+        #[serde(default)]
+        after: i64,
+    },
+    UsageDetail {
+        id: i64,
+    },
+    SetUsagePolicy {
+        revision: i64,
+        policy: crate::usage::Policy,
+    },
+    Runs {
+        id: i64,
+    },
+    SetCapacity {
+        limit: i32,
+        room: i64,
+    },
+    Calendar {
+        room: i64,
+    },
+    Book {
+        booking: Booking,
+    },
+    StopBooking {
+        id: i64,
+    },
     Workspace,
-    Room { id: i64 },
-    CreateRoom { request_id: String, draft: Draft },
-    UpdateRoom { id: i64, change: UpdateRoom },
+    Room {
+        id: i64,
+    },
+    CreateRoom {
+        request_id: String,
+        draft: Draft,
+    },
+    UpdateRoom {
+        id: i64,
+        change: UpdateRoom,
+    },
     Members,
-    Invite { invite: Invite },
-    ChangeMember { id: i64, change: ChangeMember },
-    Events { after: i64 },
+    Invite {
+        invite: Invite,
+    },
+    ChangeMember {
+        id: i64,
+        change: ChangeMember,
+    },
+    Events {
+        after: i64,
+    },
 }
 impl Action {
     pub fn permission(&self) -> Role {
         match self {
             Self::Workspace
+            | Self::Usage { .. }
+            | Self::UsageDetail { .. }
             | Self::Room { .. }
             | Self::Events { .. }
             | Self::Calendar { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
+            | Self::Console { .. }
+            | Self::LiveCue { .. }
             | Self::UpdateRoom { .. }
             | Self::Book { .. }
             | Self::StopBooking { .. } => Role::Operator,
-            Self::Members
+            Self::SetUsagePolicy { .. }
+            | Self::Members
             | Self::Invite { .. }
             | Self::ChangeMember { .. }
             | Self::SetCapacity { .. } => Role::Admin,
@@ -138,7 +191,9 @@ impl Action {
         matches!(
             self,
             Self::CreateRoom { .. }
+                | Self::LiveCue { .. }
                 | Self::UpdateRoom { .. }
+                | Self::SetUsagePolicy { .. }
                 | Self::Invite { .. }
                 | Self::ChangeMember { .. }
                 | Self::Book { .. }
@@ -150,7 +205,18 @@ impl Action {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum Reply {
-    Runs { id: i64, attempts: Vec<Run> },
+    CueQueued(Console),
+    Console(Console),
+    UsagePolicySaved,
+    Usage(crate::usage::Report),
+    UsageDetail {
+        id: i64,
+        generations: Vec<crate::usage::Detail>,
+    },
+    Runs {
+        id: i64,
+        attempts: Vec<Run>,
+    },
     Calendar(Calendar),
     Booking(Show),
     Workspace(Workspace),
@@ -159,6 +225,30 @@ pub enum Reply {
     Issued(Issued),
     Updated,
     Events(Vec<Event>),
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LiveCue {
+    Speak { text: String },
+    Ask { model: String, question: String },
+    Interrupt,
+    Review { turn: u64, text: Option<String> },
+}
+#[derive(Serialize, Deserialize)]
+pub struct Console {
+    pub show: i64,
+    pub generation: i32,
+    pub remaining_calls: i64,
+    pub turn: u64,
+    pub state: String,
+    pub draft: Option<String>,
+    pub requests: Vec<CueRecord>,
+}
+#[derive(Serialize, Deserialize)]
+pub struct CueRecord {
+    pub id: i64,
+    pub kind: String,
+    pub state: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -188,6 +278,8 @@ pub struct Run {
 }
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_warning: Option<String>,
     pub runner: String,
     pub id: i64,
     pub room: i64,

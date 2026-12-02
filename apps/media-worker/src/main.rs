@@ -3,6 +3,7 @@ mod config;
 mod encode;
 mod ingest;
 mod live_voice;
+mod meter;
 mod monitor;
 mod native;
 mod output;
@@ -53,6 +54,13 @@ enum Command {
         preview: bool,
     },
     Shutdown,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OperatorCommand {
+    receipt: i64,
+    operator_command: Command,
+    valid_until_ms: u64,
 }
 
 fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json::Value {
@@ -317,6 +325,28 @@ async fn main() -> io::Result<()> {
                 supervisor::renew(lease, renew);
                 continue;
             }
+            if supervised && let Ok(msg) = serde_json::from_str::<OperatorCommand>(&message) {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis();
+                let fresh = now < u128::from(msg.valid_until_ms)
+                    && matches!(
+                        msg.operator_command,
+                        Command::Ask { .. }
+                            | Command::Speak { .. }
+                            | Command::Review { .. }
+                            | Command::Interrupt
+                    );
+                let accepted = fresh
+                    && control(msg.operator_command, &controls, &stop)
+                        .get("error")
+                        .is_none();
+                monitor::report(
+                    serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":accepted}}),
+                );
+                continue;
+            }
             match serde_json::from_str(&message) {
                 Ok(cmd) => {
                     let _ = control(cmd, &controls, &stop);
@@ -331,6 +361,18 @@ async fn main() -> io::Result<()> {
     monitor::report(
         serde_json::json!({"listening":listener.local_addr()?.to_string(),"control":control_addr}),
     );
+    let metered = supervised && room.config.native.is_some();
+    if metered {
+        meter::init(room.config.destinations.iter().map(|d| d.id.as_str()));
+    }
+    let usage_task = metered.then(|| {
+        tokio::spawn(async {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                meter::publish(false);
+            }
+        })
+    });
     let mut clients = JoinSet::new();
     let native_session = if let Some(source) = room.config.native.clone() {
         monitor::report(serde_json::json!({"mode":"native","source":"preparing"}));
@@ -389,6 +431,10 @@ async fn main() -> io::Result<()> {
     }
     if let Some(journal) = history.as_mut() {
         journal.close(reason).map_err(io::Error::other)?;
+    }
+    if let Some(task) = usage_task {
+        task.abort();
+        meter::publish(true);
     }
     Ok(())
 }

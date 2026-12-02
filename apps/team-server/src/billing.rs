@@ -1,0 +1,306 @@
+use crate::store::{Api, audit};
+use axum::http::StatusCode;
+use orange_program::usage::{Detail, Line, Policy, Report, Sample};
+use tokio_postgres::{Row, Transaction};
+
+const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+
+pub(crate) fn valid_month(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 7
+        && b[4] == b'-'
+        && b[..4].iter().all(u8::is_ascii_digit)
+        && &b[..4] >= b"1970".as_slice()
+        && b[5..].iter().all(u8::is_ascii_digit)
+        && (1..=12).contains(&s[5..].parse::<u8>().unwrap_or(0))
+}
+async fn policy(tx: &Transaction<'_>, team: i64) -> Api<(Policy, i64)> {
+    let r = tx
+        .query_one(
+            "SELECT usage_policy::text,usage_revision FROM os_teams WHERE id=$1",
+            &[&team],
+        )
+        .await
+        .map_err(|_| DB)?;
+    Ok((serde_json::from_str(r.get(0)).map_err(|_| DB)?, r.get(1)))
+}
+pub async fn set_policy(
+    tx: &Transaction<'_>,
+    team: i64,
+    user: i64,
+    revision: i64,
+    p: &Policy,
+) -> Api<()> {
+    if !p.valid() {
+        return Err(BAD);
+    }
+    let value = serde_json::to_string(p).map_err(|_| BAD)?;
+    let changed=tx.execute("UPDATE os_teams SET usage_policy=$3::text::jsonb,usage_revision=usage_revision+1 WHERE id=$1 AND usage_revision=$2",&[&team,&revision,&value]).await.map_err(|_|DB)?;
+    if changed != 1 {
+        return Err(StatusCode::CONFLICT);
+    }
+    audit(tx, team, user, "usage_policy_updated", team, &value).await
+}
+pub async fn reserve(
+    tx: &Transaction<'_>,
+    team: i64,
+    show: i64,
+    outputs: usize,
+) -> Api<Option<String>> {
+    let (p, _) = policy(tx, team).await?;
+    tx.execute("INSERT INTO os_show_rates(schedule,programme_fen_hour,output_fen_hour,model_fen_call,calls_per_show,output_count)
+        VALUES($1,$2,$3,$4,$5,$6)",&[&show,&p.programme_fen_hour,&p.output_fen_hour,&p.model_fen_call,&p.calls_per_show,&(outputs as i32)]).await.map_err(|_|DB)?;
+    if p.budget_fen > 0 {
+        let committed: i64 = tx
+            .query_one(
+                "SELECT sum(cost_fen+reserved_fen)::bigint FROM os_bill_lines WHERE team=$1
+            AND month=(SELECT month FROM os_bill_lines WHERE show=$2)",
+                &[&team, &show],
+            )
+            .await
+            .map_err(|_| DB)?
+            .get(0);
+        if p.deny_over_budget && committed > p.budget_fen {
+            return Err(StatusCode::PAYMENT_REQUIRED);
+        }
+        if committed >= (p.budget_fen * 8 + 9) / 10 {
+            return Ok(Some(format!(
+                "本月已用及预留 {} 分，预算 {} 分",
+                committed, p.budget_fen
+            )));
+        }
+    }
+    Ok(None)
+}
+pub async fn record(
+    tx: &Transaction<'_>,
+    show: i64,
+    generation: i32,
+    s: &Sample,
+) -> Result<(), tokio_postgres::Error> {
+    let out = serde_json::to_string(&s.outputs).expect("numeric output usage");
+    tx.execute(
+        include_str!("usage_checkpoint.sql"),
+        &[
+            &show,
+            &generation,
+            &s.sequence,
+            &s.programme_frames,
+            &s.model_calls,
+            &out,
+            &s.sealed,
+            &s.gpu_engine_ms,
+            &s.gpu_sample_ms,
+        ],
+    )
+    .await?;
+    Ok(())
+}
+pub(crate) async fn scope(
+    tx: &Transaction<'_>,
+    team: i64,
+    month: &str,
+    room: Option<i64>,
+) -> Api<()> {
+    if !valid_month(month) {
+        return Err(BAD);
+    }
+    if let Some(id) = room
+        && tx
+            .query_opt(
+                "SELECT id FROM os_rooms WHERE team=$1 AND id=$2",
+                &[&team, &id],
+            )
+            .await
+            .map_err(|_| DB)?
+            .is_none()
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(())
+}
+fn line(r: Row) -> Line {
+    Line {
+        gpu_engine_ms: r.get("gpu_engine_ms"),
+        gpu_sample_ms: r.get("gpu_sample_ms"),
+        room: r.get("room"),
+        show: r.get("show"),
+        state: r.get("state"),
+        coverage: r.get("coverage"),
+        programme_ms: r.get("programme_ms"),
+        output_ms: r.get("output_ms"),
+        media_bytes: r.get("media_bytes"),
+        model_calls: r.get("model_calls"),
+        retries: r.get("retries"),
+        cost_fen: r.get("cost_fen"),
+        reserved_fen: r.get("reserved_fen"),
+        programme_fen_hour: r.get("programme_fen_hour"),
+        output_fen_hour: r.get("output_fen_hour"),
+        model_fen_call: r.get("model_fen_call"),
+    }
+}
+pub async fn report(
+    tx: &Transaction<'_>,
+    team: i64,
+    month: String,
+    room: Option<i64>,
+    after: i64,
+) -> Api<Report> {
+    scope(tx, team, &month, room).await?;
+    if after < 0 {
+        return Err(BAD);
+    }
+    let (policy, revision) = policy(tx, team).await?;
+    // A single statement gives the amounts and the page the same snapshot during active playout.
+    let rows=tx.query("WITH month_rows AS MATERIALIZED(SELECT * FROM os_bill_lines WHERE team=$1 AND month=$2),
+        totals AS (SELECT coalesce(sum(cost_fen),0)::bigint AS spent,coalesce(sum(cost_fen+reserved_fen),0)::bigint AS committed FROM month_rows),
+        scoped AS (SELECT * FROM month_rows WHERE $3::bigint IS NULL OR room=$3),
+        scope_totals AS (SELECT coalesce(sum(cost_fen),0)::bigint AS scope_fen,
+            count(*) FILTER(WHERE coverage IN ('partial','unmetered')) AS unknown,
+            coalesce(sum(programme_ms),0)::bigint AS scope_programme,coalesce(sum(output_ms),0)::bigint AS scope_output,
+            coalesce(sum(model_calls),0)::bigint AS scope_calls,coalesce(sum(media_bytes),0)::bigint AS scope_bytes,
+            coalesce(sum(retries),0)::bigint AS scope_retries,sum(gpu_engine_ms)::bigint AS scope_gpu,
+            coalesce(sum(gpu_sample_ms),0)::bigint AS scope_sample FROM scoped),
+        page AS (SELECT * FROM scoped WHERE show>$4 ORDER BY show LIMIT 101)
+        SELECT * FROM totals CROSS JOIN scope_totals LEFT JOIN page ON true ORDER BY show",&[&team,&month,&room,&after]).await.map_err(|_|DB)?;
+    let sums = &rows[0];
+    let totals = orange_program::usage::Totals {
+        programme_ms: sums.get("scope_programme"),
+        output_ms: sums.get("scope_output"),
+        model_calls: sums.get("scope_calls"),
+        media_bytes: sums.get("scope_bytes"),
+        retries: sums.get("scope_retries"),
+        gpu_engine_ms: sums.get("scope_gpu"),
+        gpu_sample_ms: sums.get("scope_sample"),
+    };
+    let (spent_fen, committed_fen, scope_fen, unknown) = (
+        sums.get("spent"),
+        sums.get("committed"),
+        sums.get("scope_fen"),
+        sums.get("unknown"),
+    );
+    let more = rows.len() > 100;
+    let lines = rows
+        .into_iter()
+        .take(100)
+        .filter(|r| r.get::<_, Option<i64>>("show").is_some())
+        .map(line)
+        .collect();
+    Ok(Report {
+        totals,
+        month,
+        room,
+        policy,
+        revision,
+        spent_fen,
+        committed_fen,
+        scope_fen,
+        unknown,
+        lines,
+        more,
+    })
+}
+pub async fn detail(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Vec<Detail>> {
+    if tx
+        .query_opt(
+            "SELECT id FROM os_schedules WHERE team=$1 AND id=$2",
+            &[&team, &id],
+        )
+        .await
+        .map_err(|_| DB)?
+        .is_none()
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let rows=tx.query("SELECT r.generation,to_char(u.seen AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),u.sequence,
+        u.programme_frames,u.model_calls,u.outputs::text,u.sealed,u.gpu_engine_ms,u.gpu_sample_ms FROM os_playout_runs r LEFT JOIN os_usage_generations u USING(schedule,generation)
+        WHERE r.schedule=$1 ORDER BY r.generation",&[&id]).await.map_err(|_|DB)?;
+    rows.iter()
+        .map(|r| {
+            Ok(Detail {
+                generation: r.get(0),
+                seen_utc: r.get(1),
+                sample: match r.get::<_, Option<i64>>(2) {
+                    Some(sequence) => Some(Sample {
+                        sequence,
+                        programme_frames: r.get(3),
+                        model_calls: r.get(4),
+                        outputs: serde_json::from_str(r.get(5)).map_err(|_| DB)?,
+                        sealed: r.get(6),
+                        gpu_engine_ms: r.get(7),
+                        gpu_sample_ms: r.get(8),
+                    }),
+                    None => None,
+                },
+            })
+        })
+        .collect()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Export {
+    month: String,
+    room: Option<i64>,
+}
+pub async fn download(
+    axum::extract::State(pool): axum::extract::State<deadpool_postgres::Pool>,
+    headers: axum::http::HeaderMap,
+    axum::Json(query): axum::Json<Export>,
+) -> impl axum::response::IntoResponse {
+    use axum::response::IntoResponse;
+    use futures_util::TryStreamExt;
+    use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+    let result:Api<_>=async{
+        let token=headers.get(axum::http::header::AUTHORIZATION).and_then(|h|h.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or(StatusCode::UNAUTHORIZED)?;
+        let mut conn=pool.get().await.map_err(|_|DB)?;
+        let tx=conn.transaction().await.map_err(|_|DB)?;
+        let (team,_,_)=crate::store::authorize(&tx,token,false).await?;
+        scope(&tx,team,&query.month,query.room).await?;
+        // COPY cannot bind parameters. The period has a checked digit-only grammar and
+        // both IDs are database-authenticated or parsed integers. No free text enters this SQL.
+        let room=query.room.map(|r|format!("AND room={r}")).unwrap_or_default();
+        let copy=format!("COPY (
+            WITH lines AS MATERIALIZED (SELECT * FROM os_bill_lines WHERE team={team} AND month='{}' {room})
+            SELECT 'show' AS row_kind,team,month,room,show,NULL::integer AS generation,'' AS destination,state,coverage,
+                CASE WHEN coverage!='unmetered' THEN programme_ms END AS programme_ms,
+                CASE WHEN coverage!='unmetered' THEN output_ms END AS output_ms,
+                CASE WHEN coverage!='unmetered' THEN model_calls END AS model_calls,
+                CASE WHEN coverage!='unmetered' THEN media_bytes END AS media_bytes,
+                CASE WHEN coverage!='unmetered' THEN retries END AS retries,
+                programme_fen_hour,output_fen_hour,model_fen_call,CASE WHEN coverage!='unmetered' THEN cost_fen END AS cost_fen,
+                gpu_engine_ms,gpu_sample_ms,CASE WHEN gpu_engine_ms IS NULL THEN 'unavailable' ELSE 'sampled_worker_engines' END AS gpu_status FROM lines
+            UNION ALL SELECT 'generation',l.team,l.month,l.room,l.show,r.generation,'',l.state,
+                CASE WHEN u.sealed THEN 'complete' WHEN u.sequence IS NULL THEN 'unmeasured' ELSE 'checkpoint' END,
+                u.programme_frames*40,NULL,u.model_calls,NULL,NULL,NULL,NULL,NULL,NULL,u.gpu_engine_ms,u.gpu_sample_ms,
+                CASE WHEN u.gpu_engine_ms IS NULL THEN 'unavailable' ELSE 'sampled_worker_engines' END
+                FROM lines l JOIN os_playout_runs r ON r.schedule=l.show LEFT JOIN os_usage_generations u USING(schedule,generation)
+            UNION ALL SELECT 'output',l.team,l.month,l.room,l.show,u.generation,'output:'||o.k,l.state,
+                CASE WHEN u.sealed THEN 'complete' ELSE 'checkpoint' END,NULL,(o.v->>'frames')::bigint*40,NULL,
+                (o.v->>'bytes')::bigint,(o.v->>'retries')::bigint,NULL,NULL,NULL,NULL,NULL,NULL,'not_per_output'
+                FROM lines l JOIN os_usage_generations u ON u.schedule=l.show CROSS JOIN LATERAL jsonb_each(u.outputs) AS o(k,v)
+            ORDER BY room,show,generation NULLS FIRST,row_kind,destination
+        ) TO STDOUT WITH (FORMAT CSV,HEADER true)",query.month);
+        // Spool one database statement snapshot; a slow download holds no transaction or team lock.
+        let stream=tx.copy_out(&copy).await.map_err(|_|DB)?;
+        futures_util::pin_mut!(stream);
+        let mut f=tokio::fs::File::from_std(tempfile::tempfile().map_err(|_|DB)?);
+        f.write_all(&[0xef,0xbb,0xbf]).await.map_err(|_|DB)?;
+        while let Some(chunk)=stream.try_next().await.map_err(|_|DB)?{f.write_all(&chunk).await.map_err(|_|DB)?;}
+        tx.commit().await.map_err(|_|DB)?;
+        f.flush().await.map_err(|_|DB)?;f.rewind().await.map_err(|_|DB)?;
+        Ok(f)
+    }.await;
+    match result {
+        Ok(f) => (
+            [
+                (axum::http::header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+                (axum::http::header::CACHE_CONTROL, "no-store"),
+            ],
+            axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(f)),
+        )
+            .into_response(),
+        Err(status) => status.into_response(),
+    }
+}

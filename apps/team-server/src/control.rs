@@ -1,0 +1,205 @@
+use crate::store::{Api, audit};
+use axum::http::StatusCode;
+use orange_program::team::{Console, CueRecord, LiveCue};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio_postgres::Transaction;
+const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+fn content(s: &str, max: usize) -> bool {
+    !s.trim().is_empty() && s.chars().count() <= max
+}
+async fn remaining(tx: &Transaction<'_>, id: i64) -> Result<i64, tokio_postgres::Error> {
+    // Admission reserves one ticket. A claimed ticket is never recycled after an ambiguous crash.
+    let row = tx
+        .query_one(
+            "SELECT coalesce((SELECT calls_per_show FROM os_show_rates WHERE schedule=$1),0)-
+            (SELECT count(*) FROM os_live_cues WHERE schedule=$1 AND kind='ask'
+             AND state NOT IN ('expired','revoked','cancelled'))",
+            &[&id],
+        )
+        .await?;
+    Ok(row.get(0))
+}
+pub async fn enqueue(
+    tx: &Transaction<'_>,
+    team: i64,
+    user: i64,
+    id: i64,
+    generation: i32,
+    key: &str,
+    cue: &LiveCue,
+) -> Api<()> {
+    let kind = match cue {
+        LiveCue::Ask { model, question }
+            if content(model, 256) && model.len() <= 256 && content(question, 800) =>
+        {
+            "ask"
+        }
+        LiveCue::Speak { text } if content(text, 2000) => "speak",
+        LiveCue::Interrupt => "interrupt",
+        LiveCue::Review { turn, text }
+            if *turn > 0 && text.as_ref().is_none_or(|s| content(s, 2000)) =>
+        {
+            "review"
+        }
+        _ => return Err(BAD),
+    };
+    if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(BAD);
+    }
+    let snap = tx
+        .query_opt(
+            "SELECT attempts,state,heartbeat>=floor(extract(epoch from clock_timestamp()))-10
+                AND ends>floor(extract(epoch from clock_timestamp()))
+         FROM os_schedules WHERE team=$1 AND id=$2 FOR UPDATE",
+            &[&team, &id],
+        )
+        .await
+        .map_err(|_| DB)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let payload = serde_json::to_string(cue).map_err(|_| BAD)?;
+    let hash = Sha256::digest(payload.as_bytes()).to_vec();
+    let previous=tx.query_opt(
+        "SELECT generation,hash FROM os_live_cues WHERE schedule=$1 AND creator=$2 AND request_id=$3",
+        &[&id,&user,&key],
+    ).await.map_err(|_|DB)?;
+    if let Some(old) = previous {
+        if old.get::<_, i32>(0) != generation || old.get::<_, Vec<u8>>(1) != hash {
+            return Err(StatusCode::CONFLICT);
+        }
+        return Ok(());
+    }
+    if generation != snap.get::<_, i32>(0)
+        || snap.get::<_, &str>(1) != "sending"
+        || snap.get::<_, Option<bool>>(2) != Some(true)
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    if kind == "ask" && remaining(tx, id).await.map_err(|_| DB)? <= 0 {
+        return Err(StatusCode::TOO_MANY_REQUESTS);
+    }
+    if kind == "interrupt" {
+        tx.execute("UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE schedule=$1 AND state='queued'",&[&id]).await.map_err(|_|DB)?;
+    }
+    let pending: i64 = tx
+        .query_one(
+            "SELECT count(*) FROM os_live_cues WHERE schedule=$1 AND state='queued'",
+            &[&id],
+        )
+        .await
+        .map_err(|_| DB)?
+        .get(0);
+    if pending >= 16 {
+        return Err(StatusCode::TOO_MANY_REQUESTS);
+    }
+    let n: i64 = tx
+        .query_one(
+            "INSERT INTO os_live_cues(schedule,generation,creator,request_id,hash,kind,payload)
+         VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb) RETURNING id",
+            &[&id, &generation, &user, &key, &hash, &kind, &payload],
+        )
+        .await
+        .map_err(|_| DB)?
+        .get(0);
+    audit(tx, team, user, "live_cue", id, &format!("{kind} #{n}")).await
+}
+pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
+    let r=tx.query_opt("SELECT s.attempts,CASE WHEN s.state='sending' THEN c.value::text END FROM os_schedules s
+        LEFT JOIN os_control_status c ON c.schedule=s.id AND c.generation=s.attempts WHERE s.team=$1 AND s.id=$2",&[&team,&id]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
+    let generation = r.get(0);
+    let status: Value = r
+        .get::<_, Option<&str>>(1)
+        .and_then(|v| serde_json::from_str(v).ok())
+        .unwrap_or_default();
+    let rows=tx.query("SELECT id,kind,state FROM os_live_cues WHERE schedule=$1 AND generation=$2 ORDER BY id DESC LIMIT 16",&[&id,&generation]).await.map_err(|_|DB)?;
+    Ok(Console {
+        show: id,
+        generation,
+        remaining_calls: remaining(tx, id).await.map_err(|_| DB)?,
+        turn: status["generation"].as_u64().unwrap_or(0),
+        state: status["state"].as_str().unwrap_or("idle").into(),
+        draft: status["draft"].as_str().map(str::to_owned),
+        requests: rows
+            .iter()
+            .map(|r| CueRecord {
+                id: r.get(0),
+                kind: r.get(1),
+                state: r.get(2),
+            })
+            .collect(),
+    })
+}
+pub async fn next(
+    tx: &Transaction<'_>,
+    id: i64,
+    generation: i32,
+    status: &Value,
+    ack: Option<(i64, bool)>,
+) -> Result<Option<Value>, tokio_postgres::Error> {
+    if !status.is_null() {
+        tx.execute("INSERT INTO os_control_status VALUES($1,$2,$3::text::jsonb) ON CONFLICT(schedule) DO UPDATE SET generation=excluded.generation,value=excluded.value
+            WHERE os_control_status.generation!=excluded.generation OR os_control_status.value!=excluded.value",&[&id,&generation,&status.to_string()]).await?;
+    }
+    acknowledge(tx, id, generation, ack).await?;
+    tx.execute("UPDATE os_live_cues SET state='expired',payload=NULL WHERE schedule=$1 AND state='queued' AND expires<=clock_timestamp()",&[&id]).await?;
+    tx.execute("UPDATE os_live_cues SET state='unconfirmed' WHERE schedule=$1 AND state='claimed' AND expires+interval '2 seconds'<=clock_timestamp()",&[&id]).await?;
+    let pending=tx.query_opt(
+        "SELECT q.id,q.payload::text,m.active AND m.role IN ('admin','operator') FROM os_live_cues q JOIN os_members m ON m.id=q.creator
+        WHERE q.schedule=$1 AND q.generation=$2 AND q.state='queued' AND (q.kind='interrupt' OR NOT EXISTS(
+          SELECT 1 FROM os_live_cues p WHERE p.schedule=q.schedule AND p.generation=q.generation AND p.state='claimed'))
+        ORDER BY q.id LIMIT 1 FOR UPDATE OF q FOR SHARE OF m",
+        &[&id,&generation],
+    ).await?;
+    let Some(r) = pending else { return Ok(None) };
+    let receipt: i64 = r.get(0);
+    let active: bool = r.get(2);
+    tx.execute(
+        "UPDATE os_live_cues SET state=$2,payload=NULL WHERE id=$1",
+        &[&receipt, &if active { "claimed" } else { "revoked" }],
+    )
+    .await?;
+    if !active {
+        return Ok(None);
+    }
+    let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
+    let key = format!("team-{receipt}");
+    let command = match cue {
+        LiveCue::Ask { model, question } => {
+            json!({"command":"ask","model":model,"question":question,"request_id":key})
+        }
+        LiveCue::Speak { text } => json!({"command":"speak","text":text,"request_id":key}),
+        LiveCue::Interrupt => json!({"command":"interrupt"}),
+        LiveCue::Review { turn, text } => json!({"command":"review","generation":turn,"text":text}),
+    };
+    Ok(Some(json!({"receipt":receipt,"operator_command":command})))
+}
+async fn acknowledge(
+    tx: &Transaction<'_>,
+    id: i64,
+    generation: i32,
+    ack: Option<(i64, bool)>,
+) -> Result<(), tokio_postgres::Error> {
+    if let Some((receipt, accepted)) = ack {
+        let state = if accepted { "accepted" } else { "rejected" };
+        tx.execute("UPDATE os_live_cues SET state=$4 WHERE schedule=$1 AND generation=$2 AND id=$3 AND state='claimed'",
+            &[&id,&generation,&receipt,&state]).await?;
+    }
+    Ok(())
+}
+pub async fn close(
+    tx: &Transaction<'_>,
+    id: i64,
+    generation: i32,
+    ack: Option<(i64, bool)>,
+) -> Result<(), tokio_postgres::Error> {
+    acknowledge(tx, id, generation, ack).await?;
+    tx.execute(
+        "DELETE FROM os_control_status WHERE schedule=$1 AND generation=$2",
+        &[&id, &generation],
+    )
+    .await?;
+    tx.execute("UPDATE os_live_cues SET state=CASE WHEN state='queued' THEN 'cancelled' ELSE 'unconfirmed' END,payload=NULL
+        WHERE schedule=$1 AND generation=$2 AND state IN ('queued','claimed')",&[&id,&generation]).await?;
+    Ok(())
+}

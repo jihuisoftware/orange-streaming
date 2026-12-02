@@ -1,5 +1,7 @@
 use eframe::egui;
+mod billing;
 mod calendar;
+mod console;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -40,18 +42,21 @@ fn endpoint(base: &str) -> Result<Url, Failure> {
     url.set_path("/v1/team");
     Ok(url)
 }
-async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
+fn client_for(url: &Url, timeout: Duration) -> Result<Client, Failure> {
     let builder = Client::builder();
     let builder = if url.scheme() == "http" {
         builder.no_proxy()
     } else {
         builder
     };
-    let client = builder
+    builder
         .redirect(Policy::none())
-        .timeout(Duration::from_secs(15))
+        .timeout(timeout)
         .build()
-        .map_err(|_| Failure::message("无法初始化 HTTPS 客户端"))?;
+        .map_err(|_| Failure::message("无法初始化 HTTPS 客户端"))
+}
+async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
+    let client = client_for(&url, Duration::from_secs(15))?;
     let mut response = client
         .post(url)
         .bearer_auth(token)
@@ -62,6 +67,10 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
     let status = response.status();
     if !status.is_success() {
         let text = match status {
+            StatusCode::PAYMENT_REQUIRED => {
+                "本次排期的费用预留将超过团队月预算，请缩短时长、调整线路或联系管理员"
+            }
+            StatusCode::TOO_MANY_REQUESTS => "本场模型请求额度或待处理指令数已达上限",
             StatusCode::UNAUTHORIZED => "成员口令已失效，请重新连接",
             StatusCode::FORBIDDEN => "当前成员没有此权限",
             StatusCode::CONFLICT if matches!(op, Action::Book { .. }) => {
@@ -98,6 +107,7 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
 }
 
 pub struct Panel {
+    billing: billing::Panel,
     schedule: calendar::Editor,
     base: String,
     token: String,
@@ -118,6 +128,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            billing: Default::default(),
             schedule: Default::default(),
             base: "http://127.0.0.1:7843".into(),
             token: String::new(),
@@ -191,6 +202,9 @@ impl Panel {
                 self.status = e.text;
             }
             Ok(Reply::Workspace(s)) => {
+                if s.member.role == Role::Viewer {
+                    self.schedule.console = Default::default();
+                }
                 if s.member.role != Role::Admin {
                     self.members.clear();
                     self.issued = None;
@@ -234,11 +248,43 @@ impl Panel {
                 let excess = self.events.len().saturating_sub(200);
                 self.events.drain(..excess);
             }
-            Ok(Reply::Calendar(calendar)) => self.schedule.apply(calendar),
+            Ok(Reply::Calendar(calendar)) => {
+                let active = self.schedule.console.id().filter(|id| {
+                    calendar
+                        .shows
+                        .iter()
+                        .any(|s| s.id == *id && s.state == "sending")
+                });
+                self.schedule.apply(calendar);
+                if let Some(id) = active {
+                    self.send(ctx, Action::Console { id });
+                } else {
+                    self.schedule.console = Default::default();
+                }
+            }
+            Ok(Reply::Console(c)) => self.schedule.console.set(c),
+            Ok(Reply::CueQueued(c)) => {
+                self.schedule.console.accepted();
+                self.schedule.console.set(c);
+                self.status = "指令已排队".into();
+            }
+            Ok(Reply::Usage(report)) => self.billing.apply(report),
+            Ok(Reply::UsageDetail { id, generations }) => {
+                self.billing.details = Some((id, generations))
+            }
+            Ok(Reply::UsagePolicySaved) => {
+                self.status = "用量策略已保存，新排期使用新单价".into();
+                let page = self.billing.first_page();
+                self.send(ctx, page);
+            }
             Ok(Reply::Runs { id, attempts }) => self.schedule.history = Some((id, attempts)),
             Ok(Reply::Booking(show)) => {
                 self.schedule.ack();
                 self.status = format!("场次 #{} · {}", show.id, calendar::state(&show.state));
+                if let Some(warning) = show.budget_warning {
+                    self.status.push_str(" · ");
+                    self.status.push_str(&warning);
+                }
                 self.send(ctx, Action::Calendar { room: show.room });
             }
         }
@@ -283,6 +329,11 @@ impl Panel {
         let mut op = None;
         let mut copy = None;
         ui.add_enabled_ui(self.pending.is_none(), |ui| {
+            ui.collapsing("用量与账单", |ui| {
+                if let Some(action) = self.billing.show(ui, s, &self.base, &self.token) {
+                    op = Some(action);
+                }
+            });
             ui.horizontal_wrapped(|ui| {
                 if ui.button("刷新房间").clicked() {
                     op = Some(Action::Workspace);
@@ -537,6 +588,44 @@ mod tests {
         panel.send(&ctx, Action::Calendar { room: id });
         complete(&mut panel);
         assert_eq!(panel.schedule.room(), Some(id));
+        panel.send(
+            &ctx,
+            Action::Usage {
+                month: chrono::Utc::now().format("%Y-%m").to_string(),
+                room: Some(id),
+                after: 0,
+            },
+        );
+        complete(&mut panel);
+        assert!(panel.billing.has_report_for(id));
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("账单.csv");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let month = chrono::Utc::now().format("%Y-%m").to_string();
+        rt.block_on(billing::download(
+            &panel.base,
+            &panel.token,
+            &month,
+            Some(id),
+            &file,
+        ))
+        .unwrap();
+        let original = std::fs::read(&file).unwrap();
+        assert!(original.starts_with(b"\xef\xbb\xbfrow_kind"));
+        assert!(
+            rt.block_on(billing::download(
+                &panel.base,
+                "invalid",
+                &month,
+                Some(id),
+                &file
+            ))
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), original);
         panel.clear();
         assert!(panel.token.is_empty() && panel.room.is_none() && panel.session.is_none());
     }

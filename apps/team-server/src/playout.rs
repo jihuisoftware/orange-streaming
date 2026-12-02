@@ -142,7 +142,10 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
         "WITH stale AS (UPDATE os_schedules SET state=CASE WHEN state='stopping' OR ends<=$2 THEN 'interrupted' ELSE 'queued' END
         WHERE team=$1 AND state IN ('starting','sending','stopping') AND heartbeat < $2::bigint-30 RETURNING id,attempts),
         closed AS (UPDATE os_playout_runs x SET ended=$2,reason='lease_expired' FROM stale
-                    WHERE x.schedule=stale.id AND x.generation=stale.attempts)
+                    WHERE x.schedule=stale.id AND x.generation=stale.attempts),
+        cleared AS (DELETE FROM os_control_status c USING stale WHERE c.schedule=stale.id AND c.generation=stale.attempts),
+        abandoned AS (UPDATE os_live_cues q SET state=CASE WHEN q.state='claimed' THEN 'unconfirmed' ELSE 'cancelled' END,payload=NULL FROM stale
+            WHERE q.schedule=stale.id AND q.generation=stale.attempts AND q.state IN ('queued','claimed'))
         DELETE FROM os_live_outputs WHERE schedule IN (SELECT id FROM stale)",
         &[&team, &now],
     )
@@ -193,11 +196,11 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
 }
 // The row update both grants the next lease and orders it against a concurrent stop.
 enum Grant {
-    Continue,
+    Continue(Option<Value>),
     Stop,
     Lost,
 }
-async fn heartbeat(pool: &Pool, job: &Job, route: i64, sending: bool) -> Result<Grant> {
+async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<Grant> {
     let mut db = pool.get().await?;
     let tx = db.transaction().await?;
     let now: i64 = tx
@@ -212,7 +215,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, sending: bool) -> Result<
             "UPDATE os_schedules SET heartbeat=$2,sent=sent OR $3,
         state=CASE WHEN $3 THEN 'sending' ELSE state END
         WHERE id=$1 AND attempts=$4 AND state IN ('starting','sending') AND ends>$2 AND heartbeat >= $2::bigint-15",
-            &[&job.id, &now, &sending,&job.generation],
+            &[&job.id, &now, &media.sent,&job.generation],
         )
         .await?;
     tx.execute(
@@ -221,7 +224,14 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, sending: bool) -> Result<
     )
     .await?;
     let grant = if changed == 1 {
-        Grant::Continue
+        if let Some(s) = media.sample.as_deref() {
+            crate::billing::record(&tx, job.id, job.generation, s).await?;
+        }
+        Grant::Continue(if media.sent {
+            crate::control::next(&tx, job.id, job.generation, &media.status, media.ack).await?
+        } else {
+            None
+        })
     } else {
         let requested: bool = tx
             .query_one(
@@ -236,7 +246,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, sending: bool) -> Result<
     tx.commit().await?;
     Ok(grant)
 }
-async fn finish(pool: &Pool, job: &Job, state: &str) -> Result<()> {
+async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()> {
     let mut db = pool.get().await?;
     let tx = db.transaction().await?;
     let changed=tx.execute(
@@ -248,6 +258,10 @@ async fn finish(pool: &Pool, job: &Job, state: &str) -> Result<()> {
     )
     .await?;
     if changed == 1 {
+        crate::control::close(&tx, job.id, job.generation, media.ack).await?;
+        if let Some(s) = media.sample.as_deref() {
+            crate::billing::record(&tx, job.id, job.generation, s).await?;
+        }
         tx.execute("DELETE FROM os_live_outputs WHERE schedule=$1", &[&job.id])
             .await?;
         tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
@@ -256,8 +270,11 @@ async fn finish(pool: &Pool, job: &Job, state: &str) -> Result<()> {
     tx.commit().await?;
     Ok(())
 }
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Media {
+    status: Value,
+    ack: Option<(i64, bool)>,
+    sample: Option<std::sync::Arc<orange_program::usage::Sample>>,
     sent: bool,
     failed: bool,
 }
@@ -267,7 +284,7 @@ async fn play(
     route: i64,
     job: &Job,
     drain: &watch::Receiver<bool>,
-) -> Result<&'static str> {
+) -> Result<(&'static str, Media)> {
     let path = std::env::current_exe()?.with_file_name(if cfg!(windows) {
         "orange-media-worker.exe"
     } else {
@@ -289,13 +306,32 @@ async fn play(
     let mut input = child.stdin.take().ok_or("missing worker input")?;
     let stdout = child.stdout.take().ok_or("missing worker output")?;
     let (events, observed) = watch::channel(Media::default());
-    tokio::spawn(async move {
+    let reader = tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
             if let Ok(value) = serde_json::from_str::<Value>(&line) {
                 events.send_modify(|state| {
+                    if let Some(status) = value.get("operator_status") {
+                        state.status = status.clone();
+                    }
+                    if let Some(ack) = value.get("operator_ack")
+                        && let (Some(id), Some(accepted)) =
+                            (ack["id"].as_i64(), ack["accepted"].as_bool())
+                    {
+                        state.ack = Some((id, accepted));
+                    }
                     state.sent |= value["state"] == "sending";
                     state.failed |= value["source"] == "failed";
+                    if let Some(raw) = value.get("usage")
+                        && let Ok(sample) =
+                            serde_json::from_value::<orange_program::usage::Sample>(raw.clone())
+                        && state
+                            .sample
+                            .as_ref()
+                            .is_none_or(|old| !old.sealed && sample.sequence >= old.sequence)
+                    {
+                        state.sample = Some(std::sync::Arc::new(sample));
+                    }
                 });
             }
         }
@@ -307,15 +343,21 @@ async fn play(
         // Resume with the frozen character and silent standby until an operator takes over.
         // Restarting a lost speech cursor would replay an opening, offer or unreviewed answer.
         config["native"]["opening"] = "".into();
-        config["native"]["rundown"] = json!({});
+        config["native"]["rundown"]["items"] = json!([]);
+        config["native"]["rundown"]["looping"] = false.into();
     }
     // Reconfirm the grant immediately before handing any destination credential to the worker.
     let initial_until =
         (SystemTime::now().duration_since(UNIX_EPOCH)? + Duration::from_secs(6)).as_millis() as u64;
-    match timeout(Duration::from_secs(3), heartbeat(pool, job, route, false)).await?? {
-        Grant::Continue => {}
-        Grant::Stop => return Ok("ended"),
-        Grant::Lost => return Ok("interrupted"),
+    match timeout(
+        Duration::from_secs(3),
+        heartbeat(pool, job, route, &Media::default()),
+    )
+    .await??
+    {
+        Grant::Continue(_) => {}
+        Grant::Stop => return Ok(("ended", Media::default())),
+        Grant::Lost => return Ok(("interrupted", Media::default())),
     }
     let initial = json!({"config":config,"lease_until_ms":initial_until});
     input.write_all(format!("{initial}\n").as_bytes()).await?;
@@ -323,7 +365,7 @@ async fn play(
         if *drain.borrow() {
             break "interrupted";
         }
-        let status = *observed.borrow();
+        let status = observed.borrow().clone();
         if status.failed {
             break "failed";
         }
@@ -335,21 +377,21 @@ async fn play(
             };
         }
         let began = Instant::now();
-        let pulse = timeout(
-            Duration::from_secs(3),
-            heartbeat(pool, job, route, status.sent),
-        )
-        .await;
-        match pulse {
+        let pulse = timeout(Duration::from_secs(3), heartbeat(pool, job, route, &status)).await;
+        let cue = match pulse {
             Ok(Ok(Grant::Stop)) => break "ended",
-            Ok(Ok(Grant::Continue)) => {}
+            Ok(Ok(Grant::Continue(cue))) => cue,
             _ => break "interrupted",
-        }
+        };
         let valid = Duration::from_secs(6).saturating_sub(began.elapsed());
         let deadline = (SystemTime::now().duration_since(UNIX_EPOCH)? + valid).as_millis() as u64;
         input
             .write_all(format!("{{\"lease_until_ms\":{deadline}}}\n").as_bytes())
             .await?;
+        if let Some(mut cue) = cue {
+            cue["valid_until_ms"] = deadline.into();
+            input.write_all(format!("{cue}\n").as_bytes()).await?;
+        }
         tokio::time::sleep(Duration::from_millis(450)).await;
     };
     let _ = input.write_all(b"{\"command\":\"shutdown\"}\n").await;
@@ -359,7 +401,8 @@ async fn play(
         }
         Err(_) => child.kill().await?,
     }
-    Ok(outcome)
+    let _ = timeout(Duration::from_secs(2), reader).await;
+    Ok((outcome, observed.borrow().clone()))
 }
 pub async fn run(pool: &Pool, file: &str) -> Result<()> {
     let out = Output::load(file)?;
@@ -402,8 +445,8 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
         }
         match claim(pool, &out, route, &runner).await {
             Ok(Some(job)) => match play(pool, &out, route, &job, &drain).await {
-                Ok(outcome) => {
-                    if finish(pool, &job, outcome).await.is_err() {
+                Ok((outcome, media)) => {
+                    if finish(pool, &job, outcome, &media).await.is_err() {
                         eprintln!("could not record final playout state");
                     }
                 }

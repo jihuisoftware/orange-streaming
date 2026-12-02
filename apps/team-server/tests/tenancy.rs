@@ -46,7 +46,10 @@ impl Drop for Service {
     }
 }
 fn start(dsn: &str) -> (Service, String) {
-    let mut child = server()
+    start_with(dsn, server())
+}
+fn start_with(dsn: &str, mut command: Command) -> (Service, String) {
+    let mut child = command
         .env("ORANGE_DATABASE_URL", dsn)
         .env("ORANGE_TEAM_LISTEN", "127.0.0.1:0")
         .arg("serve")
@@ -181,9 +184,44 @@ async fn postgres_membership_revocation_and_draft_isolation() {
         .map(Command::new)
         .unwrap_or_else(server);
     let a = bootstrap(&dsn, "动物台", first_server);
+    let client = Client::builder().no_proxy().build().unwrap();
+    let legacy = if let Some(old) = std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER") {
+        let version = tool("psql", "studio", &app_pw)
+            .args([
+                "-X",
+                "-At",
+                "-d",
+                "orange_live",
+                "-c",
+                "SELECT max(version) FROM os_schema",
+            ])
+            .output()
+            .unwrap();
+        if String::from_utf8_lossy(&version.stdout).trim() == "2" {
+            Some(scheduling::legacy(&dsn, &client, dir.path(), &old).await)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let b = admin(&dsn, "卡通台");
     let (service, url) = start(&dsn);
-    let client = Client::builder().no_proxy().build().unwrap();
+    if let Some((token, room, month)) = legacy {
+        let bill = ok(
+            &client,
+            &url,
+            &token,
+            json!({"operation":"usage","month":month,"room":room}),
+        )
+        .await;
+        assert_eq!(bill["unknown"], 1);
+        assert_eq!(bill["lines"][0]["coverage"], "unmetered");
+        assert!(bill["lines"][0]["programme_fen_hour"].is_null());
+        eprintln!(
+            "Previous installed service's cancelled show remained explicitly unmetered after upgrade."
+        );
+    }
     let a_key = a["token"].as_str().unwrap();
     let b_key = b["token"].as_str().unwrap();
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});

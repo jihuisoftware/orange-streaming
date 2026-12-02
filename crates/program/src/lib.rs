@@ -4,6 +4,7 @@ pub mod materials;
 pub mod output;
 pub mod rundown;
 pub mod team;
+pub mod usage;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 

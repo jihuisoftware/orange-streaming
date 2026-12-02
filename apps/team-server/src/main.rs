@@ -1,3 +1,5 @@
+mod billing;
+mod control;
 mod playout;
 mod schedule;
 mod store;
@@ -63,6 +65,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             );
             std::io::stdout().flush()?;
             let app = Router::new()
+                .route("/v1/team/usage.csv", post(billing::download))
                 .route("/v1/team", post(api))
                 .layer(DefaultBodyLimit::max(512 * 1024))
                 .with_state(pool);

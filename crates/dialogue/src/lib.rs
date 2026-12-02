@@ -46,6 +46,9 @@ pub struct Dialogue {
 
 impl Dialogue {
     pub fn open() -> std::io::Result<Self> {
+        Self::with_dispatch_observer(|| {})
+    }
+    pub fn with_dispatch_observer(dispatched: fn()) -> std::io::Result<Self> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -69,7 +72,7 @@ impl Dialogue {
                                 if changed.is_err() { break; }
                                 continue;
                             }
-                            reply = run(&client, job, |clause| {let _=sender.send((id,Reply::Clause(clause)));}) => {
+                            reply = run(&client, job, dispatched, |clause| {let _=sender.send((id,Reply::Clause(clause)));}) => {
                                 let _ = sender.send((id, reply.unwrap_or_else(Reply::Error)));
                             }
                         }
@@ -333,7 +336,12 @@ async fn streamed(
     }
 }
 
-async fn run(client: &Client, job: Job, emit: impl Fn(String)) -> Result<Reply, String> {
+async fn run(
+    client: &Client,
+    job: Job,
+    dispatched: fn(),
+    emit: impl Fn(String),
+) -> Result<Reply, String> {
     match job {
         Job::Warm(model) => {
             ensure_local_model(client, &model).await?;
@@ -391,6 +399,7 @@ async fn run(client: &Client, job: Job, emit: impl Fn(String)) -> Result<Reply, 
                     "model":model,"messages":messages,"stream":early_speech,"think":false,
                     "options":{"num_ctx":4096,"num_predict":128}
                 }));
+            dispatched();
             if early_speech {
                 return streamed(request, emit).await;
             }

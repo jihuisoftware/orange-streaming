@@ -50,12 +50,16 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         let versions: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
         if versions == [1] {
             tx.batch_execute(include_str!("schedules.sql")).await?;
-        } else if versions != [1, 2] {
+        }
+        if versions == [1] || versions == [1, 2] {
+            tx.batch_execute(include_str!("usage.sql")).await?;
+        } else if versions != [1, 2, 3] {
             return Err("unsupported team schema".into());
         }
     } else {
         tx.batch_execute(include_str!("schema.sql")).await?;
         tx.batch_execute(include_str!("schedules.sql")).await?;
+        tx.batch_execute(include_str!("usage.sql")).await?;
     }
     tx.commit().await?;
     Ok(pool)
@@ -167,13 +171,15 @@ pub(crate) async fn read_room(tx: &Transaction<'_>, team: i64, id: i64) -> Api<R
         .ok_or(StatusCode::NOT_FOUND)?;
     room(row)
 }
-pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
+pub(crate) async fn authorize(
+    tx: &Transaction<'_>,
+    token: &str,
+    writes: bool,
+) -> Api<(i64, String, Member)> {
     if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(StatusCode::UNAUTHORIZED);
     }
     let digest = Sha256::digest(token.as_bytes()).to_vec();
-    let mut conn = pool.get().await.map_err(|_| DB)?;
-    let tx = conn.transaction().await.map_err(|_| DB)?;
     let team: i64 = tx
         .query_opt(
             "SELECT team FROM os_members WHERE token_hash=$1 AND active",
@@ -185,7 +191,7 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         .get(0);
     // Re-read the membership after taking the team lock. A concurrent revocation is then
     // ordered before or after this entire operation, including its event and response data.
-    let lock = if op.changes_data() {
+    let lock = if writes {
         "SELECT name FROM os_teams WHERE id=$1 FOR UPDATE"
     } else {
         "SELECT name FROM os_teams WHERE id=$1 FOR SHARE"
@@ -200,6 +206,12 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         .map_err(|_| DB)?
         .ok_or(StatusCode::UNAUTHORIZED)?,
     )?;
+    Ok((team, name, user))
+}
+pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
+    let mut conn = pool.get().await.map_err(|_| DB)?;
+    let tx = conn.transaction().await.map_err(|_| DB)?;
+    let (team, name, user) = authorize(&tx, token, op.changes_data()).await?;
     let allowed = match op.permission() {
         Role::Viewer => true,
         Role::Operator => user.role != Role::Viewer,
@@ -209,6 +221,27 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Console { id } => Reply::Console(crate::control::console(&tx, team, id).await?),
+        Action::LiveCue {
+            id,
+            generation,
+            request_id,
+            cue,
+        } => {
+            crate::control::enqueue(&tx, team, user.id, id, generation, &request_id, &cue).await?;
+            Reply::CueQueued(crate::control::console(&tx, team, id).await?)
+        }
+        Action::Usage { month, room, after } => {
+            Reply::Usage(crate::billing::report(&tx, team, month, room, after).await?)
+        }
+        Action::UsageDetail { id } => Reply::UsageDetail {
+            id,
+            generations: crate::billing::detail(&tx, team, id).await?,
+        },
+        Action::SetUsagePolicy { revision, policy } => {
+            crate::billing::set_policy(&tx, team, user.id, revision, &policy).await?;
+            Reply::UsagePolicySaved
+        }
         Action::Runs { id } => crate::schedule::runs(&tx, team, id).await?,
         Action::SetCapacity { limit, room } => {
             crate::schedule::capacity(&tx, team, user.id, limit).await?;

@@ -4,6 +4,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::time::sleep;
+#[path = "billing.rs"]
+mod billing;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -12,7 +14,10 @@ fn now() -> i64 {
         .as_secs() as i64
 }
 fn playout(dsn: &str, file: &Path) -> (Service, i64) {
-    let mut child = server()
+    playout_with(dsn, file, server())
+}
+fn playout_with(dsn: &str, file: &Path, mut command: Command) -> (Service, i64) {
+    let mut child = command
         .args(["playout"])
         .arg(file)
         .env("ORANGE_DATABASE_URL", dsn)
@@ -28,6 +33,38 @@ fn playout(dsn: &str, file: &Path) -> (Service, i64) {
         .as_i64()
         .unwrap();
     (Service(child), route)
+}
+pub(super) async fn legacy(
+    dsn: &str,
+    c: &Client,
+    dir: &Path,
+    old: &OsStr,
+) -> (String, i64, String) {
+    let owner = bootstrap(dsn, "旧版排期", Command::new(old));
+    let key = owner["token"].as_str().unwrap();
+    let (_service, url) = start_with(dsn, Command::new(old));
+    let team = ok(c, &url, key, json!({"operation":"workspace"})).await["id"].clone();
+    let room=ok(c,&url,key,json!({"operation":"create_room","request_id":format!("{:032x}",1),"draft":{"title":"历史报价","opening":"","rundown":{}}})).await["id"].as_i64().unwrap();
+    let path = dir.join("legacy.json");
+    std::fs::write(&path,serde_json::to_vec(&json!({"team":team,"room":room,"name":"历史试播","actor":"orange-duck","destinations":[{"id":"demo","server":"rtmp://127.0.0.1:1/live","key_env":"ORANGE_OUTPUT_TEST"}]})).unwrap()).unwrap();
+    let (_agent, route) = playout_with(dsn, &path, Command::new(old));
+    let start = now() + 3600;
+    let show=ok(c,&url,key,json!({"operation":"book","booking":{"room":room,"revision":1,"route":route,"request_id":format!("{:032x}",2),"start":start,"duration_secs":60}})).await;
+    ok(
+        c,
+        &url,
+        key,
+        json!({"operation":"stop_booking","id":show["id"]}),
+    )
+    .await;
+    (
+        key.into(),
+        room,
+        chrono::DateTime::from_timestamp(start, 0)
+            .unwrap()
+            .format("%Y-%m")
+            .to_string(),
+    )
 }
 struct Fixture {
     token: String,
@@ -224,6 +261,7 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     let mut a = fixture(dsn, &client, &url, dir, 1, &servers[..2]).await;
     let b = fixture(dsn, &client, &url, dir, 2, &servers[2..]).await;
     admission(dsn, &client, &url, dir, &a, &b).await;
+    billing::budget(&client, &url, &a).await;
     let start_at = now() + 5;
     let book = booking(&a, start_at, 28, 1);
     let (s, replay) = tokio::join!(
@@ -342,6 +380,7 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         );
     }
     assert_ne!(a.team, b.team);
+    billing::normal(&client, &url, &a, &s["id"], &metrics[..2]).await;
     let mut primary = receivers(tools, dir, &servers, "primary");
     let copy = json!({"title":"备用切换测试","opening":"这条开场消息只播一次。","rundown":{}});
     ok(
@@ -512,5 +551,30 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     eprintln!(
         "supervisor loss to first decoded standby frame: {:.2}s",
         first_decode.unwrap().as_secs_f64()
+    );
+    billing::reconcile(
+        &client,
+        &url,
+        (&a, &b),
+        &first["id"],
+        tools,
+        dir,
+        &servers[..2],
+    )
+    .await;
+    drop(_restored);
+    billing::replay_checkpoints(dsn, dir).await;
+    let (_restarted, url) = start(dsn);
+    let csv = client
+        .post(url.replace("/v1/team", "/v1/team/usage.csv"))
+        .bearer_auth(&a.token)
+        .json(&json!({"month":chrono::Utc::now().format("%Y-%m").to_string(),"room":a.room}))
+        .send()
+        .await
+        .unwrap();
+    assert!(csv.status().is_success());
+    assert_eq!(
+        csv.text().await.unwrap(),
+        std::fs::read_to_string(dir.join("usage.csv")).unwrap()
     );
 }
