@@ -1,0 +1,32 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Orange Streaming" Manufacturer="Orange Streaming"
+           Language="2052" Codepage="65001" Version="$(var.ProductVersion)"
+           UpgradeCode="725F3963-3872-46E4-8AC3-CD6EF62133C4" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 Orange Streaming。" />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="AppsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Orange Streaming">
+          <Component Id="DesktopProgram" Guid="4FB3C6A5-9D69-4201-A4EE-9C4497217982">
+            <File Id="DesktopExe" Source="$(var.DesktopExe)" />
+            <RemoveFolder Id="RemoveAppDir" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
+                           Name="DesktopInstalled" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="DesktopShortcut" Guid="21B8C951-9C17-46C3-BF46-37A41CD8F96E">
+        <Shortcut Id="StartMenuShortcut" Name="Orange Streaming" Target="[#DesktopExe]"
+                  WorkingDirectory="INSTALLFOLDER" Description="虚拟角色直播工作室" />
+        <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
+                       Name="ShortcutInstalled" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Studio" Title="Orange Streaming" Level="1">
+      <ComponentRef Id="DesktopProgram" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Package>
+</Wix>

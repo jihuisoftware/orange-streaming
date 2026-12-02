@@ -1,0 +1,11 @@
+[package]
+name = "orange-streaming"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "x11"] }
+orange-program = { path = "../../crates/program" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json.workspace = true

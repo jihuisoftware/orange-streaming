@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "sample_rate": 48000,
+  "duration_samples": 144000,
+  "events": [
+    {"sample": 0, "turn": 1, "control": {"action": "start"}},
+    {"sample": 9600, "turn": 1, "control": {"action": "mouth", "openness": 75}},
+    {"sample": 24000, "turn": 1, "control": {"action": "mouth", "openness": 25}},
+    {"sample": 48000, "turn": 1, "control": {"action": "cancel"}},
+    {"sample": 60000, "turn": 1, "control": {"action": "mouth", "openness": 100}}
+  ]
+}
