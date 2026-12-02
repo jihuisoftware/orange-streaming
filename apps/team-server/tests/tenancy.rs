@@ -1,4 +1,6 @@
 use rand::{RngCore, rngs::OsRng};
+#[path = "tenancy/assets.rs"]
+mod assets;
 #[path = "tenancy/scheduling.rs"]
 mod scheduling;
 use reqwest::{Client, StatusCode};
@@ -198,7 +200,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             .output()
             .unwrap();
         let version = String::from_utf8_lossy(&version.stdout);
-        if matches!(version.trim(), "2" | "3" | "4") {
+        if matches!(version.trim(), "2" | "3" | "4" | "5") {
             Some((
                 version.trim() == "2",
                 scheduling::legacy(&dsn, &client, dir.path(), &old).await,
@@ -304,6 +306,8 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     let visible = ok(&client, &url, read, workspace.clone()).await;
     assert_eq!(visible["rooms"].as_array().unwrap().len(), 1);
     assert_eq!(visible["rooms"][0]["id"], alpha["id"]);
+    let library_item = assets::isolation(&client, &url, a_key, op, read, b_key, &alpha["id"]).await;
+    let saved_feed = ok(&client, &url, b_key, events.clone()).await;
     ok(
         &client,
         &url,
@@ -324,6 +328,10 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     .await;
     drop(service);
     let (_service, url) = start(&dsn);
+    assert_eq!(
+        assets::get(&client, &url, op, &library_item).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
     for operation in [workspace, events, room(&alpha["id"]), create] {
         assert_eq!(
             call(&client, &url, op, operation).await.0,
@@ -332,7 +340,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     }
     assert_eq!(
         ok(&client, &url, read, room(&alpha["id"])).await["revision"],
-        2
+        3
     );
     let backup = dir.path().join("team.dump");
     run(tool("pg_dump", "studio", &app_pw)
@@ -349,6 +357,14 @@ async fn postgres_membership_revocation_and_draft_isolation() {
         ])
         .arg(&backup));
     let (_restored, restored_url) = start(&dsn.replace("/orange_live?", "/orange_restore?"));
+    let restored = assets::get(&client, &restored_url, read, &library_item).await;
+    assert_eq!(restored.status(), StatusCode::OK);
+    assert_eq!(
+        orange_avatar::Pack::from_bundle(&restored.bytes().await.unwrap())
+            .unwrap()
+            .digest(),
+        library_item
+    );
     let trail = ok(
         &client,
         &restored_url,
@@ -370,7 +386,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     assert!(!serde_json::to_string(trail).unwrap().contains(read));
     assert_eq!(
         ok(&client, &restored_url, read, room(&alpha["id"])).await["revision"],
-        2
+        3
     );
     assert_eq!(
         call(&client, &restored_url, op, json!({"operation":"workspace"}))
@@ -392,9 +408,16 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             json!({"operation":"events","after":0})
         )
         .await,
-        feed
+        saved_feed
     );
     if let Some(test) = std::env::var_os("ORANGE_TEST_DESKTOP_PANEL") {
+        let artist = ok(
+            &client,
+            &restored_url,
+            a_key,
+            json!({"operation":"invite","invite":{"name":"制作验收","role":"operator"}}),
+        )
+        .await;
         let status = Command::new(test)
             .args([
                 "native_panel_reads_live_team_and_room",
@@ -406,6 +429,11 @@ async fn postgres_membership_revocation_and_draft_isolation() {
                 restored_url.strip_suffix("/v1/team").unwrap(),
             )
             .env("ORANGE_TEST_TEAM_MEMBER", read)
+            .env(
+                "ORANGE_TEST_PUBLISH_MEMBER",
+                artist["token"].as_str().unwrap(),
+            )
+            .env("LOCALAPPDATA", dir.path().join("native-viewer"))
             .status()
             .unwrap();
         assert!(

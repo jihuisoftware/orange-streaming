@@ -199,6 +199,9 @@ impl Editor {
         }
         for s in &cal.shows {
             ui.group(|ui| {
+                if let Some(digest) = &s.asset_digest {
+                    ui.label(format!("冻结角色摘要：{digest}"));
+                }
                 if role != Role::Viewer
                     && s.state == "sending"
                     && let Some(command) = self.console.show(ui, s, status)

@@ -31,9 +31,10 @@ const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,end
     to_char(to_timestamp(ends) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
     CASE WHEN state='queued' AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'missed'
          WHEN state IN ('starting','sending','stopping') AND heartbeat<floor(extract(epoch from clock_timestamp()))-30 THEN 'unreachable'
-         ELSE state END, attempts,sent,runner FROM os_schedules";
+         ELSE state END, attempts,sent,runner,asset_digest FROM os_schedules";
 fn show(row: Row) -> Show {
     Show {
+        asset_digest: row.get(13),
         budget_warning: None,
         runner: row.get(12),
         id: row.get(0),
@@ -194,9 +195,10 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         return Err(CONFLICT);
     }
     let draft = serde_json::to_string(&room.draft).map_err(|_| BAD)?;
-    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb) RETURNING id",
-        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft]).await.map_err(|_|DB)?.get(0);
+    let asset = room.asset.as_ref().map(|v| v.digest.as_str());
+    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11) RETURNING id",
+        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset]).await.map_err(|_|DB)?.get(0);
     let warning = crate::billing::reserve(tx, team, id, targets.len()).await?;
     audit(tx, team, user, "show_booked", id, &b.revision.to_string()).await?;
     let mut show = one(tx, team, id).await?;

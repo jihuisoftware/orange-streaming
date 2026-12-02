@@ -162,16 +162,19 @@ pub(super) async fn reconcile(
     let draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":true,"materials":{"cards":[{
         "code":"LIVE-CUP","kind":"product","title":"试播杯","facts":"试播杯的封签词是苹果。","approved":true
     }]}}});
-    ok(
+    let current = ok(c, url, &a.token, json!({"operation":"room","id":a.room})).await;
+    let updated = ok(
         c,
         url,
         &a.token,
-        json!({"operation":"update_room","id":a.room,"change":{"revision":3,"draft":draft}}),
+        json!({"operation":"update_room","id":a.room,"change":{"revision":current["revision"],"draft":draft}}),
     )
     .await;
     let mut book = booking(a, 0, 190, 990);
-    book["booking"]["revision"] = 4.into();
-    let id = ok(c, url, &a.token, book).await["id"].clone();
+    book["booking"]["revision"] = updated["revision"].clone();
+    let show = ok(c, url, &a.token, book).await;
+    assert_eq!(show["asset_digest"], current["asset"]["digest"]);
+    let id = show["id"].clone();
     wait_state(c, url, a, &id, "sending").await;
     let ready = wait_outputs(c, url, a, &id, None).await;
     let first_connection = ready["delivery"]

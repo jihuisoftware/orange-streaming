@@ -318,6 +318,23 @@ impl RoomStore {
         tx.commit()?;
         Ok(existing)
     }
+    pub fn add_shared_character(
+        &mut self,
+        item: &orange_program::team::AssetVersion,
+    ) -> orange_avatar::Result<String> {
+        // The same content can arrive from multiple teams or an earlier local import.
+        self.db.execute(
+            "INSERT INTO character_packs(asset_id,version,name,digest) VALUES(?1,?2,?3,?4)
+            ON CONFLICT(digest) DO NOTHING",
+            params![
+                format!("shared/{}", item.digest),
+                item.version,
+                item.name,
+                item.digest
+            ],
+        )?;
+        Ok(item.digest.clone())
+    }
     pub fn prior_character(&self) -> rusqlite::Result<Option<String>> {
         self.db
             .query_row(

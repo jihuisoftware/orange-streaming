@@ -120,6 +120,7 @@ impl Output {
     }
 }
 struct Job {
+    asset_digest: Option<String>,
     generation: i32,
     id: i64,
     draft: Draft,
@@ -169,7 +170,7 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
     .await?;
     let row = tx
         .query_opt(
-            "SELECT id,draft::text FROM os_schedules WHERE route=$1 AND state='queued'
+            "SELECT id,draft::text,asset_digest FROM os_schedules WHERE route=$1 AND state='queued'
         AND starts<=$2 AND ends>$2 ORDER BY starts,id LIMIT 1 FOR UPDATE",
             &[&route, &now],
         )
@@ -180,6 +181,7 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
     {
         let id: i64 = row.get(0);
         let draft = serde_json::from_str(row.get::<_, &str>(1))?;
+        let asset_digest = row.get(2);
         let mut keys = out.hashes.clone();
         keys.push(format!("room-{room}"));
         let inserted = tx
@@ -203,6 +205,7 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
         .await?;
         tx.commit().await?;
         return Ok(Some(Job {
+            asset_digest,
             id,
             draft,
             generation,
@@ -267,7 +270,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
     let mut db = pool.get().await?;
     let tx = db.transaction().await?;
     let changed=tx.execute(
-        "UPDATE os_schedules SET state=CASE WHEN $2='ended' AND NOT sent AND state='stopping' THEN 'cancelled'
+        "UPDATE os_schedules SET state=CASE WHEN $2='asset_unavailable' THEN 'failed' WHEN $2='ended' AND NOT sent AND state='stopping' THEN 'cancelled'
           WHEN $2='ended' AND NOT sent THEN 'failed'
           WHEN $2='interrupted' AND state!='stopping' AND ends>floor(extract(epoch from clock_timestamp())) THEN 'queued'
           ELSE $2 END WHERE id=$1 AND attempts=$3 AND state IN ('starting','sending','stopping')",
@@ -302,6 +305,21 @@ async fn play(
     job: &Job,
     drain: &watch::Receiver<bool>,
 ) -> Result<(&'static str, Media)> {
+    let cached = if let Some(digest) = &job.asset_digest {
+        match crate::assets::resolve(pool, out.profile.team, digest).await? {
+            Some(c) => Some(c),
+            None => return Ok(("asset_unavailable", Media::default())),
+        }
+    } else {
+        None
+    };
+    let asset =
+        cached
+            .as_ref()
+            .map(|c| c.asset.clone())
+            .unwrap_or_else(|| orange_avatar::Asset::Builtin {
+                id: out.profile.actor.clone(),
+            });
     let path = std::env::current_exe()?.with_file_name(if cfg!(windows) {
         "orange-media-worker.exe"
     } else {
@@ -357,7 +375,7 @@ async fn play(
     });
     let mut config = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"native",
         "native":{"name":job.draft.title,"opening":job.draft.opening,"rundown":job.draft.rundown,
-        "asset":{"source":"builtin","id":out.profile.actor}},"destinations":out.destinations});
+        "asset":asset},"destinations":out.destinations});
     if job.generation > 1 {
         // Resume with the frozen character and silent standby until an operator takes over.
         // Restarting a lost speech cursor would replay an opening, offer or unreviewed answer.

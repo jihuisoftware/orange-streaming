@@ -1,4 +1,5 @@
 use eframe::egui;
+mod assets;
 mod billing;
 mod calendar;
 mod console;
@@ -9,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg_attr(test, derive(Debug))]
 struct Failure {
     status: Option<StatusCode>,
     text: String,
@@ -107,6 +109,7 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
 }
 
 pub struct Panel {
+    library: assets::Library,
     billing: billing::Panel,
     schedule: calendar::Editor,
     base: String,
@@ -128,6 +131,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            library: Default::default(),
             billing: Default::default(),
             schedule: Default::default(),
             base: "http://127.0.0.1:7843".into(),
@@ -225,6 +229,17 @@ impl Panel {
                 self.status.clear();
                 self.send(ctx, Action::Workspace);
             }
+            Ok(Reply::Assets { versions, more }) => self.library.set(versions, more),
+            Ok(Reply::AssetChosen(updated)) => {
+                if let Some(room) = &mut self.room
+                    && room.id == updated.id
+                {
+                    room.asset = updated.asset;
+                    room.revision = updated.revision;
+                }
+                self.status = "已保存团队房间选角".into();
+                self.send(ctx, Action::Workspace);
+            }
             Ok(Reply::Members(list)) => {
                 self.members = list;
             }
@@ -296,9 +311,30 @@ impl Panel {
             }
         }
     }
-    pub fn show(&mut self, ui: &mut egui::Ui, local: &crate::room::Room) -> Option<Draft> {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        local: &crate::room::Room,
+        local_asset: &orange_avatar::Asset,
+    ) -> Option<(Draft, Option<AssetVersion>)> {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
+        if let Some(result) = self.library.poll() {
+            match result {
+                Ok(assets::Done::Published(asset)) => {
+                    self.status = format!("团队已发布 {} · v{}", asset.name, asset.version);
+                    let page = self.library.first();
+                    self.send(&ctx, page);
+                }
+                Ok(assets::Done::Rehearsal(draft, item)) => return Some((draft, Some(item))),
+                Err(e) => {
+                    if e.status == Some(StatusCode::UNAUTHORIZED) {
+                        self.clear();
+                    }
+                    self.status = e.text;
+                }
+            }
+        }
         ui.heading("团队工作台");
         if self.session.is_none() {
             ui.add_enabled_ui(self.pending.is_none(), |ui| {
@@ -335,7 +371,22 @@ impl Panel {
         let role = s.member.role;
         let mut op = None;
         let mut copy = None;
-        ui.add_enabled_ui(self.pending.is_none(), |ui| {
+        if self.library.busy() {
+            ui.label("正在传输并校验角色版本…");
+        }
+        ui.add_enabled_ui(self.pending.is_none() && !self.library.busy(), |ui| {
+            ui.collapsing("团队角色库", |ui| {
+                if let Some(a) = self.library.show(
+                    ui,
+                    role,
+                    self.room.as_ref(),
+                    local_asset,
+                    &self.base,
+                    &self.token,
+                ) {
+                    op = Some(a);
+                }
+            });
             ui.collapsing("用量与账单", |ui| {
                 if let Some(action) = self.billing.show(ui, s, &self.base, &self.token) {
                     op = Some(action);
@@ -413,8 +464,29 @@ impl Panel {
                 for segment in &r.draft.rundown.items {
                     ui.label(format!("{} · {}", segment.kind.label(), segment.title));
                 }
-                if ui.button("使用本机当前角色创建排练副本").clicked() {
-                    copy = Some(r.draft.clone());
+                if let Some(asset) = &r.asset {
+                    ui.label(format!(
+                        "已选角色：{} · v{} · {}",
+                        asset.name, asset.version, asset.digest
+                    ));
+                    if role != Role::Viewer && ui.button("恢复线路默认角色").clicked() {
+                        op = Some(Action::ChooseAsset {
+                            id: r.id,
+                            revision: r.revision,
+                            digest: None,
+                        });
+                    }
+                    if ui.button("取回本场角色和草稿到本机排练").clicked() {
+                        self.library.copy(
+                            ctx.clone(),
+                            self.base.clone(),
+                            self.token.clone(),
+                            r.draft.clone(),
+                            asset.clone(),
+                        );
+                    }
+                } else if ui.button("使用本机当前角色创建排练副本").clicked() {
+                    copy = Some((r.draft.clone(), None));
                 }
                 if let Some(next) = self.schedule.show(ui, r, role, &mut self.status) {
                     op = Some(next);
@@ -507,6 +579,8 @@ impl Panel {
                         "team_created" => "新建团队",
                         "room_created" => "新建房间",
                         "room_updated" => "保存草稿",
+                        "asset_published" => "发布角色版本",
+                        "room_asset_selected" => "选择房间角色",
                         "member_invited" => "创建成员",
                         "member_revoked" => "成员撤权",
                         "role_changed" => "调整角色",
@@ -522,7 +596,10 @@ impl Panel {
         if let Some(op) = op {
             self.status.clear();
             self.send(&ctx, op);
-        } else if self.last_check.elapsed() >= Duration::from_secs(5) && self.pending.is_none() {
+        } else if self.last_check.elapsed() >= Duration::from_secs(5)
+            && self.pending.is_none()
+            && !self.library.busy()
+        {
             self.last_check = Instant::now();
             self.send(&ctx, Action::Workspace);
         }
@@ -568,17 +645,36 @@ mod tests {
             revision: 1,
             rundown: Default::default(),
         };
-        let draw = |panel: &mut Panel| {
-            let _ = ctx.run(Default::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    panel.show(ui, &local);
-                });
-            });
+        let copy = std::cell::RefCell::new(None);
+        let draw = |panel: &mut Panel, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1200., 1800.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        if let Some(result) = panel.show(
+                            ui,
+                            &local,
+                            &orange_avatar::Asset::Builtin {
+                                id: "orange-duck".into(),
+                            },
+                        ) {
+                            copy.replace(Some(result));
+                        }
+                    });
+                },
+            )
         };
         let complete = |panel: &mut Panel| {
             let deadline = Instant::now() + Duration::from_secs(12);
             while panel.pending.is_some() {
-                draw(panel);
+                let _ = draw(panel, vec![]);
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -592,6 +688,61 @@ mod tests {
         panel.send(&ctx, Action::Room { id });
         complete(&mut panel);
         assert_eq!(panel.room.as_ref().unwrap().draft.opening, "柏树");
+        let frame = draw(&mut panel, vec![]);
+        let point = frame
+            .shapes
+            .iter()
+            .find_map(|s| {
+                if let egui::Shape::Text(t) = &s.shape
+                    && t.galley.job.text == "取回本场角色和草稿到本机排练"
+                {
+                    let rect = t.visual_bounding_rect().intersect(s.clip_rect);
+                    return rect.is_positive().then(|| rect.center());
+                }
+                None
+            })
+            .expect("visible rehearsal button");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: point,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let _ = draw(
+            &mut panel,
+            vec![egui::Event::PointerMoved(point), button(true)],
+        );
+        let _ = draw(&mut panel, vec![button(false)]);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while copy.borrow().is_none() {
+            let _ = draw(&mut panel, vec![]);
+            assert!(Instant::now() < deadline, "{}", panel.status);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        let (draft, item) = copy.take().unwrap();
+        let item = item.unwrap();
+        assert_eq!(item.asset_id, "stage-host");
+        let mut local_store = crate::room::RoomStore::open().unwrap();
+        let key = local_store.add_shared_character(&item).unwrap();
+        local_store
+            .create_template(&draft.title, &draft.opening, &draft.rundown, &key)
+            .unwrap();
+        drop(local_store);
+        let store = crate::room::RoomStore::open().unwrap();
+        let (entries, selected) = store.characters().unwrap();
+        assert_eq!(selected, key);
+        assert_eq!(store.load().unwrap().opening, "柏树");
+        assert_eq!(
+            entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap()
+                .asset
+                .read()
+                .unwrap()
+                .digest(),
+            key
+        );
         panel.send(&ctx, Action::Calendar { room: id });
         complete(&mut panel);
         assert_eq!(panel.schedule.room(), Some(id));
@@ -612,6 +763,31 @@ mod tests {
             .build()
             .unwrap();
         let month = chrono::Utc::now().format("%Y-%m").to_string();
+        let mut edition = orange_avatar::builtin("studio-fox").unwrap();
+        let mut manifest: serde_json::Value = serde_json::from_slice(&edition.manifest).unwrap();
+        manifest["id"] = "stage-host".into();
+        manifest["version"] = "2".into();
+        edition.manifest = serde_json::to_vec(&manifest).unwrap();
+        let digest = edition.install(tmp.path()).unwrap();
+        let asset = orange_avatar::Asset::Directory {
+            path: tmp.path().join(&digest),
+            digest: digest.clone(),
+        };
+        let denied = rt
+            .block_on(assets::publish(&panel.base, &panel.token, &asset))
+            .unwrap_err();
+        assert_eq!(denied.status, Some(StatusCode::FORBIDDEN));
+        let artist = std::env::var("ORANGE_TEST_PUBLISH_MEMBER").unwrap();
+        let receipt = rt
+            .block_on(assets::publish(&panel.base, &artist, &asset))
+            .unwrap();
+        assert_eq!(receipt.digest, digest);
+        assert_eq!(
+            rt.block_on(assets::fetch(&panel.base, &panel.token, &receipt))
+                .unwrap()
+                .digest(),
+            digest
+        );
         rt.block_on(billing::download(
             &panel.base,
             &panel.token,

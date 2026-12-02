@@ -49,6 +49,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("usage.sql"),
         include_str!("audience.sql"),
         include_str!("viewing.sql"),
+        include_str!("assets.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -159,6 +160,11 @@ fn member(r: &Row) -> Api<Member> {
 }
 fn room(r: Row) -> Api<Room> {
     Ok(Room {
+        asset: if r.get::<_, Option<String>>("digest").is_some() {
+            Some(crate::assets::version(&r))
+        } else {
+            None
+        },
         id: r.get("id"),
         revision: r.get("revision"),
         draft: Draft {
@@ -171,8 +177,8 @@ fn room(r: Row) -> Api<Room> {
 pub(crate) async fn read_room(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Room> {
     let row = tx
         .query_opt(
-            "SELECT id,revision,title,opening,rundown::text AS sheet FROM os_rooms
-         WHERE team=$1 AND id=$2",
+            "SELECT r.id,r.revision,r.title,r.opening,r.rundown::text AS sheet,a.digest,a.asset_id,a.version,a.name,a.attribution,a.format,a.bytes
+             FROM os_rooms r LEFT JOIN os_assets a ON a.team=r.team AND a.digest=r.asset_digest WHERE r.team=$1 AND r.id=$2",
             &[&team, &id],
         )
         .await
@@ -230,6 +236,15 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Assets { after } => crate::assets::list(&tx, team, &after).await?,
+        Action::ChooseAsset {
+            id,
+            revision,
+            digest,
+        } => {
+            crate::assets::choose(&tx, team, user.id, id, revision, digest.as_deref()).await?;
+            Reply::AssetChosen(read_room(&tx, team, id).await?)
+        }
         Action::ViewerCheck {
             id,
             generation,

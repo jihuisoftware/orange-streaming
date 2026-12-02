@@ -452,12 +452,20 @@ impl eframe::App for Studio {
         if self.view == View::Team {
             egui::CentralPanel::default().show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    if let Some(draft) = self.team.show(ui, &self.room) {
-                        self.template = Some((
-                            draft.opening,
-                            draft.rundown,
-                            self.characters.key().to_owned(),
-                        ));
+                    if let Some((draft, asset)) =
+                        self.team.show(ui, &self.room, self.characters.asset())
+                    {
+                        let key = match asset {
+                            Some(item) => match self.store.add_shared_character(&item) {
+                                Ok(key) => key,
+                                Err(e) => {
+                                    self.room_error = e.to_string();
+                                    return;
+                                }
+                            },
+                            None => self.characters.key().to_owned(),
+                        };
+                        self.template = Some((draft.opening, draft.rundown, key));
                         self.new_title = draft.title.chars().take(80).collect();
                         self.creating = true;
                     }

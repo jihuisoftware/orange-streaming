@@ -62,9 +62,21 @@ impl Draft {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Room {
+    #[serde(default)]
+    pub asset: Option<AssetVersion>,
     pub id: i64,
     pub revision: i64,
     pub draft: Draft,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AssetVersion {
+    pub digest: String,
+    pub asset_id: String,
+    pub version: String,
+    pub name: String,
+    pub attribution: String,
+    pub format: String,
+    pub bytes: i32,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +114,15 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Assets {
+        #[serde(default)]
+        after: String,
+    },
+    ChooseAsset {
+        id: i64,
+        revision: i64,
+        digest: Option<String>,
+    },
     ViewerCheck {
         id: i64,
         generation: i32,
@@ -179,6 +200,7 @@ impl Action {
     pub fn permission(&self) -> Role {
         match self {
             Self::Workspace
+            | Self::Assets { .. }
             | Self::Usage { .. }
             | Self::UsageDetail { .. }
             | Self::Room { .. }
@@ -186,6 +208,7 @@ impl Action {
             | Self::Calendar { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
+            | Self::ChooseAsset { .. }
             | Self::Console { .. }
             | Self::LiveCue { .. }
             | Self::ViewerCheck { .. }
@@ -204,6 +227,7 @@ impl Action {
         matches!(
             self,
             Self::CreateRoom { .. }
+                | Self::ChooseAsset { .. }
                 | Self::LiveCue { .. }
                 | Self::ViewerCheck { .. }
                 | Self::Audience { .. }
@@ -220,6 +244,11 @@ impl Action {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum Reply {
+    AssetChosen(Room),
+    Assets {
+        versions: Vec<AssetVersion>,
+        more: bool,
+    },
     CueQueued(Console),
     Console(Console),
     UsagePolicySaved,
@@ -336,6 +365,8 @@ pub struct Run {
 }
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default)]
+    pub asset_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget_warning: Option<String>,
     pub runner: String,

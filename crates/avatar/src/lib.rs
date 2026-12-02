@@ -1,5 +1,7 @@
 //! File-based virtual character assets and offscreen RGBA rendering.
 pub mod authoring;
+mod bundle;
+pub use bundle::BUNDLE_LIMIT;
 mod credit;
 mod motion;
 mod scene;
@@ -246,13 +248,7 @@ impl Pack {
         };
         let manifest = read("character.json", 65536)?;
         let m = parse(&manifest)?;
-        let names: Vec<_> = match &m.renderer {
-            Renderer::Gltf3d { file, .. } | Renderer::Vrm1 { file, .. } => vec![file],
-            Renderer::Layers { layers } if layers.len() <= 64 => {
-                layers.iter().map(|l| &l.file).collect()
-            }
-            _ => return Err("角色包图层数超限".into()),
-        };
+        let names = m.files()?;
         let mut files = BTreeMap::new();
         let mut remaining = LIMIT;
         for name in names {
@@ -266,15 +262,7 @@ impl Pack {
     }
     pub fn digest(&self) -> String {
         let mut h = Sha256::new();
-        let mut add = |data: &[u8]| {
-            h.update((data.len() as u64).to_le_bytes());
-            h.update(data);
-        };
-        add(&self.manifest);
-        for (name, data) in &self.files {
-            add(name.as_bytes());
-            add(data);
-        }
+        self.write_bundle(&mut h).expect("hash writes cannot fail");
         format!("{:x}", h.finalize())
     }
     pub fn load(&self) -> Result<Character> {

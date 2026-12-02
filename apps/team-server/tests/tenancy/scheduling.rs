@@ -113,8 +113,16 @@ async fn fixture(
         })
         .collect();
     std::fs::write(&path,serde_json::to_vec(&json!({"team":team,"room":room,"name":"试播线路","actor":if idx==1{"orange-duck"}else{"copper-fox"},"destinations":destinations})).unwrap()).unwrap();
-    let (agent, route) = playout(dsn, &path);
-    let (competitor, same_route) = playout(dsn, &path);
+    let node = |n| {
+        let mut command = server();
+        command.env(
+            "ORANGE_ASSET_CACHE",
+            dir.join(format!("node-cache-{idx}-{n}")),
+        );
+        playout_with(dsn, &path, command)
+    };
+    let (agent, route) = node(0);
+    let (competitor, same_route) = node(1);
     assert_eq!(route, same_route);
     Fixture {
         token,
@@ -451,8 +459,17 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .await;
     let mut pick = booking(&a, 0, 110, 22);
-    pick["booking"]["revision"] = 3.into();
+    let fox = assets::edition("1", "studio-fox");
+    let duck = assets::edition("2", "orange-duck");
+    let select = |rev: i64, p: &orange_avatar::Pack| json!({"operation":"choose_asset","id":a.room,"revision":rev,"digest":p.digest()});
+    assert_eq!(
+        assets::post(&client, &url, &a.token, &fox).await.status(),
+        StatusCode::OK
+    );
+    let selected = ok(&client, &url, &a.token, select(3, &fox)).await;
+    pick["booking"]["revision"] = selected["revision"].clone();
     let first = ok(&client, &url, &a.token, pick).await;
+    assert_eq!(first["asset_digest"], fox.digest());
     let other = ok(&client, &url, &b.token, booking(&b, 0, 110, 22)).await;
     let live = wait_state(&client, &url, &a, &first["id"], "sending").await;
     wait_state(&client, &url, &b, &other["id"], "sending").await;
@@ -461,6 +478,17 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         wait_outputs(&client, &url, &b, &other["id"], None)
     );
     let runner = live["runner"].as_str().unwrap();
+    assert_eq!(
+        assets::post(&client, &url, &a.token, &duck).await.status(),
+        StatusCode::OK
+    );
+    ok(&client, &url, &a.token, select(4, &duck)).await;
+    ok(&client, &url, &a.token, select(5, &fox)).await;
+    assert_eq!(
+        call(&client, &url, &a.token, select(5, &duck)).await.0,
+        StatusCode::CONFLICT
+    );
+    ok(&client, &url, &a.token, select(6, &duck)).await;
     let owner = a
         ._agents
         .iter()
@@ -720,6 +748,30 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         "supervisor loss to first decoded standby frame: {:.2}s",
         first_decode.unwrap().as_secs_f64()
     );
+    let mut pictures = vec![];
+    for label in ["primary-0-observed.flv", "standby-0-observed.flv"] {
+        pictures.push(assets::picture(
+            tools,
+            &dir.join(label),
+            (320, 180),
+            &fox,
+            &duck,
+        ));
+    }
+    for node in 0..2 {
+        let cache = dir
+            .join(format!("node-cache-1-{node}"))
+            .join(a.team.to_string());
+        assert_eq!(
+            orange_avatar::Pack::from_directory(&cache.join(fox.digest()))
+                .unwrap()
+                .digest(),
+            fox.digest()
+        );
+        let corrupt = cache.join(duck.digest());
+        std::fs::create_dir_all(&corrupt).unwrap();
+        std::fs::write(corrupt.join("character.json"), b"damaged entry").unwrap();
+    }
     billing::reconcile(
         &client,
         &url,
@@ -733,6 +785,22 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         },
     )
     .await;
+    pictures.push(assets::picture(
+        tools,
+        &dir.join("billing-1.flv"),
+        (180, 320),
+        &duck,
+        &fox,
+    ));
+    std::fs::write(
+        dir.join("asset-versions.json"),
+        serde_json::to_vec_pretty(&json!({
+            "topology":"two playout processes with separate caches on one Windows host",
+            "frozen_show":first["id"],"next_revision":duck.digest(),"receiver_frames":pictures
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     drop(_restored);
     billing::replay_checkpoints(dsn, dir).await;
     for gate in &gateways {

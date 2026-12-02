@@ -1,3 +1,4 @@
+mod assets;
 mod audience;
 mod billing;
 mod control;
@@ -90,6 +91,10 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             );
             std::io::stdout().flush()?;
             let app = Router::new()
+                .route(
+                    "/v1/team/assets/{digest}",
+                    post(assets::upload).get(assets::download),
+                )
                 .route("/v1/team/usage.csv", post(billing::download))
                 .route("/v1/team", post(api))
                 .layer(DefaultBodyLimit::max(512 * 1024))
