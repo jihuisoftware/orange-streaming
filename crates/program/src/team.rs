@@ -102,6 +102,11 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Runs { id: i64 },
+    SetCapacity { limit: i32, room: i64 },
+    Calendar { room: i64 },
+    Book { booking: Booking },
+    StopBooking { id: i64 },
     Workspace,
     Room { id: i64 },
     CreateRoom { request_id: String, draft: Draft },
@@ -114,9 +119,19 @@ pub enum Action {
 impl Action {
     pub fn permission(&self) -> Role {
         match self {
-            Self::Workspace | Self::Room { .. } | Self::Events { .. } => Role::Viewer,
-            Self::CreateRoom { .. } | Self::UpdateRoom { .. } => Role::Operator,
-            Self::Members | Self::Invite { .. } | Self::ChangeMember { .. } => Role::Admin,
+            Self::Workspace
+            | Self::Room { .. }
+            | Self::Events { .. }
+            | Self::Calendar { .. }
+            | Self::Runs { .. } => Role::Viewer,
+            Self::CreateRoom { .. }
+            | Self::UpdateRoom { .. }
+            | Self::Book { .. }
+            | Self::StopBooking { .. } => Role::Operator,
+            Self::Members
+            | Self::Invite { .. }
+            | Self::ChangeMember { .. }
+            | Self::SetCapacity { .. } => Role::Admin,
         }
     }
     pub fn changes_data(&self) -> bool {
@@ -126,16 +141,71 @@ impl Action {
                 | Self::UpdateRoom { .. }
                 | Self::Invite { .. }
                 | Self::ChangeMember { .. }
+                | Self::Book { .. }
+                | Self::StopBooking { .. }
+                | Self::SetCapacity { .. }
         )
     }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum Reply {
+    Runs { id: i64, attempts: Vec<Run> },
+    Calendar(Calendar),
+    Booking(Show),
     Workspace(Workspace),
     Room(Room),
     Members(Vec<Member>),
     Issued(Issued),
     Updated,
     Events(Vec<Event>),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Booking {
+    pub room: i64,
+    pub revision: i64,
+    pub route: i64,
+    pub request_id: String,
+    /// Unix seconds; zero requests immediate playout against the service clock.
+    pub start: i64,
+    pub duration_secs: i64,
+}
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Route {
+    pub id: i64,
+    pub name: String,
+    pub online: bool,
+}
+#[derive(Deserialize, Serialize)]
+pub struct Run {
+    pub generation: i32,
+    pub runner: String,
+    pub began: i64,
+    pub ended: Option<i64>,
+    pub reason: Option<String>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Show {
+    pub runner: String,
+    pub id: i64,
+    pub room: i64,
+    pub route: i64,
+    pub revision: i64,
+    pub title: String,
+    pub starts: i64,
+    pub ends: i64,
+    pub starts_utc: String,
+    pub ends_utc: String,
+    pub state: String,
+    pub attempts: i32,
+    pub sent: bool,
+}
+#[derive(Deserialize, Serialize)]
+pub struct Calendar {
+    pub room: i64,
+    pub capacity: i32,
+    pub routes: Vec<Route>,
+    pub shows: Vec<Show>,
 }

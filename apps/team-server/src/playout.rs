@@ -1,0 +1,417 @@
+//! Trusted playout host. The HTTP service can restart independently of this process.
+use deadpool_postgres::Pool;
+use orange_program::{canvas::Canvas, team::Draft};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    error::Error,
+    io::Write,
+    process::Stdio,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::Command,
+    sync::watch,
+    time::{Instant, timeout},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Profile {
+    team: i64,
+    room: i64,
+    name: String,
+    actor: String,
+    destinations: Vec<Target>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Target {
+    id: String,
+    server: String,
+    key_env: String,
+    #[serde(default)]
+    canvas: Canvas,
+}
+struct Output {
+    profile: Profile,
+    destinations: Vec<Value>,
+    hashes: Vec<String>,
+    fingerprint: String,
+}
+impl Output {
+    fn load(file: &str) -> Result<Self> {
+        let profile: Profile = serde_json::from_slice(&std::fs::read(file)?)
+            .map_err(|_| "invalid playout profile JSON")?;
+        if profile.team < 1
+            || profile.room < 1
+            || profile.name.trim().is_empty()
+            || profile.name.chars().count() > 80
+            || !matches!(profile.actor.as_str(), "orange-duck" | "copper-fox")
+            || !(1..=16).contains(&profile.destinations.len())
+        {
+            return Err("invalid team, room, profile name, actor or destination count".into());
+        }
+        let mut destinations = vec![];
+        let mut hashes = vec![];
+        let mut ids = HashSet::new();
+        for d in &profile.destinations {
+            if d.id.is_empty()
+                || d.id.len() > 64
+                || !d
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                || !ids.insert(&d.id)
+                || !d.key_env.starts_with("ORANGE_OUTPUT_")
+                || !d
+                    .key_env
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b == b'_' || b.is_ascii_digit())
+            {
+                return Err("invalid output ID or ORANGE_OUTPUT_ environment variable name".into());
+            }
+            let key = std::env::var(&d.key_env).map_err(|_| "missing output credential")?;
+            let url = orange_program::output::server_url(&d.server, &key)?;
+            let mut h = Sha256::new();
+            h.update(url.as_str());
+            h.update([0]);
+            h.update(&key);
+            hashes.push(format!("{:x}", h.finalize()));
+            destinations
+                .push(json!({"id":d.id,"server":url.as_str(),"stream_key":key,"canvas":d.canvas}));
+        }
+        hashes.sort();
+        if hashes.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err("duplicate output endpoint".into());
+        }
+        let immutable = json!([profile.name, profile.actor, destinations]);
+        let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&immutable)?));
+        Ok(Self {
+            profile,
+            destinations,
+            hashes,
+            fingerprint,
+        })
+    }
+}
+struct Job {
+    generation: i32,
+    id: i64,
+    draft: Draft,
+}
+async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Option<Job>> {
+    let mut db = pool.get().await?;
+    let tx = db.transaction().await?;
+    let team = out.profile.team;
+    let room = out.profile.room;
+    let cap: i32 = tx
+        .query_one(
+            "SELECT parallel_limit FROM os_teams WHERE id=$1 FOR UPDATE",
+            &[&team],
+        )
+        .await?
+        .get(0);
+    let now: i64 = tx
+        .query_one(
+            "SELECT floor(extract(epoch from clock_timestamp()))::bigint",
+            &[],
+        )
+        .await?
+        .get(0);
+    tx.execute(
+        "UPDATE os_routes SET seen_at=$2 WHERE id=$1",
+        &[&route, &now],
+    )
+    .await?;
+    tx.execute(
+        "UPDATE os_schedules SET state='missed' WHERE team=$1 AND state='queued' AND ends<=$2",
+        &[&team, &now],
+    )
+    .await?;
+    // The media watchdog expires after six seconds without a fresh supervisor message.
+    // Allow a longer grace before handing the same frozen slot to another process.
+    tx.execute(
+        "WITH stale AS (UPDATE os_schedules SET state=CASE WHEN state='stopping' OR ends<=$2 THEN 'interrupted' ELSE 'queued' END
+        WHERE team=$1 AND state IN ('starting','sending','stopping') AND heartbeat < $2::bigint-30 RETURNING id,attempts),
+        closed AS (UPDATE os_playout_runs x SET ended=$2,reason='lease_expired' FROM stale
+                    WHERE x.schedule=stale.id AND x.generation=stale.attempts)
+        DELETE FROM os_live_outputs WHERE schedule IN (SELECT id FROM stale)",
+        &[&team, &now],
+    )
+    .await?;
+    let row = tx
+        .query_opt(
+            "SELECT id,draft::text FROM os_schedules WHERE route=$1 AND state='queued'
+        AND starts<=$2 AND ends>$2 ORDER BY starts,id LIMIT 1 FOR UPDATE",
+            &[&route, &now],
+        )
+        .await?;
+    let count:i64=tx.query_one("SELECT count(*) FROM os_schedules WHERE team=$1 AND state IN ('starting','sending','stopping')",&[&team]).await?.get(0);
+    if let Some(row) = row
+        && count < i64::from(cap)
+    {
+        let id: i64 = row.get(0);
+        let draft = serde_json::from_str(row.get::<_, &str>(1))?;
+        let mut keys = out.hashes.clone();
+        keys.push(format!("room-{room}"));
+        let inserted = tx
+            .execute(
+                "INSERT INTO os_live_outputs(target,schedule)
+            SELECT key,$2 FROM unnest($1::text[]) AS key ORDER BY key ON CONFLICT DO NOTHING",
+                &[&keys, &id],
+            )
+            .await?;
+        if inserted != keys.len() as u64 {
+            tx.rollback().await?;
+            return Ok(None);
+        }
+        let generation=tx.query_one(
+            "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3 WHERE id=$1 RETURNING attempts",
+            &[&id,&now,&runner]).await?.get(0);
+        tx.execute(
+            "INSERT INTO os_playout_runs(schedule,generation,runner,began) VALUES($1,$2,$3,$4)",
+            &[&id, &generation, &runner, &now],
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(Some(Job {
+            id,
+            draft,
+            generation,
+        }));
+    }
+    tx.commit().await?;
+    Ok(None)
+}
+// The row update both grants the next lease and orders it against a concurrent stop.
+enum Grant {
+    Continue,
+    Stop,
+    Lost,
+}
+async fn heartbeat(pool: &Pool, job: &Job, route: i64, sending: bool) -> Result<Grant> {
+    let mut db = pool.get().await?;
+    let tx = db.transaction().await?;
+    let now: i64 = tx
+        .query_one(
+            "SELECT floor(extract(epoch from clock_timestamp()))::bigint",
+            &[],
+        )
+        .await?
+        .get(0);
+    let changed = tx
+        .execute(
+            "UPDATE os_schedules SET heartbeat=$2,sent=sent OR $3,
+        state=CASE WHEN $3 THEN 'sending' ELSE state END
+        WHERE id=$1 AND attempts=$4 AND state IN ('starting','sending') AND ends>$2 AND heartbeat >= $2::bigint-15",
+            &[&job.id, &now, &sending,&job.generation],
+        )
+        .await?;
+    tx.execute(
+        "UPDATE os_routes SET seen_at=$2 WHERE id=$1",
+        &[&route, &now],
+    )
+    .await?;
+    let grant = if changed == 1 {
+        Grant::Continue
+    } else {
+        let requested: bool = tx
+            .query_one(
+                "SELECT EXISTS(SELECT 1 FROM os_schedules
+            WHERE id=$1 AND attempts=$2 AND (state='stopping' OR ends<=$3))",
+                &[&job.id, &job.generation, &now],
+            )
+            .await?
+            .get(0);
+        if requested { Grant::Stop } else { Grant::Lost }
+    };
+    tx.commit().await?;
+    Ok(grant)
+}
+async fn finish(pool: &Pool, job: &Job, state: &str) -> Result<()> {
+    let mut db = pool.get().await?;
+    let tx = db.transaction().await?;
+    let changed=tx.execute(
+        "UPDATE os_schedules SET state=CASE WHEN $2='ended' AND NOT sent AND state='stopping' THEN 'cancelled'
+          WHEN $2='ended' AND NOT sent THEN 'failed'
+          WHEN $2='interrupted' AND state!='stopping' AND ends>floor(extract(epoch from clock_timestamp())) THEN 'queued'
+          ELSE $2 END WHERE id=$1 AND attempts=$3 AND state IN ('starting','sending','stopping')",
+        &[&job.id, &state,&job.generation],
+    )
+    .await?;
+    if changed == 1 {
+        tx.execute("DELETE FROM os_live_outputs WHERE schedule=$1", &[&job.id])
+            .await?;
+        tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
+            WHERE schedule=$1 AND generation=$2",&[&job.id,&job.generation,&state]).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+#[derive(Clone, Copy, Default)]
+struct Media {
+    sent: bool,
+    failed: bool,
+}
+async fn play(
+    pool: &Pool,
+    out: &Output,
+    route: i64,
+    job: &Job,
+    drain: &watch::Receiver<bool>,
+) -> Result<&'static str> {
+    let path = std::env::current_exe()?.with_file_name(if cfg!(windows) {
+        "orange-media-worker.exe"
+    } else {
+        "orange-media-worker"
+    });
+    let mut cmd = Command::new(path);
+    cmd.arg("--supervised").env_remove("ORANGE_DATABASE_URL");
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("ORANGE_OUTPUT_") {
+            cmd.env_remove(key);
+        }
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut input = child.stdin.take().ok_or("missing worker input")?;
+    let stdout = child.stdout.take().ok_or("missing worker output")?;
+    let (events, observed) = watch::channel(Media::default());
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Ok(value) = serde_json::from_str::<Value>(&line) {
+                events.send_modify(|state| {
+                    state.sent |= value["state"] == "sending";
+                    state.failed |= value["source"] == "failed";
+                });
+            }
+        }
+    });
+    let mut config = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"native",
+        "native":{"name":job.draft.title,"opening":job.draft.opening,"rundown":job.draft.rundown,
+        "asset":{"source":"builtin","id":out.profile.actor}},"destinations":out.destinations});
+    if job.generation > 1 {
+        // Resume with the frozen character and silent standby until an operator takes over.
+        // Restarting a lost speech cursor would replay an opening, offer or unreviewed answer.
+        config["native"]["opening"] = "".into();
+        config["native"]["rundown"] = json!({});
+    }
+    // Reconfirm the grant immediately before handing any destination credential to the worker.
+    let initial_until =
+        (SystemTime::now().duration_since(UNIX_EPOCH)? + Duration::from_secs(6)).as_millis() as u64;
+    match timeout(Duration::from_secs(3), heartbeat(pool, job, route, false)).await?? {
+        Grant::Continue => {}
+        Grant::Stop => return Ok("ended"),
+        Grant::Lost => return Ok("interrupted"),
+    }
+    let initial = json!({"config":config,"lease_until_ms":initial_until});
+    input.write_all(format!("{initial}\n").as_bytes()).await?;
+    let outcome = loop {
+        if *drain.borrow() {
+            break "interrupted";
+        }
+        let status = *observed.borrow();
+        if status.failed {
+            break "failed";
+        }
+        if let Some(exit) = child.try_wait()? {
+            break if status.sent || exit.code() == Some(75) {
+                "interrupted"
+            } else {
+                "failed"
+            };
+        }
+        let began = Instant::now();
+        let pulse = timeout(
+            Duration::from_secs(3),
+            heartbeat(pool, job, route, status.sent),
+        )
+        .await;
+        match pulse {
+            Ok(Ok(Grant::Stop)) => break "ended",
+            Ok(Ok(Grant::Continue)) => {}
+            _ => break "interrupted",
+        }
+        let valid = Duration::from_secs(6).saturating_sub(began.elapsed());
+        let deadline = (SystemTime::now().duration_since(UNIX_EPOCH)? + valid).as_millis() as u64;
+        input
+            .write_all(format!("{{\"lease_until_ms\":{deadline}}}\n").as_bytes())
+            .await?;
+        tokio::time::sleep(Duration::from_millis(450)).await;
+    };
+    let _ = input.write_all(b"{\"command\":\"shutdown\"}\n").await;
+    match timeout(Duration::from_secs(3), child.wait()).await {
+        Ok(exit) => {
+            exit?;
+        }
+        Err(_) => child.kill().await?,
+    }
+    Ok(outcome)
+}
+pub async fn run(pool: &Pool, file: &str) -> Result<()> {
+    let out = Output::load(file)?;
+    let route: i64 = pool
+        .get()
+        .await?
+        .query_one(
+            "INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
+        VALUES($1,$2,$3,$4,$5,floor(extract(epoch from clock_timestamp()))::bigint)
+        ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=excluded.seen_at RETURNING id",
+            &[
+                &out.profile.team,
+                &out.profile.room,
+                &out.profile.name,
+                &out.fingerprint,
+                &out.hashes,
+            ],
+        )
+        .await?
+        .get(0);
+    let runner = format!(
+        "{}-{}-{:08x}",
+        std::env::var("COMPUTERNAME").unwrap_or_else(|_| "playout".into()),
+        std::process::id(),
+        rand::random::<u32>()
+    );
+    println!(
+        "{}",
+        json!({"route":route,"room":out.profile.room,"runner":runner})
+    );
+    std::io::stdout().flush()?;
+    let (stop, mut drain) = watch::channel(false);
+    tokio::spawn(async move {
+        let _ = tokio::signal::ctrl_c().await;
+        stop.send_replace(true);
+    });
+    loop {
+        if *drain.borrow() {
+            return Ok(());
+        }
+        match claim(pool, &out, route, &runner).await {
+            Ok(Some(job)) => match play(pool, &out, route, &job, &drain).await {
+                Ok(outcome) => {
+                    if finish(pool, &job, outcome).await.is_err() {
+                        eprintln!("could not record final playout state");
+                    }
+                }
+                Err(_) => eprintln!("worker exited without confirmation; waiting for lease expiry"),
+            },
+            Ok(None) => {}
+            Err(_) => {
+                eprintln!("playout database unavailable");
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
+        tokio::select! {_=drain.changed()=>return Ok(()),_=tokio::time::sleep(Duration::from_millis(500))=>{}}
+    }
+}

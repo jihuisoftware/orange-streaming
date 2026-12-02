@@ -8,6 +8,7 @@ mod native;
 mod output;
 mod playout;
 mod rtmp;
+mod supervisor;
 
 use config::Config;
 use ingest::Room;
@@ -210,8 +211,18 @@ fn line(input: &mut impl BufRead) -> io::Result<Option<String>> {
 async fn main() -> io::Result<()> {
     let raw = line(&mut io::stdin().lock())?
         .ok_or(io::Error::other("expected configuration on stdin"))?;
-    let config: Config = serde_json::from_str(raw.trim_start_matches('\u{feff}'))
-        .map_err(|_| io::Error::other("invalid worker configuration"))?;
+    let supervised = std::env::args().nth(1).as_deref() == Some("--supervised");
+    let invalid = |_| io::Error::other("invalid worker configuration");
+    let raw = raw.trim_start_matches('\u{feff}');
+    let (config, lease) = if supervised {
+        let first: supervisor::Initial = serde_json::from_str(raw).map_err(invalid)?;
+        (
+            first.config,
+            Some(supervisor::watchdog(first.lease_until_ms)?),
+        )
+    } else {
+        (serde_json::from_str::<Config>(raw).map_err(invalid)?, None)
+    };
     config.validate().map_err(io::Error::other)?;
     let listener = TcpListener::bind(config.listen).await?;
     let admin = if config.control_token.is_some() {
@@ -300,12 +311,21 @@ async fn main() -> io::Result<()> {
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
         while let Ok(Some(message)) = line(&mut input) {
+            if let Some(lease) = &lease
+                && let Ok(renew) = serde_json::from_str::<supervisor::Renew>(&message)
+            {
+                supervisor::renew(lease, renew);
+                continue;
+            }
             match serde_json::from_str(&message) {
                 Ok(cmd) => {
                     let _ = control(cmd, &controls, &stop);
                 }
                 Err(_) => eprintln!("invalid worker command"),
             }
+        }
+        if supervised {
+            std::process::exit(75);
         }
     });
     monitor::report(

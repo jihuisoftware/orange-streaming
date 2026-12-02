@@ -1,3 +1,5 @@
+mod playout;
+mod schedule;
 mod store;
 use axum::{
     Json, Router,
@@ -40,6 +42,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         .map_err(|_| "set ORANGE_DATABASE_URL to a dedicated PostgreSQL database")?;
     let pool = store::open(&url).await?;
     match args.as_slice() {
+        [op, profile] if op == "playout" => playout::run(&pool, profile).await?,
         [op, team, admin] if op == "create-team" => {
             let issued = store::create_team(&pool, team, admin).await?;
             println!("{}", serde_json::to_string(&issued)?);
@@ -69,7 +72,12 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 })
                 .await?;
         }
-        _ => return Err("usage: orange-team-server create-team TEAM ADMIN | serve".into()),
+        _ => {
+            return Err(
+                "usage: orange-team-server create-team TEAM ADMIN | serve | playout PROFILE.json"
+                    .into(),
+            );
+        }
     }
     Ok(())
 }

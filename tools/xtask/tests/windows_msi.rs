@@ -380,6 +380,15 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("install-old.log"),
         )?;
         verify_installed(&old, &trial, &shortcut, &data)?;
+        let previous_server = trial.root.join("previous-team-server.exe");
+        if std::env::var_os("ORANGE_TEST_INSTALLED_TEAM_TRIAL").is_some()
+            && trial.folder.join("orange-team-server.exe").is_file()
+        {
+            fs::copy(
+                trial.folder.join("orange-team-server.exe"),
+                &previous_server,
+            )?;
+        }
         let db = data.join("Orange Streaming/studio.sqlite3");
         let marker = "升级验收：保留用户的中文开场词";
         rusqlite::Connection::open(&db)?.execute(
@@ -394,7 +403,11 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_TEAM_TRIAL") {
-            let status = std::process::Command::new(test)
+            let mut command = std::process::Command::new(test);
+            if previous_server.exists() {
+                command.env("ORANGE_TEST_OLD_TEAM_SERVER", &previous_server);
+            }
+            let status = command
                 .args([
                     "postgres_membership_revocation_and_draft_isolation",
                     "--ignored",

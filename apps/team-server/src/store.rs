@@ -47,11 +47,15 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         let rows = tx
             .query("SELECT version FROM os_schema ORDER BY version", &[])
             .await?;
-        if rows.len() != 1 || rows[0].get::<_, i32>(0) != 1 {
+        let versions: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
+        if versions == [1] {
+            tx.batch_execute(include_str!("schedules.sql")).await?;
+        } else if versions != [1, 2] {
             return Err("unsupported team schema".into());
         }
     } else {
         tx.batch_execute(include_str!("schema.sql")).await?;
+        tx.batch_execute(include_str!("schedules.sql")).await?;
     }
     tx.commit().await?;
     Ok(pool)
@@ -110,7 +114,7 @@ pub async fn create_team(pool: &Pool, name: &str, admin: &str) -> Result<Issued,
     tx.commit().await?;
     Ok(member)
 }
-async fn audit(
+pub(crate) async fn audit(
     tx: &Transaction<'_>,
     team: i64,
     member: i64,
@@ -151,7 +155,7 @@ fn room(r: Row) -> Api<Room> {
         },
     })
 }
-async fn read_room(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Room> {
+pub(crate) async fn read_room(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Room> {
     let row = tx
         .query_opt(
             "SELECT id,revision,title,opening,rundown::text AS sheet FROM os_rooms
@@ -205,6 +209,20 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Runs { id } => crate::schedule::runs(&tx, team, id).await?,
+        Action::SetCapacity { limit, room } => {
+            crate::schedule::capacity(&tx, team, user.id, limit).await?;
+            Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
+        }
+        Action::Calendar { room } => {
+            Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
+        }
+        Action::Book { booking } => {
+            Reply::Booking(crate::schedule::book(&tx, team, user.id, booking).await?)
+        }
+        Action::StopBooking { id } => {
+            Reply::Booking(crate::schedule::stop(&tx, team, user.id, id).await?)
+        }
         Action::Workspace => {
             let rooms = tx
                 .query(

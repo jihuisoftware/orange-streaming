@@ -1,0 +1,258 @@
+use chrono::{Local, NaiveDateTime, TimeZone};
+use eframe::egui;
+use orange_program::team::*;
+
+pub fn state(s: &str) -> &str {
+    match s {
+        "queued" => "待开播",
+        "starting" => "连接目的地",
+        "sending" => "已开始发送",
+        "stopping" => "正在停止",
+        "ended" => "已结束",
+        "cancelled" => "已取消",
+        "missed" => "已错过",
+        "failed" => "推流失败",
+        "interrupted" => "执行中断",
+        "unreachable" => "执行端失联",
+        other => other,
+    }
+}
+fn local_time(seconds: i64) -> String {
+    Local
+        .timestamp_opt(seconds, 0)
+        .single()
+        .map(|v| v.format("%Y-%m-%d %H:%M:%S %:z").to_string())
+        .unwrap_or_default()
+}
+pub struct Editor {
+    pub history: Option<(i64, Vec<Run>)>,
+    calendar: Option<Calendar>,
+    route: Option<i64>,
+    capacity: i32,
+    immediate: bool,
+    start: String,
+    minutes: u32,
+    request: Option<Booking>,
+    stop: Option<i64>,
+}
+impl Default for Editor {
+    fn default() -> Self {
+        Self {
+            history: None,
+            calendar: None,
+            route: None,
+            capacity: 2,
+            immediate: false,
+            start: (Local::now() + chrono::Duration::minutes(5))
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string(),
+            minutes: 30,
+            request: None,
+            stop: None,
+        }
+    }
+}
+impl Editor {
+    pub fn room(&self) -> Option<i64> {
+        self.calendar.as_ref().map(|v| v.room)
+    }
+    pub fn ack(&mut self) {
+        self.request = None;
+        self.stop = None;
+    }
+    pub fn apply(&mut self, data: Calendar) {
+        if self
+            .calendar
+            .as_ref()
+            .is_none_or(|c| c.room != data.room || c.capacity != data.capacity)
+        {
+            self.capacity = data.capacity;
+        }
+        if !data.routes.iter().any(|r| Some(r.id) == self.route) {
+            self.route = data
+                .routes
+                .iter()
+                .find(|r| r.online)
+                .or(data.routes.first())
+                .map(|r| r.id);
+        }
+        self.calendar = Some(data);
+    }
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        room: &Room,
+        role: Role,
+        status: &mut String,
+    ) -> Option<Action> {
+        let mut action = None;
+        ui.separator();
+        if ui.button("查看或刷新开停播排期").clicked() {
+            action = Some(Action::Calendar { room: room.id });
+        }
+        let Some(cal) = self.calendar.as_ref().filter(|c| c.room == room.id) else {
+            return action;
+        };
+        ui.label(format!("团队并发上限 {} 场", cal.capacity));
+        if role == Role::Admin {
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut self.capacity).range(1..=128));
+                if ui
+                    .add_enabled(
+                        self.capacity != cal.capacity,
+                        egui::Button::new("保存并发上限"),
+                    )
+                    .clicked()
+                {
+                    action = Some(Action::SetCapacity {
+                        room: room.id,
+                        limit: self.capacity,
+                    });
+                }
+            });
+        }
+        if role != Role::Viewer {
+            if cal.routes.is_empty() {
+                ui.label("此房间尚未配置执行端。请在播出工作站载入该房间的推流配置。");
+            } else {
+                egui::ComboBox::from_id_salt(("playout-route", room.id))
+                    .selected_text(
+                        cal.routes
+                            .iter()
+                            .find(|r| Some(r.id) == self.route)
+                            .map(|r| r.name.as_str())
+                            .unwrap_or("选择线路"),
+                    )
+                    .show_ui(ui, |ui| {
+                        for r in &cal.routes {
+                            ui.selectable_value(
+                                &mut self.route,
+                                Some(r.id),
+                                format!(
+                                    "{} · #{} · {}",
+                                    r.name,
+                                    r.id,
+                                    if r.online { "在线" } else { "离线" }
+                                ),
+                            );
+                        }
+                    });
+                ui.checkbox(&mut self.immediate, "立即开播");
+                if !self.immediate {
+                    ui.label("本机开播时间（年-月-日 时:分:秒）");
+                    ui.text_edit_singleline(&mut self.start);
+                }
+                ui.horizontal(|ui| {
+                    ui.label("直播时长");
+                    ui.add(
+                        egui::DragValue::new(&mut self.minutes)
+                            .range(1..=10080)
+                            .suffix(" 分钟"),
+                    );
+                });
+                if let Some(route) = self.route
+                    && ui
+                        .button(format!("提交已保存版本 {} 的播出排期", room.revision))
+                        .clicked()
+                {
+                    let start = if self.immediate {
+                        Some(0)
+                    } else {
+                        NaiveDateTime::parse_from_str(self.start.trim(), "%Y-%m-%d %H:%M:%S")
+                            .ok()
+                            .and_then(|v| Local.from_local_datetime(&v).single())
+                            .map(|v| v.timestamp())
+                    };
+                    if let Some(start) = start {
+                        let duration = i64::from(self.minutes) * 60;
+                        if self.request.as_ref().is_none_or(|b| {
+                            b.room != room.id
+                                || b.revision != room.revision
+                                || b.route != route
+                                || b.start != start
+                                || b.duration_secs != duration
+                        }) {
+                            self.request = crate::secrets::token().ok().map(|request_id| Booking {
+                                room: room.id,
+                                revision: room.revision,
+                                route,
+                                start,
+                                duration_secs: duration,
+                                request_id,
+                            });
+                        }
+                        if let Some(b) = &self.request {
+                            action = Some(Action::Book { booking: b.clone() });
+                        } else {
+                            *status = "无法生成排期编号".into();
+                        }
+                    } else {
+                        *status =
+                            "请输入有效且唯一的本机时间；夏令时重复的时刻请改选其他时间".into();
+                    }
+                }
+            }
+        }
+        for s in &cal.shows {
+            ui.group(|ui| {
+                if s.attempts > 1 && s.state == "sending" {
+                    ui.strong("已接管 · 正在发送备用节目");
+                }
+                if s.attempts > 0
+                    && ui
+                        .button(format!("查看执行记录（{} 次）", s.attempts))
+                        .clicked()
+                {
+                    action = Some(Action::Runs { id: s.id });
+                }
+                if let Some((id, runs)) = &self.history
+                    && *id == s.id
+                {
+                    for r in runs {
+                        ui.label(format!(
+                            "第 {} 次 · {} · {} · {}",
+                            r.generation,
+                            r.runner,
+                            local_time(r.began),
+                            r.reason.as_deref().unwrap_or("执行中")
+                        ));
+                    }
+                }
+                ui.label(format!(
+                    "#{} · {} · 版本 {} · {}",
+                    s.id,
+                    s.title,
+                    s.revision,
+                    state(&s.state)
+                ));
+                ui.label(format!(
+                    "{} 至 {}",
+                    local_time(s.starts),
+                    local_time(s.ends)
+                ));
+                if role != Role::Viewer
+                    && matches!(s.state.as_str(), "queued" | "starting" | "sending")
+                {
+                    if self.stop == Some(s.id) {
+                        if ui.button("确认取消排期或停止播出").clicked() {
+                            action = Some(Action::StopBooking { id: s.id });
+                        }
+                        if ui.button("返回").clicked() {
+                            self.stop = None;
+                        }
+                    } else if ui
+                        .button(if s.state == "queued" {
+                            "取消排期"
+                        } else {
+                            "停止本场"
+                        })
+                        .clicked()
+                    {
+                        self.stop = Some(s.id);
+                    }
+                }
+            });
+        }
+        action
+    }
+}

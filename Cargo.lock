@@ -86,6 +86,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04"
 
 [[package]]
+name = "android_system_properties"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -589,6 +598,17 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "chrono"
+version = "0.4.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
+dependencies = [
+ "iana-time-zone",
+ "num-traits",
+ "windows-link",
 ]
 
 [[package]]
@@ -1768,6 +1788,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "iana-time-zone"
+version = "0.1.65"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
+dependencies = [
+ "android_system_properties",
+ "core-foundation-sys",
+ "iana-time-zone-haiku",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "windows-core 0.62.2",
+]
+
+[[package]]
+name = "iana-time-zone-haiku"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2698,7 +2742,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "glam",
  "gltf",
@@ -2711,7 +2755,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar-worker"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "orange-avatar",
  "serde_json",
@@ -2719,7 +2763,7 @@ dependencies = [
 
 [[package]]
 name = "orange-dialogue"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "orange-program",
  "reqwest",
@@ -2730,7 +2774,7 @@ dependencies = [
 
 [[package]]
 name = "orange-media-worker"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -2752,15 +2796,16 @@ dependencies = [
 
 [[package]]
 name = "orange-program"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "csv",
  "serde",
+ "url",
 ]
 
 [[package]]
 name = "orange-sessions"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "orange-program",
  "rusqlite",
@@ -2772,9 +2817,10 @@ dependencies = [
 
 [[package]]
 name = "orange-streaming"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "cpal",
  "eframe",
  "image",
@@ -2795,7 +2841,7 @@ dependencies = [
 
 [[package]]
 name = "orange-team-server"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "axum",
  "deadpool-postgres",
@@ -2814,7 +2860,7 @@ dependencies = [
 
 [[package]]
 name = "orange-voice"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "hound",
  "windows 0.62.2",
@@ -5050,7 +5096,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "orange-avatar",
  "orange-program",

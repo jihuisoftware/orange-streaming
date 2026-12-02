@@ -1,4 +1,6 @@
 use rand::{RngCore, rngs::OsRng};
+#[path = "tenancy/scheduling.rs"]
+mod scheduling;
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use std::{
@@ -62,7 +64,10 @@ fn start(dsn: &str) -> (Service, String) {
     (Service(child), format!("http://{address}/v1/team"))
 }
 fn admin(dsn: &str, name: &str) -> Value {
-    let out = server()
+    bootstrap(dsn, name, server())
+}
+fn bootstrap(dsn: &str, name: &str, mut bootstrap: Command) -> Value {
+    let out = bootstrap
         .env("ORANGE_DATABASE_URL", dsn)
         .args(["create-team", name, "主管"])
         .output()
@@ -172,7 +177,10 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
-    let a = admin(&dsn, "动物台");
+    let first_server = std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER")
+        .map(Command::new)
+        .unwrap_or_else(server);
+    let a = bootstrap(&dsn, "动物台", first_server);
     let b = admin(&dsn, "卡通台");
     let (service, url) = start(&dsn);
     let client = Client::builder().no_proxy().build().unwrap();
@@ -363,4 +371,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     eprintln!(
         "Two PostgreSQL teams, scoped events and drafts, concurrent edit, role downgrade and persisted revocation passed."
     );
+    if let Some(ffmpeg) = std::env::var_os("FFMPEG_BIN") {
+        scheduling::verify(&dsn, &PathBuf::from(ffmpeg), dir.path()).await;
+    }
 }

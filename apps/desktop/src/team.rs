@@ -1,4 +1,5 @@
 use eframe::egui;
+mod calendar;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -63,6 +64,15 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
         let text = match status {
             StatusCode::UNAUTHORIZED => "成员口令已失效，请重新连接",
             StatusCode::FORBIDDEN => "当前成员没有此权限",
+            StatusCode::CONFLICT if matches!(op, Action::Book { .. }) => {
+                "排期冲突：请核对已保存的草稿版本、房间和线路占用，以及团队并发上限"
+            }
+            StatusCode::CONFLICT if matches!(op, Action::SetCapacity { .. }) => {
+                "已有排期需要更高的并发上限，请先调整排期"
+            }
+            StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Book { .. }) => {
+                "请核对开播时间、时长和节目单；排期须使用未来 366 天内的时间及可播段落"
+            }
             StatusCode::CONFLICT => "版本或成员状态已变化，请重新打开记录；团队须保留一名管理员",
             StatusCode::NOT_FOUND => "团队中找不到该记录",
             StatusCode::UNPROCESSABLE_ENTITY => "请检查房间、节目单和成员名称",
@@ -88,6 +98,7 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
 }
 
 pub struct Panel {
+    schedule: calendar::Editor,
     base: String,
     token: String,
     session: Option<Workspace>,
@@ -107,6 +118,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            schedule: Default::default(),
             base: "http://127.0.0.1:7843".into(),
             token: String::new(),
             session: None,
@@ -186,8 +198,14 @@ impl Panel {
                 }
                 self.session = Some(s);
                 self.last_check = Instant::now();
+                if let Some(room) = self.schedule.room() {
+                    self.send(ctx, Action::Calendar { room });
+                }
             }
             Ok(Reply::Room(room)) => {
+                if self.room.as_ref().is_none_or(|r| r.id != room.id) {
+                    self.schedule = Default::default();
+                }
                 self.room = Some(room);
                 self.create_id = None;
                 self.status.clear();
@@ -215,6 +233,13 @@ impl Panel {
                 self.events.extend(events);
                 let excess = self.events.len().saturating_sub(200);
                 self.events.drain(..excess);
+            }
+            Ok(Reply::Calendar(calendar)) => self.schedule.apply(calendar),
+            Ok(Reply::Runs { id, attempts }) => self.schedule.history = Some((id, attempts)),
+            Ok(Reply::Booking(show)) => {
+                self.schedule.ack();
+                self.status = format!("场次 #{} · {}", show.id, calendar::state(&show.state));
+                self.send(ctx, Action::Calendar { room: show.room });
             }
         }
     }
@@ -248,8 +273,9 @@ impl Panel {
         }
         let s = self.session.as_ref().unwrap();
         ui.label(format!(
-            "{} · {} · {}",
+            "{}（团队 #{}）· {} · {}",
             s.name,
+            s.id,
             s.member.name,
             s.member.role.label()
         ));
@@ -331,6 +357,9 @@ impl Panel {
                 }
                 if ui.button("使用本机当前角色创建排练副本").clicked() {
                     copy = Some(r.draft.clone());
+                }
+                if let Some(next) = self.schedule.show(ui, r, role, &mut self.status) {
+                    op = Some(next);
                 }
             }
             if role == Role::Admin {
@@ -505,6 +534,9 @@ mod tests {
         panel.send(&ctx, Action::Room { id });
         complete(&mut panel);
         assert_eq!(panel.room.as_ref().unwrap().draft.opening, "柏树");
+        panel.send(&ctx, Action::Calendar { room: id });
+        complete(&mut panel);
+        assert_eq!(panel.schedule.room(), Some(id));
         panel.clear();
         assert!(panel.token.is_empty() && panel.room.is_none() && panel.session.is_none());
     }

@@ -1,0 +1,516 @@
+use super::*;
+use std::{
+    path::Path,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tokio::time::sleep;
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+}
+fn playout(dsn: &str, file: &Path) -> (Service, i64) {
+    let mut child = server()
+        .args(["playout"])
+        .arg(file)
+        .env("ORANGE_DATABASE_URL", dsn)
+        .env("ORANGE_OUTPUT_TEST", "schedule-test")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let route = serde_json::from_str::<Value>(&line).unwrap()["route"]
+        .as_i64()
+        .unwrap();
+    (Service(child), route)
+}
+struct Fixture {
+    token: String,
+    room: i64,
+    route: i64,
+    team: i64,
+    _agents: Vec<Service>,
+}
+async fn fixture(
+    dsn: &str,
+    client: &Client,
+    url: &str,
+    dir: &Path,
+    idx: usize,
+    servers: &[String],
+) -> Fixture {
+    let token = admin(dsn, &format!("排期组{idx}"))["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ws = ok(client, url, &token, json!({"operation":"workspace"})).await;
+    let team = ws["id"].as_i64().unwrap();
+    let draft = json!({"title":format!("冻结节目{idx}"),"opening":"欢迎来到动物直播间。今天我们一起看看可爱的小动物。","rundown":{}});
+    let room = ok(
+        client,
+        url,
+        &token,
+        json!({"operation":"create_room","request_id":format!("{idx:032x}"),"draft":draft}),
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    let path = dir.join(format!("room-{idx}.json"));
+    let destinations: Vec<_> = servers
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            json!({"id":format!("out{i}"),"server":s,
+        "key_env":"ORANGE_OUTPUT_TEST","canvas":if i==0{"landscape"}else{"portrait"}})
+        })
+        .collect();
+    std::fs::write(&path,serde_json::to_vec(&json!({"team":team,"room":room,"name":"试播线路","actor":if idx==1{"orange-duck"}else{"copper-fox"},"destinations":destinations})).unwrap()).unwrap();
+    let (agent, route) = playout(dsn, &path);
+    let (competitor, same_route) = playout(dsn, &path);
+    assert_eq!(route, same_route);
+    Fixture {
+        token,
+        room,
+        team,
+        route,
+        _agents: vec![agent, competitor],
+    }
+}
+fn booking(f: &Fixture, start: i64, secs: i64, nonce: u64) -> Value {
+    json!({"operation":"book","booking":{"room":f.room,"route":f.route,"revision":1,"start":start,"duration_secs":secs,"request_id":format!("{nonce:032x}")}})
+}
+async fn admission(dsn: &str, client: &Client, url: &str, dir: &Path, a: &Fixture, b: &Fixture) {
+    let new_room=ok(client,url,&a.token,json!({"operation":"create_room","request_id":format!("{:032x}",900),"draft":{"title":"展厅","opening":"","rundown":{}}})).await;
+    let room = new_room["id"].as_i64().unwrap();
+    let original: Value =
+        serde_json::from_slice(&std::fs::read(dir.join("room-2.json")).unwrap()).unwrap();
+    let mut profile = original;
+    profile["team"] = a.team.into();
+    profile["room"] = room.into();
+    let path = dir.join("shared-output.json");
+    std::fs::write(&path, serde_json::to_vec(&profile).unwrap()).unwrap();
+    let (_agent, route) = playout(dsn, &path);
+    let when = now() + 3600;
+    let mut extra = booking(a, when, 60, 410);
+    extra["booking"]["room"] = room.into();
+    extra["booking"]["route"] = route.into();
+    let set_limit = |limit| json!({"operation":"set_capacity","room":room,"limit":limit});
+    ok(client, url, &a.token, set_limit(1)).await;
+    let scheduled = ok(client, url, &a.token, booking(a, when, 60, 411)).await;
+    assert_eq!(
+        call(client, url, &a.token, extra.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    let mut adjacent = extra.clone();
+    adjacent["booking"]["start"] = (when + 60).into();
+    adjacent["booking"]["request_id"] = format!("{:032x}", 412).into();
+    let later = ok(client, url, &a.token, adjacent).await;
+    ok(client, url, &a.token, set_limit(2)).await;
+    let next = ok(client, url, &a.token, extra.clone()).await;
+    assert_eq!(
+        call(client, url, &a.token, set_limit(1)).await.0,
+        StatusCode::CONFLICT
+    );
+    // Another team has spare quota but both route profiles point to the same credentials.
+    assert_eq!(
+        call(client, url, &b.token, booking(b, when, 60, 413))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    extra["booking"]["duration_secs"] = 59.into();
+    assert_eq!(
+        call(client, url, &a.token, extra).await.0,
+        StatusCode::CONFLICT
+    );
+    for booked in [scheduled, later, next] {
+        let cancel = json!({"operation":"stop_booking","id":booked["id"]});
+        assert_eq!(
+            ok(client, url, &a.token, cancel.clone()).await["state"],
+            "cancelled"
+        );
+        assert_eq!(ok(client, url, &a.token, cancel).await["attempts"], 0);
+    }
+}
+async fn wait_state(client: &Client, url: &str, f: &Fixture, id: &Value, state: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let body = ok(
+            client,
+            url,
+            &f.token,
+            json!({"operation":"calendar","room":f.room}),
+        )
+        .await;
+        let show = body["shows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| &v["id"] == id)
+            .unwrap();
+        if show["state"] == state {
+            return show.clone();
+        }
+        assert!(
+            !matches!(
+                show["state"].as_str(),
+                Some("failed" | "interrupted" | "missed")
+            ) && Instant::now() < deadline,
+            "expected {state}, got {show}"
+        );
+        sleep(Duration::from_millis(250)).await;
+    }
+}
+fn receivers(tools: &Path, dir: &Path, servers: &[String], prefix: &str) -> Vec<Service> {
+    servers
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let log = std::fs::File::create(dir.join(format!("{prefix}-{i}.log"))).unwrap();
+            Service(
+                Command::new(tools.join("ffmpeg"))
+                    .args([
+                        "-nostdin",
+                        "-v",
+                        "warning",
+                        "-listen",
+                        "1",
+                        "-i",
+                        &format!("{s}/schedule-test"),
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "0:a:0",
+                        "-c",
+                        "copy",
+                        "-flush_packets",
+                        "1",
+                        "-f",
+                        "flv",
+                    ])
+                    .arg(dir.join(format!("{prefix}-{i}.flv")))
+                    .stderr(log)
+                    .spawn()
+                    .unwrap(),
+            )
+        })
+        .collect()
+}
+pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
+    let evidence = std::env::var_os("ORANGE_TEST_SCHEDULE_EVIDENCE")
+        .map(|p| PathBuf::from(p).join(format!("schedule-{}-{}", now(), std::process::id())));
+    let dir = evidence.as_deref().unwrap_or(dir);
+    if evidence.is_some() {
+        std::fs::create_dir_all(dir).unwrap();
+        eprintln!("Schedule captures: {}", dir.display());
+    }
+    let mut metrics = Vec::new();
+    let (api, url) = start(dsn);
+    let client = Client::builder().no_proxy().build().unwrap();
+    let ports: Vec<_> = (0..4)
+        .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
+        .collect();
+    let servers: Vec<_> = ports
+        .iter()
+        .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()))
+        .collect();
+    drop(ports);
+    let mut sinks = receivers(tools, dir, &servers, "out");
+    let mut a = fixture(dsn, &client, &url, dir, 1, &servers[..2]).await;
+    let b = fixture(dsn, &client, &url, dir, 2, &servers[2..]).await;
+    admission(dsn, &client, &url, dir, &a, &b).await;
+    let start_at = now() + 5;
+    let book = booking(&a, start_at, 28, 1);
+    let (s, replay) = tokio::join!(
+        ok(&client, &url, &a.token, book.clone()),
+        ok(&client, &url, &a.token, book.clone())
+    );
+    assert_eq!(s["id"], replay["id"]);
+    assert_eq!(
+        call(&client, &url, &a.token, booking(&a, start_at + 1, 6, 2))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let sb = ok(&client, &url, &b.token, booking(&b, start_at, 16, 3)).await;
+    let outsider = json!({"operation":"stop_booking","id":s["id"]});
+    assert_eq!(
+        call(&client, &url, &b.token, outsider).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let silent = json!({"title":"下一场静音草稿","opening":"","rundown":{}});
+    ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"update_room","id":a.room,"change":{"revision":1,"draft":silent}}),
+    )
+    .await;
+    drop(api);
+    let (_restored, url) = start(dsn);
+    assert_eq!(ok(&client, &url, &a.token, book).await["id"], s["id"]);
+    let (live_a, live_b) = tokio::join!(
+        wait_state(&client, &url, &a, &s["id"], "sending"),
+        wait_state(&client, &url, &b, &sb["id"], "sending")
+    );
+    assert_eq!(live_a["title"], "冻结节目1");
+    assert_eq!(live_a["attempts"], 1);
+    assert_eq!(live_b["attempts"], 1);
+    sleep(Duration::from_secs(5)).await;
+    ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"stop_booking","id":s["id"]}),
+    )
+    .await;
+    let (ended_a, ended_b) = tokio::join!(
+        wait_state(&client, &url, &a, &s["id"], "ended"),
+        wait_state(&client, &url, &b, &sb["id"], "ended")
+    );
+    assert_eq!(ended_a["sent"], true);
+    assert_eq!(ended_b["sent"], true);
+    for (i, sink) in sinks.iter_mut().enumerate() {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while sink.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "sender still connected");
+            sleep(Duration::from_millis(60)).await;
+        }
+        let path = dir.join(format!("out-{i}.flv"));
+        let probe = Command::new(tools.join("ffprobe"))
+            .args([
+                "-v",
+                "error",
+                "-count_packets",
+                "-show_streams",
+                "-show_format",
+                "-of",
+                "json",
+            ])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(probe.status.success());
+        let result: Value = serde_json::from_slice(&probe.stdout).unwrap();
+        let streams = result["streams"].as_array().unwrap();
+        let v = streams.iter().find(|s| s["codec_name"] == "h264").unwrap();
+        assert_eq!(v["width"], if i % 2 == 0 { 1280 } else { 720 });
+        assert!(
+            v["nb_read_packets"]
+                .as_str()
+                .unwrap()
+                .parse::<u32>()
+                .unwrap()
+                > 80
+        );
+        assert!(streams.iter().any(|s| s["codec_name"] == "aac"));
+        let duration = result["format"]["duration"]
+            .as_str()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap();
+        if i >= 2 {
+            assert!(
+                duration > 11. && duration < 19.,
+                "scheduled stop: {duration}"
+            );
+        }
+        let decoded = Command::new(tools.join("ffmpeg"))
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(&path)
+            .args(["-map", "0:a:0", "-f", "s16le", "-"])
+            .output()
+            .unwrap();
+        assert!(decoded.status.success());
+        let voiced = decoded
+            .stdout
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter(|s| i16::from_le_bytes(**s).unsigned_abs() > 600)
+            .count();
+        assert!(voiced > 3000, "scheduled opening was silent");
+        metrics.push(json!({"output":i,"video_packets":v["nb_read_packets"],"duration_secs":duration,"voiced_samples":voiced}));
+        eprintln!(
+            "RTMP {i}: {} video packets, {duration:.2}s, {voiced} decoded voiced samples",
+            v["nb_read_packets"]
+        );
+    }
+    assert_ne!(a.team, b.team);
+    let mut primary = receivers(tools, dir, &servers, "primary");
+    let copy = json!({"title":"备用切换测试","opening":"这条开场消息只播一次。","rundown":{}});
+    ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"update_room","id":a.room,"change":{"revision":2,"draft":copy}}),
+    )
+    .await;
+    let mut pick = booking(&a, 0, 110, 22);
+    pick["booking"]["revision"] = 3.into();
+    let first = ok(&client, &url, &a.token, pick).await;
+    let other = ok(&client, &url, &b.token, booking(&b, 0, 110, 22)).await;
+    let live = wait_state(&client, &url, &a, &first["id"], "sending").await;
+    wait_state(&client, &url, &b, &other["id"], "sending").await;
+    let runner = live["runner"].as_str().unwrap();
+    let owner = a
+        ._agents
+        .iter()
+        .position(|p| runner.contains(&format!("-{}-", p.0.id())))
+        .unwrap();
+    sleep(Duration::from_secs(3)).await;
+    let lost = Instant::now();
+    drop(a._agents.remove(owner)); // Terminate only the supervisor represented by our own OS handle.
+    for sink in &mut primary[..2] {
+        while sink.0.try_wait().unwrap().is_none() {
+            assert!(lost.elapsed() < Duration::from_secs(9), "orphan publisher");
+            sleep(Duration::from_millis(70)).await;
+        }
+    }
+    let mut standby = receivers(tools, dir, &servers[..2], "standby");
+    loop {
+        let cal = ok(
+            &client,
+            &url,
+            &a.token,
+            json!({"operation":"calendar","room":a.room}),
+        )
+        .await;
+        let item = cal["shows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == first["id"])
+            .unwrap();
+        if item["attempts"] == 2 && item["state"] == "sending" {
+            assert_ne!(item["runner"], runner);
+            break;
+        }
+        assert!(
+            lost.elapsed() < Duration::from_secs(65),
+            "takeover timed out: {item}"
+        );
+        sleep(Duration::from_millis(220)).await;
+    }
+    let mut first_decode = None;
+    while first_decode.is_none() {
+        let frames = Command::new(tools.join("ffmpeg"))
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(dir.join("standby-0.flv"))
+            .args([
+                "-map",
+                "0:v:0",
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=64:36",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        if frames.status.success()
+            && frames.stdout.len() == 64 * 36 * 3
+            && frames.stdout.iter().max() > frames.stdout.iter().min()
+        {
+            first_decode = Some(lost.elapsed());
+        }
+        assert!(
+            lost.elapsed() < Duration::from_secs(80),
+            "backup not decodable"
+        );
+        sleep(Duration::from_millis(150)).await;
+    }
+    sleep(Duration::from_secs(2)).await;
+    for (f, id) in [(&a, &first["id"]), (&b, &other["id"])] {
+        ok(
+            &client,
+            &url,
+            &f.token,
+            json!({"operation":"stop_booking","id":id}),
+        )
+        .await;
+        wait_state(&client, &url, f, id, "ended").await;
+    }
+    for process in standby.iter_mut().chain(primary[2..].iter_mut()) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while process.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < end);
+            sleep(Duration::from_millis(50)).await;
+        }
+    }
+    let history = ok(
+        &client,
+        &url,
+        &a.token,
+        json!({"operation":"runs","id":first["id"]}),
+    )
+    .await;
+    let runs = history["attempts"].as_array().unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[1]["reason"], "lease_expired");
+    assert_eq!(runs[0]["reason"], "ended");
+    for i in 0..2 {
+        let audio = Command::new(tools.join("ffmpeg"))
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(dir.join(format!("standby-{i}.flv")))
+            .args(["-map", "0:a:0", "-f", "s16le", "-"])
+            .output()
+            .unwrap();
+        assert!(audio.status.success() && audio.stdout.len() > 48000);
+        assert!(
+            audio
+                .stdout
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .all(|s| i16::from_le_bytes(*s).unsigned_abs() < 60),
+            "standby replayed prior speech"
+        );
+    }
+    for i in 2..4 {
+        let probe = Command::new(tools.join("ffprobe"))
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "packet=dts_time",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(dir.join(format!("primary-{i}.flv")))
+            .output()
+            .unwrap();
+        let stamps: Vec<f64> = std::str::from_utf8(&probe.stdout)
+            .unwrap()
+            .lines()
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        assert!(probe.status.success() && stamps.len() > 750);
+        assert!(
+            stamps
+                .windows(2)
+                .all(|s| (s[1] - s[0] - 0.040).abs() < 0.001)
+        );
+        eprintln!(
+            "healthy receiver {i}: {} continuous video packets",
+            stamps.len()
+        );
+    }
+    std::fs::write(dir.join("result.json"),serde_json::to_vec_pretty(&json!({"scheduled_outputs":metrics,
+        "takeover_decode_secs":first_decode.unwrap().as_secs_f64(),"generations":runs,"topology":"two teams, two rooms, four loopback RTMP receivers, one Windows host"})).unwrap()).unwrap();
+    eprintln!(
+        "supervisor loss to first decoded standby frame: {:.2}s",
+        first_decode.unwrap().as_secs_f64()
+    );
+}
