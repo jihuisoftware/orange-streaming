@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 const URL: &str = "http://127.0.0.1:11434";
-const PERSONA: &str = "你是动物主播工作室的小鸭主播小橘。用自然简体中文回答观众，每次一到两句，适合直接朗读。记住本场对话中已说的信息。";
+const PERSONA: &str = "你是动物主播工作室的虚拟主持人。用自然简体中文回答观众，每次一到两句，适合直接朗读。记住本场对话中已说的信息。";
 
 #[derive(Clone)]
 pub struct Exchange {
@@ -18,6 +18,7 @@ pub struct Exchange {
 enum Job {
     Discover,
     Ask {
+        character: String,
         model: String,
         history: Vec<Exchange>,
         question: String,
@@ -90,9 +91,10 @@ impl Dialogue {
     pub fn cancel(&mut self) {
         self.submit(None);
     }
-    pub fn ask(&mut self, model: &str, history: &[Exchange], question: &str) {
+    pub fn ask(&mut self, model: &str, character: &str, history: &[Exchange], question: &str) {
         let start = history.len().saturating_sub(6);
         self.submit(Some(Job::Ask {
+            character: character.to_owned(),
             model: model.into(),
             history: history[start..].to_vec(),
             question: question.into(),
@@ -177,6 +179,7 @@ async fn run(client: &Client, job: Job) -> Result<Reply, String> {
             Ok(Reply::Models(names))
         }
         Job::Ask {
+            character,
             model,
             history,
             question,
@@ -194,7 +197,10 @@ async fn run(client: &Client, job: Job) -> Result<Reply, String> {
             {
                 return Err("请选择存储在本机的模型".into());
             }
-            let mut messages = vec![Message::new("system", PERSONA)];
+            let mut messages = vec![Message::new(
+                "system",
+                &format!("{PERSONA} 当前所选角色的显示名为 {character:?}。"),
+            )];
             for exchange in history {
                 messages.push(Message::new("user", &exchange.question));
                 messages.push(Message::new("assistant", &exchange.answer));
@@ -252,7 +258,7 @@ mod tests {
         let model = std::env::var("ORANGE_TEST_LOCAL_MODEL").unwrap_or_else(|_| models[0].clone());
         assert!(models.contains(&model));
         let question = "请记住我今天的代号是蓝桃七号，只回答收到。";
-        chat.ask(&model, &[], question);
+        chat.ask(&model, "小橘", &[], question);
         let Reply::Answer(first) = wait(&chat) else {
             panic!("no first answer");
         };
@@ -263,7 +269,7 @@ mod tests {
         'played: loop {
             for event in voice.updates() {
                 match event {
-                    Progress::Playing { mouth } => articulated |= mouth > 5,
+                    Progress::Playing { mouth, .. } => articulated |= mouth > 5,
                     Progress::Finished => break 'played,
                     Progress::Failed(e) => panic!("spoken answer: {e}"),
                 }
@@ -276,7 +282,12 @@ mod tests {
             question: question.into(),
             answer: first,
         }];
-        chat.ask(&model, &history, "我刚才告诉你的代号是什么？只说代号。");
+        chat.ask(
+            &model,
+            "小橘",
+            &history,
+            "我刚才告诉你的代号是什么？只说代号。",
+        );
         let Reply::Answer(answer) = wait(&chat) else {
             panic!("no second answer");
         };

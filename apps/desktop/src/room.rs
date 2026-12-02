@@ -73,9 +73,111 @@ impl RoomStore {
                  revision INTEGER NOT NULL
              );
              INSERT OR IGNORE INTO rooms VALUES
-                 (1, '动物主播工作室', '大家好，我是今天的主持人小橘。欢迎来到直播间！', 1);",
+                 (1, '动物主播工作室', '大家好，我是今天的主持人小橘。欢迎来到直播间！', 1);
+             CREATE TABLE IF NOT EXISTS character_packs (
+                 asset_id TEXT NOT NULL, version TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL UNIQUE,
+                 PRIMARY KEY (asset_id,version)
+             );
+             CREATE TABLE IF NOT EXISTS room_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);",
         )?;
         Ok(Self(db))
+    }
+
+    pub fn characters(&self) -> orange_avatar::Result<(Vec<crate::characters::Entry>, String)> {
+        use crate::characters::{Entry, library_path};
+        use orange_avatar::Asset;
+        let mut entries = vec![];
+        for (id, name) in [
+            ("orange-duck", "小橘 · 卡通鸭"),
+            ("copper-fox", "赤栗 · 3D 狐狸"),
+        ] {
+            entries.push(Entry {
+                key: id.into(),
+                name: name.into(),
+                asset: Asset::Builtin { id: id.into() },
+            });
+        }
+        let root = library_path()?;
+        let mut stmt = self
+            .0
+            .prepare("SELECT name, version, digest FROM character_packs ORDER BY name,version")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let hash: String = row.get(2)?;
+            if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("角色库校验码无效".into());
+            }
+            entries.push(Entry {
+                key: hash.clone(),
+                name: format!(
+                    "{} · v{}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?
+                ),
+                asset: Asset::Directory {
+                    path: root.join(&hash),
+                    digest: hash,
+                },
+            });
+        }
+        let selected: Option<String> = self
+            .0
+            .query_row(
+                "SELECT asset_key FROM room_characters WHERE room_id=1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok((entries, selected.unwrap_or_else(|| "orange-duck".into())))
+    }
+    pub fn add_character(
+        &mut self,
+        id: &str,
+        ver: &str,
+        name: &str,
+        digest: &str,
+    ) -> orange_avatar::Result<String> {
+        if let Some(pack) = orange_avatar::builtin(id)
+            && ver == "1"
+        {
+            if pack.digest() != digest {
+                return Err("同名内置角色的此版本已发布，请增加版本号".into());
+            }
+            return Ok(id.to_owned());
+        }
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO character_packs VALUES(?1,?2,?3,?4)",
+            params![id, ver, name, digest],
+        )?;
+        let existing: String = tx.query_row(
+            "SELECT digest FROM character_packs WHERE asset_id=?1 AND version=?2",
+            params![id, ver],
+            |r| r.get(0),
+        )?;
+        if existing != digest {
+            return Err("这个角色版本已存在且内容不同，请为新素材使用新版本号".into());
+        }
+        tx.commit()?;
+        Ok(existing)
+    }
+    pub fn choose_character(&mut self, room: &mut Room, key: &str) -> orange_avatar::Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if tx.execute(
+            "UPDATE rooms SET revision=revision+1 WHERE id=1 AND revision=?1",
+            [room.revision],
+        )? != 1
+        {
+            return Err("房间已在其他窗口更新，请重新打开".into());
+        }
+        tx.execute("INSERT INTO room_characters VALUES(1,?1) ON CONFLICT(room_id) DO UPDATE SET asset_key=excluded.asset_key",[key])?;
+        tx.commit()?;
+        room.revision += 1;
+        Ok(())
     }
 
     pub fn load(&self) -> rusqlite::Result<Room> {
@@ -109,6 +211,33 @@ impl RoomStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn character_choice_is_versioned_and_survives_reopening_the_room() {
+        let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let mut room = store.load().unwrap();
+        let mut stale = store.load().unwrap();
+        store.choose_character(&mut room, "copper-fox").unwrap();
+        assert!(store.choose_character(&mut stale, "orange-duck").is_err());
+        assert_eq!(store.characters().unwrap().1, "copper-fox");
+        let hash = "a".repeat(64);
+        assert_eq!(
+            store
+                .add_character("artist-sample", "1", "形象", &hash)
+                .unwrap(),
+            hash
+        );
+        assert!(
+            store
+                .add_character("artist-sample", "1", "形象", &"b".repeat(64))
+                .is_err()
+        );
+        assert!(
+            store
+                .add_character("orange-duck", "1", "冲突", &hash)
+                .is_err()
+        );
+    }
 
     #[test]
     #[ignore = "requires Windows user data protection"]

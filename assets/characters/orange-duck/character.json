@@ -1,0 +1,52 @@
+{
+  "attribution": "Orange Streaming · 项目原创示例，允许随项目修改、分发和用于播出",
+  "id": "orange-duck",
+  "name": "小橘 · 卡通鸭",
+  "renderer": {
+    "kind": "layers",
+    "layers": [
+      {
+        "file": "body.png"
+      },
+      {
+        "file": "wing.png",
+        "greeting": false
+      },
+      {
+        "file": "greet.png",
+        "greeting": true
+      },
+      {
+        "blink": false,
+        "file": "eyes.png"
+      },
+      {
+        "blink": true,
+        "file": "blink.png"
+      },
+      {
+        "file": "closed.png",
+        "mouth_range": [
+          0,
+          12
+        ]
+      },
+      {
+        "file": "half.png",
+        "mouth_range": [
+          13,
+          49
+        ]
+      },
+      {
+        "file": "open.png",
+        "mouth_range": [
+          50,
+          100
+        ]
+      }
+    ]
+  },
+  "schema_version": 1,
+  "version": "1"
+}

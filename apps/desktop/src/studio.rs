@@ -1,7 +1,7 @@
 use crate::dialogue::{Dialogue, Exchange, Reply};
 use crate::room::{Room, RoomStore};
 use crate::speech::{Progress, Speech};
-use eframe::egui::{self, Color32, FontFamily, Pos2, Rect, RichText, Sense, Vec2};
+use eframe::egui::{self, Color32, FontFamily, RichText, Sense, Vec2};
 use orange_program::{Performance, Replay};
 use std::error::Error;
 use std::time::{Duration, Instant};
@@ -10,6 +10,7 @@ const INK: Color32 = Color32::from_rgb(34, 39, 38);
 const ACCENT: Color32 = Color32::from_rgb(201, 75, 25);
 
 pub struct Studio {
+    characters: crate::characters::Characters,
     relay_view: bool,
     relay: Option<crate::relay::Relay>,
     relay_error: String,
@@ -23,6 +24,8 @@ pub struct Studio {
     speech: Speech,
     speaking: bool,
     speech_mouth: u8,
+    speech_origin: Option<u64>,
+    speech_sample: Option<u64>,
     speech_status: String,
     dialogue: Dialogue,
     models: Vec<String>,
@@ -41,10 +44,12 @@ impl Studio {
         cc.egui_ctx.set_visuals(egui::Visuals::light());
         let store = RoomStore::open()?;
         let room = store.load()?;
+        let characters = crate::characters::Characters::open(&store, &cc.egui_ctx)?;
         let replay: Replay =
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
         Ok(Self {
+            characters,
             relay_view: false,
             relay: None,
             relay_error: String::new(),
@@ -58,6 +63,8 @@ impl Studio {
             speech: Speech::spawn(),
             speaking: false,
             speech_mouth: 0,
+            speech_origin: None,
+            speech_sample: None,
             speech_status: String::new(),
             dialogue: Dialogue::open()?,
             models: Vec::new(),
@@ -88,6 +95,9 @@ impl Studio {
     }
 
     fn stop(&mut self) {
+        self.speech_origin = None;
+        self.speech_sample = None;
+        self.characters.invalidate_pose();
         self.dialogue.cancel();
         self.model_busy = false;
         self.pending_question = None;
@@ -162,7 +172,7 @@ impl Studio {
         ui.add(
             egui::TextEdit::multiline(&mut self.question)
                 .desired_rows(2)
-                .hint_text("向小橘提问")
+                .hint_text("向当前角色提问")
                 .char_limit(800),
         );
         if ui
@@ -174,7 +184,12 @@ impl Studio {
         {
             self.stop();
             let question = self.question.trim().to_owned();
-            self.dialogue.ask(&self.model, &self.history, &question);
+            self.dialogue.ask(
+                &self.model,
+                self.characters.name(),
+                &self.history,
+                &question,
+            );
             self.pending_question = Some(question);
             self.question.clear();
             self.model_busy = true;
@@ -190,11 +205,17 @@ impl eframe::App for Studio {
         self.poll_dialogue();
         for progress in self.speech.updates() {
             match progress {
-                Progress::Playing { mouth } => {
+                Progress::Playing { mouth, sample_48k } => {
+                    let origin = *self.speech_origin.get_or_insert_with(|| {
+                        self.characters.program_sample().saturating_sub(sample_48k)
+                    });
+                    self.speech_sample = Some(origin + sample_48k);
                     self.speech_mouth = mouth;
                     self.speech_status = "正在播报".into();
                 }
                 Progress::Finished => {
+                    self.speech_origin = None;
+                    self.speech_sample = None;
                     self.speaking = false;
                     self.speech_mouth = 0;
                     self.speech_status = "播报已结束".into();
@@ -206,6 +227,8 @@ impl eframe::App for Studio {
                     }
                 }
                 Progress::Failed(error) => {
+                    self.speech_origin = None;
+                    self.speech_sample = None;
                     self.speaking = false;
                     self.speech_mouth = 0;
                     self.speech_status = format!("播报失败：{error}");
@@ -229,6 +252,7 @@ impl eframe::App for Studio {
                     .changed()
                 {
                     self.stop();
+                    self.characters.suspend();
                     if self.relay.is_none() {
                         match crate::relay::Relay::open(&mut self.store) {
                             Ok(relay) => self.relay = Some(relay),
@@ -257,6 +281,13 @@ impl eframe::App for Studio {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.add_space(16.0);
                     ui.heading("节目草稿");
+                    let previous = self.characters.key().to_owned();
+                    self.characters
+                        .controls(ui, &mut self.store, &mut self.room);
+                    if self.characters.key() != previous {
+                        self.stop();
+                        self.history.clear();
+                    }
                     ui.add_space(12.0);
                     ui.label("房间名称");
                     let title_changed = ui.text_edit_singleline(&mut self.room.title).changed();
@@ -314,7 +345,7 @@ impl eframe::App for Studio {
             } else {
                 self.pose.openness()
             };
-            paint_duck(ui.painter_at(rect), rect, mouth);
+            self.characters.paint(ui, rect, mouth, self.speech_sample);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if ui
@@ -363,26 +394,4 @@ fn install_fonts(ctx: &egui::Context) {
             break;
         }
     }
-}
-
-fn paint_duck(p: egui::Painter, rect: Rect, openness: u8) {
-    let scale = (rect.width() / 380.0).min(rect.height() / 260.0);
-    let center = rect.center();
-    let point = |x: f32, y: f32| Pos2::new(center.x + x * scale, center.y + y * scale);
-    let oval = |x: f32, y: f32, w: f32, h: f32, color| {
-        p.add(egui::epaint::EllipseShape::filled(
-            point(x, y),
-            Vec2::new(w * scale, h * scale),
-            color,
-        ));
-    };
-    p.rect_filled(rect, 8.0, Color32::from_rgb(228, 236, 224));
-    oval(-6.0, 85.0, 77.0, 9.0, Color32::from_rgb(183, 200, 177));
-    oval(-6.0, 43.0, 65.0, 43.0, Color32::from_rgb(246, 183, 68));
-    oval(16.0, -12.0, 44.0, 47.0, Color32::from_rgb(255, 204, 92));
-    oval(-23.0, 42.0, 30.0, 16.0, Color32::from_rgb(232, 156, 52));
-    oval(35.0, -20.0, 4.5, 6.0, INK);
-    let gap = f32::from(openness) * 0.12;
-    oval(61.0, -1.0 + gap, 17.0, 5.0, Color32::from_rgb(195, 84, 45));
-    oval(62.0, -7.0, 21.0, 6.0, Color32::from_rgb(237, 117, 54));
 }

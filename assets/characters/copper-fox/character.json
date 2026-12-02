@@ -1,0 +1,33 @@
+{
+  "attribution": "Orange Streaming · 项目原创示例，允许随项目修改、分发和用于播出",
+  "id": "copper-fox",
+  "name": "赤栗 · 3D 狐狸",
+  "renderer": {
+    "bindings": [
+      {
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "control": "mouth",
+        "degrees": 32,
+        "node": "Fox/LowerJaw"
+      },
+      {
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "control": "greet",
+        "degrees": 25,
+        "node": "Fox/Tail"
+      }
+    ],
+    "file": "fox.glb",
+    "kind": "gltf3d"
+  },
+  "schema_version": 1,
+  "version": "1"
+}

@@ -7,3 +7,5 @@ publish.workspace = true
 [dependencies]
 orange-program = { path = "../../crates/program" }
 serde_json.workspace = true
+orange-avatar = { path = "../../crates/avatar" }
+tiny-skia = "0.11"

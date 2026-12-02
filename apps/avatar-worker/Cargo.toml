@@ -1,0 +1,9 @@
+[package]
+name = "orange-avatar-worker"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+orange-avatar = { path = "../../crates/avatar" }
+serde_json.workspace = true

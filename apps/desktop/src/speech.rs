@@ -40,7 +40,7 @@ pub struct Speech {
 }
 
 pub enum Progress {
-    Playing { mouth: u8 },
+    Playing { mouth: u8, sample_48k: u64 },
     Finished,
     Failed(String),
 }
@@ -241,6 +241,7 @@ fn rehearse(
         }
         let frame = position as usize / (10_000 * WINDOW_MS);
         report(Progress::Playing {
+            sample_48k: position as u64 * 48 / 10_000,
             mouth: levels.get(frame).copied().unwrap_or(0),
         });
     }
@@ -261,7 +262,7 @@ mod tests {
             "这是一段较长的直播开场白，用来测试在播放中途停止语音。",
             || cancel_at.get().is_some(),
             |progress| {
-                if matches!(progress, Progress::Playing { mouth } if mouth > 10) {
+                if matches!(progress, Progress::Playing { mouth,.. } if mouth > 10) {
                     heard.set(true);
                     cancel_at.set(Some(Instant::now()));
                 }

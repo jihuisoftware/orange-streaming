@@ -18,6 +18,11 @@
             <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
                            Name="MediaWorkerInstalled" Type="integer" Value="1" KeyPath="yes" />
           </Component>
+          <Component Id="AvatarWorker" Guid="97DD908D-41AA-421B-BF0D-D722AAD71DF6">
+            <File Id="AvatarWorkerExe" Source="$(var.AvatarWorkerExe)" />
+            <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
+                           Name="AvatarWorkerInstalled" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -32,6 +37,7 @@
     <Feature Id="Studio" Title="Orange Streaming" Level="1">
       <ComponentRef Id="DesktopProgram" />
       <ComponentRef Id="MediaWorker" />
+      <ComponentRef Id="AvatarWorker" />
       <ComponentRef Id="DesktopShortcut" />
     </Feature>
   </Package>
