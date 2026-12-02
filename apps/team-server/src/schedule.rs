@@ -67,20 +67,21 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
     let row=tx.query_opt("SELECT t.parallel_limit FROM os_rooms r JOIN os_teams t ON t.id=r.team WHERE r.team=$1 AND r.id=$2",&[&team,&room]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
     let routes = tx
         .query(
-            "SELECT id,name,seen_at>=floor(extract(epoch from clock_timestamp()))-15,actor_digest
+            "SELECT id,name,seen_at>=floor(extract(epoch from clock_timestamp()))-15,actor_digest,canvases::text
         FROM os_routes WHERE team=$1 AND room=$2 ORDER BY id DESC",
             &[&team, &room],
         )
         .await
         .map_err(|_| DB)?
         .iter()
-        .map(|r| Route {
+        .map(|r| Ok(Route {
+            canvases:serde_json::from_str(r.get(4)).map_err(|_|DB)?,
             id: r.get(0),
             name: r.get(1),
             online: r.get(2),
             actor_digest: r.get(3),
-        })
-        .collect();
+        }))
+        .collect::<Api<_>>()?;
     let sql=format!("{SELECT_SHOW} WHERE team=$1 AND room=$2 ORDER BY
         (state IN ('queued','starting','sending','stopping') AND ends>floor(extract(epoch from clock_timestamp()))) DESC,
         CASE WHEN ends>floor(extract(epoch from clock_timestamp())) THEN starts END ASC, starts DESC,id DESC LIMIT 200");

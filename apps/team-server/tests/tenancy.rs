@@ -200,7 +200,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             .output()
             .unwrap();
         let version = String::from_utf8_lossy(&version.stdout);
-        if matches!(version.trim(), "2" | "3" | "4" | "5" | "6" | "7") {
+        if matches!(version.trim(), "2" | "3" | "4" | "5" | "6" | "7" | "8") {
             Some((
                 version.trim() == "2",
                 scheduling::legacy(&dsn, &client, dir.path(), &old).await,
@@ -344,7 +344,13 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     );
     let backup = dir.path().join("team.dump");
     run(tool("pg_dump", "studio", &app_pw)
-        .args(["-Fc", "-d", "orange_live", "-f"])
+        .args([
+            "-Fc",
+            "--exclude-table-data=public.os_previews",
+            "-d",
+            "orange_live",
+            "-f",
+        ])
         .arg(&backup));
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_restore"]));
     run(tool("pg_restore", "studio", &app_pw)

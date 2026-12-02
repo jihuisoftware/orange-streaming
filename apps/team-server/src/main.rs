@@ -4,6 +4,7 @@ mod billing;
 mod control;
 mod nodes;
 mod playout;
+mod preview;
 mod schedule;
 mod store;
 mod viewing;
@@ -73,6 +74,9 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 loop {
                     if audience::maintain(&maintenance).await.is_err() {
                         eprintln!("chat retention maintenance unavailable");
+                    }
+                    if preview::expire(&maintenance).await.is_err() {
+                        eprintln!("preview cleanup unavailable");
                     }
                     tokio::time::sleep(Duration::from_secs(30)).await;
                 }

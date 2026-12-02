@@ -79,7 +79,9 @@ pub fn publish(sealed: bool) {
         let delivery:Vec<_>=snapshot["destinations"].as_array().into_iter().flatten().map(|d|serde_json::json!({
             "destination":d["destination"],"connection":d["connection"].as_i64().unwrap_or(0),"state":d["state"],
             "transport":d["transport"].as_str().unwrap_or(""),"platform":d["platform"].as_str().unwrap_or("custom"),
-            "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"]})).collect();
+            "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"],
+            "source_origin_ms":d["source_origin_ms"],
+            "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
         let status = serde_json::json!({"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
         let event = serde_json::json!({"usage":sample,"operator_status":status});

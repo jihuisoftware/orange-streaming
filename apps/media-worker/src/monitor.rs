@@ -2,10 +2,12 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
-use std::sync::{Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 struct Monitor {
+    outgoing_pictures: Arc<Mutex<BTreeMap<orange_program::canvas::Canvas, Value>>>,
+    remote_canvases: Vec<orange_program::canvas::Canvas>,
     history: Option<orange_sessions::Reporter>,
     session: Option<String>,
     preview_until: Option<Instant>,
@@ -27,11 +29,24 @@ pub fn init<'a>(
     history: Option<orange_sessions::Reporter>,
 ) {
     let (events, incoming) = mpsc::sync_channel::<Value>(128);
+    let outgoing_pictures = Arc::new(Mutex::new(BTreeMap::new()));
+    let private = Arc::clone(&outgoing_pictures);
     std::thread::spawn(move || {
         for event in incoming {
             let mut out = io::stdout().lock();
-            if writeln!(out, "{event}").and_then(|_| out.flush()).is_err() {
-                break;
+            if writeln!(out, "{event}").is_err() {
+                return;
+            }
+            // Pictures use two replaceable slots, separate from the event queue.
+            // Release their lock before touching the potentially stalled pipe.
+            let frames = std::mem::take(&mut *private.lock().expect("supervisor pictures"));
+            for frame in frames.into_values() {
+                if writeln!(out, "{{\"supervised_preview\":{frame}}}").is_err() {
+                    return;
+                }
+            }
+            if out.flush().is_err() {
+                return;
             }
         }
     });
@@ -46,6 +61,8 @@ pub fn init<'a>(
     assert!(
         MONITOR
             .set(Mutex::new(Monitor {
+                remote_canvases: Vec::new(),
+                outgoing_pictures,
                 history,
                 session,
                 preview_until: None,
@@ -190,25 +207,60 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
         json!({"online":online,"lost":lost})
     });
     let picture = preview
-        .then(|| {
-            m.pictures
-                .get(&canvas.unwrap_or_default())
-                .or_else(|| m.pictures.values().next())
+        .then(|| match canvas {
+            Some(selected) => m.pictures.get(&selected),
+            None => m.pictures.values().next(),
         })
-        .flatten();
+        .flatten()
+        .filter(|p| {
+            p["captured_ms"]
+                .as_u64()
+                .and_then(|t| unix_ms().checked_sub(t))
+                .is_some_and(|ms| ms < orange_program::team::PREVIEW_FRESH_MS)
+        });
     json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":m.outputs.values().collect::<Vec<_>>()})
 }
 
-/// Sample the actual pre-encode programme only while an authenticated monitor is watching.
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+pub fn supervised_previews(canvases: Vec<orange_program::canvas::Canvas>) {
+    let mut m = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    {
+        let mut outgoing = m.outgoing_pictures.lock().expect("supervisor pictures");
+        outgoing.clear();
+        for canvas in &canvases {
+            if let Some(frame) = m.pictures.get(canvas) {
+                outgoing.insert(*canvas, frame.clone());
+            }
+        }
+    }
+    m.remote_canvases = canvases;
+}
 pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::Canvas) {
     let monitor = MONITOR.get().expect("initialized monitor");
-    if !monitor
-        .lock()
-        .expect("monitor lock")
-        .preview_until
-        .is_some_and(|t| t > Instant::now())
+    let captured = unix_ms();
     {
-        return;
+        let m = monitor.lock().expect("monitor lock");
+        if !m.preview_until.is_some_and(|t| t > Instant::now())
+            && (!m.remote_canvases.contains(&canvas)
+                || m.pictures
+                    .get(&canvas)
+                    .and_then(|p| p["captured_ms"].as_u64())
+                    .is_some_and(|previous| {
+                        captured.checked_sub(previous).is_some_and(|ms| ms < 400)
+                    }))
+        {
+            return;
+        }
     }
     let (width, height) = canvas.size();
     let (w, h) = (width / 4, height / 4);
@@ -225,7 +277,7 @@ pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::C
         .is_ok()
         && jpeg.len() < 48 * 1024
     {
-        monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
+        monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"captured_ms":captured,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
     }
 }
 

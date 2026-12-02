@@ -4,6 +4,7 @@ mod billing;
 mod calendar;
 mod console;
 mod nodes;
+mod preview;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -60,8 +61,11 @@ fn client_for(url: &Url, timeout: Duration) -> Result<Client, Failure> {
 }
 async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
     let client = client_for(&url, Duration::from_secs(15))?;
+    call_with(&client, &url, &token, op).await
+}
+async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Result<Reply, Failure> {
     let mut response = client
-        .post(url)
+        .post(url.clone())
         .bearer_auth(token)
         .json(&op)
         .send()
@@ -95,13 +99,18 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
             text: text.into(),
         });
     }
+    let limit = if matches!(op, Action::Preview { .. }) {
+        72 * 1024
+    } else {
+        4 * 1024 * 1024
+    };
     let mut bytes = vec![];
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|_| Failure::message("读取团队响应失败"))?
     {
-        if chunk.len() + bytes.len() > 4 * 1024 * 1024 {
+        if chunk.len() + bytes.len() > limit {
             return Err(Failure::message("团队响应过大"));
         }
         bytes.extend_from_slice(&chunk);
@@ -197,6 +206,7 @@ impl Panel {
         };
         self.pending = None;
         match msg {
+            Ok(Reply::Preview(_)) => self.status = "预览响应与当前请求不符".into(),
             Err(e) => {
                 if e.status == Some(StatusCode::UNAUTHORIZED) {
                     self.clear();
@@ -504,7 +514,10 @@ impl Panel {
                 } else if ui.button("使用本机当前角色创建排练副本").clicked() {
                     copy = Some((r.draft.clone(), None));
                 }
-                if let Some(next) = self.schedule.show(ui, r, role, &mut self.status) {
+                if let Some(next) =
+                    self.schedule
+                        .show(ui, r, role, &mut self.status, &self.base, &self.token)
+                {
                     op = Some(next);
                 }
             }

@@ -9,6 +9,8 @@ pub type Lease = Arc<Mutex<Instant>>;
 #[serde(deny_unknown_fields)]
 pub struct Renew {
     lease_until_ms: u64,
+    #[serde(default)]
+    preview_canvases: Vec<orange_program::canvas::Canvas>,
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,5 +47,7 @@ pub fn renew(lease: &Lease, renew: Renew) {
     let mut guard = lease.lock().expect("supervisor lease");
     if Instant::now() < *guard {
         *guard = deadline(renew.lease_until_ms);
+        drop(guard);
+        crate::monitor::supervised_previews(renew.preview_canvases);
     }
 }

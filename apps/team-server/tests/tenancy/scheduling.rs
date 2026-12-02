@@ -10,6 +10,8 @@ mod billing;
 mod gateway;
 #[path = "nodes.rs"]
 mod nodes;
+#[path = "preview.rs"]
+mod preview;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -603,6 +605,53 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         StatusCode::FORBIDDEN
     );
     let operator = reviewer["token"].as_str().unwrap();
+    let viewer = read["token"].as_str().unwrap();
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            &b.token,
+            preview::ask(&first["id"], 1, "landscape", None)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            "invalid",
+            preview::ask(&first["id"], 1, "landscape", None)
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let mut desktop = preview::desktop(&url, viewer, a.room, &first["id"], dir);
+    let cold = ok(
+        &client,
+        &url,
+        &b.token,
+        preview::ask(&other["id"], 1, "portrait", None),
+    )
+    .await;
+    assert!(cold["jpeg"].is_null() && cold["sample_48k"].is_null());
+    let (first_previews, other_previews) = tokio::join!(
+        preview::frames(&client, &url, viewer, &first["id"], 1),
+        preview::frames(&client, &url, &b.token, &other["id"], 1)
+    );
+    preview::revocation(&client, &url, &a.token, &first["id"]).await;
+    let other_console = ok(
+        &client,
+        &url,
+        &b.token,
+        json!({"operation":"console","id":other["id"]}),
+    )
+    .await;
+    if let Some(p) = &mut desktop {
+        preview::desktop_ready(dir, p).await;
+    }
     let observed = ok(&client, &url, operator, seen.clone()).await;
     assert_eq!(observed["observations"].as_array().unwrap().len(), 1);
     assert_eq!(
@@ -617,6 +666,9 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     );
     let lost = Instant::now();
     drop(a._agents.remove(owner)); // Terminate only the supervisor represented by our own OS handle.
+    if desktop.is_some() {
+        std::fs::write(dir.join("desktop-preview-fault"), b"stopped").unwrap();
+    }
     for sink in &mut primary[..2] {
         while sink.0.try_wait().unwrap().is_none() {
             assert!(lost.elapsed() < Duration::from_secs(9), "orphan publisher");
@@ -624,6 +676,18 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         }
     }
     let mut standby = receivers(tools, dir, &servers[..2], "standby");
+    sleep(Duration::from_millis(3200)).await;
+    let (status, expired) = call(
+        &client,
+        &url,
+        viewer,
+        preview::ask(&first["id"], 1, "landscape", None),
+    )
+    .await;
+    assert!(
+        status == StatusCode::CONFLICT
+            || (status == StatusCode::OK && expired["data"]["sample_48k"].is_null())
+    );
     loop {
         let cal = ok(
             &client,
@@ -689,6 +753,44 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .await;
     assert_eq!(next["generation"], 2);
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            viewer,
+            preview::ask(&first["id"], 1, "landscape", None)
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let standby_previews = preview::frames(&client, &url, viewer, &first["id"], 2).await;
+    // Team B has stayed on air, but nobody has watched its programme for >30s.
+    let idle = ok(
+        &client,
+        &url,
+        &b.token,
+        preview::ask(&other["id"], 1, "portrait", None),
+    )
+    .await;
+    assert!(
+        idle["sample_48k"].is_null() && idle["jpeg"].is_null(),
+        "unwatched room kept producing thumbnails"
+    );
+    if let Some(mut p) = desktop {
+        let end = Instant::now() + Duration::from_secs(8);
+        loop {
+            if let Some(exit) = p.0.try_wait().unwrap() {
+                assert!(exit.success(), "native preview failed: {exit}");
+                break;
+            }
+            assert!(
+                Instant::now() < end,
+                "native viewer did not follow takeover"
+            );
+            sleep(Duration::from_millis(80)).await;
+        }
+    }
     assert!(next["observations"].as_array().unwrap().is_empty());
     let mut stale = seen;
     stale["check"]["request_id"] = format!("{:032x}", 352).into();
@@ -745,6 +847,43 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
             sleep(Duration::from_millis(50)).await;
         }
     }
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            viewer,
+            preview::ask(&first["id"], 2, "portrait", None)
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let mut pictures = preview::compare(tools, dir, "primary", 0, &first_previews, &first_control);
+    pictures.extend(preview::compare(
+        tools,
+        dir,
+        "primary",
+        2,
+        &other_previews,
+        &other_console,
+    ));
+    pictures.extend(preview::compare(
+        tools,
+        dir,
+        "standby",
+        0,
+        &standby_previews,
+        &next,
+    ));
+    std::fs::write(
+        dir.join("remote-preview.json"),
+        serde_json::to_vec_pretty(&json!({
+            "topology":"single Windows machine, team API, independent workers and RTMP receivers",
+            "show":first["id"],"receiver_comparisons":pictures
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     let history = ok(
         &client,
         &url,

@@ -1,6 +1,5 @@
 use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
-use base64::Engine as _;
 use eframe::egui;
 use orange_program::canvas::Canvas;
 use orange_sessions::Launch;
@@ -380,25 +379,8 @@ impl Relay {
                         if self.preview.as_ref().is_none_or(|(stamp, tex)| {
                             *stamp != pic.sample_48k
                                 || tex.size()[0] != pic.canvas.size().0 as usize / 4
-                        }) && let Ok(bytes) =
-                            base64::engine::general_purpose::STANDARD.decode(&pic.jpeg)
-                            && image::ImageReader::with_format(
-                                std::io::Cursor::new(&bytes),
-                                image::ImageFormat::Jpeg,
-                            )
-                            .into_dimensions()
-                            .ok()
-                                == Some((pic.canvas.size().0 / 4, pic.canvas.size().1 / 4))
-                            && let Ok(img) = image::load_from_memory_with_format(
-                                &bytes,
-                                image::ImageFormat::Jpeg,
-                            )
+                        }) && let Some(color) = crate::viewing::thumbnail(&pic.jpeg, pic.canvas)
                         {
-                            let rgb = img.into_rgb8();
-                            let color = egui::ColorImage::from_rgb(
-                                [rgb.width() as usize, rgb.height() as usize],
-                                rgb.as_raw(),
-                            );
                             if let Some((stamp, tex)) = &mut self.preview {
                                 *stamp = pic.sample_48k;
                                 tex.set(color, egui::TextureOptions::LINEAR);

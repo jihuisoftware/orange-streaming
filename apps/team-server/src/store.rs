@@ -52,6 +52,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("assets.sql"),
         include_str!("nodes.sql"),
         include_str!("presenters.sql"),
+        include_str!("preview.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -238,6 +239,12 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Preview {
+            id,
+            generation,
+            canvas,
+            after,
+        } => Reply::Preview(crate::preview::read(&tx, team, id, generation, canvas, after).await?),
         Action::Assets { after } => crate::assets::list(&tx, team, &after).await?,
         Action::ChooseAsset {
             id,

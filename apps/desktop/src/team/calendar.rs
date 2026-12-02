@@ -25,6 +25,7 @@ pub(super) fn local_time(seconds: i64) -> String {
         .unwrap_or_default()
 }
 pub struct Editor {
+    preview: super::preview::Panel,
     pub console: super::console::Panel,
     pub history: Option<(i64, Vec<Run>)>,
     pub observations: Vec<orange_program::viewing::Observation>,
@@ -40,6 +41,7 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         Self {
+            preview: Default::default(),
             console: Default::default(),
             history: None,
             observations: vec![],
@@ -86,6 +88,7 @@ impl Editor {
         self.stop = None;
     }
     pub fn apply(&mut self, data: Calendar) {
+        self.preview.reconcile(&data.shows);
         if self
             .calendar
             .as_ref()
@@ -109,6 +112,8 @@ impl Editor {
         room: &Room,
         role: Role,
         status: &mut String,
+        base: &str,
+        token: &str,
     ) -> Option<Action> {
         let mut action = None;
         ui.separator();
@@ -225,6 +230,11 @@ impl Editor {
         }
         for s in &cal.shows {
             ui.group(|ui| {
+                if s.state == "sending"
+                    && let Some(route) = cal.routes.iter().find(|r| r.id == s.route)
+                {
+                    self.preview.show(ui, s, &route.canvases, base, token);
+                }
                 if let Some(digest) = &s.asset_digest {
                     ui.label(format!("冻结角色摘要：{digest}"));
                 }

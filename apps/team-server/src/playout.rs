@@ -308,6 +308,11 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
     .await?;
     if changed == 1 {
         crate::control::close(&tx, job.id, job.generation, media.ack).await?;
+        tx.execute(
+            "DELETE FROM os_previews WHERE schedule=$1 AND generation=$2",
+            &[&job.id, &job.generation],
+        )
+        .await?;
         if let Some(s) = media.sample.as_deref() {
             crate::billing::record(&tx, job.id, job.generation, s).await?;
         }
@@ -372,10 +377,33 @@ async fn play(
     let mut input = child.stdin.take().ok_or("missing worker input")?;
     let stdout = child.stdout.take().ok_or("missing worker output")?;
     let (events, observed) = watch::channel(Media::default());
+    let (pictures, latest) = watch::channel(crate::preview::Pictures::new());
+    let (demand, requests) = watch::channel(None);
+    let mut preview_task = tokio::task::JoinSet::new();
+    preview_task.spawn(crate::preview::relay(
+        pool.clone(),
+        job.id,
+        job.generation,
+        latest,
+        demand,
+    ));
     let reader = tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            if let Ok(value) = serde_json::from_str::<Value>(&line) {
+            if let Ok(mut value) = serde_json::from_str::<Value>(&line) {
+                if let Some(raw) = value
+                    .as_object_mut()
+                    .and_then(|v| v.remove("supervised_preview"))
+                {
+                    if let Ok(frame) = serde_json::from_value::<crate::preview::Capture>(raw)
+                        && frame.jpeg.len() <= 65536
+                    {
+                        pictures.send_modify(|p| {
+                            p.insert(frame.canvas, std::sync::Arc::new(frame));
+                        });
+                    }
+                    continue;
+                }
                 events.send_modify(|state| {
                     if let Some(status) = value.get("operator_status") {
                         state.status = status.clone();
@@ -457,9 +485,13 @@ async fn play(
         };
         let valid = Duration::from_secs(6).saturating_sub(began.elapsed());
         let deadline = (SystemTime::now().duration_since(UNIX_EPOCH)? + valid).as_millis() as u64;
-        input
-            .write_all(format!("{{\"lease_until_ms\":{deadline}}}\n").as_bytes())
-            .await?;
+        let mut renew = json!({"lease_until_ms":deadline});
+        if let Some((at, canvases)) = &*requests.borrow()
+            && at.elapsed() < Duration::from_secs(2)
+        {
+            renew["preview_canvases"] = json!(canvases);
+        }
+        input.write_all(format!("{renew}\n").as_bytes()).await?;
         if let Some(mut cue) = cue {
             cue["valid_until_ms"] = deadline.into();
             input.write_all(format!("{cue}\n").as_bytes()).await?;
@@ -493,6 +525,7 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
             actor_digest: &out.actor_digest,
             fingerprint: &out.fingerprint,
             targets: &out.hashes,
+            canvases: out.profile.destinations.iter().map(|d| d.canvas).collect(),
         },
         &runner,
     )

@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use eframe::egui;
 use orange_program::viewing::{Check, Observation, Receiver};
 use sha2::{Digest, Sha256};
@@ -10,6 +11,33 @@ use std::{
         mpsc,
     },
 };
+
+pub fn thumbnail(
+    encoded: &str,
+    canvas: orange_program::canvas::Canvas,
+) -> Option<egui::ColorImage> {
+    if encoded.len() > 65536 {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .ok()?;
+    let (w, h) = canvas.size();
+    if image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Jpeg)
+        .into_dimensions()
+        .ok()?
+        != (w / 4, h / 4)
+    {
+        return None;
+    }
+    let rgb = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
+        .ok()?
+        .into_rgb8();
+    Some(egui::ColorImage::from_rgb(
+        [rgb.width() as usize, rgb.height() as usize],
+        rgb.as_raw(),
+    ))
+}
 
 #[derive(Default)]
 pub struct Editor {

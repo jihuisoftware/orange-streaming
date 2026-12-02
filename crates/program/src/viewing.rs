@@ -57,6 +57,10 @@ pub struct Observation {
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Delivery {
+    #[serde(default)]
+    pub source_origin_ms: Option<i64>,
+    #[serde(default)]
+    pub meter: Option<crate::usage::Output>,
     pub error_kind: Option<String>,
     pub ca_sha256: Option<String>,
     pub destination: String,

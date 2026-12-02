@@ -49,6 +49,7 @@ pub struct RouteSpec<'a> {
     pub actor_digest: &'a str,
     pub fingerprint: &'a str,
     pub targets: &'a [String],
+    pub canvases: std::collections::BTreeSet<orange_program::canvas::Canvas>,
 }
 pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<(i64, i64)> {
     let RouteSpec {
@@ -58,6 +59,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         actor_digest,
         fingerprint,
         targets,
+        canvases,
     } = spec;
     let name = std::env::var("ORANGE_NODE_ID")
         .or_else(|_| std::env::var("COMPUTERNAME"))
@@ -121,10 +123,10 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
     .await?;
     let route: i64 = tx
         .query_one(
-            "INSERT INTO os_routes(team,room,name,fingerprint,targets,actor_digest,seen_at)
-            VALUES($1,$2,$3,$4,$5,$6,floor(extract(epoch from clock_timestamp()))::bigint)
-            ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=EXCLUDED.seen_at,actor_digest=EXCLUDED.actor_digest RETURNING id",
-            &[&team, &room, &route_name, &fingerprint, &targets,&actor_digest],
+            "INSERT INTO os_routes(team,room,name,fingerprint,targets,actor_digest,canvases,seen_at)
+            VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,floor(extract(epoch from clock_timestamp()))::bigint)
+            ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=EXCLUDED.seen_at,actor_digest=EXCLUDED.actor_digest,canvases=EXCLUDED.canvases RETURNING id",
+            &[&team, &room, &route_name, &fingerprint, &targets,&actor_digest,&serde_json::to_string(&canvases)?],
         )
         .await?
         .get(0);

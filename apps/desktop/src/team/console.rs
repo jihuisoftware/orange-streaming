@@ -75,6 +75,14 @@ impl Panel {
                 if target.error_kind.as_deref() == Some("tls_handshake") {
                     ui.label("TLS 握手失败，请检查证书、主机名及服务端配置");
                 }
+                if let Some(m) = &target.meter {
+                    ui.label(format!(
+                        "本代次已发送 {} 帧 · {:.2} MiB · 重试 {} 次",
+                        m.frames,
+                        m.bytes as f64 / 1048576.,
+                        m.retries
+                    ));
+                }
                 if let Some(hash) = &target.ca_sha256 {
                     ui.collapsing("本场专用 CA 指纹", |ui| {
                         ui.monospace(hash);

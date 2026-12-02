@@ -114,6 +114,12 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Preview {
+        id: i64,
+        generation: i32,
+        canvas: crate::canvas::Canvas,
+        after: Option<i64>,
+    },
     Assets {
         #[serde(default)]
         after: String,
@@ -206,6 +212,7 @@ impl Action {
     pub fn permission(&self) -> Role {
         match self {
             Self::Workspace
+            | Self::Preview { .. }
             | Self::Assets { .. }
             | Self::Usage { .. }
             | Self::UsageDetail { .. }
@@ -252,6 +259,7 @@ impl Action {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum Reply {
+    Preview(Preview),
     AssetChosen(Room),
     Assets {
         versions: Vec<AssetVersion>,
@@ -360,6 +368,8 @@ pub struct Booking {
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Route {
     #[serde(default)]
+    pub canvases: Vec<crate::canvas::Canvas>,
+    #[serde(default)]
     pub actor_digest: Option<String>,
     pub id: i64,
     pub name: String,
@@ -375,6 +385,18 @@ pub struct Run {
     pub ended: Option<i64>,
     pub reason: Option<String>,
 }
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Preview {
+    pub show: i64,
+    pub generation: i32,
+    pub canvas: crate::canvas::Canvas,
+    pub sample_48k: Option<i64>,
+    pub age_ms: Option<i64>,
+    /// Only sent when the current fresh frame differs from the client's cursor.
+    pub jpeg: Option<String>,
+}
+pub const PREVIEW_FRESH_MS: u64 = 3000;
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
     #[serde(default)]

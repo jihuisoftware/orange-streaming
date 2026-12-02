@@ -1,4 +1,26 @@
 use super::*;
+
+#[test]
+fn programme_thumbnails_require_the_requested_canvas_and_bounded_jpeg() {
+    use orange_program::canvas::Canvas;
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+        .encode(
+            &vec![42; 180 * 320 * 3],
+            180,
+            320,
+            image::ExtendedColorType::Rgb8,
+        )
+        .unwrap();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    assert_eq!(
+        thumbnail(&encoded, Canvas::Portrait).unwrap().size,
+        [180, 320]
+    );
+    assert!(thumbnail(&encoded, Canvas::Landscape).is_none());
+    assert!(thumbnail("broken", Canvas::Portrait).is_none());
+    assert!(thumbnail(&"A".repeat(65537), Canvas::Portrait).is_none());
+}
 fn click(ctx: &egui::Context, form: &mut Editor, connection: i64, label: &str) -> Option<Check> {
     let mut saved = None;
     let mut draw = |events| {
