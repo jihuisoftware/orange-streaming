@@ -1,9 +1,9 @@
 [workspace]
-members = ["apps/desktop", "crates/program", "tools/xtask"]
+members = ["apps/desktop", "apps/media-worker", "crates/program", "tools/xtask"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 publish = false
 

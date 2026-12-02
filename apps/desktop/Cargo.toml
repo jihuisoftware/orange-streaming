@@ -14,4 +14,4 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "str
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros"] }
 hound = "3.5"
 windows-future = "0.3"
-windows = { version = "0.62", features = ["Foundation_Collections", "Media_SpeechSynthesis", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT"] }
+windows = { version = "0.62", features = ["Foundation_Collections", "Media_SpeechSynthesis", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT", "Win32_Security_Cryptography", "Win32_System_Com"] }

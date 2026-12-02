@@ -10,6 +10,9 @@ const INK: Color32 = Color32::from_rgb(34, 39, 38);
 const ACCENT: Color32 = Color32::from_rgb(201, 75, 25);
 
 pub struct Studio {
+    relay_view: bool,
+    relay: Option<crate::relay::Relay>,
+    relay_error: String,
     store: RoomStore,
     room: Room,
     status: String,
@@ -42,6 +45,9 @@ impl Studio {
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
         Ok(Self {
+            relay_view: false,
+            relay: None,
+            relay_error: String::new(),
             store,
             room,
             replay,
@@ -217,10 +223,34 @@ impl eframe::App for Studio {
                         .color(INK),
                 );
                 ui.separator();
-                ui.label("排练工作台");
+                ui.selectable_value(&mut self.relay_view, false, "角色排练");
+                if ui
+                    .selectable_value(&mut self.relay_view, true, "外部推流")
+                    .changed()
+                {
+                    self.stop();
+                    if self.relay.is_none() {
+                        match crate::relay::Relay::open(&mut self.store) {
+                            Ok(relay) => self.relay = Some(relay),
+                            Err(e) => self.relay_error = format!("无法载入本机转推凭据：{e}"),
+                        }
+                    }
+                }
             });
             ui.add_space(8.0);
         });
+        if self.relay_view {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(relay) = &mut self.relay {
+                        relay.show(ui, &self.store);
+                    } else {
+                        ui.label(&self.relay_error);
+                    }
+                });
+            });
+            return;
+        }
         egui::SidePanel::right("room")
             .exact_width(280.0)
             .show(ctx, |ui| {

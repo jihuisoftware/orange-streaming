@@ -1,0 +1,181 @@
+mod config;
+mod ingest;
+mod monitor;
+mod output;
+mod rtmp;
+
+use config::Config;
+use ingest::Room;
+use serde::Deserialize;
+use std::io::{self, BufRead, Read};
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{Semaphore, watch};
+use tokio::task::JoinSet;
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
+enum Command {
+    SetEnabled { id: String, enabled: bool },
+    Snapshot,
+    Shutdown,
+}
+
+fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json::Value {
+    match cmd {
+        Command::Snapshot => monitor::snapshot(),
+        Command::Shutdown => {
+            stop.send_replace(true);
+            serde_json::json!({"stopping":true})
+        }
+        Command::SetEnabled { id, enabled } => {
+            let Some(i) = room.config.destinations.iter().position(|d| d.id == id) else {
+                return serde_json::json!({"error":"unknown destination ID"});
+            };
+            room.switches[i].send_if_modified(|old| {
+                let changed = *old != enabled;
+                *old = enabled;
+                changed
+            });
+            let event = serde_json::json!({"destination":id,"enabled":enabled});
+            monitor::report(event.clone());
+            event
+        }
+    }
+}
+
+async fn management(
+    mut socket: TcpStream,
+    room: Arc<Room>,
+    stop: watch::Sender<bool>,
+) -> io::Result<()> {
+    let mut buf = Vec::new();
+    let count = BufReader::new((&mut socket).take(8193))
+        .read_until(b'\n', &mut buf)
+        .await?;
+    if count > 8192 || buf.last() != Some(&b'\n') {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&buf).map_err(|_| io::ErrorKind::InvalidInput)?;
+    let object = value.as_object_mut().ok_or(io::ErrorKind::InvalidInput)?;
+    let token = object
+        .remove("token")
+        .ok_or(io::ErrorKind::PermissionDenied)?;
+    if token.as_str().is_none() || token.as_str() != room.config.control_token.as_deref() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let cmd = serde_json::from_value(value).map_err(|_| io::ErrorKind::InvalidInput)?;
+    let shutdown = matches!(cmd, Command::Shutdown);
+    if shutdown {
+        // Acknowledge before stopping the listener and cancelling its in-flight handlers.
+        socket.write_all(b"{\"stopping\":true}\n").await?;
+        stop.send_replace(true);
+    } else {
+        let reply = control(cmd, &room, &stop);
+        socket.write_all(format!("{reply}\n").as_bytes()).await?;
+    }
+    Ok(())
+}
+
+fn line(input: &mut impl BufRead) -> io::Result<Option<String>> {
+    let mut line = String::new();
+    let size = input.take(64 * 1024 + 1).read_line(&mut line)?;
+    if size > 64 * 1024 {
+        return Err(io::Error::other("control message too large"));
+    }
+    Ok((size > 0).then_some(line))
+}
+
+#[tokio::main]
+async fn main() -> io::Result<()> {
+    let raw = line(&mut io::stdin().lock())?
+        .ok_or(io::Error::other("expected configuration on stdin"))?;
+    let config: Config = serde_json::from_str(raw.trim_start_matches('\u{feff}'))
+        .map_err(|_| io::Error::other("invalid worker configuration"))?;
+    config.validate().map_err(io::Error::other)?;
+    let listener = TcpListener::bind(config.listen).await?;
+    let admin = if config.control_token.is_some() {
+        Some(
+            TcpListener::bind(
+                config
+                    .control_listen
+                    .unwrap_or_else(|| "127.0.0.1:0".parse().unwrap()),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let control_addr = admin.as_ref().map(TcpListener::local_addr).transpose()?;
+    monitor::init(config.destinations.iter().map(|d| d.id.as_str()));
+    let switches = config
+        .destinations
+        .iter()
+        .map(|_| watch::channel(true).0)
+        .collect();
+    let room = Arc::new(Room {
+        config,
+        switches,
+        publisher: Semaphore::new(1),
+    });
+    let controls = Arc::clone(&room);
+    let (stop, mut stopped) = watch::channel(false);
+    // A closed control pipe leaves a healthy live session running until explicit shutdown.
+    let keepalive = stop.clone();
+    std::thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        while let Ok(Some(message)) = line(&mut input) {
+            match serde_json::from_str(&message) {
+                Ok(cmd) => {
+                    let _ = control(cmd, &controls, &stop);
+                }
+                Err(_) => eprintln!("invalid worker command"),
+            }
+        }
+    });
+    monitor::report(
+        serde_json::json!({"listening":listener.local_addr()?.to_string(),"control":control_addr}),
+    );
+    let mut clients = JoinSet::new();
+    let slots = Arc::new(Semaphore::new(8));
+    let admin_slots = Arc::new(Semaphore::new(8));
+    loop {
+        tokio::select! {
+            _ = stopped.changed() => break,
+            _ = tokio::signal::ctrl_c() => break,
+            Some(_) = clients.join_next() => (),
+            accepted = async {
+                match &admin {
+                    Some(listener)=>listener.accept().await,
+                    None=>std::future::pending().await,
+                }
+            } => {
+                let (socket,_) = accepted?;
+                if let Ok(slot)=Arc::clone(&admin_slots).try_acquire_owned() {
+                    let room=Arc::clone(&room);
+                    let stop=keepalive.clone();
+                    clients.spawn(async move {
+                        let _slot=slot;
+                        let _=tokio::time::timeout(std::time::Duration::from_secs(3),management(socket,room,stop)).await;
+                    });
+                }
+            }
+            conn = listener.accept() => {
+                let (socket, _) = conn?;
+                if let Ok(slot) = Arc::clone(&slots).try_acquire_owned() {
+                    let room = Arc::clone(&room);
+                    clients.spawn(async move {
+                        let _slot = slot;
+                        let result = ingest::receive(socket,room).await;
+                        monitor::report(serde_json::json!({"ingest_connection":"closed","error_kind":result.err().map(|e|format!("{:?}",e.kind()))}));
+                    });
+                }
+            }
+        }
+    }
+    drop(keepalive);
+    clients.shutdown().await;
+    Ok(())
+}
