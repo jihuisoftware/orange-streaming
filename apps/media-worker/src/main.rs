@@ -257,6 +257,7 @@ async fn main() -> io::Result<()> {
                 &d.stream_key,
             );
             target.canvas = config.native.as_ref().map(|_| d.canvas.unwrap_or_default());
+            target.platform = d.platform;
             targets.push(target);
         }
         Some(

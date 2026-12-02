@@ -187,6 +187,11 @@ impl History {
             for o in &r.outputs {
                 ui.group(|ui| {
                     ui.strong(format!("{} · {}", o.id, o.host));
+                    if let Some(p) = orange_program::output::Platform::ALL.into_iter().find(|p| {
+                        p.key() == o.platform && *p != orange_program::output::Platform::Custom
+                    }) {
+                        ui.label(p.name());
+                    }
                     ui.label(match o.canvas.as_str() {
                         "portrait" => "竖屏 9:16",
                         "landscape" => "横屏 16:9",

@@ -113,6 +113,9 @@ impl Package {
             if parts.as_slice() >= [0, 1, 11].as_slice() {
                 expected.push(("CharacterGuide", "character-formats.md"));
             }
+            if parts.as_slice() >= [0, 1, 13].as_slice() {
+                expected.push(("PlatformGuide", "platforms.md"));
+            }
             if parts.as_slice() >= [0, 1, 9].as_slice() {
                 expected.extend([
                     ("TeamServerExe", "orange-team-server.exe"),

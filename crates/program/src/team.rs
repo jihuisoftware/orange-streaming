@@ -102,6 +102,12 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Audience {
+        show: i64,
+        generation: i32,
+        #[serde(rename = "decision")]
+        operation: AudienceOp,
+    },
     Console {
         id: i64,
     },
@@ -177,6 +183,7 @@ impl Action {
             Self::CreateRoom { .. }
             | Self::Console { .. }
             | Self::LiveCue { .. }
+            | Self::Audience { .. }
             | Self::UpdateRoom { .. }
             | Self::Book { .. }
             | Self::StopBooking { .. } => Role::Operator,
@@ -192,6 +199,7 @@ impl Action {
             self,
             Self::CreateRoom { .. }
                 | Self::LiveCue { .. }
+                | Self::Audience { .. }
                 | Self::UpdateRoom { .. }
                 | Self::SetUsagePolicy { .. }
                 | Self::Invite { .. }
@@ -236,6 +244,8 @@ pub enum LiveCue {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default)]
+    pub audience: Option<AudienceFeed>,
     pub show: i64,
     pub generation: i32,
     pub remaining_calls: i64,
@@ -243,6 +253,41 @@ pub struct Console {
     pub state: String,
     pub draft: Option<String>,
     pub requests: Vec<CueRecord>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum AudienceOp {
+    Answer { comment: i64, model: String },
+    Dismiss { comment: i64 },
+    Pause,
+    Resume,
+    Forget,
+}
+#[derive(Serialize, Deserialize)]
+pub struct AudienceFeed {
+    pub video: String,
+    pub state: String,
+    pub reason: String,
+    pub last_page_utc: Option<String>,
+    pub online: bool,
+    pub received: i64,
+    pub discarded: i64,
+    pub gaps: i32,
+    pub pending: Vec<Comment>,
+    pub selected: Vec<Selection>,
+}
+#[derive(Serialize, Deserialize)]
+pub struct Comment {
+    pub id: i64,
+    pub author: String,
+    pub body: String,
+    pub posted_utc: String,
+}
+#[derive(Serialize, Deserialize)]
+pub struct Selection {
+    pub comment: i64,
+    pub cue: i64,
+    pub state: String,
 }
 #[derive(Serialize, Deserialize)]
 pub struct CueRecord {

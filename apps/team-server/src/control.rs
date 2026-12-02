@@ -29,7 +29,7 @@ pub async fn enqueue(
     generation: i32,
     key: &str,
     cue: &LiveCue,
-) -> Api<()> {
+) -> Api<i64> {
     let kind = match cue {
         LiveCue::Ask { model, question }
             if content(model, 256) && model.len() <= 256 && content(question, 800) =>
@@ -61,14 +61,14 @@ pub async fn enqueue(
     let payload = serde_json::to_string(cue).map_err(|_| BAD)?;
     let hash = Sha256::digest(payload.as_bytes()).to_vec();
     let previous=tx.query_opt(
-        "SELECT generation,hash FROM os_live_cues WHERE schedule=$1 AND creator=$2 AND request_id=$3",
+        "SELECT generation,hash,id FROM os_live_cues WHERE schedule=$1 AND creator=$2 AND request_id=$3",
         &[&id,&user,&key],
     ).await.map_err(|_|DB)?;
     if let Some(old) = previous {
         if old.get::<_, i32>(0) != generation || old.get::<_, Vec<u8>>(1) != hash {
             return Err(StatusCode::CONFLICT);
         }
-        return Ok(());
+        return Ok(old.get(2));
     }
     if generation != snap.get::<_, i32>(0)
         || snap.get::<_, &str>(1) != "sending"
@@ -102,7 +102,8 @@ pub async fn enqueue(
         .await
         .map_err(|_| DB)?
         .get(0);
-    audit(tx, team, user, "live_cue", id, &format!("{kind} #{n}")).await
+    audit(tx, team, user, "live_cue", id, &format!("{kind} #{n}")).await?;
+    Ok(n)
 }
 pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
     let r=tx.query_opt("SELECT s.attempts,CASE WHEN s.state='sending' THEN c.value::text END FROM os_schedules s
@@ -114,6 +115,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         .unwrap_or_default();
     let rows=tx.query("SELECT id,kind,state FROM os_live_cues WHERE schedule=$1 AND generation=$2 ORDER BY id DESC LIMIT 16",&[&id,&generation]).await.map_err(|_|DB)?;
     Ok(Console {
+        audience: crate::audience::feed(tx, id).await?,
         show: id,
         generation,
         remaining_calls: remaining(tx, id).await.map_err(|_| DB)?,

@@ -43,23 +43,31 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         .query_one("SELECT to_regclass('os_schema') IS NOT NULL", &[])
         .await?
         .get(0);
-    if exists {
+    let migrations = [
+        include_str!("schema.sql"),
+        include_str!("schedules.sql"),
+        include_str!("usage.sql"),
+        include_str!("audience.sql"),
+    ];
+    let installed = if exists {
         let rows = tx
             .query("SELECT version FROM os_schema ORDER BY version", &[])
             .await?;
-        let versions: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
-        if versions == [1] {
-            tx.batch_execute(include_str!("schedules.sql")).await?;
-        }
-        if versions == [1] || versions == [1, 2] {
-            tx.batch_execute(include_str!("usage.sql")).await?;
-        } else if versions != [1, 2, 3] {
+        if rows.is_empty()
+            || rows.len() > migrations.len()
+            || rows
+                .iter()
+                .enumerate()
+                .any(|(i, r)| r.get::<_, i32>(0) != i as i32 + 1)
+        {
             return Err("unsupported team schema".into());
         }
+        rows.len()
     } else {
-        tx.batch_execute(include_str!("schema.sql")).await?;
-        tx.batch_execute(include_str!("schedules.sql")).await?;
-        tx.batch_execute(include_str!("usage.sql")).await?;
+        0
+    };
+    for sql in &migrations[installed..] {
+        tx.batch_execute(sql).await?;
     }
     tx.commit().await?;
     Ok(pool)
@@ -221,6 +229,14 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Audience {
+            show,
+            generation,
+            operation,
+        } => {
+            crate::audience::operate(&tx, team, user.id, show, generation, operation).await?;
+            Reply::Console(crate::control::console(&tx, team, show).await?)
+        }
         Action::Console { id } => Reply::Console(crate::control::console(&tx, team, id).await?),
         Action::LiveCue {
             id,

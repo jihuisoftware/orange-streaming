@@ -49,6 +49,7 @@ impl Launch {
     }
 }
 pub struct Target {
+    pub platform: orange_program::output::Platform,
     pub id: String,
     pub host: String,
     pub canvas: Option<orange_program::canvas::Canvas>,
@@ -64,6 +65,7 @@ impl Target {
             id,
             host,
             canvas: None,
+            platform: Default::default(),
             fingerprint: format!("{:x}", h.finalize()),
         }
     }
@@ -86,6 +88,8 @@ fn db(dir: &Path) -> Result<Connection> {
           sending_ms INTEGER NOT NULL DEFAULT 0,retries INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(session,id));
         CREATE TABLE IF NOT EXISTS output_claims(hash TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id));
+        CREATE TABLE IF NOT EXISTS broadcast_platforms(session TEXT NOT NULL,id TEXT NOT NULL,platform TEXT NOT NULL,
+            PRIMARY KEY(session,id),FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_canvases(
           session TEXT NOT NULL,id TEXT NOT NULL,canvas TEXT NOT NULL,PRIMARY KEY(session,id),
           FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
@@ -318,6 +322,12 @@ impl Journal {
                     params![spec.id, target.id, canvas.key()],
                 )?;
             }
+            if target.platform != orange_program::output::Platform::Custom {
+                tx.execute(
+                    "INSERT INTO broadcast_platforms VALUES(?1,?2,?3)",
+                    params![spec.id, target.id, target.platform.key()],
+                )?;
+            }
             outputs.insert(
                 target.id.clone(),
                 Output {
@@ -416,6 +426,7 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
     Ok(rows)
 }
 pub struct Stats {
+    pub platform: String,
     pub canvas: String,
     pub id: String,
     pub host: String,
@@ -447,9 +458,10 @@ pub fn sessions(dir: &Path, room: i64) -> Result<Vec<Summary>> {
 }
 // Native sessions before per-target layouts always sent 1280x720.
 const TARGET_DETAILS: &str = "SELECT t.id,t.host,t.state,t.bytes,t.sending_ms,t.retries,
-    COALESCE(c.canvas,CASE WHEN b.mode='native' THEN 'landscape' ELSE 'source' END)
+    COALESCE(c.canvas,CASE WHEN b.mode='native' THEN 'landscape' ELSE 'source' END),coalesce(p.platform,'custom')
     FROM broadcast_targets t JOIN broadcasts b ON b.id=t.session
     LEFT JOIN broadcast_canvases c ON c.session=t.session AND c.id=t.id
+    LEFT JOIN broadcast_platforms p ON p.session=t.session AND p.id=t.id
     WHERE t.session=?1 ORDER BY t.id";
 
 pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
@@ -492,6 +504,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
                 sending_ms: r.get(4)?,
                 retries: r.get(5)?,
                 canvas: r.get(6)?,
+                platform: r.get(7)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -526,7 +539,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
             out,
             "{}",
             serde_json::json!({"type":"destination","id":r.get::<_,String>(0)?,"host":r.get::<_,String>(1)?,
-            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?,"canvas":r.get::<_,String>(6)?})
+            "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?,"canvas":r.get::<_,String>(6)?,"platform":r.get::<_,String>(7)?})
         )?;
     }
     let mut events = tx.prepare(

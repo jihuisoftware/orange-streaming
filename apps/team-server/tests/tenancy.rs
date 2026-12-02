@@ -197,8 +197,12 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             ])
             .output()
             .unwrap();
-        if String::from_utf8_lossy(&version.stdout).trim() == "2" {
-            Some(scheduling::legacy(&dsn, &client, dir.path(), &old).await)
+        let version = String::from_utf8_lossy(&version.stdout);
+        if matches!(version.trim(), "2" | "3") {
+            Some((
+                version.trim() == "2",
+                scheduling::legacy(&dsn, &client, dir.path(), &old).await,
+            ))
         } else {
             None
         }
@@ -207,7 +211,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     };
     let b = admin(&dsn, "卡通台");
     let (service, url) = start(&dsn);
-    if let Some((token, room, month)) = legacy {
+    if let Some((unmetered, (token, room, month))) = legacy {
         let bill = ok(
             &client,
             &url,
@@ -215,11 +219,14 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             json!({"operation":"usage","month":month,"room":room}),
         )
         .await;
-        assert_eq!(bill["unknown"], 1);
-        assert_eq!(bill["lines"][0]["coverage"], "unmetered");
-        assert!(bill["lines"][0]["programme_fen_hour"].is_null());
+        assert_eq!(bill["unknown"], i64::from(unmetered));
+        assert_eq!(
+            bill["lines"][0]["coverage"],
+            if unmetered { "unmetered" } else { "unstarted" }
+        );
+        assert_eq!(bill["lines"][0]["programme_fen_hour"].is_null(), unmetered);
         eprintln!(
-            "Previous installed service's cancelled show remained explicitly unmetered after upgrade."
+            "Previous installed service's cancelled show retained its original billing coverage after upgrade."
         );
     }
     let a_key = a["token"].as_str().unwrap();

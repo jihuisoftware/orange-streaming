@@ -5,6 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+orange-credentials={path="../../crates/credentials"}
+base64="0.22"
+reqwest={version="0.12",default-features=false,features=["native-tls","json","stream"]}
+chrono={version="0.4",default-features=false,features=["clock","std"]}
 tempfile="3"
 futures-util="0.3"
 tokio-util={version="0.7",features=["io"]}
@@ -22,5 +26,3 @@ orange-program = { path = "../../crates/program" }
 
 [dev-dependencies]
 csv="1"
-chrono={version="0.4",default-features=false,features=["clock","std"]}
-reqwest = { version = "0.12", default-features=false, features=["json"] }

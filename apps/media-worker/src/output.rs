@@ -18,6 +18,7 @@ fn status(id: &str, state: &str, bytes: u64) {
 }
 
 pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch::Receiver<bool>) {
+    crate::monitor::report(serde_json::json!({"destination":dest.id,"platform":dest.platform}));
     loop {
         if !*enabled.borrow_and_update() {
             status(&dest.id, "stopped", 0);

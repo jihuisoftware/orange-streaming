@@ -31,6 +31,8 @@ struct Profile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Target {
+    #[serde(default)]
+    platform: orange_program::output::Platform,
     id: String,
     server: String,
     key_env: String,
@@ -85,8 +87,13 @@ impl Output {
             h.update([0]);
             h.update(&key);
             hashes.push(format!("{:x}", h.finalize()));
-            destinations
-                .push(json!({"id":d.id,"server":url.as_str(),"stream_key":key,"canvas":d.canvas}));
+            let mut destination =
+                json!({"id":d.id,"server":url.as_str(),"stream_key":key,"canvas":d.canvas});
+            // Preserve immutable fingerprints of routes created before named profiles.
+            if d.platform != orange_program::output::Platform::Custom {
+                destination["platform"] = json!(d.platform);
+            }
+            destinations.push(destination);
         }
         hashes.sort();
         if hashes.windows(2).any(|pair| pair[0] == pair[1]) {
@@ -293,7 +300,9 @@ async fn play(
     let mut cmd = Command::new(path);
     cmd.arg("--supervised").env_remove("ORANGE_DATABASE_URL");
     for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("ORANGE_OUTPUT_") {
+        if key.to_string_lossy().starts_with("ORANGE_OUTPUT_")
+            || key.to_string_lossy().starts_with("ORANGE_YOUTUBE_")
+        {
             cmd.env_remove(key);
         }
     }

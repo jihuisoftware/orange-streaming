@@ -557,9 +557,12 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         &url,
         (&a, &b),
         &first["id"],
-        tools,
-        dir,
-        &servers[..2],
+        billing::Capture {
+            tools,
+            dir,
+            servers: &servers[..2],
+            dsn,
+        },
     )
     .await;
     drop(_restored);

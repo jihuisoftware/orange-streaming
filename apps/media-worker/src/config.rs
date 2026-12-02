@@ -36,6 +36,8 @@ pub struct NativeSource {
 #[serde(deny_unknown_fields)]
 pub struct Destination {
     #[serde(default)]
+    pub platform: orange_program::output::Platform,
+    #[serde(default)]
     pub canvas: Option<orange_program::canvas::Canvas>,
     pub id: String,
     pub server: String,

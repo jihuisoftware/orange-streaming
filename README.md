@@ -1,6 +1,28 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.12 可用 2D 图层角色、3D 动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持协作制稿、定时开停播、故障接管、远程插播与审核，以及按房间和场次对账。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.13 可用 2D 图层角色、3D 动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持协作制稿、定时开停播、故障接管、远程插播与审核，以及按房间和场次对账。
+
+## 观众评论与推流平台
+
+桌面中控提供 YouTube Live、Twitch、哔哩哔哩、抖音和自定义目标配置。YouTube 另有频道所有者 OAuth 只读采集器，可把观众问题送入团队场次的待选队列。运营选答沿用本场商品资料、模型额度和人工审核。采集器用分页游标恢复读取，处理重复、删除标记、禁言、限流和授权失效。安装包中附有各平台能力矩阵与授权步骤。[平台配置及 YouTube 授权指南](packaging/windows/platforms.md)
+
+复验本机评论回路时，准备下文的 `ORANGE_TEST_PG_BIN`、`FFMPEG_BIN`，启动已有指定中文模型的本机 Ollama，然后运行以下 PowerShell 命令。测试采集器的 HTTP 对端使用合成事件，无需 Google 凭据。正式采集器固定使用 Google HTTPS 接口。
+
+```powershell
+cargo build --locked --release -p orange-team-server -p orange-media-worker -p orange-avatar-worker
+$build = cargo test --locked -p orange-team-server -p orange-streaming --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json }
+function TestBinary($name) {
+    ($build | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq $name -and $_.profile.test -and $_.executable } | Select-Object -Last 1).executable
+}
+$env:ORANGE_TEST_CHAT_COLLECTOR = TestBinary 'orange-team-server'
+$env:ORANGE_TEST_DESKTOP_PANEL = TestBinary 'orange-streaming'
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/release/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_MODEL = 'gemma4:26b'
+$env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+cargo test --locked -p orange-team-server --test tenancy -- --ignored --nocapture
+```
+
+2026-12-03 的开发机验收中，两次测试采集进程通过本机 HTTP 完成令牌刷新、限流等待、游标失效恢复及消息去重。4 条不同的文字经撤回、禁言处理后剩下 2 条待选；运营略过一条，通过原生控件选中试播杯问题。真实 PostgreSQL、本机 gemma4:26b、Windows 语音和独立 RTMP 接收端参与后续验证。角色依据房间材料回答“苹果”，批准前接收端静音，批准后播出编辑稿；跨团队、只读成员、旧执行代次的请求被拒绝。Google 同意屏幕、真实频道留言和平台播放器仍需用授权账号验证。
 
 ## 用量与账单
 

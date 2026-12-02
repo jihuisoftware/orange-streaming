@@ -1,8 +1,10 @@
+mod audience;
 mod billing;
 mod control;
 mod playout;
 mod schedule;
 mod store;
+mod youtube;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -40,16 +42,38 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    const USAGE: &str = "orange-team-server create-team TEAM ADMIN | serve | playout PROFILE.json | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
+    if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    if let [op, path] = args.as_slice()
+        && op == "youtube-authorize"
+    {
+        return youtube::authorize(std::path::Path::new(path)).await;
+    }
     let url = std::env::var("ORANGE_DATABASE_URL")
         .map_err(|_| "set ORANGE_DATABASE_URL to a dedicated PostgreSQL database")?;
     let pool = store::open(&url).await?;
     match args.as_slice() {
+        [op, team, show, video] if op == "youtube-chat" => {
+            youtube::run(&pool, team.parse()?, show.parse()?, video).await?
+        }
         [op, profile] if op == "playout" => playout::run(&pool, profile).await?,
         [op, team, admin] if op == "create-team" => {
             let issued = store::create_team(&pool, team, admin).await?;
             println!("{}", serde_json::to_string(&issued)?);
         }
         [op] if op == "serve" => {
+            let maintenance = pool.clone();
+            tokio::spawn(async move {
+                loop {
+                    if audience::maintain(&maintenance).await.is_err() {
+                        eprintln!("chat retention maintenance unavailable");
+                    }
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                }
+            });
             let address: SocketAddr = std::env::var("ORANGE_TEAM_LISTEN")
                 .unwrap_or_else(|_| "127.0.0.1:7843".into())
                 .parse()?;
@@ -76,10 +100,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .await?;
         }
         _ => {
-            return Err(
-                "usage: orange-team-server create-team TEAM ADMIN | serve | playout PROFILE.json"
-                    .into(),
-            );
+            return Err(USAGE.into());
         }
     }
     Ok(())

@@ -2742,7 +2742,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "ab_glyph",
  "glam",
@@ -2756,15 +2756,22 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar-worker"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "orange-avatar",
  "serde_json",
 ]
 
 [[package]]
+name = "orange-credentials"
+version = "0.1.13"
+dependencies = [
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "orange-dialogue"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "orange-program",
  "reqwest",
@@ -2775,7 +2782,7 @@ dependencies = [
 
 [[package]]
 name = "orange-media-worker"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -2797,7 +2804,7 @@ dependencies = [
 
 [[package]]
 name = "orange-program"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "csv",
  "serde",
@@ -2806,7 +2813,7 @@ dependencies = [
 
 [[package]]
 name = "orange-sessions"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "orange-program",
  "rusqlite",
@@ -2818,7 +2825,7 @@ dependencies = [
 
 [[package]]
 name = "orange-streaming"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2826,6 +2833,7 @@ dependencies = [
  "eframe",
  "image",
  "orange-avatar",
+ "orange-credentials",
  "orange-dialogue",
  "orange-program",
  "orange-sessions",
@@ -2842,14 +2850,16 @@ dependencies = [
 
 [[package]]
 name = "orange-team-server"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "csv",
  "deadpool-postgres",
  "futures-util",
  "native-tls",
+ "orange-credentials",
  "orange-program",
  "postgres-native-tls",
  "rand 0.8.8",
@@ -2865,7 +2875,7 @@ dependencies = [
 
 [[package]]
 name = "orange-voice"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "hound",
  "windows 0.62.2",
@@ -5101,7 +5111,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "orange-avatar",
  "orange-program",

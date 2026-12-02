@@ -16,9 +16,30 @@ use std::time::{Duration, Instant};
 #[derive(Default, Clone, Deserialize, serde::Serialize)]
 struct Target {
     #[serde(default)]
+    platform: Platform,
+    #[serde(skip)]
+    combined: String,
+    #[serde(default)]
     canvas: Canvas,
     server: String,
     key: String,
+}
+use orange_program::output::Platform;
+fn split_publish_url(raw: &str) -> Result<(String, String), &'static str> {
+    let raw = raw.trim();
+    if raw.contains('#') || raw.chars().any(char::is_whitespace) {
+        return Err("完整推流地址包含无效字符");
+    }
+    let (path, query) = raw
+        .split_once('?')
+        .map_or((raw, None), |(p, q)| (p, Some(q)));
+    let (server, key) = path.rsplit_once('/').ok_or("地址缺少流名")?;
+    if key.is_empty() {
+        return Err("地址缺少流名");
+    }
+    let server = orange_program::output::server_url(server, key)?.to_string();
+    let key = query.map_or_else(|| key.into(), |q| format!("{key}?{q}"));
+    Ok((server, key))
 }
 
 enum Action {
@@ -42,6 +63,8 @@ struct NativeStart {
 
 #[derive(Deserialize)]
 struct Output {
+    #[serde(default)]
+    platform: Platform,
     canvas: Option<Canvas>,
     destination: String,
     enabled: bool,
@@ -144,7 +167,7 @@ impl Manager {
         }
         let dest: Vec<_> = targets
             .into_iter()
-            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"canvas":native.as_ref().map(|_|target.canvas)}))
+            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"platform":target.platform,"canvas":native.as_ref().map(|_|target.canvas)}))
             .collect();
         let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
@@ -720,6 +743,9 @@ impl Relay {
             for target in &snapshot.destinations {
                 ui.horizontal(|ui| {
                     ui.strong(&target.destination);
+                    if target.platform != Platform::Custom {
+                        ui.label(target.platform.name());
+                    }
                     if let Some(canvas) = target.canvas {
                         ui.label(canvas.label());
                     }
@@ -768,6 +794,24 @@ impl Relay {
             for (i, target) in self.inputs.iter_mut().enumerate() {
                 ui.group(|ui| {
                     ui.strong(format!("目的地 {}", i + 1));
+                    egui::ComboBox::from_id_salt(("platform", i))
+                        .selected_text(target.platform.name())
+                        .show_ui(ui, |ui| {
+                            for platform in [
+                                Platform::Custom,
+                                Platform::Youtube,
+                                Platform::Twitch,
+                                Platform::Bilibili,
+                                Platform::Douyin,
+                            ] {
+                                ui.selectable_value(
+                                    &mut target.platform,
+                                    platform,
+                                    platform.name(),
+                                );
+                            }
+                        });
+                    ui.label(target.platform.instructions());
                     if self.use_actor {
                         ui.horizontal(|ui| {
                             for canvas in [Canvas::Landscape, Canvas::Portrait] {
@@ -786,6 +830,27 @@ impl Relay {
                         ui.label("推流码");
                         ui.add(egui::TextEdit::singleline(&mut target.key).password(true));
                     });
+                    ui.collapsing(
+                        format!("从完整推流地址填写目标 {}", i + 1),
+                        |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut target.combined)
+                                    .password(true)
+                                    .hint_text("rtmps://host/app/stream"),
+                            );
+                            if ui.button("拆分并替换地址和推流码").clicked() {
+                                match split_publish_url(&target.combined) {
+                                    Ok((server, key)) => {
+                                        target.server = server;
+                                        target.key = key;
+                                        target.combined.clear();
+                                        self.error.clear();
+                                    }
+                                    Err(e) => self.error = e.into(),
+                                }
+                            }
+                        },
+                    );
                 });
             }
             let complete = self
@@ -819,6 +884,8 @@ impl Relay {
                         (
                             format!("output-{}", i + 1),
                             Target {
+                                platform: t.platform,
+                                combined: String::new(),
                                 canvas: t.canvas,
                                 server: t.server.trim().into(),
                                 key: t.key.trim().into(),
@@ -884,6 +951,25 @@ impl Relay {
 mod tests {
     use super::*;
     #[test]
+    fn full_publish_address_keeps_signed_query_with_private_stream_name() {
+        let (server, key) =
+            split_publish_url("rtmps://example.test:443/live/stream?sig=a/b%2B").unwrap();
+        assert_eq!(server, "rtmps://example.test/live");
+        assert_eq!(key, "stream?sig=a/b%2B");
+        for bad in [
+            "https://example.test/live/key",
+            "rtmp://example.test/key",
+            "rtmp://example.test/live/",
+            "rtmp://user:password@example.test/live/key",
+        ] {
+            assert!(split_publish_url(bad).is_err());
+        }
+        let old: Target =
+            serde_json::from_value(json!({"server":"rtmp://example.test/live","key":"test"}))
+                .unwrap();
+        assert_eq!(old.platform, Platform::Custom);
+    }
+    #[test]
     #[ignore = "requires built worker in ORANGE_TEST_MEDIA_WORKER and local TCP"]
     fn desktop_reopens_existing_worker_and_stops_it() {
         let address = std::net::TcpListener::bind("127.0.0.1:0")
@@ -899,6 +985,8 @@ mod tests {
         };
         let first = create();
         let target = Target {
+            platform: Platform::Custom,
+            combined: String::new(),
             canvas: Canvas::default(),
             server: "rtmp://127.0.0.1:9/live".into(),
             key: "test".into(),

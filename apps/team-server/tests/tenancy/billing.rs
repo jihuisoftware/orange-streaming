@@ -132,10 +132,14 @@ pub(super) async fn reconcile(
     url: &str,
     (a, b): (&Fixture, &Fixture),
     failover: &Value,
-    tools: &Path,
-    dir: &Path,
-    servers: &[String],
+    trial: Capture<'_>,
 ) {
+    let Capture {
+        tools,
+        dir,
+        servers,
+        dsn,
+    } = trial;
     let generations = details(c, url, a, failover).await;
     assert_eq!(generations.len(), 2);
     assert_eq!(generations[0]["sample"]["sealed"], false);
@@ -155,7 +159,9 @@ pub(super) async fn reconcile(
     assert_eq!(partial["programme_ms"], measured);
     assert!(measured < 25_000, "lease wait was billed as a programme");
     let mut sinks = receivers(tools, dir, servers, "billing");
-    let draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":true}});
+    let draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":true,"materials":{"cards":[{
+        "code":"LIVE-CUP","kind":"product","title":"试播杯","facts":"试播杯的封签词是苹果。","approved":true
+    }]}}});
     ok(
         c,
         url,
@@ -189,11 +195,15 @@ pub(super) async fn reconcile(
     let model = std::env::var("ORANGE_TEST_TEAM_MODEL").ok();
     let mut quiet_frames = 0;
     if let Some(name) = &model {
-        let ask = cue(
-            &id,
-            991,
-            json!({"kind":"ask","model":name,"question":"请只回答两个汉字：苹果。"}),
-        );
+        let ask = if let Some(exe) = std::env::var_os("ORANGE_TEST_CHAT_COLLECTOR") {
+            audience_selection(&exe, dsn, c, url, a, b, &id).await
+        } else {
+            cue(
+                &id,
+                991,
+                json!({"kind":"ask","model":name,"question":"请只回答两个汉字：苹果。"}),
+            )
+        };
         let first = ok(c, url, &a.token, ask.clone()).await;
         assert_eq!(
             ok(c, url, &a.token, ask).await["requests"][0]["id"],
@@ -219,6 +229,17 @@ pub(super) async fn reconcile(
             let state = desk(c, url, a, &id).await;
             if state["state"] == "awaiting_review" {
                 assert!(state["draft"].as_str().unwrap().contains("苹果"));
+                if std::env::var_os("ORANGE_TEST_CHAT_COLLECTOR").is_some() {
+                    let feed = &state["audience"];
+                    assert_eq!(feed["selected"].as_array().unwrap().len(), 1);
+                    assert_eq!(feed["pending"].as_array().unwrap().len(), 0);
+                    std::fs::write(dir.join("audience.json"),serde_json::to_vec_pretty(&json!({
+                        "source":"local YouTube HTTP contract fixture","official_account_verified":false,
+                        "distinct_texts":feed["received"],"cursor_gaps":feed["gaps"],"model":name,
+                        "question":"试播杯的封签词是什么？只回答封签词。","model_draft":state["draft"],
+                        "approved_script":"这是一条经过人工审核的苹果介绍。","selected_cue":feed["selected"][0]["cue"]
+                    })).unwrap()).unwrap();
+                }
                 break state["turn"].clone();
             }
             assert!(
@@ -279,6 +300,12 @@ pub(super) async fn reconcile(
     )
     .await;
     wait_state(c, url, a, &id, "ended").await;
+    if let Some(exe) = std::env::var_os("ORANGE_TEST_CHAT_COLLECTOR")
+        && model.is_some()
+    {
+        assert!(desk(c, url, a, &id).await["audience"].is_null());
+        run_collector(&exe, dsn, a.team, &id, "clean");
+    }
     for proc in sinks.iter_mut().chain(&mut recovered) {
         let end = Instant::now() + Duration::from_secs(7);
         while proc.0.try_wait().unwrap().is_none() {
@@ -389,6 +416,117 @@ pub(super) async fn reconcile(
         "Billed {} programme ms, {} destination ms, {} model calls, {} fen. Healthy receiver {healthy} frames, reconnected file {resumed} frames.",
         row["programme_ms"], row["output_ms"], row["model_calls"], row["cost_fen"]
     );
+}
+pub(super) struct Capture<'a> {
+    pub tools: &'a Path,
+    pub dir: &'a Path,
+    pub servers: &'a [String],
+    pub dsn: &'a str,
+}
+
+fn run_collector(exe: &OsStr, dsn: &str, team: i64, id: &Value, phase: &str) {
+    let status = Command::new(exe)
+        .args(["youtube_contract_collector", "--ignored", "--nocapture"])
+        .env("ORANGE_DATABASE_URL", dsn)
+        .env("ORANGE_CHAT_TEAM", team.to_string())
+        .env("ORANGE_CHAT_SHOW", id.to_string())
+        .env("ORANGE_CHAT_PHASE", phase)
+        .status()
+        .unwrap();
+    assert!(status.success(), "local YouTube contract helper failed");
+}
+async fn audience_selection(
+    exe: &OsStr,
+    dsn: &str,
+    c: &Client,
+    url: &str,
+    a: &Fixture,
+    b: &Fixture,
+    id: &Value,
+) -> Value {
+    run_collector(exe, dsn, a.team, id, "first");
+    let page = desk(c, url, a, id).await;
+    assert_eq!(page["audience"]["pending"].as_array().unwrap().len(), 3);
+    run_collector(exe, dsn, a.team, id, "second");
+    let page = desk(c, url, a, id).await;
+    let feed = &page["audience"];
+    assert_eq!(feed["received"], 4);
+    assert_eq!(feed["gaps"], 1);
+    let pending = feed["pending"].as_array().unwrap();
+    assert_eq!(pending.len(), 2);
+    let question = pending
+        .iter()
+        .find(|m| m["body"].as_str().unwrap().contains("封签词"))
+        .unwrap();
+    let skip = pending
+        .iter()
+        .find(|m| m["body"] == "跳过这个问题")
+        .unwrap();
+    let act = |decision: Value| json!({"operation":"audience","show":id,"generation":1,"decision":decision});
+    ok(
+        c,
+        url,
+        &a.token,
+        act(json!({"kind":"dismiss","comment":skip["id"]})),
+    )
+    .await;
+    let model = std::env::var("ORANGE_TEST_TEAM_MODEL").unwrap();
+    let answer = act(json!({"kind":"answer","comment":question["id"],"model":model}));
+    assert_eq!(
+        call(c, url, &b.token, answer.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let viewer = ok(
+        c,
+        url,
+        &a.token,
+        json!({"operation":"invite","invite":{"name":"评论验收只读","role":"viewer"}}),
+    )
+    .await;
+    assert_eq!(
+        call(c, url, viewer["token"].as_str().unwrap(), answer.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let mut stale = answer.clone();
+    stale["generation"] = 9.into();
+    assert_eq!(call(c, url, &a.token, stale).await.0, StatusCode::CONFLICT);
+    if let Some(desktop) = std::env::var_os("ORANGE_TEST_DESKTOP_PANEL") {
+        let operator = ok(
+            c,
+            url,
+            &a.token,
+            json!({"operation":"invite","invite":{"name":"评论验收运营","role":"operator"}}),
+        )
+        .await;
+        let status = Command::new(desktop)
+            .args([
+                "native_operator_selects_visible_question",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(
+                "ORANGE_TEST_TEAM_BASE",
+                url.strip_suffix("/v1/team").unwrap(),
+            )
+            .env(
+                "ORANGE_TEST_TEAM_MEMBER",
+                operator["token"].as_str().unwrap(),
+            )
+            .env("ORANGE_CHAT_ROOM", a.room.to_string())
+            .env("ORANGE_CHAT_SHOW", id.to_string())
+            .status()
+            .unwrap();
+        assert!(
+            status.success(),
+            "native operator did not select the question"
+        );
+    }
+    eprintln!(
+        "Local HTTP contract: four distinct texts, two pending after withdrawal/ban, one selected question; OAuth renewal, rate limit, persisted cursor and replay checked."
+    );
+    answer
 }
 pub(super) async fn replay_checkpoints(dsn: &str, dir: &Path) {
     let evidence: Value =
