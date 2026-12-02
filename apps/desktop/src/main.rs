@@ -1,6 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod dialogue;
 mod room;
+mod speech;
 mod studio;
 
 use eframe::egui;

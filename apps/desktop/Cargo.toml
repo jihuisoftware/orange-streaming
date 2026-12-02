@@ -9,3 +9,9 @@ eframe = { version = "0.33", default-features = false, features = ["default_font
 orange-program = { path = "../../crates/program" }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json.workspace = true
+serde.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros"] }
+hound = "3.5"
+windows-future = "0.3"
+windows = { version = "0.62", features = ["Foundation_Collections", "Media_SpeechSynthesis", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT"] }

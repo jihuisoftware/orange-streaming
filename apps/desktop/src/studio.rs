@@ -1,4 +1,6 @@
+use crate::dialogue::{Dialogue, Exchange, Reply};
 use crate::room::{Room, RoomStore};
+use crate::speech::{Progress, Speech};
 use eframe::egui::{self, Color32, FontFamily, Pos2, Rect, RichText, Sense, Vec2};
 use orange_program::{Performance, Replay};
 use std::error::Error;
@@ -15,6 +17,19 @@ pub struct Studio {
     started: Option<Instant>,
     next_event: usize,
     pose: Performance,
+    speech: Speech,
+    speaking: bool,
+    speech_mouth: u8,
+    speech_status: String,
+    dialogue: Dialogue,
+    models: Vec<String>,
+    model: String,
+    question: String,
+    model_busy: bool,
+    chat_status: String,
+    pending_question: Option<String>,
+    waiting_for_speech: Option<Exchange>,
+    history: Vec<Exchange>,
 }
 
 impl Studio {
@@ -34,6 +49,19 @@ impl Studio {
             started: None,
             next_event: 0,
             pose: Performance::default(),
+            speech: Speech::spawn(),
+            speaking: false,
+            speech_mouth: 0,
+            speech_status: String::new(),
+            dialogue: Dialogue::open()?,
+            models: Vec::new(),
+            model: String::new(),
+            question: String::new(),
+            model_busy: false,
+            chat_status: String::new(),
+            pending_question: None,
+            waiting_for_speech: None,
+            history: Vec::new(),
         })
     }
 
@@ -54,15 +82,131 @@ impl Studio {
     }
 
     fn stop(&mut self) {
+        self.dialogue.cancel();
+        self.model_busy = false;
+        self.pending_question = None;
+        self.waiting_for_speech = None;
+        self.chat_status.clear();
+        self.speech.cancel();
+        self.speaking = false;
+        self.speech_mouth = 0;
+        self.speech_status.clear();
         self.started = None;
         self.pose = Performance::default();
         self.next_event = 0;
+    }
+
+    fn poll_dialogue(&mut self) {
+        let Some(reply) = self.dialogue.poll() else {
+            return;
+        };
+        self.model_busy = false;
+        match reply {
+            Reply::Models(models) => {
+                if !models.contains(&self.model) {
+                    self.model = models[0].clone();
+                }
+                self.models = models;
+                self.chat_status.clear();
+            }
+            Reply::Answer(answer) => {
+                let Some(question) = self.pending_question.take() else {
+                    return;
+                };
+                self.chat_status = answer.clone();
+                match self.speech.speak(&answer) {
+                    Ok(()) => {
+                        self.speaking = true;
+                        self.speech_status = "正在合成回答…".into();
+                        self.waiting_for_speech = Some(Exchange { question, answer });
+                    }
+                    Err(e) => self.speech_status = e.to_string(),
+                }
+            }
+            Reply::Error(error) => {
+                self.pending_question = None;
+                self.chat_status = error;
+            }
+        }
+    }
+
+    fn chat_controls(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        ui.heading("角色对话");
+        if ui
+            .add_enabled(
+                !self.model_busy && !self.speaking,
+                egui::Button::new("连接本机 Ollama"),
+            )
+            .clicked()
+        {
+            self.dialogue.discover();
+            self.model_busy = true;
+            self.chat_status = "正在读取本机模型…".into();
+        }
+        if !self.models.is_empty() {
+            egui::ComboBox::from_label("模型")
+                .selected_text(&self.model)
+                .show_ui(ui, |ui| {
+                    for model in &self.models {
+                        ui.selectable_value(&mut self.model, model.clone(), model);
+                    }
+                });
+        }
+        ui.add(
+            egui::TextEdit::multiline(&mut self.question)
+                .desired_rows(2)
+                .hint_text("向小橘提问")
+                .char_limit(800),
+        );
+        if ui
+            .add_enabled(
+                !self.question.trim().is_empty() && !self.model.is_empty(),
+                egui::Button::new("发送并播报"),
+            )
+            .clicked()
+        {
+            self.stop();
+            let question = self.question.trim().to_owned();
+            self.dialogue.ask(&self.model, &self.history, &question);
+            self.pending_question = Some(question);
+            self.question.clear();
+            self.model_busy = true;
+            self.chat_status = "正在等待本地模型回答…".into();
+        }
+        ui.label(&self.chat_status);
     }
 }
 
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.update_clock();
+        self.poll_dialogue();
+        for progress in self.speech.updates() {
+            match progress {
+                Progress::Playing { mouth } => {
+                    self.speech_mouth = mouth;
+                    self.speech_status = "正在播报".into();
+                }
+                Progress::Finished => {
+                    self.speaking = false;
+                    self.speech_mouth = 0;
+                    self.speech_status = "播报已结束".into();
+                    if let Some(exchange) = self.waiting_for_speech.take() {
+                        if self.history.len() >= 6 {
+                            self.history.remove(0);
+                        }
+                        self.history.push(exchange);
+                    }
+                }
+                Progress::Failed(error) => {
+                    self.speaking = false;
+                    self.speech_mouth = 0;
+                    self.speech_status = format!("播报失败：{error}");
+                    self.waiting_for_speech = None;
+                }
+            }
+        }
         egui::TopBottomPanel::top("title").show(ctx, |ui| {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -80,27 +224,47 @@ impl eframe::App for Studio {
         egui::SidePanel::right("room")
             .exact_width(280.0)
             .show(ctx, |ui| {
-                ui.add_space(16.0);
-                ui.heading("节目草稿");
-                ui.add_space(12.0);
-                ui.label("房间名称");
-                let title_changed = ui.text_edit_singleline(&mut self.room.title).changed();
-                ui.add_space(10.0);
-                ui.label("开场词");
-                let opening_changed = ui
-                    .add(
-                        egui::TextEdit::multiline(&mut self.room.opening)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(5),
-                    )
-                    .changed();
-                if title_changed || opening_changed {
-                    self.status = match self.store.save(&mut self.room) {
-                        Ok(()) => "草稿已保存".into(),
-                        Err(e) => format!("保存失败：{e}"),
-                    };
-                }
-                ui.label(&self.status);
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.add_space(16.0);
+                    ui.heading("节目草稿");
+                    ui.add_space(12.0);
+                    ui.label("房间名称");
+                    let title_changed = ui.text_edit_singleline(&mut self.room.title).changed();
+                    ui.add_space(10.0);
+                    ui.label("开场词");
+                    let opening_changed = ui
+                        .add(
+                            egui::TextEdit::multiline(&mut self.room.opening)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(5),
+                        )
+                        .changed();
+                    if title_changed || opening_changed {
+                        self.status = match self.store.save(&mut self.room) {
+                            Ok(()) => "草稿已保存".into(),
+                            Err(e) => format!("保存失败：{e}"),
+                        };
+                    }
+                    ui.label(&self.status);
+                    if ui
+                        .add_enabled(
+                            !self.room.opening.trim().is_empty(),
+                            egui::Button::new("播报开场词"),
+                        )
+                        .clicked()
+                    {
+                        self.stop();
+                        match self.speech.speak(&self.room.opening) {
+                            Ok(()) => {
+                                self.speaking = true;
+                                self.speech_status = "正在本机合成中文语音…".into();
+                            }
+                            Err(e) => self.speech_status = e.to_string(),
+                        }
+                    }
+                    ui.label(&self.speech_status);
+                    self.chat_controls(ui);
+                });
             });
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.add_space(10.0);
@@ -115,7 +279,12 @@ impl eframe::App for Studio {
                 (ui.available_height() - 70.0).max(120.0),
             );
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-            paint_duck(ui.painter_at(rect), rect, self.pose.openness());
+            let mouth = if self.speaking {
+                self.speech_mouth
+            } else {
+                self.pose.openness()
+            };
+            paint_duck(ui.painter_at(rect), rect, mouth);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if ui
@@ -126,15 +295,19 @@ impl eframe::App for Studio {
                     self.started = Some(Instant::now());
                 }
                 if ui
-                    .add_enabled(self.started.is_some(), egui::Button::new("打断"))
+                    .add_enabled(
+                        self.started.is_some() || self.speaking || self.model_busy,
+                        egui::Button::new("打断"),
+                    )
                     .clicked()
                 {
                     self.stop();
+                    self.speech_status = "已打断".into();
                 }
                 ui.label("3 秒 · 无声动作预演");
             });
         });
-        if self.started.is_some() {
+        if self.started.is_some() || self.speaking || self.model_busy {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
