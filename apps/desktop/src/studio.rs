@@ -248,13 +248,13 @@ impl eframe::App for Studio {
                 ui.separator();
                 ui.selectable_value(&mut self.relay_view, false, "角色排练");
                 if ui
-                    .selectable_value(&mut self.relay_view, true, "外部推流")
+                    .selectable_value(&mut self.relay_view, true, "直播中控")
                     .changed()
                 {
                     self.stop();
                     self.characters.suspend();
                     if self.relay.is_none() {
-                        match crate::relay::Relay::open(&mut self.store) {
+                        match crate::relay::Relay::open(&mut self.store, &self.model) {
                             Ok(relay) => self.relay = Some(relay),
                             Err(e) => self.relay_error = format!("无法载入本机转推凭据：{e}"),
                         }
@@ -267,7 +267,13 @@ impl eframe::App for Studio {
             egui::CentralPanel::default().show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     if let Some(relay) = &mut self.relay {
-                        relay.show(ui, &self.store);
+                        relay.show(
+                            ui,
+                            &self.store,
+                            self.characters.asset(),
+                            self.characters.name(),
+                            &self.room.opening,
+                        );
                     } else {
                         ui.label(&self.relay_error);
                     }

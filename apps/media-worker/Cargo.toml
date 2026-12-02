@@ -7,8 +7,17 @@ publish.workspace = true
 [dependencies]
 bytes = "1"
 rml_rtmp = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "signal", "io-util", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "signal", "io-util", "sync","process"] }
 tokio-native-tls = "0.3"
 url = "2"
 serde.workspace = true
 serde_json.workspace = true
+orange-avatar = { path = "../../crates/avatar" }
+orange-voice = { path = "../../crates/voice" }
+orange-dialogue = { path = "../../crates/dialogue" }
+image = { version="0.25",default-features=false,features=["jpeg"] }
+base64 = "0.22"
+windows = { version = "0.62", features = ["Win32_Media_MediaFoundation","Win32_System_Com","Win32_System_Variant","Win32_System_Ole"] }
+
+[dev-dependencies]
+windows = { version = "0.62", features = ["Win32_System_Threading"] }

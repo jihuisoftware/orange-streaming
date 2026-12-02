@@ -12,8 +12,9 @@ rfd = "0.15"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json.workspace = true
 serde.workspace = true
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+orange-dialogue = { path = "../../crates/dialogue" }
+image = { version="0.25",default-features=false,features=["jpeg"] }
+base64 = "0.22"
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util"] }
-hound = "3.5"
-windows-future = "0.3"
+orange-voice = {path="../../crates/voice"}
 windows = { version = "0.62", features = ["Foundation_Collections", "Media_SpeechSynthesis", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT", "Win32_Security_Cryptography", "Win32_System_Com"] }

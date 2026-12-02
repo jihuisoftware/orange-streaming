@@ -183,6 +183,9 @@ impl Characters {
     pub fn name(&self) -> &str {
         &self.catalog[self.selected].name
     }
+    pub fn asset(&self) -> &Asset {
+        &self.catalog[self.selected].asset
+    }
     pub fn key(&self) -> &str {
         &self.catalog[self.selected].key
     }

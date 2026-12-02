@@ -31,6 +31,7 @@ fn verify(path: &Path) -> Result<(), Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        [cmd] if cmd=="package-windows" => package::windows(),
         [a,b,root,seconds] if a=="avatar" && b=="bench" => {
             let seconds:u32=seconds.to_str().ok_or("seconds")?.parse()?;
             if !(1..=86_400).contains(&seconds){return Err("duration must be 1..=86400 seconds".into());}
@@ -75,3 +76,4 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 }
 mod character_samples;
+mod package;

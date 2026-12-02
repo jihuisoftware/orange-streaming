@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.3 提供透明图层 2D 角色、GLB 3D 角色、真实中文播报、本机 Ollama 文字问答及外部节目的双目的地转推。桌面选择的角色由独立 Rust 进程渲染，嘴型取自实际播放音频。当前推流入口接受外部已编码节目，原生角色的编码输出与麦克风输入仍在开发中。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.4 可以直接用房间所选的 2D 或 GLB 3D 角色开播，把中文开场词、人工插播和本机模型的问答送往一至两个直播目的地。工作台也能转推外部已编码节目。麦克风输入、平台侧开播确认及完整版团队运营仍在开发中。
 
 ## 桌面排练
 
@@ -58,15 +58,22 @@ cargo test --locked -p orange-streaming -- --ignored --nocapture --test-threads=
 
 ```powershell
 dotnet tool install --tool-path .\target\packaging-tools wix --version 4.0.6 --allow-roll-forward
-cargo build --locked --release -p orange-streaming -p orange-avatar-worker -p orange-media-worker
-.\target\packaging-tools\wix.exe build packaging\windows\product.wxs -arch x64 -d ProductVersion=0.1.3 -d DesktopExe=target\release\orange-streaming.exe -d AvatarWorkerExe=target\release\orange-avatar-worker.exe -d MediaWorkerExe=target\release\orange-media-worker.exe -o target\installer\OrangeStreaming-0.1.3-x64.msi
+cargo xtask package-windows
 ```
 
-安装程序注册开始菜单入口，程序文件位于当前用户的 Programs 目录。项目数据库独立于安装目录，卸载程序保留房间草稿。
+打包命令使用 Cargo 实际生成的三个二进制文件和工作区版本，输出 `target/installer/OrangeStreaming-<版本>-x64.msi` 及同名 SHA-256 校验文件。安装程序注册开始菜单入口，程序文件位于当前用户的 Programs 目录。项目数据库独立于安装目录，卸载程序保留房间草稿。
+
+## 角色直播
+
+1. 在“角色排练”选好角色，编辑开场词。打开“直播中控”，选择“当前角色”，填写获授权的目的地服务器和推流码，然后点击“开始角色直播”。至少一路开始发送后，后台会合成开场词并播出。
+2. 中控显示实际节目编码前的缩略画面、节目时长及逐路状态。可输入插播词或打断当前回答；直播问答框可指定本机已有的 Ollama 模型。已完整送入节目编码的最近六轮问答供下一轮参考。模型、声音与推流都由后台任务执行，关闭工作台窗口后继续工作；重新打开中控可以查看并结束原场次。
+3. 本机媒体进程按 48 kHz 音频采样时钟向独立的角色进程请求画面，编码 1280×720 / 25 fps H.264 Baseline 视频与 48 kHz 单声道 AAC，将同一组编码包发给各目的地。渲染器断开时停止当前语音、切换备用画面和静音，并尝试重启渲染器。中控缩略预览当前为静音，接收端获得带声音的节目。
+
+编码通过 Rust 调用 Windows Media Foundation 同步 H.264 和 AAC 系统组件。系统需具备相应媒体功能，安装包携带自研工作进程，中文语音使用系统已安装的声音。测试时 FFmpeg 作为独立收流与解码工具。[微软 H.264 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-encoder) · [微软 AAC 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder)
 
 ## 外部节目转推
 
-1. 在“外部推流”中填写一至两个目的地。服务器栏填平台的 RTMP/RTMPS 服务器和应用路径，推流码栏填该路的完整流名及平台附加参数。点击“启动接收与转推”。目标设置和接管凭据使用当前 Windows 用户的 DPAPI 保护后保存在本机。
+1. 在“直播中控”选择“外部节目”，填写一至两个目的地。服务器栏填平台的 RTMP/RTMPS 服务器和应用路径，推流码栏填该路的完整流名及平台附加参数。点击“启动接收与转推”。目标设置和接管凭据使用当前 Windows 用户的 DPAPI 保护后保存在本机。
 2. 在同一台机器的 OBS 中选自定义服务器，复制工作台显示的输入地址和输入推流码，使用 H.264 视频与 AAC 音频开始推流。工作进程复用输入的编码包，并独立为每个目标连接、发送和重试。目标重连后从新的关键帧重新开始。
 3. 工作台显示每路的连接阶段和本次连接发送的媒体字节。可以单独停推或恢复，也可关闭工作台窗口再重开接管。“停止本场转推”关闭本机媒体工作进程。观看端是否已经开播仍需平台侧核验。
 
@@ -77,9 +84,22 @@ cargo build --locked --release -p orange-streaming -p orange-avatar-worker -p or
 给 `FFMPEG_BIN` 环境变量设置含 `ffmpeg.exe` 和 `ffprobe.exe` 的测试工具目录，然后执行：
 
 ```powershell
-cargo test --locked -p orange-media-worker --test interop -- --ignored --nocapture
+cargo test --locked -p orange-media-worker --test interop healthy_destination -- --ignored --nocapture
 ```
 
 测试创建动态端口，实时发送 25 fps H.264 和 48 kHz AAC；中断一路接收端 60 秒，再恢复、单独停推和重新启用。它独立解码各次收流文件并与连续健康路的视频、音频包时间戳及内容哈希核对。日志与录像的位置在测试输出中显示。
 
 2026-12-02 的 0.1.2 Windows 本机互操作测试使用 FFmpeg 9.0.2、320×180 测试图和 997 Hz 测试音。健康路共收到 1,780 个视频包与 3,358 个音频包，最大间隔分别为 40 ms 和 22 ms。另一路恢复监听后 0.99 秒内重新进入发送状态，恢复片段首个视频包为关键帧，两个轨道的包均能在健康路中匹配。此次使用本机 RTMP 端点，真实平台接收、RTMPS 端到端互通、720p 容量与长时间试播需分别验收。
+
+### 原生角色双路验证
+
+在安装了中文声音的 Windows 用户会话中，设置上述 `FFMPEG_BIN` 并运行以下测试。输入来自项目渲染进程和 Windows 中文语音，测试会在同一台机器上启动两个独立接收端。可将 `ORANGE_TEST_CHARACTER` 改为 `orange-duck`，也可通过 `ORANGE_TEST_NATIVE_MODEL` 指定已安装的本地 Ollama 模型，额外覆盖两轮直播问答。
+
+```powershell
+cargo build --locked --release -p orange-media-worker -p orange-avatar-worker
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target\release\orange-media-worker.exe).Path
+$env:ORANGE_TEST_CHARACTER = 'copper-fox'
+cargo test --locked -p orange-media-worker --test interop character_programme_reaches_two_receivers -- --ignored --nocapture
+```
+
+2026-12-02 的 0.1.4 狐狸测试使用本机 gemma4:26b。模型在第二轮回答中复述了第一轮代号，两个观看端解码出的两个回答时段均有语音。每路取得 863 个视频包、1,616 个音频包，首次明显开口与首段语音在同一 40 ms 视频帧窗口内。测试打断播报后检查尾部静音，并终止该场的渲染子进程，验证备用画面、重新启动与连续视频时间戳。该次短测用于验证链路可用性，长播耐久与真实平台仍单独验收。

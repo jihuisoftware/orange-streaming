@@ -1,9 +1,9 @@
 [workspace]
-members = ["apps/desktop", "apps/avatar-worker", "apps/media-worker", "crates/avatar", "crates/program", "tools/xtask"]
+members = ["apps/desktop", "apps/avatar-worker", "apps/media-worker", "crates/avatar", "crates/program", "crates/voice", "crates/dialogue", "tools/xtask"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 publish = false
 

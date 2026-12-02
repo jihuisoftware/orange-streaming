@@ -185,6 +185,7 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
                         && data.starts_with(&[0x17,1]) && headers.video.is_some() {
                             publisher.headers(&headers).await?;
                             base = Some(*ts);
+                            crate::monitor::report(serde_json::json!({"destination":dest.id,"source_origin_ms":ts}));
                     }
                 }
                 let Some(origin) = base else {continue};

@@ -108,6 +108,372 @@ fn seconds(packet: &Value) -> f64 {
 
 const CONTROL_KEY: &str = "test-only-controller-1234567890123456789";
 
+fn decode(file: &Path, args: &[&str]) -> Vec<u8> {
+    let output = tool("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+        .arg(file)
+        .args(args)
+        .arg("-")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
+fn stop_test_renderer(pid: u32, expected: &Path) {
+    use windows::Win32::{Foundation::CloseHandle, System::Threading::*};
+    use windows::core::PWSTR;
+    unsafe {
+        // Keep the same OS handle across identity verification and termination to avoid PID reuse.
+        let handle = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+            false,
+            pid,
+        )
+        .unwrap();
+        let mut path = vec![0; 32768];
+        let mut len = path.len() as u32;
+        QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(path.as_mut_ptr()),
+            &mut len,
+        )
+        .unwrap();
+        let actual = PathBuf::from(String::from_utf16(&path[..len as usize]).unwrap())
+            .canonicalize()
+            .unwrap();
+        assert_eq!(actual, expected.canonicalize().unwrap());
+        TerminateProcess(handle, 1).unwrap();
+        CloseHandle(handle).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "requires Windows Mandarin synthesis, release avatar/media workers and independent FFmpeg receivers"]
+fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
+    let executable = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
+        .expect("set ORANGE_TEST_PROGRAM_WORKER to the release media worker");
+    let dir = std::env::temp_dir().join(format!(
+        "orange-native-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    eprintln!("Native programme evidence: {}", dir.display());
+    let ports: Vec<_> = (0..2)
+        .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
+        .collect();
+    let servers: Vec<_> = ports
+        .iter()
+        .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()))
+        .collect();
+    drop(ports);
+    let mut a = receiver(&format!("{}/alpha", servers[0]), &dir, "native-a");
+    let mut b = receiver(&format!("{}/beta", servers[1]), &dir, "native-b");
+    let mut worker = Process(
+        Command::new(&executable)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let character_id =
+        std::env::var("ORANGE_TEST_CHARACTER").unwrap_or_else(|_| "orange-duck".into());
+    let cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
+        "native":{"asset":{"source":"builtin","id":character_id},"name":"测试主播"},
+        "destinations":[{"id":"a","server":servers[0],"stream_key":"alpha"},{"id":"b","server":servers[1],"stream_key":"beta"}]});
+    writeln!(worker.0.stdin.take().unwrap(), "{cfg}").unwrap();
+    let (tx, rx) = mpsc::channel();
+    let stdout = worker.0.stdout.take().unwrap();
+    let mut log = File::create(dir.join("worker.ndjson")).unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            writeln!(log, "{line}").unwrap();
+            if let Ok(e) = serde_json::from_str::<Value>(&line) {
+                let _ = tx.send(e);
+            }
+        }
+    });
+    let listening = wait_event(&rx, |e| e["control"].is_string(), Duration::from_secs(10));
+    let addr = listening["control"].as_str().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut started = HashSet::new();
+    while started.len() < 2 {
+        let e = wait_event(
+            &rx,
+            |e| e["source"] == "failed" || e["state"] == "sending",
+            deadline.saturating_duration_since(Instant::now()),
+        );
+        assert_ne!(e["source"], "failed", "{e}");
+        started.insert(e["destination"].as_str().unwrap().to_owned());
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let say = json!({"command":"speak","request_id":"test-turn-one","text":"欢迎来到动物主播工作室。今天让我们一起认识可爱的小伙伴。"});
+    let sent = admin(addr, say.clone());
+    let generation = sent["generation"].as_u64().unwrap();
+    assert_eq!(admin(addr, say)["generation"], generation);
+    let completed = wait_event(
+        &rx,
+        |e| e["cue"]["state"] == "finished" || e["cue"]["state"] == "failed",
+        Duration::from_secs(30),
+    );
+    assert_eq!(completed["cue"]["state"], "finished", "{completed}");
+    // Verify that an operator can reattach, monitor real programme pixels, and continue the same turn history.
+    admin(addr, json!({"command":"snapshot","preview":true}));
+    std::thread::sleep(Duration::from_millis(550));
+    let watched = admin(addr, json!({"command":"snapshot","preview":true}));
+    let jpeg = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        watched["preview"]["jpeg"].as_str().unwrap(),
+    )
+    .unwrap();
+    let preview = image::load_from_memory(&jpeg).unwrap();
+    assert_eq!((preview.width(), preview.height()), (320, 180));
+    let mut answer_ranges = Vec::new();
+    if let Ok(model) = std::env::var("ORANGE_TEST_NATIVE_MODEL") {
+        for (key, question) in [
+            ("qa-one", "请记住我今天的代号是蓝桃七号，只回答收到。"),
+            ("qa-two", "我刚才告诉你的代号是什么？只说代号。"),
+        ] {
+            let requested = admin(
+                addr,
+                json!({"command":"ask","request_id":key,"model":model,"question":question}),
+            );
+            let id = requested["generation"].as_u64().unwrap();
+            let done = wait_event(
+                &rx,
+                |e| {
+                    e["cue"]["generation"] == id
+                        && matches!(e["cue"]["state"].as_str(), Some("finished" | "failed"))
+                },
+                Duration::from_secs(210),
+            );
+            assert_eq!(done["cue"]["state"], "finished", "{done}");
+            let live = admin(addr, json!({"command":"snapshot"}));
+            let answer = live["cue"]["utterance"].as_str().unwrap();
+            let cue = &live["cue"];
+            answer_ranges.push((
+                cue["start_sample_48k"].as_u64().unwrap(),
+                cue["samples"].as_u64().unwrap(),
+            ));
+            if key == "qa-two" {
+                assert!(
+                    answer.contains("蓝桃七号"),
+                    "unexpected live response: {answer}"
+                );
+            }
+            eprintln!("{model} {key}: {answer}");
+        }
+        assert_eq!(
+            admin(
+                addr,
+                json!({"command":"speak","request_id":"test-turn-one","text":"欢迎来到动物主播工作室。今天让我们一起认识可爱的小伙伴。"})
+            )["generation"],
+            generation
+        );
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let interrupted = admin(
+        addr,
+        json!({"command":"speak","request_id":"test-turn-two","text":"这是一段用来验证直播打断的播报。".repeat(5)}),
+    );
+    let speech = wait_event(
+        &rx,
+        |e| e["cue"]["state"] == "speaking",
+        Duration::from_secs(10),
+    );
+    assert_eq!(speech["cue"]["generation"], interrupted["generation"]);
+    std::thread::sleep(Duration::from_millis(550));
+    assert_eq!(
+        admin(addr, json!({"command":"interrupt"}))["interrupted"],
+        true
+    );
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(
+        admin(addr, json!({"command":"snapshot"}))["cue"]["state"],
+        "cancelled"
+    );
+    let previous_pid = admin(addr, json!({"command":"snapshot"}))["programme"]["renderer_pid"]
+        .as_u64()
+        .unwrap();
+    stop_test_renderer(
+        previous_pid as u32,
+        &Path::new(&executable).with_file_name("orange-avatar-worker.exe"),
+    );
+    wait_event(
+        &rx,
+        |e| e["programme"]["state"] == "fallback",
+        Duration::from_secs(2),
+    );
+    let restored = wait_event(
+        &rx,
+        |e| {
+            e["programme"]["rendering"] == true
+                && e["programme"]["renderer_pid"]
+                    .as_u64()
+                    .is_some_and(|p| p != previous_pid)
+        },
+        Duration::from_secs(8),
+    );
+    assert!(restored["programme"]["frame"].as_u64().unwrap() > 0);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(admin(addr, json!({"command":"shutdown"}))["stopping"], true);
+    let end = Instant::now() + Duration::from_secs(6);
+    for p in [&mut worker, &mut a, &mut b] {
+        while p.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let actor = orange_avatar::builtin(&character_id)
+        .unwrap()
+        .load()
+        .unwrap();
+    let neutral = actor.render(Default::default(), 320, 180).unwrap();
+    let open = actor
+        .render(
+            orange_avatar::Pose {
+                mouth: 100,
+                ..Default::default()
+            },
+            320,
+            180,
+        )
+        .unwrap();
+    let half = actor
+        .render(
+            orange_avatar::Pose {
+                mouth: 30,
+                ..Default::default()
+            },
+            320,
+            180,
+        )
+        .unwrap();
+    let moving: Vec<_> = neutral
+        .pixels()
+        .zip(open.pixels())
+        .enumerate()
+        .filter(|(_, (a, b))| (0..3).map(|c| u16::from(a[c].abs_diff(b[c]))).sum::<u16>() > 48)
+        .map(|(idx, _)| (idx % 320, idx / 320))
+        .collect();
+    assert!(moving.len() > 20);
+    for (output_index, name) in ["native-a", "native-b"].into_iter().enumerate() {
+        let path = dir.join(format!("{name}.flv"));
+        let vp = packets(&path, "v:0");
+        let ap = packets(&path, "a:0");
+        assert!(vp.len() > 125 && ap.len() > 250);
+        assert!(vp[0]["flags"].as_str().unwrap().contains('K'));
+        let rgb = decode(
+            &path,
+            &[
+                "-map",
+                "0:v:0",
+                "-vf",
+                "scale=320:180",
+                "-fps_mode",
+                "passthrough",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+            ],
+        );
+        let audio = decode(
+            &path,
+            &["-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le"],
+        );
+        let pcm: Vec<i16> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|s| i16::from_le_bytes(*s))
+            .collect();
+        let frames = rgb.as_chunks::<{ 320 * 180 * 3 }>().0.iter();
+        assert_eq!(frames.len(), vp.len());
+        let mut first_mouth = None;
+        let mut voiced_frames = 0;
+        let mut slate_frames = 0;
+        for (i, frame) in frames.enumerate() {
+            let corner = &frame[..3];
+            if corner.iter().all(|c| *c < 65) {
+                slate_frames += 1;
+                continue;
+            }
+            let mut distance = [0u64; 3];
+            for &(x, y) in &moving {
+                let begin = (y * 320 + x) * 3;
+                for (sum, reference) in distance.iter_mut().zip([&neutral, &half, &open]) {
+                    for channel in 0..3 {
+                        *sum += u64::from(
+                            frame[begin + channel]
+                                .abs_diff(reference.get_pixel(x as u32, y as u32)[channel]),
+                        );
+                    }
+                }
+            }
+            if distance[0] > distance[1].min(distance[2]) {
+                first_mouth.get_or_insert(seconds(&vp[i]));
+                voiced_frames += 1;
+            }
+        }
+        let rms = |block: &[i16]| {
+            (block.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / block.len() as f64).sqrt()
+        };
+        let first_audio = pcm
+            .chunks(960)
+            .position(|p| rms(p) > 650.)
+            .expect("no decoded speech") as f64
+            * 0.020
+            + seconds(&ap[0]);
+        let origin = watched["destinations"][output_index]["source_origin_ms"]
+            .as_u64()
+            .unwrap()
+            * 48;
+        let audio_offset = (seconds(&ap[0]) * 48_000.).round() as u64;
+        for &(start_sample, length) in &answer_ranges {
+            let lo = (start_sample - origin - audio_offset) as usize;
+            let hi = lo + length as usize;
+            assert!(
+                rms(&pcm[lo..hi]) > 300.,
+                "model response missing from {name}"
+            );
+        }
+        let onset_diff = (first_audio - first_mouth.expect("no decoded mouth motion")).abs();
+        assert!(
+            voiced_frames > 12 && onset_diff <= 0.100,
+            "{name}: mouth frames {voiced_frames}, onset delta {onset_diff}"
+        );
+        assert!(
+            pcm.len() > 48_000 && rms(&pcm[pcm.len() - 48_000..]) < 30.,
+            "speech continued after interrupt"
+        );
+        assert!(slate_frames >= 20, "{name}: missing encoded fallback slate");
+        assert!(
+            vp.windows(2).all(|w| {
+                let gap = seconds(&w[1]) - seconds(&w[0]);
+                gap > 0. && gap < 0.041
+            }),
+            "video timestamp discontinuity"
+        );
+        eprintln!(
+            "{name}: {} video / {} audio packets, {} voiced mouth frames, onset delta {:.1} ms, final second quiet",
+            vp.len(),
+            ap.len(),
+            voiced_frames,
+            onset_diff * 1000.
+        );
+    }
+}
+
 fn admin(addr: &str, mut cmd: Value) -> Value {
     cmd["token"] = CONTROL_KEY.into();
     let mut conn = TcpStream::connect(addr).unwrap();

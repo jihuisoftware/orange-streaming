@@ -1,6 +1,9 @@
 mod config;
+mod encode;
 mod ingest;
+mod live_voice;
 mod monitor;
+mod native;
 mod output;
 mod rtmp;
 
@@ -17,14 +20,71 @@ use tokio::task::JoinSet;
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
-    SetEnabled { id: String, enabled: bool },
-    Snapshot,
+    Ask {
+        request_id: String,
+        model: String,
+        question: String,
+    },
+    Speak {
+        request_id: String,
+        text: String,
+    },
+    Interrupt,
+    SetEnabled {
+        id: String,
+        enabled: bool,
+    },
+    Snapshot {
+        #[serde(default)]
+        preview: bool,
+    },
     Shutdown,
 }
 
 fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json::Value {
+    if matches!(cmd, Command::Speak { .. } | Command::Ask { .. })
+        && room.voice.is_some()
+        && !monitor::accepts_native_cues()
+    {
+        return serde_json::json!({"error":"native programme is not ready"});
+    }
     match cmd {
-        Command::Snapshot => monitor::snapshot(),
+        Command::Ask {
+            request_id,
+            model,
+            question,
+        } => match room
+            .voice
+            .as_ref()
+            .ok_or("not a character programme")
+            .and_then(|v| {
+                v.submit(
+                    request_id,
+                    live_voice::Prompt::Ask { model, question },
+                    false,
+                )
+            }) {
+            Ok(id) => serde_json::json!({"generation":id}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::Speak { request_id, text } => match room
+            .voice
+            .as_ref()
+            .ok_or("not a character programme")
+            .and_then(|v| v.submit(request_id, live_voice::Prompt::Say(text), false))
+        {
+            Ok(id) => serde_json::json!({"generation":id}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::Interrupt => {
+            if let Some(v) = &room.voice {
+                v.cancel();
+                serde_json::json!({"interrupted":true})
+            } else {
+                serde_json::json!({"error":"not a character programme"})
+            }
+        }
+        Command::Snapshot { preview } => monitor::snapshot(preview),
         Command::Shutdown => {
             stop.send_replace(true);
             serde_json::json!({"stopping":true})
@@ -116,6 +176,11 @@ async fn main() -> io::Result<()> {
         .map(|_| watch::channel(true).0)
         .collect();
     let room = Arc::new(Room {
+        voice: config
+            .native
+            .as_ref()
+            .map(|source| live_voice::Voice::start(source.name.clone()))
+            .transpose()?,
         config,
         switches,
         publisher: Semaphore::new(1),
@@ -139,6 +204,16 @@ async fn main() -> io::Result<()> {
         serde_json::json!({"listening":listener.local_addr()?.to_string(),"control":control_addr}),
     );
     let mut clients = JoinSet::new();
+    let native_session = if let Some(source) = room.config.native.clone() {
+        monitor::report(serde_json::json!({"mode":"native","source":"preparing"}));
+        Some(tokio::spawn(native::run(
+            Arc::clone(&room),
+            source,
+            stopped.clone(),
+        )))
+    } else {
+        None
+    };
     let slots = Arc::new(Semaphore::new(8));
     let admin_slots = Arc::new(Semaphore::new(8));
     loop {
@@ -164,6 +239,7 @@ async fn main() -> io::Result<()> {
             }
             conn = listener.accept() => {
                 let (socket, _) = conn?;
+                if native_session.is_some(){drop(socket);continue;}
                 if let Ok(slot) = Arc::clone(&slots).try_acquire_owned() {
                     let room = Arc::clone(&room);
                     clients.spawn(async move {
@@ -175,7 +251,10 @@ async fn main() -> io::Result<()> {
             }
         }
     }
-    drop(keepalive);
+    keepalive.send_replace(true);
     clients.shutdown().await;
+    if let Some(job) = native_session {
+        let _ = job.await;
+    }
     Ok(())
 }

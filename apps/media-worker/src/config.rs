@@ -6,6 +6,8 @@ use url::Url;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[serde(default)]
+    pub native: Option<NativeSource>,
     pub listen: SocketAddr,
     pub app: String,
     pub stream_key: String,
@@ -18,6 +20,16 @@ pub struct Config {
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct NativeSource {
+    #[serde(default)]
+    pub name: String,
+    pub asset: orange_avatar::Asset,
+    #[serde(default)]
+    pub opening: String,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Destination {
     pub id: String,
     pub server: String,
@@ -26,6 +38,20 @@ pub struct Destination {
 
 impl Config {
     pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .native
+            .as_ref()
+            .is_some_and(|s| s.name.chars().count() > 128)
+        {
+            return Err("invalid character name");
+        }
+        if self
+            .native
+            .as_ref()
+            .is_some_and(|s| s.opening.chars().count() > 2000)
+        {
+            return Err("opening exceeds 2000 characters");
+        }
         if !self.listen.ip().is_loopback() || self.app.is_empty() || self.stream_key.is_empty() {
             return Err("expected loopback ingest and a non-empty application and stream key");
         }

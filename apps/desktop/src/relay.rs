@@ -1,4 +1,5 @@
 use crate::room::RoomStore;
+use base64::Engine as _;
 use eframe::egui;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,10 +20,19 @@ struct Target {
 }
 
 enum Action {
+    Ask(String, String, String),
     Inspect,
-    Start(Vec<(String, Target)>),
+    Start(Vec<(String, Target)>, Option<NativeStart>),
     Toggle(String, bool),
+    Speak(String, String),
+    Interrupt,
     Stop,
+}
+#[derive(serde::Serialize)]
+struct NativeStart {
+    name: String,
+    asset: orange_avatar::Asset,
+    opening: String,
 }
 
 #[derive(Deserialize)]
@@ -35,8 +45,22 @@ struct Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    preview: Option<Picture>,
     source: String,
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    programme: Value,
+    #[serde(default)]
+    cue: Value,
+    source_error: Option<String>,
     destinations: Vec<Output>,
+}
+#[derive(Deserialize)]
+struct Picture {
+    sample_48k: u64,
+    jpeg: String,
 }
 
 fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Option<Value>> {
@@ -59,7 +83,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     value["token"] = token.into();
     writeln!(socket, "{value}")?;
     let mut reply = String::new();
-    BufReader::new(socket.take(65536)).read_line(&mut reply)?;
+    BufReader::new(socket.take(128 * 1024)).read_line(&mut reply)?;
     let reply: Value =
         serde_json::from_str(&reply).map_err(|_| io::Error::other("无法验证媒体进程响应"))?;
     if reply.get("error").is_some() {
@@ -78,13 +102,21 @@ struct Manager {
 
 impl Manager {
     fn inspect(&self) -> io::Result<Option<Snapshot>> {
-        request(self.address, &self.token, json!({"command":"snapshot"}))?
-            .map(serde_json::from_value)
-            .transpose()
-            .map_err(io::Error::other)
+        request(
+            self.address,
+            &self.token,
+            json!({"command":"snapshot","preview":true}),
+        )?
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(io::Error::other)
     }
 
-    fn start(&self, targets: Vec<(String, Target)>) -> io::Result<Option<Snapshot>> {
+    fn start(
+        &self,
+        targets: Vec<(String, Target)>,
+        native: Option<NativeStart>,
+    ) -> io::Result<Option<Snapshot>> {
         if let Some(active) = self.inspect()? {
             return Ok(Some(active));
         }
@@ -92,7 +124,7 @@ impl Manager {
             .into_iter()
             .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key}))
             .collect();
-        let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,
+        let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
         let mut child = Command::new(&self.executable)
             .creation_flags(0x08000000)
@@ -129,8 +161,28 @@ impl Manager {
 
     fn execute(&self, action: Action) -> io::Result<Option<Snapshot>> {
         match action {
+            Action::Ask(id, model, question) => {
+                request(
+                    self.address,
+                    &self.token,
+                    json!({"command":"ask","request_id":id,"model":model,"question":question}),
+                )?;
+                self.inspect()
+            }
             Action::Inspect => self.inspect(),
-            Action::Start(targets) => self.start(targets),
+            Action::Start(targets, native) => self.start(targets, native),
+            Action::Speak(request_id, text) => {
+                request(
+                    self.address,
+                    &self.token,
+                    json!({"command":"speak","request_id":request_id,"text":text}),
+                )?;
+                self.inspect()
+            }
+            Action::Interrupt => {
+                request(self.address, &self.token, json!({"command":"interrupt"}))?;
+                self.inspect()
+            }
             Action::Toggle(id, enabled) => {
                 request(
                     self.address,
@@ -148,6 +200,11 @@ impl Manager {
 }
 
 pub struct Relay {
+    preview: Option<(u64, egui::TextureHandle)>,
+    question: String,
+    model: String,
+    use_actor: bool,
+    announce: String,
     inputs: [Target; 2],
     ingest_key: String,
     commands: mpsc::Sender<Action>,
@@ -159,7 +216,10 @@ pub struct Relay {
 }
 
 impl Relay {
-    pub fn open(store: &mut RoomStore) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    pub fn open(
+        store: &mut RoomStore,
+        rehearsal_model: &str,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let [token, ingest_key] = store.relay_keys()?;
         let manager = Manager {
             executable: std::env::current_exe()?.with_file_name("orange-media-worker.exe"),
@@ -178,6 +238,11 @@ impl Relay {
             }
         });
         let mut relay = Self {
+            preview: None,
+            question: String::new(),
+            model: rehearsal_model.to_owned(),
+            use_actor: true,
+            announce: String::new(),
             inputs: match store.saved_destinations()? {
                 Some(data) => serde_json::from_slice(&data)?,
                 None => Default::default(),
@@ -201,46 +266,212 @@ impl Relay {
         }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, store: &RoomStore) {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        store: &RoomStore,
+        asset: &orange_avatar::Asset,
+        actor_name: &str,
+        opening: &str,
+    ) {
         if let Ok(reply) = self.replies.try_recv() {
             self.busy = false;
             self.last = Instant::now();
             match reply {
                 Ok(snapshot) => {
+                    if let Some(pic) = snapshot.as_ref().and_then(|s| s.preview.as_ref()) {
+                        if self
+                            .preview
+                            .as_ref()
+                            .is_none_or(|(stamp, _)| *stamp != pic.sample_48k)
+                            && let Ok(bytes) =
+                                base64::engine::general_purpose::STANDARD.decode(&pic.jpeg)
+                            && image::ImageReader::with_format(
+                                std::io::Cursor::new(&bytes),
+                                image::ImageFormat::Jpeg,
+                            )
+                            .into_dimensions()
+                            .ok()
+                                == Some((320, 180))
+                            && let Ok(img) = image::load_from_memory_with_format(
+                                &bytes,
+                                image::ImageFormat::Jpeg,
+                            )
+                        {
+                            let rgb = img.into_rgb8();
+                            let color = egui::ColorImage::from_rgb([320, 180], rgb.as_raw());
+                            if let Some((stamp, tex)) = &mut self.preview {
+                                *stamp = pic.sample_48k;
+                                tex.set(color, egui::TextureOptions::LINEAR);
+                            } else {
+                                self.preview = Some((
+                                    pic.sample_48k,
+                                    ui.ctx().load_texture(
+                                        "live-programme",
+                                        color,
+                                        egui::TextureOptions::LINEAR,
+                                    ),
+                                ));
+                            }
+                        }
+                    } else {
+                        self.preview = None;
+                    }
                     self.snapshot = snapshot;
                     self.error.clear();
                 }
                 Err(e) => self.error = e.to_string(),
             }
         }
-        if !self.busy && self.last.elapsed() >= Duration::from_secs(2) {
+        let interval = if self.snapshot.as_ref().is_some_and(|s| s.mode == "native") {
+            Duration::from_millis(220)
+        } else {
+            Duration::from_secs(2)
+        };
+        if !self.busy && self.last.elapsed() >= interval {
             self.submit(Action::Inspect);
         }
         ui.ctx().request_repaint_after(if self.busy {
             Duration::from_millis(100)
         } else {
-            Duration::from_secs(1)
+            interval
         });
-        ui.heading("外部节目转推");
+        ui.heading("直播中控");
         ui.add_space(8.0);
-        ui.label("在 OBS 中选择自定义推流服务。启动接收后，即可把一路节目同时发送到选定目的地。");
-        ui.horizontal(|ui| {
-            ui.monospace(format!("rtmp://{INPUT}/live"));
-            if ui.button("复制服务器地址").clicked() {
-                ui.ctx().copy_text(format!("rtmp://{INPUT}/live"));
+        if self.snapshot.is_none() {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.use_actor, true, "当前角色");
+                ui.selectable_value(&mut self.use_actor, false, "外部节目");
+            });
+            if self.use_actor {
+                ui.label(format!("节目源：{actor_name} · 720p / 25 fps"));
+                ui.label("开播后，后台会使用房间的开场词生成中文播报。");
             }
-            if ui.button("复制输入推流码").clicked() {
-                ui.ctx().copy_text(self.ingest_key.clone());
-            }
-        });
+        }
+        let native = self
+            .snapshot
+            .as_ref()
+            .map_or(self.use_actor, |s| s.mode == "native");
+        if !native {
+            ui.label(
+                "在 OBS 中选择自定义推流服务。启动接收后，即可把一路节目同时发送到选定目的地。",
+            );
+            ui.horizontal(|ui| {
+                ui.monospace(format!("rtmp://{INPUT}/live"));
+                if ui.button("复制服务器地址").clicked() {
+                    ui.ctx().copy_text(format!("rtmp://{INPUT}/live"));
+                }
+                if ui.button("复制输入推流码").clicked() {
+                    ui.ctx().copy_text(self.ingest_key.clone());
+                }
+            });
+        }
         ui.separator();
         if let Some(snapshot) = &self.snapshot {
-            ui.label(if snapshot.source == "publishing" {
-                "正在接收节目"
-            } else {
-                "等待节目源"
+            ui.label(match (snapshot.source.as_str(), native) {
+                ("publishing", true) => "角色节目正在播出",
+                ("publishing", false) => "正在接收节目",
+                ("preparing", _) => "正在准备角色与编码器",
+                ("failed", _) => "节目源启动或编码失败",
+                _ => "等待节目源",
             });
+            if let Some(e) = &snapshot.source_error {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+            }
             let mut action = None;
+            if native && snapshot.source == "publishing" {
+                if let Some((_, tex)) = &self.preview {
+                    ui.image((tex.id(), egui::vec2(320., 180.)));
+                }
+                if snapshot.programme["rendering"] == false {
+                    ui.label("角色渲染暂时中断，正在发送备用画面。");
+                }
+                if let Some(frame) = snapshot.programme["frame"].as_u64() {
+                    let timing = if let Some(fps) = snapshot.programme["actual_fps"].as_f64() {
+                        format!(" · {fps:.1} fps")
+                    } else {
+                        String::new()
+                    };
+                    ui.label(format!("节目时长 {} 秒{timing}", frame / 25));
+                }
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.announce)
+                        .desired_rows(2)
+                        .char_limit(2000)
+                        .hint_text("本场插播词"),
+                );
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            !self.busy && !self.announce.trim().is_empty(),
+                            egui::Button::new("插播到直播"),
+                        )
+                        .clicked()
+                    {
+                        match crate::secrets::token() {
+                            Ok(id) => {
+                                action = Some(Action::Speak(id, self.announce.trim().to_owned()))
+                            }
+                            Err(e) => self.error = e.to_string(),
+                        }
+                    }
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new("打断播报"))
+                        .clicked()
+                    {
+                        action = Some(Action::Interrupt);
+                    }
+                });
+                if let Some(state) = snapshot.cue["state"].as_str() {
+                    ui.label(match state {
+                        "thinking" => "正在等待本机模型回答",
+                        "synthesizing" => "正在合成语音",
+                        "speaking" => "正在播报",
+                        "failed" => "本轮播报失败",
+                        "cancelled" => "已打断",
+                        "finished" => "播报结束",
+                        _ => "待机",
+                    });
+                }
+                if let Some(text) = snapshot.cue["utterance"].as_str() {
+                    ui.label(text);
+                }
+                if let Some(err) = snapshot.cue["error"].as_str() {
+                    ui.colored_label(ui.visuals().error_fg_color, err);
+                }
+                ui.separator();
+                ui.strong("直播问答");
+                ui.horizontal(|ui| {
+                    ui.label("本机 Ollama 模型");
+                    ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(128));
+                });
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.question)
+                        .desired_rows(2)
+                        .char_limit(800)
+                        .hint_text("向正在直播的角色提问"),
+                );
+                if ui
+                    .add_enabled(
+                        !self.busy
+                            && !self.question.trim().is_empty()
+                            && !self.model.trim().is_empty(),
+                        egui::Button::new("回答并播出"),
+                    )
+                    .clicked()
+                {
+                    match crate::secrets::token() {
+                        Ok(id) => {
+                            action = Some(Action::Ask(
+                                id,
+                                self.model.trim().into(),
+                                self.question.trim().into(),
+                            ))
+                        }
+                        Err(e) => self.error = e.to_string(),
+                    }
+                }
+            }
             for target in &snapshot.destinations {
                 ui.horizontal(|ui| {
                     ui.strong(&target.destination);
@@ -307,7 +538,14 @@ impl Relay {
                 .all(|t| t.server.trim().is_empty() == t.key.trim().is_empty());
             let ready = complete && self.inputs.iter().any(|t| !t.server.trim().is_empty());
             if ui
-                .add_enabled(ready && !self.busy, egui::Button::new("启动接收与转推"))
+                .add_enabled(
+                    ready && !self.busy,
+                    egui::Button::new(if self.use_actor {
+                        "开始角色直播"
+                    } else {
+                        "启动接收与转推"
+                    }),
+                )
                 .clicked()
             {
                 let targets = self
@@ -332,7 +570,14 @@ impl Relay {
                             .save_destinations(&bytes)
                             .map_err(std::io::Error::other)
                     }) {
-                    Ok(()) => self.submit(Action::Start(targets)),
+                    Ok(()) => self.submit(Action::Start(
+                        targets,
+                        self.use_actor.then(|| NativeStart {
+                            name: actor_name.to_owned(),
+                            asset: asset.clone(),
+                            opening: opening.to_owned(),
+                        }),
+                    )),
                     Err(e) => self.error = format!("保存目的地失败：{e}"),
                 }
             }
@@ -366,7 +611,7 @@ mod tests {
             key: "test".into(),
         };
         let initial = first
-            .start(vec![("output-1".into(), target)])
+            .start(vec![("output-1".into(), target)], None)
             .unwrap()
             .unwrap();
         drop(first);
@@ -378,7 +623,7 @@ mod tests {
                 .execute(Action::Toggle("output-1".into(), false))?
                 .unwrap();
             assert!(!state.destinations[0].enabled);
-            let restored = second.start(vec![])?.unwrap();
+            let restored = second.start(vec![], None)?.unwrap();
             assert_eq!(restored.destinations[0].state, "stopped");
             Ok(())
         })();

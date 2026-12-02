@@ -1,9 +1,17 @@
+use base64::Engine as _;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::sync::{Mutex, OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 struct Monitor {
+    preview_until: Option<Instant>,
+    picture: Value,
+    mode: String,
+    programme: Value,
+    cue: Value,
+    source_error: Value,
     source: String,
     outputs: BTreeMap<String, Value>,
     events: mpsc::SyncSender<Value>,
@@ -32,6 +40,12 @@ pub fn init<'a>(ids: impl Iterator<Item = &'a str>) {
     assert!(
         MONITOR
             .set(Mutex::new(Monitor {
+                preview_until: None,
+                picture: Value::Null,
+                mode: "external".into(),
+                programme: Value::Null,
+                cue: Value::Null,
+                source_error: Value::Null,
                 source: "idle".into(),
                 outputs,
                 events
@@ -40,7 +54,7 @@ pub fn init<'a>(ids: impl Iterator<Item = &'a str>) {
     );
 }
 
-pub fn report(event: Value) {
+pub fn report(mut event: Value) {
     let mut monitor = MONITOR
         .get()
         .expect("initialized monitor")
@@ -48,7 +62,8 @@ pub fn report(event: Value) {
         .expect("monitor lock");
     if let Some(state) = event["source"].as_str() {
         monitor.source = state.to_owned();
-        if state == "idle" {
+        monitor.source_error = event["source_error"].clone();
+        if matches!(state, "idle" | "failed") {
             for output in monitor.outputs.values_mut() {
                 output["state"] = if output["enabled"] == true {
                     "waiting_source"
@@ -56,6 +71,24 @@ pub fn report(event: Value) {
                     "stopped"
                 }
                 .into();
+            }
+        }
+    }
+    if let Some(mode) = event["mode"].as_str() {
+        monitor.mode = mode.to_owned();
+    }
+    if let Some(programme) = event.get("programme") {
+        monitor.programme = programme.clone();
+    }
+    if let Some(cue) = event.get("cue")
+        && cue["generation"].as_u64() >= monitor.cue["generation"].as_u64()
+    {
+        let new_turn = cue["generation"] != monitor.cue["generation"];
+        if new_turn {
+            monitor.cue = cue.clone();
+        } else if let Some(fields) = cue.as_object() {
+            for (key, value) in fields {
+                monitor.cue[key] = value.clone();
             }
         }
     }
@@ -80,14 +113,70 @@ pub fn report(event: Value) {
         }
     }
     // Console capture is best effort. A stalled/closed UI pipe cannot stall a stream.
+    // Live operators may inspect the answer in the authenticated snapshot. Keep text out of logs.
+    if let Some(cue) = event.get_mut("cue").and_then(Value::as_object_mut) {
+        cue.remove("utterance");
+    }
     let _ = monitor.events.try_send(event);
 }
 
-pub fn snapshot() -> Value {
+pub fn snapshot(preview: bool) -> Value {
+    let mut m = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    if preview {
+        m.preview_until = Some(Instant::now() + Duration::from_secs(2));
+    }
+    json!({"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":if preview{&m.picture}else{&Value::Null},"destinations":m.outputs.values().collect::<Vec<_>>()})
+}
+
+/// Sample the actual pre-encode programme only while an authenticated monitor is watching.
+pub fn preview_frame(sample: u64, rgba: &[u8], width: u32, height: u32) {
+    let monitor = MONITOR.get().expect("initialized monitor");
+    if !monitor
+        .lock()
+        .expect("monitor lock")
+        .preview_until
+        .is_some_and(|t| t > Instant::now())
+    {
+        return;
+    }
+    let (w, h) = (320, 180);
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let i = (((y * height / h) * width + x * width / w) * 4) as usize;
+            rgb.extend_from_slice(&rgba[i..i + 3]);
+        }
+    }
+    let mut jpeg = Vec::new();
+    if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 65)
+        .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
+        .is_ok()
+        && jpeg.len() < 48 * 1024
+    {
+        monitor.lock().expect("monitor lock").picture = json!({"sample_48k":sample,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)});
+    }
+}
+
+pub fn has_sending_target() -> bool {
+    MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock")
+        .outputs
+        .values()
+        .any(|v| v["enabled"] == true && v["state"] == "sending")
+}
+
+pub fn accepts_native_cues() -> bool {
     let m = MONITOR
         .get()
         .expect("initialized monitor")
         .lock()
         .expect("monitor lock");
-    json!({"source":m.source,"destinations":m.outputs.values().collect::<Vec<_>>()})
+    m.source == "publishing" && m.programme["rendering"] != false
 }
