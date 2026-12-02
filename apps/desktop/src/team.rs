@@ -3,6 +3,7 @@ mod assets;
 mod billing;
 mod calendar;
 mod console;
+mod nodes;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -579,6 +580,8 @@ impl Panel {
                         "team_created" => "新建团队",
                         "room_created" => "新建房间",
                         "room_updated" => "保存草稿",
+                        "node_draining" => "排空团队节点",
+                        "node_resumed" => "节点恢复接单",
                         "asset_published" => "发布角色版本",
                         "room_asset_selected" => "选择房间角色",
                         "member_invited" => "创建成员",

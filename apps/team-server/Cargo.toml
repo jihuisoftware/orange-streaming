@@ -28,3 +28,6 @@ orange-program = { path = "../../crates/program" }
 [dev-dependencies]
 tokio-native-tls="0.3"
 csv="1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }

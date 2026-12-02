@@ -50,6 +50,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("audience.sql"),
         include_str!("viewing.sql"),
         include_str!("assets.sql"),
+        include_str!("nodes.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -285,6 +286,15 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         Action::Runs { id } => crate::schedule::runs(&tx, team, id).await?,
         Action::SetCapacity { limit, room } => {
             crate::schedule::capacity(&tx, team, user.id, limit).await?;
+            Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
+        }
+        Action::SetNodeDrain {
+            room,
+            node,
+            revision,
+            drain,
+        } => {
+            crate::nodes::drain(&tx, team, user.id, room, node, revision, drain).await?;
             Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
         }
         Action::Calendar { room } => {

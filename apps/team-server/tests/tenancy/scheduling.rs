@@ -8,6 +8,8 @@ use tokio::time::sleep;
 mod billing;
 #[path = "../../../../tools/test-support/rtmps.rs"]
 mod gateway;
+#[path = "nodes.rs"]
+mod nodes;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -113,14 +115,7 @@ async fn fixture(
         })
         .collect();
     std::fs::write(&path,serde_json::to_vec(&json!({"team":team,"room":room,"name":"试播线路","actor":if idx==1{"orange-duck"}else{"copper-fox"},"destinations":destinations})).unwrap()).unwrap();
-    let node = |n| {
-        let mut command = server();
-        command.env(
-            "ORANGE_ASSET_CACHE",
-            dir.join(format!("node-cache-{idx}-{n}")),
-        );
-        playout_with(dsn, &path, command)
-    };
+    let node = |n| nodes::start_worker(dsn, dir, idx, n);
     let (agent, route) = node(0);
     let (competitor, same_route) = node(1);
     assert_eq!(route, same_route);
@@ -153,6 +148,7 @@ async fn admission(dsn: &str, client: &Client, url: &str, dir: &Path, a: &Fixtur
     let set_limit = |limit| json!({"operation":"set_capacity","room":room,"limit":limit});
     ok(client, url, &a.token, set_limit(1)).await;
     let scheduled = ok(client, url, &a.token, booking(a, when, 60, 411)).await;
+    nodes::legacy_assignment(dsn, scheduled["id"].as_i64().unwrap()).await;
     assert_eq!(
         call(client, url, &a.token, extra.clone()).await.0,
         StatusCode::CONFLICT
@@ -468,10 +464,12 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     );
     let selected = ok(&client, &url, &a.token, select(3, &fox)).await;
     pick["booking"]["revision"] = selected["revision"].clone();
+    nodes::prepare(&client, &url, &a, &b, dsn, dir).await;
     let first = ok(&client, &url, &a.token, pick).await;
     assert_eq!(first["asset_digest"], fox.digest());
-    let other = ok(&client, &url, &b.token, booking(&b, 0, 110, 22)).await;
     let live = wait_state(&client, &url, &a, &first["id"], "sending").await;
+    let other = ok(&client, &url, &b.token, booking(&b, 0, 110, 22)).await;
+    let contention = nodes::occupied(&client, &url, &a, &b, &first["id"], &other["id"]).await;
     wait_state(&client, &url, &b, &other["id"], "sending").await;
     tokio::join!(
         wait_outputs(&client, &url, &a, &first["id"], None),
@@ -494,6 +492,7 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         .iter()
         .position(|p| runner.contains(&format!("-{}-", p.0.id())))
         .unwrap();
+    assert_eq!(owner, 0, "only the shared node was eligible at booking");
     // A TLS target can join after the short opening. Send a new audible cue once
     // both receivers are connected, just as a director would during a viewer check.
     ok(&client,&url,&a.token,json!({"operation":"live_cue","id":first["id"],"generation":1,"request_id":format!("{:032x}",350),
@@ -653,6 +652,30 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         false,
     );
     ok(&client, &url, operator, second).await;
+    let takeover_nodes = nodes::inventory(&client, &url, &a).await;
+    assert_eq!(
+        nodes::named(&takeover_nodes, "spare-1")["active_show"],
+        first["id"]
+    );
+    let restarted = nodes::start_worker(dsn, dir, 1, 0);
+    assert_eq!(restarted.1, a.route);
+    a._agents.push(restarted.0);
+    let after_restart = nodes::inventory(&client, &url, &a).await;
+    let rejoined = nodes::named(&after_restart, "shared-host");
+    assert_eq!(rejoined["draining"], true);
+    assert!(rejoined["active_show"].is_null());
+    assert_eq!(rejoined["workers"].as_array().unwrap().len(), 1);
+    assert_ne!(rejoined["workers"][0], live["runner"]);
+    std::fs::write(
+        dir.join("node-fleet.json"),
+        serde_json::to_vec_pretty(&json!({
+            "topology":"three logical node identities on one physical Windows machine",
+            "capacity_check":contention,"takeover":takeover_nodes,"rejoined":after_restart,
+            "takeover_decode_secs":first_decode.unwrap().as_secs_f64()
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     for (f, id) in [(&a, &first["id"]), (&b, &other["id"])] {
         ok(
             &client,
@@ -691,6 +714,8 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .unwrap();
     assert_eq!(runs.len(), 2);
+    assert_eq!(runs[1]["node_name"], "shared-host");
+    assert_eq!(runs[0]["node_name"], "spare-1");
     assert_eq!(runs[1]["reason"], "lease_expired");
     assert_eq!(runs[0]["reason"], "ended");
     for i in 0..2 {

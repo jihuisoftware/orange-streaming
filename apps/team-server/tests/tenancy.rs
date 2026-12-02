@@ -200,7 +200,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             .output()
             .unwrap();
         let version = String::from_utf8_lossy(&version.stdout);
-        if matches!(version.trim(), "2" | "3" | "4" | "5") {
+        if matches!(version.trim(), "2" | "3" | "4" | "5" | "6") {
             Some((
                 version.trim() == "2",
                 scheduling::legacy(&dsn, &client, dir.path(), &old).await,

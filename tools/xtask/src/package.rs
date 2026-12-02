@@ -74,11 +74,36 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
     let version = env!("CARGO_PKG_VERSION");
     let dir = target.join("installer");
     fs::create_dir_all(&dir)?;
+    // WiX reads inputs separately for the FileHash table and for the cabinet.
+    // Use private copies so an editor save or another Cargo build cannot change
+    // an input between the two reads.
+    let inputs = tempfile::Builder::new()
+        .prefix("wix-inputs-")
+        .tempdir_in(&dir)?;
+    let layout = Path::new("packaging/windows");
+    fs::create_dir_all(inputs.path().join(layout))?;
+    for file in [
+        "product.wxs",
+        "team-service.md",
+        "character-formats.md",
+        "blender-authoring.md",
+        "platforms.md",
+    ] {
+        fs::copy(
+            root.join(layout).join(file),
+            inputs.path().join(layout).join(file),
+        )?;
+    }
     let name = format!("OrangeStreaming-{version}-x64.msi");
     let path = dir.join(&name);
+    let wix = if wix.is_relative() && wix.components().count() > 1 {
+        root.join(wix)
+    } else {
+        wix
+    };
     let mut package = Command::new(wix);
     package
-        .current_dir(&root)
+        .current_dir(inputs.path())
         .args([
             "build",
             "packaging/windows/product.wxs",
@@ -96,7 +121,9 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
         let file = paths
             .get(bin)
             .ok_or_else(|| format!("missing Cargo artifact {bin}"))?;
-        package.arg("-d").arg(format!("{define}={file}"));
+        let staged_name = format!("{bin}.exe");
+        fs::copy(file, inputs.path().join(&staged_name))?;
+        package.arg("-d").arg(format!("{define}={staged_name}"));
     }
     if !package.arg("-o").arg(&path).status()?.success() {
         return Err("WiX build failed".into());

@@ -8,7 +8,8 @@ const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 const CONFLICT: StatusCode = StatusCode::CONFLICT;
 pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_program::team::Reply> {
     one(tx, team, id).await?;
-    let rows=tx.query("SELECT x.generation,x.runner,x.began,x.ended,x.reason FROM os_playout_runs x
+    let rows=tx.query("SELECT x.generation,x.runner,x.began,x.ended,x.reason,n.name FROM os_playout_runs x
+        LEFT JOIN os_nodes n ON n.id=x.node
         JOIN os_schedules s ON s.id=x.schedule WHERE s.team=$1 AND s.id=$2 ORDER BY x.generation DESC LIMIT 100",&[&team,&id]).await.map_err(|_|DB)?;
     let attempts = rows
         .iter()
@@ -18,6 +19,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
             began: r.get(2),
             ended: r.get(3),
             reason: r.get(4),
+            node_name: r.get(5),
         })
         .collect();
     Ok(orange_program::team::Reply::Runs {
@@ -88,6 +90,7 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
         .collect();
     Ok(Calendar {
         room,
+        nodes: crate::nodes::list(tx, team, room).await?,
         capacity: row.get(0),
         routes,
         shows,

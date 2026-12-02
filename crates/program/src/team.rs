@@ -166,6 +166,12 @@ pub enum Action {
     Calendar {
         room: i64,
     },
+    SetNodeDrain {
+        room: i64,
+        node: i64,
+        revision: i64,
+        drain: bool,
+    },
     Book {
         booking: Booking,
     },
@@ -217,6 +223,7 @@ impl Action {
             | Self::Book { .. }
             | Self::StopBooking { .. } => Role::Operator,
             Self::SetUsagePolicy { .. }
+            | Self::SetNodeDrain { .. }
             | Self::Members
             | Self::Invite { .. }
             | Self::ChangeMember { .. }
@@ -238,6 +245,7 @@ impl Action {
                 | Self::Book { .. }
                 | Self::StopBooking { .. }
                 | Self::SetCapacity { .. }
+                | Self::SetNodeDrain { .. }
         )
     }
 }
@@ -357,6 +365,8 @@ pub struct Route {
 }
 #[derive(Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default)]
+    pub node_name: Option<String>,
     pub generation: i32,
     pub runner: String,
     pub began: i64,
@@ -386,7 +396,39 @@ pub struct Show {
 #[derive(Deserialize, Serialize)]
 pub struct Calendar {
     pub room: i64,
+    #[serde(default)]
+    pub nodes: Vec<NodeRoute>,
     pub capacity: i32,
     pub routes: Vec<Route>,
     pub shows: Vec<Show>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Adapter {
+    pub name: String,
+    pub dedicated_mib: u64,
+    pub shared_mib: u64,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct NodeHardware {
+    pub arch: String,
+    pub cpu_threads: Option<usize>,
+    /// None means that the operating system could not enumerate adapters.
+    pub adapters: Option<Vec<Adapter>>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct NodeRoute {
+    pub node: i64,
+    pub name: String,
+    pub route: i64,
+    pub revision: i64,
+    pub draining: bool,
+    pub slots: Option<i32>,
+    /// None if the deployment has no machine-wide limit.
+    #[serde(default)]
+    pub slot_available: Option<bool>,
+    pub hardware: NodeHardware,
+    pub workers: Vec<String>,
+    pub last_seen: i64,
+    pub active_show: Option<i64>,
 }

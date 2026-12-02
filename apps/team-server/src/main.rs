@@ -2,6 +2,7 @@ mod assets;
 mod audience;
 mod billing;
 mod control;
+mod nodes;
 mod playout;
 mod schedule;
 mod store;

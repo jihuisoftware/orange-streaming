@@ -17,7 +17,7 @@ pub fn state(s: &str) -> &str {
         other => other,
     }
 }
-fn local_time(seconds: i64) -> String {
+pub(super) fn local_time(seconds: i64) -> String {
     Local
         .timestamp_opt(seconds, 0)
         .single()
@@ -98,6 +98,11 @@ impl Editor {
             return action;
         };
         ui.label(format!("团队并发上限 {} 场", cal.capacity));
+        ui.collapsing("播出节点与维护", |ui| {
+            if let Some(choice) = super::nodes::show(ui, &cal.nodes, room.id, role) {
+                action = Some(choice);
+            }
+        });
         if role == Role::Admin {
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut self.capacity).range(1..=128));
@@ -233,8 +238,9 @@ impl Editor {
                     }
                     for r in runs {
                         ui.label(format!(
-                            "第 {} 次 · {} · {} · {}",
+                            "第 {} 次 · {} · {} · {} · {}",
                             r.generation,
+                            r.node_name.as_deref().unwrap_or("未记录节点名"),
                             r.runner,
                             local_time(r.began),
                             r.reason.as_deref().unwrap_or("执行中")

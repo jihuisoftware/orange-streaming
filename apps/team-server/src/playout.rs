@@ -120,12 +120,20 @@ impl Output {
     }
 }
 struct Job {
+    node: i64,
+    runner: String,
     asset_digest: Option<String>,
     generation: i32,
     id: i64,
     draft: Draft,
 }
-async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Option<Job>> {
+async fn claim(
+    pool: &Pool,
+    out: &Output,
+    route: i64,
+    node: i64,
+    runner: &str,
+) -> Result<Option<Job>> {
     let mut db = pool.get().await?;
     let tx = db.transaction().await?;
     let team = out.profile.team;
@@ -154,6 +162,7 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
         &[&team, &now],
     )
     .await?;
+    crate::nodes::pulse(&tx, route, node, runner, now).await?;
     // The media watchdog expires after six seconds without a fresh supervisor message.
     // Allow a longer grace before handing the same frozen slot to another process.
     tx.execute(
@@ -178,6 +187,7 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
     let count:i64=tx.query_one("SELECT count(*) FROM os_schedules WHERE team=$1 AND state IN ('starting','sending','stopping')",&[&team]).await?.get(0);
     if let Some(row) = row
         && count < i64::from(cap)
+        && crate::nodes::available(&tx, team, node).await?
     {
         let id: i64 = row.get(0);
         let draft = serde_json::from_str(row.get::<_, &str>(1))?;
@@ -196,15 +206,17 @@ async fn claim(pool: &Pool, out: &Output, route: i64, runner: &str) -> Result<Op
             return Ok(None);
         }
         let generation=tx.query_one(
-            "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3 WHERE id=$1 RETURNING attempts",
-            &[&id,&now,&runner]).await?.get(0);
+            "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3,node=$4 WHERE id=$1 RETURNING attempts",
+            &[&id,&now,&runner,&node]).await?.get(0);
         tx.execute(
-            "INSERT INTO os_playout_runs(schedule,generation,runner,began) VALUES($1,$2,$3,$4)",
-            &[&id, &generation, &runner, &now],
+            "INSERT INTO os_playout_runs(schedule,generation,runner,began,node) VALUES($1,$2,$3,$4,$5)",
+            &[&id, &generation, &runner, &now,&node],
         )
         .await?;
         tx.commit().await?;
         return Ok(Some(Job {
+            node,
+            runner: runner.to_owned(),
             asset_digest,
             id,
             draft,
@@ -243,6 +255,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
         &[&route, &now],
     )
     .await?;
+    crate::nodes::pulse(&tx, route, job.node, &job.runner, now).await?;
     let grant = if changed == 1 {
         if let Some(s) = media.sample.as_deref() {
             crate::billing::record(&tx, job.id, job.generation, s).await?;
@@ -447,32 +460,25 @@ async fn play(
 }
 pub async fn run(pool: &Pool, file: &str) -> Result<()> {
     let out = Output::load(file)?;
-    let route: i64 = pool
-        .get()
-        .await?
-        .query_one(
-            "INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
-        VALUES($1,$2,$3,$4,$5,floor(extract(epoch from clock_timestamp()))::bigint)
-        ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=excluded.seen_at RETURNING id",
-            &[
-                &out.profile.team,
-                &out.profile.room,
-                &out.profile.name,
-                &out.fingerprint,
-                &out.hashes,
-            ],
-        )
-        .await?
-        .get(0);
     let runner = format!(
         "{}-{}-{:08x}",
         std::env::var("COMPUTERNAME").unwrap_or_else(|_| "playout".into()),
         std::process::id(),
         rand::random::<u32>()
     );
+    let (route, node) = crate::nodes::register(
+        pool,
+        out.profile.team,
+        out.profile.room,
+        &out.profile.name,
+        &out.fingerprint,
+        &out.hashes,
+        &runner,
+    )
+    .await?;
     println!(
         "{}",
-        json!({"route":route,"room":out.profile.room,"runner":runner})
+        json!({"route":route,"room":out.profile.room,"runner":runner,"node":node})
     );
     std::io::stdout().flush()?;
     let (stop, mut drain) = watch::channel(false);
@@ -484,7 +490,7 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
         if *drain.borrow() {
             return Ok(());
         }
-        match claim(pool, &out, route, &runner).await {
+        match claim(pool, &out, route, node, &runner).await {
             Ok(Some(job)) => match play(pool, &out, route, &job, &drain).await {
                 Ok((outcome, media)) => {
                     if finish(pool, &job, outcome, &media).await.is_err() {

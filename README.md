@@ -1,6 +1,21 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.16 可用 2D 图层角色、Blender 四足动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持共享角色版本、协作制稿、定时开停播、故障接管、远程插播与审核，以及按房间和场次对账。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.17 可用 2D 图层角色、Blender 四足动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持共享角色版本、协作制稿、定时开停播、节点维护与故障接管、远程插播与审核，以及按房间和场次对账。
+
+## 管理播出节点
+
+在「团队工作台」打开房间，刷新排期并展开「播出节点与维护」，可查看每条线路已注册的节点、在线进程、当前场次、CPU 与显卡信息。管理员能让指定节点播完本团队现有场次并停止接新单。维护设置在执行进程重启后保留。共享工作站可以设置整机并发上限，多个团队同时开播也要共同遵守。达到上限时，桌面会显示名额已满，调度器可将排期交给同线路的其他可用节点。场次历史保留每次接管的稳定节点名和进程名。[节点部署与维护](packaging/windows/team-service.md)
+
+2026-12-03 使用实际安装的 0.1.17，在一台 Windows 机器上配置三个逻辑节点标识。两团队争用整机唯一名额时，第二个团队的执行进程持续报告心跳，队列保持零次派发。启用它的备用节点后节目开播。随后终止第一团队的主执行进程，到接收端解出备用首帧用时 34.41 秒。另一房间的两路分别收到 1,035 和 1,110 个时间戳连续的视频包。新进程使用原节点名重新注册后，团队排空状态保留，备用场次继续播出。节点报告 18 个可用 CPU 线程及 Intel Arc Graphics。本次为单机短测，双物理节点 24 小时耐久另行验收。原始记录位于 `target/interop/schedule-1796239142-29172`。
+
+节点调度回归使用 PostgreSQL 17 和独立的 FFmpeg 接收器。把 `ORANGE_TEST_PG_BIN` 和 `FFMPEG_BIN` 分别指向包含这些程序的目录，在有中文合成声音的 Windows 用户会话中运行以下命令。每次运行使用新的临时数据库，`node-fleet.json` 与实际收流文件保存在单独的试验目录。
+
+```powershell
+cargo build --locked --release -p orange-team-server -p orange-media-worker -p orange-avatar-worker
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/release/orange-team-server.exe).Path
+$env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+cargo test --locked -p orange-team-server --test tenancy -- --ignored --nocapture
+```
 
 ## 将制作好的角色交给团队播出
 
