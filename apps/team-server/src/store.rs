@@ -1,0 +1,390 @@
+use axum::http::StatusCode;
+use deadpool_postgres::{Manager, Pool};
+use orange_program::team::*;
+use postgres_native_tls::MakeTlsConnector;
+use rand::{RngCore, rngs::OsRng};
+use sha2::{Digest, Sha256};
+use std::{error::Error, fmt::Write, time::Duration};
+use tokio_postgres::{
+    Config, Row, Transaction,
+    config::{Host, SslMode},
+};
+
+type Failure = Box<dyn Error + Send + Sync>;
+pub type Api<T> = Result<T, StatusCode>;
+const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+
+pub async fn open(dsn: &str) -> Result<Pool, Failure> {
+    let mut cfg: Config = dsn.parse().map_err(|_| "invalid ORANGE_DATABASE_URL")?;
+    let local = !cfg.get_hosts().is_empty()
+        && cfg.get_hosts().iter().all(|host| match host {
+            Host::Tcp(name) => {
+                name == "localhost"
+                    || name
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+            }
+            #[cfg(unix)]
+            Host::Unix(_) => false,
+        });
+    if !local && cfg.get_ssl_mode() != SslMode::Require {
+        return Err("remote PostgreSQL requires sslmode=require and a trusted certificate".into());
+    }
+    cfg.connect_timeout(Duration::from_secs(5));
+    cfg.options("-c statement_timeout=8000 -c lock_timeout=4000 -c idle_in_transaction_session_timeout=10000");
+    let tls = MakeTlsConnector::new(native_tls::TlsConnector::new()?);
+    let pool = Pool::builder(Manager::new(cfg, tls)).max_size(12).build()?;
+    let mut conn = pool.get().await?;
+    let tx = conn.transaction().await?;
+    tx.query_one("SELECT pg_advisory_xact_lock(1925018395)", &[])
+        .await?;
+    let exists: bool = tx
+        .query_one("SELECT to_regclass('os_schema') IS NOT NULL", &[])
+        .await?
+        .get(0);
+    if exists {
+        let rows = tx
+            .query("SELECT version FROM os_schema ORDER BY version", &[])
+            .await?;
+        if rows.len() != 1 || rows[0].get::<_, i32>(0) != 1 {
+            return Err("unsupported team schema".into());
+        }
+    } else {
+        tx.batch_execute(include_str!("schema.sql")).await?;
+    }
+    tx.commit().await?;
+    Ok(pool)
+}
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= 120 && !name.chars().any(char::is_control)
+}
+async fn issue(tx: &Transaction<'_>, team: i64, name: &str, role: Role) -> Api<Issued> {
+    if !valid_name(name) {
+        return Err(BAD);
+    }
+    let mut bytes = [0u8; 32];
+    OsRng.try_fill_bytes(&mut bytes).map_err(|_| DB)?;
+    let mut token = String::with_capacity(64);
+    for b in bytes {
+        write!(&mut token, "{b:02x}").unwrap();
+    }
+    let digest = Sha256::digest(token.as_bytes()).to_vec();
+    let row = tx
+        .query_one(
+            "INSERT INTO os_members(team,name,role,token_hash) VALUES($1,$2,$3,$4) RETURNING id",
+            &[&team, &name.trim(), &role.key(), &digest],
+        )
+        .await
+        .map_err(|e| {
+            if e.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION) {
+                StatusCode::CONFLICT
+            } else {
+                DB
+            }
+        })?;
+    Ok(Issued {
+        id: row.get(0),
+        token,
+    })
+}
+pub async fn create_team(pool: &Pool, name: &str, admin: &str) -> Result<Issued, Failure> {
+    if !valid_name(name) || !valid_name(admin) {
+        return Err("invalid team or administrator name".into());
+    }
+    let mut conn = pool.get().await?;
+    let tx = conn.transaction().await?;
+    let team: i64 = tx
+        .query_one(
+            "INSERT INTO os_teams(name) VALUES($1) RETURNING id",
+            &[&name.trim()],
+        )
+        .await?
+        .get(0);
+    let member = issue(&tx, team, admin, Role::Admin)
+        .await
+        .map_err(|_| "cannot create administrator")?;
+    audit(&tx, team, member.id, "team_created", team, "")
+        .await
+        .map_err(|_| "cannot record team creation")?;
+    tx.commit().await?;
+    Ok(member)
+}
+async fn audit(
+    tx: &Transaction<'_>,
+    team: i64,
+    member: i64,
+    action: &str,
+    subject: i64,
+    detail: &str,
+) -> Api<()> {
+    tx.execute(
+        "INSERT INTO os_events(team,member,action,subject,detail) VALUES($1,$2,$3,$4,$5)",
+        &[&team, &member, &action, &subject, &detail],
+    )
+    .await
+    .map_err(|_| DB)?;
+    Ok(())
+}
+fn member(r: &Row) -> Api<Member> {
+    let role = match r.get::<_, &str>("role") {
+        "admin" => Role::Admin,
+        "operator" => Role::Operator,
+        "viewer" => Role::Viewer,
+        _ => return Err(DB),
+    };
+    Ok(Member {
+        id: r.get("id"),
+        name: r.get("name"),
+        active: r.get("active"),
+        role,
+    })
+}
+fn room(r: Row) -> Api<Room> {
+    Ok(Room {
+        id: r.get("id"),
+        revision: r.get("revision"),
+        draft: Draft {
+            title: r.get("title"),
+            opening: r.get("opening"),
+            rundown: serde_json::from_str(r.get("sheet")).map_err(|_| DB)?,
+        },
+    })
+}
+async fn read_room(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Room> {
+    let row = tx
+        .query_opt(
+            "SELECT id,revision,title,opening,rundown::text AS sheet FROM os_rooms
+         WHERE team=$1 AND id=$2",
+            &[&team, &id],
+        )
+        .await
+        .map_err(|_| DB)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    room(row)
+}
+pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
+    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let digest = Sha256::digest(token.as_bytes()).to_vec();
+    let mut conn = pool.get().await.map_err(|_| DB)?;
+    let tx = conn.transaction().await.map_err(|_| DB)?;
+    let team: i64 = tx
+        .query_opt(
+            "SELECT team FROM os_members WHERE token_hash=$1 AND active",
+            &[&digest],
+        )
+        .await
+        .map_err(|_| DB)?
+        .ok_or(StatusCode::UNAUTHORIZED)?
+        .get(0);
+    // Re-read the membership after taking the team lock. A concurrent revocation is then
+    // ordered before or after this entire operation, including its event and response data.
+    let lock = if op.changes_data() {
+        "SELECT name FROM os_teams WHERE id=$1 FOR UPDATE"
+    } else {
+        "SELECT name FROM os_teams WHERE id=$1 FOR SHARE"
+    };
+    let name: String = tx.query_one(lock, &[&team]).await.map_err(|_| DB)?.get(0);
+    let user = member(
+        &tx.query_opt(
+            "SELECT id,name,role,active FROM os_members WHERE team=$1 AND token_hash=$2 AND active",
+            &[&team, &digest],
+        )
+        .await
+        .map_err(|_| DB)?
+        .ok_or(StatusCode::UNAUTHORIZED)?,
+    )?;
+    let allowed = match op.permission() {
+        Role::Viewer => true,
+        Role::Operator => user.role != Role::Viewer,
+        Role::Admin => user.role == Role::Admin,
+    };
+    if !allowed {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let reply = match op {
+        Action::Workspace => {
+            let rooms = tx
+                .query(
+                    "SELECT id,title,revision FROM os_rooms WHERE team=$1 ORDER BY id",
+                    &[&team],
+                )
+                .await
+                .map_err(|_| DB)?
+                .iter()
+                .map(|r| RoomSummary {
+                    id: r.get(0),
+                    title: r.get(1),
+                    revision: r.get(2),
+                })
+                .collect();
+            Reply::Workspace(Workspace {
+                id: team,
+                name,
+                member: user,
+                rooms,
+            })
+        }
+        Action::Room { id } => Reply::Room(read_room(&tx, team, id).await?),
+        Action::CreateRoom { request_id, draft } => {
+            if !draft.validate()
+                || request_id.len() != 32
+                || !request_id.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err(BAD);
+            }
+            let hash = Sha256::digest(serde_json::to_vec(&draft).map_err(|_| BAD)?).to_vec();
+            let previous=tx.query_opt(
+                "SELECT id,request_hash FROM os_rooms WHERE team=$1 AND created_by=$2 AND request_id=$3",
+                &[&team,&user.id,&request_id],
+            ).await.map_err(|_|DB)?;
+            let id = if let Some(row) = previous {
+                if row.get::<_, Vec<u8>>(1) != hash {
+                    return Err(StatusCode::CONFLICT);
+                }
+                row.get(0)
+            } else {
+                let sheet = serde_json::to_string(&draft.rundown).map_err(|_| BAD)?;
+                let row=tx.query_one(
+                    "INSERT INTO os_rooms(team,title,opening,rundown,created_by,request_id,request_hash)
+                     VALUES($1,$2,$3,$4::text::jsonb,$5,$6,$7) RETURNING id",
+                    &[&team,&draft.title.trim(),&draft.opening,&sheet,&user.id,&request_id,&hash],
+                ).await.map_err(|_|DB)?;
+                let id = row.get(0);
+                audit(&tx, team, user.id, "room_created", id, "1").await?;
+                id
+            };
+            Reply::Room(read_room(&tx, team, id).await?)
+        }
+        Action::UpdateRoom { id, change } => {
+            let draft = change.draft;
+            if !draft.validate() {
+                return Err(BAD);
+            }
+            let current = read_room(&tx, team, id).await?;
+            if current.revision != change.revision {
+                return Err(StatusCode::CONFLICT);
+            }
+            let sheet = serde_json::to_string(&draft.rundown).map_err(|_| BAD)?;
+            tx.execute(
+                "UPDATE os_rooms SET title=$3,opening=$4,rundown=$5::text::jsonb,revision=revision+1
+                 WHERE team=$1 AND id=$2",
+                &[&team,&id,&draft.title.trim(),&draft.opening,&sheet],
+            ).await.map_err(|_|DB)?;
+            audit(
+                &tx,
+                team,
+                user.id,
+                "room_updated",
+                id,
+                &(current.revision + 1).to_string(),
+            )
+            .await?;
+            Reply::Room(read_room(&tx, team, id).await?)
+        }
+        Action::Members => {
+            let rows = tx
+                .query(
+                    "SELECT id,name,role,active FROM os_members WHERE team=$1 ORDER BY id",
+                    &[&team],
+                )
+                .await
+                .map_err(|_| DB)?;
+            Reply::Members(rows.iter().map(member).collect::<Api<_>>()?)
+        }
+        Action::Invite { invite } => {
+            let new = issue(&tx, team, &invite.name, invite.role).await?;
+            audit(
+                &tx,
+                team,
+                user.id,
+                "member_invited",
+                new.id,
+                invite.role.key(),
+            )
+            .await?;
+            Reply::Issued(new)
+        }
+        Action::ChangeMember { id, change } => {
+            let target = member(
+                &tx.query_opt(
+                    "SELECT id,name,role,active FROM os_members WHERE team=$1 AND id=$2",
+                    &[&team, &id],
+                )
+                .await
+                .map_err(|_| DB)?
+                .ok_or(StatusCode::NOT_FOUND)?,
+            )?;
+            if !target.active {
+                return Err(StatusCode::CONFLICT);
+            }
+            if target.role == Role::Admin && (!change.active || change.role != Role::Admin) {
+                let admins: i64 = tx
+                    .query_one(
+                        "SELECT count(*) FROM os_members WHERE team=$1 AND role='admin' AND active",
+                        &[&team],
+                    )
+                    .await
+                    .map_err(|_| DB)?
+                    .get(0);
+                if admins == 1 {
+                    return Err(StatusCode::CONFLICT);
+                }
+            }
+            tx.execute(
+                "UPDATE os_members SET role=$3,active=$4,token_hash=CASE WHEN $4 THEN token_hash ELSE NULL END
+                 WHERE team=$1 AND id=$2",
+                &[&team,&id,&change.role.key(),&change.active],
+            ).await.map_err(|_|DB)?;
+            audit(
+                &tx,
+                team,
+                user.id,
+                if change.active {
+                    "role_changed"
+                } else {
+                    "member_revoked"
+                },
+                id,
+                &format!(
+                    "{} → {}",
+                    target.role.key(),
+                    if change.active {
+                        change.role.key()
+                    } else {
+                        "revoked"
+                    }
+                ),
+            )
+            .await?;
+            Reply::Updated
+        }
+        Action::Events { after } => {
+            if after < 0 {
+                return Err(BAD);
+            }
+            let rows=tx.query(
+                "SELECT sequence,to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
+                        member,action,subject,detail FROM os_events
+                 WHERE team=$1 AND sequence>$2 ORDER BY sequence LIMIT 200",
+                &[&team,&after],
+            ).await.map_err(|_|DB)?;
+            Reply::Events(
+                rows.iter()
+                    .map(|r| Event {
+                        sequence: r.get(0),
+                        at: r.get(1),
+                        member: r.get(2),
+                        action: r.get(3),
+                        subject: r.get(4),
+                        detail: r.get(5),
+                    })
+                    .collect(),
+            )
+        }
+    };
+    tx.commit().await.map_err(|_| DB)?;
+    Ok(reply)
+}

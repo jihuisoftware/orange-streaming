@@ -10,6 +10,7 @@ mod room;
 mod secrets;
 mod speech;
 mod studio;
+mod team;
 
 use eframe::egui;
 

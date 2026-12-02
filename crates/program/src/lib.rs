@@ -2,6 +2,7 @@
 pub mod canvas;
 pub mod materials;
 pub mod rundown;
+pub mod team;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 

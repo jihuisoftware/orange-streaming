@@ -1,0 +1,366 @@
+use rand::{RngCore, rngs::OsRng};
+use reqwest::{Client, StatusCode};
+use serde_json::{Value, json};
+use std::{
+    ffi::OsStr,
+    io::{BufRead, BufReader},
+    net::TcpListener,
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+};
+
+fn run(cmd: &mut Command) {
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+struct Cluster {
+    bin: PathBuf,
+    data: PathBuf,
+}
+impl Drop for Cluster {
+    fn drop(&mut self) {
+        let _ = Command::new(self.bin.join("pg_ctl"))
+            .arg("-D")
+            .arg(&self.data)
+            .args(["-m", "fast", "-w", "stop"])
+            .output();
+    }
+}
+struct Service(Child);
+fn server() -> Command {
+    Command::new(
+        std::env::var_os("ORANGE_TEST_TEAM_SERVER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_orange-team-server").into()),
+    )
+}
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn start(dsn: &str) -> (Service, String) {
+    let mut child = server()
+        .env("ORANGE_DATABASE_URL", dsn)
+        .env("ORANGE_TEAM_LISTEN", "127.0.0.1:0")
+        .arg("serve")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let address = serde_json::from_str::<Value>(&line).unwrap()["listening"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (Service(child), format!("http://{address}/v1/team"))
+}
+fn admin(dsn: &str, name: &str) -> Value {
+    let out = server()
+        .env("ORANGE_DATABASE_URL", dsn)
+        .args(["create-team", name, "主管"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+async fn call(client: &Client, url: &str, token: &str, op: Value) -> (StatusCode, Value) {
+    let response = client
+        .post(url)
+        .bearer_auth(token)
+        .json(&op)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.bytes().await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+async fn ok(client: &Client, url: &str, token: &str, op: Value) -> Value {
+    let (status, body) = call(client, url, token, op).await;
+    assert_eq!(status, StatusCode::OK);
+    body["data"].clone()
+}
+#[tokio::test]
+#[ignore = "starts a disposable password-authenticated PostgreSQL cluster and two successive real HTTP services"]
+async fn postgres_membership_revocation_and_draft_isolation() {
+    let bin =
+        PathBuf::from(std::env::var_os("ORANGE_TEST_PG_BIN").expect("set ORANGE_TEST_PG_BIN"));
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("cluster");
+    let pwfile = dir.path().join("init.pw");
+    let pw = format!("{:016x}{:016x}", OsRng.next_u64(), OsRng.next_u64());
+    std::fs::write(&pwfile, &pw).unwrap();
+    run(Command::new(bin.join("initdb"))
+        .arg("-D")
+        .arg(&data)
+        .args([
+            "-A",
+            "scram-sha-256",
+            "-U",
+            "orange",
+            "--locale=C",
+            "--encoding=UTF8",
+            "--pwfile",
+        ])
+        .arg(&pwfile));
+    std::fs::remove_file(pwfile).unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let opts = format!("-p {port} -h 127.0.0.1");
+    // Windows Postgres inherits pg_ctl handles. Pipe-based capture would wait for
+    // the database daemon to exit before allowing the client tests to start.
+    let started = Command::new(bin.join("pg_ctl"))
+        .arg("-D")
+        .arg(&data)
+        .arg("-l")
+        .arg(dir.path().join("pg.log"))
+        .args([
+            OsStr::new("-o"),
+            OsStr::new(&opts),
+            OsStr::new("-w"),
+            OsStr::new("start"),
+        ])
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(started.success());
+    let _cluster = Cluster {
+        bin: bin.clone(),
+        data,
+    };
+    let tool = |name: &str, user: &str, password: &str| {
+        let mut cmd = Command::new(bin.join(name));
+        cmd.env("PGHOST", "127.0.0.1")
+            .env("PGPORT", port.to_string())
+            .env("PGUSER", user)
+            .env("PGPASSWORD", password)
+            .env("PGSSLMODE", "disable");
+        cmd
+    };
+    let app_pw = format!("{:016x}{:016x}", OsRng.next_u64(), OsRng.next_u64());
+    let mut psql = tool("psql", "orange", &pw)
+        .args(["-X", "-v", "ON_ERROR_STOP=1", "-d", "postgres"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(
+        &mut psql.stdin.take().unwrap(),
+        format!(
+            "CREATE ROLE studio LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD '{app_pw}';\n"
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    assert!(psql.wait().unwrap().success());
+    run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
+    let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    let a = admin(&dsn, "动物台");
+    let b = admin(&dsn, "卡通台");
+    let (service, url) = start(&dsn);
+    let client = Client::builder().no_proxy().build().unwrap();
+    let a_key = a["token"].as_str().unwrap();
+    let b_key = b["token"].as_str().unwrap();
+    let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
+    let operator = ok(&client, &url, a_key, invite("制作", "operator")).await;
+    let viewer = ok(&client, &url, a_key, invite("审看", "viewer")).await;
+    let op = operator["token"].as_str().unwrap();
+    let read = viewer["token"].as_str().unwrap();
+    let draft = json!({"title":"狐狸房间","opening":"柏树","rundown":{"items":[{"title":"开场","text":"你好"}]}});
+    let create = json!({"operation":"create_room","request_id":"deadbeef0123456789abcdef01234567","draft":draft});
+    let alpha = ok(&client, &url, op, create.clone()).await;
+    assert_eq!(
+        ok(&client, &url, op, create.clone()).await["id"],
+        alpha["id"]
+    );
+    let beta = ok(&client, &url, b_key, create.clone()).await;
+    let room = |id: &Value| json!({"operation":"room","id":id});
+    let change = |id: &Value| json!({"operation":"update_room","id":id,"change":{"revision":1,"draft":draft}});
+    assert_eq!(
+        ok(&client, &url, read, room(&alpha["id"])).await["draft"]["opening"],
+        "柏树"
+    );
+    for operation in [room(&beta["id"]), change(&beta["id"])] {
+        assert_eq!(
+            call(&client, &url, op, operation).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(
+        call(&client, &url, read, create.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&client, &url, op, json!({"operation":"members"}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let change_member = |id: &Value, role, active| json!({"operation":"change_member","id":id,"change":{"role":role,"active":active}});
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            a_key,
+            change_member(&b["id"], "viewer", false)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            a_key,
+            change_member(&a["id"], "viewer", true)
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let (one, two) = tokio::join!(
+        call(&client, &url, op, change(&alpha["id"])),
+        call(&client, &url, op, change(&alpha["id"]))
+    );
+    assert!(
+        [one.0, two.0].contains(&StatusCode::OK) && [one.0, two.0].contains(&StatusCode::CONFLICT)
+    );
+    let events = json!({"operation":"events","after":0});
+    let feed = ok(&client, &url, b_key, events.clone()).await;
+    assert_eq!(feed.as_array().unwrap().len(), 2);
+    assert_eq!(feed[1]["subject"], beta["id"]);
+    let workspace = json!({"operation":"workspace"});
+    let visible = ok(&client, &url, read, workspace.clone()).await;
+    assert_eq!(visible["rooms"].as_array().unwrap().len(), 1);
+    assert_eq!(visible["rooms"][0]["id"], alpha["id"]);
+    ok(
+        &client,
+        &url,
+        a_key,
+        change_member(&operator["id"], "viewer", true),
+    )
+    .await;
+    assert_eq!(
+        call(&client, &url, op, create.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    ok(
+        &client,
+        &url,
+        a_key,
+        change_member(&operator["id"], "viewer", false),
+    )
+    .await;
+    drop(service);
+    let (_service, url) = start(&dsn);
+    for operation in [workspace, events, room(&alpha["id"]), create] {
+        assert_eq!(
+            call(&client, &url, op, operation).await.0,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        ok(&client, &url, read, room(&alpha["id"])).await["revision"],
+        2
+    );
+    let backup = dir.path().join("team.dump");
+    run(tool("pg_dump", "studio", &app_pw)
+        .args(["-Fc", "-d", "orange_live", "-f"])
+        .arg(&backup));
+    run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_restore"]));
+    run(tool("pg_restore", "studio", &app_pw)
+        .args([
+            "--exit-on-error",
+            "--no-owner",
+            "--role=studio",
+            "-d",
+            "orange_restore",
+        ])
+        .arg(&backup));
+    let (_restored, restored_url) = start(&dsn.replace("/orange_live?", "/orange_restore?"));
+    let trail = ok(
+        &client,
+        &restored_url,
+        read,
+        json!({"operation":"events","after":0}),
+    )
+    .await;
+    let trail = trail.as_array().unwrap();
+    assert!(
+        trail
+            .iter()
+            .any(|e| e["action"] == "role_changed" && e["detail"] == "operator → viewer")
+    );
+    assert!(
+        trail
+            .iter()
+            .any(|e| e["action"] == "member_revoked" && e["detail"] == "viewer → revoked")
+    );
+    assert!(!serde_json::to_string(trail).unwrap().contains(read));
+    assert_eq!(
+        ok(&client, &restored_url, read, room(&alpha["id"])).await["revision"],
+        2
+    );
+    assert_eq!(
+        call(&client, &restored_url, op, json!({"operation":"workspace"}))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&client, &restored_url, b_key, room(&alpha["id"]))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        ok(
+            &client,
+            &restored_url,
+            b_key,
+            json!({"operation":"events","after":0})
+        )
+        .await,
+        feed
+    );
+    if let Some(test) = std::env::var_os("ORANGE_TEST_DESKTOP_PANEL") {
+        let status = Command::new(test)
+            .args([
+                "native_panel_reads_live_team_and_room",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(
+                "ORANGE_TEST_TEAM_BASE",
+                restored_url.strip_suffix("/v1/team").unwrap(),
+            )
+            .env("ORANGE_TEST_TEAM_MEMBER", read)
+            .status()
+            .unwrap();
+        assert!(
+            status.success(),
+            "native team panel did not read the authorized room"
+        );
+    }
+    eprintln!(
+        "Two PostgreSQL teams, scoped events and drafts, concurrent edit, role downgrade and persisted revocation passed."
+    );
+}

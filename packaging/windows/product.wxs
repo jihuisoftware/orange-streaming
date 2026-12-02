@@ -29,6 +29,12 @@
             <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
                            Name="AvatarWorkerInstalled" Type="integer" Value="1" KeyPath="yes" />
           </Component>
+          <Component Id="TeamServer" Guid="F698576B-F3B6-4936-93A1-620805B389EA">
+            <File Id="TeamServerExe" Source="$(var.TeamServerExe)" />
+            <File Id="TeamGuide" Source="packaging/windows/team-service.md" />
+            <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
+                           Name="TeamServerInstalled" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -44,6 +50,7 @@
       <ComponentRef Id="DesktopProgram" />
       <ComponentRef Id="MediaWorker" />
       <ComponentRef Id="AvatarWorker" />
+      <ComponentRef Id="TeamServer" />
       <ComponentRef Id="DesktopShortcut" />
     </Feature>
   </Package>

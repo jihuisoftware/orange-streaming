@@ -1,0 +1,511 @@
+use eframe::egui;
+use orange_program::team::*;
+use reqwest::{Client, StatusCode, Url, redirect::Policy};
+use std::{
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+struct Failure {
+    status: Option<StatusCode>,
+    text: String,
+}
+impl Failure {
+    fn message(text: &str) -> Self {
+        Self {
+            status: None,
+            text: text.into(),
+        }
+    }
+}
+fn endpoint(base: &str) -> Result<Url, Failure> {
+    let mut url = Url::parse(base.trim()).map_err(|_| Failure::message("服务地址无效"))?;
+    let local = url.host_str().is_some_and(|h| {
+        h.trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|a| a.is_loopback())
+    });
+    if !(url.scheme() == "https" || local && url.scheme() == "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+    {
+        return Err(Failure::message(
+            "输入 HTTPS 服务根地址。本机可使用 http://127.0.0.1:端口",
+        ));
+    }
+    url.set_path("/v1/team");
+    Ok(url)
+}
+async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
+    let builder = Client::builder();
+    let builder = if url.scheme() == "http" {
+        builder.no_proxy()
+    } else {
+        builder
+    };
+    let client = builder
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|_| Failure::message("无法初始化 HTTPS 客户端"))?;
+    let mut response = client
+        .post(url)
+        .bearer_auth(token)
+        .json(&op)
+        .send()
+        .await
+        .map_err(|_| Failure::message("无法连接团队服务，请检查地址、网络和证书"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let text = match status {
+            StatusCode::UNAUTHORIZED => "成员口令已失效，请重新连接",
+            StatusCode::FORBIDDEN => "当前成员没有此权限",
+            StatusCode::CONFLICT => "版本或成员状态已变化，请重新打开记录；团队须保留一名管理员",
+            StatusCode::NOT_FOUND => "团队中找不到该记录",
+            StatusCode::UNPROCESSABLE_ENTITY => "请检查房间、节目单和成员名称",
+            _ => "团队服务暂时不可用",
+        };
+        return Err(Failure {
+            status: Some(status),
+            text: text.into(),
+        });
+    }
+    let mut bytes = vec![];
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| Failure::message("读取团队响应失败"))?
+    {
+        if chunk.len() + bytes.len() > 4 * 1024 * 1024 {
+            return Err(Failure::message("团队响应过大"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| Failure::message("工作台与团队服务版本不兼容"))
+}
+
+pub struct Panel {
+    base: String,
+    token: String,
+    session: Option<Workspace>,
+    room: Option<Room>,
+    members: Vec<Member>,
+    invite_name: String,
+    role: Role,
+    issued: Option<String>,
+    events: Vec<Event>,
+    after: i64,
+    pending: Option<mpsc::Receiver<Result<Reply, Failure>>>,
+    status: String,
+    last_check: Instant,
+    create_id: Option<(Vec<u8>, String)>,
+    confirm_revocation: Option<i64>,
+}
+impl Default for Panel {
+    fn default() -> Self {
+        Self {
+            base: "http://127.0.0.1:7843".into(),
+            token: String::new(),
+            session: None,
+            room: None,
+            members: vec![],
+            invite_name: String::new(),
+            role: Role::Viewer,
+            issued: None,
+            events: vec![],
+            after: 0,
+            pending: None,
+            status: String::new(),
+            last_check: Instant::now(),
+            create_id: None,
+            confirm_revocation: None,
+        }
+    }
+}
+impl Panel {
+    fn send(&mut self, ctx: &egui::Context, op: Action) {
+        if self.pending.is_some() {
+            return;
+        }
+        let url = match endpoint(&self.base) {
+            Ok(u) => u,
+            Err(e) => {
+                self.status = e.text;
+                return;
+            }
+        };
+        let token = self.token.trim().to_owned();
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|_| Failure::message("无法启动连接任务"))
+                .and_then(|rt| rt.block_on(call(url, token, op)));
+            let _ = tx.send(result);
+            ctx.request_repaint();
+        });
+        self.pending = Some(rx);
+    }
+    fn clear(&mut self) {
+        let base = self.base.clone();
+        *self = Self {
+            base,
+            ..Default::default()
+        };
+    }
+    fn poll(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.pending else { return };
+        let msg = match rx.try_recv() {
+            Ok(value) => value,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(_) => Err(Failure::message("团队连接任务已结束")),
+        };
+        self.pending = None;
+        match msg {
+            Err(e) => {
+                if e.status == Some(StatusCode::UNAUTHORIZED) {
+                    self.clear();
+                }
+                if e.status == Some(StatusCode::FORBIDDEN) {
+                    self.members.clear();
+                    self.issued = None;
+                    self.last_check = Instant::now() - Duration::from_secs(6);
+                }
+                self.status = e.text;
+            }
+            Ok(Reply::Workspace(s)) => {
+                if s.member.role != Role::Admin {
+                    self.members.clear();
+                    self.issued = None;
+                    self.confirm_revocation = None;
+                }
+                self.session = Some(s);
+                self.last_check = Instant::now();
+            }
+            Ok(Reply::Room(room)) => {
+                self.room = Some(room);
+                self.create_id = None;
+                self.status.clear();
+                self.send(ctx, Action::Workspace);
+            }
+            Ok(Reply::Members(list)) => {
+                self.members = list;
+            }
+            Ok(Reply::Issued(new)) => {
+                self.issued = Some(new.token);
+                self.invite_name.clear();
+                self.status = "成员已创建，请单独交付成员口令".into();
+                self.send(ctx, Action::Members);
+            }
+            Ok(Reply::Updated) => {
+                self.confirm_revocation = None;
+                self.members.clear();
+                self.status = "成员权限已更新".into();
+                self.send(ctx, Action::Workspace);
+            }
+            Ok(Reply::Events(events)) => {
+                if let Some(last) = events.last() {
+                    self.after = last.sequence;
+                }
+                self.events.extend(events);
+                let excess = self.events.len().saturating_sub(200);
+                self.events.drain(..excess);
+            }
+        }
+    }
+    pub fn show(&mut self, ui: &mut egui::Ui, local: &crate::room::Room) -> Option<Draft> {
+        let ctx = ui.ctx().clone();
+        self.poll(&ctx);
+        ui.heading("团队工作台");
+        if self.session.is_none() {
+            ui.add_enabled_ui(self.pending.is_none(), |ui| {
+                ui.label("服务地址");
+                ui.text_edit_singleline(&mut self.base);
+                ui.label("成员口令");
+                ui.add(egui::TextEdit::singleline(&mut self.token).password(true));
+            });
+            if ui
+                .add_enabled(
+                    self.pending.is_none() && !self.token.trim().is_empty(),
+                    egui::Button::new("连接团队"),
+                )
+                .clicked()
+            {
+                self.status.clear();
+                self.send(&ctx, Action::Workspace);
+            }
+            ui.label(&self.status);
+            return None;
+        }
+        if ui.button("断开团队连接").clicked() {
+            self.clear();
+            return None;
+        }
+        let s = self.session.as_ref().unwrap();
+        ui.label(format!(
+            "{} · {} · {}",
+            s.name,
+            s.member.name,
+            s.member.role.label()
+        ));
+        let role = s.member.role;
+        let mut op = None;
+        let mut copy = None;
+        ui.add_enabled_ui(self.pending.is_none(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("刷新房间").clicked() {
+                    op = Some(Action::Workspace);
+                }
+                if role != Role::Viewer
+                    && ui
+                        .button(format!("将本机「{}」作为新团队草稿", local.title))
+                        .clicked()
+                {
+                    let draft = Draft {
+                        title: local.title.clone(),
+                        opening: local.opening.clone(),
+                        rundown: local.rundown.clone(),
+                    };
+                    let bytes = serde_json::to_vec(&draft).expect("serializable room");
+                    if self
+                        .create_id
+                        .as_ref()
+                        .is_none_or(|(prior, _)| prior != &bytes)
+                    {
+                        match crate::secrets::token() {
+                            Ok(id) => self.create_id = Some((bytes, id)),
+                            Err(_) => {
+                                self.status = "无法生成草稿请求编号".into();
+                                return;
+                            }
+                        }
+                    }
+                    op = Some(Action::CreateRoom {
+                        request_id: self.create_id.as_ref().unwrap().1.clone(),
+                        draft,
+                    });
+                }
+            });
+            for r in &s.rooms {
+                if ui
+                    .selectable_label(
+                        self.room
+                            .as_ref()
+                            .is_some_and(|selected| selected.id == r.id),
+                        format!("{} · 版本 {}", r.title, r.revision),
+                    )
+                    .clicked()
+                {
+                    op = Some(Action::Room { id: r.id });
+                }
+            }
+            if let Some(r) = &mut self.room {
+                ui.separator();
+                ui.label(format!("团队草稿 #{} · 版本 {}", r.id, r.revision));
+                ui.add_enabled_ui(role != Role::Viewer, |ui| {
+                    ui.label("房间名称");
+                    ui.text_edit_singleline(&mut r.draft.title);
+                    ui.label("开场词");
+                    ui.text_edit_multiline(&mut r.draft.opening);
+                    if ui.button("保存团队草稿").clicked() {
+                        op = Some(Action::UpdateRoom {
+                            id: r.id,
+                            change: UpdateRoom {
+                                revision: r.revision,
+                                draft: r.draft.clone(),
+                            },
+                        });
+                    }
+                    if ui.button("用当前本机节目单替换此草稿的节目单").clicked() {
+                        r.draft.rundown = local.rundown.clone();
+                        self.status = "节目单已载入，保存团队草稿后生效".into();
+                    }
+                });
+                for segment in &r.draft.rundown.items {
+                    ui.label(format!("{} · {}", segment.kind.label(), segment.title));
+                }
+                if ui.button("使用本机当前角色创建排练副本").clicked() {
+                    copy = Some(r.draft.clone());
+                }
+            }
+            if role == Role::Admin {
+                ui.collapsing("成员管理", |ui| {
+                    if ui.button("读取成员").clicked() {
+                        op = Some(Action::Members);
+                    }
+                    for m in &self.members {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(format!("#{} · {} · {}", m.id, m.name, m.role.label()));
+                            if !m.active {
+                                ui.label("已撤权");
+                                return;
+                            }
+                            egui::ComboBox::from_id_salt(("role", m.id))
+                                .selected_text("调整角色")
+                                .show_ui(ui, |ui| {
+                                    for r in [Role::Viewer, Role::Operator, Role::Admin] {
+                                        if ui.selectable_label(m.role == r, r.label()).clicked()
+                                            && r != m.role
+                                        {
+                                            op = Some(Action::ChangeMember {
+                                                id: m.id,
+                                                change: ChangeMember {
+                                                    role: r,
+                                                    active: true,
+                                                },
+                                            });
+                                        }
+                                    }
+                                });
+                            if self.confirm_revocation == Some(m.id) {
+                                if ui.button("确认撤销口令").clicked() {
+                                    op = Some(Action::ChangeMember {
+                                        id: m.id,
+                                        change: ChangeMember {
+                                            role: m.role,
+                                            active: false,
+                                        },
+                                    });
+                                }
+                                if ui.button("取消").clicked() {
+                                    self.confirm_revocation = None;
+                                }
+                            } else if ui.button("撤权").clicked() {
+                                self.confirm_revocation = Some(m.id);
+                            }
+                        });
+                    }
+                    ui.label("新成员名称");
+                    ui.text_edit_singleline(&mut self.invite_name);
+                    ui.horizontal(|ui| {
+                        for r in [Role::Viewer, Role::Operator, Role::Admin] {
+                            ui.selectable_value(&mut self.role, r, r.label());
+                        }
+                    });
+                    if ui
+                        .add_enabled(
+                            !self.invite_name.trim().is_empty(),
+                            egui::Button::new("创建成员口令"),
+                        )
+                        .clicked()
+                    {
+                        op = Some(Action::Invite {
+                            invite: Invite {
+                                name: self.invite_name.clone(),
+                                role: self.role,
+                            },
+                        });
+                    }
+                    if let Some(token) = &self.issued {
+                        if ui.button("复制新成员口令").clicked() {
+                            ctx.copy_text(token.clone());
+                        }
+                        if ui.button("清除本次口令").clicked() {
+                            self.issued = None;
+                        }
+                    }
+                });
+            }
+            ui.collapsing("操作记录", |ui| {
+                if ui.button("读取后续记录").clicked() {
+                    op = Some(Action::Events { after: self.after });
+                }
+                for e in self.events.iter().rev() {
+                    let action = match e.action.as_str() {
+                        "team_created" => "新建团队",
+                        "room_created" => "新建房间",
+                        "room_updated" => "保存草稿",
+                        "member_invited" => "创建成员",
+                        "member_revoked" => "成员撤权",
+                        "role_changed" => "调整角色",
+                        other => other,
+                    };
+                    ui.label(format!(
+                        "{} · 成员 #{} · {} · #{} {}",
+                        e.at, e.member, action, e.subject, e.detail
+                    ));
+                }
+            });
+        });
+        if let Some(op) = op {
+            self.status.clear();
+            self.send(&ctx, op);
+        } else if self.last_check.elapsed() >= Duration::from_secs(5) && self.pending.is_none() {
+            self.last_check = Instant::now();
+            self.send(&ctx, Action::Workspace);
+        }
+        ctx.request_repaint_after(Duration::from_secs(1));
+        if !self.status.is_empty() {
+            ui.label(&self.status);
+        }
+        copy
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credentials_only_go_to_expected_origins() {
+        assert!(endpoint("https://studio.example").is_ok());
+        assert!(endpoint("http://[::1]:7843").is_ok());
+        for wrong in [
+            "http://studio.example",
+            "https://user@studio.example",
+            "https://studio.example/some/path",
+            "https://studio.example/?token=value",
+        ] {
+            assert!(endpoint(wrong).is_err());
+        }
+    }
+
+    #[test]
+    #[ignore = "run from the PostgreSQL tenancy test using a temporary team and member"]
+    fn native_panel_reads_live_team_and_room() {
+        let mut panel = Panel {
+            base: std::env::var("ORANGE_TEST_TEAM_BASE").unwrap(),
+            token: std::env::var("ORANGE_TEST_TEAM_MEMBER").unwrap(),
+            ..Panel::default()
+        };
+        let ctx = egui::Context::default();
+        let local = crate::room::Room {
+            id: 1,
+            title: "本机排练样本".into(),
+            opening: String::new(),
+            revision: 1,
+            rundown: Default::default(),
+        };
+        let draw = |panel: &mut Panel| {
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    panel.show(ui, &local);
+                });
+            });
+        };
+        let complete = |panel: &mut Panel| {
+            let deadline = Instant::now() + Duration::from_secs(12);
+            while panel.pending.is_some() {
+                draw(panel);
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        panel.send(&ctx, Action::Workspace);
+        complete(&mut panel);
+        let session = panel.session.as_ref().expect("team workspace");
+        assert_eq!(session.name, "动物台");
+        assert_eq!(session.rooms.len(), 1);
+        let id = session.rooms[0].id;
+        panel.send(&ctx, Action::Room { id });
+        complete(&mut panel);
+        assert_eq!(panel.room.as_ref().unwrap().draft.opening, "柏树");
+        panel.clear();
+        assert!(panel.token.is_empty() && panel.room.is_none() && panel.session.is_none());
+    }
+}

@@ -12,6 +12,7 @@ const ACCENT: Color32 = Color32::from_rgb(201, 75, 25);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
+    Team,
     Programme,
     Rooms,
     Rehearsal,
@@ -20,6 +21,7 @@ enum View {
 }
 
 pub struct Studio {
+    team: crate::team::Panel,
     editor: crate::programme::Editor,
     template: Option<(String, orange_program::rundown::Rundown, String)>,
     mic: Microphone,
@@ -69,6 +71,7 @@ impl Studio {
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
         Ok(Self {
+            team: Default::default(),
             editor: Default::default(),
             template: None,
             mic: Microphone::default(),
@@ -310,7 +313,7 @@ impl eframe::App for Studio {
         let mut changed_room = false;
         egui::TopBottomPanel::top("title").show(ctx, |ui| {
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new("Orange Streaming")
                         .size(22.0)
@@ -351,6 +354,7 @@ impl eframe::App for Studio {
                 ui.selectable_value(&mut self.view, View::Programme, "节目单");
                 ui.selectable_value(&mut self.view, View::Live, "直播中控");
                 ui.selectable_value(&mut self.view, View::History, "场次记录");
+                ui.selectable_value(&mut self.view, View::Team, "团队工作台");
             });
             ui.add_space(8.0);
         });
@@ -407,6 +411,9 @@ impl eframe::App for Studio {
                     self.template = None;
                     self.editor = Default::default();
                     self.creating = false;
+                    if create && self.view == View::Team {
+                        self.view = View::Rehearsal;
+                    }
                     self.status = "草稿已载入".into();
                     self.past = Default::default();
                     changed_room = true;
@@ -441,6 +448,22 @@ impl eframe::App for Studio {
             egui::TopBottomPanel::top("room-error").show(ctx, |ui| {
                 ui.colored_label(ui.visuals().error_fg_color, &self.room_error);
             });
+        }
+        if self.view == View::Team {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(draft) = self.team.show(ui, &self.room) {
+                        self.template = Some((
+                            draft.opening,
+                            draft.rundown,
+                            self.characters.key().to_owned(),
+                        ));
+                        self.new_title = draft.title.chars().take(80).collect();
+                        self.creating = true;
+                    }
+                });
+            });
+            return;
         }
         if self.view == View::Rooms {
             egui::CentralPanel::default().show(ctx, |ui| {

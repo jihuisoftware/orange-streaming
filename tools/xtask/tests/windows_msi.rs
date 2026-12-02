@@ -100,11 +100,23 @@ impl Package {
                 return Err("unexpected product family".into());
             }
             let mut files = Vec::new();
-            for (key, name) in [
+            let version = property("ProductVersion")?;
+            let parts = version
+                .split('.')
+                .map(str::parse::<u32>)
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            let mut expected = vec![
                 ("DesktopExe", "orange-streaming.exe"),
                 ("AvatarWorkerExe", "orange-avatar-worker.exe"),
                 ("MediaWorkerExe", "orange-media-worker.exe"),
-            ] {
+            ];
+            if parts.as_slice() >= [0, 1, 9].as_slice() {
+                expected.extend([
+                    ("TeamServerExe", "orange-team-server.exe"),
+                    ("TeamGuide", "team-service.md"),
+                ]);
+            }
+            for (key, name) in expected {
                 let mut view = Msi(MSIHANDLE(0));
                 let mut row = Msi(MSIHANDLE(0));
                 let query = format!(
@@ -126,7 +138,7 @@ impl Package {
                 path,
                 files,
                 code: property("ProductCode")?,
-                version: property("ProductVersion")?,
+                version,
             })
         }
     }
@@ -381,6 +393,22 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("upgrade.log"),
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
+        if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_TEAM_TRIAL") {
+            let status = std::process::Command::new(test)
+                .args([
+                    "postgres_membership_revocation_and_draft_isolation",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env(
+                    "ORANGE_TEST_TEAM_SERVER",
+                    trial.folder.join("orange-team-server.exe"),
+                )
+                .status()?;
+            if !status.success() {
+                return Err("installed team service failed the PostgreSQL lifecycle".into());
+            }
+        }
         let retained = || -> Result<()> {
             let actual: String = rusqlite::Connection::open(&db)?.query_row(
                 "SELECT opening FROM rooms WHERE id=1",

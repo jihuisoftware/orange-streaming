@@ -53,6 +53,8 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
             "orange-avatar-worker",
             "-p",
             "orange-media-worker",
+            "-p",
+            "orange-team-server",
         ])
         .stdout(Stdio::piped())
         .spawn()?;
@@ -89,6 +91,7 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
         ("DesktopExe", "orange-streaming"),
         ("MediaWorkerExe", "orange-media-worker"),
         ("AvatarWorkerExe", "orange-avatar-worker"),
+        ("TeamServerExe", "orange-team-server"),
     ] {
         let file = paths
             .get(bin)

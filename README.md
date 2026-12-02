@@ -1,6 +1,19 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.8 支持独立房间、2D/3D 直播、中文按键问答、节目单、商品与知识资料、人工审稿、字幕，以及同场横竖屏多目的地推流。平台侧开播确认、跨用户团队授权及跨节点运营仍在开发中。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.9 支持本机独立房间、2D/3D 直播、中文按键问答、节目单、商品与知识资料、人工审稿、字幕及同场横竖屏多目的地推流。可连接 PostgreSQL 团队服务，与其他成员协作制作节目。
+
+## 团队工作台
+
+安装目录包含 `orange-team-server.exe` 和部署说明。在「团队工作台」用成员口令连接服务，可发布、读取、编辑团队草稿，将节目单取回本机排练。管理员可以授予或撤销席位；数据库按团队与版本校验每次操作。独立服务适用于多个桌面连接，同机使用可配置回环地址。节点调度、团队平台凭据和远程开停播仍在开发中。[部署和操作说明](packaging/windows/team-service.md)
+
+可用 PostgreSQL 17 的 `bin` 目录运行隔离测试。测试自行初始化独立临时数据库，启动真实服务，核对跨团队房间、事件、读写权限、并发修改和重启后的撤权。它使用操作系统临时目录与随机端口。Windows 可使用官方列出的二进制发行包。[PostgreSQL Windows 下载说明](https://www.postgresql.org/download/windows/) · [EDB 二进制及校验和](https://www.enterprisedb.com/download-postgresql-binaries)
+
+```powershell
+$env:ORANGE_TEST_PG_BIN = (Resolve-Path 'target/postgres-tests/pgsql/bin').Path
+cargo test --locked -p orange-team-server --test tenancy -- --ignored --nocapture
+```
+
+2026-12-02 在 Windows 开发机验证了 0.1.8 到 0.1.9 的安装升级、卸载、重装及原房间开场词保留。使用 MSI 实际安装出的团队服务，在 PostgreSQL 17.12 的两个团队中验证了三种角色、跨团队房间与事件隔离、并发保存冲突、末位管理员保护和重启后撤权。将备份还原到新的数据库后，原生桌面面板测试通过真实 HTTP 读回了授权的中文草稿，已撤权口令仍无效。数据库和服务均位于本机。验收脚本可通过 `ORANGE_TEST_INSTALLED_TEAM_TRIAL` 和 `ORANGE_TEST_DESKTOP_PANEL` 指定这两个 Rust 测试程序，随 MSI 生命周期一起执行。
 
 ## 一场节目同时发横屏和竖屏
 
