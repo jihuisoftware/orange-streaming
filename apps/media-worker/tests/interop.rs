@@ -174,7 +174,10 @@ fn landscape_and_portrait_keep_the_same_spoken_programme() {
 fn check_native_programme(mixed: bool) {
     let executable = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
         .expect("set ORANGE_TEST_PROGRAM_WORKER to the release media worker");
-    let dir = std::env::temp_dir().join(format!(
+    let root = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = root.join(format!(
         "orange-native-{}-{}",
         std::process::id(),
         SystemTime::now()
@@ -182,7 +185,7 @@ fn check_native_programme(mixed: bool) {
             .unwrap()
             .as_millis()
     ));
-    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
     eprintln!("Native programme evidence: {}", dir.display());
     let ports: Vec<_> = (0..if mixed { 3 } else { 2 })
         .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
@@ -204,10 +207,22 @@ fn check_native_programme(mixed: bool) {
     );
     let character_id =
         std::env::var("ORANGE_TEST_CHARACTER").unwrap_or_else(|_| "orange-duck".into());
+    let imported = std::env::var_os("ORANGE_TEST_VRM_FILE").map(PathBuf::from);
+    let library = dir.join("versions");
+    let asset = if let Some(path) = &imported {
+        let pack = orange_avatar::Pack::open(path, orange_avatar::Framing::UpperBody).unwrap();
+        let digest = pack.install(&library).unwrap();
+        orange_avatar::Asset::Directory {
+            path: library.join(&digest),
+            digest,
+        }
+    } else {
+        orange_avatar::Asset::Builtin { id: character_id }
+    };
     let grounded = std::env::var("ORANGE_TEST_GROUNDED").as_deref() == Ok("1");
     let review = std::env::var("ORANGE_TEST_REVIEW").as_deref() == Ok("1");
     let mut cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
-        "native":{"asset":{"source":"builtin","id":character_id},"name":"测试主播"},
+        "native":{"asset":asset,"name":"测试主播"},
         "destinations":[{"id":"a","server":servers[0],"stream_key":"alpha"},{"id":"b","server":servers[1],"stream_key":"beta"}]});
     if mixed {
         cfg["destinations"][1]["canvas"] = "portrait".into();
@@ -522,6 +537,15 @@ fn check_native_programme(mixed: bool) {
         admin(addr, json!({"command":"snapshot"}))["cue"]["state"],
         "cancelled"
     );
+    let next_frame = imported.as_ref().map(|path| {
+        let next = orange_avatar::Pack::open(path, orange_avatar::Framing::Full).unwrap();
+        let second = next.install(&library).unwrap();
+        assert!(matches!(&asset,orange_avatar::Asset::Directory{digest,..} if digest!=&second));
+        next.load()
+            .unwrap()
+            .render(Default::default(), 320, 180)
+            .unwrap()
+    });
     let previous_pid = admin(addr, json!({"command":"snapshot"}))["programme"]["renderer_pid"]
         .as_u64()
         .unwrap();
@@ -545,6 +569,47 @@ fn check_native_programme(mixed: bool) {
         Duration::from_secs(8),
     );
     assert!(restored["programme"]["frame"].as_u64().unwrap() > 0);
+    if let Some(next) = next_frame {
+        let old = asset
+            .read()
+            .unwrap()
+            .load()
+            .unwrap()
+            .render(Default::default(), 320, 180)
+            .unwrap();
+        let cutoff = restored["programme"]["sample_48k"].as_u64().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let bytes = loop {
+            let snap = admin(addr, json!({"command":"snapshot","preview":true}));
+            if snap["preview"]["sample_48k"]
+                .as_u64()
+                .is_some_and(|v| v > cutoff)
+            {
+                break base64::Engine::decode(
+                    &base64::engine::general_purpose::STANDARD,
+                    snap["preview"]["jpeg"].as_str().unwrap(),
+                )
+                .unwrap();
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(80));
+        };
+        let received = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        let distance = |reference: &image::RgbaImage| -> u64 {
+            received
+                .pixels()
+                .zip(reference.pixels())
+                .map(|(r, p)| (0..3).map(|i| u64::from(r[i].abs_diff(p[i]))).sum::<u64>())
+                .sum()
+        };
+        assert!(
+            distance(&old) * 2 < distance(&next),
+            "restarted renderer selected the newly published camera"
+        );
+        eprintln!(
+            "Restored programme retained its frozen upper-body VRM after publication of a full-body revision"
+        );
+    }
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(admin(addr, json!({"command":"shutdown"}))["stopping"], true);
     let end = Instant::now() + Duration::from_secs(6);
@@ -557,10 +622,7 @@ fn check_native_programme(mixed: bool) {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-    let actor = orange_avatar::builtin(&character_id)
-        .unwrap()
-        .load()
-        .unwrap();
+    let actor = asset.read().unwrap().load().unwrap();
     let mut reference_audio = std::collections::BTreeMap::new();
     let mut reference_video = std::collections::BTreeMap::new();
     for (output_index, name) in ["native-a", "native-b", "native-c"]

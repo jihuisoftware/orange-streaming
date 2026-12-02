@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "seed-san",
+  "version": "1",
+  "name": "Seed-san · VRM 人形",
+  "attribution": "Seed-san model by VirtualCast, Inc. · VRM Public License 1.0 · https://vrm.dev/licenses/1.0/",
+  "renderer": {"kind": "vrm1", "file": "Seed-san.vrm"}
+}

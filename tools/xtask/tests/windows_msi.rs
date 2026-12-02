@@ -110,6 +110,9 @@ impl Package {
                 ("AvatarWorkerExe", "orange-avatar-worker.exe"),
                 ("MediaWorkerExe", "orange-media-worker.exe"),
             ];
+            if parts.as_slice() >= [0, 1, 11].as_slice() {
+                expected.push(("CharacterGuide", "character-formats.md"));
+            }
             if parts.as_slice() >= [0, 1, 9].as_slice() {
                 expected.extend([
                     ("TeamServerExe", "orange-team-server.exe"),
@@ -402,6 +405,24 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("upgrade.log"),
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
+        if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_AVATAR_TRIAL") {
+            let status = std::process::Command::new(test)
+                .args([
+                    "landscape_and_portrait_keep_the_same_spoken_programme",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env(
+                    "ORANGE_TEST_PROGRAM_WORKER",
+                    trial.folder.join("orange-media-worker.exe"),
+                )
+                .status()?;
+            if !status.success() {
+                return Err(
+                    "installed VRM media programme did not pass receiver validation".into(),
+                );
+            }
+        }
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_TEAM_TRIAL") {
             let mut command = std::process::Command::new(test);
             if previous_server.exists() {

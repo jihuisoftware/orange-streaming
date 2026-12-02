@@ -36,6 +36,7 @@ struct Request {
     generation: u64,
 }
 struct Worker {
+    report: String,
     animated: bool,
     child: Child,
     input: ChildStdin,
@@ -76,6 +77,7 @@ impl Worker {
                 .into());
         }
         Ok(Self {
+            report: ready["report"].as_str().unwrap_or_default().into(),
             animated: ready["animated"].as_bool().unwrap_or(false),
             child,
             input,
@@ -94,6 +96,7 @@ impl Worker {
         let mut bytes = vec![0; (W * H * 4) as usize];
         self.output.read_exact(&mut bytes).await?;
         Ok(PreviewFrame {
+            report: self.report.clone(),
             animated: self.animated,
             image: egui::ColorImage::from_rgba_unmultiplied([W as usize, H as usize], &bytes),
         })
@@ -110,6 +113,7 @@ struct Preview {
     results: watch::Receiver<Option<(u64, Result<PreviewFrame>)>>,
 }
 struct PreviewFrame {
+    report: String,
     animated: bool,
     image: egui::ColorImage,
 }
@@ -154,6 +158,10 @@ impl Preview {
 }
 
 pub struct Characters {
+    prior: Option<String>,
+    pending: Option<(Checked, Vec<egui::TextureHandle>)>,
+    report: String,
+    import_framing: orange_avatar::Framing,
     animated: bool,
     last_tick: u64,
     catalog: Vec<Entry>,
@@ -164,7 +172,7 @@ pub struct Characters {
     generation: u64,
     time: Instant,
     greet_until: Option<Instant>,
-    importing: Option<mpsc::Receiver<Result<Imported>>>,
+    importing: Option<mpsc::Receiver<Result<Import>>>,
     status: String,
     render_error: Option<String>,
 }
@@ -173,6 +181,65 @@ struct Imported {
     version: String,
     name: String,
     digest: String,
+}
+enum Import {
+    Checked(Checked),
+    Published(Imported),
+}
+struct Checked {
+    pack: Pack,
+    asset: Imported,
+    report: String,
+    frames: Vec<egui::ColorImage>,
+}
+impl Checked {
+    fn read(path: &Path, framing: orange_avatar::Framing) -> Result<Self> {
+        let pack = Pack::open(path, framing)?;
+        let ch = pack.load()?;
+        let mut frames = vec![];
+        for pose in [
+            orange_avatar::Pose::default(),
+            orange_avatar::Pose {
+                mouth: 100,
+                ..Default::default()
+            },
+            orange_avatar::Pose {
+                blink: true,
+                greeting: true,
+                greeting_ms: 400,
+                ..Default::default()
+            },
+        ] {
+            let frame = ch.render(pose, 256, 144)?;
+            frames.push(egui::ColorImage::from_rgba_unmultiplied(
+                [256, 144],
+                frame.as_raw(),
+            ));
+        }
+        let asset = Imported {
+            id: ch.manifest.id,
+            version: ch.manifest.version,
+            name: ch.manifest.name,
+            digest: pack.digest(),
+        };
+        let report = if ch.report.is_empty() {
+            ch.manifest.attribution
+        } else {
+            ch.report
+        };
+        Ok(Self {
+            pack,
+            asset,
+            report,
+            frames,
+        })
+    }
+    fn publish(self, library: &Path) -> Result<Imported> {
+        if self.pack.install(library)? != self.asset.digest {
+            return Err("发布内容与预览版本不一致".into());
+        }
+        Ok(self.asset)
+    }
 }
 
 #[cfg(test)]
@@ -198,6 +265,10 @@ impl Characters {
         let (catalog, key) = store.characters()?;
         let selected = catalog.iter().position(|e| e.key == key).unwrap_or(0);
         Ok(Self {
+            prior: store.prior_character()?,
+            pending: None,
+            report: String::new(),
+            import_framing: Default::default(),
             catalog,
             animated: false,
             last_tick: 0,
@@ -214,6 +285,7 @@ impl Characters {
         })
     }
     fn reset(&mut self) {
+        self.report.clear();
         self.animated = false;
         self.generation = self.generation.wrapping_add(1);
         self.last_pose = None;
@@ -227,6 +299,9 @@ impl Characters {
     fn choose(&mut self, store: &mut RoomStore, room: &mut Room, index: usize) {
         match store.choose_character(room, &self.catalog[index].key) {
             Ok(()) => {
+                if index != self.selected {
+                    self.prior = Some(self.key().to_owned());
+                }
                 self.selected = index;
                 self.reset();
             }
@@ -245,34 +320,52 @@ impl Characters {
         if pick != self.selected {
             self.choose(store, room, pick);
         }
-        ui.horizontal(|ui| {
+        if let Some(prior) = self
+            .prior
+            .as_ref()
+            .and_then(|key| self.catalog.iter().position(|e| &e.key == key))
+            && ui
+                .button(format!("恢复上次选择：{}", self.catalog[prior].name))
+                .clicked()
+        {
+            self.choose(store, room, prior);
+        }
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_id_salt("vrm-import-framing")
+                .selected_text(if self.import_framing == orange_avatar::Framing::Full {
+                    "VRM 导入 · 全身"
+                } else {
+                    "VRM 导入 · 半身"
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(
+                        &mut self.import_framing,
+                        orange_avatar::Framing::UpperBody,
+                        "半身",
+                    );
+                    ui.selectable_value(
+                        &mut self.import_framing,
+                        orange_avatar::Framing::Full,
+                        "全身",
+                    );
+                });
             if ui
-                .add_enabled(self.importing.is_none(), egui::Button::new("导入角色包"))
+                .add_enabled(
+                    self.importing.is_none() && self.pending.is_none(),
+                    egui::Button::new("导入角色包"),
+                )
                 .clicked()
                 && let Some(path) = rfd::FileDialog::new()
-                    .add_filter("角色清单", &["json"])
-                    .set_file_name("character.json")
+                    .add_filter("角色包或 VRM 1.0 模型", &["json", "vrm"])
                     .pick_file()
             {
                 let (tx, rx) = mpsc::channel();
                 self.importing = Some(rx);
                 self.status = "正在校验素材…".into();
                 let ctx = ui.ctx().clone();
+                let framing = self.import_framing;
                 std::thread::spawn(move || {
-                    let result = (|| {
-                        if path.file_name().and_then(|s| s.to_str()) != Some("character.json") {
-                            return Err("请选择 character.json 清单".into());
-                        }
-                        let pack = Pack::from_directory(path.parent().ok_or("缺少角色目录")?)?;
-                        let character = pack.load()?;
-                        let digest = pack.install(&library_path()?)?;
-                        Ok(Imported {
-                            id: character.manifest.id,
-                            version: character.manifest.version,
-                            name: character.manifest.name,
-                            digest,
-                        })
-                    })();
+                    let result = Checked::read(&path, framing).map(Import::Checked);
                     let _ = tx.send(result);
                     ctx.request_repaint();
                 });
@@ -288,25 +381,94 @@ impl Characters {
         });
         if let Some(result) = completed {
             self.importing = None;
-            let added = result.and_then(|asset| {
-                let key =
-                    store.add_character(&asset.id, &asset.version, &asset.name, &asset.digest)?;
-                self.catalog = store.characters()?.0;
-                self.catalog
-                    .iter()
-                    .position(|e| e.key == key)
-                    .ok_or_else(|| "找不到已保存的角色".into())
-            });
-            match added {
-                Ok(i) => {
-                    self.status = "已校验并保存角色版本".into();
-                    self.choose(store, room, i);
+            match result {
+                Ok(Import::Checked(mut check)) => {
+                    let frames = check
+                        .frames
+                        .drain(..)
+                        .enumerate()
+                        .map(|(i, img)| {
+                            ui.ctx().load_texture(
+                                format!("import-preview-{i}"),
+                                img,
+                                egui::TextureOptions::LINEAR,
+                            )
+                        })
+                        .collect();
+                    self.pending = Some((check, frames));
+                    self.status.clear();
                 }
                 Err(e) => self.status = format!("导入失败：{e}"),
+                Ok(Import::Published(asset)) => {
+                    let added: Result<usize> = (|| {
+                        let selected = self.key().to_owned();
+                        let key = store.add_character(
+                            &asset.id,
+                            &asset.version,
+                            &asset.name,
+                            &asset.digest,
+                        )?;
+                        self.catalog = store.characters()?.0;
+                        self.selected = self
+                            .catalog
+                            .iter()
+                            .position(|e| e.key == selected)
+                            .unwrap_or(0);
+                        self.catalog
+                            .iter()
+                            .position(|e| e.key == key)
+                            .ok_or_else(|| "找不到已保存的角色".into())
+                    })();
+                    match added {
+                        Ok(i) => {
+                            self.status = "已校验并保存角色版本".into();
+                            self.choose(store, room, i);
+                        }
+                        Err(e) => self.status = format!("导入失败：{e}"),
+                    }
+                }
+            }
+        }
+        if let Some((check, textures)) = &self.pending {
+            ui.label(format!(
+                "{} · 版本 {}",
+                check.asset.name, check.asset.version
+            ));
+            ui.label(&check.report);
+            ui.horizontal_wrapped(|ui| {
+                for (label, tex) in ["中性", "张口", "眨眼与问候"].iter().zip(textures) {
+                    ui.vertical(|ui| {
+                        ui.label(*label);
+                        ui.image((tex.id(), egui::vec2(144., 81.)));
+                    });
+                }
+            });
+            if ui.button("发布此版本并用于本房间").clicked() {
+                let (check, _) = self.pending.take().unwrap();
+                let (tx, rx) = mpsc::channel();
+                self.importing = Some(rx);
+                self.status = "正在保存角色版本…".into();
+                let ctx = ui.ctx().clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(
+                        library_path()
+                            .and_then(|dir| check.publish(&dir))
+                            .map(Import::Published),
+                    );
+                    ctx.request_repaint();
+                });
+            } else if ui.button("取消本次导入").clicked() {
+                self.pending = None;
+                self.status.clear();
             }
         }
         if !self.status.is_empty() {
             ui.label(&self.status);
+        }
+        if !self.report.is_empty() {
+            ui.collapsing("角色能力与署名", |ui| {
+                ui.label(&self.report);
+            });
         }
     }
     pub fn paint(
@@ -354,6 +516,7 @@ impl Characters {
             {
                 match frame {
                     Ok(frame) => {
+                        self.report.clone_from(&frame.report);
                         self.animated = frame.animated;
                         match &mut self.texture {
                             Some(tex) => tex.set(frame.image.clone(), egui::TextureOptions::LINEAR),

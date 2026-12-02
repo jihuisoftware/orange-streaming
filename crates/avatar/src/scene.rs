@@ -6,6 +6,8 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Channel {
+    #[serde(skip)]
+    Rest,
     Mouth,
     Blink,
     Greet,
@@ -13,6 +15,7 @@ enum Channel {
 impl Channel {
     fn value(self, pose: Pose) -> f32 {
         match self {
+            Self::Rest => 1.,
             Self::Mouth => f32::from(pose.mouth.min(100)) / 100.,
             Self::Blink => u8::from(pose.blink).into(),
             Self::Greet => u8::from(pose.greeting).into(),
@@ -39,6 +42,8 @@ struct Morph {
     node: usize,
     control: Channel,
     index: usize,
+    weight: f32,
+    binary: bool,
 }
 struct Node {
     parent: Option<usize>,
@@ -52,6 +57,7 @@ struct Skin {
     inverse: Vec<Mat4>,
 }
 struct Primitive {
+    fixed_opaque: bool,
     owner: usize,
     pos: Vec<Vec3>,
     uv: Vec<[f32; 2]>,
@@ -64,9 +70,15 @@ struct Primitive {
     color: [u8; 4],
     texture: Option<(usize, [gltf::texture::WrappingMode; 2])>,
     alpha_cutoff: u8,
+    blend: bool,
+    unlit: bool,
 }
 
 pub(crate) struct Scene {
+    cache: std::sync::Mutex<std::collections::VecDeque<Background>>,
+    cache_static: bool,
+    copies: Vec<crate::vrm::RotationCopy>,
+    vrm: bool,
     idle: Option<crate::motion::Clip>,
     greet: Option<crate::motion::Clip>,
     nodes: Vec<Node>,
@@ -79,6 +91,11 @@ pub(crate) struct Scene {
     camera: Mat4,
     center: Vec2,
     extent: Vec2,
+}
+struct Background {
+    greeting: bool,
+    image: RgbaImage,
+    depth: Vec<f32>,
 }
 
 fn visit(
@@ -113,6 +130,50 @@ fn visit(
 }
 
 impl Scene {
+    pub fn vrm(bytes: &[u8], framing: crate::Framing) -> Result<(Self, String, Option<String>)> {
+        let glb = gltf::binary::Glb::from_slice(bytes)?;
+        let avatar = crate::vrm::Avatar::parse(&glb.json)?;
+        let mut root: gltf::json::Root = serde_json::from_slice(&glb.json)?;
+        root.extensions_required.retain(|name| {
+            name != "VRMC_vrm"
+                && !(name == "VRMC_node_constraint" && avatar.skipped_constraints == 0)
+        });
+        let doc = gltf::Document::from_json(root)?;
+        let mut scene = Self::build(
+            &doc,
+            glb.bin.as_deref().ok_or("VRM 缺少 BIN")?,
+            &[],
+            &Default::default(),
+            Some(&avatar),
+        )?;
+        let report = scene.bind_human(&avatar, &doc)?;
+        if framing == crate::Framing::UpperBody {
+            let world = scene.transforms(Pose::default());
+            let in_view = |name| {
+                scene.camera.transform_point3(
+                    world[avatar.bone(name).expect("validated human bone")]
+                        .w_axis
+                        .truncate(),
+                )
+            };
+            let head = in_view("head");
+            let hips = in_view("hips");
+            let torso = head.y - hips.y;
+            if torso <= 0.001 {
+                return Err("半身构图需要直立的人形骨架，可选全身构图导入".into());
+            }
+            let top = (scene.center.y + scene.extent.y * 0.5).min(head.y + torso * 0.7);
+            let bottom = head.y - torso * 0.90;
+            scene.center = Vec2::new(head.x, (top + bottom) * 0.5);
+            scene.extent = Vec2::new((top - bottom) * 0.5, top - bottom);
+        }
+        let credit = (avatar.meta.credit_notation.as_deref() != Some("unnecessary"))
+            .then(|| format!("{} · {}", avatar.meta.name, avatar.meta.authors.join(", ")));
+        if report.len() > 4000 || credit.as_ref().is_some_and(|v| v.chars().count() > 512) {
+            return Err("VRM 元数据超出署名和能力报告的长度预算".into());
+        }
+        Ok((scene, report, credit))
+    }
     pub fn read(
         bytes: &[u8],
         bindings: &[Binding],
@@ -121,7 +182,19 @@ impl Scene {
         let asset = gltf::Gltf::from_slice(bytes)?;
         let buf = asset.blob.as_deref().ok_or("需要带内嵌数据的 GLB 文件")?;
         let doc = &asset.document;
-        if doc.extensions_required().next().is_some() {
+        Self::build(doc, buf, bindings, actions, None)
+    }
+    fn build(
+        doc: &gltf::Document,
+        buf: &[u8],
+        bindings: &[Binding],
+        actions: &crate::motion::Actions,
+        avatar: Option<&crate::vrm::Avatar>,
+    ) -> Result<Self> {
+        if doc
+            .extensions_required()
+            .any(|name| !matches!(name, "KHR_materials_unlit" | "KHR_texture_transform"))
+        {
             return Err("该 GLB 使用未支持的必需扩展".into());
         }
         if doc.buffers().count() != 1
@@ -148,10 +221,22 @@ impl Scene {
         }
         let mut images = Vec::new();
         let mut pixels = 0;
+        let used_images: std::collections::HashSet<_> = doc
+            .materials()
+            .filter_map(|m| {
+                m.pbr_metallic_roughness()
+                    .base_color_texture()
+                    .map(|t| t.texture().source().index())
+            })
+            .collect();
         for img in doc.images() {
             let gltf::image::Source::View { view, .. } = img.source() else {
                 return Err("纹理必须嵌入 GLB".into());
             };
+            if !used_images.contains(&img.index()) {
+                images.push(RgbaImage::new(0, 0));
+                continue;
+            }
             images.push(decode_image(
                 &buf[view.offset()..view.offset() + view.length()],
                 &mut pixels,
@@ -285,9 +370,6 @@ impl Scene {
                     return Err("初始形态权重无效".into());
                 }
                 let mat = prim.material();
-                if mat.alpha_mode() == gltf::material::AlphaMode::Blend {
-                    return Err("请将半透明材质烘焙为不透明或 Alpha Mask".into());
-                }
                 let pbr = mat.pbr_metallic_roughness();
                 let color = pbr.base_color_factor();
                 let color = [
@@ -297,11 +379,29 @@ impl Scene {
                     (color[3] * 255.) as u8,
                 ];
                 let (texture, uv) = if let Some(t) = pbr.base_color_texture() {
-                    let uv: Vec<_> = reader
-                        .read_tex_coords(t.tex_coord())
+                    let transform = t.texture_transform();
+                    let mut uv: Vec<_> = reader
+                        .read_tex_coords(
+                            transform
+                                .as_ref()
+                                .and_then(|t| t.tex_coord())
+                                .unwrap_or(t.tex_coord()),
+                        )
                         .ok_or("纹理缺少映射坐标")?
                         .into_f32()
                         .collect();
+                    if let Some(transform) = transform {
+                        let [sx, sy] = transform.scale();
+                        let [ox, oy] = transform.offset();
+                        let (sin, cos) = transform.rotation().sin_cos();
+                        for value in &mut uv {
+                            let [x, y] = *value;
+                            *value = [
+                                ox + cos * x * sx - sin * y * sy,
+                                oy + sin * x * sx + cos * y * sy,
+                            ];
+                        }
+                    }
                     if uv.len() != pos.len() || uv.iter().flatten().any(|x| !x.is_finite()) {
                         return Err("UV 数据无效".into());
                     }
@@ -322,6 +422,7 @@ impl Scene {
                     0
                 };
                 draws.push(Primitive {
+                    fixed_opaque: false,
                     owner: n.index(),
                     pos,
                     uv,
@@ -334,13 +435,17 @@ impl Scene {
                     color,
                     texture,
                     alpha_cutoff,
+                    blend: mat.alpha_mode() == gltf::material::AlphaMode::Blend,
+                    unlit: mat.unlit(),
                 });
             }
         }
         if draws.is_empty() {
             return Err("选定场景没有可见三角形".into());
         }
-        if bindings.len() > 128 || !bindings.iter().any(|b| b.control == Channel::Mouth) {
+        if bindings.len() > 128
+            || (avatar.is_none() && !bindings.iter().any(|b| b.control == Channel::Mouth))
+        {
             return Err("需要有效的开口绑定".into());
         }
         let mut rotations = vec![];
@@ -375,6 +480,8 @@ impl Scene {
                     }) =>
                 {
                     morphs.push(Morph {
+                        weight: 1.,
+                        binary: false,
                         node: i,
                         control: b.control,
                         index,
@@ -384,6 +491,10 @@ impl Scene {
             }
         }
         let mut scene = Self {
+            cache: Default::default(),
+            cache_static: false,
+            copies: vec![],
+            vrm: avatar.is_some(),
             idle: crate::motion::Clip::read(doc, buf, actions.idle.as_deref())?,
             greet: crate::motion::Clip::read(doc, buf, actions.greet.as_deref())?,
             nodes,
@@ -393,14 +504,28 @@ impl Scene {
             skins,
             draws,
             images,
-            camera: Mat4::look_at_rh(Vec3::new(2.6, 1.15, 6.), Vec3::ZERO, Vec3::Y),
+            camera: Mat4::look_at_rh(
+                if avatar.is_some() {
+                    Vec3::Z * 6.
+                } else {
+                    Vec3::new(2.6, 1.15, 6.)
+                },
+                Vec3::ZERO,
+                Vec3::Y,
+            ),
             center: Vec2::ZERO,
             extent: Vec2::ONE,
         };
-        let world = scene.transforms(Pose::default());
+        if avatar.is_none() {
+            scene.fit()?;
+        }
+        Ok(scene)
+    }
+    fn fit(&mut self) -> Result<()> {
+        let world = self.transforms(Pose::default());
         let (mut min, mut max) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
-        for p in &scene.draws {
-            for v in scene.view_positions(p, &world, Pose::default()) {
+        for p in &self.draws {
+            for v in self.view_positions(p, &world, Pose::default()) {
                 if !v.is_finite() {
                     return Err("坐标超出可渲染范围".into());
                 }
@@ -408,9 +533,145 @@ impl Scene {
                 max = max.max(v.truncate());
             }
         }
-        scene.center = (min + max) * 0.5;
-        scene.extent = (max - min).max(Vec2::splat(0.001));
-        Ok(scene)
+        self.center = (min + max) * 0.5;
+        self.extent = (max - min).max(Vec2::splat(0.001));
+        Ok(())
+    }
+
+    fn bind_human(&mut self, avatar: &crate::vrm::Avatar, doc: &gltf::Document) -> Result<String> {
+        let mut active = vec![false; self.nodes.len()];
+        for &i in &self.order {
+            active[i] = true;
+        }
+        avatar.rig(
+            &self.nodes.iter().map(|n| n.parent).collect::<Vec<_>>(),
+            &active,
+            &self.nodes.iter().map(|n| n.scale).collect::<Vec<_>>(),
+        )?;
+        let mut used = vec![];
+        let mouth = ["aa", "oh", "ou", "ee", "ih"]
+            .into_iter()
+            .find(|p| avatar.expression(p).is_some());
+        let blink: Vec<_> = if avatar.expression("blink").is_some() {
+            vec!["blink"]
+        } else {
+            ["blinkLeft", "blinkRight"]
+                .into_iter()
+                .filter(|p| avatar.expression(p).is_some())
+                .collect()
+        };
+        for (name, channel) in mouth
+            .into_iter()
+            .map(|n| (n, Channel::Mouth))
+            .chain(blink.into_iter().map(|n| (n, Channel::Blink)))
+        {
+            let preset = avatar.expression(name).expect("selected expression");
+            if preset.override_blink != crate::vrm::Override::None
+                || preset.override_mouth != crate::vrm::Override::None
+            {
+                return Err(format!("表情 {name} 使用了未支持的覆盖规则").into());
+            }
+            if preset.morph_target_binds.len() > 128 {
+                return Err("表情绑定过多".into());
+            }
+            let mut effective = false;
+            for bind in &preset.morph_target_binds {
+                if !(0.0..=1.0).contains(&bind.weight)
+                    || !self.draws.iter().any(|p| {
+                        p.owner == bind.node
+                            && p.morphs.get(bind.index).is_some_and(Option::is_some)
+                    })
+                {
+                    return Err(format!(
+                        "无效 VRM 表情绑定 {name}: node {} target {}",
+                        bind.node, bind.index
+                    )
+                    .into());
+                }
+                self.morphs.push(Morph {
+                    node: bind.node,
+                    control: channel,
+                    index: bind.index,
+                    weight: bind.weight,
+                    binary: preset.is_binary,
+                });
+                effective |= bind.weight > 0.;
+            }
+            if !effective {
+                return Err(format!("表情 {name} 的绑定权重全部为零").into());
+            }
+            used.push(name);
+        }
+        let world = self.transforms(Pose::default());
+        let local_axis = |node: usize, axis: Vec3| {
+            world[node].to_scale_rotation_translation().1.inverse() * axis
+        };
+        if mouth.is_none() {
+            let jaw = avatar
+                .bone("jaw")
+                .ok_or("该 VRM 没有可用的元音形变或 jaw 骨骼，无法驱动口型")?;
+            self.rotations.push(Rotation {
+                node: jaw,
+                control: Channel::Mouth,
+                axis: local_axis(jaw, Vec3::X),
+                radians: 0.26,
+            });
+            used.push("jaw");
+        }
+        let head = avatar.bone("head").expect("validated head");
+        self.rotations.push(Rotation {
+            node: head,
+            control: Channel::Greet,
+            axis: local_axis(head, Vec3::X),
+            radians: 0.25,
+        });
+        for (upper, lower) in [
+            ("leftUpperArm", "leftLowerArm"),
+            ("rightUpperArm", "rightLowerArm"),
+        ] {
+            let arm = avatar.bone(upper).expect("validated arm");
+            let elbow = avatar.bone(lower).expect("validated elbow");
+            let direction =
+                (world[elbow].w_axis.truncate() - world[arm].w_axis.truncate()).normalize_or_zero();
+            let axis = direction.cross(Vec3::NEG_Y);
+            if axis.length_squared() > 1e-6 {
+                self.rotations.push(Rotation {
+                    node: arm,
+                    control: Channel::Rest,
+                    axis: local_axis(arm, axis.normalize()),
+                    radians: direction.dot(Vec3::NEG_Y).clamp(-1., 1.).acos() * 0.75,
+                });
+            }
+        }
+        self.copies = avatar.copies.clone();
+        self.cache_static = mouth.is_some();
+        for p in &mut self.draws {
+            p.fixed_opaque = !p.blend
+                && !self.morphs.iter().any(|m| {
+                    m.node == p.owner && p.morphs.get(m.index).is_some_and(Option::is_some)
+                });
+        }
+        self.fit()?;
+        let optional: Vec<_> = doc
+            .extensions_used()
+            .filter(|n| {
+                !matches!(
+                    *n,
+                    "VRMC_vrm" | "KHR_materials_unlit" | "KHR_texture_transform"
+                ) && (*n != "VRMC_node_constraint" || avatar.skipped_constraints > 0)
+            })
+            .collect();
+        Ok(format!(
+            "VRM 1.0 · 人形骨架 · {} · 点头\n{}\n{}\n基础色材质；未执行的可选扩展：{}",
+            used.join(" / "),
+            avatar.credit(),
+            avatar.terms(),
+            if optional.is_empty() {
+                "无".into()
+            } else {
+                optional.join(", ")
+            }
+        ))
     }
 
     fn transforms(&self, pose: Pose) -> Vec<Mat4> {
@@ -448,6 +709,14 @@ impl Scene {
                     Mat4::from_scale_rotation_translation(n.scale, n.rotation, n.translation);
             }
         }
+        for c in &self.copies {
+            let rest = self.nodes[c.destination].rotation;
+            let delta = self.nodes[c.source].rotation.inverse() * local[c.source].rotation;
+            let dst = &mut local[c.destination];
+            dst.rotation = rest.slerp(rest * delta, c.weight);
+            world[c.destination] =
+                Mat4::from_scale_rotation_translation(dst.scale, dst.rotation, dst.translation);
+        }
         for &i in &self.order {
             if let Some(p) = self.nodes[i].parent {
                 world[i] = world[p] * world[i];
@@ -465,23 +734,39 @@ impl Scene {
                 .map(|(&j, inv)| self.camera * world[j] * *inv)
                 .collect::<Vec<_>>()
         });
-        let mut amounts = p.defaults.clone();
+        let mut amounts = if self.vrm {
+            vec![0.; p.morphs.len()]
+        } else {
+            p.defaults.clone()
+        };
         for m in &self.morphs {
             if m.node == p.owner && m.index < amounts.len() {
-                amounts[m.index] = m.control.value(pose);
+                let v = m.control.value(pose);
+                let value = if m.binary {
+                    u8::from(v > 0.5) as f32
+                } else {
+                    v
+                };
+                if self.vrm {
+                    amounts[m.index] += m.weight * value;
+                } else {
+                    amounts[m.index] = value;
+                }
             }
         }
+        let active: Vec<_> = p
+            .morphs
+            .iter()
+            .zip(amounts)
+            .filter_map(|(d, w)| d.as_ref().filter(|_| w != 0.).map(|d| (d, w)))
+            .collect();
         p.pos
             .iter()
             .enumerate()
             .map(|(i, &rest)| {
                 let mut x = rest;
-                for (delta, &amount) in p.morphs.iter().zip(&amounts) {
-                    if amount != 0.
-                        && let Some(d) = delta
-                    {
-                        x += d[i] * amount;
-                    }
+                for &(delta, amount) in &active {
+                    x += delta[i] * amount;
                 }
                 if let Some(mats) = &joint_mats {
                     let mut point = Vec3::ZERO;
@@ -500,11 +785,55 @@ impl Scene {
     }
     pub fn draw(&self, frame: &mut RgbaImage, pose: Pose) {
         let (w, h) = frame.dimensions();
-        let scale = 0.83 * (w as f32 / self.extent.x).min(h as f32 / self.extent.y);
-        let mut depth = vec![f32::NEG_INFINITY; (w * h) as usize];
         let world = self.transforms(pose);
-        for p in &self.draws {
-            let mut vertices = self.view_positions(p, &world, pose);
+        let mut depth;
+        // With morph-driven audio, the opaque torso, clothing and hair have the same
+        // geometry for every mouth value. Their depth must also survive composition.
+        let bytes = w as usize * h as usize * 8;
+        let cached = self.cache_static && bytes <= 48 * 1024 * 1024;
+        if cached {
+            let mut cache = self.cache.lock().expect("static VRM views");
+            if let Some(bg) = cache
+                .iter()
+                .find(|bg| bg.image.dimensions() == (w, h) && bg.greeting == pose.greeting)
+            {
+                frame.as_mut().copy_from_slice(bg.image.as_raw());
+                depth = bg.depth.clone();
+            } else {
+                depth = vec![f32::NEG_INFINITY; (w * h) as usize];
+                self.draw_group(frame, &mut depth, pose, &world, |p| p.fixed_opaque);
+                while cache.len() >= 4
+                    || cache.iter().map(|b| b.depth.len() * 8).sum::<usize>() + bytes
+                        > 48 * 1024 * 1024
+                {
+                    cache.pop_front();
+                }
+                cache.push_back(Background {
+                    greeting: pose.greeting,
+                    image: frame.clone(),
+                    depth: depth.clone(),
+                });
+            }
+        } else {
+            depth = vec![f32::NEG_INFINITY; (w * h) as usize];
+        }
+        self.draw_group(frame, &mut depth, pose, &world, |p| {
+            !cached || !p.fixed_opaque
+        });
+    }
+    fn draw_group(
+        &self,
+        frame: &mut RgbaImage,
+        depth: &mut [f32],
+        pose: Pose,
+        world: &[Mat4],
+        include: impl Fn(&Primitive) -> bool,
+    ) {
+        let (w, h) = frame.dimensions();
+        let scale = 0.83 * (w as f32 / self.extent.x).min(h as f32 / self.extent.y);
+        let mut transparent = Vec::new();
+        for p in self.draws.iter().filter(|p| include(p)) {
+            let mut vertices = self.view_positions(p, world, pose);
             for v in &mut vertices {
                 v.x = (v.x - self.center.x) * scale + w as f32 * 0.5;
                 v.y = -(v.y - self.center.y) * scale + h as f32 * 0.5;
@@ -514,8 +843,16 @@ impl Scene {
                 let ids = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
                 let points = ids.map(|i| vertices[i]);
                 let uv = ids.map(|i| p.uv.get(i).copied().unwrap_or_default());
-                triangle(frame, &mut depth, points, uv, p, self.images.as_slice());
+                if p.blend {
+                    transparent.push((points[0].z + points[1].z + points[2].z, points, uv, p));
+                } else {
+                    triangle(frame, depth, points, uv, p, self.images.as_slice());
+                }
             }
+        }
+        transparent.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, points, uv, p) in transparent {
+            triangle(frame, depth, points, uv, p, &self.images);
         }
     }
 }
@@ -545,7 +882,11 @@ fn triangle(
         return;
     }
     let n = normal.normalize() * normal.z.signum();
-    let light = 0.70 + 0.30 * n.dot(Vec3::new(-0.4, -0.65, 0.64)).max(0.);
+    let light = if p.unlit {
+        1.
+    } else {
+        0.70 + 0.30 * n.dot(Vec3::new(-0.4, -0.65, 0.64)).max(0.)
+    };
     let min = v[0].min(v[1]).min(v[2]);
     let max = v[0].max(v[1]).max(v[2]);
     let x0 = (min.x.floor() as u32).min(out.width());
@@ -593,9 +934,19 @@ fn triangle(
             for channel in &mut color[..3] {
                 *channel = (f32::from(*channel) * light) as u8;
             }
+            if p.blend {
+                let dst = out.get_pixel(x, y);
+                let alpha = u32::from(color[3]);
+                for ch in 0..3 {
+                    color[ch] =
+                        ((u32::from(color[ch]) * alpha + u32::from(dst[ch]) * (255 - alpha) + 127)
+                            / 255) as u8;
+                }
+            } else {
+                depth[idx] = z;
+            }
             color[3] = 255;
             out.put_pixel(x, y, Rgba(color));
-            depth[idx] = z;
         }
     }
 }

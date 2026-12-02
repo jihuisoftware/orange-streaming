@@ -35,7 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         [a,b,root,seconds] if a=="avatar" && b=="bench" => {
             let seconds:u32=seconds.to_str().ok_or("seconds")?.parse()?;
             if !(1..=86_400).contains(&seconds){return Err("duration must be 1..=86400 seconds".into());}
-            let pack=orange_avatar::Pack::from_directory(Path::new(root)).map_err(|e|e.to_string())?;
+            let pack=orange_avatar::Pack::open(Path::new(root),Default::default()).map_err(|e|e.to_string())?;
             let actor=pack.load().map_err(|e|e.to_string())?;
             let start=std::time::Instant::now();let mut samples=Vec::new();let mut index=0u64;let mut skipped=0u64;
             while index<u64::from(seconds)*25{
@@ -55,15 +55,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             Ok(())
         }
         [a,b,root] if a=="avatar" && b=="check" => {
-            let pack=orange_avatar::Pack::from_directory(Path::new(root)).map_err(|e|e.to_string())?;
+            let pack=orange_avatar::Pack::open(Path::new(root),Default::default()).map_err(|e|e.to_string())?;
             let ch=pack.load().map_err(|e|e.to_string())?;
-            println!("{} {} {} {}",ch.manifest.id,ch.manifest.version,ch.manifest.name,pack.digest());
+            println!("{} {} {} {}\n{}",ch.manifest.id,ch.manifest.version,ch.manifest.name,pack.digest(),ch.report);
             Ok(())
         }
         [a,b,root,mouth,file] if a=="avatar" && b=="render" =>{
             let mouth:u8=mouth.to_str().ok_or("invalid mouth")?.parse()?;
             if mouth>100 {return Err("mouth must be 0..100".into());}
-            let pack=orange_avatar::Pack::from_directory(Path::new(root)).map_err(|e|e.to_string())?;
+            let pack=orange_avatar::Pack::open(Path::new(root),Default::default()).map_err(|e|e.to_string())?;
             let pose=orange_avatar::Pose {mouth,..Default::default()};
             pack.load().and_then(|c|c.render(pose,1280,720)).map_err(|e|e.to_string())?.save(Path::new(file))?;
             Ok(())

@@ -51,7 +51,10 @@ impl Output {
             || profile.room < 1
             || profile.name.trim().is_empty()
             || profile.name.chars().count() > 80
-            || !matches!(profile.actor.as_str(), "orange-duck" | "copper-fox")
+            || !matches!(
+                profile.actor.as_str(),
+                "orange-duck" | "copper-fox" | "seed-san"
+            )
             || !(1..=16).contains(&profile.destinations.len())
         {
             return Err("invalid team, room, profile name, actor or destination count".into());

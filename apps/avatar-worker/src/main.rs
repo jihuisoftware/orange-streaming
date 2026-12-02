@@ -26,7 +26,7 @@ fn main() -> Result<()> {
             writeln!(
                 output,
                 "{}",
-                serde_json::json!({"ready":ch.manifest.name,"animated":ch.animated(),"format":"RGBA8",
+                serde_json::json!({"ready":ch.manifest.name,"animated":ch.animated(),"format":"RGBA8","report":if ch.report.is_empty(){ch.manifest.attribution.as_str()}else{ch.report.as_str()},
                     "version":if session.additional.is_empty(){1}else{2},"canvases":session.canvases()?})
             )?;
             ch

@@ -1,6 +1,8 @@
 //! File-based virtual character assets and offscreen RGBA rendering.
+mod credit;
 mod motion;
 mod scene;
+mod vrm;
 use image::{ImageReader, Rgba, RgbaImage};
 use serde::Deserialize;
 use serde::Serialize;
@@ -36,6 +38,11 @@ pub struct Manifest {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Renderer {
+    Vrm1 {
+        file: String,
+        #[serde(default)]
+        framing: Framing,
+    },
     Layers {
         layers: Vec<Layer>,
     },
@@ -45,6 +52,13 @@ enum Renderer {
         #[serde(default)]
         actions: motion::Actions,
     },
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Framing {
+    Full,
+    #[default]
+    UpperBody,
 }
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +116,58 @@ fn safe_path(name: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_)))
 }
 impl Pack {
+    pub fn open(path: &Path, framing: Framing) -> Result<Self> {
+        if path.is_dir() {
+            return Self::from_directory(path);
+        }
+        if path
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("vrm"))
+        {
+            return Self::from_vrm(path, framing);
+        }
+        if path.file_name().and_then(|s| s.to_str()) == Some("character.json") {
+            return Self::from_directory(path.parent().ok_or("缺少角色目录")?);
+        }
+        Err("请选择角色目录、character.json 清单或 .vrm 模型".into())
+    }
+    pub fn from_vrm(path: &Path, framing: Framing) -> Result<Self> {
+        let file = std::fs::File::open(path)?;
+        if file.metadata()?.len() > LIMIT as u64 {
+            return Err("VRM 超出 48 MiB 素材预算".into());
+        }
+        let mut bytes = vec![];
+        file.take(LIMIT as u64 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() > LIMIT {
+            return Err("VRM 超出素材预算".into());
+        }
+        let glb = gltf::binary::Glb::from_slice(&bytes)?;
+        let avatar = vrm::Avatar::parse(&glb.json)?;
+        let identity = Sha256::digest(serde_json::to_vec(&(
+            &avatar.meta.name,
+            &avatar.meta.authors,
+        ))?);
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let version = avatar.meta.version.as_str();
+        let version = if version.is_empty()
+            || version.len() > 40
+            || !version
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+        {
+            "1"
+        } else {
+            version
+        };
+        let manifest = serde_json::to_vec(
+            &serde_json::json!({"schema_version":1,"id":format!("vrm-{identity:x}").chars().take(36).collect::<String>(),
+            "version":format!("{version}-{}-{}",&digest[..12],if framing==Framing::Full{"full"}else{"upper"}),"name":avatar.meta.name,"attribution":avatar.credit(),"renderer":{"kind":"vrm1","file":"model.vrm","framing":framing}}),
+        )?;
+        Ok(Self {
+            manifest,
+            files: BTreeMap::from([("model.vrm".into(), bytes)]),
+        })
+    }
     /// Store a complete validated pack under its digest; a failed import cannot replace a published version.
     pub fn install(&self, library: &Path) -> Result<String> {
         let digest = self.digest();
@@ -160,7 +226,7 @@ impl Pack {
         let manifest = read("character.json", 65536)?;
         let m = parse(&manifest)?;
         let names: Vec<_> = match &m.renderer {
-            Renderer::Gltf3d { file, .. } => vec![file],
+            Renderer::Gltf3d { file, .. } | Renderer::Vrm1 { file, .. } => vec![file],
             Renderer::Layers { layers } if layers.len() <= 64 => {
                 layers.iter().map(|l| &l.file).collect()
             }
@@ -197,7 +263,15 @@ impl Pack {
                 io::Error::new(io::ErrorKind::NotFound, format!("角色包缺少 {file}"))
             })
         };
+        let mut report = String::new();
+        let mut credit = None;
         let model = match &manifest.renderer {
+            Renderer::Vrm1 { file, framing } => {
+                let (scene, description, byline) = scene::Scene::vrm(get(file)?, *framing)?;
+                report = description;
+                credit = byline.map(credit::Credit::new).transpose()?;
+                Model::Mesh(Box::new(scene))
+            }
             Renderer::Layers { layers } => {
                 if layers.is_empty()
                     || layers.len() > 64
@@ -234,6 +308,8 @@ impl Pack {
         };
         Ok(Character {
             manifest,
+            report,
+            credit,
             model,
             layer_frames: Default::default(),
         })
@@ -339,6 +415,8 @@ enum Model {
     Mesh(Box<scene::Scene>),
 }
 pub struct Character {
+    credit: Option<credit::Credit>,
+    pub report: String,
     pub manifest: Manifest,
     model: Model,
     layer_frames: Mutex<VecDeque<(u64, Arc<RgbaImage>)>>,
@@ -409,6 +487,9 @@ impl Character {
             Model::Mesh(scene) => {
                 let mut frame = RgbaImage::from_pixel(w, h, CLEAR);
                 scene.draw(&mut frame, pose);
+                if let Some(credit) = &self.credit {
+                    credit.paint(&mut frame)?;
+                }
                 Ok(Arc::new(frame))
             }
         }
@@ -433,6 +514,7 @@ pub fn builtin(id: &str) -> Option<Pack> {
             "open.png"
         )),
         "copper-fox" => Some(assets!("copper-fox", "fox.glb")),
+        "seed-san" => Some(assets!("seed-san", "Seed-san.vrm")),
         _ => None,
     }
 }

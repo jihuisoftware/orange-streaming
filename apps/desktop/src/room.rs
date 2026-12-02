@@ -130,6 +130,7 @@ impl RoomStore {
                  PRIMARY KEY (asset_id,version)
              );
              CREATE TABLE IF NOT EXISTS room_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS prior_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_rundowns(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS last_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), room_id INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS room_ports(room_id INTEGER PRIMARY KEY, input_port INTEGER NOT NULL UNIQUE CHECK(input_port%2=0));
@@ -242,6 +243,7 @@ impl RoomStore {
         for (id, name) in [
             ("orange-duck", "小橘 · 卡通鸭"),
             ("copper-fox", "赤栗 · 3D 狐狸"),
+            ("seed-san", "Seed-san · VRM 人形"),
         ] {
             entries.push(Entry {
                 key: id.into(),
@@ -315,7 +317,19 @@ impl RoomStore {
         tx.commit()?;
         Ok(existing)
     }
+    pub fn prior_character(&self) -> rusqlite::Result<Option<String>> {
+        self.db
+            .query_row(
+                "SELECT asset_key FROM prior_characters WHERE room_id=?1",
+                [self.active],
+                |row| row.get(0),
+            )
+            .optional()
+    }
     pub fn choose_character(&mut self, room: &mut Room, key: &str) -> orange_avatar::Result<()> {
+        if room.id != self.active {
+            return Err("当前房间已切换".into());
+        }
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -326,6 +340,9 @@ impl RoomStore {
         {
             return Err("房间已在其他窗口更新，请重新打开".into());
         }
+        tx.execute("INSERT INTO prior_characters(room_id,asset_key)
+            SELECT ?1,previous FROM (SELECT COALESCE((SELECT asset_key FROM room_characters WHERE room_id=?1),'orange-duck') AS previous)
+            WHERE previous!=?2 ON CONFLICT(room_id) DO UPDATE SET asset_key=excluded.asset_key",params![room.id,key])?;
         tx.execute("INSERT INTO room_characters VALUES(?1,?2) ON CONFLICT(room_id) DO UPDATE SET asset_key=excluded.asset_key",params![room.id,key])?;
         tx.commit()?;
         room.revision += 1;
@@ -430,6 +447,7 @@ mod tests {
             .unwrap();
         assert_eq!(copy.rundown, frozen.rundown);
         assert_eq!(store.characters().unwrap().1, "copper-fox");
+        assert!(store.prior_character().unwrap().is_none());
         assert!(store.saved_destinations().unwrap().is_none());
         assert!(store.select(source.id).unwrap().rundown.items.is_empty());
         let mut evidence = Vec::new();
@@ -497,6 +515,18 @@ mod tests {
         store.choose_character(&mut room, "copper-fox").unwrap();
         assert!(store.choose_character(&mut stale, "orange-duck").is_err());
         assert_eq!(store.characters().unwrap().1, "copper-fox");
+        assert_eq!(
+            store.prior_character().unwrap().as_deref(),
+            Some("orange-duck")
+        );
+        store.choose_character(&mut room, "seed-san").unwrap();
+        let rollback = store.prior_character().unwrap().unwrap();
+        assert_eq!(rollback, "copper-fox");
+        store.choose_character(&mut room, &rollback).unwrap();
+        assert_eq!(
+            store.prior_character().unwrap().as_deref(),
+            Some("seed-san")
+        );
         let hash = "a".repeat(64);
         assert_eq!(
             store

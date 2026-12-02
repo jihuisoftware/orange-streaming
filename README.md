@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.10 支持本机独立房间、2D/3D 直播、中文按键问答、节目单、商品与知识资料、人工审稿、字幕及同场横竖屏多目的地推流。团队工作台支持协作制稿、定时开停播、并发预约和故障后的备用节目。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.11 可用 2D 图层角色、3D 动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持协作制稿、定时开停播、并发预约和故障后的备用节目。
 
 ## 团队工作台
 
@@ -99,9 +99,11 @@ cargo test --locked -p orange-media-worker --test interop measure_thirty_warm_tu
 
 ## 角色资产
 
-在“角色排练”中可选择小橘卡通鸭或赤栗 3D 狐狸。点击“打招呼”可观察挥翅或摆尾。选角会保存到房间，切换角色会取消旧回合。点击“导入角色包”，选择素材目录里的 `character.json`，工作台验证后将内容按哈希保存到当前用户素材库。修改已发布角色的文件需提升清单版本。原始素材目录之后可以移动。
+在“角色排练”中可选择小橘卡通鸭、赤栗 3D 狐狸或 Seed-san 人形。点击“打招呼”可观察挥翅、摆尾或点头。导入时可选择 `character.json` 或单个 VRM 1.0 模型，查看中性、开口和眨眼问候的试播图，再发布到本机角色库。VRM 导入支持半身或全身构图。旧版仍保留，上次的房间选择可一键恢复。播出中的场次继续使用开播时冻结的摘要。
 
-两套内置素材及其绑定清单位于 [assets/characters](assets/characters)。2D 图层使用等尺寸透明 PNG，清单按顺序叠加，可根据开口范围、眨眼和招呼切换。3D 使用单个内嵌纹理与 BIN 的 GLB，支持三角形、基础颜色、纹理、不透明或 Alpha Mask 材质、四权重蒙皮和位置形态键。节点绑定以完整路径指向关节旋转（局部轴和角度）或 `morph_index`。在 `renderer.actions` 中可选填写 `idle` 和 `greet` 的动作名，支持位移、旋转和缩放的 STEP、LINEAR、CUBICSPLINE 片段。角色文件中的外部资源引用和需要额外解码器的扩展会在导入时提示。
+2D 图层使用等尺寸透明 PNG，清单按顺序叠加。GLB 支持内嵌纹理、四权重蒙皮、关节旋转、位置形态键，以及 STEP、LINEAR、CUBICSPLINE 的位移、旋转与缩放动作。VRM 根据人形骨骼编号和预设表情自动绑定，已验证元音形变、眨眼、旋转复制约束、半透明基础色材质和画面署名。模型使用条件、兼容边界及 Live2D 和照片级真人接入评估随 MSI 一并交付。[角色格式说明](packaging/windows/character-formats.md)
+
+内置人形使用 VirtualCast, Inc. 创作的 **Seed-san**，保留上游模型原件和 VRM Public License 1.0 元数据，画面中可见作者署名。[上游样例及署名](https://github.com/vrm-c/vrm-specification/tree/94e82dd346fa6cf0337c4421728640e5252dd38e/samples/Seed-san) · [项目内素材](assets/characters)
 
 美术制作时，可在 Blender 界面把纹理、蒙皮和动作一起导出为 glTF Binary，再填写清单映射。发布包自带的狐狸是由项目 Rust 资产工具生成的 GLB。编辑和渲染下面的样片无需启动 Blender：
 
@@ -109,7 +111,24 @@ cargo test --locked -p orange-media-worker --test interop measure_thirty_warm_tu
 cargo xtask avatar check assets/characters/copper-fox
 cargo xtask avatar render assets/characters/copper-fox 80 target/fox-preview.png
 cargo run --release --locked -p xtask -- avatar bench assets/characters/copper-fox 600
+cargo xtask avatar check assets/characters/seed-san/Seed-san.vrm
+cargo xtask avatar render assets/characters/seed-san/Seed-san.vrm 80 target/seed-preview.png
 ```
+
+VRM 1.0 验收使用原生桌面导入检查、运行中的素材版本和独立 FFmpeg 接收器。复验时先设置下文的 `FFMPEG_BIN`、`ORANGE_TEST_PROGRAM_WORKER` 并启动装有指定模型的本机 Ollama。在 Windows 安装中文语音和听写组件后运行：
+
+```powershell
+$env:ORANGE_TEST_VRM_FILE = (Resolve-Path assets/characters/seed-san/Seed-san.vrm).Path
+$env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
+$env:ORANGE_TEST_VOICE_INPUT = '1'
+$env:ORANGE_TEST_PREWARM = '1'
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (Resolve-Path target/interop).Path
+cargo test --locked -p orange-media-worker --test interop landscape_and_portrait_keep_the_same_spoken_programme -- --ignored --nocapture
+```
+
+测试把两句合成的中文问题交给 Windows 语音识别，让第二句追问第一句提供的偏好。在横竖收流文件中检查回答有声、口型起始，以及打断后的静音。测试还会在播出期间发布同一模型的全身版本，终止该场渲染子进程，再对照两个版本的真实渲染帧核对恢复画面。开发机的 720p/25 fps 离屏短测中，复用静态几何的颜色与深度后，375 帧全部生成，渲染耗时 P50 为 5.1 ms、P95 为 7.1 ms。端到端问答时延和长播容量另行测量。
+
+2026-12-02 使用实际安装的 0.1.11、本地 gemma4:26b 和三个独立回环 RTMP 接收端运行该测试。角色在第二轮正确复述了第一轮的“苹果”。两路横屏及一路竖屏各收到 1,175 个视频包和 2,201 个音频包，首次明显张口与语音落在同一个 40 ms 视频帧窗口，打断后的尾段均为静音。两轮从语音输入结束至节目音频块分别为 3.00 秒、2.51 秒，仅为这次短测。直播中发布全身版本后，重启的渲染器仍输出本场冻结的半身构图。开发机还验证了 0.1.10 升级、卸载重装和旧房间数据保留。
 
 独立渲染器 `orange-avatar-worker.exe` 从标准输入接收 JSON 会话描述及逐帧控制。每帧在标准输出返回一个 8 字节小端 48 kHz 时间戳，后接按协商画幅顺序排列的 RGBA8。桌面排练预览使用 640×360，直播按各个输出画幅分别渲染。当前离屏实现为 CPU 深度缓冲光栅化和 2D 图层缓存。
 

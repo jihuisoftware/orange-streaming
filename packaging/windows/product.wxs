@@ -13,6 +13,7 @@
         <Directory Id="INSTALLFOLDER" Name="Orange Streaming">
           <Component Id="DesktopProgram" Guid="4FB3C6A5-9D69-4201-A4EE-9C4497217982">
             <File Id="DesktopExe" Source="$(var.DesktopExe)" />
+            <File Id="CharacterGuide" Source="packaging/windows/character-formats.md" />
             <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
                            Name="InstallDirectory" Type="string" Value="[INSTALLFOLDER]" />
             <RemoveFolder Id="RemoveAppDir" On="uninstall" />

@@ -159,6 +159,7 @@ async fn produce(
     let mut tick = 0u64;
     let mut deadline = Instant::now();
     let mut retry = deadline;
+    let mut restarting = JoinSet::new();
     let mut measured_since = deadline;
     let mut measured_frames = 0u32;
     monitor::report(json!({"source":"publishing"}));
@@ -196,12 +197,19 @@ async fn produce(
             greeting: false,
             greeting_ms: 0,
         };
-        if renderer.is_none() && Instant::now() >= retry {
-            renderer = timeout(Duration::from_millis(500), Renderer::open(&source, &views))
-                .await
-                .ok()
-                .and_then(std::result::Result::ok);
+        if let Some(result) = restarting.try_join_next() {
+            renderer = result.ok().flatten();
             retry = Instant::now() + Duration::from_secs(2);
+        }
+        if renderer.is_none() && restarting.is_empty() && Instant::now() >= retry {
+            let source = source.clone();
+            let views = views.clone();
+            restarting.spawn(async move {
+                timeout(Duration::from_secs(10), Renderer::open(&source, &views))
+                    .await
+                    .ok()
+                    .and_then(std::result::Result::ok)
+            });
         }
         if let Some(r) = &mut renderer
             && !matches!(

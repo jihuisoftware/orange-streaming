@@ -2742,8 +2742,9 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
+ "ab_glyph",
  "glam",
  "gltf",
  "image",
@@ -2755,7 +2756,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar-worker"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "orange-avatar",
  "serde_json",
@@ -2763,7 +2764,7 @@ dependencies = [
 
 [[package]]
 name = "orange-dialogue"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "orange-program",
  "reqwest",
@@ -2774,7 +2775,7 @@ dependencies = [
 
 [[package]]
 name = "orange-media-worker"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -2796,7 +2797,7 @@ dependencies = [
 
 [[package]]
 name = "orange-program"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "csv",
  "serde",
@@ -2805,7 +2806,7 @@ dependencies = [
 
 [[package]]
 name = "orange-sessions"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "orange-program",
  "rusqlite",
@@ -2817,7 +2818,7 @@ dependencies = [
 
 [[package]]
 name = "orange-streaming"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2841,7 +2842,7 @@ dependencies = [
 
 [[package]]
 name = "orange-team-server"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "axum",
  "deadpool-postgres",
@@ -2860,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "orange-voice"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "hound",
  "windows 0.62.2",
@@ -5096,7 +5097,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "orange-avatar",
  "orange-program",
