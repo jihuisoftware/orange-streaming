@@ -324,23 +324,7 @@ fn fox(dir: &Path) -> Result<()> {
     let materials:Vec<_>=[[0.84,0.23,0.049,1.0],[1.0,0.81,0.57,1.0],[0.043,0.032,0.033,1.0],[0.025,0.24,0.22,1.0]].into_iter().map(|color|json!({"doubleSided":true,"pbrMetallicRoughness":{"baseColorFactor":color,"metallicFactor":0,"roughnessFactor":1}})).collect();
     let doc = json!({"asset":{"version":"2.0","generator":"Orange Streaming Rust asset tools","copyright":AUTHOR},"scene":0,"scenes":[{"nodes":[0]}],
         "nodes":g.nodes,"meshes":g.meshes,"materials":materials,"accessors":g.access,"bufferViews":g.views,"buffers":[{"byteLength":g.bin.len()}]});
-    let mut header = serde_json::to_vec(&doc)?;
-    while !header.len().is_multiple_of(4) {
-        header.push(b' ');
-    }
-    while !g.bin.len().is_multiple_of(4) {
-        g.bin.push(0);
-    }
-    let mut glb = b"glTF".to_vec();
-    glb.extend(2u32.to_le_bytes());
-    glb.extend(((28 + header.len() + g.bin.len()) as u32).to_le_bytes());
-    glb.extend((header.len() as u32).to_le_bytes());
-    glb.extend(b"JSON");
-    glb.extend(header);
-    glb.extend((g.bin.len() as u32).to_le_bytes());
-    glb.extend(b"BIN\0");
-    glb.extend(g.bin);
-    fs::write(dir.join("fox.glb"), glb)?;
+    crate::glb::write(&dir.join("fox.glb"), &doc, g.bin)?;
     write_manifest(
         dir,
         json!({"schema_version":1,"id":"copper-fox","version":"1","name":"赤栗 · 3D 狐狸","attribution":AUTHOR,

@@ -210,8 +210,13 @@ fn check_native_programme(mixed: bool) {
     let character_id =
         std::env::var("ORANGE_TEST_CHARACTER").unwrap_or_else(|_| "orange-duck".into());
     let imported = std::env::var_os("ORANGE_TEST_VRM_FILE").map(PathBuf::from);
+    let glb_pack = std::env::var_os("ORANGE_TEST_GLB_PACK").map(PathBuf::from);
+    assert!(
+        !(imported.is_some() && glb_pack.is_some()),
+        "select one source asset"
+    );
     let library = dir.join("versions");
-    let asset = if let Some(path) = &imported {
+    let asset = if let Some(path) = imported.as_ref().or(glb_pack.as_ref()) {
         let pack = orange_avatar::Pack::open(path, orange_avatar::Framing::UpperBody).unwrap();
         let digest = pack.install(&library).unwrap();
         orange_avatar::Asset::Directory {
@@ -634,35 +639,17 @@ fn check_native_programme(mixed: bool) {
     {
         let portrait = mixed && output_index == 1;
         let (width, height) = if portrait { (180, 320) } else { (320, 180) };
-        let neutral = actor.render(Default::default(), width, height).unwrap();
-        let open = actor
-            .render(
-                orange_avatar::Pose {
-                    mouth: 100,
-                    ..Default::default()
-                },
-                width,
-                height,
-            )
-            .unwrap();
-        let half = actor
-            .render(
-                orange_avatar::Pose {
-                    mouth: 30,
-                    ..Default::default()
-                },
-                width,
-                height,
-            )
-            .unwrap();
-        let moving: Vec<_> = neutral
-            .pixels()
-            .zip(open.pixels())
-            .enumerate()
-            .filter(|(_, (a, b))| (0..3).map(|c| u16::from(a[c].abs_diff(b[c]))).sum::<u16>() > 48)
-            .map(|(idx, _)| (idx % width as usize, idx / width as usize))
+        // The idle animation also moves the head. Compare jaw poses at the decoded
+        // frame's programme time rather than classifying head motion as speech.
+        let cycle = actor.idle_cycle_ms().unwrap_or(1);
+        let phases = if actor.idle_cycle_ms().is_some() {
+            24
+        } else {
+            1
+        };
+        let controls: Vec<_> = (0..phases)
+            .map(|n| mouth_pixels(&actor, width, height, n * cycle / phases))
             .collect();
-        assert!(moving.len() > 20);
         let path = dir.join(format!("{name}.flv"));
         let probe = tool("ffprobe")
             .args([
@@ -756,14 +743,13 @@ fn check_native_programme(mixed: bool) {
                 continue;
             }
             let mut distance = [0u64; 3];
-            for &(x, y) in &moving {
-                let begin = (y * width as usize + x) * 3;
-                for (sum, reference) in distance.iter_mut().zip([&neutral, &half, &open]) {
+            let source_ms = (seconds(&vp[i]) * 1000.).round() as u64 + offset_ms;
+            let phase = ((source_ms % cycle) * phases + cycle / 2) / cycle % phases;
+            for pixel in &controls[phase as usize] {
+                for (sum, reference) in distance.iter_mut().zip(&pixel.rgb) {
                     for channel in 0..3 {
-                        *sum += u64::from(
-                            frame[begin + channel]
-                                .abs_diff(reference.get_pixel(x as u32, y as u32)[channel]),
-                        );
+                        *sum +=
+                            u64::from(frame[pixel.offset + channel].abs_diff(reference[channel]));
                     }
                 }
             }
@@ -826,6 +812,44 @@ fn check_native_programme(mixed: bool) {
             onset_diff * 1000.
         );
     }
+}
+struct MouthPixel {
+    offset: usize,
+    rgb: [[u8; 3]; 3],
+}
+fn mouth_pixels(actor: &orange_avatar::Character, w: u32, h: u32, time_ms: u64) -> Vec<MouthPixel> {
+    let refs = [0, 30, 100].map(|mouth| {
+        actor
+            .render(
+                orange_avatar::Pose {
+                    mouth,
+                    time_ms,
+                    ..Default::default()
+                },
+                w,
+                h,
+            )
+            .unwrap()
+    });
+    let mut pixels = vec![];
+    for (i, p) in refs[0].pixels().enumerate() {
+        let open = &refs[2].as_raw()[i * 4..i * 4 + 3];
+        if (0..3)
+            .map(|c| u16::from(p[c].abs_diff(open[c])))
+            .sum::<u16>()
+            > 48
+        {
+            let rgb =
+                std::array::from_fn(|n| refs[n].as_raw()[i * 4..i * 4 + 3].try_into().unwrap());
+            pixels.push(MouthPixel { offset: i * 3, rgb });
+        }
+    }
+    assert!(
+        pixels.len() > 20,
+        "insufficient visible mouth motion at {w}×{h} ({})",
+        pixels.len()
+    );
+    pixels
 }
 
 fn admin(addr: &str, mut cmd: Value) -> Value {

@@ -1,4 +1,5 @@
 //! File-based virtual character assets and offscreen RGBA rendering.
+pub mod authoring;
 mod credit;
 mod motion;
 mod scene;
@@ -168,6 +169,36 @@ impl Pack {
             files: BTreeMap::from([("model.vrm".into(), bytes)]),
         })
     }
+    fn write_files(&self, root: &Path) -> Result<()> {
+        for (name, data) in &self.files {
+            if !safe_path(name) || name.eq_ignore_ascii_case("character.json") {
+                return Err("非法角色文件路径".into());
+            }
+            let path = root.join(name);
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(path, data)?;
+        }
+        std::fs::write(root.join("character.json"), &self.manifest)?;
+        Ok(())
+    }
+    pub fn export_new(&self, parent: &Path) -> Result<std::path::PathBuf> {
+        let m = parse(&self.manifest)?;
+        let dest = parent.join(format!("orange-{}-{}", m.id, m.version));
+        if dest.exists() {
+            return Err("目标中已存在同名角色版本，请选择其他父目录".into());
+        }
+        let temp = tempfile::Builder::new()
+            .prefix("export-")
+            .tempdir_in(parent)?;
+        self.write_files(temp.path())?;
+        if Self::from_directory(temp.path())?.digest() != self.digest() {
+            return Err("导出角色包校验失败".into());
+        }
+        std::fs::rename(temp.path(), &dest)?;
+        Ok(dest)
+    }
     /// Store a complete validated pack under its digest; a failed import cannot replace a published version.
     pub fn install(&self, library: &Path) -> Result<String> {
         let digest = self.digest();
@@ -177,17 +208,7 @@ impl Pack {
             let staging = tempfile::Builder::new()
                 .prefix("import-")
                 .tempdir_in(library)?;
-            for (name, data) in &self.files {
-                if !safe_path(name) {
-                    return Err("非法角色文件路径".into());
-                }
-                let file = staging.path().join(name);
-                if let Some(parent) = file.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
-                std::fs::write(file, data)?;
-            }
-            std::fs::write(staging.path().join("character.json"), &self.manifest)?;
+            self.write_files(staging.path())?;
             if let Err(err) = std::fs::rename(staging.path(), &dest)
                 && !dest.is_dir()
             {
@@ -301,10 +322,12 @@ impl Pack {
                 file,
                 bindings,
                 actions,
-            } => Model::Mesh(Box::new(
-                scene::Scene::read(get(file)?, bindings, actions)
-                    .map_err(|e| format!("{file}：{e}"))?,
-            )),
+            } => {
+                let scene = scene::Scene::read(get(file)?, bindings, actions)
+                    .map_err(|e| format!("{file}：{e}"))?;
+                report = format!("{}\n{}", scene.report(), manifest.attribution);
+                Model::Mesh(Box::new(scene))
+            }
         };
         Ok(Character {
             manifest,
@@ -422,6 +445,12 @@ pub struct Character {
     layer_frames: Mutex<VecDeque<(u64, Arc<RgbaImage>)>>,
 }
 impl Character {
+    pub fn idle_cycle_ms(&self) -> Option<u64> {
+        match &self.model {
+            Model::Mesh(s) => s.idle_cycle_ms(),
+            Model::Layers(_) => None,
+        }
+    }
     pub fn animated(&self) -> bool {
         matches!(&self.manifest.renderer,Renderer::Gltf3d{actions,..} if actions.idle.is_some() || actions.greet.is_some())
     }
@@ -514,6 +543,7 @@ pub fn builtin(id: &str) -> Option<Pack> {
             "open.png"
         )),
         "copper-fox" => Some(assets!("copper-fox", "fox.glb")),
+        "studio-fox" => Some(assets!("studio-fox", "studio-fox.glb")),
         "seed-san" => Some(assets!("seed-san", "Seed-san.vrm")),
         _ => None,
     }

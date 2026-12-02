@@ -243,6 +243,7 @@ impl RoomStore {
         for (id, name) in [
             ("orange-duck", "小橘 · 卡通鸭"),
             ("copper-fox", "赤栗 · 3D 狐狸"),
+            ("studio-fox", "榛果 · 四足狐狸"),
             ("seed-san", "Seed-san · VRM 人形"),
         ] {
             entries.push(Entry {

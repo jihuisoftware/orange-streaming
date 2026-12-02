@@ -1,5 +1,5 @@
 use crate::{Pose, Result, decode_image};
-use glam::{Mat4, Quat, Vec2, Vec3};
+use glam::{Mat3, Mat4, Quat, Vec2, Vec3};
 use image::{Rgba, RgbaImage};
 use serde::Deserialize;
 
@@ -57,6 +57,8 @@ struct Skin {
     inverse: Vec<Mat4>,
 }
 struct Primitive {
+    normals: Option<Vec<Vec3>>,
+    normal_morphs: Vec<Option<Vec<Vec3>>>,
     fixed_opaque: bool,
     owner: usize,
     pos: Vec<Vec3>,
@@ -120,6 +122,9 @@ fn visit(
     } else {
         format!("{prefix}/{label}")
     };
+    if path.len() > 4096 {
+        return Err("场景节点路径超出 4 KiB".into());
+    }
     paths[i] = Some(path.clone());
     nodes[i].parent = parent;
     order.push(i);
@@ -129,7 +134,73 @@ fn visit(
     Ok(())
 }
 
+struct Layout {
+    nodes: Vec<Node>,
+    paths: Vec<Option<String>>,
+    order: Vec<usize>,
+}
+fn layout(doc: &gltf::Document) -> Result<Layout> {
+    if doc.nodes().count() > 2048 {
+        return Err("GLB 节点数超出预算".into());
+    }
+    let mut nodes: Vec<_> = doc
+        .nodes()
+        .map(|n| {
+            let tr = n.transform();
+            let matrix = Mat4::from_cols_array_2d(&tr.clone().matrix());
+            let (t, r, s) = tr.decomposed();
+            Node {
+                parent: None,
+                matrix,
+                scale: s.into(),
+                rotation: Quat::from_array(r),
+                translation: t.into(),
+            }
+        })
+        .collect();
+    if nodes.iter().any(|n| !n.matrix.is_finite()) {
+        return Err("节点变换含非有限值".into());
+    }
+    let mut paths = vec![None; nodes.len()];
+    let mut order = Vec::new();
+    for root in doc
+        .default_scene()
+        .or_else(|| doc.scenes().next())
+        .ok_or("GLB 缺少场景")?
+        .nodes()
+    {
+        visit(root, None, "", &mut paths, &mut nodes, &mut order, 0)?;
+    }
+    Ok(Layout {
+        nodes,
+        paths,
+        order,
+    })
+}
+pub(super) fn paths(doc: &gltf::Document) -> Result<Vec<Option<String>>> {
+    Ok(layout(doc)?.paths)
+}
 impl Scene {
+    pub(super) fn report(&self) -> String {
+        let joints: std::collections::HashSet<_> = self
+            .skins
+            .iter()
+            .flat_map(|s| s.joints.iter().copied())
+            .collect();
+        let faces: usize = self.draws.iter().map(|p| p.indices.len() / 3).sum();
+        format!(
+            "GLB · {} 个图元 · {faces} 个三角形 · {} 个蒙皮关节 · {} 个控制绑定",
+            self.draws.len(),
+            joints.len(),
+            self.morphs.len() + self.rotations.len()
+        )
+    }
+    pub(super) fn idle_cycle_ms(&self) -> Option<u64> {
+        self.idle
+            .as_ref()
+            .map(|c| (c.duration * 1000.).round() as u64)
+            .filter(|v| *v > 0)
+    }
     pub fn vrm(bytes: &[u8], framing: crate::Framing) -> Result<(Self, String, Option<String>)> {
         let glb = gltf::binary::Glb::from_slice(bytes)?;
         let avatar = crate::vrm::Avatar::parse(&glb.json)?;
@@ -242,34 +313,11 @@ impl Scene {
                 &mut pixels,
             )?);
         }
-        let mut nodes: Vec<_> = doc
-            .nodes()
-            .map(|n| {
-                let tr = n.transform();
-                let matrix = Mat4::from_cols_array_2d(&tr.clone().matrix());
-                let (t, r, s) = tr.decomposed();
-                Node {
-                    parent: None,
-                    matrix,
-                    scale: s.into(),
-                    rotation: Quat::from_array(r),
-                    translation: t.into(),
-                }
-            })
-            .collect();
-        if nodes.iter().any(|n| !n.matrix.is_finite()) {
-            return Err("节点变换含非有限值".into());
-        }
-        let mut paths = vec![None; nodes.len()];
-        let mut order = Vec::new();
-        for root in doc
-            .default_scene()
-            .or_else(|| doc.scenes().next())
-            .ok_or("GLB 缺少场景")?
-            .nodes()
-        {
-            visit(root, None, "", &mut paths, &mut nodes, &mut order, 0)?;
-        }
+        let Layout {
+            nodes,
+            paths,
+            order,
+        } = layout(doc)?;
         let mut skins = vec![];
         for s in doc.skins() {
             let joints: Vec<_> = s.joints().map(|n| n.index()).collect();
@@ -347,19 +395,31 @@ impl Scene {
                 } else {
                     (vec![], vec![])
                 };
+                let normals = reader
+                    .read_normals()
+                    .map(|r| r.map(Vec3::from).collect::<Vec<_>>());
+                let valid = |values: &Vec<Vec3>| {
+                    values.len() == pos.len() && values.iter().all(|p| p.is_finite())
+                };
+                if normals.as_ref().is_some_and(|v| !valid(v)) {
+                    return Err("网格法线数量或数值无效".into());
+                }
                 let mut morphs = vec![];
-                for (delta, _, _) in reader.read_morph_targets() {
+                let mut normal_morphs = vec![];
+                for (delta, normals, _) in reader.read_morph_targets() {
                     morph_budget += pos.len();
                     if morph_budget > 2_000_000 {
                         return Err("形态键顶点超出预算".into());
                     }
                     let d = delta.map(|v| v.map(Vec3::from).collect::<Vec<_>>());
-                    if d.as_ref()
-                        .is_some_and(|v| v.len() != pos.len() || v.iter().any(|p| !p.is_finite()))
+                    let normal_delta = normals.map(|r| r.map(Vec3::from).collect::<Vec<_>>());
+                    if d.as_ref().is_some_and(|v| !valid(v))
+                        || normal_delta.as_ref().is_some_and(|v| !valid(v))
                     {
                         return Err("形态键顶点无效".into());
                     }
                     morphs.push(d);
+                    normal_morphs.push(normal_delta);
                 }
                 let defaults = n
                     .weights()
@@ -422,6 +482,8 @@ impl Scene {
                     0
                 };
                 draws.push(Primitive {
+                    normals,
+                    normal_morphs,
                     fixed_opaque: false,
                     owner: n.index(),
                     pos,
@@ -525,7 +587,7 @@ impl Scene {
         let world = self.transforms(Pose::default());
         let (mut min, mut max) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
         for p in &self.draws {
-            for v in self.view_positions(p, &world, Pose::default()) {
+            for v in self.geometry(p, &world, Pose::default(), false).0 {
                 if !v.is_finite() {
                     return Err("坐标超出可渲染范围".into());
                 }
@@ -648,7 +710,9 @@ impl Scene {
         for p in &mut self.draws {
             p.fixed_opaque = !p.blend
                 && !self.morphs.iter().any(|m| {
-                    m.node == p.owner && p.morphs.get(m.index).is_some_and(Option::is_some)
+                    m.node == p.owner
+                        && (p.morphs.get(m.index).is_some_and(Option::is_some)
+                            || p.normal_morphs.get(m.index).is_some_and(Option::is_some))
                 });
         }
         self.fit()?;
@@ -724,7 +788,13 @@ impl Scene {
         }
         world
     }
-    fn view_positions(&self, p: &Primitive, world: &[Mat4], pose: Pose) -> Vec<Vec3> {
+    fn geometry(
+        &self,
+        p: &Primitive,
+        world: &[Mat4],
+        pose: Pose,
+        shade: bool,
+    ) -> (Vec<Vec3>, Option<Vec<f32>>) {
         let model = self.camera * world[p.owner];
         let joint_mats = p.skin.map(|s| {
             self.skins[s]
@@ -754,13 +824,22 @@ impl Scene {
                 }
             }
         }
+        let active_normals: Vec<_> = p
+            .normal_morphs
+            .iter()
+            .zip(&amounts)
+            .filter_map(|(d, &w)| d.as_ref().filter(|_| w != 0.).map(|d| (d, w)))
+            .collect();
         let active: Vec<_> = p
             .morphs
             .iter()
             .zip(amounts)
             .filter_map(|(d, w)| d.as_ref().filter(|_| w != 0.).map(|d| (d, w)))
             .collect();
-        p.pos
+        let normals = p.normals.as_ref().filter(|_| shade && !p.unlit);
+        let mut light = normals.map(|_| Vec::with_capacity(p.pos.len()));
+        let positions = p
+            .pos
             .iter()
             .enumerate()
             .map(|(i, &rest)| {
@@ -768,20 +847,45 @@ impl Scene {
                 for &(delta, amount) in &active {
                     x += delta[i] * amount;
                 }
-                if let Some(mats) = &joint_mats {
+                let mut linear = Mat3::from_mat4(model);
+                let position = if let Some(mats) = &joint_mats {
+                    linear = Mat3::ZERO;
                     let mut point = Vec3::ZERO;
                     let sum = p.weights[i].iter().sum::<f32>();
                     for (&j, &w) in p.joints[i].iter().zip(&p.weights[i]) {
                         if w > 0. {
-                            point += mats[usize::from(j)].transform_point3(x) * (w / sum);
+                            let influence = w / sum;
+                            let matrix = mats[usize::from(j)];
+                            point += matrix.transform_point3(x) * influence;
+                            if normals.is_some() {
+                                linear += Mat3::from_mat4(matrix) * influence;
+                            }
                         }
                     }
                     point
                 } else {
                     model.transform_point3(x)
+                };
+                if let (Some(ns), Some(light)) = (normals, &mut light) {
+                    let mut n = ns[i];
+                    for &(delta, weight) in &active_normals {
+                        n += delta[i] * weight;
+                    }
+                    let transformed = if linear.determinant().abs() > 1e-12 {
+                        (linear.inverse().transpose() * n).normalize_or_zero()
+                    } else {
+                        Vec3::ZERO
+                    };
+                    light.push(if transformed.length_squared() > 0. {
+                        transformed.dot(Vec3::new(-0.4, 0.65, 0.64))
+                    } else {
+                        f32::NAN
+                    });
                 }
+                position
             })
-            .collect()
+            .collect();
+        (positions, light)
     }
     pub fn draw(&self, frame: &mut RgbaImage, pose: Pose) {
         let (w, h) = frame.dimensions();
@@ -833,7 +937,7 @@ impl Scene {
         let scale = 0.83 * (w as f32 / self.extent.x).min(h as f32 / self.extent.y);
         let mut transparent = Vec::new();
         for p in self.draws.iter().filter(|p| include(p)) {
-            let mut vertices = self.view_positions(p, world, pose);
+            let (mut vertices, lights) = self.geometry(p, world, pose, true);
             for v in &mut vertices {
                 v.x = (v.x - self.center.x) * scale + w as f32 * 0.5;
                 v.y = -(v.y - self.center.y) * scale + h as f32 * 0.5;
@@ -843,16 +947,26 @@ impl Scene {
                 let ids = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
                 let points = ids.map(|i| vertices[i]);
                 let uv = ids.map(|i| p.uv.get(i).copied().unwrap_or_default());
+                let diffuse = lights
+                    .as_ref()
+                    .map(|values| ids.map(|i| values[i]))
+                    .filter(|v| v.iter().all(|n| n.is_finite()));
                 if p.blend {
-                    transparent.push((points[0].z + points[1].z + points[2].z, points, uv, p));
+                    transparent.push((
+                        points[0].z + points[1].z + points[2].z,
+                        points,
+                        uv,
+                        diffuse,
+                        p,
+                    ));
                 } else {
-                    triangle(frame, depth, points, uv, p, self.images.as_slice());
+                    triangle(frame, depth, points, uv, diffuse, p, self.images.as_slice());
                 }
             }
         }
         transparent.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, points, uv, p) in transparent {
-            triangle(frame, depth, points, uv, p, &self.images);
+        for (_, points, uv, diffuse, p) in transparent {
+            triangle(frame, depth, points, uv, diffuse, p, &self.images);
         }
     }
 }
@@ -871,6 +985,7 @@ fn triangle(
     depth: &mut [f32],
     v: [Vec3; 3],
     uv: [[f32; 2]; 3],
+    diffuse: Option<[f32; 3]>,
     p: &Primitive,
     images: &[RgbaImage],
 ) {
@@ -882,7 +997,7 @@ fn triangle(
         return;
     }
     let n = normal.normalize() * normal.z.signum();
-    let light = if p.unlit {
+    let flat = if p.unlit {
         1.
     } else {
         0.70 + 0.30 * n.dot(Vec3::new(-0.4, -0.65, 0.64)).max(0.)
@@ -931,6 +1046,9 @@ fn triangle(
             if color[3] < p.alpha_cutoff {
                 continue;
             }
+            let light = diffuse.map_or(flat, |[l0, l1, l2]| {
+                0.70 + 0.30 * ((l0 * (1. - b - c) + l1 * b + l2 * c) * -normal.z.signum()).max(0.)
+            });
             for channel in &mut color[..3] {
                 *channel = (f32::from(*channel) * light) as u8;
             }

@@ -24,7 +24,7 @@ struct Track {
 }
 pub struct Clip {
     tracks: Vec<Track>,
-    duration: f32,
+    pub(super) duration: f32,
 }
 
 impl Clip {

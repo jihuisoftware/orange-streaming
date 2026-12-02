@@ -57,7 +57,7 @@ impl Output {
             || profile.name.chars().count() > 80
             || !matches!(
                 profile.actor.as_str(),
-                "orange-duck" | "copper-fox" | "seed-san"
+                "orange-duck" | "copper-fox" | "seed-san" | "studio-fox"
             )
             || !(1..=16).contains(&profile.destinations.len())
         {

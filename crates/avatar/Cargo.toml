@@ -9,7 +9,7 @@ ab_glyph="0.2"
 serde.workspace = true
 serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-gltf = { version = "1.4", default-features = false, features = ["utils", "names","KHR_materials_unlit","KHR_texture_transform"] }
+gltf = { version = "1.4", default-features = false, features = ["utils", "names","extras","KHR_materials_unlit","KHR_texture_transform"] }
 glam = "0.30"
 sha2 = "0.10"
 tempfile = "3"

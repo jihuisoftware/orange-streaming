@@ -1,4 +1,5 @@
 use crate::room::{Room, RoomStore};
+mod blender;
 use eframe::egui;
 use orange_avatar::{Asset, FrameRequest, Pack, Session};
 use serde_json::Value;
@@ -158,6 +159,8 @@ impl Preview {
 }
 
 pub struct Characters {
+    kit: blender::Kit,
+    mapping: Option<blender::Mapping>,
     prior: Option<String>,
     pending: Option<(Checked, Vec<egui::TextureHandle>)>,
     report: String,
@@ -183,11 +186,25 @@ struct Imported {
     digest: String,
 }
 enum Import {
+    Exported(PathBuf),
+    Configure(blender::Mapping),
     Checked(Checked),
     Published(Imported),
 }
+impl Import {
+    fn inspect(path: &Path, framing: orange_avatar::Framing) -> Result<Self> {
+        if path
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("glb"))
+        {
+            blender::Mapping::read(path).map(Self::Configure)
+        } else {
+            Checked::read(path, framing).map(Self::Checked)
+        }
+    }
+}
 struct Checked {
-    pack: Pack,
+    pack: std::sync::Arc<Pack>,
     asset: Imported,
     report: String,
     frames: Vec<egui::ColorImage>,
@@ -195,6 +212,9 @@ struct Checked {
 impl Checked {
     fn read(path: &Path, framing: orange_avatar::Framing) -> Result<Self> {
         let pack = Pack::open(path, framing)?;
+        Self::from_pack(pack)
+    }
+    fn from_pack(pack: Pack) -> Result<Self> {
         let ch = pack.load()?;
         let mut frames = vec![];
         for pose in [
@@ -228,7 +248,7 @@ impl Checked {
             ch.report
         };
         Ok(Self {
-            pack,
+            pack: std::sync::Arc::new(pack),
             asset,
             report,
             frames,
@@ -266,6 +286,8 @@ impl Characters {
         let selected = catalog.iter().position(|e| e.key == key).unwrap_or(0);
         Ok(Self {
             prior: store.prior_character()?,
+            kit: Default::default(),
+            mapping: None,
             pending: None,
             report: String::new(),
             import_framing: Default::default(),
@@ -356,16 +378,17 @@ impl Characters {
                 )
                 .clicked()
                 && let Some(path) = rfd::FileDialog::new()
-                    .add_filter("角色包或 VRM 1.0 模型", &["json", "vrm"])
+                    .add_filter("角色清单、Blender GLB 或 VRM 1.0", &["json", "glb", "vrm"])
                     .pick_file()
             {
                 let (tx, rx) = mpsc::channel();
                 self.importing = Some(rx);
+                self.mapping = None;
                 self.status = "正在校验素材…".into();
                 let ctx = ui.ctx().clone();
                 let framing = self.import_framing;
                 std::thread::spawn(move || {
-                    let result = Checked::read(&path, framing).map(Import::Checked);
+                    let result = Import::inspect(&path, framing);
                     let _ = tx.send(result);
                     ctx.request_repaint();
                 });
@@ -373,6 +396,7 @@ impl Characters {
             if ui.button("打招呼").clicked() {
                 self.greet_until = Some(Instant::now() + Duration::from_millis(900));
             }
+            self.kit.show(ui, &mut self.status);
         });
         let completed = self.importing.as_ref().and_then(|rx| match rx.try_recv() {
             Ok(value) => Some(value),
@@ -382,6 +406,13 @@ impl Characters {
         if let Some(result) = completed {
             self.importing = None;
             match result {
+                Ok(Import::Exported(path)) => {
+                    self.status = format!("可移交的角色包已保存到 {}", path.display())
+                }
+                Ok(Import::Configure(mapping)) => {
+                    self.mapping = Some(mapping);
+                    self.status.clear();
+                }
                 Ok(Import::Checked(mut check)) => {
                     let frames = check
                         .frames
@@ -421,12 +452,33 @@ impl Characters {
                     })();
                     match added {
                         Ok(i) => {
+                            self.mapping = None;
                             self.status = "已校验并保存角色版本".into();
                             self.choose(store, room, i);
                         }
                         Err(e) => self.status = format!("导入失败：{e}"),
                     }
                 }
+            }
+        }
+        if self.pending.is_none()
+            && self.importing.is_none()
+            && let Some(mapping) = &mut self.mapping
+        {
+            mapping.show(ui);
+            if ui.button("检查绑定并生成试播图").clicked() {
+                let build = mapping.prepare();
+                let (tx, rx) = mpsc::channel();
+                self.importing = Some(rx);
+                let ctx = ui.ctx().clone();
+                self.status = "正在检查绑定和实际渲染…".into();
+                std::thread::spawn(move || {
+                    let _ = tx.send(build().map(Import::Checked));
+                    ctx.request_repaint();
+                });
+            } else if ui.button("取消绑定").clicked() {
+                self.mapping = None;
+                self.status.clear();
             }
         }
         if let Some((check, textures)) = &self.pending {
@@ -443,7 +495,33 @@ impl Characters {
                     });
                 }
             });
-            if ui.button("发布此版本并用于本房间").clicked() {
+            if ui
+                .add_enabled(
+                    self.importing.is_none(),
+                    egui::Button::new("另存已检查的角色包"),
+                )
+                .clicked()
+                && let Some(dir) = rfd::FileDialog::new()
+                    .set_title("选择角色包的父目录")
+                    .pick_folder()
+            {
+                let pack = check.pack.clone();
+                let (tx, rx) = mpsc::channel();
+                self.importing = Some(rx);
+                self.status = "正在保存角色包…".into();
+                let ctx = ui.ctx().clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(pack.export_new(&dir).map(Import::Exported));
+                    ctx.request_repaint();
+                });
+            }
+            if ui
+                .add_enabled(
+                    self.importing.is_none(),
+                    egui::Button::new("发布此版本并用于本房间"),
+                )
+                .clicked()
+            {
                 let (check, _) = self.pending.take().unwrap();
                 let (tx, rx) = mpsc::channel();
                 self.importing = Some(rx);
@@ -457,7 +535,11 @@ impl Characters {
                     );
                     ctx.request_repaint();
                 });
+            } else if self.mapping.is_some() && ui.button("返回调整绑定").clicked() {
+                self.pending = None;
+                self.status.clear();
             } else if ui.button("取消本次导入").clicked() {
+                self.mapping = None;
                 self.pending = None;
                 self.status.clear();
             }

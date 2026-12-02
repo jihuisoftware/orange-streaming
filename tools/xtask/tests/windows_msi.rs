@@ -110,6 +110,9 @@ impl Package {
                 ("AvatarWorkerExe", "orange-avatar-worker.exe"),
                 ("MediaWorkerExe", "orange-media-worker.exe"),
             ];
+            if parts.as_slice() >= [0, 1, 15].as_slice() {
+                expected.push(("BlenderGuide", "blender-authoring.md"));
+            }
             if parts.as_slice() >= [0, 1, 11].as_slice() {
                 expected.push(("CharacterGuide", "character-formats.md"));
             }
@@ -408,6 +411,52 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("upgrade.log"),
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
+        let mut artist_pack = None;
+        if let Some(blender) = std::env::var_os("ORANGE_TEST_BLENDER") {
+            let evidence = trial.root.join("blender");
+            fs::create_dir(&evidence)?;
+            let status = std::process::Command::new(trial.folder.join("orange-streaming.exe"))
+                .arg("--export-blender-kit")
+                .arg(&evidence)
+                .env("LOCALAPPDATA", &data)
+                .status()?;
+            if !status.success() {
+                return Err("installed desktop could not export its authoring kit".into());
+            }
+            let checked = evidence.join("comparison");
+            let driver = std::env::var_os("ORANGE_TEST_BLENDER_EXPORT_DRIVER")
+                .ok_or("set ORANGE_TEST_BLENDER_EXPORT_DRIVER")?;
+            let status = std::process::Command::new(env!("CARGO_BIN_EXE_xtask"))
+                .args(["avatar", "verify-blender"])
+                .arg(blender)
+                .arg(driver)
+                .arg(&checked)
+                .arg(evidence.join("studio-fox"))
+                .status()?;
+            if !status.success() {
+                return Err("Blender could not reproduce the installed model".into());
+            }
+            let artist = std::env::var_os("ORANGE_TEST_BLENDER_PANEL")
+                .ok_or("set ORANGE_TEST_BLENDER_PANEL")?;
+            let published = evidence.join("artist");
+            let status = std::process::Command::new(artist)
+                .args([
+                    "artist_publishes_blender_reexport_and_recovers_previous_selection",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("LOCALAPPDATA", evidence.join("artist-data"))
+                .env(
+                    "ORANGE_TEST_BLENDER_GLB",
+                    checked.join("reexport/studio-fox.glb"),
+                )
+                .env("ORANGE_TEST_ARTIST_EXPORT", &published)
+                .status()?;
+            if !status.success() {
+                return Err("desktop artist publication trial failed".into());
+            }
+            artist_pack = Some(published.join("orange-artist-puppet-2"));
+        }
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_RTMPS_TRIAL") {
             let status = std::process::Command::new(test)
                 .args([
@@ -425,7 +474,13 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             }
         }
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_AVATAR_TRIAL") {
-            let status = std::process::Command::new(test)
+            let mut command = std::process::Command::new(test);
+            if let Some(pack) = &artist_pack {
+                command
+                    .env_remove("ORANGE_TEST_VRM_FILE")
+                    .env("ORANGE_TEST_GLB_PACK", pack);
+            }
+            let status = command
                 .args([
                     "landscape_and_portrait_keep_the_same_spoken_programme",
                     "--ignored",

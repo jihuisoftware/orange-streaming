@@ -2,6 +2,135 @@ use super::*;
 use crate::speech::{Progress, Speech};
 
 #[test]
+#[ignore = "opens an isolated room database and publishes a genuine Blender re-export via the native binding panel"]
+fn artist_publishes_blender_reexport_and_recovers_previous_selection() {
+    let file = PathBuf::from(std::env::var_os("ORANGE_TEST_BLENDER_GLB").unwrap());
+    let output = PathBuf::from(std::env::var_os("ORANGE_TEST_ARTIST_EXPORT").unwrap());
+    assert!(
+        !output.exists(),
+        "use a new output directory for the artist trial"
+    );
+    std::fs::create_dir(&output).unwrap();
+    let Import::Configure(mut mapping) = Import::inspect(&file, Default::default()).unwrap() else {
+        panic!("GLB bypassed binding panel")
+    };
+    assert_eq!(mapping.source.report.skins, 1);
+    assert_eq!(mapping.source.report.materials.len(), 7);
+    assert_eq!(mapping.settings.idle.as_deref(), Some("StudioIdle"));
+    assert_eq!(mapping.settings.greet.as_deref(), Some("Hello"));
+    assert_eq!(mapping.settings.blink.as_ref().unwrap().name, "Blink");
+    let Some(orange_avatar::authoring::Mouth::Joint {
+        node,
+        axis,
+        degrees,
+    }) = &mut mapping.settings.mouth
+    else {
+        panic!("missing jaw")
+    };
+    assert_eq!(node, "StudioFox/Hips/Spine/Chest/Neck/Head/Jaw");
+    *axis = [0.57, 0., -0.82];
+    *degrees = 34.;
+    mapping.settings.attribution = "Orange Streaming · 原创示例，允许修改和播出".into();
+    mapping.settings.id = "artist-puppet".into();
+    mapping.settings.version = "2".into();
+    let mut db = RoomStore::open().unwrap();
+    let mut room = db.load().unwrap();
+    let ctx = egui::Context::default();
+    let mut actors = Characters::open(&db, &ctx).unwrap();
+    let old = actors.key().to_owned();
+    actors.mapping = Some(mapping);
+    let screen = |actors: &mut Characters, db: &mut RoomStore, room: &mut Room, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400., 1300.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| actors.controls(ui, db, room));
+            },
+        )
+    };
+    let click = |actors: &mut Characters, db: &mut RoomStore, room: &mut Room, label: &str| {
+        screen(actors, db, room, vec![]);
+        let frame = screen(actors, db, room, vec![]);
+        let point = frame
+            .shapes
+            .iter()
+            .find_map(|s| {
+                if let egui::Shape::Text(t) = &s.shape
+                    && t.galley.job.text == label
+                {
+                    let rect = t.visual_bounding_rect().intersect(s.clip_rect);
+                    rect.is_positive().then_some(rect.center())
+                } else {
+                    None
+                }
+            })
+            .expect("visible authoring action");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: point,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        screen(
+            actors,
+            db,
+            room,
+            vec![egui::Event::PointerMoved(point), button(true)],
+        );
+        screen(actors, db, room, vec![button(false)]);
+    };
+    let settle = |actors: &mut Characters, db: &mut RoomStore, room: &mut Room| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while actors.importing.is_some() {
+            screen(actors, db, room, vec![]);
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    click(&mut actors, &mut db, &mut room, "检查绑定并生成试播图");
+    settle(&mut actors, &mut db, &mut room);
+    assert_eq!(db.characters().unwrap().1, old);
+    let (checked, preview) = actors.pending.as_ref().expect("three live pose samples");
+    assert_eq!(preview.len(), 3);
+    let digest = checked.asset.digest.clone();
+    let portable = checked.pack.export_new(&output).unwrap();
+    assert!(checked.pack.export_new(&output).is_err());
+    assert_eq!(Pack::from_directory(&portable).unwrap().digest(), digest);
+    click(&mut actors, &mut db, &mut room, "发布此版本并用于本房间");
+    settle(&mut actors, &mut db, &mut room);
+    assert_eq!(actors.key(), digest);
+    assert_eq!(db.characters().unwrap().1, digest);
+    let prior_name = actors
+        .catalog
+        .iter()
+        .find(|e| e.key == old)
+        .unwrap()
+        .name
+        .clone();
+    click(
+        &mut actors,
+        &mut db,
+        &mut room,
+        &format!("恢复上次选择：{prior_name}"),
+    );
+    assert_eq!(db.characters().unwrap().1, old);
+    assert_eq!(
+        RoomStore::open().unwrap().prior_character().unwrap(),
+        Some(digest)
+    );
+    eprintln!(
+        "Native GLB review, publication, portable export and room rollback passed: {}",
+        portable.display()
+    );
+}
+
+#[test]
 fn operator_checks_real_poses_before_publishing_vrm() {
     let sample =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/seed-san/Seed-san.vrm");

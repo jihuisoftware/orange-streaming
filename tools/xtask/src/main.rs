@@ -31,6 +31,16 @@ fn verify(path: &Path) -> Result<(), Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        [a,b,exe,driver,out,rest @ ..] if a=="avatar" && b=="verify-blender" && rest.len()<=1 =>blender::verify(Path::new(exe),Path::new(driver),Path::new(out),rest.first().map(Path::new)),
+        [a,b,parent] if a=="avatar" && b=="export-blender-kit"=>{
+            let path=orange_avatar::authoring::export_kit(Path::new(parent)).map_err(|e|e.to_string())?;
+            println!("{}",path.display());Ok(())
+        }
+        [a,b,file] if a=="avatar" && b=="inspect-glb"=>{
+            let (src,_)=orange_avatar::authoring::Source::read(Path::new(file)).map_err(|e|e.to_string())?;
+            println!("{}",serde_json::to_string_pretty(&src.report)?);Ok(())
+        }
+        [a,b,dest] if a=="avatar" && b=="fox-source" => fox_source::generate(Path::new(dest)),
         [cmd] if cmd=="package-windows" => package::windows(),
         [a,b,root,seconds] if a=="avatar" && b=="bench" => {
             let seconds:u32=seconds.to_str().ok_or("seconds")?.parse()?;
@@ -72,8 +82,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             character_samples::generate(Path::new(root))
         }
         [command, file] if command == "replay" => verify(Path::new(file)),
-        _ => Err("usage: cargo xtask replay <file.json> | avatar check <directory> | avatar render <directory> <mouth:0..100> <frame.png> | avatar generate-samples <directory>".into()),
+        _ => Err("usage: cargo xtask package-windows | replay FILE | avatar check PACK | avatar inspect-glb MODEL.glb | avatar render PACK MOUTH IMAGE | avatar bench PACK SECONDS | avatar export-blender-kit PARENT | avatar verify-blender BLENDER EXPORT_DRIVER NEW_DIRECTORY | avatar fox-source OUTPUT.glb | avatar generate-samples DIRECTORY".into()),
     }
 }
+mod blender;
 mod character_samples;
+mod fox_source;
+mod glb;
 mod package;

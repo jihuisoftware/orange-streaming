@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "studio-fox",
+  "version": "1",
+  "name": "榛果 · 四足狐狸",
+  "attribution": "Orange Streaming · 原创四足木偶，允许随项目修改、分发和用于播出",
+  "renderer": {
+    "kind": "gltf3d",
+    "file": "studio-fox.glb",
+    "bindings": [
+      {"control": "mouth", "node": "StudioFox/Hips/Spine/Chest/Neck/Head/Jaw", "axis": [0.57, 0, -0.82], "degrees": 34},
+      {"control": "blink", "node": "StudioFox/FoxSkin", "morph_index": 0}
+    ],
+    "actions": {"idle": "StudioIdle", "greet": "Hello"}
+  }
+}
