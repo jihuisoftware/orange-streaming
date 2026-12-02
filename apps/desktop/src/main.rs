@@ -4,6 +4,7 @@ mod characters;
 mod dialogue;
 mod history;
 mod microphone;
+mod presenter;
 mod programme;
 mod relay;
 mod room;

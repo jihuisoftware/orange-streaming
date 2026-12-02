@@ -1,5 +1,6 @@
 //! System audio monitor for desktop rehearsal.
-use orange_voice::{Apartment, WINDOW_MS, envelope, read_wave, synthesize};
+use orange_program::presenter::Voice;
+use orange_voice::{Apartment, WINDOW_MS, envelope, read_wave, synthesize_with};
 use std::error::Error;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
@@ -12,7 +13,7 @@ const TICK: Duration = Duration::from_millis(15);
 
 pub struct Speech {
     generation: Arc<AtomicU64>,
-    commands: mpsc::Sender<(u64, String)>,
+    commands: mpsc::Sender<(u64, String, Voice)>,
     results: mpsc::Receiver<(u64, Progress)>,
 }
 
@@ -30,10 +31,10 @@ impl Speech {
     pub(super) fn with_monitor_muted(muted: bool) -> Self {
         let generation = Arc::new(AtomicU64::new(0));
         let current = Arc::clone(&generation);
-        let (commands, incoming) = mpsc::channel::<(u64, String)>();
+        let (commands, incoming) = mpsc::channel::<(u64, String, Voice)>();
         let (outgoing, results) = mpsc::channel();
         std::thread::spawn(move || {
-            for (id, text) in incoming {
+            for (id, text, voice) in incoming {
                 let cancelled = || current.load(Ordering::Acquire) != id;
                 if cancelled() {
                     continue;
@@ -41,7 +42,7 @@ impl Speech {
                 let report = |event| {
                     let _ = outgoing.send((id, event));
                 };
-                let result = rehearse(&text, cancelled, report, muted);
+                let result = rehearse(&text, &voice, cancelled, report, muted);
                 if !cancelled() {
                     report(match result {
                         Ok(_) => Progress::Finished,
@@ -57,13 +58,17 @@ impl Speech {
         }
     }
 
+    #[cfg(test)]
     pub fn speak(&self, text: &str) -> Result<()> {
+        self.speak_with(text, &Voice::default())
+    }
+    pub fn speak_with(&self, text: &str, voice: &Voice) -> Result<()> {
         let text = text.trim();
         if text.is_empty() || text.chars().count() > 2000 {
             return Err("请输入 1 至 2000 字的播报词".into());
         }
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-        self.commands.send((id, text.to_owned()))?;
+        self.commands.send((id, text.to_owned(), voice.clone()))?;
         Ok(())
     }
 
@@ -95,12 +100,13 @@ impl Drop for Player {
 
 fn rehearse(
     text: &str,
+    voice: &Voice,
     cancelled: impl Fn() -> bool,
     report: impl Fn(Progress),
     muted: bool,
 ) -> Result<()> {
     let _apartment = Apartment::enter()?;
-    let Some(stream) = synthesize(text, &cancelled)? else {
+    let Some(stream) = synthesize_with(text, voice, &cancelled)? else {
         return Ok(());
     };
     let levels = envelope(&read_wave(&stream)?)?;
@@ -166,6 +172,7 @@ mod tests {
         let cancel_at = Cell::new(None);
         rehearse(
             "这是一段较长的直播开场白，用来测试在播放中途停止语音。",
+            &Voice::default(),
             || cancel_at.get().is_some(),
             |progress| {
                 if matches!(progress, Progress::Playing { mouth,.. } if mouth > 10) {
@@ -189,7 +196,7 @@ mod tests {
     #[ignore = "requires an installed Windows Mandarin voice"]
     fn local_mandarin_produces_pcm_and_articulation() {
         let _apt = Apartment::enter().unwrap();
-        let stream = synthesize("欢迎来到橘子直播间。", &|| false)
+        let stream = orange_voice::synthesize("欢迎来到橘子直播间。", &|| false)
             .unwrap()
             .unwrap();
         let wave = read_wave(&stream).unwrap();

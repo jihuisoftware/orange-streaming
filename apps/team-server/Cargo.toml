@@ -30,4 +30,5 @@ tokio-native-tls="0.3"
 csv="1"
 
 [target.'cfg(windows)'.dependencies]
+orange-voice={path="../../crates/voice"}
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }

@@ -33,9 +33,11 @@ const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,end
     to_char(to_timestamp(ends) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
     CASE WHEN state='queued' AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'missed'
          WHEN state IN ('starting','sending','stopping') AND heartbeat<floor(extract(epoch from clock_timestamp()))-30 THEN 'unreachable'
-         ELSE state END, attempts,sent,runner,asset_digest FROM os_schedules";
+         ELSE state END, attempts,sent,runner,asset_digest,(SELECT v.required_voice FROM os_show_voices v
+           WHERE v.id=os_schedules.id) FROM os_schedules";
 fn show(row: Row) -> Show {
     Show {
+        required_voice: row.get(14),
         asset_digest: row.get(13),
         budget_warning: None,
         runner: row.get(12),
@@ -65,7 +67,7 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
     let row=tx.query_opt("SELECT t.parallel_limit FROM os_rooms r JOIN os_teams t ON t.id=r.team WHERE r.team=$1 AND r.id=$2",&[&team,&room]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
     let routes = tx
         .query(
-            "SELECT id,name,seen_at>=floor(extract(epoch from clock_timestamp()))-15
+            "SELECT id,name,seen_at>=floor(extract(epoch from clock_timestamp()))-15,actor_digest
         FROM os_routes WHERE team=$1 AND room=$2 ORDER BY id DESC",
             &[&team, &room],
         )
@@ -76,6 +78,7 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
             id: r.get(0),
             name: r.get(1),
             online: r.get(2),
+            actor_digest: r.get(3),
         })
         .collect();
     let sql=format!("{SELECT_SHOW} WHERE team=$1 AND room=$2 ORDER BY
@@ -164,21 +167,19 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
     if room.revision != b.revision {
         return Err(CONFLICT);
     }
-    room.draft
-        .rundown
-        .materials
-        .cards
-        .retain(|card| card.approved);
-    room.draft.rundown.validate(true).map_err(|_| BAD)?;
-    let targets: Vec<String> = tx
+    let route = tx
         .query_opt(
-            "SELECT targets FROM os_routes WHERE team=$1 AND room=$2 AND id=$3",
+            "SELECT targets,actor_digest FROM os_routes WHERE team=$1 AND room=$2 AND id=$3",
             &[&team, &b.room, &b.route],
         )
         .await
         .map_err(|_| DB)?
-        .ok_or(StatusCode::NOT_FOUND)?
-        .get(0);
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let targets: Vec<String> = route.get(0);
+    let default_digest: Option<&str> = route.get(1);
+    let asset = room.asset.as_ref().map(|v| v.digest.as_str());
+    room.draft.rundown.freeze(asset.or(default_digest));
+    room.draft.rundown.validate(true).map_err(|_| BAD)?;
     for key in &targets {
         tx.query_one(
             "SELECT pg_advisory_xact_lock(hashtextextended($1,52391))",
@@ -198,10 +199,9 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         return Err(CONFLICT);
     }
     let draft = serde_json::to_string(&room.draft).map_err(|_| BAD)?;
-    let asset = room.asset.as_ref().map(|v| v.digest.as_str());
-    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11) RETURNING id",
-        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset]).await.map_err(|_|DB)?.get(0);
+    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest,default_actor_digest)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11,$12) RETURNING id",
+        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest]).await.map_err(|_|DB)?.get(0);
     let warning = crate::billing::reserve(tx, team, id, targets.len()).await?;
     audit(tx, team, user, "show_booked", id, &b.revision.to_string()).await?;
     let mut show = one(tx, team, id).await?;

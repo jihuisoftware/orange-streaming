@@ -51,6 +51,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("viewing.sql"),
         include_str!("assets.sql"),
         include_str!("nodes.sql"),
+        include_str!("presenters.sql"),
     ];
     let installed = if exists {
         let rows = tx

@@ -42,15 +42,23 @@ fn adapters() -> Option<Vec<orange_program::team::Adapter>> {
     None
 }
 
-pub async fn register(
-    pool: &Pool,
-    team: i64,
-    room: i64,
-    route_name: &str,
-    fingerprint: &str,
-    targets: &[String],
-    runner: &str,
-) -> Result<(i64, i64)> {
+pub struct RouteSpec<'a> {
+    pub team: i64,
+    pub room: i64,
+    pub name: &'a str,
+    pub actor_digest: &'a str,
+    pub fingerprint: &'a str,
+    pub targets: &'a [String],
+}
+pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<(i64, i64)> {
+    let RouteSpec {
+        team,
+        room,
+        name: route_name,
+        actor_digest,
+        fingerprint,
+        targets,
+    } = spec;
     let name = std::env::var("ORANGE_NODE_ID")
         .or_else(|_| std::env::var("COMPUTERNAME"))
         .map_err(|_| "set ORANGE_NODE_ID to a stable identifier for this host")?
@@ -74,6 +82,7 @@ pub async fn register(
         return Err("ORANGE_NODE_SLOTS must be 1-128".into());
     }
     let hardware = serde_json::to_string(&NodeHardware {
+        voices: None,
         arch: std::env::consts::ARCH.to_owned(),
         cpu_threads: std::thread::available_parallelism().ok().map(usize::from),
         adapters: adapters(),
@@ -112,15 +121,21 @@ pub async fn register(
     .await?;
     let route: i64 = tx
         .query_one(
-            "INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
-            VALUES($1,$2,$3,$4,$5,floor(extract(epoch from clock_timestamp()))::bigint)
-            ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=EXCLUDED.seen_at RETURNING id",
-            &[&team, &room, &route_name, &fingerprint, &targets],
+            "INSERT INTO os_routes(team,room,name,fingerprint,targets,actor_digest,seen_at)
+            VALUES($1,$2,$3,$4,$5,$6,floor(extract(epoch from clock_timestamp()))::bigint)
+            ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=EXCLUDED.seen_at,actor_digest=EXCLUDED.actor_digest RETURNING id",
+            &[&team, &room, &route_name, &fingerprint, &targets,&actor_digest],
         )
         .await?
         .get(0);
     tx.execute("INSERT INTO os_node_routes(team,room,route,node) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
         &[&team,&room,&route,&node]).await?;
+    tx.execute(
+        "UPDATE os_schedules SET default_actor_digest=$2 WHERE route=$1 AND asset_digest IS NULL
+        AND default_actor_digest IS NULL AND state='queued'",
+        &[&route, &actor_digest],
+    )
+    .await?;
     let now: i64 = tx
         .query_one(
             "SELECT floor(extract(epoch from clock_timestamp()))::bigint",
@@ -145,12 +160,24 @@ pub async fn pulse(
     runner: &str,
     now: i64,
 ) -> Result<()> {
-    tx.execute(
-        "INSERT INTO os_node_workers(route,node,runner,seen_at) VALUES($1,$2,$3,$4)
-        ON CONFLICT(route,node,runner) DO UPDATE SET seen_at=EXCLUDED.seen_at",
-        &[&route, &node, &runner, &now],
-    )
-    .await?;
+    if tx
+        .execute(
+            "UPDATE os_node_workers SET seen_at=$4 WHERE route=$1 AND node=$2 AND runner=$3",
+            &[&route, &node, &runner, &now],
+        )
+        .await?
+        == 0
+    {
+        #[cfg(windows)]
+        let voices = orange_voice::installed()
+            .ok()
+            .map(|v| serde_json::to_string(&v))
+            .transpose()?;
+        #[cfg(not(windows))]
+        let voices: Option<String> = None;
+        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices) VALUES($1,$2,$3,$4,$5::text::jsonb)",
+            &[&route,&node,&runner,&now,&voices]).await?;
+    }
     Ok(())
 }
 
@@ -189,7 +216,10 @@ pub async fn list(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Vec<NodeRou
         (SELECT max(seen_at) FROM os_node_workers w WHERE w.route=r.route AND w.node=n.id),
         (SELECT id FROM os_schedules s WHERE s.team=r.team AND s.route=r.route AND s.node=n.id
             AND s.state IN ('starting','sending','stopping') ORDER BY s.starts DESC LIMIT 1),
-        cap.slot_available
+        cap.slot_available,
+        (SELECT CASE WHEN count(w.voices)>0 THEN coalesce(jsonb_agg(DISTINCT v) FILTER(WHERE v IS NOT NULL),'[]') END
+           FROM os_node_workers w LEFT JOIN LATERAL jsonb_array_elements(w.voices) v ON true
+           WHERE w.route=r.route AND w.node=n.id AND w.seen_at>=floor(extract(epoch from clock_timestamp()))-15)::text
         FROM os_node_routes r JOIN os_nodes n ON n.id=r.node
         JOIN os_node_capacity cap ON cap.id=n.id
         JOIN os_team_nodes t ON t.team=r.team AND t.node=r.node
@@ -200,6 +230,12 @@ pub async fn list(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Vec<NodeRou
         .map_err(|_| DB)?;
     rows.into_iter()
         .map(|r| {
+            let mut hardware: NodeHardware = serde_json::from_str(r.get(6)).map_err(|_| DB)?;
+            hardware.voices = r
+                .get::<_, Option<&str>>(11)
+                .map(serde_json::from_str)
+                .transpose()
+                .map_err(|_| DB)?;
             Ok(NodeRoute {
                 node: r.get(0),
                 name: r.get(1),
@@ -207,7 +243,7 @@ pub async fn list(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Vec<NodeRou
                 revision: r.get(3),
                 draining: r.get(4),
                 slots: r.get(5),
-                hardware: serde_json::from_str(r.get(6)).map_err(|_| DB)?,
+                hardware,
                 workers: r.get(7),
                 last_seen: r.get::<_, Option<i64>>(8).unwrap_or_default(),
                 active_show: r.get(9),

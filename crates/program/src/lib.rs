@@ -2,6 +2,7 @@
 pub mod canvas;
 pub mod materials;
 pub mod output;
+pub mod presenter;
 pub mod rundown;
 pub mod team;
 pub mod usage;

@@ -497,6 +497,22 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
                 );
             }
         }
+        if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_RUNDOWN_TRIAL") {
+            let status = std::process::Command::new(test)
+                .args([
+                    "frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env(
+                    "ORANGE_TEST_PROGRAM_WORKER",
+                    trial.folder.join("orange-media-worker.exe"),
+                )
+                .status()?;
+            if !status.success() {
+                return Err("installed scripted presenter failed receiver validation".into());
+            }
+        }
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_TEAM_TRIAL") {
             let mut command = std::process::Command::new(test);
             if previous_server.exists() {

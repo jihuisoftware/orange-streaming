@@ -42,6 +42,7 @@ struct Target {
     canvas: Canvas,
 }
 struct Output {
+    actor_digest: String,
     profile: Profile,
     destinations: Vec<Value>,
     hashes: Vec<String>,
@@ -112,6 +113,11 @@ impl Output {
         let immutable = json!([profile.name, profile.actor, destinations]);
         let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&immutable)?));
         Ok(Self {
+            actor_digest: orange_avatar::Asset::Builtin {
+                id: profile.actor.clone(),
+            }
+            .content_digest()?
+            .to_owned(),
             profile,
             destinations,
             hashes,
@@ -120,6 +126,7 @@ impl Output {
     }
 }
 struct Job {
+    character_name: String,
     node: i64,
     runner: String,
     asset_digest: Option<String>,
@@ -179,9 +186,14 @@ async fn claim(
     .await?;
     let row = tx
         .query_opt(
-            "SELECT id,draft::text,asset_digest FROM os_schedules WHERE route=$1 AND state='queued'
+            "SELECT id,draft::text,asset_digest,(SELECT a.name FROM os_assets a
+            WHERE a.team=s.team AND a.digest=s.asset_digest) FROM os_schedules s WHERE route=$1 AND state='queued'
+        AND (s.asset_digest IS NOT NULL OR s.default_actor_digest IS NULL OR s.default_actor_digest=$5)
+        AND NOT EXISTS(SELECT 1 FROM os_show_voices v WHERE v.id=s.id AND v.required_voice IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM os_node_workers w WHERE w.route=$1 AND w.node=$3 AND w.runner=$4
+             AND w.voices @> jsonb_build_array(jsonb_build_object('id',v.required_voice))))
         AND starts<=$2 AND ends>$2 ORDER BY starts,id LIMIT 1 FOR UPDATE",
-            &[&route, &now],
+            &[&route, &now,&node,&runner,&out.actor_digest],
         )
         .await?;
     let count:i64=tx.query_one("SELECT count(*) FROM os_schedules WHERE team=$1 AND state IN ('starting','sending','stopping')",&[&team]).await?.get(0);
@@ -192,6 +204,9 @@ async fn claim(
         let id: i64 = row.get(0);
         let draft = serde_json::from_str(row.get::<_, &str>(1))?;
         let asset_digest = row.get(2);
+        let character_name = row
+            .get::<_, Option<String>>(3)
+            .unwrap_or_else(|| out.profile.actor.clone());
         let mut keys = out.hashes.clone();
         keys.push(format!("room-{room}"));
         let inserted = tx
@@ -215,6 +230,7 @@ async fn claim(
         .await?;
         tx.commit().await?;
         return Ok(Some(Job {
+            character_name,
             node,
             runner: runner.to_owned(),
             asset_digest,
@@ -386,8 +402,10 @@ async fn play(
             }
         }
     });
+    let mut sheet = job.draft.rundown.clone();
+    sheet.freeze(Some(asset.content_digest()?));
     let mut config = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"native",
-        "native":{"name":job.draft.title,"opening":job.draft.opening,"rundown":job.draft.rundown,
+        "native":{"name":job.character_name,"opening":job.draft.opening,"rundown":sheet,
         "asset":asset},"destinations":out.destinations});
     if job.generation > 1 {
         // Resume with the frozen character and silent standby until an operator takes over.
@@ -468,11 +486,14 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
     );
     let (route, node) = crate::nodes::register(
         pool,
-        out.profile.team,
-        out.profile.room,
-        &out.profile.name,
-        &out.fingerprint,
-        &out.hashes,
+        crate::nodes::RouteSpec {
+            team: out.profile.team,
+            room: out.profile.room,
+            name: &out.profile.name,
+            actor_digest: &out.actor_digest,
+            fingerprint: &out.fingerprint,
+            targets: &out.hashes,
+        },
         &runner,
     )
     .await?;

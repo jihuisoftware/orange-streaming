@@ -205,7 +205,11 @@ pub struct Block {
     count: usize,
 }
 impl Player {
-    pub fn new(opening: &str, sheet: &Rundown) -> Option<Self> {
+    pub fn new(
+        opening: &str,
+        sheet: &Rundown,
+        voice: orange_program::presenter::Voice,
+    ) -> Option<Self> {
         if sheet.items.is_empty() {
             return None;
         }
@@ -214,7 +218,7 @@ impl Player {
             changed: Condvar::new(),
         });
         let worker = Arc::clone(&shared);
-        std::thread::spawn(move || prefetch(worker));
+        std::thread::spawn(move || prefetch(worker, voice));
         Some(Self { shared })
     }
     pub fn shutdown(&self) {
@@ -365,7 +369,7 @@ impl Drop for Player {
     }
 }
 
-fn prefetch(shared: Arc<Shared>) {
+fn prefetch(shared: Arc<Shared>, voice: orange_program::presenter::Voice) {
     loop {
         let (index, text) = {
             let mut s = shared.state.lock().expect("programme");
@@ -387,7 +391,7 @@ fn prefetch(shared: Arc<Shared>) {
             let s = shared.state.lock().expect("programme");
             s.quit || !s.wants(index)
         };
-        let prepared = match orange_voice::programme_pcm(&text, &cancelled) {
+        let prepared = match orange_voice::programme_pcm_with(&text, &voice, &cancelled) {
             Ok(Some(data)) if !data.is_empty() => Prepared::Audio(data),
             Ok(None) => continue,
             Ok(Some(_)) => Prepared::Failed("合成音频为空".into()),

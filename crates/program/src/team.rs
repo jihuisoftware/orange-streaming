@@ -359,6 +359,8 @@ pub struct Booking {
 }
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Route {
+    #[serde(default)]
+    pub actor_digest: Option<String>,
     pub id: i64,
     pub name: String,
     pub online: bool,
@@ -375,6 +377,8 @@ pub struct Run {
 }
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default)]
+    pub required_voice: Option<String>,
     #[serde(default)]
     pub asset_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -411,6 +415,8 @@ pub struct Adapter {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NodeHardware {
+    #[serde(default)]
+    pub voices: Option<Vec<crate::presenter::InstalledVoice>>,
     pub arch: String,
     pub cpu_threads: Option<usize>,
     /// None means that the operating system could not enumerate adapters.

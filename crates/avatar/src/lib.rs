@@ -340,6 +340,25 @@ pub enum Asset {
     },
 }
 impl Asset {
+    /// The same content addresses a built-in character and its copy in a team library.
+    pub fn content_digest(&self) -> Result<&str> {
+        match self {
+            Self::Directory { digest, .. } => Ok(digest),
+            Self::Builtin { id } => {
+                const IDS: [&str; 4] = ["orange-duck", "copper-fox", "studio-fox", "seed-san"];
+                static DIGESTS: [std::sync::OnceLock<String>; 4] =
+                    [const { std::sync::OnceLock::new() }; 4];
+                let index = IDS
+                    .iter()
+                    .position(|known| *known == id)
+                    .ok_or("未知内置角色")?;
+                Ok(
+                    DIGESTS[index]
+                        .get_or_init(|| builtin(id).expect("registered builtin").digest()),
+                )
+            }
+        }
+    }
     pub fn read(&self) -> Result<Pack> {
         match self {
             Self::Builtin { id } => builtin(id).ok_or_else(|| format!("未知内置角色：{id}").into()),

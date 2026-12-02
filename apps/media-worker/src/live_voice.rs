@@ -77,6 +77,7 @@ pub struct Voice {
     state: Arc<Mutex<State>>,
 }
 struct Host {
+    profile: orange_program::presenter::Presenter,
     character: String,
     materials: orange_program::materials::Catalog,
     review: bool,
@@ -87,6 +88,7 @@ impl Voice {
         wait_limit: Duration,
         materials: orange_program::materials::Catalog,
         review_answers: bool,
+        profile: orange_program::presenter::Presenter,
     ) -> io::Result<Self> {
         let generation = Arc::new(AtomicU64::new(0));
         let active = Arc::clone(&generation);
@@ -98,6 +100,7 @@ impl Voice {
             .build()?;
         let mut dialogue = Dialogue::with_dispatch_observer(crate::meter::model_dispatch)?;
         let host = Host {
+            profile,
             character,
             materials,
             review: review_answers,
@@ -267,7 +270,8 @@ fn prepare(
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let Some(pcm) = orange_voice::programme_pcm(&text, cancelled).map_err(|e| e.to_string())?
+        let Some(pcm) = orange_voice::programme_pcm_with(&text, &host.profile.voice, cancelled)
+            .map_err(|e| e.to_string())?
         else {
             return Ok(());
         };
@@ -289,9 +293,12 @@ fn prepare(
         }
         Prompt::Ask { model, question } => {
             let history = state.lock().expect("live voice").history.clone();
-            let references = dialogue.ask_with_materials(
+            let references = dialogue.ask_presenter(
                 &model,
-                &host.character,
+                orange_dialogue::Host {
+                    name: &host.character,
+                    profile: &host.profile,
+                },
                 &history,
                 &question,
                 &host.materials,

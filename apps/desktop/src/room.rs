@@ -422,6 +422,20 @@ mod tests {
         use orange_program::rundown::{Kind, Rundown, Segment};
         let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
         let mut source = store.load().unwrap();
+        let host_key = orange_avatar::Asset::Builtin {
+            id: "copper-fox".into(),
+        }
+        .content_digest()
+        .unwrap()
+        .to_owned();
+        source.rundown.presenters.insert(
+            host_key.clone(),
+            orange_program::presenter::Presenter {
+                persona: "安静的图书管理员".into(),
+                background: "在杉林书屋工作".into(),
+                ..Default::default()
+            },
+        );
         source.rundown.looping = true;
         source.rundown.items.push(Segment {
             title: "节目一".into(),
@@ -464,14 +478,20 @@ mod tests {
             .create_template("复用上场", &frozen.opening, &frozen.rundown, &frozen.actor)
             .unwrap();
         assert_eq!(copy.rundown, frozen.rundown);
+        assert_eq!(
+            copy.rundown.presenters[&host_key].background,
+            "在杉林书屋工作"
+        );
         assert_eq!(store.characters().unwrap().1, "copper-fox");
         assert!(store.prior_character().unwrap().is_none());
         assert!(store.saved_destinations().unwrap().is_none());
-        assert!(store.select(source.id).unwrap().rundown.items.is_empty());
+        let original = store.select(source.id).unwrap();
+        assert!(original.rundown.items.is_empty() && original.rundown.presenters.is_empty());
         let mut evidence = Vec::new();
         orange_sessions::export(dir.path(), source.id, &spec.id, &mut evidence).unwrap();
         let evidence = String::from_utf8(evidence).unwrap();
         assert!(!evidence.contains("本场的台词") && !evidence.contains("测试事实"));
+        assert!(!evidence.contains("杉林书屋"));
     }
     #[test]
     fn old_room_migrates_and_new_drafts_stay_separate_across_restart() {

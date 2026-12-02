@@ -183,6 +183,58 @@ async fn admission(dsn: &str, client: &Client, url: &str, dir: &Path, a: &Fixtur
         );
         assert_eq!(ok(client, url, &a.token, cancel).await["attempts"], 0);
     }
+    let cal = json!({"operation":"calendar","room":room});
+    let page = ok(client, url, &a.token, cal.clone()).await;
+    let key = page["routes"][0]["actor_digest"].as_str().unwrap();
+    let mut draft = new_room["draft"].clone();
+    draft["rundown"]["presenters"][key] =
+        json!({"voice":{"id":"deliberately-uninstalled-test-voice"}});
+    let updated = ok(
+        client,
+        url,
+        &a.token,
+        json!({"operation":"update_room","id":room,"change":{"revision":1,"draft":draft}}),
+    )
+    .await;
+    let mut unavailable = booking(a, 0, 60, 414);
+    unavailable["booking"]["revision"] = updated["revision"].clone();
+    unavailable["booking"]["room"] = room.into();
+    unavailable["booking"]["route"] = route.into();
+    let waiting = ok(client, url, &a.token, unavailable).await;
+    assert_eq!(
+        waiting["required_voice"],
+        "deliberately-uninstalled-test-voice"
+    );
+    let observed = page["nodes"][0]["last_seen"].as_i64().unwrap();
+    let limit = Instant::now() + Duration::from_secs(10);
+    loop {
+        let page = ok(client, url, &a.token, cal.clone()).await;
+        let show = page["shows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == waiting["id"])
+            .unwrap();
+        assert_eq!(show["state"], "queued");
+        assert_eq!(show["attempts"], 0);
+        if page["nodes"][0]["last_seen"].as_i64().unwrap() >= observed + 2 {
+            std::fs::write(dir.join("voice-admission.json"),serde_json::to_vec_pretty(&json!({
+                "show":show["id"],"required_voice":show["required_voice"],"state":show["state"],"attempts":show["attempts"],
+                "first_heartbeat":observed,"last_heartbeat":page["nodes"][0]["last_seen"],
+                "reported_voices":page["nodes"][0]["hardware"]["voices"]
+            })).unwrap()).unwrap();
+            break;
+        }
+        assert!(Instant::now() < limit);
+        sleep(Duration::from_millis(150)).await;
+    }
+    ok(
+        client,
+        url,
+        &a.token,
+        json!({"operation":"stop_booking","id":waiting["id"]}),
+    )
+    .await;
 }
 async fn wait_state(client: &Client, url: &str, f: &Fixture, id: &Value, state: &str) -> Value {
     let deadline = Instant::now() + Duration::from_secs(30);

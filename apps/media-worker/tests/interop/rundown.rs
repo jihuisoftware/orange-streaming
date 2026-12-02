@@ -49,14 +49,17 @@ impl Controls<'_> {
 #[ignore = "requires local Windows Mandarin voice, release workers, and two independent FFmpeg receivers"]
 fn frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample() {
     let exe = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER").unwrap();
-    let dir = std::env::temp_dir().join(format!(
-        "orange-rundown-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-    ));
+    let dir = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join(format!(
+            "orange-rundown-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
     std::fs::create_dir(&dir).unwrap();
     eprintln!("Rundown evidence: {}", dir.display());
     let ports: Vec<_> = (0..2)
@@ -81,9 +84,44 @@ fn frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample() {
             .unwrap(),
     );
     let id = "1234567890abcdef1234567890abcdef";
-    let sheet = json!({"show_captions":true,"looping":true,"after_insert":"continue","insert_wait_secs":60,
+    let mut sheet = json!({"show_captions":true,"looping":true,"after_insert":"continue","insert_wait_secs":60,
         "items":[{"title":"独家节目草稿","text":"接下来为大家介绍今天的直播节目。请听我说完这段话，再进入互动环节。","kind":"product"},
                  {"title":"互动","text":"我们继续。","kind":"interaction"}]});
+    let voices = orange_voice::installed().unwrap();
+    let selected = voices.last().unwrap();
+    let voice = orange_program::presenter::Voice {
+        id: selected.id.clone(),
+        rate_percent: 135,
+        pitch_percent: 90,
+    };
+    let asset = orange_avatar::Asset::Builtin {
+        id: "copper-fox".into(),
+    };
+    sheet["presenters"][asset.content_digest().unwrap()] =
+        json!({"persona":"山林向导","background":"住在松树坡","voice":voice});
+    let phrase = sheet["items"][0]["text"].as_str().unwrap();
+    let selected_ms = orange_voice::programme_pcm_with(phrase, &voice, &|| false)
+        .unwrap()
+        .unwrap()
+        .len()
+        / 48;
+    let default_ms = orange_voice::programme_pcm(phrase, &|| false)
+        .unwrap()
+        .unwrap()
+        .len()
+        / 48;
+    let alternate = voices.iter().find(|v| v.id != selected.id).map(|other| {
+        let settings = orange_program::presenter::Voice {
+            id: other.id.clone(),
+            ..voice.clone()
+        };
+        let millis = orange_voice::programme_pcm_with(phrase, &settings, &|| false)
+            .unwrap()
+            .unwrap()
+            .len()
+            / 48;
+        json!({"name":other.name,"ms":millis})
+    });
     let cfg = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"test","control_token":CONTROL_KEY,
         "session":{"id":id,"room_id":1,"revision":17,"title":"节目单验收","actor_key":"copper-fox"},
         "native":{"asset":{"source":"builtin","id":"copper-fox"},"opening":"欢迎。","rundown":sheet},
@@ -109,6 +147,17 @@ fn frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample() {
         s["rundown"]["index"] == 1 && s["rundown"]["position_ms"].as_u64().unwrap_or(0) >= 400
     });
     assert_eq!(first["rundown"]["segments"].as_array().unwrap().len(), 3);
+    let script_ms = first["rundown"]["total_ms"].as_u64().unwrap() as usize;
+    assert!(script_ms.abs_diff(selected_ms) < 100 && selected_ms + 300 < default_ms);
+    if let Some(other) = &alternate {
+        let millis = other["ms"].as_u64().unwrap() as usize;
+        if selected_ms.abs_diff(millis) > 50 {
+            assert!(script_ms.abs_diff(selected_ms) < script_ms.abs_diff(millis));
+        }
+    }
+    std::fs::write(dir.join("script-voice.json"),serde_json::to_vec_pretty(&json!({"character":"copper-fox",
+        "voice":selected,"settings":voice,"prepared_ms":script_ms,"selected_reference_ms":selected_ms,"default_reference_ms":default_ms,
+        "other_voice_same_settings":alternate})).unwrap()).unwrap();
     c.script("pause", json!({"action":"pause"}));
     std::thread::sleep(Duration::from_millis(100));
     let paused = c.snapshot();
@@ -179,6 +228,7 @@ fn frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample() {
     orange_sessions::export(&dir.join("Orange Streaming"), 1, id, &mut diag).unwrap();
     let diag = String::from_utf8(diag).unwrap();
     assert!(!diag.contains("独家节目草稿") && !diag.contains("临时插播的消息"));
+    assert!(!diag.contains("山林向导") && !diag.contains("松树坡") && !diag.contains(&selected.id));
     for i in 0..2 {
         let path = dir.join(format!("out-{i}.flv"));
         let vp = packets(&path, "v:0");

@@ -200,7 +200,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             .output()
             .unwrap();
         let version = String::from_utf8_lossy(&version.stdout);
-        if matches!(version.trim(), "2" | "3" | "4" | "5" | "6") {
+        if matches!(version.trim(), "2" | "3" | "4" | "5" | "6" | "7") {
             Some((
                 version.trim() == "2",
                 scheduling::legacy(&dsn, &client, dir.path(), &old).await,
@@ -418,6 +418,20 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             json!({"operation":"invite","invite":{"name":"制作验收","role":"operator"}}),
         )
         .await;
+        let rehearsal = Command::new(&test)
+            .args([
+                "native_presenter_edits_survive_room_changes_and_speak",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("ORANGE_TEST_PRESENTER_PROFILE", "isolated")
+            .env("LOCALAPPDATA", dir.path().join("presenter-rehearsal"))
+            .status()
+            .unwrap();
+        assert!(
+            rehearsal.success(),
+            "native presenter editor and rehearsal failed"
+        );
         let status = Command::new(test)
             .args([
                 "native_panel_reads_live_team_and_room",

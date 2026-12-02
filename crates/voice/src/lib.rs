@@ -1,12 +1,13 @@
 //! Offline Mandarin speech using installed Windows voices. All WinRT objects stay on the worker.
 pub mod recognition;
+use orange_program::presenter::{InstalledVoice, Voice};
 use std::error::Error;
 use std::io::Cursor;
 use std::time::{Duration, Instant};
-use windows::Media::SpeechSynthesis::{SpeechSynthesisStream, SpeechSynthesizer};
+use windows::Media::SpeechSynthesis::{SpeechSynthesisStream, SpeechSynthesizer, VoiceInformation};
 use windows::Storage::Streams::DataReader;
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
-use windows::core::HSTRING;
+use windows::core::{HSTRING, Interface};
 use windows_future::AsyncStatus;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -33,18 +34,69 @@ pub fn synthesize(
     text: &str,
     cancelled: &impl Fn() -> bool,
 ) -> Result<Option<SpeechSynthesisStream>> {
-    let synth = SpeechSynthesizer::new()?;
-    let voices = SpeechSynthesizer::AllVoices()?;
-    let voice = (0..voices.Size()?)
-        .filter_map(|i| voices.GetAt(i).ok())
-        .find(|voice| {
-            voice.Language().is_ok_and(|lang| {
-                let tag = lang.to_string().to_ascii_lowercase();
-                tag == "zh-cn" || tag.starts_with("zh-hans")
-            })
-        })
-        .ok_or("未找到简体中文语音，请在 Windows 语言设置中安装中文语音包")?;
-    synth.SetVoice(&voice)?;
+    synthesize_with(text, &Voice::default(), cancelled)
+}
+fn mandarin_voices() -> Result<Vec<(VoiceInformation, InstalledVoice)>> {
+    // Discovery also runs on short-lived threads. Acquire the factory within
+    // this apartment instead of reusing a static pointer after RoUninitialize.
+    let factory = windows::core::factory::<
+        SpeechSynthesizer,
+        windows::Media::SpeechSynthesis::IInstalledVoicesStatic,
+    >()?;
+    let voices: windows_collections::IVectorView<VoiceInformation> = unsafe {
+        let mut raw = std::ptr::null_mut();
+        (factory.vtable().AllVoices)(factory.as_raw(), &mut raw).ok()?;
+        windows::core::Type::from_abi(raw)?
+    };
+    let mut list = Vec::new();
+    for i in 0..voices.Size()? {
+        let voice = voices.GetAt(i)?;
+        let language = voice.Language()?.to_string();
+        let tag = language.to_ascii_lowercase();
+        if tag == "zh-cn" || tag.starts_with("zh-hans") {
+            let info = InstalledVoice {
+                id: voice.Id()?.to_string(),
+                name: voice.DisplayName()?.to_string(),
+                language,
+            };
+            list.push((voice, info));
+        }
+    }
+    Ok(list)
+}
+pub fn installed() -> Result<Vec<InstalledVoice>> {
+    let _apartment = Apartment::enter()?;
+    Ok(mandarin_voices()?.into_iter().map(|(_, v)| v).collect())
+}
+pub fn synthesize_with(
+    text: &str,
+    settings: &Voice,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Option<SpeechSynthesisStream>> {
+    settings.validate()?;
+    let voices = mandarin_voices()?;
+    let (voice, _) = if settings.id.is_empty() {
+        voices
+            .first()
+            .ok_or("未找到简体中文语音，请在 Windows 语言设置中安装中文语音包")?
+    } else {
+        voices
+            .iter()
+            .find(|(_, v)| v.id == settings.id)
+            .ok_or("此执行端未安装本场指定的中文音色")?
+    };
+    let synth: SpeechSynthesizer = unsafe {
+        windows::Win32::System::WinRT::RoActivateInstance(&HSTRING::from(
+            "Windows.Media.SpeechSynthesis.SpeechSynthesizer",
+        ))?
+    }
+    .cast()?;
+    synth.SetVoice(voice)?;
+    if settings.rate_percent != 100 || settings.pitch_percent != 100 {
+        let options = synth.Options()?;
+        options.SetSpeakingRate(f64::from(settings.rate_percent) / 100.)?;
+        options.SetAudioPitch(f64::from(settings.pitch_percent) / 100.)?;
+    }
     let job = synth.SynthesizeTextToStreamAsync(&HSTRING::from(text))?;
     let deadline = Instant::now() + Duration::from_secs(60);
     while job.Status()? == AsyncStatus::Started {
@@ -105,8 +157,15 @@ pub fn read_wave(stream: &SpeechSynthesisStream) -> Result<Vec<u8>> {
 
 /// Convert the selected Windows voice into one 48 kHz track for both animation and encoding.
 pub fn programme_pcm(text: &str, cancelled: &impl Fn() -> bool) -> Result<Option<Vec<i16>>> {
+    programme_pcm_with(text, &Voice::default(), cancelled)
+}
+pub fn programme_pcm_with(
+    text: &str,
+    settings: &Voice,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Option<Vec<i16>>> {
     let _apartment = Apartment::enter()?;
-    let Some(stream) = synthesize(text, cancelled)? else {
+    let Some(stream) = synthesize_with(text, settings, cancelled)? else {
         return Ok(None);
     };
     let bytes = read_wave(&stream)?;

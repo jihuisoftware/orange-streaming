@@ -50,6 +50,8 @@ pub struct Segment {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rundown {
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub presenters: std::collections::BTreeMap<String, crate::presenter::Presenter>,
     pub show_captions: bool,
     pub review_answers: bool,
     pub materials: crate::materials::Catalog,
@@ -61,6 +63,7 @@ pub struct Rundown {
 impl Default for Rundown {
     fn default() -> Self {
         Self {
+            presenters: Default::default(),
             show_captions: false,
             review_answers: false,
             materials: Default::default(),
@@ -72,9 +75,28 @@ impl Default for Rundown {
     }
 }
 impl Rundown {
+    pub fn freeze(&mut self, actor_digest: Option<&str>) {
+        self.materials.cards.retain(|card| card.approved);
+        if let Some(key) = actor_digest {
+            self.presenters.retain(|digest, _| digest == key);
+        }
+    }
     pub const MAX: usize = 64;
     pub fn validate(&self, ready: bool) -> Result<(), String> {
         self.materials.validate()?;
+        if self.presenters.len() > 32 {
+            return Err("每间房最多保存 32 个角色版本的主持设置".into());
+        }
+        for (digest, profile) in &self.presenters {
+            if digest.len() != 64
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            {
+                return Err("主持设置需要有效的角色版本摘要".into());
+            }
+            profile.validate()?;
+        }
         if !(5..=180).contains(&self.insert_wait_secs) {
             return Err("插播等待上限应为 5 至 180 秒".into());
         }
@@ -95,5 +117,35 @@ impl Rundown {
             return Err("节目单文字超过 48 KiB，请拆分节目".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod presenter_tests {
+    use super::*;
+    use crate::presenter::Presenter;
+    #[test]
+    fn only_the_selected_version_enters_the_broadcast() {
+        let mut sheet = Rundown::default();
+        let duck = "b".repeat(64);
+        let fox = "a".repeat(64);
+        for (digest, title) in [(&duck, "河岸讲解员"), (&fox, "山林向导")] {
+            sheet.presenters.insert(
+                digest.clone(),
+                Presenter {
+                    persona: title.into(),
+                    ..Default::default()
+                },
+            );
+        }
+        assert!(sheet.validate(true).is_ok());
+        let mut published = sheet.clone();
+        published.freeze(Some(&fox));
+        assert_eq!(published.presenters.len(), 1);
+        assert_eq!(published.presenters[&fox].persona, "山林向导");
+        assert_eq!(sheet.presenters.len(), 2);
+        let speaker = sheet.presenters.get_mut(&duck).unwrap();
+        speaker.voice.rate_percent = 0;
+        assert!(sheet.validate(true).is_err());
     }
 }

@@ -152,6 +152,29 @@ impl History {
                 });
             }
             if r.mode == "native" {
+                let builtin = orange_avatar::Asset::Builtin {
+                    id: r.actor.clone(),
+                };
+                let key = builtin.content_digest().unwrap_or(&r.actor);
+                if let Some(host) = r.rundown.presenters.get(key) {
+                    ui.collapsing("本场冻结的主持设置", |ui| {
+                        if !host.persona.is_empty() {
+                            ui.label(&host.persona);
+                        }
+                        if !host.background.is_empty() {
+                            ui.label(&host.background);
+                        }
+                        let voice = if host.voice.id.is_empty() {
+                            "执行端默认中文音色"
+                        } else {
+                            &host.voice.id
+                        };
+                        ui.label(format!(
+                            "{} · 语速 {}% · 音高 {}%",
+                            voice, host.voice.rate_percent, host.voice.pitch_percent
+                        ));
+                    });
+                }
                 if !r.rundown.materials.cards.is_empty() {
                     ui.collapsing(
                         format!("本场已审核资料 · {} 条", r.rundown.materials.cards.len()),

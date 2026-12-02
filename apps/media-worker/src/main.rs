@@ -327,23 +327,29 @@ async fn main() -> io::Result<()> {
         .iter()
         .map(|_| watch::channel(true).0)
         .collect();
+    let (script, voice) = if let Some(source) = &config.native {
+        let profile = source
+            .rundown
+            .presenters
+            .get(source.asset.content_digest().map_err(io::Error::other)?)
+            .cloned()
+            .unwrap_or_default();
+        (
+            playout::Player::new(&source.opening, &source.rundown, profile.voice.clone()),
+            Some(live_voice::Voice::start(
+                source.name.clone(),
+                std::time::Duration::from_secs(u64::from(source.rundown.insert_wait_secs)),
+                source.rundown.materials.clone(),
+                source.rundown.review_answers,
+                profile,
+            )?),
+        )
+    } else {
+        (None, None)
+    };
     let room = Arc::new(Room {
-        script: config
-            .native
-            .as_ref()
-            .and_then(|s| playout::Player::new(&s.opening, &s.rundown)),
-        voice: config
-            .native
-            .as_ref()
-            .map(|source| {
-                live_voice::Voice::start(
-                    source.name.clone(),
-                    std::time::Duration::from_secs(u64::from(source.rundown.insert_wait_secs)),
-                    source.rundown.materials.clone(),
-                    source.rundown.review_answers,
-                )
-            })
-            .transpose()?,
+        script,
+        voice,
         config,
         switches,
         publisher: Semaphore::new(1),

@@ -1,7 +1,7 @@
 use super::{Failure, client_for, endpoint};
 use eframe::egui;
 use orange_avatar::{Asset, BUNDLE_LIMIT, Pack};
-use orange_program::team::{Action, AssetVersion, Draft, Role, Room};
+use orange_program::team::{Action, AssetVersion, Draft, Reply, Role, Room};
 use reqwest::StatusCode;
 use std::{sync::mpsc, time::Duration};
 
@@ -42,12 +42,23 @@ fn rejected(s: StatusCode) -> Failure {
     }
 }
 pub(super) async fn publish(base: &str, key: &str, asset: &Asset) -> Result<AssetVersion, Failure> {
+    let mut url = endpoint(base)?;
+    // An early denial can close an HTTP/1 upload while the client is still writing.
+    // Check the current seat before reading or sending the file. The upload handler
+    // independently checks it again before it commits the version.
+    let Reply::Workspace(current) =
+        super::call(url.clone(), key.to_owned(), Action::Workspace).await?
+    else {
+        return Err(Failure::message("团队身份响应无效"));
+    };
+    if current.member.role == Role::Viewer {
+        return Err(rejected(StatusCode::FORBIDDEN));
+    }
     let pack = asset.read().map_err(|e| Failure::message(&e.to_string()))?;
     let digest = pack.digest();
     let mut bytes = vec![];
     pack.write_bundle(&mut bytes)
         .map_err(|_| Failure::message("角色包编码失败"))?;
-    let mut url = endpoint(base)?;
     url.set_path(&format!("/v1/team/assets/{digest}"));
     let response = client_for(&url, Duration::from_secs(120))?
         .post(url)

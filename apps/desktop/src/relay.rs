@@ -50,7 +50,7 @@ enum Action {
     Script(String, u64, Value),
     Ask(String, String, String),
     Inspect(Canvas),
-    Start(Vec<(String, Target)>, Option<NativeStart>, Launch),
+    Start(Vec<(String, Target)>, Option<Box<NativeStart>>, Launch),
     Toggle(String, bool),
     Speak(String, String),
     Interrupt,
@@ -239,7 +239,9 @@ impl Manager {
                 json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
             }
             Action::Inspect(canvas) => return self.preview(canvas),
-            Action::Start(targets, native, spec) => return self.start(targets, native, Some(spec)),
+            Action::Start(targets, native, spec) => {
+                return self.start(targets, native.map(|source| *source), Some(spec));
+            }
             Action::Ask(id, model, question) => {
                 json!({"command":"ask","request_id":id,"model":model,"question":question})
             }
@@ -1013,14 +1015,15 @@ impl Relay {
                         };
                         self.submit(Action::Start(
                             targets,
-                            self.use_actor.then(|| NativeStart {
-                                rundown: orange_program::rundown::Rundown {
-                                    materials: room.rundown.materials.published(),
-                                    ..room.rundown.clone()
-                                },
-                                name: actor_name.to_owned(),
-                                asset: asset.clone(),
-                                opening: room.opening.clone(),
+                            self.use_actor.then(|| {
+                                let mut rundown = room.rundown.clone();
+                                rundown.freeze(asset.content_digest().ok());
+                                Box::new(NativeStart {
+                                    rundown,
+                                    name: actor_name.to_owned(),
+                                    asset: asset.clone(),
+                                    opening: room.opening.clone(),
+                                })
                             }),
                             spec,
                         ))

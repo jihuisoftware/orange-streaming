@@ -59,6 +59,23 @@ pub(super) fn show(
                     }
                 }
             }
+            match &node.hardware.voices {
+                Some(list) if !list.is_empty() => {
+                    ui.label(format!(
+                        "本线路中文音色：{}",
+                        list.iter()
+                            .map(|v| v.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join("、")
+                    ));
+                }
+                Some(_) => {
+                    ui.label("本线路未发现简体中文音色");
+                }
+                None => {
+                    ui.label("本线路暂无在线音色清单");
+                }
+            }
             if role == Role::Admin
                 && ui
                     .button(if node.draining {

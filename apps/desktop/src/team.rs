@@ -110,6 +110,7 @@ async fn call(url: Url, token: String, op: Action) -> Result<Reply, Failure> {
 }
 
 pub struct Panel {
+    presenter: crate::presenter::Editor,
     library: assets::Library,
     billing: billing::Panel,
     schedule: calendar::Editor,
@@ -132,6 +133,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            presenter: Default::default(),
             library: Default::default(),
             billing: Default::default(),
             schedule: Default::default(),
@@ -448,6 +450,19 @@ impl Panel {
                     ui.text_edit_singleline(&mut r.draft.title);
                     ui.label("开场词");
                     ui.text_edit_multiline(&mut r.draft.opening);
+                    if let Some(key) = r
+                        .asset
+                        .as_ref()
+                        .map(|a| a.digest.as_str())
+                        .or_else(|| self.schedule.default_actor(r.id))
+                    {
+                        self.presenter.show(
+                            ui,
+                            &mut r.draft.rundown,
+                            key,
+                            self.schedule.voice_inventory(r.id),
+                        );
+                    }
                     if ui.button("保存团队草稿").clicked() {
                         op = Some(Action::UpdateRoom {
                             id: r.id,
@@ -779,7 +794,7 @@ mod tests {
         let denied = rt
             .block_on(assets::publish(&panel.base, &panel.token, &asset))
             .unwrap_err();
-        assert_eq!(denied.status, Some(StatusCode::FORBIDDEN));
+        assert_eq!(denied.status, Some(StatusCode::FORBIDDEN), "{denied:?}");
         let artist = std::env::var("ORANGE_TEST_PUBLISH_MEMBER").unwrap();
         let receipt = rt
             .block_on(assets::publish(&panel.base, &artist, &asset))

@@ -70,7 +70,11 @@ async fn messages(
     assert_eq!(q["part"], "snippet,authorDetails");
     assert_eq!(q["maxResults"], "200");
     let n = f.messages.fetch_add(1, Ordering::SeqCst);
-    let keep = text("fruit", "reader", "试播杯的封签词是什么？只回答封签词。");
+    let keep = text(
+        "fruit",
+        "reader",
+        "请告诉我你的职务、你工作的天文台名称和试播杯的封签词。请分别说出三个名称。",
+    );
     if f.phase == "first" {
         assert!(!q.contains_key("pageToken"));
         return Json(json!({"nextPageToken":"checkpoint-1","pollingIntervalMillis":1200,"items":[keep.clone(),keep,text("erase","reader2","此消息将被撤下"),text("banned","banned-user","此用户将被禁言"),notice("unused","superChatEvent")]})).into_response();

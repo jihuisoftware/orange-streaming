@@ -159,10 +159,22 @@ pub(super) async fn reconcile(
     assert_eq!(partial["programme_ms"], measured);
     assert!(measured < 25_000, "lease wait was billed as a programme");
     let mut sinks = receivers(tools, dir, servers, "billing");
-    let draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":true,"materials":{"cards":[{
+    let mut draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":true,"materials":{"cards":[{
         "code":"LIVE-CUP","kind":"product","title":"试播杯","facts":"试播杯的封签词是苹果。","approved":true
     }]}}});
     let current = ok(c, url, &a.token, json!({"operation":"room","id":a.room})).await;
+    let digest = current["asset"]["digest"].as_str().unwrap();
+    let fleet = nodes::inventory(c, url, a).await;
+    let installed = &nodes::named(&fleet, "spare-1")["hardware"]["voices"][0];
+    let voice = orange_program::presenter::Voice {
+        id: installed["id"]
+            .as_str()
+            .expect("Mandarin voice on playout node")
+            .into(),
+        rate_percent: 70,
+        pitch_percent: 115,
+    };
+    draft["rundown"]["presenters"][digest] = json!({"persona":"你是一名星图讲解员。被问到职务时回答星图讲解员。","background":"你工作的天文台叫银杏天文台。","voice":voice});
     let updated = ok(
         c,
         url,
@@ -174,6 +186,8 @@ pub(super) async fn reconcile(
     book["booking"]["revision"] = updated["revision"].clone();
     let show = ok(c, url, &a.token, book).await;
     assert_eq!(show["asset_digest"], current["asset"]["digest"]);
+    draft["rundown"]["presenters"][digest] = json!({"persona":"你是一名售票员。","background":"你工作在桦树影院。","voice":{"rate_percent":150}});
+    ok(c,url,&a.token,json!({"operation":"update_room","id":a.room,"change":{"revision":updated["revision"],"draft":draft}})).await;
     let id = show["id"].clone();
     wait_state(c, url, a, &id, "sending").await;
     let ready = wait_outputs(c, url, a, &id, None).await;
@@ -214,7 +228,7 @@ pub(super) async fn reconcile(
             cue(
                 &id,
                 991,
-                json!({"kind":"ask","model":name,"question":"请只回答两个汉字：苹果。"}),
+                json!({"kind":"ask","model":name,"question":"请告诉我你的职务、你工作的天文台名称和试播杯的封签词。请分别说出三个名称。"}),
             )
         };
         let first = ok(c, url, &a.token, ask.clone()).await;
@@ -241,7 +255,11 @@ pub(super) async fn reconcile(
         let turn = loop {
             let state = desk(c, url, a, &id).await;
             if state["state"] == "awaiting_review" {
-                assert!(state["draft"].as_str().unwrap().contains("苹果"));
+                let answer = state["draft"].as_str().unwrap();
+                for fact in ["星图讲解员", "银杏天文台", "苹果"] {
+                    assert!(answer.contains(fact), "frozen role answer: {answer}");
+                }
+                assert!(!answer.contains("桦树影院"));
                 if std::env::var_os("ORANGE_TEST_CHAT_COLLECTOR").is_some() {
                     let feed = &state["audience"];
                     assert_eq!(feed["selected"].as_array().unwrap().len(), 1);
@@ -249,7 +267,7 @@ pub(super) async fn reconcile(
                     std::fs::write(dir.join("audience.json"),serde_json::to_vec_pretty(&json!({
                         "source":"local YouTube HTTP contract fixture","official_account_verified":false,
                         "distinct_texts":feed["received"],"cursor_gaps":feed["gaps"],"model":name,
-                        "question":"试播杯的封签词是什么？只回答封签词。","model_draft":state["draft"],
+                        "question":"请告诉我你的职务、你工作的天文台名称和试播杯的封签词。请分别说出三个名称。","model_draft":state["draft"],
                         "approved_script":"这是一条经过人工审核的苹果介绍。","selected_cue":feed["selected"][0]["cue"]
                     })).unwrap()).unwrap();
                 }
@@ -351,6 +369,41 @@ pub(super) async fn reconcile(
                 > 3000
     );
     let report = bill(c, url, a).await;
+    #[cfg(windows)]
+    {
+        let spoken = if model.is_some() {
+            "这是一条经过人工审核的苹果介绍。"
+        } else {
+            "这是一条用量测试播报。"
+        };
+        let reference = |settings: &orange_program::presenter::Voice| {
+            voiced_span(
+                &orange_voice::programme_pcm_with(spoken, settings, &|| false)
+                    .unwrap()
+                    .unwrap(),
+            )
+        };
+        let selected = reference(&voice);
+        let default = reference(&Default::default());
+        let received = voiced_span(
+            &pcm.stdout
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|v| i16::from_le_bytes(*v))
+                .collect::<Vec<_>>(),
+        );
+        assert!(
+            received.abs_diff(selected) < 4800
+                && received.abs_diff(selected) * 3 < received.abs_diff(default),
+            "48 kHz spans {received}/{selected}/{default}"
+        );
+        std::fs::write(dir.join("presenter.json"),serde_json::to_vec_pretty(&json!({
+            "show":id,"frozen_character":digest,"voice":installed,"settings":voice,"received_span_samples":received,
+            "selected_reference_samples":selected,"default_reference_samples":default,"rate_hz":48000,
+            "capture":"billing-1.flv","spoken":spoken
+        })).unwrap()).unwrap();
+    }
     if model.is_some() {
         assert!(quiet_frames > 50);
         let samples = pcm.stdout.as_chunks::<2>().0;
@@ -429,6 +482,11 @@ pub(super) async fn reconcile(
         "Billed {} programme ms, {} destination ms, {} model calls, {} fen. Healthy receiver {healthy} frames, reconnected file {resumed} frames.",
         row["programme_ms"], row["output_ms"], row["model_calls"], row["cost_fen"]
     );
+}
+#[cfg(windows)]
+fn voiced_span(pcm: &[i16]) -> usize {
+    let voiced = |s: &i16| s.unsigned_abs() > 600;
+    pcm.iter().rposition(voiced).unwrap() - pcm.iter().position(voiced).unwrap() + 1
 }
 pub(super) struct Capture<'a> {
     pub tools: &'a Path,

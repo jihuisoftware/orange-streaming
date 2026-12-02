@@ -21,6 +21,7 @@ enum View {
 }
 
 pub struct Studio {
+    presenter: crate::presenter::Editor,
     team: crate::team::Panel,
     editor: crate::programme::Editor,
     template: Option<(String, orange_program::rundown::Rundown, String)>,
@@ -71,6 +72,7 @@ impl Studio {
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
         Ok(Self {
+            presenter: Default::default(),
             team: Default::default(),
             editor: Default::default(),
             template: None,
@@ -146,6 +148,15 @@ impl Studio {
         self.next_event = 0;
     }
 
+    fn host_profile(&self) -> orange_program::presenter::Presenter {
+        self.characters
+            .asset()
+            .content_digest()
+            .ok()
+            .and_then(|key| self.room.rundown.presenters.get(key))
+            .cloned()
+            .unwrap_or_default()
+    }
     fn poll_dialogue(&mut self) {
         let Some(reply) = self.dialogue.poll() else {
             return;
@@ -166,7 +177,7 @@ impl Studio {
                     return;
                 };
                 self.chat_status = answer.clone();
-                match self.speech.speak(&answer) {
+                match self.speech.speak_with(&answer, &self.host_profile().voice) {
                     Ok(()) => {
                         self.speaking = true;
                         self.speech_status = "正在合成回答…".into();
@@ -246,9 +257,13 @@ impl Studio {
             self.mic.cancel();
             self.stop();
             let question = self.question.trim().to_owned();
-            self.reference_codes = self.dialogue.ask_with_materials(
+            let profile = self.host_profile();
+            self.reference_codes = self.dialogue.ask_presenter(
                 &self.model,
-                self.characters.name(),
+                orange_dialogue::Host {
+                    name: self.characters.name(),
+                    profile: &profile,
+                },
                 &self.history,
                 &question,
                 &self.room.rundown.materials,
@@ -510,7 +525,7 @@ impl eframe::App for Studio {
                     {
                         self.stop();
                         if let crate::programme::Audition::Speak(text) = action {
-                            match self.speech.speak(&text) {
+                            match self.speech.speak_with(&text, &self.host_profile().voice) {
                                 Ok(()) => {
                                     self.speaking = true;
                                     self.speech_status = "正在试听本段…".into();
@@ -573,7 +588,17 @@ impl eframe::App for Studio {
                                 .desired_rows(5),
                         )
                         .changed();
-                    if title_changed || opening_changed {
+                    let presenter_changed =
+                        self.characters.asset().content_digest().is_ok_and(|key| {
+                            self.presenter
+                                .show(ui, &mut self.room.rundown, key, std::iter::empty())
+                        });
+                    if presenter_changed {
+                        self.mic.cancel();
+                        self.stop();
+                        self.history.clear();
+                    }
+                    if title_changed || opening_changed || presenter_changed {
                         self.status = match self.store.save(&mut self.room) {
                             Ok(()) => "草稿已保存".into(),
                             Err(e) => format!("保存失败：{e}"),
@@ -588,7 +613,10 @@ impl eframe::App for Studio {
                         .clicked()
                     {
                         self.stop();
-                        match self.speech.speak(&self.room.opening) {
+                        match self
+                            .speech
+                            .speak_with(&self.room.opening, &self.host_profile().voice)
+                        {
                             Ok(()) => {
                                 self.speaking = true;
                                 self.speech_status = "正在本机合成中文语音…".into();

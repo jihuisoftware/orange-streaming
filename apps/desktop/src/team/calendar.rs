@@ -57,6 +57,27 @@ impl Default for Editor {
     }
 }
 impl Editor {
+    pub fn default_actor(&self, room: i64) -> Option<&str> {
+        self.calendar
+            .as_ref()
+            .filter(|c| c.room == room)?
+            .routes
+            .iter()
+            .find(|r| Some(r.id) == self.route)?
+            .actor_digest
+            .as_deref()
+    }
+    pub fn voice_inventory(
+        &self,
+        room: i64,
+    ) -> impl Iterator<Item = &orange_program::presenter::InstalledVoice> {
+        self.calendar
+            .iter()
+            .filter(move |c| c.room == room)
+            .flat_map(|c| &c.nodes)
+            .filter(|node| !node.workers.is_empty())
+            .flat_map(|n| n.hardware.voices.iter().flatten())
+    }
     pub fn room(&self) -> Option<i64> {
         self.calendar.as_ref().map(|v| v.room)
     }
@@ -215,6 +236,18 @@ impl Editor {
                 }
                 if s.attempts > 1 && s.state == "sending" {
                     ui.strong("已接管 · 正在发送备用节目");
+                }
+                if let Some(voice) = &s.required_voice
+                    && s.state == "queued"
+                {
+                    let ready = cal
+                        .nodes
+                        .iter()
+                        .filter(|n| n.route == s.route && !n.workers.is_empty() && !n.draining)
+                        .any(|n| n.hardware.voices.iter().flatten().any(|v| &v.id == voice));
+                    if !ready {
+                        ui.label("等待具备本场指定音色的播出节点");
+                    }
                 }
                 if s.attempts > 0
                     && ui
