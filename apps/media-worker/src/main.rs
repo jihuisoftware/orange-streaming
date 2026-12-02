@@ -78,8 +78,8 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
         },
         Command::Interrupt => {
             if let Some(v) = &room.voice {
-                v.cancel();
-                serde_json::json!({"interrupted":true})
+                let generation = v.cancel();
+                serde_json::json!({"interrupted":true,"generation":generation})
             } else {
                 serde_json::json!({"error":"not a character programme"})
             }

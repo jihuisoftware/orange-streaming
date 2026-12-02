@@ -1,0 +1,417 @@
+//! Opt-in, real per-user Windows Installer smoke. Refuses any existing Orange Streaming install.
+#![cfg(windows)]
+use sha2::{Digest, Sha256};
+use std::error::Error;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io;
+use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::ApplicationInstallationAndServicing::*;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+const FAMILY: &str = "{725F3963-3872-46E4-8AC3-CD6EF62133C4}";
+struct Msi(MSIHANDLE);
+impl Drop for Msi {
+    fn drop(&mut self) {
+        unsafe { MsiCloseHandle(self.0) };
+    }
+}
+fn check(code: u32) -> Result<()> {
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(code as i32).into())
+    }
+}
+fn related() -> Result<Vec<String>> {
+    let mut codes = vec![];
+    for index in 0.. {
+        let mut value = [0u16; 39];
+        let code = unsafe {
+            MsiEnumRelatedProductsW(
+                &HSTRING::from(FAMILY),
+                None,
+                index,
+                PWSTR(value.as_mut_ptr()),
+            )
+        };
+        if code == ERROR_NO_MORE_ITEMS.0 {
+            break;
+        }
+        check(code)?;
+        codes.push(String::from_utf16(&value[..38])?);
+    }
+    Ok(codes)
+}
+struct Package {
+    path: PathBuf,
+    code: String,
+    version: String,
+    files: Vec<(&'static str, [u32; 4])>,
+}
+impl Package {
+    fn read(variable: &str) -> Result<Self> {
+        let path = std::path::absolute(std::env::var_os(variable).ok_or(variable.to_owned())?)?;
+        let mut hash = Sha256::new();
+        io::copy(&mut File::open(&path)?, &mut hash)?;
+        let sidecar = path.with_extension("msi.sha256");
+        let record = fs::read_to_string(sidecar)?;
+        if record.split_whitespace().next() != Some(&format!("{:x}", hash.finalize())) {
+            return Err("MSI checksum mismatch".into());
+        }
+        unsafe {
+            let mut db = Msi(MSIHANDLE(0));
+            check(MsiOpenDatabaseW(
+                &HSTRING::from(path.as_os_str()),
+                PCWSTR::null(),
+                &mut db.0,
+            ))?;
+            let property = |name: &str| -> Result<String> {
+                let mut view = Msi(MSIHANDLE(0));
+                let mut row = Msi(MSIHANDLE(0));
+                check(MsiDatabaseOpenViewW(
+                    db.0,
+                    &HSTRING::from(format!(
+                        "SELECT `Value` FROM `Property` WHERE `Property`='{name}'"
+                    )),
+                    &mut view.0,
+                ))?;
+                check(MsiViewExecute(view.0, MSIHANDLE(0)))?;
+                check(MsiViewFetch(view.0, &mut row.0))?;
+                let mut text = [0; 128];
+                let mut n = text.len() as u32;
+                check(MsiRecordGetStringW(
+                    row.0,
+                    1,
+                    Some(PWSTR(text.as_mut_ptr())),
+                    Some(&mut n),
+                ))?;
+                Ok(String::from_utf16(&text[..n as usize])?)
+            };
+            if property("ProductName")? != "Orange Streaming"
+                || !property("UpgradeCode")?.eq_ignore_ascii_case(FAMILY)
+            {
+                return Err("unexpected product family".into());
+            }
+            let mut files = Vec::new();
+            for (key, name) in [
+                ("DesktopExe", "orange-streaming.exe"),
+                ("AvatarWorkerExe", "orange-avatar-worker.exe"),
+                ("MediaWorkerExe", "orange-media-worker.exe"),
+            ] {
+                let mut view = Msi(MSIHANDLE(0));
+                let mut row = Msi(MSIHANDLE(0));
+                let query = format!(
+                    "SELECT `HashPart1`,`HashPart2`,`HashPart3`,`HashPart4` FROM `MsiFileHash` WHERE `File_`='{key}'"
+                );
+                check(MsiDatabaseOpenViewW(
+                    db.0,
+                    &HSTRING::from(query),
+                    &mut view.0,
+                ))?;
+                check(MsiViewExecute(view.0, MSIHANDLE(0)))?;
+                check(MsiViewFetch(view.0, &mut row.0))?;
+                files.push((
+                    name,
+                    std::array::from_fn(|i| MsiRecordGetInteger(row.0, i as u32 + 1) as u32),
+                ));
+            }
+            Ok(Self {
+                path,
+                files,
+                code: property("ProductCode")?,
+                version: property("ProductVersion")?,
+            })
+        }
+    }
+}
+
+fn install(action: &str, package: &OsStr, folder: &Path, log: &Path) -> Result<()> {
+    // Use the Installer API directly so its property parser receives literal quotation marks.
+    // Both the package path and the INSTALLFOLDER property can contain spaces or non-ASCII text.
+    let properties = HSTRING::from(format!(
+        "REBOOT=ReallySuppress INSTALLFOLDER=\"{}\"",
+        folder.display()
+    ));
+    let item = HSTRING::from(package);
+    let code = unsafe {
+        check(MsiEnableLogW(
+            INSTALLLOGMODE(
+                INSTALLLOGMODE_VERBOSE.0
+                    | INSTALLLOGMODE_ACTIONSTART.0
+                    | INSTALLLOGMODE_ACTIONDATA.0
+                    | INSTALLLOGMODE_INFO.0
+                    | INSTALLLOGMODE_WARNING.0
+                    | INSTALLLOGMODE_ERROR.0,
+            ),
+            &HSTRING::from(log.as_os_str()),
+            0,
+        ))?;
+        let previous = MsiSetInternalUI(INSTALLUILEVEL_NONE, None);
+        let code = if action == "/i" {
+            MsiInstallProductW(&item, &properties)
+        } else {
+            MsiConfigureProductExW(
+                &item,
+                INSTALLLEVEL_DEFAULT,
+                INSTALLSTATE_ABSENT,
+                &HSTRING::from("REBOOT=ReallySuppress"),
+            )
+        };
+        MsiSetInternalUI(previous, None);
+        MsiEnableLogW(INSTALLLOGMODE(0), PCWSTR::null(), 0);
+        code
+    };
+    check(code)
+        .map_err(|e| format!("Windows Installer {action}: {e}; see {}", log.display()).into())
+}
+
+struct Trial {
+    owned: [String; 2],
+    root: PathBuf,
+    folder: PathBuf,
+}
+impl Trial {
+    fn cleanup(&self) -> Result<()> {
+        let codes = related()?;
+        if codes.iter().any(|c| !self.owned.contains(c)) {
+            return Err("a different registered product was detected; leaving it alone".into());
+        }
+        for code in codes {
+            install(
+                "/x",
+                OsStr::new(&code),
+                &self.folder,
+                &self.root.join(format!("uninstall-{code}.log")),
+            )?;
+        }
+        if !related()?.is_empty() {
+            return Err("test product is still registered".into());
+        }
+        Ok(())
+    }
+}
+
+// The test only closes a window belonging to its own child process.
+struct Find {
+    pid: u32,
+    hwnd: Option<HWND>,
+}
+unsafe extern "system" fn find_window(hwnd: HWND, param: LPARAM) -> BOOL {
+    let find = unsafe { &mut *(param.0 as *mut Find) };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if pid == find.pid {
+        let mut title = [0; 128];
+        let n = unsafe { GetWindowTextW(hwnd, &mut title) };
+        if String::from_utf16_lossy(&title[..n as usize]).starts_with("Orange Streaming") {
+            find.hwnd = Some(hwnd);
+        }
+    }
+    true.into()
+}
+struct App(HANDLE);
+impl Drop for App {
+    fn drop(&mut self) {
+        unsafe {
+            if WaitForSingleObject(self.0, 0) == WAIT_TIMEOUT {
+                let _ = TerminateProcess(self.0, 1);
+                let _ = WaitForSingleObject(self.0, 5000);
+            }
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+fn launch(exe: &Path, data: &Path) -> Result<()> {
+    let mut variables: Vec<_> = std::env::vars_os()
+        .filter(|(key, _)| !key.eq_ignore_ascii_case("LOCALAPPDATA"))
+        .collect();
+    variables.push(("LOCALAPPDATA".into(), data.as_os_str().to_owned()));
+    variables.sort_by_key(|(k, _)| k.to_string_lossy().to_uppercase());
+    let mut env = Vec::<u16>::new();
+    for (k, v) in variables {
+        env.extend(k.encode_wide());
+        env.push('=' as u16);
+        env.extend(v.encode_wide());
+        env.push(0);
+    }
+    env.push(0);
+    let mut child = PROCESS_INFORMATION::default();
+    let startup = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        dwFlags: STARTF_USESHOWWINDOW,
+        wShowWindow: SW_HIDE.0 as u16,
+        ..Default::default()
+    };
+    unsafe {
+        CreateProcessW(
+            &HSTRING::from(exe.as_os_str()),
+            None,
+            None,
+            None,
+            false,
+            CREATE_UNICODE_ENVIRONMENT,
+            Some(env.as_ptr().cast()),
+            PCWSTR::null(),
+            &startup,
+            &mut child,
+        )?;
+        CloseHandle(child.hThread)?;
+    }
+    let app = App(child.hProcess);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if Instant::now() > deadline || unsafe { WaitForSingleObject(app.0, 0) } != WAIT_TIMEOUT {
+            return Err("installed desktop failed to start".into());
+        }
+        let mut window = Find {
+            pid: child.dwProcessId,
+            hwnd: None,
+        };
+        unsafe {
+            EnumWindows(Some(find_window), LPARAM(&mut window as *mut Find as isize))?;
+        }
+        if let Some(hwnd) = window.hwnd
+            && data.join("Orange Streaming/studio.sqlite3").is_file()
+        {
+            unsafe {
+                PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
+            }
+            if unsafe { WaitForSingleObject(app.0, 5000) } != WAIT_OBJECT_0 {
+                return Err("installed desktop failed to close gracefully".into());
+            }
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
+fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Path) -> Result<()> {
+    if related()? != [package.code.clone()] || !shortcut.is_file() {
+        return Err("incorrect product registration or missing Start menu shortcut".into());
+    }
+    for (name, expected) in &package.files {
+        let path = trial.folder.join(name);
+        let mut info = MSIFILEHASHINFO {
+            dwFileHashInfoSize: size_of::<MSIFILEHASHINFO>() as u32,
+            ..Default::default()
+        };
+        check(unsafe { MsiGetFileHashW(&HSTRING::from(path.as_os_str()), 0, &mut info) })?;
+        if &info.dwData != expected {
+            return Err(format!(
+                "installed {name} differs from MSI payload ({})",
+                package.version
+            )
+            .into());
+        }
+    }
+    launch(&trial.folder.join("orange-streaming.exe"), data)?;
+    eprintln!(
+        "Installed desktop {} started and closed under an isolated data profile",
+        package.version
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "temporarily registers, upgrades, uninstalls and reinstalls two verified per-user MSIs"]
+fn per_user_install_upgrade_and_reinstall() -> Result<()> {
+    if std::env::var("ORANGE_TEST_PER_USER_INSTALL").as_deref() != Ok("1") {
+        return Err("explicit install test opt-in required".into());
+    }
+    let old = Package::read("ORANGE_TEST_MSI_PREVIOUS")?;
+    let new = Package::read("ORANGE_TEST_MSI_CURRENT")?;
+    let numbers = |s: &str| {
+        s.split('.')
+            .map(str::parse::<u32>)
+            .collect::<std::result::Result<Vec<_>, _>>()
+    };
+    if old.code == new.code || numbers(&old.version)? >= numbers(&new.version)? {
+        return Err("expected two distinct ascending releases".into());
+    }
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("missing LOCALAPPDATA")?);
+    let roaming = PathBuf::from(std::env::var_os("APPDATA").ok_or("missing APPDATA")?);
+    let shortcut = roaming.join("Microsoft/Windows/Start Menu/Programs/Orange Streaming.lnk");
+    if !related()?.is_empty()
+        || shortcut.exists()
+        || local.join("Programs/Orange Streaming").exists()
+    {
+        return Err(
+            "existing user installation or shortcut; refusing to run lifecycle test".into(),
+        );
+    }
+    let root = old.path.parent().unwrap().join(format!(
+        "msi-lifecycle-{}",
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
+    ));
+    fs::create_dir(&root)?;
+    let data = root.join("测试用户数据");
+    fs::create_dir(&data)?;
+    let trial = Trial {
+        owned: [old.code.clone(), new.code.clone()],
+        folder: root.join("试播 程序"),
+        root,
+    };
+    eprintln!("Installer evidence: {}", trial.root.display());
+    let scenario = (|| -> Result<()> {
+        install(
+            "/i",
+            old.path.as_os_str(),
+            &trial.folder,
+            &trial.root.join("install-old.log"),
+        )?;
+        verify_installed(&old, &trial, &shortcut, &data)?;
+        let db = data.join("Orange Streaming/studio.sqlite3");
+        let marker = "升级验收：保留用户的中文开场词";
+        rusqlite::Connection::open(&db)?.execute(
+            "UPDATE rooms SET opening=?1,revision=revision+1 WHERE id=1",
+            [marker],
+        )?;
+        install(
+            "/i",
+            new.path.as_os_str(),
+            &trial.folder,
+            &trial.root.join("upgrade.log"),
+        )?;
+        verify_installed(&new, &trial, &shortcut, &data)?;
+        let retained = || -> Result<()> {
+            let actual: String = rusqlite::Connection::open(&db)?.query_row(
+                "SELECT opening FROM rooms WHERE id=1",
+                [],
+                |r| r.get(0),
+            )?;
+            if actual != marker {
+                return Err("user room was not retained".into());
+            }
+            Ok(())
+        };
+        retained()?;
+        trial.cleanup()?;
+        if shortcut.exists() || trial.folder.join("orange-streaming.exe").exists() {
+            return Err("uninstall left installed program or shortcut".into());
+        }
+        retained()?;
+        install(
+            "/i",
+            new.path.as_os_str(),
+            &trial.folder,
+            &trial.root.join("reinstall.log"),
+        )?;
+        verify_installed(&new, &trial, &shortcut, &data)?;
+        retained()?;
+        Ok(())
+    })();
+    let cleanup = trial.cleanup();
+    cleanup?;
+    if shortcut.exists() || trial.folder.join("orange-streaming.exe").exists() {
+        return Err("test uninstall incomplete".into());
+    }
+    scenario
+}

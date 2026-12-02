@@ -26,29 +26,56 @@ impl Prompt {
         }
     }
 }
-struct Prepared {
-    generation: u64,
+struct Clip {
+    text: String,
     pcm: Vec<i16>,
-    exchange: Option<Exchange>,
 }
-type Ready = Arc<Mutex<Option<Prepared>>>;
-type History = Arc<Mutex<Vec<Exchange>>>;
+struct Turn {
+    clauses: usize,
+    id: u64,
+    question: Option<String>,
+    ready: VecDeque<Clip>,
+    complete_text: Option<String>,
+    spoken: String,
+    first_sample: Option<u64>,
+    first_audible: Option<u64>,
+    end_sample: u64,
+}
+#[derive(Default)]
+struct State {
+    turn: Option<Turn>,
+    pending_stop: Option<u64>,
+    history: Vec<Exchange>,
+    accepted: VecDeque<(String, u64, Prompt)>,
+}
+impl State {
+    fn remember(&mut self, question: String, answer: String) {
+        if self.history.len() >= 6 {
+            self.history.remove(0);
+        }
+        self.history.push(Exchange { question, answer });
+    }
+    fn abandon(&mut self) {
+        if let Some(turn) = self.turn.take()
+            && !turn.spoken.trim().is_empty()
+            && let Some(question) = turn.question
+        {
+            self.remember(question, format!("{}（播报被打断）", turn.spoken));
+        }
+    }
+}
 
 pub struct Voice {
     generation: Arc<AtomicU64>,
     jobs: watch::Sender<Option<(u64, Prompt)>>,
-    ready: Ready,
-    history: History,
-    accepted: Mutex<VecDeque<(String, u64, Prompt)>>,
+    state: Arc<Mutex<State>>,
 }
 impl Voice {
     pub fn start(character: String) -> io::Result<Self> {
         let generation = Arc::new(AtomicU64::new(0));
         let active = Arc::clone(&generation);
-        let ready: Ready = Default::default();
-        let completed = Arc::clone(&ready);
-        let history: History = Default::default();
-        let context = Arc::clone(&history);
+        let state = Arc::new(Mutex::new(State::default()));
+        let pipeline = Arc::clone(&state);
         let (jobs, mut changes) = watch::channel::<Option<(u64, Prompt)>>(None);
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -60,37 +87,31 @@ impl Voice {
                     continue;
                 };
                 let cancelled = || active.load(Ordering::Acquire) != id;
-                if cancelled() {
-                    continue;
-                }
-                match prepare(id, prompt, &character, &context, &mut dialogue, &cancelled) {
-                    Ok(Some(item)) if !cancelled() => {
-                        *completed.lock().expect("voice result") = Some(item);
-                    }
-                    Err(error) if !cancelled() => {
+                let result = prepare(id, prompt, &character, &pipeline, &mut dialogue, &cancelled);
+                if let Err(error) = result {
+                    let mut state = pipeline.lock().expect("live voice");
+                    if state.turn.as_ref().is_some_and(|turn| turn.id == id) {
+                        state.abandon();
                         monitor::report(
                             json!({"cue":{"generation":id,"state":"failed","error":error}}),
                         );
                     }
-                    _ => {}
                 }
             }
         });
         Ok(Self {
             generation,
             jobs,
-            ready,
-            history,
-            accepted: Mutex::new(VecDeque::new()),
+            state,
         })
     }
     pub fn submit(&self, key: String, prompt: Prompt, opening: bool) -> Result<u64, &'static str> {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
             return Err("invalid cue");
         }
-        let mut accepted = self.accepted.lock().expect("cue command");
-        if let Some((_, id, old)) = accepted.iter().find(|(k, _, _)| k == &key) {
-            return if old == &prompt {
+        let mut s = self.state.lock().expect("live voice");
+        if let Some((_, id, previous)) = s.accepted.iter().find(|(k, _, _)| k == &key) {
+            return if previous == &prompt {
                 Ok(*id)
             } else {
                 Err("cue ID reused with different content")
@@ -99,24 +120,40 @@ impl Voice {
         if opening && self.generation.load(Ordering::Acquire) != 0 {
             return Ok(0);
         }
+        s.abandon();
+        s.pending_stop = None;
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-        if accepted.len() >= 128 {
-            accepted.pop_front();
+        if s.accepted.len() >= 128 {
+            s.accepted.pop_front();
         }
-        accepted.push_back((key, id, prompt.clone()));
-        let state = match &prompt {
-            Prompt::Ask { .. } => "thinking",
-            Prompt::Say(_) => "synthesizing",
+        s.accepted.push_back((key, id, prompt.clone()));
+        let (question, status) = match &prompt {
+            Prompt::Ask { question, .. } => (Some(question.clone()), "thinking"),
+            Prompt::Say(_) => (None, "synthesizing"),
         };
-        monitor::report(json!({"cue":{"generation":id,"state":state}}));
+        s.turn = Some(Turn {
+            id,
+            question,
+            ready: VecDeque::new(),
+            complete_text: None,
+            spoken: String::new(),
+            first_sample: None,
+            first_audible: None,
+            end_sample: 0,
+            clauses: 0,
+        });
+        monitor::report(json!({"cue":{"generation":id,"state":status}}));
         self.jobs.send_replace(Some((id, prompt)));
         Ok(id)
     }
-    pub fn cancel(&self) {
-        let _guard = self.accepted.lock().expect("cue command");
+    pub fn cancel(&self) -> u64 {
+        let mut s = self.state.lock().expect("live voice");
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+        s.abandon();
+        s.pending_stop = Some(id);
         self.jobs.send_replace(None);
         monitor::report(json!({"cue":{"generation":id,"state":"cancelled"}}));
+        id
     }
 }
 
@@ -124,85 +161,154 @@ fn prepare(
     id: u64,
     prompt: Prompt,
     character: &str,
-    context: &History,
+    state: &Mutex<State>,
     dialogue: &mut Dialogue,
     cancelled: &impl Fn() -> bool,
-) -> Result<Option<Prepared>, String> {
-    let (text, exchange) = match prompt {
-        Prompt::Say(text) => (text, None),
+) -> Result<(), String> {
+    if cancelled() {
+        return Ok(());
+    }
+    let mut first = true;
+    let mut synthesize = |text: String| -> Result<(), String> {
+        if cancelled() {
+            return Ok(());
+        }
+        if first {
+            monitor::report(json!({"cue":{"generation":id,"state":"synthesizing"}}));
+            first = false;
+        }
+        // Hold at most two prepared clauses ahead of the audio clock.
+        loop {
+            if cancelled() {
+                return Ok(());
+            }
+            let room = state
+                .lock()
+                .expect("live voice")
+                .turn
+                .as_ref()
+                .is_some_and(|t| t.id == id && t.ready.len() < 2);
+            if room {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let Some(pcm) = orange_voice::programme_pcm(&text, cancelled).map_err(|e| e.to_string())?
+        else {
+            return Ok(());
+        };
+        if let Some(t) = state
+            .lock()
+            .expect("live voice")
+            .turn
+            .as_mut()
+            .filter(|t| t.id == id)
+        {
+            t.ready.push_back(Clip { text, pcm });
+        }
+        Ok(())
+    };
+    let full = match prompt {
+        Prompt::Say(text) => {
+            synthesize(text.clone())?;
+            text
+        }
         Prompt::Ask { model, question } => {
-            dialogue.ask(
-                &model,
-                character,
-                &context.lock().expect("conversation"),
-                &question,
-            );
-            let answer = loop {
+            let history = state.lock().expect("live voice").history.clone();
+            dialogue.ask_streaming(&model, character, &history, &question);
+            loop {
                 if cancelled() {
                     dialogue.cancel();
-                    return Ok(None);
+                    return Ok(());
                 }
                 match dialogue.poll() {
-                    Some(Reply::Answer(answer)) => break answer,
+                    Some(Reply::Clause(text)) => synthesize(text)?,
+                    Some(Reply::Answer(full)) => break full,
                     Some(Reply::Error(e)) => return Err(e),
-                    Some(Reply::Models(_)) => return Err("unexpected model list".into()),
-                    None => std::thread::sleep(Duration::from_millis(15)),
+                    Some(Reply::Models(_) | Reply::Warmed(_)) => {
+                        return Err("unexpected model status".into());
+                    }
+                    None => std::thread::sleep(Duration::from_millis(10)),
                 }
-            };
-            if answer.chars().count() > 2000 {
-                return Err("回答超出单次播报长度".into());
             }
-            (answer.clone(), Some(Exchange { question, answer }))
         }
     };
-    if cancelled() {
-        return Ok(None);
+    if let Some(t) = state
+        .lock()
+        .expect("live voice")
+        .turn
+        .as_mut()
+        .filter(|t| t.id == id)
+    {
+        if first {
+            return Err("没有可朗读的回答内容".into());
+        }
+        t.complete_text = Some(full);
     }
-    monitor::report(json!({"cue":{"generation":id,"state":"synthesizing","utterance":text}}));
-    Ok(orange_voice::programme_pcm(&text, cancelled)
-        .map_err(|e| e.to_string())?
-        .map(|pcm| Prepared {
-            generation: id,
-            pcm,
-            exchange,
-        }))
+    Ok(())
 }
 
 #[derive(Default)]
 pub struct Track {
-    current: Option<Prepared>,
+    silence_id: Option<u64>,
+    onset: Option<u64>,
+    id: u64,
+    clip: Option<Clip>,
     cursor: usize,
     mouth: f32,
-    finished: bool,
+    completed: Vec<String>,
 }
 impl Track {
     pub fn block(&mut self, voice: &Voice, sample: u64) -> ([i16; FRAME_SAMPLES], u8) {
-        let id = voice.generation.load(Ordering::Acquire);
-        if self
-            .current
-            .as_ref()
-            .is_some_and(|item| item.generation != id)
-        {
+        let mut block = [0; FRAME_SAMPLES];
+        let mut s = voice.state.lock().expect("live voice");
+        let Some(turn) = &mut s.turn else {
             *self = Self::default();
-        }
-        if let Some(item) = voice.ready.lock().expect("voice result").take()
-            && item.generation == id
-        {
-            monitor::report(
-                json!({"cue":{"generation":id,"state":"speaking","samples":item.pcm.len(),"start_sample_48k":sample}}),
-            );
+            self.silence_id = s.pending_stop;
+            return (block, 0);
+        };
+        if self.id != turn.id {
             *self = Self {
-                current: Some(item),
+                id: turn.id,
                 ..Default::default()
             };
         }
-        let mut block = [0; FRAME_SAMPLES];
-        let Some(item) = &self.current else {
+        let mut pos = 0;
+        while pos < FRAME_SAMPLES {
+            if self.clip.is_none() {
+                let Some(clip) = turn.ready.pop_front() else {
+                    break;
+                };
+                let start = *turn.first_sample.get_or_insert(sample + pos as u64);
+                turn.clauses += 1;
+                monitor::report(
+                    json!({"cue":{"generation":self.id,"state":"speaking","clauses":turn.clauses,"start_sample_48k":start,"utterance":clip.text}}),
+                );
+                self.clip = Some(clip);
+                self.cursor = 0;
+            }
+            let clip = self.clip.as_ref().unwrap();
+            let n = (clip.pcm.len() - self.cursor).min(FRAME_SAMPLES - pos);
+            block[pos..pos + n].copy_from_slice(&clip.pcm[self.cursor..self.cursor + n]);
+            self.cursor += n;
+            pos += n;
+            if self.cursor == clip.pcm.len() {
+                self.completed.push(self.clip.take().unwrap().text);
+            }
+        }
+        if pos == 0 {
+            self.mouth = 0.;
             return (block, 0);
-        };
-        let count = (item.pcm.len() - self.cursor).min(FRAME_SAMPLES);
-        block[..count].copy_from_slice(&item.pcm[self.cursor..self.cursor + count]);
-        self.cursor += count;
+        }
+        turn.end_sample = sample + pos as u64;
+        if turn.first_audible.is_none() {
+            const WINDOW: usize = 960;
+            let voiced = block.as_chunks::<WINDOW>().0.iter().position(|w| {
+                let power: i64 = w.iter().map(|&v| i64::from(v) * i64::from(v)).sum();
+                power > 650 * 650 * WINDOW as i64
+            });
+            self.onset = voiced.map(|i| sample + (i * WINDOW) as u64);
+        }
         let rms = (block
             .iter()
             .map(|&v| (f32::from(v) / 32768.).powi(2))
@@ -210,31 +316,73 @@ impl Track {
             / FRAME_SAMPLES as f32)
             .sqrt();
         self.mouth = self.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
-        self.finished = self.cursor == item.pcm.len();
         (block, self.mouth.round() as u8)
     }
-
     pub fn encoded(&mut self, voice: &Voice, audible: bool) {
-        if let Some(item) = &mut self.current
-            && !audible
+        let mut s = voice.state.lock().expect("live voice");
+        if let Some(id) = self.silence_id.take()
+            && s.pending_stop == Some(id)
         {
-            item.exchange = None;
+            s.pending_stop = None;
+            monitor::report(json!({"programme_silence":{"generation":id}}));
         }
-        if !self.finished {
+        let Some(turn) = s.turn.as_mut().filter(|t| t.id == self.id) else {
+            self.completed.clear();
+            return;
+        };
+        if let Some(sample) = self.onset.take()
+            && audible
+        {
+            turn.first_audible = Some(sample);
+            monitor::report(json!({"programme_onset":{"generation":self.id,"sample_48k":sample}}));
+        }
+        // Only complete clauses submitted to the encoder enter interruption history.
+        if audible {
+            for text in self.completed.drain(..) {
+                turn.spoken.push_str(&text);
+            }
+        } else {
+            self.completed.clear();
+            turn.question = None;
+        }
+        if self.clip.is_some() || !turn.ready.is_empty() || turn.complete_text.is_none() {
             return;
         }
-        if let Some(item) = self.current.take()
-            && voice.generation.load(Ordering::Acquire) == item.generation
-        {
-            if let Some(exchange) = item.exchange {
-                let mut history = voice.history.lock().expect("conversation");
-                if history.len() >= 6 {
-                    history.remove(0);
-                }
-                history.push(exchange);
-            }
-            monitor::report(json!({"cue":{"generation":item.generation,"state":"finished"}}));
+        let turn = s.turn.take().unwrap();
+        let text = turn.complete_text.unwrap();
+        let start = turn.first_sample.unwrap_or(turn.end_sample);
+        if let Some(question) = turn.question {
+            s.remember(question, text.clone());
         }
+        monitor::report(
+            json!({"cue":{"generation":self.id,"state":"finished","utterance":text,"clauses":turn.clauses,"start_sample_48k":start,"samples":turn.end_sample-start}}),
+        );
         *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
+        let mut state = State {
+            turn: Some(Turn {
+                clauses: 2,
+                id: 8,
+                question: Some("现在播到哪里了？".into()),
+                ready: VecDeque::new(),
+                complete_text: Some("已经播完。尚未播出。".into()),
+                spoken: "已经播完。".into(),
+                first_sample: Some(0),
+                first_audible: Some(960),
+                end_sample: 4800,
+            }),
+            ..Default::default()
+        };
+        state.abandon();
+        assert_eq!(state.history.len(), 1);
+        assert_eq!(state.history[0].answer, "已经播完。（播报被打断）");
+        assert!(state.turn.is_none());
     }
 }

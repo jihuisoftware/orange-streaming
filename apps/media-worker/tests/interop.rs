@@ -1,4 +1,6 @@
 //! Run with FFMPEG_BIN pointing at a directory containing ffmpeg and ffprobe.
+#[path = "interop/latency.rs"]
+mod latency;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs::File;
@@ -239,15 +241,82 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     assert_eq!((preview.width(), preview.height()), (320, 180));
     let mut answer_ranges = Vec::new();
     if let Ok(model) = std::env::var("ORANGE_TEST_NATIVE_MODEL") {
-        for (key, question) in [
-            ("qa-one", "请记住我今天的代号是蓝桃七号，只回答收到。"),
-            ("qa-two", "我刚才告诉你的代号是什么？只说代号。"),
-        ] {
+        let voice_input = std::env::var("ORANGE_TEST_VOICE_INPUT").as_deref() == Ok("1");
+        if std::env::var("ORANGE_TEST_PREWARM").as_deref() == Ok("1") {
+            let mut warm = orange_dialogue::Dialogue::open().unwrap();
+            let start = Instant::now();
+            warm.warm(&model);
+            loop {
+                match warm.poll() {
+                    Some(orange_dialogue::Reply::Warmed(actual)) => {
+                        assert_eq!(actual, model);
+                        break;
+                    }
+                    Some(orange_dialogue::Reply::Error(err)) => panic!("preload: {err}"),
+                    None => std::thread::sleep(Duration::from_millis(25)),
+                    _ => panic!("unexpected prewarm response"),
+                }
+                assert!(start.elapsed() < Duration::from_secs(190));
+            }
+            eprintln!(
+                "Operator model prewarm took {:.2}s before voice input",
+                start.elapsed().as_secs_f64()
+            );
+        }
+        let (questions, expected) = if voice_input {
+            (
+                [
+                    "我最喜欢的水果是苹果。请回答收到。",
+                    "我最喜欢的水果是什么？",
+                ],
+                "苹果",
+            )
+        } else {
+            (
+                [
+                    "请记住我今天的代号是蓝桃七号，只回答收到。",
+                    "我刚才告诉你的代号是什么？只说代号。",
+                ],
+                "蓝桃七号",
+            )
+        };
+        for (key, sentence) in ["qa-one", "qa-two"].into_iter().zip(questions) {
+            let (question, submitted) = if voice_input {
+                let audio = orange_voice::programme_pcm(sentence, &|| false)
+                    .unwrap()
+                    .unwrap();
+                let input: Vec<_> = audio.into_iter().map(|s| f32::from(s) / 32768.).collect();
+                let submitted = Instant::now();
+                let pcm = orange_voice::recognition::resample(&input, 48000).unwrap();
+                let transcript = orange_voice::recognition::transcribe(&pcm, || false)
+                    .unwrap()
+                    .unwrap();
+                eprintln!(
+                    "ASR {key} ({:.0} ms): {transcript}",
+                    submitted.elapsed().as_secs_f64() * 1000.
+                );
+                (transcript, submitted)
+            } else {
+                (sentence.to_owned(), Instant::now())
+            };
             let requested = admin(
                 addr,
                 json!({"command":"ask","request_id":key,"model":model,"question":question}),
             );
             let id = requested["generation"].as_u64().unwrap();
+            let speaking = wait_event(
+                &rx,
+                |e| {
+                    e["cue"]["generation"] == id
+                        && matches!(e["cue"]["state"].as_str(), Some("speaking" | "failed"))
+                },
+                Duration::from_secs(210),
+            );
+            assert_eq!(speaking["cue"]["state"], "speaking", "{speaking}");
+            eprintln!(
+                "{key}: input ended to programme audio block {:.2}s",
+                submitted.elapsed().as_secs_f64()
+            );
             let done = wait_event(
                 &rx,
                 |e| {
@@ -266,11 +335,14 @@ fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
             ));
             if key == "qa-two" {
                 assert!(
-                    answer.contains("蓝桃七号"),
+                    answer.contains(expected),
                     "unexpected live response: {answer}"
                 );
             }
-            eprintln!("{model} {key}: {answer}");
+            eprintln!(
+                "{model} {key} ({} spoken clauses): {answer}",
+                cue["clauses"]
+            );
         }
         assert_eq!(
             admin(

@@ -1,3 +1,4 @@
+use crate::microphone::{Input, Microphone};
 use crate::room::RoomStore;
 use base64::Engine as _;
 use eframe::egui;
@@ -200,6 +201,7 @@ impl Manager {
 }
 
 pub struct Relay {
+    mic: Microphone,
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
     model: String,
@@ -216,6 +218,9 @@ pub struct Relay {
 }
 
 impl Relay {
+    pub fn cancel_input(&mut self) {
+        self.mic.cancel();
+    }
     pub fn open(
         store: &mut RoomStore,
         rehearsal_model: &str,
@@ -238,6 +243,7 @@ impl Relay {
             }
         });
         let mut relay = Self {
+            mic: Microphone::default(),
             preview: None,
             question: String::new(),
             model: rehearsal_model.to_owned(),
@@ -274,6 +280,7 @@ impl Relay {
         actor_name: &str,
         opening: &str,
     ) {
+        self.mic.guard(ui.ctx());
         if let Ok(reply) = self.replies.try_recv() {
             self.busy = false;
             self.last = Instant::now();
@@ -352,6 +359,13 @@ impl Relay {
             .snapshot
             .as_ref()
             .map_or(self.use_actor, |s| s.mode == "native");
+        if !self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.source == "publishing" && native)
+        {
+            self.mic.cancel();
+        }
         if !native {
             ui.label(
                 "在 OBS 中选择自定义推流服务。启动接收后，即可把一路节目同时发送到选定目的地。",
@@ -445,6 +459,18 @@ impl Relay {
                     ui.label("本机 Ollama 模型");
                     ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(128));
                 });
+                let mut send = false;
+                match self.mic.ui(ui) {
+                    Some(Input::Pressed) => {
+                        action = Some(Action::Interrupt);
+                        self.mic.begin(ui.ctx());
+                    }
+                    Some(Input::Question(text, auto_send)) => {
+                        self.question = text;
+                        send = auto_send && !self.model.trim().is_empty();
+                    }
+                    None => (),
+                }
                 ui.add(
                     egui::TextEdit::multiline(&mut self.question)
                         .desired_rows(2)
@@ -459,7 +485,9 @@ impl Relay {
                         egui::Button::new("回答并播出"),
                     )
                     .clicked()
+                    || send
                 {
+                    self.mic.cancel();
                     match crate::secrets::token() {
                         Ok(id) => {
                             action = Some(Action::Ask(
@@ -509,6 +537,7 @@ impl Relay {
                 .clicked()
             {
                 action = Some(Action::Stop);
+                self.mic.cancel();
             }
             ui.label("关闭工作台窗口后，转推在后台继续。重新打开此页可以接管本场。");
             if let Some(cmd) = action {

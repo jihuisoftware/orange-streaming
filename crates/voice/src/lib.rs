@@ -1,4 +1,5 @@
 //! Offline Mandarin speech using installed Windows voices. All WinRT objects stay on the worker.
+pub mod recognition;
 use std::error::Error;
 use std::io::Cursor;
 use std::time::{Duration, Instant};

@@ -17,7 +17,9 @@ pub struct Exchange {
 #[derive(Clone)]
 enum Job {
     Discover,
+    Warm(String),
     Ask {
+        early_speech: bool,
         character: String,
         model: String,
         history: Vec<Exchange>,
@@ -27,6 +29,8 @@ enum Job {
 
 pub enum Reply {
     Models(Vec<String>),
+    Warmed(String),
+    Clause(String),
     Answer(String),
     Error(String),
 }
@@ -62,7 +66,7 @@ impl Dialogue {
                                 if changed.is_err() { break; }
                                 continue;
                             }
-                            reply = run(&client, job) => {
+                            reply = run(&client, job, |clause| {let _=sender.send((id,Reply::Clause(clause)));}) => {
                                 let _ = sender.send((id, reply.unwrap_or_else(Reply::Error)));
                             }
                         }
@@ -88,12 +92,35 @@ impl Dialogue {
     pub fn discover(&mut self) {
         self.submit(Some(Job::Discover));
     }
+    pub fn warm(&mut self, model: &str) {
+        self.submit(Some(Job::Warm(model.into())));
+    }
     pub fn cancel(&mut self) {
         self.submit(None);
     }
     pub fn ask(&mut self, model: &str, character: &str, history: &[Exchange], question: &str) {
+        self.start_answer(model, character, history, question, false);
+    }
+    pub fn ask_streaming(
+        &mut self,
+        model: &str,
+        character: &str,
+        history: &[Exchange],
+        question: &str,
+    ) {
+        self.start_answer(model, character, history, question, true);
+    }
+    fn start_answer(
+        &mut self,
+        model: &str,
+        character: &str,
+        history: &[Exchange],
+        question: &str,
+        early_speech: bool,
+    ) {
         let start = history.len().saturating_sub(6);
         self.submit(Some(Job::Ask {
+            early_speech,
             character: character.to_owned(),
             model: model.into(),
             history: history[start..].to_vec(),
@@ -159,8 +186,134 @@ async fn body<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bytes).map_err(|e| format!("无法读取本机模型响应：{e}"))
 }
 
-async fn run(client: &Client, job: Job) -> Result<Reply, String> {
+async fn ensure_local_model(client: &Client, model: &str) -> Result<(), String> {
+    // A user-chosen alias may point to a remote model even without a cloud suffix.
+    if model.ends_with(":cloud") || model.ends_with("-cloud") {
+        return Err("请选择存储在本机的模型".into());
+    }
+    let info: serde_json::Value = body(
+        client
+            .post(format!("{URL}/api/show"))
+            .json(&serde_json::json!({"model": model})),
+    )
+    .await?;
+    if ["remote_model", "remote_host"]
+        .iter()
+        .any(|key| info[*key].as_str().is_some_and(|v| !v.is_empty()))
+    {
+        return Err("请选择存储在本机的模型".into());
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    message: Message,
+    done: bool,
+}
+
+#[derive(Default)]
+struct Sentences {
+    full: String,
+    pending: String,
+    chars: usize,
+}
+impl Sentences {
+    fn push(&mut self, text: &str, emit: &impl Fn(String)) -> Result<(), String> {
+        self.chars += text.chars().count();
+        if self.chars > 2000 {
+            return Err("回答超过本场单轮字数上限".into());
+        }
+        self.full.push_str(text);
+        for c in text.chars() {
+            self.pending.push(c);
+            let end = matches!(c, '。' | '！' | '？' | '!' | '?' | '\n' | '；' | ';');
+            let pause = matches!(c, '，' | ',') && self.pending.chars().count() >= 8;
+            if end || pause {
+                self.flush(emit);
+            }
+        }
+        Ok(())
+    }
+    fn flush(&mut self, emit: &impl Fn(String)) {
+        let part = self.pending.trim();
+        if part.chars().any(char::is_alphanumeric) {
+            emit(part.to_owned());
+        }
+        self.pending.clear();
+    }
+}
+
+async fn streamed(
+    builder: reqwest::RequestBuilder,
+    emit: impl Fn(String),
+) -> Result<Reply, String> {
+    let mut response = builder
+        .send()
+        .await
+        .map_err(|e| format!("无法开始本机流式回答：{e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("本机模型返回 HTTP {}", response.status()));
+    }
+    let mut lines = Vec::new();
+    let mut total = 0;
+    let mut answer = Sentences::default();
+    loop {
+        let chunk = response.chunk().await.map_err(|e| e.to_string())?;
+        let eof = chunk.is_none();
+        if let Some(bytes) = chunk {
+            total += bytes.len();
+            if total > 2 * 1024 * 1024 {
+                return Err("模型流式响应过大".into());
+            }
+            lines.extend_from_slice(&bytes);
+        } else if !lines.is_empty() {
+            lines.push(b'\n');
+        }
+        let mut consumed = 0;
+        while let Some(pos) = lines[consumed..].iter().position(|&b| b == b'\n') {
+            let row = &lines[consumed..consumed + pos];
+            consumed += pos + 1;
+            if row.iter().all(u8::is_ascii_whitespace) {
+                continue;
+            }
+            let delta: Answer =
+                serde_json::from_slice(row).map_err(|_| "本机模型的流式回复无效")?;
+            if delta.message.role != "assistant" {
+                return Err("本机模型返回了意外角色".into());
+            }
+            answer.push(&delta.message.content, &emit)?;
+            if delta.done {
+                answer.flush(&emit);
+                let text = answer.full.trim();
+                if text.is_empty() {
+                    return Err("模型返回空回答".into());
+                }
+                return Ok(Reply::Answer(text.into()));
+            }
+        }
+        lines.drain(..consumed);
+        if eof {
+            return Err("本机模型提前结束了当前回答".into());
+        }
+        if lines.len() > 128 * 1024 {
+            return Err("模型响应片段过大".into());
+        }
+    }
+}
+
+async fn run(client: &Client, job: Job, emit: impl Fn(String)) -> Result<Reply, String> {
     match job {
+        Job::Warm(model) => {
+            ensure_local_model(client, &model).await?;
+            let status:serde_json::Value=body(client.post(format!("{URL}/api/chat")).json(
+                &serde_json::json!({"model":model,"messages":[],"stream":false,"keep_alive":"5m","options":{"num_ctx":4096}})
+            )).await?;
+            if status["done"] != true {
+                return Err("模型预热未完成".into());
+            }
+            Ok(Reply::Warmed(model))
+        }
         Job::Discover => {
             let tags: Models = body(client.get(format!("{URL}/api/tags"))).await?;
             let names: Vec<_> = tags
@@ -179,27 +332,13 @@ async fn run(client: &Client, job: Job) -> Result<Reply, String> {
             Ok(Reply::Models(names))
         }
         Job::Ask {
+            early_speech,
             character,
             model,
             history,
             question,
         } => {
-            // A user-chosen alias may point to a remote model even without a cloud suffix.
-            if model.ends_with(":cloud") || model.ends_with("-cloud") {
-                return Err("请选择存储在本机的模型".into());
-            }
-            let info: serde_json::Value = body(
-                client
-                    .post(format!("{URL}/api/show"))
-                    .json(&serde_json::json!({"model": model})),
-            )
-            .await?;
-            if ["remote_model", "remote_host"]
-                .iter()
-                .any(|key| info[*key].as_str().is_some_and(|v| !v.is_empty()))
-            {
-                return Err("请选择存储在本机的模型".into());
-            }
+            ensure_local_model(client, &model).await?;
             let mut messages = vec![Message::new(
                 "system",
                 &format!("{PERSONA} 当前所选角色的显示名为 {character:?}。"),
@@ -209,23 +348,44 @@ async fn run(client: &Client, job: Job) -> Result<Reply, String> {
                 messages.push(Message::new("assistant", &exchange.answer));
             }
             messages.push(Message::new("user", &question));
-            #[derive(Deserialize)]
-            struct Answer {
-                message: Message,
-                done: bool,
-            }
-            let answer: Answer = body(client.post(format!("{URL}/api/chat")).json(
-                &serde_json::json!({
-                    "model":model,"messages":messages,"stream":false,"think":false,
+            let request = client
+                .post(format!("{URL}/api/chat"))
+                .json(&serde_json::json!({
+                    "model":model,"messages":messages,"stream":early_speech,"think":false,
                     "options":{"num_ctx":4096,"num_predict":128}
-                }),
-            ))
-            .await?;
+                }));
+            if early_speech {
+                return streamed(request, emit).await;
+            }
+            let answer: Answer = body(request).await?;
             let text = answer.message.content.trim();
             if !answer.done || answer.message.role != "assistant" || text.is_empty() {
                 return Err("未收到完整的模型回复".into());
             }
             Ok(Reply::Answer(text.into()))
         }
+    }
+}
+
+#[cfg(test)]
+mod sentence_tests {
+    use super::*;
+    #[test]
+    fn fragments_emit_only_finished_clauses_then_flush_the_tail() {
+        let clauses = std::cell::RefCell::new(Vec::new());
+        let emit = |s| clauses.borrow_mut().push(s);
+        let mut s = Sentences::default();
+        s.push("今天", &emit).unwrap();
+        assert!(clauses.borrow().is_empty());
+        s.push("天气不错。可以", &emit).unwrap();
+        assert_eq!(clauses.borrow().as_slice(), ["今天天气不错。"]);
+        s.push("去散步", &emit).unwrap();
+        s.flush(&emit);
+        assert_eq!(
+            clauses.borrow().as_slice(),
+            ["今天天气不错。", "可以去散步"]
+        );
+        assert_eq!(s.full, "今天天气不错。可以去散步");
+        assert!(s.push(&"字".repeat(2001), &emit).is_err());
     }
 }

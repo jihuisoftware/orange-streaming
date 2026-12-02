@@ -1,4 +1,5 @@
 use crate::dialogue::{Dialogue, Exchange, Reply};
+use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
 use crate::speech::{Progress, Speech};
 use eframe::egui::{self, Color32, FontFamily, RichText, Sense, Vec2};
@@ -10,6 +11,7 @@ const INK: Color32 = Color32::from_rgb(34, 39, 38);
 const ACCENT: Color32 = Color32::from_rgb(201, 75, 25);
 
 pub struct Studio {
+    mic: Microphone,
     characters: crate::characters::Characters,
     relay_view: bool,
     relay: Option<crate::relay::Relay>,
@@ -49,6 +51,7 @@ impl Studio {
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
         Ok(Self {
+            mic: Microphone::default(),
             characters,
             relay_view: false,
             relay: None,
@@ -118,6 +121,8 @@ impl Studio {
         };
         self.model_busy = false;
         match reply {
+            Reply::Clause(_) => {}
+            Reply::Warmed(model) => self.chat_status = format!("{model} 已在本机预热"),
             Reply::Models(models) => {
                 if !models.contains(&self.model) {
                     self.model = models[0].clone();
@@ -168,6 +173,30 @@ impl Studio {
                         ui.selectable_value(&mut self.model, model.clone(), model);
                     }
                 });
+            if ui
+                .add_enabled(
+                    !self.model_busy && !self.speaking,
+                    egui::Button::new("预热所选模型"),
+                )
+                .on_hover_text("开播前加载模型，本机保留约五分钟。")
+                .clicked()
+            {
+                self.dialogue.warm(&self.model);
+                self.model_busy = true;
+                self.chat_status = "正在本机加载模型…".into();
+            }
+        }
+        let mut send = false;
+        match self.mic.ui(ui) {
+            Some(Input::Pressed) => {
+                self.stop();
+                self.mic.begin(ui.ctx());
+            }
+            Some(Input::Question(text, auto_send)) => {
+                self.question = text;
+                send = auto_send && !self.model.is_empty();
+            }
+            None => (),
         }
         ui.add(
             egui::TextEdit::multiline(&mut self.question)
@@ -181,7 +210,9 @@ impl Studio {
                 egui::Button::new("发送并播报"),
             )
             .clicked()
+            || send
         {
+            self.mic.cancel();
             self.stop();
             let question = self.question.trim().to_owned();
             self.dialogue.ask(
@@ -201,6 +232,7 @@ impl Studio {
 
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.mic.guard(ctx);
         self.update_clock();
         self.poll_dialogue();
         for progress in self.speech.updates() {
@@ -246,11 +278,18 @@ impl eframe::App for Studio {
                         .color(INK),
                 );
                 ui.separator();
-                ui.selectable_value(&mut self.relay_view, false, "角色排练");
+                if ui
+                    .selectable_value(&mut self.relay_view, false, "角色排练")
+                    .changed()
+                    && let Some(relay) = &mut self.relay
+                {
+                    relay.cancel_input();
+                }
                 if ui
                     .selectable_value(&mut self.relay_view, true, "直播中控")
                     .changed()
                 {
+                    self.mic.cancel();
                     self.stop();
                     self.characters.suspend();
                     if self.relay.is_none() {
@@ -291,6 +330,7 @@ impl eframe::App for Studio {
                     self.characters
                         .controls(ui, &mut self.store, &mut self.room);
                     if self.characters.key() != previous {
+                        self.mic.cancel();
                         self.stop();
                         self.history.clear();
                     }
