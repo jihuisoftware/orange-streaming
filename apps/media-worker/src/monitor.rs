@@ -263,6 +263,11 @@ pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::C
         }
     }
     let (width, height) = canvas.size();
+    if let Some(jpeg) = thumbnail(rgba, width, height) {
+        monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"captured_ms":captured,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
+    }
+}
+pub fn thumbnail(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let (w, h) = (width / 4, height / 4);
     let mut rgb = Vec::with_capacity((w * h * 3) as usize);
     for y in 0..h {
@@ -277,7 +282,9 @@ pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::C
         .is_ok()
         && jpeg.len() < 48 * 1024
     {
-        monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"captured_ms":captured,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
+        Some(jpeg)
+    } else {
+        None
     }
 }
 

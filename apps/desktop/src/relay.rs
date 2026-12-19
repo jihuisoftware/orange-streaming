@@ -48,7 +48,7 @@ enum Action {
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, String, String),
-    Inspect(Canvas),
+    Inspect(Canvas, bool),
     Start(Vec<(String, Target)>, Option<Box<NativeStart>>, Launch),
     Toggle(String, bool),
     Speak(String, String),
@@ -152,10 +152,10 @@ struct Manager {
 
 impl Manager {
     fn inspect(&self) -> io::Result<Option<Snapshot>> {
-        self.preview(Canvas::default())
+        self.preview(Canvas::default(), true)
     }
-    fn preview(&self, canvas: Canvas) -> io::Result<Option<Snapshot>> {
-        let mut cmd = json!({"command":"snapshot","preview":true});
+    fn preview(&self, canvas: Canvas, want_picture: bool) -> io::Result<Option<Snapshot>> {
+        let mut cmd = json!({"command":"snapshot","preview":want_picture});
         if canvas == Canvas::Portrait {
             cmd["canvas"] = json!(canvas);
         }
@@ -237,7 +237,7 @@ impl Manager {
             Action::Script(id, revision, operation) => {
                 json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
             }
-            Action::Inspect(canvas) => return self.preview(canvas),
+            Action::Inspect(canvas, picture) => return self.preview(canvas, picture),
             Action::Start(targets, native, spec) => {
                 return self.start(targets, native.map(|source| *source), Some(spec));
             }
@@ -260,6 +260,7 @@ impl Manager {
 }
 
 pub struct Relay {
+    listening: crate::listening::Panel,
     viewer: crate::viewing::Editor,
     preview_canvas: Canvas,
     review_id: Option<u64>,
@@ -285,6 +286,7 @@ pub struct Relay {
 impl Relay {
     pub fn cancel_input(&mut self) {
         self.mic.cancel();
+        self.listening.stop();
     }
     pub fn open(
         store: &mut RoomStore,
@@ -292,6 +294,7 @@ impl Relay {
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let [token, ingest_key] = store.relay_keys()?;
         let (input, address) = store.ports()?;
+        let listening = crate::listening::Panel::new(address, token.clone());
         let manager = Manager {
             executable: std::env::current_exe()?.with_file_name("orange-media-worker.exe"),
             input,
@@ -309,6 +312,7 @@ impl Relay {
             }
         });
         let mut relay = Self {
+            listening,
             preview_canvas: Canvas::default(),
             viewer: Default::default(),
             review_id: None,
@@ -333,12 +337,12 @@ impl Relay {
             last: Instant::now(),
             error: String::new(),
         };
-        relay.submit(Action::Inspect(Canvas::default()));
+        relay.submit(Action::Inspect(Canvas::default(), true));
         Ok(relay)
     }
 
     fn submit(&mut self, action: Action) {
-        self.inspecting = matches!(action, Action::Inspect(_));
+        self.inspecting = matches!(action, Action::Inspect(..));
         if !self.inspecting {
             self.error.clear();
         }
@@ -356,6 +360,7 @@ impl Relay {
         asset: &orange_avatar::Asset,
         actor_name: &str,
         room: &mut Room,
+        settings: &mut crate::listening::Settings,
     ) {
         self.mic.guard(ui.ctx());
         if let Ok(reply) = self.replies.try_recv() {
@@ -402,6 +407,7 @@ impl Relay {
                         != snapshot.as_ref().and_then(|s| s.session_id.as_ref())
                     {
                         self.mic.cancel();
+                        self.listening.stop();
                         self.review_id = None;
                         self.review_text.clear();
                         self.question.clear();
@@ -418,7 +424,10 @@ impl Relay {
             Duration::from_secs(2)
         };
         if !self.busy && self.last.elapsed() >= interval {
-            self.submit(Action::Inspect(self.preview_canvas));
+            self.submit(Action::Inspect(
+                self.preview_canvas,
+                self.listening.needs_snapshot(),
+            ));
         }
         ui.ctx().request_repaint_after(if self.busy {
             Duration::from_millis(100)
@@ -447,6 +456,7 @@ impl Relay {
             .is_some_and(|s| s.source == "publishing" && native)
         {
             self.mic.cancel();
+            self.listening.stop();
         }
         if !native {
             ui.label(
@@ -585,8 +595,12 @@ impl Relay {
                         }
                     }
                 });
-                if let Some((_, tex)) = &self.preview {
-                    ui.image((tex.id(), tex.size_vec2()));
+                let listening = snapshot.session_id.as_deref().is_some_and(|id| {
+                    self.listening
+                        .show(ui, store, settings, id, self.preview_canvas)
+                });
+                if !listening && let Some((_, tex)) = &self.preview {
+                    crate::viewing::programme_texture(ui, tex);
                 }
                 if snapshot.programme["rendering"] == false {
                     ui.label("角色渲染暂时中断，正在发送备用画面。");

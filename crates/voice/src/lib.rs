@@ -113,6 +113,9 @@ pub fn synthesize_with(
     Ok(Some(job.GetResults()?))
 }
 
+pub fn mouth_level(power: f64, count: usize) -> f64 {
+    (((power / count as f64).sqrt() - 0.006) * 650.0).clamp(0.0, 100.0)
+}
 // One RMS measurement per 20 ms of interleaved PCM; clip quiet room noise and smooth transitions.
 pub fn envelope(wave: &[u8]) -> Result<Vec<u8>> {
     let mut reader = hound::WavReader::new(Cursor::new(wave))?;
@@ -127,7 +130,7 @@ pub fn envelope(wave: &[u8]) -> Result<Vec<u8>> {
         power += (f64::from(sample?) / 32768.0).powi(2);
         count += 1;
         if count == window {
-            let level = (((power / count as f64).sqrt() - 0.006) * 650.0).clamp(0.0, 100.0);
+            let level = mouth_level(power, count);
             previous = 0.25 * previous + 0.75 * level;
             levels.push(previous.round() as u8);
             power = 0.0;
@@ -135,7 +138,7 @@ pub fn envelope(wave: &[u8]) -> Result<Vec<u8>> {
         }
     }
     if count > 0 {
-        levels.push((((power / count as f64).sqrt() - 0.006) * 650.0).clamp(0.0, 100.0) as u8);
+        levels.push(mouth_level(power, count) as u8);
     }
     Ok(levels)
 }

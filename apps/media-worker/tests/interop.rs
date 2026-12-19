@@ -1,6 +1,8 @@
 //! Run with FFMPEG_BIN pointing at a directory containing ffmpeg and ffprobe.
 #[path = "interop/latency.rs"]
 mod latency;
+#[path = "interop/listening.rs"]
+mod listening;
 #[path = "interop/rooms.rs"]
 mod rooms;
 #[path = "interop/rtmps.rs"]

@@ -16,6 +16,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 pub struct Room {
+    pub listen: crate::listen::Hub,
     pub script: Option<crate::playout::Player>,
     pub voice: Option<crate::live_voice::Voice>,
     pub config: Config,

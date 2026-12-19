@@ -2,6 +2,7 @@ mod captions;
 mod config;
 mod encode;
 mod ingest;
+mod listen;
 mod live_voice;
 mod meter;
 mod monitor;
@@ -24,6 +25,9 @@ use tokio::task::JoinSet;
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    MonitorFeed {
+        canvas: orange_program::canvas::Canvas,
+    },
     ViewerCheck {
         check: orange_program::viewing::Check,
     },
@@ -74,6 +78,9 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
+        Command::MonitorFeed { .. } => {
+            serde_json::json!({"error":"use authenticated session management"})
+        }
         Command::ViewerCheck { .. } => {
             serde_json::json!({"error":"use authenticated session management"})
         }
@@ -176,9 +183,11 @@ async fn management(
     stop: watch::Sender<bool>,
 ) -> io::Result<()> {
     let mut buf = Vec::new();
-    let count = BufReader::new((&mut socket).take(8193))
-        .read_until(b'\n', &mut buf)
-        .await?;
+    let count = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        BufReader::new((&mut socket).take(8193)).read_until(b'\n', &mut buf),
+    )
+    .await??;
     if count > 8192 || buf.last() != Some(&b'\n') {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -200,6 +209,33 @@ async fn management(
         socket.write_all(b"{\"error\":\"stale session\"}\n").await?;
         return Ok(());
     }
+    if let Command::MonitorFeed { canvas } = cmd {
+        if let Some(spec) = &room.config.session
+            && room.config.native.is_some()
+            && room
+                .config
+                .destinations
+                .iter()
+                .any(|d| d.canvas.unwrap_or_default() == canvas)
+        {
+            return room.listen.serve(socket, &spec.id, canvas).await;
+        }
+        return socket
+            .write_all(b"{\"error\":\"no native monitor feed\"}\n")
+            .await;
+    }
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        management_reply(socket, room, stop, cmd),
+    )
+    .await?
+}
+async fn management_reply(
+    mut socket: TcpStream,
+    room: Arc<Room>,
+    stop: watch::Sender<bool>,
+    cmd: Command,
+) -> io::Result<()> {
     if let Command::ViewerCheck { check } = cmd {
         let reply = if let Some(spec) = room.config.session.clone() {
             tokio::task::spawn_blocking(move || {
@@ -348,6 +384,7 @@ async fn main() -> io::Result<()> {
         (None, None)
     };
     let room = Arc::new(Room {
+        listen: listen::Hub::new(),
         script,
         voice,
         config,
@@ -445,7 +482,7 @@ async fn main() -> io::Result<()> {
                     let stop=keepalive.clone();
                     clients.spawn(async move {
                         let _slot=slot;
-                        let _=tokio::time::timeout(std::time::Duration::from_secs(3),management(socket,room,stop)).await;
+                        let _=management(socket,room,stop).await;
                     });
                 }
             }

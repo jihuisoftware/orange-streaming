@@ -21,6 +21,7 @@ enum View {
 }
 
 pub struct Studio {
+    output: crate::listening::Settings,
     presenter: crate::presenter::Editor,
     team: crate::team::Panel,
     editor: crate::programme::Editor,
@@ -71,7 +72,11 @@ impl Studio {
         let replay: Replay =
             serde_json::from_str(include_str!("../../../fixtures/rehearsal.json"))?;
         replay.validate()?;
+        let prefs = store.monitor_prefs()?;
+        let speech = Speech::spawn();
+        speech.set_output(&prefs);
         Ok(Self {
+            output: crate::listening::Settings::new(prefs),
             presenter: Default::default(),
             team: Default::default(),
             editor: Default::default(),
@@ -94,7 +99,7 @@ impl Studio {
             started: None,
             next_event: 0,
             pose: Performance::default(),
-            speech: Speech::spawn(),
+            speech,
             speaking: false,
             speech_mouth: 0,
             speech_origin: None,
@@ -409,11 +414,17 @@ impl eframe::App for Studio {
                 .map(|id| self.store.select(id).map_err(Into::into))
         };
         if let Some(result) = new_room {
-            match result
-                .and_then(|r| Ok((r, crate::characters::Characters::open(&self.store, ctx)?)))
-            {
-                Ok((room, characters)) => {
+            match result.and_then(|r| {
+                Ok((
+                    r,
+                    crate::characters::Characters::open(&self.store, ctx)?,
+                    self.store.monitor_prefs()?,
+                ))
+            }) {
+                Ok((room, characters, prefs)) => {
                     self.stop();
+                    self.speech.set_output(&prefs);
+                    self.output = crate::listening::Settings::new(prefs);
                     self.mic = Microphone::default();
                     self.relay = None;
                     self.relay_error.clear();
@@ -440,6 +451,7 @@ impl eframe::App for Studio {
             }
         }
         if previous_view != self.view || changed_room {
+            self.speech.set_output(&self.output.prefs);
             self.mic.cancel();
             if let Some(relay) = &mut self.relay {
                 relay.cancel_input();
@@ -554,6 +566,7 @@ impl eframe::App for Studio {
                             self.characters.asset(),
                             self.characters.name(),
                             &mut self.room,
+                            &mut self.output,
                         );
                     } else {
                         ui.label(&self.relay_error);
@@ -588,6 +601,11 @@ impl eframe::App for Studio {
                                 .desired_rows(5),
                         )
                         .changed();
+                    ui.collapsing("排练监听设备与音量", |ui| {
+                        if self.output.show(ui, &self.store) {
+                            self.speech.set_output(&self.output.prefs);
+                        }
+                    });
                     let presenter_changed =
                         self.characters.asset().content_digest().is_ok_and(|key| {
                             self.presenter

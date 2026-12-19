@@ -12,6 +12,15 @@ use std::{
     },
 };
 
+/// Earlier controls in a scroll area may claim more width than the visible
+/// viewport. Fit the programme itself within the visible horizontal bounds.
+pub fn programme_texture(ui: &mut egui::Ui, tex: &egui::TextureHandle) -> egui::Response {
+    let size = tex.size_vec2();
+    let left = ui.next_widget_position().x;
+    let right = ui.clip_rect().right().min(ui.ctx().content_rect().right());
+    let w = ui.available_width().min(right - left).clamp(1., size.x);
+    ui.add(egui::Image::from_texture((tex.id(), size)).fit_to_exact_size(size * (w / size.x)))
+}
 pub fn thumbnail(
     encoded: &str,
     canvas: orange_program::canvas::Canvas,
@@ -22,15 +31,24 @@ pub fn thumbnail(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .ok()?;
+    thumbnail_bytes(&bytes, canvas)
+}
+pub fn thumbnail_bytes(
+    bytes: &[u8],
+    canvas: orange_program::canvas::Canvas,
+) -> Option<egui::ColorImage> {
+    if bytes.len() > orange_program::monitor_feed::MAX_JPEG {
+        return None;
+    }
     let (w, h) = canvas.size();
-    if image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Jpeg)
+    if image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Jpeg)
         .into_dimensions()
         .ok()?
         != (w / 4, h / 4)
     {
         return None;
     }
-    let rgb = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
+    let rgb = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
         .ok()?
         .into_rgb8();
     Some(egui::ColorImage::from_rgb(

@@ -498,6 +498,24 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             }
         }
         if let Some(test) = std::env::var_os("ORANGE_TEST_INSTALLED_RUNDOWN_TRIAL") {
+            if std::env::var_os("ORANGE_TEST_DESKTOP_MONITOR").is_some() {
+                let status = std::process::Command::new(&test)
+                    .args([
+                        "local_monitor_is_independent_of_broadcast_audio",
+                        "--ignored",
+                        "--nocapture",
+                    ])
+                    .env(
+                        "ORANGE_TEST_PROGRAM_WORKER",
+                        trial.folder.join("orange-media-worker.exe"),
+                    )
+                    .status()?;
+                if !status.success() {
+                    return Err(
+                        "installed local audio monitor did not pass receiver validation".into(),
+                    );
+                }
+            }
             let status = std::process::Command::new(test)
                 .args([
                     "frozen_loop_pauses_inserts_and_resumes_at_the_encoded_sample",

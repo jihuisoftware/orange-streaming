@@ -1,6 +1,40 @@
 use super::*;
 
 #[test]
+fn programme_picture_fits_a_narrow_viewport_after_wider_controls() {
+    let ctx = egui::Context::default();
+    let tex = ctx.load_texture(
+        "layout-check",
+        egui::ColorImage::filled([320, 180], egui::Color32::GRAY),
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.set_pixels_per_point(2.);
+    let mut painted = egui::Rect::NOTHING;
+    for _ in 0..3 {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(265., 700.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.allocate_space(egui::vec2(480., 12.));
+                    painted = programme_texture(ui, &tex).rect;
+                });
+            },
+        );
+    }
+    assert!(
+        painted.is_positive() && painted.right() <= 265. && painted.width() < 320.,
+        "{painted:?}"
+    );
+    assert!((painted.width() / painted.height() - 16. / 9.).abs() < 0.02);
+}
+
+#[test]
 fn programme_thumbnails_require_the_requested_canvas_and_bounded_jpeg() {
     use orange_program::canvas::Canvas;
     let mut bytes = Vec::new();

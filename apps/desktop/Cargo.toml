@@ -24,4 +24,4 @@ base64 = "0.22"
 cpal = "0.16"
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util"] }
 orange-voice = {path="../../crates/voice"}
-windows = { version = "0.62", features = ["Foundation_Collections", "Media_SpeechSynthesis", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT", "Win32_Security_Cryptography", "Win32_System_Com"] }
+windows = { version = "0.62", features = ["Win32_System_Com","Win32_Media_Audio","Win32_Devices_FunctionDiscovery","Win32_UI_Shell_PropertiesSystem","Win32_System_Com_StructuredStorage","Win32_System_Variant"] }

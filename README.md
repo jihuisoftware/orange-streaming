@@ -1,6 +1,27 @@
 # Orange Streaming
 
-Rust 原生 Windows 虚拟角色直播工作室。0.1.19 可用 2D 图层角色、Blender 四足动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持共享角色版本、协作制稿、定时开停播、节点维护与故障接管、远程插播与审核，以及按房间和场次对账。
+Rust 原生 Windows 虚拟角色直播工作室。0.1.20 可用 2D 图层角色、Blender 四足动物和 VRM 1.0 人形做中文语音问答，同场输出横竖屏、字幕与商品讲解。团队工作台支持共享角色版本、协作制稿、定时开停播、节点维护与故障接管、远程插播与审核，以及按房间和场次对账。
+
+## 监听本机角色节目
+
+在「角色排练 → 排练监听设备与音量」选择输出设备并试听。开播后，点击本机「直播中控 → 开启节目监听」，可听到送入编码器的节目声音，同时查看跟随设备播放位置的横屏或竖屏画面。耳机或扬声器、音量和静音设置按房间保存。监听连接中断时会重新连接当前场次，关闭监听或离开中控后，节目继续推流。[操作说明](packaging/windows/character-formats.md)
+
+桌面使用 WASAPI 共享输出，将设备位置按设备报告的时钟频率换算为节目采样位置，再选取对应的预览帧。调节监听音量仅缩放桌面输出缓冲区中的样本。[微软 IAudioClock 位置说明](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclock-getposition)
+
+2026-12-03 在 Windows 开发机使用实际安装的 0.1.20 媒体与角色进程播出同一句中文台词。Realtek 播放设备回环在监听静音、16%、8% 三档下分别测得归一化均方根电平 0、0.0782、0.0521；横竖两个接收端解码该台词时，三档均在 0.06687–0.06700 之间。每路收到 730 个时间戳连续的视频包。桌面预览帧与 WASAPI 输出设备时钟的差值 P95 分别为 76.90、71.83、74.08 ms。
+
+原生面板通过了监听连接断开重连、切换横竖屏、保存输出设备、指定设备缺失后改回默认输出，以及 200% 缩放下窄窗口保持画幅的验证。设备缺失项使用无效端点标识，真实 USB 设备拔插另行验收。证据位于 `target/interop/local-monitor-21232-1796244233191` 的 `desktop-monitor.json`、`receiver-audio.json` 和两路 FLV。
+
+复验本机监听时，将 `FFMPEG_BIN` 设为含 FFmpeg 和 ffprobe 的目录。测试使用临时房间和回环推流地址，在选定的本机播放设备上播测试台词。设置 `ORANGE_TEST_MONITOR_LOOPBACK=1` 会额外测量该播放端点在测试期间的电平汇总。证据目录保存桌面时钟测量和两路测试节目录像。
+
+```powershell
+cargo build --locked --release -p orange-media-worker -p orange-avatar-worker
+$build = cargo test --locked -p orange-streaming --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json }
+$env:ORANGE_TEST_DESKTOP_MONITOR = ($build | Where-Object { $_.target.name -eq 'orange-streaming' -and $_.profile.test -and $_.executable } | Select-Object -First 1).executable
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+cargo test --locked -p orange-media-worker --test interop local_monitor_is_independent_of_broadcast_audio -- --ignored --nocapture
+```
 
 ## 从团队工作台看远端节目
 
@@ -258,7 +279,7 @@ cargo run --locked -p orange-streaming
 cargo build --locked -p orange-media-worker -p orange-avatar-worker
 $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target\debug\orange-media-worker.exe).Path
 $env:ORANGE_TEST_AVATAR_WORKER = (Resolve-Path target\debug\orange-avatar-worker.exe).Path
-cargo test --locked -p orange-streaming -- --ignored --nocapture --test-threads=1
+cargo test --locked -p orange-streaming system_playback_advances_mouth_and_accepts_interrupt -- --ignored --nocapture
 ```
 
 在工作台编辑房间名或开场词时，程序自动保存到当前用户的 `%LOCALAPPDATA%\Orange Streaming\studio.sqlite3`。点击“播放嘴型样本”可观察同一份回放的口型，点击“打断”立即回到待机。样本时钟为 48 kHz，内含一次取消和一次迟到的旧回合指令。
@@ -286,7 +307,7 @@ cargo test --locked -p xtask --test windows_msi -- --ignored --nocapture
 
 1. 在“角色排练”选好角色，编辑开场词。打开“直播中控”，选择“当前角色”，填写获授权的目的地服务器和推流码，然后点击“开始角色直播”。至少一路开始发送后，后台会合成开场词并播出。
 2. 中控显示实际节目编码前的缩略画面、节目时长及逐路状态。可输入插播词或打断当前回答；直播问答框可指定本机已有的 Ollama 模型。已完整送入节目编码的最近六轮问答供下一轮参考。模型、声音与推流都由后台任务执行，关闭工作台窗口后继续工作；重新打开中控可以查看并结束原场次。
-3. 本机媒体进程按 48 kHz 音频时钟向角色进程请求同一姿态的各个构图。每个画幅编码一次 25 fps H.264 Baseline（1280×720 或 720×1280），所有目标共用一条 48 kHz 单声道 AAC 音轨。渲染器断开时停止当前语音、切换备用画面和静音，并尝试重启渲染器。中控缩略预览当前为静音，接收端获得带声音的节目。
+3. 本机媒体进程按 48 kHz 音频时钟向角色进程请求同一姿态的各个构图。每个画幅编码一次 25 fps H.264 Baseline（1280×720 或 720×1280），所有目标共用一条 48 kHz 单声道 AAC 音轨。渲染器断开时停止当前语音、切换备用画面和静音，并尝试重启渲染器。本机中控可按需开启节目监听，远端团队缩略预览保持静音。
 
 编码通过 Rust 调用 Windows Media Foundation 同步 H.264 和 AAC 系统组件。系统需具备相应媒体功能，安装包携带自研工作进程，中文语音使用系统已安装的声音。测试时 FFmpeg 作为独立收流与解码工具。[微软 H.264 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-encoder) · [微软 AAC 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder)
 

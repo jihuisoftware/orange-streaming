@@ -250,9 +250,7 @@ impl Panel {
             self.next = Some(now + Duration::from_millis(700));
         }
         if let Some(p) = &self.picture {
-            let size = p.texture.size_vec2();
-            let scale = (ui.available_width() / size.x).min(1.);
-            ui.image((p.texture.id(), size * scale));
+            crate::viewing::programme_texture(ui, &p.texture);
             ui.label(format!("节目时间 {:.2} 秒", p.sample as f64 / 48000.));
         } else {
             ui.label(if self.status.is_empty() {

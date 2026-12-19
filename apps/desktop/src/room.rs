@@ -16,6 +16,30 @@ pub struct RoomStore {
 }
 
 impl RoomStore {
+    pub fn monitor_prefs(&self) -> rusqlite::Result<crate::listening::Prefs> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT device,label,volume,muted FROM room_monitor WHERE room=?1",
+                [self.active],
+                |r| {
+                    Ok(crate::listening::Prefs {
+                        device: r.get(0)?,
+                        label: r.get(1)?,
+                        volume: r.get(2)?,
+                        muted: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+    pub fn save_monitor(&self, p: &crate::listening::Prefs) -> rusqlite::Result<()> {
+        self.db.execute("INSERT INTO room_monitor(room,device,label,volume,muted) VALUES(?1,?2,?3,?4,?5)
+            ON CONFLICT(room) DO UPDATE SET device=excluded.device,label=excluded.label,volume=excluded.volume,muted=excluded.muted",
+            params![self.active,p.device,p.label,p.volume,p.muted])?;
+        Ok(())
+    }
     pub fn saved_destinations(&self) -> Result<Option<Vec<u8>>, Box<dyn Error + Send + Sync>> {
         let sealed: Option<Vec<u8>> = self
             .db
@@ -133,6 +157,8 @@ impl RoomStore {
              CREATE TABLE IF NOT EXISTS prior_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_rundowns(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS last_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), room_id INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_monitor(room INTEGER PRIMARY KEY,device TEXT NOT NULL,label TEXT NOT NULL,
+                volume INTEGER NOT NULL CHECK(volume BETWEEN 0 AND 100),muted INTEGER NOT NULL CHECK(muted IN(0,1)));
              CREATE TABLE IF NOT EXISTS room_ports(room_id INTEGER PRIMARY KEY, input_port INTEGER NOT NULL UNIQUE CHECK(input_port%2=0));
              CREATE TABLE IF NOT EXISTS relay_identity(id INTEGER PRIMARY KEY,sealed BLOB NOT NULL);
              CREATE TABLE IF NOT EXISTS relay_destinations(id INTEGER PRIMARY KEY,sealed BLOB NOT NULL);
@@ -416,6 +442,27 @@ impl RoomStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn monitor_preferences_are_room_local_and_do_not_revise_the_programme() {
+        let profile = tempfile::tempdir().unwrap();
+        let path = profile.path().join("rooms.sqlite");
+        let mut store = RoomStore::initialize(Connection::open(&path).unwrap()).unwrap();
+        let first = store.load().unwrap();
+        let prefs = crate::listening::Prefs {
+            device: "endpoint-a".into(),
+            label: "耳机".into(),
+            volume: 22,
+            muted: true,
+        };
+        store.save_monitor(&prefs).unwrap();
+        assert_eq!(store.load().unwrap().revision, first.revision);
+        store.create("第二房间").unwrap();
+        assert!(store.monitor_prefs().unwrap() == Default::default());
+        store.select(first.id).unwrap();
+        drop(store);
+        let reopened = RoomStore::initialize(Connection::open(path).unwrap()).unwrap();
+        assert!(reopened.monitor_prefs().unwrap() == prefs);
+    }
     #[test]
     fn edited_draft_cannot_change_published_rundown_or_new_room_template() {
         use orange_program::materials::{Card, Type};

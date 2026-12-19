@@ -1,17 +1,18 @@
 //! System audio monitor for desktop rehearsal.
+use crate::listening::{Prefs, device::Sink};
+use orange_program::monitor_feed::{RATE, SAMPLES};
 use orange_program::presenter::Voice;
-use orange_voice::{Apartment, WINDOW_MS, envelope, read_wave, synthesize_with};
+#[cfg(test)]
+use orange_voice::{Apartment, envelope, read_wave};
 use std::error::Error;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
-use windows::Foundation::TypedEventHandler;
-use windows::Media::Core::MediaSource;
-use windows::Media::Playback::MediaPlayer;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const TICK: Duration = Duration::from_millis(15);
 
 pub struct Speech {
+    output: Arc<Mutex<Prefs>>,
     generation: Arc<AtomicU64>,
     commands: mpsc::Sender<(u64, String, Voice)>,
     results: mpsc::Receiver<(u64, Progress)>,
@@ -31,6 +32,11 @@ impl Speech {
     pub(super) fn with_monitor_muted(muted: bool) -> Self {
         let generation = Arc::new(AtomicU64::new(0));
         let current = Arc::clone(&generation);
+        let output = Arc::new(Mutex::new(Prefs {
+            muted,
+            ..Prefs::default()
+        }));
+        let settings = output.clone();
         let (commands, incoming) = mpsc::channel::<(u64, String, Voice)>();
         let (outgoing, results) = mpsc::channel();
         std::thread::spawn(move || {
@@ -42,7 +48,7 @@ impl Speech {
                 let report = |event| {
                     let _ = outgoing.send((id, event));
                 };
-                let result = rehearse(&text, &voice, cancelled, report, muted);
+                let result = rehearse(&text, &voice, cancelled, report, &settings);
                 if !cancelled() {
                     report(match result {
                         Ok(_) => Progress::Finished,
@@ -52,6 +58,7 @@ impl Speech {
             }
         });
         Self {
+            output,
             generation,
             commands,
             results,
@@ -61,6 +68,9 @@ impl Speech {
     #[cfg(test)]
     pub fn speak(&self, text: &str) -> Result<()> {
         self.speak_with(text, &Voice::default())
+    }
+    pub fn set_output(&self, prefs: &Prefs) {
+        self.output.lock().unwrap().clone_from(prefs);
     }
     pub fn speak_with(&self, text: &str, voice: &Voice) -> Result<()> {
         let text = text.trim();
@@ -90,72 +100,78 @@ impl Drop for Speech {
     }
 }
 
-struct Player(MediaPlayer);
-impl Drop for Player {
-    fn drop(&mut self) {
-        let _ = self.0.Pause();
-        let _ = self.0.Close();
-    }
-}
-
 fn rehearse(
     text: &str,
     voice: &Voice,
     cancelled: impl Fn() -> bool,
     report: impl Fn(Progress),
-    muted: bool,
+    settings: &Mutex<Prefs>,
 ) -> Result<()> {
-    let _apartment = Apartment::enter()?;
-    let Some(stream) = synthesize_with(text, voice, &cancelled)? else {
+    let Some(pcm) = orange_voice::programme_pcm_with(text, voice, &cancelled)? else {
         return Ok(());
     };
-    let levels = envelope(&read_wave(&stream)?)?;
-    if cancelled() {
+    if pcm.is_empty() || cancelled() {
         return Ok(());
     }
-    stream.Seek(0)?;
-    let source = MediaSource::CreateFromStream(&stream, &stream.ContentType()?)?;
-    let player = Player(MediaPlayer::new()?);
-    player.0.SetAutoPlay(false)?;
-    player.0.SetIsMuted(muted)?;
-    let (tx, rx) = mpsc::channel::<bool>();
-    let ended = tx.clone();
-    player.0.MediaEnded(&TypedEventHandler::new(move |_, _| {
-        let _ = ended.send(true);
-        Ok(())
-    }))?;
-    player.0.MediaFailed(&TypedEventHandler::new(move |_, _| {
-        let _ = tx.send(false);
-        Ok(())
-    }))?;
-    player.0.SetSource(&source)?;
-    let session = player.0.PlaybackSession()?;
-    if cancelled() {
-        return Ok(());
+    let mut device = settings.lock().unwrap().device.clone();
+    let mut sink = Sink::open(&device)?;
+    let mut submitted = 0usize;
+    let mut played = 0usize;
+    let mut advanced = Instant::now();
+    let mut check = Instant::now();
+    let mut levels = Vec::new();
+    let mut previous = 0.;
+    for samples in pcm.chunks(RATE as usize / 50) {
+        let power = samples
+            .iter()
+            .map(|s| (f64::from(*s) / 32768.).powi(2))
+            .sum::<f64>();
+        previous = 0.25 * previous + 0.75 * orange_voice::mouth_level(power, samples.len());
+        levels.push(previous.round() as u8);
     }
-    player.0.Play()?;
-    let mut last_position = 0;
-    let mut last_advance = Instant::now();
     while !cancelled() {
-        match rx.recv_timeout(TICK) {
-            Ok(true) => break,
-            Ok(false) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err("节目监听播放失败，请检查 Windows 音频输出设备".into());
+        let prefs = settings.lock().unwrap().clone();
+        let default_changed = if device.is_empty() && check.elapsed() > Duration::from_secs(1) {
+            check = Instant::now();
+            !sink.still_default()?
+        } else {
+            false
+        };
+        if prefs.device != device || default_changed {
+            drop(sink);
+            device = prefs.device.clone();
+            sink = Sink::open(&device)?;
+            submitted = played;
+            advanced = Instant::now();
+        }
+        if submitted < pcm.len() && sink.free_frames()? >= SAMPLES {
+            let count = (pcm.len() - submitted).min(SAMPLES);
+            let mut block = [0; SAMPLES];
+            block[..count].copy_from_slice(&pcm[submitted..submitted + count]);
+            sink.write(submitted as u64, &block, prefs.gain())?;
+            submitted += count;
+            if submitted == pcm.len() {
+                sink.start()?;
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
-        let position = session.Position()?.Duration.max(0);
-        if position > last_position {
-            last_position = position;
-            last_advance = Instant::now();
-        } else if last_advance.elapsed() > Duration::from_secs(10) {
-            return Err("监听设备未推进播放时钟，请检查音频输出".into());
+        if let Some(sample) = sink.playing_sample()? {
+            let sample = (sample as usize).min(pcm.len());
+            if sample == pcm.len() {
+                break;
+            }
+            if sample > played {
+                played = sample;
+                advanced = Instant::now();
+            }
+            report(Progress::Playing {
+                sample_48k: sample as u64,
+                mouth: levels[sample / (RATE as usize / 50)],
+            });
         }
-        let frame = position as usize / (10_000 * WINDOW_MS);
-        report(Progress::Playing {
-            sample_48k: position as u64 * 48 / 10_000,
-            mouth: levels.get(frame).copied().unwrap_or(0),
-        });
+        if advanced.elapsed() > Duration::from_secs(5) {
+            return Err("监听设备未推进播放时钟".into());
+        }
+        std::thread::sleep(TICK);
     }
     Ok(())
 }
@@ -180,7 +196,10 @@ mod tests {
                     cancel_at.set(Some(Instant::now()));
                 }
             },
-            true,
+            &Mutex::new(Prefs {
+                muted: true,
+                ..Default::default()
+            }),
         )
         .unwrap();
         assert!(heard.get(), "playback clock never reached voiced samples");

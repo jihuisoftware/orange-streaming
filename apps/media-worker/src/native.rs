@@ -247,6 +247,8 @@ async fn produce(
             if tick.is_multiple_of(5) {
                 monitor::preview_frame(pose.sample_48k, &v.rgba, v.canvas);
             }
+            room.listen
+                .publish(v.canvas, pose.sample_48k, programme_pcm, &v.rgba);
             for packet in v.encoder.frame(&v.rgba)? {
                 v.feed.send(packet)?;
             }
