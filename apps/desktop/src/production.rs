@@ -1,5 +1,6 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
+pub(crate) mod backup;
 mod chat;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
@@ -42,6 +43,7 @@ pub(crate) struct Panel {
     exe: PathBuf,
     token: String,
     open: bool,
+    backup: backup::Picker,
     profile: Profile,
     encoder: encoder::Picker,
     inputs: inputs::Panel,
@@ -98,6 +100,7 @@ impl Panel {
             exe,
             token,
             open: std::env::args_os().any(|arg| arg == "--output"),
+            backup: Default::default(),
             profile: Default::default(),
             encoder: Default::default(),
             inputs: Default::default(),
@@ -157,13 +160,17 @@ impl Panel {
             }
             outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":d.canvas,"platform":d.platform}));
         }
-        Ok(json!({
+        let mut config = json!({
             "session":{"id":session,"room_id":1,"revision":1,"title":scene.name,"actor_key":actor_key},
             "listen":"127.0.0.1:0","app":"studio","stream_key":session,
             "control_listen":"127.0.0.1:0","control_token":self.token,
             "video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
             "destinations":outputs,"recording":self.recording,"mix":mix
-        }))
+        });
+        if let Some(backup) = &self.backup.selected {
+            config["local_backup"] = json!(backup);
+        }
+        Ok(config)
     }
     fn check(&mut self, editor: &Editor, ctx: &egui::Context) -> Result<(), &'static str> {
         let frozen = self.config(editor, &nonce()?)?;
@@ -377,6 +384,7 @@ impl Panel {
             );
         });
         self.encoder.show(ui, &mut self.profile);
+        self.backup.show(ui, || Some(editor.saved_scenes()));
         ui.horizontal_wrapped(|ui| {
             if ui.button("选择录像目录…").clicked()
                 && let Some(path) = rfd::FileDialog::new().pick_folder()
@@ -543,18 +551,25 @@ impl Panel {
         }
         let scene = &s["scene"];
         let version = scene["version"].as_u64();
+        let permit = backup::can_resume(s);
+        if self.resume != permit || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.resume = None;
+        }
+        backup::status(ui, s);
         ui.horizontal_wrapped(|ui|{
             ui.strong(format!("正在输出 · {}",scene["name"].as_str().unwrap_or("场景")));
             if let Some(rev)=s["standby"]["revision"].as_u64(){
                 if s["standby"]["pending"]==true{ui.label("备用切换中…");}
                 else if s["standby"]["active"]==true{
-                    if self.resume==Some((rev,version.unwrap_or(0))){
+                    if let Some(key)=permit{
+                    if self.resume==Some(key){
                         if ui.button("确认恢复画面和声音").clicked(){
                             run.send(json!({"command":"set_standby","expected":rev,"active":false,"scene_version":version}));
                             self.resume=None;
                         }
                         if ui.button("取消恢复").clicked(){self.resume=None;}
-                    }else if ui.button("退出静音备用…").clicked(){self.resume=Some((rev,version.unwrap_or(0)));}
+                    }else if ui.button("退出静音备用…").clicked(){self.resume=Some(key);}
+                    }else{ui.add_enabled(false,egui::Button::new("退出静音备用…"));}
                 }else if ui.button("紧急遮挡并静音  F6").clicked() && let Some(cmd)=cover_command(s){
                     run.send(cmd);
                 }

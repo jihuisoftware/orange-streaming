@@ -8,6 +8,10 @@ pub(super) struct Status {
     active: bool,
     pending: bool,
     fallback: bool,
+    #[serde(default)]
+    custom_backup: bool,
+    #[serde(default)]
+    backup_missing: bool,
     sample_48k: Option<u64>,
     elapsed_ms: Option<u64>,
 }
@@ -15,6 +19,7 @@ pub(super) struct Panel {
     address: SocketAddr,
     token: String,
     pub slate: orange_program::standby::Slate,
+    pub backup: crate::production::backup::Picker,
     waiting: Option<mpsc::Receiver<io::Result<Status>>>,
     confirmed: Option<Status>,
     confirm: Option<(u64, Option<u64>)>,
@@ -59,6 +64,7 @@ impl Panel {
             address,
             token,
             slate: Default::default(),
+            backup: Default::default(),
             waiting: None,
             confirmed: None,
             confirm: None,
@@ -82,6 +88,7 @@ impl Panel {
                     self.error=store.save_standby(room,&self.slate).err().map(|e|e.to_string());
                 }
             });
+            self.backup.show(ui,||store.scenes().ok().map(|d|d.scenes));
             if let Some(e)=&self.error{ui.colored_label(ui.visuals().error_fg_color,e);}
         });
     }
@@ -161,6 +168,16 @@ impl Panel {
                             .color(ui.visuals().error_fg_color),
                     )
                     .clicked();
+            }
+            if (state.active || state.fallback) && state.custom_backup {
+                if state.backup_missing {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "备用媒体不可用，已改用内置暂停画面",
+                    );
+                } else {
+                    ui.strong("使用本场自定义静音备用场景");
+                }
             }
             if state.fallback {
                 ui.label("角色渲染中断，正在静音并显示备用画面。");
@@ -412,6 +429,7 @@ mod tests {
                 Some(preflight::Task {
                     video: Default::default(),
                     standby: Default::default(),
+                    local_backup: Some(orange_program::scene::Scene::new(12, "备用卡".into())),
                     check_only: false,
                     result: tx,
                 }),
@@ -432,7 +450,7 @@ mod tests {
             assert!(send(address, &first.token, &session, 0, true, None)?.active);
             let second = open();
             let live = second.inspect()?.unwrap();
-            assert!(live.standby.unwrap().active);
+            assert!(live.standby.unwrap().active && live.standby.unwrap().custom_backup);
             assert!(!send(address, &second.token, &session, 1, false, None)?.active);
             Ok(())
         };

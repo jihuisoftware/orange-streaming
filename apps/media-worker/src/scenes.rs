@@ -106,6 +106,13 @@ impl Prepared {
         }
         Ok(prepared)
     }
+    pub fn backup_ready(&self) -> bool {
+        self.players.ready()
+            && self
+                .scene
+                .clips()
+                .all(|(id, _)| self.sampled.frames.contains_key(&id))
+    }
     pub fn has_host(&self) -> bool {
         self.host.is_some()
     }

@@ -213,14 +213,23 @@ fn selected_window_resize_hide_restore_close_and_record() {
 #[test]
 #[ignore = "dedicated non-activating colour window, Windows Graphics Capture, two local FFmpeg receivers"]
 fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
+    protected_loss(false);
+}
+#[test]
+#[ignore = "dedicated test window, silent backup clip and two local receivers"]
+fn protected_window_uses_silent_loop_until_manual_return() {
+    protected_loss(true);
+}
+fn protected_loss(custom: bool) {
     use super::{
         profiles::{ID, config, finish, wait, worker},
-        standby::{check, evidence, switch},
+        standby::{check_cover, evidence, switch},
     };
     use orange_program::{
         scene::{ImageStore, Scene},
         video::{Profile, Rate, Resolution},
     };
+    let check = |file: &Path, duration: u64| check_cover(file, duration, custom);
     let window = TestWindow::open();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -252,6 +261,26 @@ fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
     cfg["mix"] = json!({});
     cfg["recording"]["container"] = "mp4".into();
     cfg["recording"]["canvas"] = "portrait".into();
+    if custom {
+        let mut backup = Scene::new(9, "私有备用标题".into());
+        backup.background = [18, 32, 180];
+        let mut clip = super::media::generate(&ImageStore::new(&data), root, "mp4");
+        clip.stretch = true;
+        backup.add(Input::Media { clip }).unwrap();
+        backup.layers[0].landscape.bounds = Rect {
+            x: 100,
+            y: 100,
+            w: 800,
+            h: 800,
+        };
+        backup.layers[0].portrait.bounds = Rect {
+            x: 50,
+            y: 100,
+            w: 900,
+            h: 800,
+        };
+        cfg["local_backup"] = json!(orange_program::standby::silent_copy(&backup).unwrap());
+    }
     let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     let servers = ports
         .each_ref()
@@ -292,6 +321,8 @@ fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
         s["standby"]["active"] == true && s["standby"]["pending"] == false
     });
     let hide_ms = hide.elapsed().as_millis();
+    assert_eq!(on["standby"]["custom_backup"], custom);
+    assert_eq!(on["standby"]["backup_missing"], false);
     let start = on["standby"]["sample_48k"].as_u64().unwrap();
     let loss = json!({"scene":6,"layer":2,"source":"window"});
     assert_eq!(on["standby"]["blocked_by"], loss);
@@ -305,7 +336,7 @@ fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
     );
     let mut silence = 0;
     let mut previous = None;
-    for _ in 0..28 {
+    for _ in 0..if custom { 103 } else { 28 } {
         let b = Block::read(&mut feed).unwrap();
         if let Some(at) = previous {
             assert_eq!(b.sample, at + 1920);
@@ -346,7 +377,7 @@ fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
         s["recording"]["duration_ms"].as_u64().unwrap_or_default() * 48 > end + 60000
     });
     let file = finish(&mut process, &addr, root, &spec);
-    let out = evidence("window");
+    let out = evidence(if custom { "loop" } else { "window" });
     let mut result = json!({"on":on["standby"],"after_window_returns":resumed["standby"],"off":off["standby"],"hide_to_observation_ms":hide_ms,"silent_monitor_blocks":silence});
     for (i, sink) in sinks.iter_mut().enumerate() {
         wait_exit(sink);
@@ -362,8 +393,12 @@ fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
     orange_sessions::export(&data, 1, ID, &mut diag).unwrap();
     let diag = String::from_utf8(diag).unwrap();
     assert!(diag.contains("来源中断备用 · 场景 #6 · 窗口 #2"));
+    assert_eq!(diag.contains("自定义静音场景"), custom);
     assert!(
-        !diag.contains(CLASS) && !diag.contains("不导出的场景名称") && !diag.contains("127.0.0.1")
+        !diag.contains("私有备用标题")
+            && !diag.contains(CLASS)
+            && !diag.contains("不导出的场景名称")
+            && !diag.contains("127.0.0.1")
     );
     eprintln!("{result}");
     if let Some(out) = out {

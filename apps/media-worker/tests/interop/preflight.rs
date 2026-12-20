@@ -89,6 +89,34 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
             .any(|c| c.label == "编码器" && c.detail.contains("2 种"))
     );
     reports["dual"] = json!(ready);
+    let mut cover = Scene::new(4, "private-folder".into());
+    let mut local = cfg.clone();
+    local["local_backup"] = json!(cover);
+    let result = probe(root, &local);
+    assert!(
+        result.ready()
+            && result
+                .checks
+                .iter()
+                .any(|e| e.label == "静音备用场景" && e.status == Status::Pass),
+        "{result:?}"
+    );
+    cover
+        .add(Input::Image {
+            digest: "e".repeat(64),
+            stretch: false,
+        })
+        .unwrap();
+    local["local_backup"] = json!(cover);
+    let missing = probe(root, &local);
+    assert!(
+        !missing.ready()
+            && missing
+                .checks
+                .iter()
+                .any(|e| e.label == "静音备用场景" && e.status == Status::Failed)
+    );
+    reports["missing_backup"] = json!(missing);
     #[cfg(windows)]
     {
         use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::HSTRING};

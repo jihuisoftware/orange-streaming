@@ -74,6 +74,9 @@ impl Editor {
         }
     }
 
+    pub fn saved_scenes(&self) -> Vec<Scene> {
+        self.saved.scenes.clone()
+    }
     pub fn ready(&self) -> Option<&Scene> {
         (self.error.is_empty()
             && self.capture.frames.issues.is_empty()

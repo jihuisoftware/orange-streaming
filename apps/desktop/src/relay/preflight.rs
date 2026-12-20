@@ -5,6 +5,7 @@ use orange_program::preflight::{Report, Status};
 
 pub(super) struct Task {
     pub standby: orange_program::standby::Slate,
+    pub local_backup: Option<orange_program::scene::Scene>,
     pub video: orange_program::video::Profile,
     pub check_only: bool,
     pub result: mpsc::Sender<Report>,
@@ -20,6 +21,7 @@ impl Panel {
         check_only: bool,
         video: orange_program::video::Profile,
         standby: orange_program::standby::Slate,
+        local_backup: Option<orange_program::scene::Scene>,
     ) -> Task {
         let (result, rx) = mpsc::channel();
         self.pending = Some(rx);
@@ -29,6 +31,7 @@ impl Panel {
             result,
             video,
             standby,
+            local_backup,
         }
     }
     pub fn show(&mut self, ui: &mut egui::Ui) {
@@ -171,6 +174,7 @@ mod tests {
                 Some(Task {
                     video: Default::default(),
                     standby: Default::default(),
+                    local_backup: None,
                     check_only,
                     result: tx,
                 }),

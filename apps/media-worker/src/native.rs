@@ -1,3 +1,4 @@
+pub(crate) mod backup;
 #[cfg(windows)]
 pub(crate) mod hardware;
 use crate::config::NativeSource;
@@ -361,6 +362,7 @@ async fn produce<const N: usize>(
     if let Some(scene) = prepared {
         return broadcast_scene(&room, scene, variants, audio, stop).await;
     }
+    let mut emergency = backup::Backup::open(&room)?;
     let source = room.config.native.as_ref().ok_or("missing native source")?;
     let mut renderer =
         Some(timeout(Duration::from_secs(10), Renderer::open(source, &views)).await??);
@@ -443,6 +445,7 @@ async fn produce<const N: usize>(
         }
         // While the actor is unavailable, keep a continuous neutral slate and silent programme.
         let covered = standby.active || renderer.is_none();
+        emergency.advance::<N>(&room, covered);
         if covered {
             inputs.silence();
             if !variants[0].covered {
@@ -465,6 +468,7 @@ async fn produce<const N: usize>(
                 overlay.paint(cue, &mut v.rgba);
             }
             v.cover(covered);
+            emergency.paint(v);
             v.prepare(&room, tick, pose.sample_48k, &mixed.monitor.pcm);
         }
         let delivery = publish(&mut variants, &sound)?;
@@ -561,6 +565,7 @@ async fn broadcast_scene<const N: usize>(
     mut stop: watch::Receiver<bool>,
 ) -> Result<()> {
     let mut programme = OnAir::new(initial);
+    let mut emergency = backup::Backup::open(room)?;
     let mut backup = None;
     let mut backup_sample = 0;
     if let Some(settings) = &room.config.team_switch {
@@ -626,6 +631,7 @@ async fn broadcast_scene<const N: usize>(
         {
             standin.advance(None, backup_sample, &mut [[0; N]; 3], 0);
         }
+        emergency.advance::<N>(room, standby.active);
         programme.time_captures(sample, standby.active, room.scenes.as_ref());
         let picture_time = if room.config.test_pattern.is_some() {
             orange_program::scene::timing::pattern_time(
@@ -683,6 +689,7 @@ async fn broadcast_scene<const N: usize>(
                 programme.paint_credit(variant.canvas, &mut variant.rgba)?;
             }
             variant.cover(standby.active);
+            emergency.paint(variant);
             if standby.active
                 && let Some(standin) = &mut backup
             {

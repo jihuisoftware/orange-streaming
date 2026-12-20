@@ -9,6 +9,8 @@
 5. 点击「检查本场设置」。预检会核对素材、角色、设备、录像目录和编码器，不连接推流平台。更改场景、设备、画面或输出设置后需要重新检查。通过后再点「确认开始本地录像」。启动时会对确认时的配置再次检查。
 6. 「暂停录像」会结束当前段，点击「继续录像」后由关键帧另起新段。点击「结束本场」并确认，等待录像收尾后检查最近文件。独立窗口不接管原有房间的后台会话。
 
+开播前可以从已保存场景选取[自定义静音备用](../packaging/windows/studio.md#自定义静音备用场景)。更换备用后需要重新检查。在受保护的来源中断后，先重选来源或在备用期间切到可用场景，再确认恢复。
+
 ## 同时发送多个画幅
 
 每次点击「添加推流目标」新增一个目的地，最多 16 个。分开填写 RTMP 或 RTMPS 服务器地址和推流码，各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。关闭窗口后重新填写。
@@ -108,6 +110,19 @@ cargo test --workspace --locked --test interop selectable_encoder_produces_nativ
 ```
 
 保持该环境变量并使用新目录，继续运行下节的独立工作台测试及[双路持续发送](endurance.md#持续发送)。工作台测试会要求预检明确返回硬件编码通过。用 `Remove-Item Env:ORANGE_TEST_HARDWARE_ENCODER` 清除测试选择后，可另起目录复验默认编码器。测试选择不影响日常工作台。
+
+## 备用场景验证
+
+Windows 下先按下节准备媒体与角色程序、空白测试目录和 FFmpeg。以下测试仅采集专用窗口。关闭与重启角色的测试会核对并终止本次启动的角色子进程。
+
+```powershell
+$env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
+$env:ORANGE_TEST_NATIVE_EVIDENCE = $env:ORANGE_OUTPUT_TEST_HOME
+cargo test --workspace --locked --bin orange-streaming local_backup_image_is_checked_frozen_and_recorded -- --ignored --nocapture
+cargo test --workspace --locked --test interop -- protected_window_uses_silent_loop_until_manual_return renderer_restart_uses_frozen_scene_and_preserves_manual_cover probes_real_encoders_and_assets_without_starting_a_session_or_publishing --ignored --nocapture --test-threads=1
+```
+
+独立窗口用合成图片核对切换前后的画面和预检失效。窗口测试只在竖屏绑定受保护图层，隐藏该窗口后要求横竖两路和 MP4 同时显示三秒循环视频，静音状态保持到操作员确认。核对回环收流与录像的时间戳、备用视频颜色变化、恢复后音乐、监听静音和旧场景版本拒绝。整屏角色测试另核对渲染中断、重启、真人接管及全局静音。
 
 ## 受控复验
 

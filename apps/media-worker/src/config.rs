@@ -9,6 +9,8 @@ pub struct Config {
     #[serde(default)]
     pub team_switch: Option<TeamSwitch>,
     #[serde(default)]
+    pub local_backup: Option<orange_program::scene::Scene>,
+    #[serde(default)]
     pub standby: orange_program::standby::Slate,
     #[serde(default)]
     pub video: orange_program::video::Profile,
@@ -124,6 +126,16 @@ impl Config {
     pub fn validate(&self) -> Result<(), &'static str> {
         self.video.validate()?;
         self.standby.validate()?;
+        if let Some(scene) = &self.local_backup
+            && (!self.generated()
+                || self.preview_only()
+                || self.team_switch.is_some()
+                || self.session.is_none()
+                || self.control_token.is_none()
+                || orange_program::standby::silent_copy(scene).as_ref() != Ok(scene))
+        {
+            return Err("本机备用场景无效，请重新选择不含采集和角色的场景");
+        }
         if let Some(team) = &self.team_switch {
             if self.scene.is_none()
                 || self.control_token.is_some()
@@ -306,6 +318,33 @@ impl Destination {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_backup_requires_silent_copy_and_desktop_controls() {
+        use orange_program::scene::{Input, Scene};
+        use serde_json::json;
+        let mut backup = Scene::new(5, "备用".into());
+        backup.add(Input::Pattern).unwrap();
+        let mut payload = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"fixture",
+            "test_pattern":{},"control_token":"1".repeat(32),"local_backup":backup,
+            "session":{"id":"a".repeat(32),"title":"fixture","actor_key":"pattern","revision":1,"room_id":1},
+            "destinations":[{"id":"wide","server":"rtmp://127.0.0.1/live","stream_key":"fixture"}]});
+        let valid = |doc: &serde_json::Value| {
+            serde_json::from_value::<Config>(doc.clone())
+                .unwrap()
+                .validate()
+        };
+        assert_eq!(valid(&payload), Ok(()));
+        for field in ["control_token", "session", "test_pattern"] {
+            let mut bad = payload.clone();
+            bad.as_object_mut().unwrap().remove(field);
+            assert!(valid(&bad).is_err(), "{field}");
+        }
+        payload["local_backup"]["tone"] = true.into();
+        assert!(valid(&payload).is_err());
+        payload["local_backup"]["tone"] = false.into();
+        payload["team_switch"] = json!({"start_covered":true});
+        assert!(valid(&payload).is_err());
+    }
     #[test]
     fn supervised_capture_rejects_uncovered_partial_or_unprotected_launch() {
         use orange_program::scene::{

@@ -402,10 +402,19 @@ impl Entry {
             } else {
                 "恢复节目".to_owned()
             };
+            let cover = if e["custom_backup"] == true && (active || e["fallback"] == true) {
+                if e["backup_missing"] == true {
+                    " · 内置暂停画面（备用媒体不可用）"
+                } else {
+                    " · 自定义静音场景"
+                }
+            } else {
+                ""
+            };
             Some((
                 "standby".into(),
                 format!(
-                    "{kind} · {} ms · 切换 {} ms",
+                    "{kind}{cover} · {} ms · 切换 {} ms",
                     e["sample_48k"].as_u64()? / 48,
                     e["elapsed_ms"].as_u64()?
                 ),

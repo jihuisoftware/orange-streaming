@@ -487,3 +487,102 @@ fn independent_portable_assets() {
     stop(&mut panel);
     assert_eq!(movies(&dir).len(), 1);
 }
+
+#[test]
+#[ignore = "packaged studio worker, isolated profile, synthetic input and FFmpeg"]
+fn local_backup_image_is_checked_frozen_and_recorded() {
+    use orange_program::scene::{Input, Scene};
+    let (dir, mut editor, mut panel) = prepare("custom-backup");
+    let profile = path("ORANGE_OUTPUT_TEST_HOME").join(if cfg!(target_os = "macos") {
+        "Library/Application Support/Orange Streaming/SceneStudio"
+    } else {
+        "Orange Streaming/SceneStudio"
+    });
+    let store = ImageStore::new(&profile);
+    let mut backup = Scene::new(77, "独立备用".into());
+    let image = dir.join("暂停图.png");
+    image::RgbImage::from_pixel(180, 100, image::Rgb([33, 41, 191]))
+        .save(&image)
+        .unwrap();
+    backup
+        .add(Input::Image {
+            digest: store.import_file(&image).unwrap(),
+            stretch: true,
+        })
+        .unwrap();
+    let old = panel.config(&editor, &nonce().unwrap()).unwrap();
+    assert!(old.get("local_backup").is_none());
+    let (_, rx) = mpsc::channel();
+    let mut report = Report::default();
+    report.add("test", Status::Pass, "ok");
+    panel.review = Some(Review {
+        rx,
+        frozen: old,
+        report: Some(report),
+    });
+    panel.backup.selected = Some(orange_program::standby::silent_copy(&backup).unwrap());
+    assert!(panel.confirm(&editor, &Default::default()).is_err() && !panel.busy());
+    begin(&mut panel, &editor);
+    let run = panel.active.as_ref().unwrap();
+    wait(run, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1300
+    });
+    press(&mut panel, &mut editor, egui::Key::F6, true);
+    let run = panel.active.as_ref().unwrap();
+    run.preview(Some(Canvas::Landscape));
+    let s = wait(run, |s| {
+        backup::can_resume(s).is_some()
+            && monitor::valid_sample(s, Canvas::Landscape, monitor::now()).is_some()
+    });
+    assert_eq!(s["standby"]["local_backup"], "独立备用");
+    assert_eq!(s["standby"]["backup_missing"], false);
+    let preview = monitor::image(&s, Canvas::Landscape).unwrap();
+    assert!(preview.get_pixel(160, 90)[2] > 145);
+    let (rev, version) = backup::can_resume(&s).unwrap();
+    thread::sleep(Duration::from_millis(1350));
+    run.send(
+        json!({"command":"set_standby","active":false,"expected":rev,"scene_version":version}),
+    );
+    let off = wait(run, |s| {
+        s["standby"]["active"] == false && s["standby"]["pending"] == false
+    });
+    thread::sleep(Duration::from_millis(1250));
+    stop(&mut panel);
+    let files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let decoded =
+        Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
+            .args(["-v", "error", "-nostdin", "-xerror", "-i"])
+            .arg(&files[0])
+            .args([
+                "-an",
+                "-vf",
+                "scale=64:36:flags=area",
+                "-fps_mode",
+                "passthrough",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+                "-",
+            ])
+            .output()
+            .unwrap();
+    assert!(decoded.status.success());
+    let start = (s["standby"]["sample_48k"].as_u64().unwrap() / 1920) as usize;
+    let end = (off["standby"]["sample_48k"].as_u64().unwrap() / 1920) as usize;
+    let frames = decoded.stdout.as_chunks::<6912>().0;
+    assert!(start > 15 && end > start + 20 && frames.len() > end + 15);
+    for (i, frame) in frames.iter().enumerate() {
+        let blue = frame
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .all(|p| p[0] < 75 && p[1] < 85 && p[2] > 145);
+        assert_eq!(blue, (start..end).contains(&i), "frame {i}");
+    }
+    eprintln!(
+        "Frozen backup on [{start},{end}), {} frames decoded",
+        frames.len()
+    );
+}

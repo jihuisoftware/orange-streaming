@@ -290,6 +290,9 @@ impl Manager {
         }
         if generated && let Some(request) = &check {
             config["standby"] = json!(request.standby);
+            if let Some(backup) = &request.local_backup {
+                config["local_backup"] = json!(backup);
+            }
             if request.video != Default::default() {
                 config["video"] = json!(request.video);
             }
@@ -1669,6 +1672,7 @@ impl Relay {
                             check_only,
                             self.video.profile.clone(),
                             self.standby.slate.clone(),
+                            self.standby.backup.selected.clone(),
                         );
                         self.submit(Action::Start(
                             targets,

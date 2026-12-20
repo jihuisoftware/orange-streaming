@@ -739,6 +739,9 @@ async fn worker() -> io::Result<()> {
         (serde_json::from_str::<Config>(raw).map_err(invalid)?, None)
     };
     config.validate().map_err(io::Error::other)?;
+    if supervised && config.local_backup.is_some() {
+        return Err(io::Error::other("local standby requires desktop control"));
+    }
     if !supervised && config.team_switch.is_some() {
         return Err(io::Error::other("scene control requires supervisor"));
     }

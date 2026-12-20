@@ -12,6 +12,9 @@ pub struct Standby(Mutex<State>);
 #[derive(Default)]
 pub struct State {
     team: Option<bool>,
+    local_backup: Option<String>,
+    backup_missing: bool,
+    last_missing: bool,
     receipt: Option<i64>,
     revision: u64,
     active: bool,
@@ -27,6 +30,12 @@ pub struct Frame {
     pub active: bool,
 }
 impl Standby {
+    pub fn local_backup(&self, name: String) {
+        self.0.lock().unwrap().local_backup = Some(name);
+    }
+    pub fn backup_missing(&self, missing: bool) {
+        self.0.lock().unwrap().backup_missing = missing;
+    }
     pub fn begin_team(&self, active: bool, custom_backup: bool) {
         let mut s = self.0.lock().unwrap();
         s.team = Some(custom_backup);
@@ -169,7 +178,9 @@ impl Standby {
         if s.revision != frame.revision {
             return None;
         }
-        let changed = s.fallback != fallback;
+        let missing = (s.active || fallback) && s.backup_missing;
+        let changed = s.fallback != fallback || s.last_missing != missing;
+        s.last_missing = missing;
         s.fallback = fallback;
         let request = s.requested.take();
         if !changed && request.is_none() {
@@ -177,18 +188,37 @@ impl Standby {
         }
         let ms = request.map_or(0, |r| r.elapsed().as_millis() as u64);
         s.applied = Some((sample, ms));
-        let event = json!({"standby_event":{"trigger":s.trigger,"revision":s.revision,"active":s.active,"fallback":fallback,"sample_48k":sample,"elapsed_ms":ms}});
+        let event = json!({"standby_event":{"custom_backup":s.local_backup.is_some(),"backup_missing":missing,"trigger":s.trigger,"revision":s.revision,"active":s.active,"fallback":fallback,"sample_48k":sample,"elapsed_ms":ms}});
         Some(event)
     }
     pub fn snapshot(&self) -> Value {
         let s = self.0.lock().unwrap();
-        json!({"trigger":s.trigger,"blocked_by":s.blocked_by,"active":s.active,"fallback":s.fallback,"revision":s.revision,"pending":s.requested.is_some(),
+        json!({"custom_backup":s.local_backup.is_some(),"local_backup":s.local_backup,"backup_missing":s.backup_missing,
+            "trigger":s.trigger,"blocked_by":s.blocked_by,"active":s.active,"fallback":s.fallback,"revision":s.revision,"pending":s.requested.is_some(),
             "sample_48k":s.applied.map(|a|a.0),"elapsed_ms":s.applied.map(|a|a.1)})
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn backup_decoder_loss_does_not_release_or_leak_a_scene_name() {
+        let gate = Standby::default();
+        gate.local_backup("私有标题".into());
+        gate.change(0, true, || Ok(())).unwrap();
+        let frame = gate.frame();
+        let event = gate.acknowledge(frame, 0, false).unwrap();
+        assert_eq!(event["standby_event"]["custom_backup"], true);
+        assert!(!event.to_string().contains("私有标题"));
+        gate.backup_missing(true);
+        let event = gate.acknowledge(frame, 1920, false).unwrap();
+        assert_eq!(event["standby_event"]["backup_missing"], true);
+        assert_eq!(gate.snapshot()["active"], true);
+        assert!(gate.acknowledge(frame, 3840, false).is_none());
+        gate.backup_missing(false);
+        assert!(gate.acknowledge(frame, 5760, false).is_some());
+        assert!(gate.frame().active);
+    }
     #[test]
     fn team_commands_are_confirmed_only_for_the_matching_encoded_block() {
         let gate = Standby::default();

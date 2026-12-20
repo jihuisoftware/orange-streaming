@@ -45,6 +45,9 @@ fn sound(file: &Path) -> Vec<i16> {
         .collect()
 }
 pub(super) fn check(file: &Path, duration: u64) -> Value {
+    check_cover(file, duration, false)
+}
+pub(super) fn check_cover(file: &Path, duration: u64, custom: bool) -> Value {
     let frames = packets(file, "v");
     let audio = packets(file, "a");
     assert!(
@@ -80,11 +83,31 @@ pub(super) fn check(file: &Path, duration: u64) -> Value {
     assert_eq!((end - start) as u64, duration / 1600);
     assert!(pics[..start].iter().all(|p| p[0] > 160 && p[1] < 65));
     assert!(pics[end..].iter().all(|p| p[1] > 145 && p[0] < 80));
-    for pic in &pics[start..end] {
-        assert!(pic[0] < 40 && pic[1] < 50 && pic[2] < 65);
-        let pixels = pic.as_chunks::<3>().0;
-        assert!(pixels.iter().any(|p| p[0] > 185 && p[1] > 75 && p[2] < 115));
-        assert!(pixels.iter().any(|p| p[2] > 140 && p[1] > 140));
+    if custom {
+        // The centre of the synthetic clip goes red, green, red again
+        // across its three-second loop. The blue surround must stay visible.
+        assert!(end - start > 104);
+        for (n, pic) in pics[start..end].iter().enumerate() {
+            assert!(
+                pic[0] < 50 && pic[1] < 65 && pic[2] > 130,
+                "custom background at {n}: {:?}",
+                &pic[..3]
+            );
+            let pos = (256 * 84 + 128) * 3;
+            let rgb = &pic[pos..pos + 3];
+            if (5..24).contains(&n) || (96..104).contains(&n) {
+                assert!(rgb[0] > 160 && rgb[1] < 60, "loop red at {n}: {rgb:?}");
+            } else if (42..83).contains(&n) {
+                assert!(rgb[1] > 80 && rgb[0] < 70, "loop green at {n}: {rgb:?}");
+            }
+        }
+    } else {
+        for pic in &pics[start..end] {
+            assert!(pic[0] < 40 && pic[1] < 50 && pic[2] < 65);
+            let pixels = pic.as_chunks::<3>().0;
+            assert!(pixels.iter().any(|p| p[0] > 185 && p[1] > 75 && p[2] < 115));
+            assert!(pixels.iter().any(|p| p[2] > 140 && p[1] > 140));
+        }
     }
     let pcm = sound(file);
     let peak = pcm[(start + 5) * 1600..(end - 5) * 1600]
@@ -294,12 +317,27 @@ fn mixed_speech_pauses_script_and_blocks_stale_host_commands() {
 #[test]
 #[ignore = "release avatar and media workers, independent FFmpeg decoder"]
 fn renderer_restart_cannot_clear_manual_standby_handoff_or_mute() {
+    restart_renderer(false);
+}
+#[cfg(windows)]
+#[test]
+#[ignore = "release avatar and media workers, custom cover and independent FFmpeg decode"]
+fn renderer_restart_uses_frozen_scene_and_preserves_manual_cover() {
+    restart_renderer(true);
+}
+#[cfg(windows)]
+fn restart_renderer(custom: bool) {
     let dir = tempfile::tempdir().unwrap();
     let spec = Profile {
         resolution: Resolution::P540,
         ..Default::default()
     };
     let mut cfg = config(dir.path(), &spec);
+    if custom {
+        let mut scene = Scene::new(3, "本地备用卡".into());
+        scene.background = [26, 38, 185];
+        cfg["local_backup"] = json!(scene);
+    }
     cfg["mix"] = json!({});
     cfg["session"]["actor_key"] = "orange-duck".into();
     cfg["native"] = json!({"asset":{"source":"builtin","id":"orange-duck"},"name":"小橙"});
@@ -370,6 +408,13 @@ fn renderer_restart_cannot_clear_manual_standby_handoff_or_mute() {
     let begin = (start / 1920) as usize;
     let finish = (end / 1920) as usize;
     let paused = |frame: &[u8; 49152]| {
+        if custom {
+            return frame
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|p| p[0] < 60 && p[1] < 70 && p[2] > 140);
+        }
         frame[0] < 40
             && frame[1] < 50
             && frame[2] < 65
@@ -381,7 +426,7 @@ fn renderer_restart_cannot_clear_manual_standby_handoff_or_mute() {
     };
     assert!(pics[begin..finish].iter().all(paused));
     assert!(!paused(&pics[begin - 1]) && !paused(&pics[finish]));
-    if let Some(out) = evidence("restart") {
+    if let Some(out) = evidence(if custom { "custom-restart" } else { "restart" }) {
         std::fs::copy(file, out.join("restart.flv")).unwrap();
         std::fs::write(out.join("result.json"),serde_json::to_vec_pretty(&json!({"lost":lost["standby"],"locked":held["standby"],"recovered":back["standby"],"returned":off["standby"],"slate_frames":finish-begin,"human":off["handoff"]["human"],"mute_all":off["mix"]["levels"]["mute_all"]})).unwrap()).unwrap();
     }

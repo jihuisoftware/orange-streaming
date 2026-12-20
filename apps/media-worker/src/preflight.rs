@@ -185,7 +185,8 @@ pub fn inspect(raw: &str) -> Report {
             "invalid programme rundown" | "unapproved material in broadcast snapshot" => {
                 "请检查节目单和资料审核状态"
             }
-            "角色版本与场景不符"
+            "本机备用场景无效，请重新选择不含采集和角色的场景"
+            | "角色版本与场景不符"
             | "来源中断保护需要本机中控"
             | "备用画面提示语应为 1–24 个可见字符" => reason,
             "视频编码器标识无效"
@@ -280,6 +281,20 @@ pub fn inspect(raw: &str) -> Report {
         return r;
     }
     devices(&cfg, &mut r);
+    if let Some(scene) = &cfg.local_backup {
+        match crate::native::backup::prepare(scene, &cfg.video) {
+            Ok(_) => r.add(
+                "静音备用场景",
+                Pass,
+                "已校验备用素材并预载首帧，所有音轨静音",
+            ),
+            Err(_) => r.add(
+                "静音备用场景",
+                Failed,
+                "请检查备用场景的图片、字体与视频，或改用内置暂停画面",
+            ),
+        }
+    }
     if let Some(scene) = &cfg.scene {
         match Prepared::assets(scene, &cfg.video) {
             Ok(_) => r.add(
