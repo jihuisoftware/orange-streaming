@@ -539,7 +539,14 @@ fn local_backup_image_is_checked_frozen_and_recorded() {
     let preview = monitor::image(&s, Canvas::Landscape).unwrap();
     assert!(preview.get_pixel(160, 90)[2] > 145);
     let (rev, version) = backup::can_resume(&s).unwrap();
-    thread::sleep(Duration::from_millis(1350));
+    thread::sleep(Duration::from_millis(1100));
+    let mut replacement = Scene::new(78, "绿色备用".into());
+    replacement.background = [25, 185, 28];
+    run.send(json!({"command":"replace_backup","expected":rev,"backup":{"mode":"scene","scene":replacement}}));
+    let changed = wait(run, |s| backup::can_resume(s) == Some((rev + 1, version)));
+    assert_eq!(changed["standby"]["local_backup"], "绿色备用");
+    thread::sleep(Duration::from_millis(1100));
+    let rev = rev + 1;
     run.send(
         json!({"command":"set_standby","active":false,"expected":rev,"scene_version":version}),
     );
@@ -570,6 +577,7 @@ fn local_backup_image_is_checked_frozen_and_recorded() {
             .unwrap();
     assert!(decoded.status.success());
     let start = (s["standby"]["sample_48k"].as_u64().unwrap() / 1920) as usize;
+    let middle = (changed["standby"]["sample_48k"].as_u64().unwrap() / 1920) as usize;
     let end = (off["standby"]["sample_48k"].as_u64().unwrap() / 1920) as usize;
     let frames = decoded.stdout.as_chunks::<6912>().0;
     assert!(start > 15 && end > start + 20 && frames.len() > end + 15);
@@ -579,10 +587,16 @@ fn local_backup_image_is_checked_frozen_and_recorded() {
             .0
             .iter()
             .all(|p| p[0] < 75 && p[1] < 85 && p[2] > 145);
-        assert_eq!(blue, (start..end).contains(&i), "frame {i}");
+        let green = frame
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .all(|p| p[0] < 70 && p[1] > 145 && p[2] < 70);
+        assert_eq!(blue, (start..middle).contains(&i), "frame {i}");
+        assert_eq!(green, (middle..end).contains(&i), "frame {i}");
     }
     eprintln!(
-        "Frozen backup on [{start},{end}), {} frames decoded",
+        "Frozen backup on [{start},{middle}) then replacement until {end}, {} frames decoded",
         frames.len()
     );
 }

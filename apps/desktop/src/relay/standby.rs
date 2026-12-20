@@ -11,6 +11,10 @@ pub(super) struct Status {
     #[serde(default)]
     custom_backup: bool,
     #[serde(default)]
+    replace_supported: bool,
+    #[serde(default)]
+    loading_backup: bool,
+    #[serde(default)]
     backup_missing: bool,
     sample_48k: Option<u64>,
     elapsed_ms: Option<u64>,
@@ -20,6 +24,7 @@ pub(super) struct Panel {
     token: String,
     pub slate: orange_program::standby::Slate,
     pub backup: crate::production::backup::Picker,
+    replacement: crate::production::backup::Live,
     waiting: Option<mpsc::Receiver<io::Result<Status>>>,
     confirmed: Option<Status>,
     confirm: Option<(u64, Option<u64>)>,
@@ -33,13 +38,26 @@ fn send(
     active: bool,
     scene: Option<u64>,
 ) -> io::Result<Status> {
+    exchange(
+        address,
+        token,
+        session,
+        json!({"command":"set_standby","expected":expected,"active":active,"scene_version":scene}),
+    )
+}
+fn exchange(
+    address: SocketAddr,
+    token: &str,
+    session: &str,
+    mut command: Value,
+) -> io::Result<Status> {
+    command["session_id"] = session.into();
     let call =
         |cmd| request(address, token, cmd)?.ok_or_else(|| io::Error::other("暂时无法连接媒体进程"));
-    let reply = call(
-        json!({"command":"set_standby","expected":expected,"active":active,"session_id":session,"scene_version":scene}),
-    )?;
+    let reply = call(command)?;
     let revision = reply["revision"]
         .as_u64()
+        .or_else(|| reply["accepted"].as_u64())
         .ok_or_else(|| io::Error::other("未收到备用画面请求确认"))?;
     let until = Instant::now() + Duration::from_secs(2);
     loop {
@@ -65,6 +83,7 @@ impl Panel {
             token,
             slate: Default::default(),
             backup: Default::default(),
+            replacement: Default::default(),
             waiting: None,
             confirmed: None,
             confirm: None,
@@ -92,7 +111,7 @@ impl Panel {
             if let Some(e)=&self.error{ui.colored_label(ui.visuals().error_fg_color,e);}
         });
     }
-    pub fn show(&mut self, ui: &mut egui::Ui, s: &Snapshot) -> bool {
+    pub fn show(&mut self, ui: &mut egui::Ui, s: &Snapshot, store: &RoomStore) -> bool {
         let (Some(session), Some(reported)) = (&s.session_id, s.standby) else {
             return false;
         };
@@ -203,7 +222,19 @@ impl Panel {
                 loss.description()
             ));
         }
-        if switch {
+        let replacement = if state.active && state.replace_supported && !waiting && !switch {
+            if state.loading_backup {
+                ui.label("正在检查新的备用画面…");
+                None
+            } else {
+                self.replacement.show(ui, session, state.revision, || {
+                    store.scenes().ok().map(|d| d.scenes)
+                })
+            }
+        } else {
+            None
+        };
+        if switch || replacement.is_some() {
             let (tx, rx) = mpsc::channel();
             self.waiting = Some(rx);
             self.confirm = None;
@@ -215,14 +246,12 @@ impl Panel {
                 ui.ctx().clone(),
             );
             std::thread::spawn(move || {
-                let _ = tx.send(send(
-                    addr,
-                    &token,
-                    &session,
-                    state.revision,
-                    !state.active,
-                    scene,
-                ));
+                let result = if let Some(cmd) = replacement {
+                    exchange(addr, &token, &session, cmd)
+                } else {
+                    send(addr, &token, &session, state.revision, !state.active, scene)
+                };
+                let _ = tx.send(result);
                 ctx.request_repaint();
             });
         }
@@ -451,7 +480,15 @@ mod tests {
             let second = open();
             let live = second.inspect()?.unwrap();
             assert!(live.standby.unwrap().active && live.standby.unwrap().custom_backup);
-            assert!(!send(address, &second.token, &session, 1, false, None)?.active);
+            let changed = exchange(
+                address,
+                &second.token,
+                &session,
+                json!({"command":"replace_backup","expected":1,"backup":{"mode":"builtin"}}),
+            )?;
+            assert!(changed.active && !changed.custom_backup && changed.revision == 2);
+            assert!(send(address, &second.token, &session, 1, false, None).is_err());
+            assert!(!send(address, &second.token, &session, 2, false, None)?.active);
             Ok(())
         };
         let result = std::panic::catch_unwind(test);
@@ -463,6 +500,6 @@ mod tests {
         let record = orange_sessions::record(&profile, 1, &session).unwrap();
         assert_eq!(record.recordings.len(), 1);
         assert!(record.recordings[0].complete);
-        assert_eq!(record.events.iter().filter(|e| e.2 == "standby").count(), 2);
+        assert_eq!(record.events.iter().filter(|e| e.2 == "standby").count(), 3);
     }
 }

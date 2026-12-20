@@ -445,7 +445,7 @@ async fn produce<const N: usize>(
         }
         // While the actor is unavailable, keep a continuous neutral slate and silent programme.
         let covered = standby.active || renderer.is_none();
-        emergency.advance::<N>(&room, covered);
+        emergency.advance::<N>(&room, standby, covered);
         if covered {
             inputs.silence();
             if !variants[0].covered {
@@ -631,7 +631,7 @@ async fn broadcast_scene<const N: usize>(
         {
             standin.advance(None, backup_sample, &mut [[0; N]; 3], 0);
         }
-        emergency.advance::<N>(room, standby.active);
+        emergency.advance::<N>(room, standby, standby.active);
         programme.time_captures(sample, standby.active, room.scenes.as_ref());
         let picture_time = if room.config.test_pattern.is_some() {
             orange_program::scene::timing::pattern_time(

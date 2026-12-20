@@ -15,7 +15,7 @@ pub(crate) fn prepare(scene: &Scene, profile: &Profile) -> Result<OnAir> {
         Rate::Fps25 => air.advance(None, 0, &mut [[0; 1920]; 3], 0),
         Rate::Fps30 => air.advance(None, 0, &mut [[0; 1600]; 3], 0),
     };
-    if !air.current.backup_ready() {
+    if !air.current.backup_ready(0) {
         return Err("备用场景缺少视频首帧".into());
     }
     Ok(air)
@@ -39,7 +39,21 @@ impl Backup {
             ..Self::default()
         })
     }
-    pub fn advance<const N: usize>(&mut self, room: &Room, covered: bool) {
+    pub fn advance<const N: usize>(
+        &mut self,
+        room: &Room,
+        gate: crate::standby::Frame,
+        covered: bool,
+    ) {
+        if gate.active
+            && let Some(swap) = room.standby.take_backup(gate)
+        {
+            self.air = match swap {
+                crate::standby::Replacement::Builtin => None,
+                crate::standby::Replacement::Scene(air) => Some(*air),
+            };
+            self.next = 0;
+        }
         self.visible = None;
         let Some(air) = &mut self.air else {
             return;
@@ -52,7 +66,7 @@ impl Backup {
         if sample > 0 {
             air.advance(None, sample, &mut [[0; N]; 3], 0);
         }
-        let ready = air.current.backup_ready();
+        let ready = air.current.backup_ready(sample);
         room.standby.backup_missing(!ready);
         if ready {
             self.visible = Some(sample);

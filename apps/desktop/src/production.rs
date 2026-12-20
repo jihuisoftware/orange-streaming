@@ -44,6 +44,7 @@ pub(crate) struct Panel {
     token: String,
     open: bool,
     backup: backup::Picker,
+    replacement: backup::Live,
     profile: Profile,
     encoder: encoder::Picker,
     inputs: inputs::Panel,
@@ -101,6 +102,7 @@ impl Panel {
             token,
             open: std::env::args_os().any(|arg| arg == "--output"),
             backup: Default::default(),
+            replacement: Default::default(),
             profile: Default::default(),
             encoder: Default::default(),
             inputs: Default::default(),
@@ -556,6 +558,21 @@ impl Panel {
             self.resume = None;
         }
         backup::status(ui, s);
+        let gate = &s["standby"];
+        if gate["replace_supported"] == true
+            && gate["active"] == true
+            && gate["pending"] == false
+            && gate["loading_backup"] != true
+            && !self.ending
+            && let (Some(session), Some(rev)) =
+                (s["session_id"].as_str(), gate["revision"].as_u64())
+            && let Some(cmd) = self
+                .replacement
+                .show(ui, session, rev, || Some(editor.saved_scenes()))
+        {
+            self.resume = None;
+            run.send(cmd);
+        }
         ui.horizontal_wrapped(|ui|{
             ui.strong(format!("正在输出 · {}",scene["name"].as_str().unwrap_or("场景")));
             if let Some(rev)=s["standby"]["revision"].as_u64(){

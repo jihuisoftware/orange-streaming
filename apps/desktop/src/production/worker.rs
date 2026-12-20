@@ -129,7 +129,7 @@ impl Connection {
         }
         let mut socket = TcpStream::connect_timeout(&self.addr, Duration::from_millis(750))
             .map_err(|_| BROKEN)?;
-        let take = cmd["command"] == "take_scene";
+        let take = cmd["command"] == "take_scene" || cmd["command"] == "replace_backup";
         let snapshot = cmd["command"] == "snapshot";
         cmd["token"] = json!(self.token);
         cmd["session_id"] = json!(self.session);
@@ -152,6 +152,8 @@ impl Connection {
                 Some("audio input unavailable" | "invalid audio input") => {
                     "新音频设备不可用，请重新选择"
                 }
+                Some("invalid standby scene") => "备用素材不可用，原备用画面保持不变",
+                Some("standby pending" | "standby changed") => "备用画面状态已变化，请核对本场输出",
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
                 _ => "操作未生效，请核对当前场景、来源和节目状态后重试",
             });
@@ -377,7 +379,7 @@ fn manage(
             taking = false;
         }
         if let Some(cmd) = command.take() {
-            if cmd["command"] == "take_scene" {
+            if cmd["command"] == "take_scene" || cmd["command"] == "replace_backup" {
                 // Loading a large clip must not block an emergency cover, an
                 // input disconnect or a shutdown on the operator channel.
                 if taking {

@@ -11,8 +11,16 @@ pub(crate) struct Picker {
 }
 impl Picker {
     pub fn show(&mut self, ui: &mut egui::Ui, load: impl FnOnce() -> Option<Vec<Scene>>) {
+        self.choices_ui(ui, "静音备用", load);
+    }
+    fn choices_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        title: &str,
+        load: impl FnOnce() -> Option<Vec<Scene>>,
+    ) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("静音备用");
+            ui.label(title);
             if let Some(scene) = &self.selected {
                 ui.strong(&scene.name);
                 if ui.button("改用内置暂停画面").clicked() {
@@ -71,6 +79,46 @@ impl Picker {
     }
 }
 
+/// Edits are tied to the currently displayed cover, never to the next show.
+#[derive(Default)]
+pub(crate) struct Live {
+    key: Option<(String, u64)>,
+    picker: Picker,
+}
+impl Live {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: &str,
+        revision: u64,
+        load: impl FnOnce() -> Option<Vec<Scene>>,
+    ) -> Option<Value> {
+        if self
+            .key
+            .as_ref()
+            .is_none_or(|(id, rev)| id != session || *rev != revision)
+        {
+            self.key = Some((session.into(), revision));
+            self.picker = Picker::default();
+        }
+        let mut request = None;
+        ui.collapsing("更换正在播出的备用画面",|ui|{
+            ui.weak("选择新画面后点击确认。加载期间继续遮挡主节目并静音。");
+            self.picker.choices_ui(ui,"待切换画面",load);
+            if self.picker.choices.is_some() || self.picker.error.is_some(){return;}
+            let label=if self.picker.selected.is_some(){"确认切换到所选备用场景"}else{"确认切换到内置暂停画面"};
+            if ui.button(label).clicked(){
+                let backup=match &self.picker.selected{
+                    Some(scene)=>serde_json::json!({"mode":"scene","scene":scene}),
+                    None=>serde_json::json!({"mode":"builtin"}),
+                };
+                request=Some(serde_json::json!({"command":"replace_backup","expected":revision,"backup":backup}));
+            }
+        });
+        request
+    }
+}
+
 pub(super) fn can_resume(s: &Value) -> Option<(u64, u64)> {
     let gate = &s["standby"];
     if gate["active"] != true
@@ -88,6 +136,9 @@ pub(super) fn status(ui: &mut egui::Ui, s: &Value) {
     let gate = &s["standby"];
     if gate["active"] != true {
         return;
+    }
+    if gate["loading_backup"] == true {
+        ui.label("正在检查新的备用画面…");
     }
     if let Some(name) = gate["local_backup"].as_str() {
         if gate["backup_missing"] == true {
@@ -131,6 +182,63 @@ mod tests {
         assert_eq!(can_resume(&status), Some((5, 9)));
         status["standby"]["pending"] = json!(true);
         assert!(can_resume(&status).is_none());
+    }
+    #[test]
+    fn live_picker_confirms_only_the_current_revision() {
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let mut panel = Live::default();
+        let mut draw = |rev, events| {
+            let mut result = None;
+            let out = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        result = panel.show(ui, "session", rev, || {
+                            Some(vec![Scene::new(7, "临时卡".into())])
+                        });
+                    });
+                },
+            );
+            (out, result)
+        };
+        let mut click = |rev, label: &str| {
+            let _ = draw(rev, vec![]);
+            let (out, cmd) = draw(rev, vec![]);
+            assert!(cmd.is_none());
+            let pos = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == label => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("control not found {label}"));
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let _ = draw(rev, vec![egui::Event::PointerMoved(pos), button(true)]);
+            draw(rev, vec![button(false)]).1
+        };
+        assert!(click(1, "更换正在播出的备用画面").is_none());
+        assert!(click(1, "从已保存场景选择…").is_none());
+        assert!(click(1, "选作备用 · 临时卡").is_none());
+        let change = click(1, "确认切换到所选备用场景").unwrap();
+        assert_eq!(change["expected"], 1);
+        assert_eq!(change["backup"]["scene"]["id"], 7);
+        let reset = click(2, "确认切换到内置暂停画面").unwrap();
+        assert_eq!(
+            reset,
+            json!({"command":"replace_backup","expected":2,"backup":{"mode":"builtin"}})
+        );
     }
     #[test]
     fn choosing_a_scene_freezes_its_picture_and_leaves_the_original_untouched() {

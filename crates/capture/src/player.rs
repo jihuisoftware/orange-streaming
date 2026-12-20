@@ -343,6 +343,17 @@ impl Players {
             .values()
             .all(|p| p.current.is_some() && p.failure.is_none())
     }
+    /// Emergency playback must never hold an old frame indefinitely when a
+    /// decoder stops delivering blocks. Measure only the covered clock.
+    pub fn backup_ready(&self, sample: u64) -> bool {
+        self.ready()
+            && self.0.values().all(|p| {
+                !p.buffering
+                    || p.last_tick.is_some_and(|tick| {
+                        sample.saturating_sub(tick.saturating_mul(p.samples as u64)) < 24_000
+                    })
+            })
+    }
     pub fn statuses(&self) -> Vec<Playback> {
         self.0.iter().map(|(&id, p)| p.status(id)).collect()
     }
@@ -520,6 +531,24 @@ mod tests {
             peak: 0,
             failure: None,
         }
+    }
+    #[test]
+    fn stalled_backup_expires_even_while_the_previous_picture_is_present() {
+        let mut players = Players(BTreeMap::from([(1, track(true))]));
+        let player = players.0.get_mut(&1).unwrap();
+        let (tx, rx) = mpsc::sync_channel(1);
+        player.current = Some(player.rx.recv().unwrap().1.unwrap());
+        player.rx = rx;
+        player.last_tick = Some(1);
+        assert!(!player.advance(2).unwrap());
+        assert!(players.ready());
+        assert!(players.backup_ready(1920 + 23999));
+        assert!(!players.backup_ready(1920 + 24000));
+        let player = players.0.get_mut(&1).unwrap();
+        let block = player.current.take().unwrap();
+        tx.send((0, Ok(block))).unwrap();
+        assert!(player.advance(15).unwrap());
+        assert!(players.backup_ready(28800));
     }
     #[test]
     fn duplicated_file_deduplicates_per_bus_and_live_switch_fences_the_delay() {

@@ -186,7 +186,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
         }
         Err(e) => return Err(e),
     };
-    let scene_request = value["command"] == "take_scene";
+    let scene_request = value["command"] == "take_scene" || value["command"] == "replace_backup";
     socket.set_read_timeout(Some(Duration::from_secs(if scene_request {
         16
     } else {
@@ -202,6 +202,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     if let Some(error) = reply["error"].as_str() {
         return Err(io::Error::other(match error {
             "protected source missing" => "受保护的来源仍未恢复，请检查画面或切换到可用场景",
+            "invalid standby scene" => "备用素材不可用，原备用画面保持不变",
             "standby unavailable" => "当前节目不支持备用画面",
             "standby changed" | "standby pending" => "备用画面状态已改变，请核对本场输出后重试",
             "standby scene changed" => "场景已变化或正在切换，请重新核对恢复目标",
@@ -744,7 +745,7 @@ impl Relay {
         let covered = self
             .snapshot
             .as_ref()
-            .is_some_and(|s| self.standby.show(ui, s));
+            .is_some_and(|s| self.standby.show(ui, s, store));
         let human = covered
             || self
                 .snapshot

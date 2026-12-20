@@ -31,8 +31,21 @@ use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
 
 #[derive(Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+enum BackupChoice {
+    Builtin,
+    Scene {
+        scene: Box<orange_program::scene::Scene>,
+    },
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    ReplaceBackup {
+        expected: u64,
+        backup: BackupChoice,
+    },
     SetStandby {
         expected: u64,
         active: bool,
@@ -212,6 +225,7 @@ fn control(
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
+        Command::ReplaceBackup { .. } => serde_json::json!({"error":"standby unavailable"}),
         Command::SetStandby {
             expected,
             active,
@@ -531,7 +545,12 @@ async fn management(
         Some(n) => n.as_u64().ok_or(io::ErrorKind::InvalidInput)?,
     };
     let cmd = serde_json::from_value(value).map_err(|_| io::ErrorKind::InvalidInput)?;
-    if count > 8192 && !matches!(cmd, Command::TakeScene { .. }) {
+    if count > 8192
+        && !matches!(
+            cmd,
+            Command::TakeScene { .. } | Command::ReplaceBackup { .. }
+        )
+    {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     if !matches!(cmd, Command::Snapshot { .. })
@@ -557,7 +576,10 @@ async fn management(
             .write_all(b"{\"error\":\"no native monitor feed\"}\n")
             .await;
     }
-    let deadline = if matches!(cmd, Command::TakeScene { .. }) {
+    let deadline = if matches!(
+        cmd,
+        Command::TakeScene { .. } | Command::ReplaceBackup { .. }
+    ) {
         15
     } else {
         3
@@ -575,6 +597,37 @@ async fn management_reply(
     cmd: Command,
     host_revision: u64,
 ) -> io::Result<()> {
+    if let Command::ReplaceBackup { expected, backup } = cmd {
+        let result = if !room.local_standby {
+            Err("standby unavailable")
+        } else {
+            match room.standby.reserve_backup(expected) {
+                Err(reason) => Err(reason),
+                Ok(permit) => {
+                    let profile = room.config.video.clone();
+                    let (permit, staged) = tokio::task::spawn_blocking(move || {
+                        let result = match backup {
+                            BackupChoice::Builtin => Ok(standby::Replacement::Builtin),
+                            BackupChoice::Scene { scene } => {
+                                native::backup::prepare(&scene, &profile)
+                                    .map(|air| standby::Replacement::Scene(Box::new(air)))
+                                    .map_err(|_| "invalid standby scene")
+                            }
+                        };
+                        (permit, result)
+                    })
+                    .await
+                    .map_err(io::Error::other)?;
+                    staged.and_then(|prepared| room.standby.replace_backup(prepared, permit))
+                }
+            }
+        };
+        let response = match result {
+            Ok(revision) => serde_json::json!({"accepted":revision}),
+            Err(error) => serde_json::json!({"error":error}),
+        };
+        return socket.write_all(format!("{response}\n").as_bytes()).await;
+    }
     if let Command::TakeScene {
         expected,
         mut scene,

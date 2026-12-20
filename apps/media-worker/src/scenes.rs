@@ -106,8 +106,8 @@ impl Prepared {
         }
         Ok(prepared)
     }
-    pub fn backup_ready(&self) -> bool {
-        self.players.ready()
+    pub fn backup_ready(&self, sample: u64) -> bool {
+        self.players.backup_ready(sample)
             && self
                 .scene
                 .clips()

@@ -1,4 +1,7 @@
 //! Run with FFMPEG_BIN pointing at a directory containing ffmpeg and ffprobe.
+#[cfg(windows)]
+#[path = "interop/backup.rs"]
+mod backup;
 #[path = "interop/calibration.rs"]
 mod calibration;
 #[cfg(windows)]

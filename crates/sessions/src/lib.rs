@@ -390,7 +390,13 @@ impl Entry {
             Some(("video_profile".into(), profile.description()))
         } else if let Some(active) = v["standby_event"]["active"].as_bool() {
             let e = &v["standby_event"];
-            let kind = if active {
+            let kind = if e["replaced"] == true {
+                if e["custom_backup"] == true {
+                    "更换备用画面".to_owned()
+                } else {
+                    "改用内置暂停画面".to_owned()
+                }
+            } else if active {
                 match serde_json::from_value::<orange_program::scene::capture::Loss>(
                     e["trigger"].clone(),
                 ) {

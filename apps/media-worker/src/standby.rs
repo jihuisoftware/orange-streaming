@@ -1,11 +1,32 @@
 //! Latch a request at a programme frame boundary, acknowledge after all canvases.
-use crate::monitor;
+use crate::{monitor, scenes::OnAir};
 use orange_program::scene::capture::Loss;
 use serde_json::{Value, json};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::{
     sync::{Mutex, MutexGuard},
     time::Instant,
 };
+
+pub enum Replacement {
+    Builtin,
+    Scene(Box<OnAir>),
+}
+
+/// The blocking preparation task retains this permit even after a client
+/// timeout, preventing a backlog of decoders while the current cover plays.
+pub struct Loading {
+    busy: Arc<AtomicBool>,
+    revision: u64,
+}
+impl Drop for Loading {
+    fn drop(&mut self) {
+        self.busy.store(false, Ordering::Release);
+    }
+}
 
 #[derive(Default)]
 pub struct Standby(Mutex<State>);
@@ -13,6 +34,9 @@ pub struct Standby(Mutex<State>);
 pub struct State {
     team: Option<bool>,
     local_backup: Option<String>,
+    loading: Arc<AtomicBool>,
+    replacement: Option<Replacement>,
+    replacing: bool,
     backup_missing: bool,
     last_missing: bool,
     receipt: Option<i64>,
@@ -30,6 +54,52 @@ pub struct Frame {
     pub active: bool,
 }
 impl Standby {
+    pub fn reserve_backup(&self, expected: u64) -> Result<Loading, &'static str> {
+        let s = self.0.lock().unwrap();
+        if s.team.is_some() || !s.active || s.revision != expected {
+            return Err("standby changed");
+        }
+        if s.requested.is_some() || s.loading.swap(true, Ordering::AcqRel) {
+            return Err("standby pending");
+        }
+        Ok(Loading {
+            busy: Arc::clone(&s.loading),
+            revision: expected,
+        })
+    }
+    pub fn replace_backup(
+        &self,
+        prepared: Replacement,
+        permit: Loading,
+    ) -> Result<u64, &'static str> {
+        let mut s = self.0.lock().unwrap();
+        if !Arc::ptr_eq(&s.loading, &permit.busy)
+            || !s.active
+            || s.revision != permit.revision
+            || s.requested.is_some()
+        {
+            return Err("standby changed");
+        }
+        s.revision = s.revision.checked_add(1).ok_or("standby changed")?;
+        s.replacement = Some(prepared);
+        s.replacing = true;
+        s.requested = Some(Instant::now());
+        s.applied = None;
+        Ok(s.revision)
+    }
+    pub fn take_backup(&self, frame: Frame) -> Option<Replacement> {
+        let mut s = self.0.lock().unwrap();
+        if !frame.active || s.revision != frame.revision {
+            return None;
+        }
+        let next = s.replacement.take()?;
+        s.local_backup = match &next {
+            Replacement::Builtin => None,
+            Replacement::Scene(air) => Some(air.current.scene.name.clone()),
+        };
+        s.backup_missing = false;
+        Some(next)
+    }
     pub fn local_backup(&self, name: String) {
         self.0.lock().unwrap().local_backup = Some(name);
     }
@@ -175,7 +245,7 @@ impl Standby {
     }
     fn acknowledge(&self, frame: Frame, sample: u64, fallback: bool) -> Option<Value> {
         let mut s = self.0.lock().unwrap();
-        if s.revision != frame.revision {
+        if s.revision != frame.revision || s.replacement.is_some() {
             return None;
         }
         let missing = (s.active || fallback) && s.backup_missing;
@@ -188,12 +258,14 @@ impl Standby {
         }
         let ms = request.map_or(0, |r| r.elapsed().as_millis() as u64);
         s.applied = Some((sample, ms));
-        let event = json!({"standby_event":{"custom_backup":s.local_backup.is_some(),"backup_missing":missing,"trigger":s.trigger,"revision":s.revision,"active":s.active,"fallback":fallback,"sample_48k":sample,"elapsed_ms":ms}});
+        let replaced = std::mem::take(&mut s.replacing);
+        let event = json!({"standby_event":{"replaced":replaced,"custom_backup":s.local_backup.is_some(),"backup_missing":missing,"trigger":s.trigger,"revision":s.revision,"active":s.active,"fallback":fallback,"sample_48k":sample,"elapsed_ms":ms}});
         Some(event)
     }
     pub fn snapshot(&self) -> Value {
         let s = self.0.lock().unwrap();
-        json!({"custom_backup":s.local_backup.is_some(),"local_backup":s.local_backup,"backup_missing":s.backup_missing,
+        json!({"replace_supported":true,"loading_backup":s.loading.load(Ordering::Acquire),
+            "custom_backup":s.local_backup.is_some(),"local_backup":s.local_backup,"backup_missing":s.backup_missing,
             "trigger":s.trigger,"blocked_by":s.blocked_by,"active":s.active,"fallback":s.fallback,"revision":s.revision,"pending":s.requested.is_some(),
             "sample_48k":s.applied.map(|a|a.0),"elapsed_ms":s.applied.map(|a|a.1)})
     }
@@ -201,6 +273,61 @@ impl Standby {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn backup_load_is_bounded_and_expired_preparations_cannot_replace_a_new_cover() {
+        let gate = Standby::default();
+        assert!(gate.reserve_backup(0).is_err());
+        gate.change(0, true, || Ok(())).unwrap();
+        assert!(gate.reserve_backup(1).is_err());
+        gate.acknowledge(gate.frame(), 0, false).unwrap();
+        let permit = gate.reserve_backup(1).unwrap();
+        assert!(gate.reserve_backup(1).is_err());
+        assert_eq!(gate.snapshot()["loading_backup"], true);
+        gate.change(1, false, || Ok(())).unwrap();
+        gate.change(2, true, || Ok(())).unwrap();
+        gate.acknowledge(gate.frame(), 1920, false).unwrap();
+        assert_eq!(
+            gate.replace_backup(Replacement::Builtin, permit),
+            Err("standby changed")
+        );
+        assert_eq!(gate.snapshot()["revision"], 3);
+        let permit = gate.reserve_backup(3).unwrap();
+        drop(permit);
+        assert_eq!(gate.snapshot()["loading_backup"], false);
+    }
+
+    #[test]
+    fn replacement_while_a_capture_is_missing_keeps_protection_and_waits_for_output() {
+        let gate = Standby::default();
+        gate.local_backup("private".into());
+        let loss = Loss {
+            scene: 3,
+            layer: 9,
+            source: orange_program::scene::capture::Kind::Window,
+        };
+        let first = gate.capture_frame(gate.frame(), Some(loss), || {});
+        gate.acknowledge(first, 0, false).unwrap();
+        let permit = gate.reserve_backup(1).unwrap();
+        assert_eq!(gate.replace_backup(Replacement::Builtin, permit), Ok(2));
+        assert!(gate.take_backup(first).is_none());
+        let next = gate.frame();
+        assert!(gate.acknowledge(next, 1920, false).is_none());
+        assert_eq!(gate.change(2, false, || panic!()), Err("standby pending"));
+        assert!(matches!(gate.take_backup(next), Some(Replacement::Builtin)));
+        assert_ne!(gate.snapshot()["pending"], false);
+        let e = gate.acknowledge(next, 3840, false).unwrap();
+        assert_eq!(e["standby_event"]["replaced"], true);
+        assert_eq!(e["standby_event"]["custom_backup"], false);
+        assert_eq!(gate.snapshot()["blocked_by"], json!(loss));
+        assert_eq!(gate.change(1, false, || panic!()), Err("standby changed"));
+        assert_eq!(
+            gate.change(2, false, || panic!()),
+            Err("protected source missing")
+        );
+        gate.capture_frame(next, None, || panic!());
+        assert_eq!(gate.change(2, false, || Ok(())), Ok(3));
+    }
+
     #[test]
     fn backup_decoder_loss_does_not_release_or_leak_a_scene_name() {
         let gate = Standby::default();
