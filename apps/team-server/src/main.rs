@@ -5,6 +5,7 @@ mod control;
 mod nodes;
 mod playout;
 mod preview;
+mod scenes;
 mod schedule;
 mod store;
 mod viewing;
@@ -99,6 +100,10 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .route(
                     "/v1/team/assets/{digest}",
                     post(assets::upload).get(assets::download),
+                )
+                .route(
+                    "/v1/team/scenes/{digest}",
+                    post(scenes::upload).get(scenes::download),
                 )
                 .route("/v1/team/usage.csv", post(billing::download))
                 .route("/v1/team", post(api))

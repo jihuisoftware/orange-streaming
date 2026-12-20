@@ -2,7 +2,7 @@ use crate::dialogue::{Dialogue, Exchange, Reply};
 use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
 use crate::speech::{Progress, Speech};
-use eframe::egui::{self, Color32, FontFamily, RichText, Sense, Vec2};
+use eframe::egui::{self, Color32, RichText, Sense, Vec2};
 use orange_program::{Performance, Replay};
 use std::error::Error;
 use std::time::{Duration, Instant};
@@ -64,7 +64,7 @@ pub struct Studio {
 
 impl Studio {
     pub fn open(cc: &eframe::CreationContext<'_>) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        install_fonts(&cc.egui_ctx);
+        crate::install_fonts(&cc.egui_ctx);
         cc.egui_ctx.set_visuals(egui::Visuals::light());
         let store = RoomStore::open()?;
         let room = store.load()?;
@@ -83,7 +83,7 @@ impl Studio {
             template: None,
             mic: Microphone::default(),
             characters,
-            view: View::Rehearsal,
+            view: View::Rooms,
             past: Default::default(),
             overview: Default::default(),
             navigation: None,
@@ -370,11 +370,23 @@ impl eframe::App for Studio {
                     self.room_error.clear();
                 }
                 ui.selectable_value(&mut self.view, View::Rooms, "总览");
+                ui.selectable_value(&mut self.view, View::Live, "直播中控");
                 ui.selectable_value(&mut self.view, View::Rehearsal, "角色排练");
                 ui.selectable_value(&mut self.view, View::Programme, "节目单");
-                ui.selectable_value(&mut self.view, View::Live, "直播中控");
                 ui.selectable_value(&mut self.view, View::History, "场次记录");
                 ui.selectable_value(&mut self.view, View::Team, "团队工作台");
+                if ui
+                    .button("独立场景制作")
+                    .on_hover_text("在新窗口编辑和交换模板，不改变当前房间")
+                    .clicked()
+                    && let Err(e) = std::env::current_exe().and_then(|exe| {
+                        std::process::Command::new(exe)
+                            .arg("--scene-studio")
+                            .spawn()
+                    })
+                {
+                    self.room_error = format!("无法打开场景制作窗口。{e}");
+                }
             });
             ui.add_space(8.0);
         });
@@ -689,28 +701,6 @@ impl eframe::App for Studio {
         });
         if self.started.is_some() || self.speaking || self.model_busy {
             ctx.request_repaint_after(Duration::from_millis(16));
-        }
-    }
-}
-
-fn install_fonts(ctx: &egui::Context) {
-    let Some(root) = std::env::var_os("WINDIR") else {
-        return;
-    };
-    let dir = std::path::PathBuf::from(root).join("Fonts");
-    for file in ["msyh.ttc", "simhei.ttf", "simsun.ttc"] {
-        if let Ok(bytes) = std::fs::read(dir.join(file)) {
-            let mut fonts = egui::FontDefinitions::default();
-            fonts
-                .font_data
-                .insert("cjk".into(), egui::FontData::from_owned(bytes).into());
-            fonts
-                .families
-                .entry(FontFamily::Proportional)
-                .or_default()
-                .push("cjk".into());
-            ctx.set_fonts(fonts);
-            break;
         }
     }
 }

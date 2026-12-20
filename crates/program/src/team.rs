@@ -63,11 +63,28 @@ impl Draft {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Room {
     #[serde(default)]
+    pub scene: Option<SceneVersion>,
+    #[serde(default)]
+    pub backup: Option<SceneVersion>,
+    #[serde(default)]
     pub asset: Option<AssetVersion>,
     pub id: i64,
     pub revision: i64,
     pub draft: Draft,
 }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SceneVersion {
+    pub digest: String,
+    pub name: String,
+    pub bytes: i64,
+    pub layers: i32,
+    pub media_files: i32,
+    pub host: Option<String>,
+    pub needs_capture: bool,
+}
+pub const SCENE_MIME: &str = "application/vnd.orange-streaming.scene";
+pub const SCENE_TRANSFER_LIMIT: u64 = 4 * 1024 * 1024 * 1024 + 12 * 16 * 1024 * 1024 + 65536;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AssetVersion {
     pub digest: String,
@@ -119,6 +136,16 @@ pub enum Action {
         generation: i32,
         canvas: crate::canvas::Canvas,
         after: Option<i64>,
+    },
+    Scenes {
+        #[serde(default)]
+        after: String,
+    },
+    ChooseScenes {
+        id: i64,
+        revision: i64,
+        scene: Option<String>,
+        backup: Option<String>,
     },
     Assets {
         #[serde(default)]
@@ -214,6 +241,7 @@ impl Action {
             Self::Workspace
             | Self::Preview { .. }
             | Self::Assets { .. }
+            | Self::Scenes { .. }
             | Self::Usage { .. }
             | Self::UsageDetail { .. }
             | Self::Room { .. }
@@ -222,6 +250,7 @@ impl Action {
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
             | Self::ChooseAsset { .. }
+            | Self::ChooseScenes { .. }
             | Self::Console { .. }
             | Self::LiveCue { .. }
             | Self::ViewerCheck { .. }
@@ -242,6 +271,7 @@ impl Action {
             self,
             Self::CreateRoom { .. }
                 | Self::ChooseAsset { .. }
+                | Self::ChooseScenes { .. }
                 | Self::LiveCue { .. }
                 | Self::ViewerCheck { .. }
                 | Self::Audience { .. }
@@ -261,6 +291,11 @@ impl Action {
 pub enum Reply {
     Preview(Preview),
     AssetChosen(Room),
+    ScenesChosen(Room),
+    Scenes {
+        versions: Vec<SceneVersion>,
+        more: bool,
+    },
     Assets {
         versions: Vec<AssetVersion>,
         more: bool,
@@ -291,13 +326,26 @@ pub enum Reply {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LiveCue {
+    SwitchScene { expected: u64, backup: bool },
     Speak { text: String },
     Ask { model: String, question: String },
     Interrupt,
     Review { turn: u64, text: Option<String> },
 }
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SceneControl {
+    pub revision: u64,
+    pub backup: bool,
+    pub custom_backup: bool,
+    pub pending: bool,
+    pub sample_48k: Option<u64>,
+    pub elapsed_ms: Option<u64>,
+    pub receipt: Option<i64>,
+}
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default)]
+    pub scene_control: Option<SceneControl>,
     #[serde(default)]
     pub delivery: Vec<crate::viewing::Delivery>,
     #[serde(default)]
@@ -368,6 +416,10 @@ pub struct Booking {
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Route {
     #[serde(default)]
+    pub scene_ready: bool,
+    #[serde(default)]
+    pub needs_source: bool,
+    #[serde(default)]
     pub canvases: Vec<crate::canvas::Canvas>,
     #[serde(default)]
     pub actor_digest: Option<String>,
@@ -376,7 +428,17 @@ pub struct Route {
     pub online: bool,
 }
 #[derive(Deserialize, Serialize)]
+pub struct SceneChange {
+    pub revision: i64,
+    pub receipt: i64,
+    pub output: String,
+    pub sample_48k: i64,
+    pub elapsed_ms: i64,
+}
+#[derive(Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default)]
+    pub scene_changes: Vec<SceneChange>,
     #[serde(default)]
     pub node_name: Option<String>,
     pub generation: i32,
@@ -399,6 +461,14 @@ pub struct Preview {
 pub const PREVIEW_FRESH_MS: u64 = 3000;
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default)]
+    pub scene_host: bool,
+    #[serde(default)]
+    pub scene_digest: Option<String>,
+    #[serde(default)]
+    pub backup_digest: Option<String>,
+    #[serde(default)]
+    pub scene_output: Option<String>,
     #[serde(default)]
     pub required_voice: Option<String>,
     #[serde(default)]

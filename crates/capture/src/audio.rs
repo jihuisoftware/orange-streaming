@@ -1,0 +1,376 @@
+//! Nonblocking programme inputs. One producer per explicitly selected endpoint.
+#[cfg(any(windows, test))]
+use orange_program::monitor_feed::RATE;
+use orange_program::monitor_feed::SAMPLES;
+#[cfg(any(windows, unix, test))]
+use std::sync::Weak;
+#[cfg(any(windows, unix))]
+pub(crate) mod relay;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+#[cfg(target_os = "macos")]
+mod apple;
+#[cfg(any(target_os = "macos", test))]
+mod packets;
+#[cfg(windows)]
+mod wasapi;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Microphone,
+    System,
+}
+pub type Devices = Vec<(String, String)>;
+pub fn devices(kind: Kind) -> Result<Devices, &'static str> {
+    #[cfg(windows)]
+    {
+        wasapi::devices(kind)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        apple::devices(kind)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = kind;
+        Err("当前系统尚未接入音频设备")
+    }
+}
+
+const MAX_FRAMES: usize = SAMPLES * 4;
+#[derive(Default)]
+struct Buffer {
+    #[cfg(any(windows, unix))]
+    change: Arc<tokio::sync::Notify>,
+    // Total appended samples and continuity epoch are only used for
+    // non-destructive reads from an elected producer's rolling window.
+    total: u64,
+    epoch: u64,
+    instance: Option<u64>,
+    opened: bool,
+    reconnects: u64,
+    discontinuity: bool,
+    data: VecDeque<i16>,
+    last: Option<Instant>,
+    active: bool,
+    error: Option<&'static str>,
+    dropped: u64,
+    gaps: u64,
+}
+impl Buffer {
+    fn signal(&self) {
+        #[cfg(any(windows, unix))]
+        self.change.notify_waiters();
+    }
+    #[cfg(any(windows, unix, test))]
+    fn opened(&mut self) {
+        if self.opened {
+            self.reconnects += 1;
+        }
+        self.epoch = self.epoch.wrapping_add(1);
+        self.opened = true;
+        self.error = None;
+        self.discontinuity = true;
+        self.signal();
+    }
+    fn disconnected(&mut self, reason: &'static str) -> bool {
+        self.data.clear();
+        self.last = None;
+        self.active = false;
+        self.discontinuity = true;
+        self.instance = None;
+        self.epoch = self.epoch.wrapping_add(1);
+        self.error = Some(if self.opened {
+            "音频中断，正在重连原设备"
+        } else {
+            reason
+        });
+        self.signal();
+        self.opened
+    }
+    #[cfg(any(windows, unix, test))]
+    fn submit(&mut self, samples: &[i16], now: Instant, reset: bool) {
+        if reset
+            || self.last.is_some_and(|last| {
+                now.saturating_duration_since(last) > Duration::from_millis(160)
+            })
+        {
+            self.data.clear();
+            self.epoch = self.epoch.wrapping_add(1);
+            self.active = false;
+            self.discontinuity = true;
+        }
+        self.total = self.total.wrapping_add(samples.len() as u64);
+        self.last = Some(now);
+        let excess = (self.data.len() + samples.len()).saturating_sub(MAX_FRAMES);
+        self.dropped += excess as u64;
+        self.discontinuity |= excess > 0;
+        self.data.drain(..excess.min(self.data.len()));
+        self.data
+            .extend(&samples[samples.len().saturating_sub(MAX_FRAMES)..]);
+        self.signal();
+    }
+    #[cfg(test)]
+    fn block(&mut self, now: Instant) -> [i16; SAMPLES] {
+        self.take_block(now)
+    }
+    fn take_block<const N: usize>(&mut self, now: Instant) -> [i16; N] {
+        let mut out = [0; N];
+        if self.error.is_some()
+            || self
+                .last
+                .is_none_or(|t| now.saturating_duration_since(t) > Duration::from_millis(160))
+        {
+            self.active = false;
+            self.data.clear();
+            self.discontinuity = true;
+            return out;
+        }
+        // Shared readers have an additional process boundary. Keep one
+        // complete block in reserve when priming or recovering from a gap.
+        let reserve = if self.instance.is_some() { N } else { N / 2 };
+        if !self.active && self.data.len() < N + reserve {
+            return out;
+        }
+        let frames = self.data.len().min(N);
+        for (dst, s) in out.iter_mut().zip(self.data.drain(..frames)) {
+            *dst = s;
+        }
+        self.active = frames == N;
+        if !self.active {
+            self.gaps += 1;
+        }
+        out
+    }
+}
+
+// Carry the fractional source position across WASAPI packet boundaries.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct Resampler {
+    previous: Option<f32>,
+    next: u64,
+}
+#[cfg(any(windows, test))]
+impl Resampler {
+    fn push(&mut self, sample: f32, rate: u32, output: &mut Vec<i16>) {
+        let Some(prev) = self.previous.replace(sample) else {
+            return;
+        };
+        while self.next < u64::from(RATE) {
+            let a = self.next as f32 / RATE as f32;
+            output.push(((prev + (sample - prev) * a) * 32768.).round() as i16);
+            self.next += u64::from(rate);
+        }
+        self.next -= u64::from(RATE);
+    }
+}
+
+pub struct Track(Arc<Mutex<Buffer>>);
+pub struct Health {
+    /// Random lifetime identifier. Never the device ID or room secret.
+    pub instance: Option<u64>,
+    pub reconnects: u64,
+    pub state: &'static str,
+    pub dropped: u64,
+    pub gaps: u64,
+}
+impl Track {
+    pub fn start_in(
+        kind: Kind,
+        device: String,
+        scope: Option<&crate::Scope>,
+    ) -> Result<Self, &'static str> {
+        #[cfg(any(windows, unix))]
+        if let Some(scope) = scope {
+            return relay::subscribe(scope, relay::Endpoint::device(kind, device));
+        }
+        let _ = scope;
+        Self::start(kind, device)
+    }
+    /// Deterministic PCM from a dedicated helper. This endpoint has no
+    /// device field and cannot call any native acquisition API.
+    #[cfg(any(windows, unix))]
+    pub fn probe(scope: &crate::Scope) -> Result<Self, &'static str> {
+        relay::subscribe(scope, relay::Endpoint::Probe {})
+    }
+    pub fn start(kind: Kind, device: String) -> Result<Self, &'static str> {
+        let state = Arc::new(Mutex::new(Buffer {
+            data: VecDeque::with_capacity(MAX_FRAMES),
+            ..Default::default()
+        }));
+        let weak = Arc::downgrade(&state);
+        let worker = std::thread::Builder::new()
+            .name("programme-audio".to_owned())
+            .spawn(move || {
+                let mut attempt = 0;
+                while weak.strong_count() > 0 {
+                    #[cfg(windows)]
+                    let result = wasapi::capture(kind, &device, &weak);
+                    #[cfg(target_os = "macos")]
+                    let result = apple::capture(kind, &device, &weak);
+                    #[cfg(not(any(windows, target_os = "macos")))]
+                    let result: Result<(), &'static str> = {
+                        let _ = (kind, &device);
+                        Err("当前系统尚未接入音频设备")
+                    };
+                    let Some(cell) = weak.upgrade() else { break };
+                    let retry = {
+                        let mut input = cell.lock().unwrap();
+                        if input.last.is_some() {
+                            attempt = 0;
+                        }
+                        #[cfg(target_os = "macos")]
+                        if let Err(reason) = result
+                            && apple::terminal(reason)
+                        {
+                            input.opened = false;
+                        }
+                        input.disconnected(result.err().unwrap_or("采集停止"))
+                    };
+                    drop(cell);
+                    if !retry || !super::retry_after(&weak, attempt) {
+                        break;
+                    }
+                    attempt = (attempt + 1).min(3);
+                }
+            })
+            .map_err(|_| "创建音频线程失败")?;
+        super::AUDIO_WORKERS.track(worker);
+        Ok(Self(state))
+    }
+    pub fn read(&self) -> [i16; SAMPLES] {
+        self.read_signal().0
+    }
+    pub fn read_signal(&self) -> ([i16; SAMPLES], bool) {
+        let block = self.read_block::<SAMPLES>();
+        (block.pcm, block.reset)
+    }
+    pub fn read_block<const N: usize>(&self) -> orange_program::mix::InputBlock<N> {
+        let mut b = self.0.lock().unwrap();
+        let queued = b.data.len();
+        let pcm = b.take_block(Instant::now());
+        orange_program::mix::InputBlock {
+            pcm,
+            reset: std::mem::take(&mut b.discontinuity),
+            queued,
+            consumed: queued - b.data.len(),
+        }
+    }
+    pub fn clear(&self) {
+        let mut b = self.0.lock().unwrap();
+        b.data.clear();
+        b.epoch = b.epoch.wrapping_add(1);
+        b.active = false;
+        b.discontinuity = true;
+    }
+    pub fn health(&self) -> Health {
+        let b = self.0.lock().unwrap();
+        Health {
+            instance: b.instance,
+            reconnects: b.reconnects,
+            state: b.error.unwrap_or(if b.active {
+                "正在采集"
+            } else {
+                "等待声音"
+            }),
+            dropped: b.dropped,
+            gaps: b.gaps,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn disconnect_forgets_old_samples_and_restarts_only_after_successful_open() {
+        let mut buffer = Buffer::default();
+        let now = Instant::now();
+        assert!(!buffer.disconnected("permission denied"));
+        buffer.opened();
+        buffer.submit(&[1000; SAMPLES * 3], now, false);
+        assert_eq!(buffer.block(now), [1000; SAMPLES]);
+        assert!(buffer.disconnected("unplugged"));
+        assert!(buffer.data.is_empty() && !buffer.active && buffer.discontinuity);
+        assert_eq!(buffer.block(now), [0; SAMPLES]);
+        assert!(buffer.disconnected("not back yet"));
+        buffer.opened();
+        buffer.submit(&[-2400; SAMPLES * 2], now, false);
+        assert_eq!(buffer.block(now), [-2400; SAMPLES]);
+        assert_eq!(buffer.reconnects, 1);
+        assert!(buffer.error.is_none());
+    }
+    #[test]
+    fn three_channels_retain_expected_frequencies_independent_of_muting() {
+        use orange_program::mix::{Levels, combine};
+        let source = |hz: f64, rate: u32| {
+            let mut resampler = Resampler::default();
+            let mut samples = Vec::new();
+            for n in 0..=rate / 10 {
+                let input =
+                    (f64::from(n) * hz * std::f64::consts::TAU / f64::from(rate)).sin() as f32;
+                resampler.push(input * 0.125, rate, &mut samples);
+            }
+            let mut b = Buffer::default();
+            let now = Instant::now();
+            for packet in samples.chunks(317) {
+                b.submit(packet, now, false);
+            }
+            b.block(now)
+        };
+        let role = source(1000., 48000);
+        let mic = source(500., 44100);
+        let desktop = source(2000., 96000);
+        let amplitude = |pcm: &[i16], hz: f64| {
+            let dot = pcm
+                .iter()
+                .enumerate()
+                .map(|(i, &s)| {
+                    f64::from(s) * (i as f64 * hz * std::f64::consts::TAU / 48000.).sin()
+                })
+                .sum::<f64>();
+            dot * 2. / pcm.len() as f64
+        };
+        let mut f = Levels::default();
+        f.microphone.percent = 50;
+        f.system.percent = 25;
+        let (pcm, m) = combine(f, &role, &mic, &desktop);
+        assert!(!m.clipped);
+        for (hz, wanted) in [(500., 2048.), (1000., 4096.), (2000., 1024.)] {
+            assert!((amplitude(&pcm, hz) - wanted).abs() < 8.);
+        }
+        f.programme.muted = true;
+        let (silent_role, _) = combine(f, &role, &mic, &desktop);
+        assert!(amplitude(&silent_role, 1000.).abs() < 2.);
+        assert!((amplitude(&silent_role, 500.) - 2048.).abs() < 8.);
+        assert!((amplitude(&silent_role, 2000.) - 1024.).abs() < 8.);
+    }
+    #[test]
+    fn packet_boundaries_do_not_accumulate_rate_error() {
+        for rate in [16000, 44100, 48000, 96000] {
+            let mut resampler = Resampler::default();
+            let mut out = vec![];
+            for n in 0..=rate {
+                resampler.push(if n % 2 == 0 { 0.5 } else { -0.5 }, rate, &mut out);
+            }
+            assert_eq!(out.len(), 48000);
+            assert_eq!(out[0], 16384);
+        }
+    }
+    #[test]
+    fn slow_consumption_discards_old_samples_and_stalls_insert_silence() {
+        let mut b = Buffer::default();
+        let now = Instant::now();
+        b.submit(&[1; SAMPLES], now, false);
+        b.submit(&[2; MAX_FRAMES], now, false);
+        assert_eq!(b.dropped, SAMPLES as u64);
+        assert_eq!(b.block(now), [2; SAMPLES]);
+        assert_eq!(b.block(now + Duration::from_secs(1)), [0; SAMPLES]);
+        b.submit(&[3; SAMPLES * 2], now + Duration::from_secs(2), true);
+        assert_eq!(b.block(now + Duration::from_secs(2)), [3; SAMPLES]);
+    }
+}

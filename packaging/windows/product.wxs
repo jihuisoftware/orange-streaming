@@ -13,6 +13,7 @@
         <Directory Id="INSTALLFOLDER" Name="Orange Streaming">
           <Component Id="DesktopProgram" Guid="4FB3C6A5-9D69-4201-A4EE-9C4497217982">
             <File Id="DesktopExe" Source="$(var.DesktopExe)" />
+            <File Id="StudioGuide" Source="packaging/windows/studio.md" />
             <File Id="CharacterGuide" Source="packaging/windows/character-formats.md" />
             <File Id="BlenderGuide" Source="packaging/windows/blender-authoring.md" />
             <File Id="PlatformGuide" Source="packaging/windows/platforms.md" />
@@ -44,7 +45,7 @@
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="DesktopShortcut" Guid="21B8C951-9C17-46C3-BF46-37A41CD8F96E">
         <Shortcut Id="StartMenuShortcut" Name="Orange Streaming" Target="[#DesktopExe]"
-                  WorkingDirectory="INSTALLFOLDER" Description="虚拟角色直播工作室" />
+                  WorkingDirectory="INSTALLFOLDER" Description="通用直播工作台" />
         <RegistryValue Root="HKCU" Key="Software\Orange Streaming\Setup"
                        Name="ShortcutInstalled" Type="integer" Value="1" KeyPath="yes" />
       </Component>

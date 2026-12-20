@@ -42,6 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         [a,b,dest] if a=="avatar" && b=="fox-source" => fox_source::generate(Path::new(dest)),
         [cmd] if cmd=="package-windows" => package::windows(),
+        [cmd] if cmd=="package-node" => package::node(),
         [a,b,root,seconds] if a=="avatar" && b=="bench" => {
             let seconds:u32=seconds.to_str().ok_or("seconds")?.parse()?;
             if !(1..=86_400).contains(&seconds){return Err("duration must be 1..=86400 seconds".into());}
@@ -82,7 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             character_samples::generate(Path::new(root))
         }
         [command, file] if command == "replay" => verify(Path::new(file)),
-        _ => Err("usage: cargo xtask package-windows | replay FILE | avatar check PACK | avatar inspect-glb MODEL.glb | avatar render PACK MOUTH IMAGE | avatar bench PACK SECONDS | avatar export-blender-kit PARENT | avatar verify-blender BLENDER EXPORT_DRIVER NEW_DIRECTORY | avatar fox-source OUTPUT.glb | avatar generate-samples DIRECTORY".into()),
+        _ => Err("usage: cargo xtask package-windows | package-node | replay FILE | avatar check PACK | avatar inspect-glb MODEL.glb | avatar render PACK MOUTH IMAGE | avatar bench PACK SECONDS | avatar export-blender-kit PARENT | avatar verify-blender BLENDER EXPORT_DRIVER NEW_DIRECTORY | avatar fox-source OUTPUT.glb | avatar generate-samples DIRECTORY".into()),
     }
 }
 mod blender;

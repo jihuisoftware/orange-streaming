@@ -1,12 +1,26 @@
 [workspace]
-members = ["apps/desktop", "apps/avatar-worker", "apps/media-worker", "apps/team-server", "crates/avatar", "crates/credentials", "crates/program", "crates/voice", "crates/dialogue", "crates/sessions", "tools/xtask"]
+members = ["apps/desktop", "apps/avatar-worker", "apps/media-worker", "apps/team-server", "crates/avatar", "crates/capture", "crates/credentials", "crates/program", "crates/voice", "crates/dialogue", "crates/sessions", "tools/xtask"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.20"
+version = "0.2.27"
 edition = "2024"
 publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Keep cold 720p sprite compositing within the worker's frame deadline
+# when running the desktop build from target/debug.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.orange-avatar]
+opt-level = 2
+
+[profile.dev.package.orange-program]
+opt-level = 2
+
+[profile.dev.package.orange-capture]
+opt-level = 2

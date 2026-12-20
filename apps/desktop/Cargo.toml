@@ -5,23 +5,37 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+getrandom="0.4"
+base64 = "0.22"
+orange-capture = {path="../../crates/capture"}
 sha2="0.10"
-orange-credentials={path="../../crates/credentials"}
-chrono = {version="0.4",default-features=false,features=["clock","std"]}
-reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}
 eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "x11"] }
 orange-program = { path = "../../crates/program" }
-orange-sessions={path="../../crates/sessions"}
 orange-avatar = { path = "../../crates/avatar" }
 rfd = "0.15"
 tempfile="3"
-rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json.workspace = true
 serde.workspace = true
-orange-dialogue = { path = "../../crates/dialogue" }
 image = { version="0.25",default-features=false,features=["jpeg"] }
-base64 = "0.22"
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+eframe = { version = "0.33", default-features = false, features = ["wgpu"] }
+wgpu = { version = "27", default-features = false, features = ["dx12", "metal", "wgsl", "std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2="0.6"
+objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","block2","AVAudioEngine","AVAudioPlayerNode","AVAudioMixerNode","AVAudioBuffer","AVAudioFormat","AVAudioNode","AVAudioTypes","AVAudioIONode"]}
+
+[target.'cfg(windows)'.dependencies]
+orange-credentials={path="../../crates/credentials"}
+chrono = {version="0.4",default-features=false,features=["clock","std"]}
+reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}
+orange-sessions={path="../../crates/sessions"}
+rusqlite = { version = "0.37", features = ["bundled"] }
+orange-dialogue = { path = "../../crates/dialogue" }
 cpal = "0.16"
-tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util"] }
+tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util","fs"] }
+tokio-util={version="0.7",features=["io"]}
 orange-voice = {path="../../crates/voice"}
 windows = { version = "0.62", features = ["Win32_System_Com","Win32_Media_Audio","Win32_Devices_FunctionDiscovery","Win32_UI_Shell_PropertiesSystem","Win32_System_Com_StructuredStorage","Win32_System_Variant"] }

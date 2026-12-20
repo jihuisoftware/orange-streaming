@@ -1,15 +1,23 @@
+#[cfg(target_os = "macos")]
+mod apple_speech;
 mod captions;
 mod config;
 mod encode;
+mod handoff;
 mod ingest;
 mod listen;
 mod live_voice;
 mod meter;
+mod mixer;
 mod monitor;
 mod native;
 mod output;
 mod playout;
+mod preflight;
+mod recording;
 mod rtmp;
+mod scenes;
+mod standby;
 mod supervisor;
 
 use config::Config;
@@ -25,6 +33,49 @@ use tokio::task::JoinSet;
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    SetStandby {
+        expected: u64,
+        active: bool,
+        #[serde(default)]
+        scene_version: Option<u64>,
+    },
+    SetHandoff {
+        expected: u64,
+        human: bool,
+    },
+    MediaControl {
+        version: u64,
+        revision: u64,
+        layer: u32,
+        transport: orange_program::scene::media::Transport,
+    },
+    DisconnectAudioInputs,
+    SetLevels {
+        expected: u64,
+        levels: orange_program::mix::Levels,
+    },
+    StartRecording {
+        #[serde(default)]
+        expected_run: Option<u64>,
+        recording: orange_program::recording::Recording,
+    },
+    PauseRecording {
+        paused: bool,
+        #[serde(default)]
+        expected_run: Option<u64>,
+    },
+    StopRecording {
+        #[serde(default)]
+        expected_run: Option<u64>,
+    },
+    TakeScene {
+        expected: u64,
+        scene: orange_program::scene::Scene,
+        #[serde(default)]
+        transition: orange_program::scene::transition::Transition,
+        #[serde(default, deserialize_with = "config::read_bindings")]
+        captures: orange_program::scene::capture::Bindings,
+    },
     MonitorFeed {
         canvas: orange_program::canvas::Canvas,
     },
@@ -70,14 +121,196 @@ struct OperatorCommand {
     valid_until_ms: u64,
 }
 
-fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json::Value {
+#[test]
+fn authenticated_take_roundtrips_window_bindings() {
+    use orange_program::scene::{
+        Input, Scene,
+        capture::{Kind, Target},
+    };
+    let mut scene = Scene::new(1, "test".into());
+    scene
+        .add(Input::Capture {
+            standby_on_loss: false,
+            source: Kind::Window,
+            stretch: false,
+            target: Some(Target::Window {
+                handle: 1234,
+                process: 4321,
+                thread: 942,
+                class: "test-window".into(),
+            }),
+        })
+        .unwrap();
+    let input = serde_json::json!({"command":"take_scene","expected":0,"scene":scene,"captures":scene.bindings()});
+    let Command::TakeScene {
+        scene: mut request,
+        captures,
+        ..
+    } = serde_json::from_value(input).unwrap()
+    else {
+        unreachable!()
+    };
+    request.bind(captures).unwrap();
+    assert_eq!(scene, request);
+}
+
+fn control(
+    cmd: Command,
+    room: &Room,
+    stop: &watch::Sender<bool>,
+    host_revision: u64,
+) -> serde_json::Value {
+    let _standby_permit = if matches!(
+        cmd,
+        Command::Ask { .. }
+            | Command::Speak { .. }
+            | Command::Review { .. }
+            | Command::Script { .. }
+            | Command::Interrupt
+            | Command::SetHandoff { .. }
+    ) {
+        match room.standby.permit() {
+            Ok(guard) => Some(guard),
+            Err(error) => return serde_json::json!({"error":error}),
+        }
+    } else {
+        None
+    };
+    let _permit = if matches!(
+        cmd,
+        Command::Ask { .. }
+            | Command::Speak { .. }
+            | Command::Review { .. }
+            | Command::Script { .. }
+            | Command::Interrupt
+    ) {
+        match room.handoff.role_command(host_revision) {
+            Ok(permit) => Some(permit),
+            Err(error) => return serde_json::json!({"error":error}),
+        }
+    } else {
+        None
+    };
     if matches!(cmd, Command::Speak { .. } | Command::Ask { .. })
         && room.voice.is_some()
-        && !monitor::accepts_native_cues()
+        && (!monitor::accepts_native_cues()
+            || room.scenes.as_ref().is_some_and(|s| !s.host_ready()))
     {
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
+        Command::SetStandby {
+            expected,
+            active,
+            scene_version,
+        } => {
+            if !room.local_standby {
+                return serde_json::json!({"error":"standby unavailable"});
+            }
+            match room.standby.change(expected, active, || {
+                if active {
+                    room.suspend_host();
+                } else if room
+                    .scenes
+                    .as_ref()
+                    .is_some_and(|s| !s.can_resume(scene_version))
+                {
+                    return Err("standby scene changed");
+                }
+                Ok(())
+            }) {
+                Ok(revision) => serde_json::json!({"revision":revision}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::SetHandoff { expected, human } => {
+            let Some(voice) = room.voice.as_ref().filter(|_| room.local_handoff) else {
+                return serde_json::json!({"error":"no live presenter"});
+            };
+            match room.handoff.change(expected, human, || {
+                if human {
+                    voice.cancel();
+                }
+                if let Some(p) = &room.script {
+                    p.handoff(human);
+                }
+            }) {
+                Ok(revision) => serde_json::json!({"revision":revision,"human":human}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::MediaControl {
+            version,
+            revision,
+            layer,
+            transport,
+        } => {
+            match room
+                .scenes
+                .as_ref()
+                .ok_or("not a scene programme")
+                .and_then(|s| s.transport(version, revision, layer, transport))
+            {
+                Ok(revision) => serde_json::json!({"media_revision":revision}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::DisconnectAudioInputs => serde_json::json!({"version":room.mixer.disconnect()}),
+        Command::SetLevels { expected, levels } => {
+            if room.config.mix.is_none() {
+                return serde_json::json!({"error":"no local mix"});
+            }
+            match room.mixer.set(expected, levels) {
+                Ok(version) => serde_json::json!({"version":version}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::StartRecording {
+            recording,
+            expected_run,
+        } => {
+            let result = recording.validate(room.config.generated()).and_then(|()| {
+                if room.config.session.is_none()
+                    || recording.canvas.is_some_and(|c| !room.config.has_canvas(c))
+                {
+                    return Err("recording canvas unavailable");
+                }
+                room.recorder.start_if(recording, expected_run)
+            });
+            match result {
+                Ok(()) => serde_json::json!({"started":true}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::PauseRecording {
+            paused,
+            expected_run,
+        } => match room.recorder.pause_if(paused, expected_run) {
+            Ok(()) => serde_json::json!({"paused":paused}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::StopRecording { expected_run } => match room.recorder.stop_if(expected_run) {
+            Ok(()) => serde_json::json!({"stopping_recording":true}),
+            Err(error) => serde_json::json!({"error":error}),
+        },
+        Command::TakeScene {
+            expected,
+            mut scene,
+            transition,
+            captures,
+        } => {
+            match room
+                .scenes
+                .as_ref()
+                .ok_or("not a scene programme")
+                .and_then(|s| {
+                    scene.bind(captures)?;
+                    s.request(expected, scene, transition)
+                }) {
+                Ok(version) => serde_json::json!({"accepted":version}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
         Command::MonitorFeed { .. } => {
             serde_json::json!({"error":"use authenticated session management"})
         }
@@ -151,7 +384,41 @@ fn control(cmd: Command, room: &Room, stop: &watch::Sender<bool>) -> serde_json:
             }
         }
         Command::Snapshot { preview, canvas } => {
+            // Read the revision first. A concurrent change can leave this
+            // snapshot behind, but cannot attach a fresh permit to an old cue.
+            let standby = room.local_standby.then(|| room.standby.snapshot());
+            let handoff = room.local_handoff.then(|| room.handoff.snapshot());
             let mut s = monitor::snapshot(preview, canvas);
+            if let Some(state) = standby {
+                if state["pending"] == true
+                    || s["preview"]["sample_48k"].as_u64() < state["sample_48k"].as_u64()
+                {
+                    s["preview"] = serde_json::Value::Null;
+                }
+                s["standby"] = state;
+            }
+            if let Some(status) = handoff {
+                s["handoff"] = status;
+            }
+            if room.config.mix.is_some() {
+                s["mix"] = room.mixer.snapshot();
+            }
+            s["recording"] = room.recorder.status();
+            s["recording_canvas"] =
+                serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
+            if let Some(scenes) = &room.scenes {
+                s["scene"] = scenes.status();
+                if let Some(host) = &room.config.scene_host {
+                    s["host"] = serde_json::json!({"name":host.name,"digest":host.asset.content_digest().ok()});
+                }
+                if let (Some(pic), Some(cut)) = (
+                    s["preview"]["sample_48k"].as_u64(),
+                    s["scene"]["sample_48k"].as_u64(),
+                ) && pic < cut
+                {
+                    s["preview"] = serde_json::Value::Null;
+                }
+            }
             if let Some(p) = &room.script {
                 s["rundown"] = p.snapshot();
             }
@@ -183,12 +450,13 @@ async fn management(
     stop: watch::Sender<bool>,
 ) -> io::Result<()> {
     let mut buf = Vec::new();
+    const SCENE_COMMAND_LIMIT: u64 = 64 * 1024;
     let count = tokio::time::timeout(
         std::time::Duration::from_secs(3),
-        BufReader::new((&mut socket).take(8193)).read_until(b'\n', &mut buf),
+        BufReader::new((&mut socket).take(SCENE_COMMAND_LIMIT + 1)).read_until(b'\n', &mut buf),
     )
     .await??;
-    if count > 8192 || buf.last() != Some(&b'\n') {
+    if count > SCENE_COMMAND_LIMIT as usize || buf.last() != Some(&b'\n') {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let mut value: serde_json::Value =
@@ -201,7 +469,14 @@ async fn management(
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let expected = object.remove("session_id");
+    let host_revision = match object.remove("host_revision") {
+        None => 0,
+        Some(n) => n.as_u64().ok_or(io::ErrorKind::InvalidInput)?,
+    };
     let cmd = serde_json::from_value(value).map_err(|_| io::ErrorKind::InvalidInput)?;
+    if count > 8192 && !matches!(cmd, Command::TakeScene { .. }) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     if !matches!(cmd, Command::Snapshot { .. })
         && let Some(spec) = &room.config.session
         && expected.as_ref().and_then(serde_json::Value::as_str) != Some(spec.id.as_str())
@@ -211,22 +486,34 @@ async fn management(
     }
     if let Command::MonitorFeed { canvas } = cmd {
         if let Some(spec) = &room.config.session
-            && room.config.native.is_some()
-            && room
-                .config
-                .destinations
-                .iter()
-                .any(|d| d.canvas.unwrap_or_default() == canvas)
+            && room.config.has_canvas(canvas)
         {
-            return room.listen.serve(socket, &spec.id, canvas).await;
+            return room
+                .listen
+                .serve(
+                    socket,
+                    &spec.id,
+                    canvas,
+                    room.config
+                        .mix
+                        .as_ref()
+                        .and_then(|m| m.system.as_deref())
+                        .filter(|_| room.mixer.loopback_in_use()),
+                )
+                .await;
         }
         return socket
             .write_all(b"{\"error\":\"no native monitor feed\"}\n")
             .await;
     }
+    let deadline = if matches!(cmd, Command::TakeScene { .. }) {
+        15
+    } else {
+        3
+    };
     tokio::time::timeout(
-        std::time::Duration::from_secs(3),
-        management_reply(socket, room, stop, cmd),
+        std::time::Duration::from_secs(deadline),
+        management_reply(socket, room, stop, cmd, host_revision),
     )
     .await?
 }
@@ -235,11 +522,46 @@ async fn management_reply(
     room: Arc<Room>,
     stop: watch::Sender<bool>,
     cmd: Command,
+    host_revision: u64,
 ) -> io::Result<()> {
+    if let Command::TakeScene {
+        expected,
+        mut scene,
+        transition,
+        captures,
+    } = cmd
+    {
+        let reply = if scene.guards_capture() && !room.local_standby && !room.config.preview_only()
+        {
+            serde_json::json!({"error":"standby unavailable"})
+        } else if let Some(switcher) = &room.scenes {
+            let frame = room.standby.frame();
+            let worker = room.clone();
+            // The cancellable part only prepares data. A timed-out load cannot
+            // put a scene on air after the control request has been dropped.
+            let stage = tokio::task::spawn_blocking(move || {
+                scene.bind(captures)?;
+                worker
+                    .scenes
+                    .as_ref()
+                    .unwrap()
+                    .prepare(expected, scene, transition)
+            })
+            .await
+            .map_err(io::Error::other)?;
+            match stage.and_then(|p| room.standby.stage(frame, || switcher.enqueue(expected, p))) {
+                Ok(version) => serde_json::json!({"accepted":version}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        } else {
+            serde_json::json!({"error":"not a scene programme"})
+        };
+        return socket.write_all(format!("{reply}\n").as_bytes()).await;
+    }
     if let Command::ViewerCheck { check } = cmd {
         let reply = if let Some(spec) = room.config.session.clone() {
             tokio::task::spawn_blocking(move || {
-                match orange_sessions::user_data().and_then(|dir| {
+                match user_data().and_then(|dir| {
                     orange_sessions::observe_viewer(&dir, spec.room_id, &spec.id, &check, || {
                         monitor::connection_is_sending(&check.destination, check.connection)
                     })
@@ -265,7 +587,7 @@ async fn management_reply(
         socket.write_all(b"{\"stopping\":true}\n").await?;
         stop.send_replace(true);
     } else {
-        let reply = control(cmd, &room, &stop);
+        let reply = control(cmd, &room, &stop, host_revision);
         socket.write_all(format!("{reply}\n").as_bytes()).await?;
     }
     Ok(())
@@ -280,14 +602,74 @@ fn line(input: &mut impl BufRead) -> io::Result<Option<String>> {
     Ok((size > 0).then_some(line))
 }
 
+fn independent() -> bool {
+    std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == "--studio-output")
+}
+fn user_data() -> orange_sessions::Result<std::path::PathBuf> {
+    let root = orange_sessions::user_data()?;
+    Ok(if independent() {
+        root.join("SceneStudio")
+    } else {
+        root
+    })
+}
+fn main() -> io::Result<()> {
+    let result = run_app();
+    if let Err(problem) =
+        orange_capture::wait_for_capture_shutdown(std::time::Duration::from_secs(3))
+    {
+        eprintln!("{problem}");
+    }
+    result
+}
+
+fn run_app() -> io::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--scene-protocol") {
+        println!(
+            "{}",
+            serde_json::json!({"protocol":1,"version":env!("CARGO_PKG_VERSION")})
+        );
+        return Ok(());
+    }
+    #[cfg(any(windows, unix))]
+    if std::env::args().nth(1).as_deref() == Some("--check-audio") {
+        let token = line(&mut io::stdin().lock())?.ok_or(io::ErrorKind::InvalidInput)?;
+        let token = token.trim();
+        if token.len() != 32 || !token.bytes().all(|n| n.is_ascii_hexdigit()) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        return mixer::diagnose(token);
+    }
+    #[cfg(any(windows, unix))]
+    if std::env::args().nth(1).as_deref() == Some("--capture-source") {
+        let raw = line(&mut io::stdin().lock())?.ok_or(io::ErrorKind::InvalidInput)?;
+        return tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(orange_capture::shared::serve(&raw));
+    }
+    worker()
+}
 #[tokio::main]
-async fn main() -> io::Result<()> {
+async fn worker() -> io::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--encoders") {
+        let choices = encode::encoders().map_err(|_| io::Error::other("无法枚举视频编码器"))?;
+        println!("{}", serde_json::to_string(&choices)?);
+        return Ok(());
+    }
     let raw = line(&mut io::stdin().lock())?
         .ok_or(io::Error::other("expected configuration on stdin"))?;
     let supervised = std::env::args().nth(1).as_deref() == Some("--supervised");
     let invalid = |_| io::Error::other("invalid worker configuration");
     let raw = raw.trim_start_matches('\u{feff}');
-    let (config, lease) = if supervised {
+    if std::env::args().nth(1).as_deref() == Some("--preflight") {
+        let report = preflight::inspect(raw);
+        println!("{}", serde_json::to_string(&report)?);
+        return Ok(());
+    }
+    let (mut config, lease) = if supervised {
         let first: supervisor::Initial = serde_json::from_str(raw).map_err(invalid)?;
         (
             first.config,
@@ -297,6 +679,22 @@ async fn main() -> io::Result<()> {
         (serde_json::from_str::<Config>(raw).map_err(invalid)?, None)
     };
     config.validate().map_err(io::Error::other)?;
+    if !supervised && config.team_switch.is_some() {
+        return Err(io::Error::other("scene control requires supervisor"));
+    }
+    if !config.captures.is_empty() && (supervised || config.scene.is_none()) {
+        return Err(io::Error::other("capture requires a local scene"));
+    }
+    if let Some(scene) = config.scene.as_mut() {
+        scene
+            .bind(std::mem::take(&mut config.captures))
+            .map_err(io::Error::other)?;
+    }
+    if supervised && (config.recording.is_some() || config.mix.is_some()) {
+        return Err(io::Error::other(
+            "local recording and capture require a desktop worker",
+        ));
+    }
     let listener = TcpListener::bind(config.listen).await?;
     let admin = if config.control_token.is_some() {
         Some(
@@ -311,6 +709,7 @@ async fn main() -> io::Result<()> {
         None
     };
     let control_addr = admin.as_ref().map(TcpListener::local_addr).transpose()?;
+    let _publishers;
     let mut history = if let Some(spec) = &config.session {
         let mut targets = Vec::new();
         for d in &config.destinations {
@@ -321,7 +720,7 @@ async fn main() -> io::Result<()> {
                 url.as_str(),
                 &d.stream_key,
             );
-            target.canvas = config.native.as_ref().map(|_| d.canvas.unwrap_or_default());
+            target.canvas = config.generated().then(|| d.canvas.unwrap_or_default());
             target.platform = d.platform;
             target.ca_sha256 = d
                 .trust_anchor
@@ -331,19 +730,19 @@ async fn main() -> io::Result<()> {
                 .map_err(io::Error::other)?;
             targets.push(target);
         }
+        _publishers = orange_sessions::reserve_outputs(
+            &orange_sessions::user_data().map_err(io::Error::other)?,
+            &targets,
+        )
+        .map_err(io::Error::other)?;
         Some(
             orange_sessions::Journal::begin_programme(
-                &orange_sessions::user_data().map_err(io::Error::other)?,
+                &user_data().map_err(io::Error::other)?,
                 spec,
-                if config.native.is_some() {
-                    "native"
-                } else {
-                    "external"
-                },
-                config.native.as_ref().map_or("", |s| s.opening.as_str()),
+                config.mode(),
+                config.host().map_or("", |s| s.opening.as_str()),
                 config
-                    .native
-                    .as_ref()
+                    .host()
                     .map(|s| &s.rundown)
                     .unwrap_or(&orange_program::rundown::Rundown::default()),
                 &targets,
@@ -363,7 +762,7 @@ async fn main() -> io::Result<()> {
         .iter()
         .map(|_| watch::channel(true).0)
         .collect();
-    let (script, voice) = if let Some(source) = &config.native {
+    let (script, voice) = if let Some(source) = config.host() {
         let profile = source
             .rundown
             .presenters
@@ -383,7 +782,29 @@ async fn main() -> io::Result<()> {
     } else {
         (None, None)
     };
+    let recorder = Arc::new(recording::Recorder::new(
+        history.as_ref().map(|s| s.reporter()),
+    ));
+    if let Some(spec) = config.recording.clone() {
+        recorder.start(spec).map_err(io::Error::other)?;
+    }
     let room = Arc::new(Room {
+        local_standby: !supervised
+            && config.session.is_some()
+            && config.generated()
+            && !config.preview_only(),
+        standby: Default::default(),
+        local_handoff: !supervised
+            && voice.is_some()
+            && !config.preview_only()
+            && config.session.is_some(),
+        handoff: handoff::Handoff::default(),
+        mixer: mixer::Mixer::new(config.mix.as_ref()).in_scope(config.control_token.as_deref()),
+        recorder,
+        scenes: config
+            .scene
+            .as_ref()
+            .map(|_| scenes::Switcher::new(&config)),
         listen: listen::Hub::new(),
         script,
         voice,
@@ -409,6 +830,31 @@ async fn main() -> io::Result<()> {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_millis();
+                if now < u128::from(msg.valid_until_ms)
+                    && let Command::SetStandby {
+                        expected,
+                        active,
+                        scene_version: None,
+                    } = &msg.operator_command
+                    && controls
+                        .standby
+                        .team_change(*expected, *active, msg.receipt, || {
+                            if *active {
+                                if let Some(voice) = &controls.voice {
+                                    voice.cancel();
+                                }
+                            } else if controls.config.scene_host.is_some()
+                                && !controls.scenes.as_ref().is_some_and(|s| s.host_ready())
+                            {
+                                return false;
+                            }
+                            true
+                        })
+                {
+                    // The periodic status carries the receipt only after all
+                    // output variants have submitted the requested frame.
+                    continue;
+                }
                 let fresh = now < u128::from(msg.valid_until_ms)
                     && matches!(
                         msg.operator_command,
@@ -418,7 +864,7 @@ async fn main() -> io::Result<()> {
                             | Command::Interrupt
                     );
                 let accepted = fresh
-                    && control(msg.operator_command, &controls, &stop)
+                    && control(msg.operator_command, &controls, &stop, 0)
                         .get("error")
                         .is_none();
                 monitor::report(
@@ -428,36 +874,43 @@ async fn main() -> io::Result<()> {
             }
             match serde_json::from_str(&message) {
                 Ok(cmd) => {
-                    let _ = control(cmd, &controls, &stop);
+                    let _ = control(cmd, &controls, &stop, 0);
                 }
                 Err(_) => eprintln!("invalid worker command"),
             }
         }
-        if supervised {
+        if controls.config.preview_only() || independent() {
+            // An independent studio has no reattachable control credentials.
+            // EOF must close the writer and network even if the editor crashed.
+            stop.send_replace(true);
+        } else if supervised {
             std::process::exit(75);
         }
     });
     monitor::report(
         serde_json::json!({"listening":listener.local_addr()?.to_string(),"control":control_addr}),
     );
-    let metered = supervised && room.config.native.is_some();
+    let metered = supervised && room.config.generated();
     if metered {
-        meter::init(room.config.destinations.iter().map(|d| d.id.as_str()));
+        meter::init(
+            room.config.destinations.iter().map(|d| d.id.as_str()),
+            room.config.video.rate,
+        );
     }
     let usage_task = metered.then(|| {
-        tokio::spawn(async {
+        let live = room.clone();
+        tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-                meter::publish(false);
+                meter::publish(false, &live);
             }
         })
     });
     let mut clients = JoinSet::new();
-    let native_session = if let Some(source) = room.config.native.clone() {
-        monitor::report(serde_json::json!({"mode":"native","source":"preparing"}));
+    let native_session = if room.config.generated() {
+        monitor::report(serde_json::json!({"mode":room.config.mode(),"source":"preparing"}));
         Some(tokio::spawn(native::run(
             Arc::clone(&room),
-            source,
             stopped.clone(),
         )))
     } else {
@@ -508,12 +961,16 @@ async fn main() -> io::Result<()> {
     if let Some(script) = &room.script {
         script.shutdown();
     }
+    let recording_ok = room.recorder.finish();
     if let Some(journal) = history.as_mut() {
         journal.close(reason).map_err(io::Error::other)?;
     }
     if let Some(task) = usage_task {
         task.abort();
-        meter::publish(true);
+        meter::publish(true, &room);
+    }
+    if independent() && !recording_ok {
+        return Err(io::Error::other("recording did not finish cleanly"));
     }
     Ok(())
 }

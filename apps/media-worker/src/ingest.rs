@@ -16,12 +16,28 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 pub struct Room {
+    pub local_handoff: bool,
+    pub local_standby: bool,
+    pub standby: crate::standby::Standby,
+    pub handoff: crate::handoff::Handoff,
+    pub mixer: crate::mixer::Mixer,
+    pub recorder: Arc<crate::recording::Recorder>,
+    pub scenes: Option<crate::scenes::Switcher>,
     pub listen: crate::listen::Hub,
     pub script: Option<crate::playout::Player>,
     pub voice: Option<crate::live_voice::Voice>,
     pub config: Config,
     pub switches: Vec<watch::Sender<bool>>,
     pub publisher: Semaphore,
+}
+
+impl Room {
+    pub fn suspend_host(&self) {
+        self.handoff.invalidate();
+        if let Some(voice) = &self.voice {
+            voice.cancel();
+        }
+    }
 }
 
 pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
@@ -31,7 +47,7 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
         ServerSession::new(ServerSessionConfig::new()).map_err(io::Error::other)?;
     let mut events = VecDeque::from(initial);
     let mut permit = None;
-    let feed = Feed::new();
+    let feed = Feed::new(room.recorder.clone(), None);
     let mut outputs = JoinSet::new();
     events.extend(session.handle_input(&remaining).map_err(io::Error::other)?);
     let mut buf = [0; 16384];
@@ -121,6 +137,7 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
     .await;
     outputs.shutdown().await;
     if permit.is_some() {
+        room.recorder.disconnected();
         crate::monitor::report(serde_json::json!({"source":"idle"}));
     }
     result

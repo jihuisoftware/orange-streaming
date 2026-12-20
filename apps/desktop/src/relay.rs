@@ -2,6 +2,7 @@ use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
 use eframe::egui;
 use orange_program::canvas::Canvas;
+use orange_program::signal::TestPattern;
 use orange_sessions::Launch;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -11,6 +12,19 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+mod handoff;
+mod mixer;
+mod pattern;
+mod preflight;
+mod recording;
+pub(crate) mod scenes;
+mod standby;
+mod transitions;
+mod video;
+use orange_program::mix::{Levels, Mix};
+use orange_program::recording::Recording;
+use orange_program::scene::Scene;
+use orange_program::scene::transition::Transition;
 
 #[derive(Default, Clone, Deserialize, serde::Serialize)]
 struct Target {
@@ -43,13 +57,42 @@ fn split_publish_url(raw: &str) -> Result<(String, String), &'static str> {
     Ok((server, key))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Scene,
+    External,
+    Actor,
+    Pattern,
+}
+
+enum StartSource {
+    Scene(Scene, Option<Box<NativeStart>>),
+    External,
+    Actor(Box<NativeStart>),
+    Pattern(TestPattern),
+}
+
 enum Action {
+    MediaControl(u64, u64, u32, orange_program::scene::media::Transport),
+    DisconnectAudioInputs,
+    SetLevels(u64, Levels),
+    StartRecording(Recording, Option<u64>),
+    PauseRecording(bool, Option<u64>),
+    StopRecording(Option<u64>),
+    TakeScene(u64, Scene, Transition),
     ViewerCheck(orange_program::viewing::Check),
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, String, String),
     Inspect(Canvas, bool),
-    Start(Vec<(String, Target)>, Option<Box<NativeStart>>, Launch),
+    Start(
+        Vec<(String, Target)>,
+        StartSource,
+        Launch,
+        Option<Recording>,
+        Option<Box<Mix>>,
+        Box<preflight::Task>,
+    ),
     Toggle(String, bool),
     Speak(String, String),
     Interrupt,
@@ -65,6 +108,10 @@ struct NativeStart {
 
 #[derive(Deserialize)]
 struct Output {
+    #[serde(default)]
+    quality: Value,
+    #[serde(default)]
+    progress_age_ms: Option<u64>,
     #[serde(default)]
     connection: i64,
     #[serde(default)]
@@ -83,6 +130,20 @@ struct Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    standby: Option<standby::Status>,
+    #[serde(default)]
+    handoff: Option<handoff::Status>,
+    #[serde(default)]
+    host: Value,
+    #[serde(default)]
+    mix: Value,
+    #[serde(default)]
+    recording: Value,
+    #[serde(default)]
+    recording_canvas: Option<Canvas>,
+    #[serde(default)]
+    scene: Value,
     #[serde(default)]
     rundown: Value,
     #[serde(default)]
@@ -124,7 +185,12 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
         }
         Err(e) => return Err(e),
     };
-    socket.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let scene_request = value["command"] == "take_scene";
+    socket.set_read_timeout(Some(Duration::from_secs(if scene_request {
+        16
+    } else {
+        2
+    })))?;
     socket.set_write_timeout(Some(Duration::from_secs(2)))?;
     value["token"] = token.into();
     writeln!(socket, "{value}")?;
@@ -134,8 +200,31 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
         serde_json::from_str(&reply).map_err(|_| io::Error::other("无法验证媒体进程响应"))?;
     if let Some(error) = reply["error"].as_str() {
         return Err(io::Error::other(match error {
+            "protected source missing" => "受保护的来源仍未恢复，请检查画面或切换到可用场景",
+            "standby unavailable" => "当前节目不支持备用画面",
+            "standby changed" | "standby pending" => "备用画面状态已改变，请核对本场输出后重试",
+            "standby scene changed" => "场景已变化或正在切换，请重新核对恢复目标",
+            "on standby" => "备用画面期间暂停主持操作",
+            "human in control" => "当前由真人接管，角色播报已停用",
+            "handoff changed" => "主持状态已改变，请核对本场最新状态",
+            "handoff pending" => "主持交接尚未生效，请稍候",
+            "no live presenter" => "本场没有可交接的角色",
             "programme changed" => "节目播放位置已改变，请查看当前段后重试",
             "stale session" => "当前场次已更换，请刷新中控后重试",
+            "scene changed" => "其他操作已切换场景，请核对播出画面后重试",
+            "scene change pending" => "上一场景正在切换，请稍候",
+            "recording changed" => "本场已经开始新一次录制，旧指令未执行，请核对录制状态",
+            "recording busy" => "上一次录像尚未结束，请稍候再试",
+            "recording inactive" => "录像已停止，请重新开始录制",
+            "mix changed" => "节目混音已被其他窗口修改，请核对后重试",
+            "本场未绑定虚拟形象" => "本场未绑定虚拟形象，请在开播前准备角色场景",
+            "场景与本场角色版本不同" => "本场角色版本已固定，请使用同一版本的角色",
+            "角色预加载失败，请检查素材和渲染进程" => {
+                "角色预加载失败，原节目继续播出"
+            }
+            "media changed" => "媒体播放状态已变化，请刷新后重试",
+            "recording canvas unavailable" => "当前场次未生成该画幅，请重新选择",
+            _ if scene_request => "场景未切换，请检查采集来源、音视频、图片和字体后重试",
             _ => "媒体进程拒绝操作",
         }));
     }
@@ -168,23 +257,72 @@ impl Manager {
     fn start(
         &self,
         targets: Vec<(String, Target)>,
-        native: Option<NativeStart>,
+        source: StartSource,
         session: Option<Launch>,
+        recording: Option<Recording>,
+        mix: Option<Mix>,
+        check: Option<preflight::Task>,
     ) -> io::Result<Option<Snapshot>> {
-        if let Some(active) = self.inspect()? {
+        if !check.as_ref().is_some_and(|c| c.check_only)
+            && let Some(active) = self.inspect()?
+        {
             return Ok(Some(active));
         }
+        let generated = !matches!(source, StartSource::External);
+        let (native, pattern, scene, scene_host) = match source {
+            StartSource::External => (None, None, None, None),
+            StartSource::Actor(actor) => (Some(actor), None, None, None),
+            StartSource::Pattern(pattern) => (None, Some(pattern), None, None),
+            StartSource::Scene(scene, host) => (None, None, Some(scene), host),
+        };
         let dest: Vec<_> = targets
             .into_iter()
-            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"platform":target.platform,"trust_anchor":target.trust_anchor,"canvas":native.as_ref().map(|_|target.canvas)}))
+            .map(|(id, target)| json!({"id":id,"server":target.server,"stream_key":target.key,"platform":target.platform,"trust_anchor":target.trust_anchor,"canvas":generated.then_some(target.canvas)}))
             .collect();
-        let config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
+        let mut config = json!({"listen":self.input,"app":"live","stream_key":self.ingest_key,"native":native,"session":session,
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
+        if let Some(recording) = recording {
+            config["recording"] = json!(recording);
+        }
+        if generated && let Some(request) = &check {
+            config["standby"] = json!(request.standby);
+            if request.video != Default::default() {
+                config["video"] = json!(request.video);
+            }
+        }
+        if let Some(mix) = mix {
+            config["mix"] = json!(mix);
+        }
+        if let Some(pattern) = pattern {
+            config["test_pattern"] = json!(pattern);
+        }
+        if let Some(scene) = scene {
+            if let Some(host) = scene_host {
+                config["scene_host"] = json!(host);
+            }
+            config["captures"] = json!(scene.bindings());
+            config["scene"] = json!(scene);
+        }
         let payload = serde_json::to_vec(&config)?;
         if payload.len() + 1 > 256 * 1024 {
             return Err(io::Error::other(
                 "开播配置超过 256 KiB，请减少节目内容或资料数量",
             ));
+        }
+        if let Some(check) = check {
+            let report = preflight::run(&self.executable, &payload)?;
+            let failure =
+                (!report.ready()).then(|| report.failure().unwrap_or("本机检查未完成").to_owned());
+            let _ = check.result.send(report);
+            if check.check_only {
+                return Ok(None);
+            }
+            if let Some(reason) = failure {
+                return Err(io::Error::other(reason));
+            }
+            if let Some(active) = self.inspect()? {
+                return Ok(Some(active));
+            }
         }
         let mut child = Command::new(&self.executable)
             .creation_flags(0x08000000)
@@ -229,17 +367,63 @@ impl Manager {
         started
     }
 
-    fn execute(&self, action: Action, expected: Option<String>) -> io::Result<Option<Snapshot>> {
+    fn execute(
+        &self,
+        action: Action,
+        expected: Option<(String, u64)>,
+    ) -> io::Result<Option<Snapshot>> {
         let stopping = matches!(action, Action::Stop);
+        let host_command = matches!(
+            action,
+            Action::Speak(..)
+                | Action::Ask(..)
+                | Action::Interrupt
+                | Action::Review(..)
+                | Action::Script(..)
+        );
+        let recording_run = match &action {
+            Action::StartRecording(_, run)
+            | Action::PauseRecording(_, run)
+            | Action::StopRecording(run) => *run,
+            _ => None,
+        };
         let mut message = match action {
+            Action::MediaControl(version, revision, layer, transport) => {
+                json!({"command":"media_control","version":version,"revision":revision,"layer":layer,"transport":transport})
+            }
+            Action::DisconnectAudioInputs => json!({"command":"disconnect_audio_inputs"}),
+            Action::SetLevels(expected, levels) => {
+                json!({"command":"set_levels","expected":expected,"levels":levels})
+            }
+            Action::StartRecording(spec, _) => {
+                json!({"command":"start_recording","recording":spec})
+            }
+            Action::PauseRecording(paused, _) => {
+                json!({"command":"pause_recording","paused":paused})
+            }
+            Action::StopRecording(_) => json!({"command":"stop_recording"}),
+            Action::TakeScene(version, scene, transition) => {
+                let mut request = json!({"command":"take_scene","expected":version,"scene":scene,"captures":scene.bindings()});
+                if transition != Transition::default() {
+                    request["transition"] = json!(transition);
+                }
+                request
+            }
             Action::ViewerCheck(check) => json!({"command":"viewer_check","check":check}),
             Action::Review(id, text) => json!({"command":"review","generation":id,"text":text}),
             Action::Script(id, revision, operation) => {
                 json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
             }
             Action::Inspect(canvas, picture) => return self.preview(canvas, picture),
-            Action::Start(targets, native, spec) => {
-                return self.start(targets, native.map(|source| *source), Some(spec));
+            Action::Start(targets, source, spec, recording, mix, check) => {
+                return self.start(
+                    targets,
+                    source,
+                    Some(spec),
+                    recording,
+                    mix.map(|m| *m),
+                    Some(*check),
+                );
             }
             Action::Ask(id, model, question) => {
                 json!({"command":"ask","request_id":id,"model":model,"question":question})
@@ -251,15 +435,62 @@ impl Manager {
             }
             Action::Stop => json!({"command":"shutdown"}),
         };
-        if let Some(session) = expected {
-            message["session_id"] = session.into();
+        if let Some(run) = recording_run {
+            message["expected_run"] = run.into();
         }
-        request(self.address, &self.token, message)?;
-        if stopping { Ok(None) } else { self.inspect() }
+        if let Some((session, revision)) = expected {
+            message["session_id"] = session.into();
+            if host_command && revision > 0 {
+                message["host_revision"] = revision.into();
+            }
+        }
+        let message_session = message["session_id"].as_str().map(str::to_owned);
+        let reply = request(self.address, &self.token, message)?;
+        if !stopping {
+            return self.inspect();
+        }
+        if reply.is_none_or(|r| r["stopping"] != true) {
+            return Err(io::Error::other("未收到结束确认，请核对当前场次"));
+        }
+        if let Some(id) = message_session {
+            let until = Instant::now() + Duration::from_secs(6);
+            let dir = orange_sessions::user_data().map_err(io::Error::other)?;
+            loop {
+                if let Some(reason) =
+                    orange_sessions::end_reason(&dir, &id).map_err(io::Error::other)?
+                {
+                    return if reason == "operator_stop" {
+                        Ok(None)
+                    } else {
+                        Err(io::Error::other("本场异常结束，请检查场次记录与录像"))
+                    };
+                }
+                if Instant::now() >= until {
+                    return Err(io::Error::other(
+                        "已请求停止，尚未确认收尾，请核对场次记录与最后一段录像",
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(120));
+            }
+        }
+        Ok(None)
     }
 }
 
+type Job = (Action, Option<(String, u64)>);
+
 pub struct Relay {
+    capture_scope: orange_capture::Scope,
+    video: video::Panel,
+    preflight: preflight::Panel,
+    starting: bool,
+    standby: standby::Panel,
+    end: Option<standby::End>,
+    closing: bool,
+    handoff: handoff::Panel,
+    auto_host: bool,
+    mixer: mixer::Panel,
+    recording: recording::Panel,
     listening: crate::listening::Panel,
     viewer: crate::viewing::Editor,
     preview_canvas: Canvas,
@@ -271,11 +502,14 @@ pub struct Relay {
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
     model: String,
-    use_actor: bool,
+    source: Source,
+    pattern: Option<pattern::Panel>,
+    scenes: Option<scenes::Editor>,
+    transitions: transitions::Panel,
     announce: String,
     inputs: [Target; 2],
     ingest_key: String,
-    commands: mpsc::Sender<(Action, Option<String>)>,
+    commands: mpsc::Sender<Job>,
     replies: mpsc::Receiver<io::Result<Option<Snapshot>>>,
     snapshot: Option<Snapshot>,
     busy: bool,
@@ -285,6 +519,9 @@ pub struct Relay {
 
 impl Relay {
     pub fn cancel_input(&mut self) {
+        if let Some(editor) = &mut self.scenes {
+            editor.stop_preview();
+        }
         self.mic.cancel();
         self.listening.stop();
     }
@@ -294,16 +531,22 @@ impl Relay {
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let [token, ingest_key] = store.relay_keys()?;
         let (input, address) = store.ports()?;
-        let listening = crate::listening::Panel::new(address, token.clone());
         let manager = Manager {
             executable: std::env::current_exe()?.with_file_name("orange-media-worker.exe"),
             input,
             address,
             token,
-            ingest_key: ingest_key.clone(),
+            ingest_key,
         };
         let (commands, jobs) = mpsc::channel();
         let (result, replies) = mpsc::channel();
+        let inputs = match store.saved_destinations()? {
+            Some(data) => serde_json::from_slice(&data)?,
+            None => Default::default(),
+        };
+        let mut relay = Self::connected(&manager, inputs, rehearsal_model, commands, replies);
+        relay.video.profile = store.video()?;
+        relay.standby.slate = store.standby()?;
         std::thread::spawn(move || {
             for (action, session) in jobs {
                 if result.send(manager.execute(action, session)).is_err() {
@@ -311,42 +554,67 @@ impl Relay {
                 }
             }
         });
-        let mut relay = Self {
-            listening,
+        relay.submit(Action::Inspect(Canvas::default(), true));
+        Ok(relay)
+    }
+
+    fn connected(
+        manager: &Manager,
+        inputs: [Target; 2],
+        rehearsal_model: &str,
+        commands: mpsc::Sender<Job>,
+        replies: mpsc::Receiver<io::Result<Option<Snapshot>>>,
+    ) -> Self {
+        Self {
+            preflight: Default::default(),
+            video: Default::default(),
+            starting: false,
+            capture_scope: orange_capture::Scope::new(&manager.token, manager.executable.clone()),
+            standby: standby::Panel::new(manager.address, manager.token.clone()),
+            end: None,
+            closing: false,
+            handoff: handoff::Panel::new(manager.address, manager.token.clone()),
+            auto_host: false,
+            recording: Default::default(),
+            mixer: Default::default(),
+            listening: crate::listening::Panel::new(manager.address, manager.token.clone()),
             preview_canvas: Canvas::default(),
             viewer: Default::default(),
             review_id: None,
             review_text: String::new(),
-            input,
+            input: manager.input,
             inspecting: false,
             mic: Microphone::default(),
             preview: None,
             question: String::new(),
             model: rehearsal_model.to_owned(),
-            use_actor: true,
+            source: Source::Actor,
+            pattern: None,
+            scenes: None,
+            transitions: transitions::Panel::default(),
             announce: String::new(),
-            inputs: match store.saved_destinations()? {
-                Some(data) => serde_json::from_slice(&data)?,
-                None => Default::default(),
-            },
-            ingest_key,
+            inputs,
+            ingest_key: manager.ingest_key.clone(),
             commands,
             replies,
             snapshot: None,
             busy: false,
             last: Instant::now(),
             error: String::new(),
-        };
-        relay.submit(Action::Inspect(Canvas::default(), true));
-        Ok(relay)
+        }
     }
 
     fn submit(&mut self, action: Action) {
+        self.starting = matches!(&action,Action::Start(..,check) if !check.check_only);
+        self.closing = matches!(action, Action::Stop);
         self.inspecting = matches!(action, Action::Inspect(..));
         if !self.inspecting {
             self.error.clear();
         }
-        let session = self.snapshot.as_ref().and_then(|s| s.session_id.clone());
+        let session = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| Some((s.session_id.clone()?, s.handoff.map_or(0, |h| h.revision))));
         self.busy = self.commands.send((action, session)).is_ok();
         if !self.busy {
             self.error = "后台控制线程已退出".into();
@@ -365,10 +633,19 @@ impl Relay {
         self.mic.guard(ui.ctx());
         if let Ok(reply) = self.replies.try_recv() {
             self.busy = false;
+            self.closing = false;
             self.last = Instant::now();
             match reply {
                 Ok(snapshot) => {
+                    if self.starting && snapshot.is_some() {
+                        self.recording.started();
+                        self.auto_host = false;
+                        self.pattern = None;
+                        self.mixer.take();
+                        self.preflight = Default::default();
+                    }
                     if let Some(s) = &snapshot
+                        && s.recording_canvas != Some(self.preview_canvas)
                         && !s
                             .destinations
                             .iter()
@@ -378,6 +655,7 @@ impl Relay {
                             .destinations
                             .iter()
                             .find_map(|o| o.canvas)
+                            .or(s.recording_canvas)
                             .unwrap_or_default();
                     }
                     if let Some(pic) = snapshot.as_ref().and_then(|s| s.preview.as_ref()) {
@@ -409,6 +687,9 @@ impl Relay {
                         self.mic.cancel();
                         self.listening.stop();
                         self.review_id = None;
+                        self.handoff.reset();
+                        self.standby.reset();
+                        self.end = None;
                         self.review_text.clear();
                         self.question.clear();
                         self.announce.clear();
@@ -418,12 +699,25 @@ impl Relay {
                 Err(e) => self.error = e.to_string(),
             }
         }
-        let interval = if self.snapshot.as_ref().is_some_and(|s| s.mode == "native") {
+        let interval = if self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.scene["pending"] == true)
+        {
+            Duration::from_millis(65)
+        } else if self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| matches!(s.mode.as_str(), "native" | "test_pattern" | "scene"))
+        {
             Duration::from_millis(220)
         } else {
             Duration::from_secs(2)
         };
-        if !self.busy && self.last.elapsed() >= interval {
+        if !self.busy
+            && self.last.elapsed() >= interval
+            && !ui.input(|i| i.key_pressed(egui::Key::F9))
+        {
             self.submit(Action::Inspect(
                 self.preview_canvas,
                 self.listening.needs_snapshot(),
@@ -436,31 +730,102 @@ impl Relay {
         });
         ui.heading("直播中控");
         ui.add_space(8.0);
-        if self.snapshot.is_none() {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.use_actor, true, "当前角色");
-                ui.selectable_value(&mut self.use_actor, false, "外部节目");
-            });
-            if self.use_actor {
-                ui.label(format!("节目源：{actor_name} · 25 fps"));
-                ui.label("开播后，后台会使用房间的开场词生成中文播报。");
-            }
+        if self.closing {
+            ui.label("正在结束本场并等待场次记录收尾…");
         }
-        let native = self
+        let covered = self
             .snapshot
             .as_ref()
-            .map_or(self.use_actor, |s| s.mode == "native");
+            .is_some_and(|s| self.standby.show(ui, s));
+        let human = covered
+            || self
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| self.handoff.show(ui, s));
+        if human {
+            self.mic.cancel();
+            self.review_id = None;
+            self.review_text.clear();
+        }
+        if self.snapshot.is_none() {
+            ui.horizontal(|ui| {
+                ui.strong("节目源");
+                ui.selectable_value(&mut self.source, Source::Scene, "场景制作");
+                ui.selectable_value(&mut self.source, Source::External, "外部节目");
+                ui.selectable_value(&mut self.source, Source::Actor, "虚拟角色");
+                ui.selectable_value(&mut self.source, Source::Pattern, "测试信号");
+            });
+            if self.source == Source::Actor {
+                ui.label(format!("当前角色 · {actor_name}"));
+                ui.label("在「角色排练」选择 2D 或 3D 形象并编辑开场词，开播后由角色播报。");
+            }
+            if self.source == Source::Pattern {
+                self.pattern
+                    .get_or_insert_with(pattern::Panel::new)
+                    .show(ui);
+            } else {
+                self.pattern = None;
+            }
+        }
+        let source = self
+            .snapshot
+            .as_ref()
+            .map_or(self.source, |s| match s.mode.as_str() {
+                "scene" => Source::Scene,
+                "native" => Source::Actor,
+                "test_pattern" => Source::Pattern,
+                _ => Source::External,
+            });
+        let generated = source != Source::External;
+        if self.snapshot.is_none() {
+            self.recording.configure(ui, generated);
+            if generated {
+                self.video.show(ui, store, room.id);
+                self.standby.setup(ui, store, room.id);
+                self.mixer.setup(ui, source);
+            }
+        }
+        if source == Source::Scene {
+            if self.scenes.is_none() {
+                match store.scenes() {
+                    Ok(deck) => self.scenes = Some(scenes::Editor::new(deck)),
+                    Err(e) => {
+                        ui.colored_label(ui.visuals().error_fg_color, format!("场景读取失败：{e}"));
+                    }
+                }
+            }
+            if let Some(editor) = &mut self.scenes {
+                editor.use_capture_scope(&self.capture_scope);
+                editor.select_actor(asset, actor_name);
+                ui.group(|ui| editor.show(ui, store, room));
+                if self.snapshot.is_none() && editor.uses_actor(asset) {
+                    ui.label(format!(
+                        "本场预留角色 · {actor_name}。切入含形象的场景后可插播和问答。"
+                    ));
+                    ui.checkbox(&mut self.auto_host, "角色出场时自动播报房间开场词和节目单");
+                }
+            }
+        } else if let Some(editor) = &mut self.scenes {
+            editor.stop_preview();
+        }
         if !self
             .snapshot
             .as_ref()
-            .is_some_and(|s| s.source == "publishing" && native)
+            .is_some_and(|s| s.source == "publishing" && generated)
         {
             self.mic.cancel();
             self.listening.stop();
+        } else if source == Source::Scene
+            && self
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| !s.scene["renderer_pid"].is_u64() || s.scene["pending"] == true)
+        {
+            self.mic.cancel();
         }
-        if !native {
+        if !generated {
             ui.label(
-                "在 OBS 中选择自定义推流服务。启动接收后，即可把一路节目同时发送到选定目的地。",
+                "启动接收后，从本机 OBS 等软件推送 RTMP 节目。转推保留原画幅，使用 H.264 视频和 AAC 音频。备用画面与静音请在上游切换。",
             );
             ui.horizontal(|ui| {
                 ui.monospace(format!("rtmp://{}/live", self.input));
@@ -474,10 +839,15 @@ impl Relay {
         }
         ui.separator();
         if let Some(snapshot) = &self.snapshot {
-            ui.label(match (snapshot.source.as_str(), native) {
-                ("publishing", true) => "角色节目正在播出",
-                ("publishing", false) => "正在接收节目",
-                ("preparing", _) => "正在准备角色与编码器",
+            let local_only = snapshot.destinations.is_empty();
+            ui.label(match (snapshot.source.as_str(), source) {
+                ("publishing", _) if covered => "正在进行备用画面控制，请核对中控确认状态",
+                ("publishing", _) if local_only => "本地节目 · 未连接推流平台",
+                ("publishing", Source::Actor) => "角色节目正在播出",
+                ("publishing", Source::Scene) => "场景节目正在播出",
+                ("publishing", Source::Pattern) => "测试信号正在播出",
+                ("publishing", Source::External) => "正在接收节目",
+                ("preparing", _) => "正在准备节目源与编码器",
                 ("failed", _) => "节目源启动或编码失败",
                 _ => "等待节目源",
             });
@@ -492,9 +862,157 @@ impl Relay {
                     "场次记录写入不完整，请检查数据盘并查看历史。",
                 );
             }
-            let mut action = None;
-            if native && snapshot.source == "publishing" {
-                if let Some(segments) = snapshot.rundown["segments"].as_array() {
+            let mut action = self.recording.controls(ui, snapshot, generated, self.busy);
+            if let Some(Action::StopRecording(run)) = action {
+                self.end = Some(standby::End::Recording(run));
+                action = None;
+            }
+            if let Some(change) = self.mixer.live(ui, snapshot, self.busy) {
+                action = Some(change);
+            }
+            if source == Source::Scene
+                && snapshot.source == "publishing"
+                && let Some(version) = snapshot.scene["version"].as_u64()
+            {
+                let pending = snapshot.scene["pending"] == true;
+                transitions::progress(ui, &snapshot.scene["transition"]);
+                if pending
+                    && !human
+                    && snapshot.scene["renderer_pid"].is_u64()
+                    && ui
+                        .add_enabled(!self.busy, egui::Button::new("打断播报"))
+                        .clicked()
+                {
+                    action = Some(Action::Interrupt);
+                }
+                if let Some(name) = snapshot.host["name"].as_str() {
+                    if snapshot.scene["host_present"] == true {
+                        if snapshot.scene["renderer_pid"].is_null() {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                format!("正在恢复角色 · {name}，其他来源继续播出。"),
+                            );
+                        } else if !human {
+                            ui.strong(format!("主持中 · {name}"));
+                        } else {
+                            ui.label(format!("形象待机 · {name}"));
+                        }
+                    } else {
+                        ui.label(format!("待出场 · {name}"));
+                    }
+                }
+                if let Some(list) = snapshot.scene["media"].as_array()
+                    && let Some(revision) = snapshot.scene["media_revision"].as_u64()
+                {
+                    ui.add_enabled_ui(
+                        !self.busy && !pending && snapshot.scene["media_pending"] != true,
+                        |ui| {
+                            for item in list {
+                                if let Ok(p) = serde_json::from_value(item.clone())
+                                    && let Some(op) = scenes::transport(ui, &p, true)
+                                {
+                                    action =
+                                        Some(Action::MediaControl(version, revision, p.layer, op));
+                                }
+                            }
+                        },
+                    );
+                }
+                if let Some(sources) = snapshot.scene["capture_sources"].as_array() {
+                    for source in sources {
+                        let label = match source["kind"].as_str() {
+                            Some("window") => "窗口",
+                            Some("display") => "整个显示器",
+                            Some("camera") => "摄像头",
+                            _ => "本机视频",
+                        };
+                        let state = if covered {
+                            "后台采集"
+                        } else {
+                            "播出来源"
+                        };
+                        let shared = !pending
+                            && source["layer"]
+                                .as_u64()
+                                .and_then(|id| {
+                                    snapshot.scene["capture_instances"][id.to_string()].as_u64()
+                                })
+                                .is_some_and(|instance| {
+                                    self.scenes
+                                        .as_ref()
+                                        .is_some_and(|editor| editor.uses_capture(instance))
+                                });
+                        let link = if shared {
+                            " · 与预览共用采集"
+                        } else {
+                            ""
+                        };
+                        let protection = if source["standby_on_loss"] == true {
+                            " · 中断时整场切备用"
+                        } else {
+                            ""
+                        };
+                        ui.label(format!(
+                            "{state} · {label} #{}{protection}{link}",
+                            source["layer"]
+                        ));
+                    }
+                }
+                if let Some(delays) = snapshot.scene["capture_delays"].as_object() {
+                    for (id, value) in delays {
+                        if let (Ok(layer), Ok(status)) =
+                            (id.parse(), serde_json::from_value(value.clone()))
+                        {
+                            scenes::timing_status(ui, "节目", layer, status);
+                        }
+                    }
+                }
+                if snapshot.scene["take_failed"] == true {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        "切换时来源已失效，原场景继续播出。",
+                    );
+                }
+                if let Some(issues) = snapshot.scene["capture_issues"].as_object() {
+                    for (id, issue) in issues {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            format!(
+                                "播出图层 #{id} · {}。请重选来源后切到直播。",
+                                issue.as_str().unwrap_or("采集中断")
+                            ),
+                        );
+                    }
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(format!(
+                        "{} · {} · 第 {} 版",
+                        if covered { "后台场景" } else { "播出中" },
+                        snapshot.scene["name"].as_str().unwrap_or("场景"),
+                        version + 1
+                    ));
+                    if let Some(draft) = self.scenes.as_ref().and_then(|s| s.ready()) {
+                        if let Some(key) = draft.host()
+                            && snapshot.host["digest"].as_str() != Some(key)
+                        {
+                            ui.label(
+                                "本场未预留这个版本的形象，请使用本场绑定的角色或下场再切入。",
+                            );
+                            return;
+                        }
+                        if let Some(spec) = self.transitions.show(
+                            ui,
+                            &draft.name,
+                            !self.busy && !pending && action.is_none(),
+                            snapshot.scene.get("transition").is_some(),
+                        ) {
+                            action = Some(Action::TakeScene(version, draft.clone(), spec));
+                        }
+                    }
+                });
+            }
+            if generated && snapshot.source == "publishing" {
+                if !human && let Some(segments) = snapshot.rundown["segments"].as_array() {
                     let run = &snapshot.rundown;
                     let index = run["index"].as_u64().map(|i| i as usize);
                     let state = run["state"].as_str().unwrap_or("");
@@ -586,10 +1104,11 @@ impl Relay {
                 }
                 ui.horizontal(|ui| {
                     for canvas in [Canvas::Landscape, Canvas::Portrait] {
-                        if snapshot
-                            .destinations
-                            .iter()
-                            .any(|o| o.canvas == Some(canvas))
+                        if snapshot.recording_canvas == Some(canvas)
+                            || snapshot
+                                .destinations
+                                .iter()
+                                .any(|o| o.canvas == Some(canvas))
                         {
                             ui.selectable_value(&mut self.preview_canvas, canvas, canvas.label());
                         }
@@ -611,8 +1130,24 @@ impl Relay {
                     } else {
                         String::new()
                     };
-                    ui.label(format!("节目时长 {} 秒{timing}", frame / 25));
+                    let seconds = snapshot.programme["sample_48k"]
+                        .as_u64()
+                        .map_or(frame / 25, |n| n / 48000);
+                    if let Ok(p) = serde_json::from_value::<orange_program::video::Profile>(
+                        snapshot.programme["profile"].clone(),
+                    ) {
+                        ui.label(format!("本场输出 · {}", p.description()));
+                    }
+                    ui.label(format!("节目时长 {seconds} 秒{timing}"));
                 }
+            }
+            if !human
+                && (source == Source::Actor
+                    || (source == Source::Scene
+                        && snapshot.scene["renderer_pid"].is_u64()
+                        && snapshot.scene["pending"] != true))
+                && snapshot.source == "publishing"
+            {
                 ui.add(
                     egui::TextEdit::multiline(&mut self.announce)
                         .desired_rows(2)
@@ -752,7 +1287,7 @@ impl Relay {
                 }
             }
             for target in &snapshot.destinations {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.strong(&target.destination);
                     if !target.transport.is_empty() {
                         ui.label(target.transport.to_ascii_uppercase());
@@ -779,6 +1314,16 @@ impl Relay {
                         "{label} · 本次连接 {:.2} MiB",
                         target.media_bytes as f64 / 1048576.0
                     ));
+                    if target.state == "sending" {
+                        if target.progress_age_ms.is_some_and(|n| n > 3000) {
+                            ui.colored_label(ui.visuals().warn_fg_color, "超过 3 秒未收到发送进度");
+                        } else if let (Some(rate), Some(fps)) = (
+                            target.quality["media_kbps"].as_u64(),
+                            target.quality["video_fps"].as_f64(),
+                        ) {
+                            ui.label(format!("{rate} kbps · {fps:.1} fps"));
+                        }
+                    }
                     if ui
                         .add_enabled(
                             !self.busy,
@@ -793,6 +1338,12 @@ impl Relay {
                         action = Some(Action::Toggle(target.destination.clone(), !target.enabled));
                     }
                 });
+                if target.quality.is_object() {
+                    let n = |key: &str| target.quality[key].as_u64().unwrap_or(0);
+                    ui.weak(format!("重试 {} 次 · 本机漏发 {} 帧 · 发送队列峰值 {} 包 · 队列溢出 {} 包",
+                        n("retries"),n("skipped_frames"),n("queue_peak"),n("lagged_packets")))
+                        .on_hover_text("按本机成功写出的相邻视频帧序号统计缺口，含断线后等待关键帧的间隔。主动停推不计，平台播放质量需另行核对。");
+                }
                 if let Some(session) = &snapshot.session_id {
                     let connection = if target.state == "sending" {
                         target.connection
@@ -815,19 +1366,44 @@ impl Relay {
             }
             ui.add_space(12.0);
             if ui
-                .add_enabled(!self.busy, egui::Button::new("停止本场转推"))
+                .add_enabled(
+                    !self.busy,
+                    egui::Button::new(if local_only {
+                        "结束本场录制"
+                    } else if snapshot.recording.is_null() {
+                        "停止本场转推"
+                    } else {
+                        "结束本场推流与录制"
+                    }),
+                )
                 .clicked()
             {
-                action = Some(Action::Stop);
-                self.mic.cancel();
+                self.end = Some(standby::End::Broadcast);
             }
-            ui.label("关闭工作台窗口后，转推在后台继续。重新打开此页可以接管本场。");
+            if let Some(end) = self.end
+                && let Some(ok) = end.prompt(ui, snapshot, self.busy)
+            {
+                self.end = None;
+                if ok {
+                    action = Some(match end {
+                        standby::End::Broadcast => {
+                            self.mic.cancel();
+                            Action::Stop
+                        }
+                        standby::End::Recording(run) => Action::StopRecording(run),
+                    });
+                }
+            }
+            ui.label("关闭工作台窗口后，节目在后台继续。重新打开此页可以接管本场。");
             if let Some(cmd) = action {
                 self.submit(cmd);
             }
         } else {
-            ui.label("填写平台提供的服务器地址和推流码。可只填写一个目标。");
-            for (i, target) in self.inputs.iter_mut().enumerate() {
+            let streaming = self.recording.streaming();
+            if streaming {
+                ui.label("填写平台提供的服务器地址和推流码。可只填写一个目标。");
+            }
+            for (i, target) in self.inputs.iter_mut().enumerate().filter(|_| streaming) {
                 ui.group(|ui| {
                     ui.strong(format!("目的地 {}", i + 1));
                     egui::ComboBox::from_id_salt(("platform", i))
@@ -884,7 +1460,7 @@ impl Relay {
                             }
                         });
                     }
-                    if self.use_actor {
+                    if generated {
                         ui.horizontal(|ui| {
                             for canvas in [Canvas::Landscape, Canvas::Portrait] {
                                 ui.selectable_value(&mut target.canvas, canvas, canvas.label());
@@ -929,29 +1505,74 @@ impl Relay {
                 .inputs
                 .iter()
                 .all(|t| t.server.trim().is_empty() == t.key.trim().is_empty());
-            let ready = complete && self.inputs.iter().any(|t| !t.server.trim().is_empty());
-            if ui
+            let draft = self.scenes.as_ref().and_then(|s| s.ready());
+            let with_host = source == Source::Scene
+                && self.scenes.as_ref().is_some_and(|s| s.uses_actor(asset));
+            let spec = self.recording.spec(generated);
+            let ready = (!streaming
+                || (complete && self.inputs.iter().any(|t| !t.server.trim().is_empty())))
+                && (!self.recording.enabled() || spec.is_some())
+                && (source != Source::Scene || draft.is_some());
+            if streaming && (!complete || self.inputs.iter().all(|t| t.server.trim().is_empty())) {
+                ui.weak("请完整填写至少一组服务器与推流码，或切换为仅录制。");
+            }
+            if self.recording.enabled() && spec.is_none() {
+                ui.weak("请选择有效的录像目录。");
+            }
+            if source == Source::Scene && draft.is_none() {
+                ui.weak("请先确认场景已保存，采集来源、素材和预览都已就绪。");
+            }
+            self.preflight.show(ui);
+            let check_only = ui
+                .add_enabled(ready && !self.busy, egui::Button::new("开播前检查"))
+                .on_hover_text(
+                    "检查本机设备、素材、端口、录像目录和编码器。不连接平台，不创建场次。",
+                )
+                .clicked();
+            let start = ui
                 .add_enabled(
                     ready && !self.busy,
-                    egui::Button::new(if self.use_actor {
-                        "开始角色直播"
-                    } else {
-                        "启动接收与转推"
+                    egui::Button::new(match source {
+                        _ if !streaming => "开始仅录制",
+                        _ if self.recording.enabled() => "开始推流并录制",
+                        Source::Scene => "开始场景直播",
+                        Source::Actor => "开始角色直播",
+                        Source::External => "启动接收与转推",
+                        Source::Pattern => "开始推送测试信号",
                     }),
                 )
-                .clicked()
-            {
-                if self.use_actor
-                    && let Err(e) = room.rundown.validate(true)
-                {
-                    self.error = e;
-                    return;
-                }
+                .clicked();
+            if start || check_only {
+                let host = if source == Source::Actor || with_host {
+                    let automatic = source == Source::Actor || self.auto_host;
+                    let mut rundown = room.rundown.clone();
+                    if !automatic {
+                        rundown.items.clear();
+                        rundown.looping = false;
+                    }
+                    if let Err(e) = rundown.validate(true) {
+                        self.error = e;
+                        return;
+                    }
+                    rundown.freeze(asset.content_digest().ok());
+                    Some(Box::new(NativeStart {
+                        rundown,
+                        name: actor_name.to_owned(),
+                        asset: asset.clone(),
+                        opening: if automatic {
+                            room.opening.clone()
+                        } else {
+                            String::new()
+                        },
+                    }))
+                } else {
+                    None
+                };
                 let targets = self
                     .inputs
                     .iter()
                     .enumerate()
-                    .filter(|(_, t)| !t.server.trim().is_empty())
+                    .filter(|(_, t)| streaming && !t.server.trim().is_empty())
                     .map(|(i, t)| {
                         (
                             format!("output-{}", i + 1),
@@ -966,7 +1587,7 @@ impl Relay {
                         )
                     })
                     .collect();
-                for target in &self.inputs {
+                for target in self.inputs.iter().filter(|_| streaming) {
                     if target.server.trim().is_empty() {
                         continue;
                     }
@@ -979,13 +1600,20 @@ impl Relay {
                         return;
                     }
                 }
-                match serde_json::to_vec(&self.inputs)
-                    .map_err(std::io::Error::other)
-                    .and_then(|bytes| {
-                        store
-                            .save_destinations(room, &bytes)
-                            .map_err(std::io::Error::other)
-                    }) {
+                let saved = if check_only {
+                    Ok(())
+                } else if streaming {
+                    serde_json::to_vec(&self.inputs)
+                        .map_err(std::io::Error::other)
+                        .and_then(|bytes| {
+                            store
+                                .save_destinations(room, &bytes)
+                                .map_err(std::io::Error::other)
+                        })
+                } else {
+                    store.prepare_session(room, None).map_err(io::Error::other)
+                };
+                match saved {
                     Ok(()) => {
                         let id = match crate::secrets::token() {
                             Ok(id) => id,
@@ -1003,25 +1631,37 @@ impl Relay {
                             room_id: room.id,
                             revision: room.revision,
                             title: room.title.clone(),
-                            actor_key: if self.use_actor {
-                                actor_key.clone()
-                            } else {
-                                "RTMP".into()
+                            actor_key: match source {
+                                Source::Scene if with_host => actor_key.clone(),
+                                Source::Scene => "scene".into(),
+                                Source::Actor => actor_key.clone(),
+                                Source::External => "RTMP".into(),
+                                Source::Pattern => "test_pattern".into(),
                             },
                         };
+                        let start_source = match source {
+                            Source::Scene => {
+                                StartSource::Scene(draft.expect("validated scene").clone(), host)
+                            }
+                            Source::External => StartSource::External,
+                            Source::Pattern => StartSource::Pattern(
+                                self.pattern.as_ref().map(|p| p.signal).unwrap_or_default(),
+                            ),
+                            Source::Actor => StartSource::Actor(host.expect("actor configuration")),
+                        };
+                        let mix = generated.then(|| Box::new(self.mixer.selection()));
+                        let check = self.preflight.task(
+                            check_only,
+                            self.video.profile.clone(),
+                            self.standby.slate.clone(),
+                        );
                         self.submit(Action::Start(
                             targets,
-                            self.use_actor.then(|| {
-                                let mut rundown = room.rundown.clone();
-                                rundown.freeze(asset.content_digest().ok());
-                                Box::new(NativeStart {
-                                    rundown,
-                                    name: actor_name.to_owned(),
-                                    asset: asset.clone(),
-                                    opening: room.opening.clone(),
-                                })
-                            }),
+                            start_source,
                             spec,
+                            self.recording.spec(generated),
+                            mix,
+                            Box::new(check),
                         ))
                     }
                     Err(e) => self.error = format!("保存目的地失败：{e}"),
@@ -1080,7 +1720,14 @@ mod tests {
             key: "test".into(),
         };
         let initial = first
-            .start(vec![("output-1".into(), target)], None, None)
+            .start(
+                vec![("output-1".into(), target)],
+                StartSource::External,
+                None,
+                None,
+                None,
+                None,
+            )
             .unwrap()
             .unwrap();
         drop(first);
@@ -1092,7 +1739,9 @@ mod tests {
                 .execute(Action::Toggle("output-1".into(), false), None)?
                 .unwrap();
             assert!(!state.destinations[0].enabled);
-            let restored = second.start(vec![], None, None)?.unwrap();
+            let restored = second
+                .start(vec![], StartSource::External, None, None, None, None)?
+                .unwrap();
             assert_eq!(restored.destinations[0].state, "stopped");
             Ok(())
         })();

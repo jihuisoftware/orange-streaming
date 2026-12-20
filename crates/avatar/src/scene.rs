@@ -96,6 +96,7 @@ pub(crate) struct Scene {
 }
 struct Background {
     greeting: bool,
+    transparent: bool,
     image: RgbaImage,
     depth: Vec<f32>,
 }
@@ -887,7 +888,7 @@ impl Scene {
             .collect();
         (positions, light)
     }
-    pub fn draw(&self, frame: &mut RgbaImage, pose: Pose) {
+    pub fn draw(&self, frame: &mut RgbaImage, pose: Pose, transparent: bool) {
         let (w, h) = frame.dimensions();
         let world = self.transforms(pose);
         let mut depth;
@@ -897,10 +898,11 @@ impl Scene {
         let cached = self.cache_static && bytes <= 48 * 1024 * 1024;
         if cached {
             let mut cache = self.cache.lock().expect("static VRM views");
-            if let Some(bg) = cache
-                .iter()
-                .find(|bg| bg.image.dimensions() == (w, h) && bg.greeting == pose.greeting)
-            {
+            if let Some(bg) = cache.iter().find(|bg| {
+                bg.image.dimensions() == (w, h)
+                    && bg.greeting == pose.greeting
+                    && bg.transparent == transparent
+            }) {
                 frame.as_mut().copy_from_slice(bg.image.as_raw());
                 depth = bg.depth.clone();
             } else {
@@ -914,6 +916,7 @@ impl Scene {
                 }
                 cache.push_back(Background {
                     greeting: pose.greeting,
+                    transparent,
                     image: frame.clone(),
                     depth: depth.clone(),
                 });
@@ -1054,17 +1057,35 @@ fn triangle(
             }
             if p.blend {
                 let dst = out.get_pixel(x, y);
-                let alpha = u32::from(color[3]);
-                for ch in 0..3 {
-                    color[ch] =
-                        ((u32::from(color[ch]) * alpha + u32::from(dst[ch]) * (255 - alpha) + 127)
-                            / 255) as u8;
-                }
+                color = over(color, dst.0);
             } else {
                 depth[idx] = z;
+                color[3] = 255;
             }
-            color[3] = 255;
             out.put_pixel(x, y, Rgba(color));
         }
     }
+}
+
+pub(crate) fn over(mut src: [u8; 4], dst: [u8; 4]) -> [u8; 4] {
+    let a = u32::from(src[3]);
+    let under = u32::from(dst[3]) * (255 - a);
+    let coverage = a * 255 + under;
+    if coverage == 0 {
+        return [0; 4];
+    }
+    for i in 0..3 {
+        src[i] = ((u32::from(src[i]) * a * 255 + u32::from(dst[i]) * under + coverage / 2)
+            / coverage) as u8;
+    }
+    src[3] = ((coverage + 127) / 255) as u8;
+    src
+}
+
+#[test]
+fn straight_alpha_preserves_translucent_hair_and_layered_coverage() {
+    assert_eq!(over([210, 20, 40, 128], [0; 4]), [210, 20, 40, 128]);
+    assert_eq!(over([255, 0, 0, 128], [0, 0, 255, 128]), [170, 0, 85, 192]);
+    assert_eq!(over([255, 0, 0, 128], [0, 0, 255, 255]), [128, 0, 127, 255]);
+    assert_eq!(over([255, 0, 0, 0], [0; 4]), [0; 4]);
 }

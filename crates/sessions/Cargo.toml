@@ -5,11 +5,16 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-rusqlite = {version="0.37",features=["bundled"]}
 serde.workspace = true
 serde_json.workspace = true
 sha2="0.10"
 orange-program={path="../program"}
+
+[target.'cfg(not(target_os="macos"))'.dependencies]
+rusqlite = {version="0.37",features=["bundled"]}
+
+[target.'cfg(target_os="macos")'.dependencies]
+rusqlite = "0.37"
 
 [dev-dependencies]
 tempfile="3"

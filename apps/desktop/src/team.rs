@@ -5,6 +5,7 @@ mod calendar;
 mod console;
 mod nodes;
 mod preview;
+mod scenes;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -86,8 +87,12 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::CONFLICT if matches!(op, Action::SetCapacity { .. }) => {
                 "已有排期需要更高的并发上限，请先调整排期"
             }
+            StatusCode::PRECONDITION_FAILED => "该线路没有在线且支持团队场景的执行端",
+            StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::ChooseScenes { .. }) => {
+                "请检查场景的采集绑定、角色和备用场景"
+            }
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Book { .. }) => {
-                "请核对开播时间、时长和节目单；排期须使用未来 366 天内的时间及可播段落"
+                "请核对场景与角色版本、开播时间、时长和节目单。排期须在未来 366 天内"
             }
             StatusCode::CONFLICT => "版本或成员状态已变化，请重新打开记录；团队须保留一名管理员",
             StatusCode::NOT_FOUND => "团队中找不到该记录",
@@ -121,6 +126,7 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
 pub struct Panel {
     presenter: crate::presenter::Editor,
     library: assets::Library,
+    scenes: scenes::Library,
     billing: billing::Panel,
     schedule: calendar::Editor,
     base: String,
@@ -144,6 +150,7 @@ impl Default for Panel {
         Self {
             presenter: Default::default(),
             library: Default::default(),
+            scenes: Default::default(),
             billing: Default::default(),
             schedule: Default::default(),
             base: "http://127.0.0.1:7843".into(),
@@ -242,6 +249,18 @@ impl Panel {
                 self.status.clear();
                 self.send(ctx, Action::Workspace);
             }
+            Ok(Reply::Scenes { versions, more }) => self.scenes.set(versions, more),
+            Ok(Reply::ScenesChosen(updated)) => {
+                if let Some(r) = &mut self.room
+                    && r.id == updated.id
+                {
+                    r.scene = updated.scene;
+                    r.backup = updated.backup;
+                    r.revision = updated.revision;
+                }
+                self.status = "已保存团队房间的节目画面，已有排期保持原版本".into();
+                self.send(ctx, Action::Workspace);
+            }
             Ok(Reply::Assets { versions, more }) => self.library.set(versions, more),
             Ok(Reply::AssetChosen(updated)) => {
                 if let Some(room) = &mut self.room
@@ -290,7 +309,13 @@ impl Panel {
                     self.schedule.console = Default::default();
                 }
             }
-            Ok(Reply::Console(c)) => self.schedule.console.set(c),
+            Ok(Reply::Console(c)) => {
+                let pending = self.schedule.console.waiting();
+                self.schedule.console.set(c);
+                if pending && !self.schedule.console.waiting() {
+                    self.status = "节点已更新画面状态，请核对预览。".into();
+                }
+            }
             Ok(Reply::CueQueued(c)) => {
                 self.schedule.console.accepted();
                 self.schedule.console.set(c);
@@ -332,6 +357,16 @@ impl Panel {
     ) -> Option<(Draft, Option<AssetVersion>)> {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
+        match self.scenes.poll(&mut self.status) {
+            Ok(Some(op)) => self.send(&ctx, op),
+            Ok(None) => {}
+            Err(e) => {
+                if e.status == Some(StatusCode::UNAUTHORIZED) {
+                    self.clear();
+                }
+                self.status = e.text;
+            }
+        }
         if let Some(result) = self.library.poll() {
             match result {
                 Ok(assets::Done::Published(asset)) => {
@@ -387,254 +422,275 @@ impl Panel {
         if self.library.busy() {
             ui.label("正在传输并校验角色版本…");
         }
-        ui.add_enabled_ui(self.pending.is_none() && !self.library.busy(), |ui| {
-            ui.collapsing("团队角色库", |ui| {
-                if let Some(a) = self.library.show(
-                    ui,
-                    role,
-                    self.room.as_ref(),
-                    local_asset,
-                    &self.base,
-                    &self.token,
-                ) {
-                    op = Some(a);
-                }
-            });
-            ui.collapsing("用量与账单", |ui| {
-                if let Some(action) = self.billing.show(ui, s, &self.base, &self.token) {
-                    op = Some(action);
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("刷新房间").clicked() {
-                    op = Some(Action::Workspace);
-                }
-                if role != Role::Viewer
-                    && ui
-                        .button(format!("将本机「{}」作为新团队草稿", local.title))
-                        .clicked()
-                {
-                    let draft = Draft {
-                        title: local.title.clone(),
-                        opening: local.opening.clone(),
-                        rundown: local.rundown.clone(),
-                    };
-                    let bytes = serde_json::to_vec(&draft).expect("serializable room");
-                    if self
-                        .create_id
-                        .as_ref()
-                        .is_none_or(|(prior, _)| prior != &bytes)
+        self.scenes.progress(ui);
+        ui.add_enabled_ui(
+            self.pending.is_none() && !self.library.busy() && !self.scenes.busy(),
+            |ui| {
+                ui.collapsing("团队场景库", |ui| {
+                    if let Some(a) =
+                        self.scenes
+                            .show(ui, role, self.room.as_ref(), &self.base, &self.token)
                     {
-                        match crate::secrets::token() {
-                            Ok(id) => self.create_id = Some((bytes, id)),
-                            Err(_) => {
-                                self.status = "无法生成草稿请求编号".into();
-                                return;
-                            }
-                        }
-                    }
-                    op = Some(Action::CreateRoom {
-                        request_id: self.create_id.as_ref().unwrap().1.clone(),
-                        draft,
-                    });
-                }
-            });
-            for r in &s.rooms {
-                if ui
-                    .selectable_label(
-                        self.room
-                            .as_ref()
-                            .is_some_and(|selected| selected.id == r.id),
-                        format!("{} · 版本 {}", r.title, r.revision),
-                    )
-                    .clicked()
-                {
-                    op = Some(Action::Room { id: r.id });
-                }
-            }
-            if let Some(r) = &mut self.room {
-                ui.separator();
-                ui.label(format!("团队草稿 #{} · 版本 {}", r.id, r.revision));
-                ui.add_enabled_ui(role != Role::Viewer, |ui| {
-                    ui.label("房间名称");
-                    ui.text_edit_singleline(&mut r.draft.title);
-                    ui.label("开场词");
-                    ui.text_edit_multiline(&mut r.draft.opening);
-                    if let Some(key) = r
-                        .asset
-                        .as_ref()
-                        .map(|a| a.digest.as_str())
-                        .or_else(|| self.schedule.default_actor(r.id))
-                    {
-                        self.presenter.show(
-                            ui,
-                            &mut r.draft.rundown,
-                            key,
-                            self.schedule.voice_inventory(r.id),
-                        );
-                    }
-                    if ui.button("保存团队草稿").clicked() {
-                        op = Some(Action::UpdateRoom {
-                            id: r.id,
-                            change: UpdateRoom {
-                                revision: r.revision,
-                                draft: r.draft.clone(),
-                            },
-                        });
-                    }
-                    if ui.button("用当前本机节目单替换此草稿的节目单").clicked() {
-                        r.draft.rundown = local.rundown.clone();
-                        self.status = "节目单已载入，保存团队草稿后生效".into();
+                        op = Some(a);
                     }
                 });
-                for segment in &r.draft.rundown.items {
-                    ui.label(format!("{} · {}", segment.kind.label(), segment.title));
-                }
-                if let Some(asset) = &r.asset {
-                    ui.label(format!(
-                        "已选角色：{} · v{} · {}",
-                        asset.name, asset.version, asset.digest
-                    ));
-                    if role != Role::Viewer && ui.button("恢复线路默认角色").clicked() {
-                        op = Some(Action::ChooseAsset {
-                            id: r.id,
-                            revision: r.revision,
-                            digest: None,
-                        });
+                ui.collapsing("团队角色库", |ui| {
+                    if let Some(a) = self.library.show(
+                        ui,
+                        role,
+                        self.room.as_ref(),
+                        local_asset,
+                        &self.base,
+                        &self.token,
+                    ) {
+                        op = Some(a);
                     }
-                    if ui.button("取回本场角色和草稿到本机排练").clicked() {
-                        self.library.copy(
-                            ctx.clone(),
-                            self.base.clone(),
-                            self.token.clone(),
-                            r.draft.clone(),
-                            asset.clone(),
-                        );
+                });
+                ui.collapsing("用量与账单", |ui| {
+                    if let Some(action) = self.billing.show(ui, s, &self.base, &self.token) {
+                        op = Some(action);
                     }
-                } else if ui.button("使用本机当前角色创建排练副本").clicked() {
-                    copy = Some((r.draft.clone(), None));
-                }
-                if let Some(next) =
-                    self.schedule
-                        .show(ui, r, role, &mut self.status, &self.base, &self.token)
-                {
-                    op = Some(next);
-                }
-            }
-            if role == Role::Admin {
-                ui.collapsing("成员管理", |ui| {
-                    if ui.button("读取成员").clicked() {
-                        op = Some(Action::Members);
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("刷新房间").clicked() {
+                        op = Some(Action::Workspace);
                     }
-                    for m in &self.members {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(format!("#{} · {} · {}", m.id, m.name, m.role.label()));
-                            if !m.active {
-                                ui.label("已撤权");
-                                return;
-                            }
-                            egui::ComboBox::from_id_salt(("role", m.id))
-                                .selected_text("调整角色")
-                                .show_ui(ui, |ui| {
-                                    for r in [Role::Viewer, Role::Operator, Role::Admin] {
-                                        if ui.selectable_label(m.role == r, r.label()).clicked()
-                                            && r != m.role
-                                        {
-                                            op = Some(Action::ChangeMember {
-                                                id: m.id,
-                                                change: ChangeMember {
-                                                    role: r,
-                                                    active: true,
-                                                },
-                                            });
-                                        }
-                                    }
-                                });
-                            if self.confirm_revocation == Some(m.id) {
-                                if ui.button("确认撤销口令").clicked() {
-                                    op = Some(Action::ChangeMember {
-                                        id: m.id,
-                                        change: ChangeMember {
-                                            role: m.role,
-                                            active: false,
-                                        },
-                                    });
+                    if role != Role::Viewer
+                        && ui
+                            .button(format!("将本机「{}」作为新团队草稿", local.title))
+                            .clicked()
+                    {
+                        let draft = Draft {
+                            title: local.title.clone(),
+                            opening: local.opening.clone(),
+                            rundown: local.rundown.clone(),
+                        };
+                        let bytes = serde_json::to_vec(&draft).expect("serializable room");
+                        if self
+                            .create_id
+                            .as_ref()
+                            .is_none_or(|(prior, _)| prior != &bytes)
+                        {
+                            match crate::secrets::token() {
+                                Ok(id) => self.create_id = Some((bytes, id)),
+                                Err(_) => {
+                                    self.status = "无法生成草稿请求编号".into();
+                                    return;
                                 }
-                                if ui.button("取消").clicked() {
-                                    self.confirm_revocation = None;
-                                }
-                            } else if ui.button("撤权").clicked() {
-                                self.confirm_revocation = Some(m.id);
                             }
-                        });
-                    }
-                    ui.label("新成员名称");
-                    ui.text_edit_singleline(&mut self.invite_name);
-                    ui.horizontal(|ui| {
-                        for r in [Role::Viewer, Role::Operator, Role::Admin] {
-                            ui.selectable_value(&mut self.role, r, r.label());
                         }
-                    });
+                        op = Some(Action::CreateRoom {
+                            request_id: self.create_id.as_ref().unwrap().1.clone(),
+                            draft,
+                        });
+                    }
+                });
+                for r in &s.rooms {
                     if ui
-                        .add_enabled(
-                            !self.invite_name.trim().is_empty(),
-                            egui::Button::new("创建成员口令"),
+                        .selectable_label(
+                            self.room
+                                .as_ref()
+                                .is_some_and(|selected| selected.id == r.id),
+                            format!("{} · 版本 {}", r.title, r.revision),
                         )
                         .clicked()
                     {
-                        op = Some(Action::Invite {
-                            invite: Invite {
-                                name: self.invite_name.clone(),
-                                role: self.role,
-                            },
-                        });
+                        op = Some(Action::Room { id: r.id });
                     }
-                    if let Some(token) = &self.issued {
-                        if ui.button("复制新成员口令").clicked() {
-                            ctx.copy_text(token.clone());
+                }
+                if let Some(r) = &mut self.room {
+                    ui.separator();
+                    ui.label(format!("团队草稿 #{} · 版本 {}", r.id, r.revision));
+                    ui.add_enabled_ui(role != Role::Viewer, |ui| {
+                        ui.label("房间名称");
+                        ui.text_edit_singleline(&mut r.draft.title);
+                        ui.label("开场词");
+                        ui.text_edit_multiline(&mut r.draft.opening);
+                        if let Some(key) = r
+                            .asset
+                            .as_ref()
+                            .map(|a| a.digest.as_str())
+                            .or_else(|| self.schedule.default_actor(r.id))
+                        {
+                            self.presenter.show(
+                                ui,
+                                &mut r.draft.rundown,
+                                key,
+                                self.schedule.voice_inventory(r.id),
+                            );
                         }
-                        if ui.button("清除本次口令").clicked() {
-                            self.issued = None;
+                        if ui.button("保存团队草稿").clicked() {
+                            op = Some(Action::UpdateRoom {
+                                id: r.id,
+                                change: UpdateRoom {
+                                    revision: r.revision,
+                                    draft: r.draft.clone(),
+                                },
+                            });
                         }
+                        if ui.button("用当前本机节目单替换此草稿的节目单").clicked()
+                        {
+                            r.draft.rundown = local.rundown.clone();
+                            self.status = "节目单已载入，保存团队草稿后生效".into();
+                        }
+                    });
+                    for segment in &r.draft.rundown.items {
+                        ui.label(format!("{} · {}", segment.kind.label(), segment.title));
+                    }
+                    if let Some(asset) = &r.asset {
+                        ui.label(format!(
+                            "已选角色：{} · v{} · {}",
+                            asset.name, asset.version, asset.digest
+                        ));
+                        if role != Role::Viewer && ui.button("恢复线路默认角色").clicked() {
+                            op = Some(Action::ChooseAsset {
+                                id: r.id,
+                                revision: r.revision,
+                                digest: None,
+                            });
+                        }
+                        if ui.button("取回本场角色和草稿到本机排练").clicked() {
+                            self.library.copy(
+                                ctx.clone(),
+                                self.base.clone(),
+                                self.token.clone(),
+                                r.draft.clone(),
+                                asset.clone(),
+                            );
+                        }
+                    } else if ui.button("使用本机当前角色创建排练副本").clicked() {
+                        copy = Some((r.draft.clone(), None));
+                    }
+                    if let Some(next) =
+                        self.schedule
+                            .show(ui, r, role, &mut self.status, &self.base, &self.token)
+                    {
+                        op = Some(next);
+                    }
+                }
+                if role == Role::Admin {
+                    ui.collapsing("成员管理", |ui| {
+                        if ui.button("读取成员").clicked() {
+                            op = Some(Action::Members);
+                        }
+                        for m in &self.members {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(format!("#{} · {} · {}", m.id, m.name, m.role.label()));
+                                if !m.active {
+                                    ui.label("已撤权");
+                                    return;
+                                }
+                                egui::ComboBox::from_id_salt(("role", m.id))
+                                    .selected_text("调整角色")
+                                    .show_ui(ui, |ui| {
+                                        for r in [Role::Viewer, Role::Operator, Role::Admin] {
+                                            if ui.selectable_label(m.role == r, r.label()).clicked()
+                                                && r != m.role
+                                            {
+                                                op = Some(Action::ChangeMember {
+                                                    id: m.id,
+                                                    change: ChangeMember {
+                                                        role: r,
+                                                        active: true,
+                                                    },
+                                                });
+                                            }
+                                        }
+                                    });
+                                if self.confirm_revocation == Some(m.id) {
+                                    if ui.button("确认撤销口令").clicked() {
+                                        op = Some(Action::ChangeMember {
+                                            id: m.id,
+                                            change: ChangeMember {
+                                                role: m.role,
+                                                active: false,
+                                            },
+                                        });
+                                    }
+                                    if ui.button("取消").clicked() {
+                                        self.confirm_revocation = None;
+                                    }
+                                } else if ui.button("撤权").clicked() {
+                                    self.confirm_revocation = Some(m.id);
+                                }
+                            });
+                        }
+                        ui.label("新成员名称");
+                        ui.text_edit_singleline(&mut self.invite_name);
+                        ui.horizontal(|ui| {
+                            for r in [Role::Viewer, Role::Operator, Role::Admin] {
+                                ui.selectable_value(&mut self.role, r, r.label());
+                            }
+                        });
+                        if ui
+                            .add_enabled(
+                                !self.invite_name.trim().is_empty(),
+                                egui::Button::new("创建成员口令"),
+                            )
+                            .clicked()
+                        {
+                            op = Some(Action::Invite {
+                                invite: Invite {
+                                    name: self.invite_name.clone(),
+                                    role: self.role,
+                                },
+                            });
+                        }
+                        if let Some(token) = &self.issued {
+                            if ui.button("复制新成员口令").clicked() {
+                                ctx.copy_text(token.clone());
+                            }
+                            if ui.button("清除本次口令").clicked() {
+                                self.issued = None;
+                            }
+                        }
+                    });
+                }
+                ui.collapsing("操作记录", |ui| {
+                    if ui.button("读取后续记录").clicked() {
+                        op = Some(Action::Events { after: self.after });
+                    }
+                    for e in self.events.iter().rev() {
+                        let action = match e.action.as_str() {
+                            "team_created" => "新建团队",
+                            "room_created" => "新建房间",
+                            "room_updated" => "保存草稿",
+                            "node_draining" => "排空团队节点",
+                            "node_resumed" => "节点恢复接单",
+                            "scene_published" => "发布场景版本",
+                            "live_cue" => "现场指令",
+                            "room_scene_selected" => "选择房间场景",
+                            "asset_published" => "发布角色版本",
+                            "room_asset_selected" => "选择房间角色",
+                            "member_invited" => "创建成员",
+                            "member_revoked" => "成员撤权",
+                            "role_changed" => "调整角色",
+                            other => other,
+                        };
+                        ui.label(format!(
+                            "{} · 成员 #{} · {} · #{} {}",
+                            e.at, e.member, action, e.subject, e.detail
+                        ));
                     }
                 });
-            }
-            ui.collapsing("操作记录", |ui| {
-                if ui.button("读取后续记录").clicked() {
-                    op = Some(Action::Events { after: self.after });
-                }
-                for e in self.events.iter().rev() {
-                    let action = match e.action.as_str() {
-                        "team_created" => "新建团队",
-                        "room_created" => "新建房间",
-                        "room_updated" => "保存草稿",
-                        "node_draining" => "排空团队节点",
-                        "node_resumed" => "节点恢复接单",
-                        "asset_published" => "发布角色版本",
-                        "room_asset_selected" => "选择房间角色",
-                        "member_invited" => "创建成员",
-                        "member_revoked" => "成员撤权",
-                        "role_changed" => "调整角色",
-                        other => other,
-                    };
-                    ui.label(format!(
-                        "{} · 成员 #{} · {} · #{} {}",
-                        e.at, e.member, action, e.subject, e.detail
-                    ));
-                }
-            });
-        });
+            },
+        );
         if let Some(op) = op {
             self.status.clear();
             self.send(&ctx, op);
         } else if self.last_check.elapsed() >= Duration::from_secs(5)
             && self.pending.is_none()
             && !self.library.busy()
+            && !self.scenes.busy()
         {
             self.last_check = Instant::now();
             self.send(&ctx, Action::Workspace);
         }
-        ctx.request_repaint_after(Duration::from_secs(1));
+        ctx.request_repaint_after(if self.schedule.console.waiting() {
+            Duration::from_millis(160)
+        } else {
+            Duration::from_secs(1)
+        });
         if !self.status.is_empty() {
             ui.label(&self.status);
         }
@@ -809,6 +865,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(denied.status, Some(StatusCode::FORBIDDEN), "{denied:?}");
         let artist = std::env::var("ORANGE_TEST_PUBLISH_MEMBER").unwrap();
+        rt.block_on(scenes::check_client(
+            &panel.base,
+            &artist,
+            &panel.token,
+            tmp.path(),
+        ));
         let receipt = rt
             .block_on(assets::publish(&panel.base, &artist, &asset))
             .unwrap();

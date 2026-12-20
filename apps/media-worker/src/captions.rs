@@ -1,7 +1,15 @@
 use ab_glyph::{Font, FontArc, ScaleFont, point};
 use orange_program::canvas::Canvas;
+#[cfg(not(target_os = "macos"))]
 use std::path::PathBuf;
 
+#[cfg(target_os = "macos")]
+pub fn system_font() -> std::io::Result<FontArc> {
+    let bytes = orange_program::scene::chinese_font().map_err(std::io::Error::other)?;
+    FontArc::try_from_vec(bytes).map_err(std::io::Error::other)
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn system_font() -> std::io::Result<FontArc> {
     let root = std::env::var_os("SystemRoot")
         .ok_or_else(|| std::io::Error::other("找不到 Windows 字体目录"))?;
@@ -139,24 +147,30 @@ impl Line {
 
 pub struct Overlay {
     font: FontArc,
-    canvas: Canvas,
+    size: (u32, u32),
     speech: Line,
     title: Line,
 }
 impl Overlay {
-    pub fn new(font: FontArc, canvas: Canvas) -> Self {
+    pub fn new(
+        font: FontArc,
+        canvas: Canvas,
+        resolution: orange_program::video::Resolution,
+    ) -> Self {
         Self {
             font,
-            canvas,
+            size: resolution.size(canvas),
             speech: Line::default(),
             title: Line::default(),
         }
     }
     pub fn paint(&mut self, cue: &Cue, rgba: &mut [u8]) {
-        let (w, h) = self.canvas.size();
+        let (w, h) = self.size;
+        let scale = w.min(h) as f32 / 720.;
         let (w, h) = (w as usize, h as usize);
         let limit = w * 80 / 100 - 18;
-        self.speech.prepare(&cue.text, cue, &self.font, 40., limit);
+        self.speech
+            .prepare(&cue.text, cue, &self.font, 40. * scale, limit);
         self.speech.draw(
             rgba,
             w,
@@ -164,7 +178,8 @@ impl Overlay {
             h * 87 / 100 - self.speech.height,
         );
         if !cue.title.is_empty() {
-            self.title.prepare(&cue.title, cue, &self.font, 36., limit);
+            self.title
+                .prepare(&cue.title, cue, &self.font, 36. * scale, limit);
             self.title.draw(rgba, w, w / 10, h / 10);
         }
     }

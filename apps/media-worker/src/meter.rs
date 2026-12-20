@@ -4,10 +4,12 @@ use std::sync::{Mutex, OnceLock};
 
 #[derive(Default)]
 struct Meter {
+    rate: orange_program::video::Rate,
     sample: Sample,
     frames: Vec<u64>,
 }
 static METER: OnceLock<Mutex<Meter>> = OnceLock::new();
+#[cfg(windows)]
 mod gpu;
 
 impl Meter {
@@ -18,7 +20,7 @@ impl Meter {
         if let Some(timestamp) = video_frame {
             output.frames += 1;
             // Outputs may lag or reconnect independently. Count a programme frame once across all of them.
-            let frame = timestamp as usize / 40;
+            let frame = ((u64::from(timestamp) * u64::from(self.rate.fps()) + 500) / 1000) as usize;
             let word = frame / 64;
             if self.frames.len() <= word {
                 self.frames.resize(word + 1, 0);
@@ -31,14 +33,19 @@ impl Meter {
         }
     }
 }
-pub fn init<'a>(ids: impl Iterator<Item = &'a str>) {
-    let mut m = Meter::default();
+pub fn init<'a>(ids: impl Iterator<Item = &'a str>, rate: orange_program::video::Rate) {
+    let mut m = Meter {
+        rate,
+        ..Default::default()
+    };
     for id in ids {
         m.sample.outputs.insert(id.into(), Default::default());
     }
     assert!(METER.set(Mutex::new(m)).is_ok());
+    #[cfg(windows)]
     std::thread::spawn(gpu::sample);
 }
+#[cfg(windows)]
 fn gpu_window(engine_ms: i64, window_ms: i64) {
     if let Some(m) = METER.get() {
         let mut m = m.lock().expect("usage");
@@ -70,7 +77,7 @@ pub fn model_dispatch() {
         m.sample.sequence += 1;
     }
 }
-pub fn publish(sealed: bool) {
+pub fn publish(sealed: bool, room: &crate::ingest::Room) {
     if let Some(m) = METER.get() {
         let mut sample = m.lock().expect("usage").sample.clone();
         sample.sealed = sealed;
@@ -82,7 +89,7 @@ pub fn publish(sealed: bool) {
             "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"],
             "source_origin_ms":d["source_origin_ms"],
             "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
-        let status = serde_json::json!({"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
+        let status = serde_json::json!({"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
         let event = serde_json::json!({"usage":sample,"operator_status":status});
         if sealed {
@@ -96,6 +103,20 @@ pub fn publish(sealed: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thirty_fps_counts_distinct_frames_despite_millisecond_rounding() {
+        let mut m = Meter {
+            rate: orange_program::video::Rate::Fps30,
+            ..Default::default()
+        };
+        for id in ["a", "b"] {
+            m.sample.outputs.insert(id.into(), Default::default());
+            for i in 0..1800 {
+                m.packet(id, 1, Some(i * 1000 / 30));
+            }
+        }
+        assert_eq!(m.sample.programme_frames, 1800);
+    }
     #[test]
     fn counts_unique_programme_frames_across_late_and_reconnected_outputs() {
         let mut meter = Meter::default();

@@ -1,14 +1,44 @@
 //! Run with FFMPEG_BIN pointing at a directory containing ffmpeg and ffprobe.
+#[path = "interop/calibration.rs"]
+mod calibration;
+#[cfg(windows)]
+#[path = "interop/capture.rs"]
+mod capture;
+#[path = "interop/effects.rs"]
+mod effects;
+#[cfg(windows)]
+#[path = "interop/endurance.rs"]
+mod endurance;
+#[path = "interop/host.rs"]
+mod host;
+#[cfg(windows)]
 #[path = "interop/latency.rs"]
 mod latency;
 #[path = "interop/listening.rs"]
 mod listening;
+#[path = "interop/media.rs"]
+mod media;
+#[path = "interop/pattern.rs"]
+mod pattern;
+#[path = "interop/preflight.rs"]
+mod preflight;
+#[path = "interop/profiles.rs"]
+mod profiles;
+#[path = "interop/recording.rs"]
+mod recording;
 #[path = "interop/rooms.rs"]
 mod rooms;
+#[path = "interop/routing.rs"]
+mod routing;
 #[path = "interop/rtmps.rs"]
 mod rtmps;
+#[cfg(windows)]
 #[path = "interop/rundown.rs"]
 mod rundown;
+#[path = "interop/standby.rs"]
+mod standby;
+#[path = "interop/transitions.rs"]
+mod transitions;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs::File;
@@ -134,6 +164,7 @@ fn decode(file: &Path, args: &[&str]) -> Vec<u8> {
     output.stdout
 }
 
+#[cfg(windows)]
 fn stop_test_renderer(pid: u32, expected: &Path) {
     use windows::Win32::{Foundation::CloseHandle, System::Threading::*};
     use windows::core::PWSTR;
@@ -163,18 +194,21 @@ fn stop_test_renderer(pid: u32, expected: &Path) {
     }
 }
 
+#[cfg(windows)]
 #[test]
 #[ignore = "requires Windows Mandarin synthesis, release avatar/media workers and independent FFmpeg receivers"]
 fn character_programme_reaches_two_receivers_with_synchronized_real_speech() {
     check_native_programme(false);
 }
 
+#[cfg(windows)]
 #[test]
 #[ignore = "requires release workers, Windows Mandarin synthesis and independent local FFmpeg receivers"]
 fn landscape_and_portrait_keep_the_same_spoken_programme() {
     check_native_programme(true);
 }
 
+#[cfg(windows)]
 fn check_native_programme(mixed: bool) {
     let executable = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
         .expect("set ORANGE_TEST_PROGRAM_WORKER to the release media worker");
@@ -815,10 +849,12 @@ fn check_native_programme(mixed: bool) {
         );
     }
 }
+#[cfg(windows)]
 struct MouthPixel {
     offset: usize,
     rgb: [[u8; 3]; 3],
 }
+#[cfg(windows)]
 fn mouth_pixels(actor: &orange_avatar::Character, w: u32, h: u32, time_ms: u64) -> Vec<MouthPixel> {
     let refs = [0, 30, 100].map(|mouth| {
         actor
@@ -857,7 +893,13 @@ fn mouth_pixels(actor: &orange_avatar::Character, w: u32, h: u32, time_ms: u64) 
 fn admin(addr: &str, mut cmd: Value) -> Value {
     cmd["token"] = CONTROL_KEY.into();
     let mut conn = TcpStream::connect(addr).unwrap();
-    conn.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let timeout = if cmd["command"] == "take_scene" {
+        16
+    } else {
+        2
+    };
+    conn.set_read_timeout(Some(Duration::from_secs(timeout)))
+        .unwrap();
     writeln!(conn, "{cmd}").unwrap();
     let mut line = String::new();
     BufReader::new(conn).read_line(&mut line).unwrap();

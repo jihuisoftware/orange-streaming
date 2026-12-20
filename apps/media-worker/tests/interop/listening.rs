@@ -1,7 +1,7 @@
 use super::*;
 use orange_program::monitor_feed::{Block, RATE, VERSION};
 
-fn subscribe(addr: &str, key: &str, session: &str) -> (Value, BufReader<TcpStream>) {
+pub(super) fn subscribe(addr: &str, key: &str, session: &str) -> (Value, BufReader<TcpStream>) {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     writeln!(

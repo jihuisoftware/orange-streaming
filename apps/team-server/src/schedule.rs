@@ -11,9 +11,10 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
     let rows=tx.query("SELECT x.generation,x.runner,x.began,x.ended,x.reason,n.name FROM os_playout_runs x
         LEFT JOIN os_nodes n ON n.id=x.node
         JOIN os_schedules s ON s.id=x.schedule WHERE s.team=$1 AND s.id=$2 ORDER BY x.generation DESC LIMIT 100",&[&team,&id]).await.map_err(|_|DB)?;
-    let attempts = rows
+    let mut attempts: Vec<_> = rows
         .iter()
         .map(|r| orange_program::team::Run {
+            scene_changes: Vec::new(),
             generation: r.get(0),
             runner: r.get(1),
             began: r.get(2),
@@ -22,6 +23,21 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
             node_name: r.get(5),
         })
         .collect();
+    let changes=tx.query("SELECT generation,revision,receipt,output,sample_48k,elapsed_ms FROM os_scene_changes WHERE schedule=$1 ORDER BY generation DESC,revision DESC LIMIT 200",&[&id]).await.map_err(|_|DB)?;
+    for row in changes {
+        if let Some(run) = attempts
+            .iter_mut()
+            .find(|run| run.generation == row.get::<_, i32>(0))
+        {
+            run.scene_changes.push(orange_program::team::SceneChange {
+                revision: row.get(1),
+                receipt: row.get(2),
+                output: row.get(3),
+                sample_48k: row.get(4),
+                elapsed_ms: row.get(5),
+            });
+        }
+    }
     Ok(orange_program::team::Reply::Runs {
         id,
         attempts,
@@ -34,9 +50,16 @@ const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,end
     CASE WHEN state='queued' AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'missed'
          WHEN state IN ('starting','sending','stopping') AND heartbeat<floor(extract(epoch from clock_timestamp()))-30 THEN 'unreachable'
          ELSE state END, attempts,sent,runner,asset_digest,(SELECT v.required_voice FROM os_show_voices v
-           WHERE v.id=os_schedules.id) FROM os_schedules";
+           WHERE v.id=os_schedules.id),scene_digest,backup_digest,
+           (SELECT x.scene_output FROM os_playout_runs x WHERE x.schedule=os_schedules.id AND x.generation=os_schedules.attempts),
+           EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest AND p.host IS NOT NULL)
+           FROM os_schedules";
 fn show(row: Row) -> Show {
     Show {
+        scene_host: row.get(18),
+        scene_digest: row.get(15),
+        backup_digest: row.get(16),
+        scene_output: row.get(17),
         required_voice: row.get(14),
         asset_digest: row.get(13),
         budget_warning: None,
@@ -67,7 +90,8 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
     let row=tx.query_opt("SELECT t.parallel_limit FROM os_rooms r JOIN os_teams t ON t.id=r.team WHERE r.team=$1 AND r.id=$2",&[&team,&room]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
     let routes = tx
         .query(
-            "SELECT id,name,seen_at>=floor(extract(epoch from clock_timestamp()))-15,actor_digest,canvases::text
+            "SELECT id,name,seen_at>=floor(extract(epoch from clock_timestamp()))-15,actor_digest,canvases::text,
+        EXISTS(SELECT 1 FROM os_node_workers w WHERE w.route=os_routes.id AND w.scene_protocol>=1 AND w.seen_at>=floor(extract(epoch FROM clock_timestamp()))-15),needs_source
         FROM os_routes WHERE team=$1 AND room=$2 ORDER BY id DESC",
             &[&team, &room],
         )
@@ -75,6 +99,7 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
         .map_err(|_| DB)?
         .iter()
         .map(|r| Ok(Route {
+            scene_ready:r.get(5),needs_source:r.get(6),
             canvases:serde_json::from_str(r.get(4)).map_err(|_|DB)?,
             id: r.get(0),
             name: r.get(1),
@@ -170,15 +195,42 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
     }
     let route = tx
         .query_opt(
-            "SELECT targets,actor_digest FROM os_routes WHERE team=$1 AND room=$2 AND id=$3",
+            "SELECT targets,actor_digest,needs_source FROM os_routes WHERE team=$1 AND room=$2 AND id=$3",
             &[&team, &b.room, &b.route],
         )
         .await
         .map_err(|_| DB)?
         .ok_or(StatusCode::NOT_FOUND)?;
     let targets: Vec<String> = route.get(0);
-    let default_digest: Option<&str> = route.get(1);
-    let asset = room.asset.as_ref().map(|v| v.digest.as_str());
+    let scene = room.scene.as_ref().map(|s| s.digest.as_str());
+    let backup = room.backup.as_ref().map(|s| s.digest.as_str());
+    let mut default_digest: Option<&str> = route.get(1);
+    let mut asset = room.asset.as_ref().map(|v| v.digest.as_str());
+    if scene.is_none() && asset.is_none() && route.get::<_, bool>(2) {
+        return Err(BAD);
+    }
+    if let Some(selected) = &room.scene {
+        if selected.needs_capture {
+            return Err(BAD);
+        }
+        if let Some(host) = selected.host.as_deref() {
+            if asset.or(default_digest) != Some(host) {
+                return Err(BAD);
+            }
+        } else {
+            asset = None;
+            default_digest = None;
+            // A graphics-only booking must not inherit private scripts, a
+            // model or an unrelated host's voice from the room draft.
+            room.draft.opening.clear();
+            room.draft.rundown = Default::default();
+        }
+        let supported:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_node_workers w JOIN os_node_routes r ON r.node=w.node AND r.route=w.route
+             WHERE w.route=$1 AND w.scene_protocol>=1 AND w.seen_at >= $2::bigint-15)",&[&b.route,&now]).await.map_err(|_|DB)?.get(0);
+        if !supported {
+            return Err(StatusCode::PRECONDITION_FAILED);
+        }
+    }
     room.draft.rundown.freeze(asset.or(default_digest));
     room.draft.rundown.validate(true).map_err(|_| BAD)?;
     for key in &targets {
@@ -200,9 +252,9 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         return Err(CONFLICT);
     }
     let draft = serde_json::to_string(&room.draft).map_err(|_| BAD)?;
-    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest,default_actor_digest)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11,$12) RETURNING id",
-        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest]).await.map_err(|_|DB)?.get(0);
+    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest,default_actor_digest,scene_digest,backup_digest)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11,$12,$13,$14) RETURNING id",
+        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest,&scene,&backup]).await.map_err(|_|DB)?.get(0);
     let warning = crate::billing::reserve(tx, team, id, targets.len()).await?;
     audit(tx, team, user, "show_booked", id, &b.revision.to_string()).await?;
     let mut show = one(tx, team, id).await?;

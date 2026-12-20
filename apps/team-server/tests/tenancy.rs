@@ -202,7 +202,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
         let version = String::from_utf8_lossy(&version.stdout);
         if matches!(
             version.trim(),
-            "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
+            "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10"
         ) {
             Some((
                 version.trim() == "2",
@@ -310,6 +310,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     assert_eq!(visible["rooms"].as_array().unwrap().len(), 1);
     assert_eq!(visible["rooms"][0]["id"], alpha["id"]);
     let library_item = assets::isolation(&client, &url, a_key, op, read, b_key, &alpha["id"]).await;
+    let scene = scheduling::scenes::isolation(&client, &url, op, read, b_key).await;
     let saved_feed = ok(&client, &url, b_key, events.clone()).await;
     ok(
         &client,
@@ -366,6 +367,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
         ])
         .arg(&backup));
     let (_restored, restored_url) = start(&dsn.replace("/orange_live?", "/orange_restore?"));
+    scheduling::scenes::restored(&client, &restored_url, read, op, &scene).await;
     let restored = assets::get(&client, &restored_url, read, &library_item).await;
     assert_eq!(restored.status(), StatusCode::OK);
     assert_eq!(
@@ -467,6 +469,9 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     eprintln!(
         "Two PostgreSQL teams, scoped events and drafts, concurrent edit, role downgrade and persisted revocation passed."
     );
+    if let Some(tools) = std::env::var_os("ORANGE_TEST_SCENE_TOOLS") {
+        scheduling::scenes::verify(&dsn, &client, &url, dir.path(), &PathBuf::from(tools)).await;
+    }
     if let Some(ffmpeg) = std::env::var_os("FFMPEG_BIN") {
         scheduling::verify(&dsn, &PathBuf::from(ffmpeg), dir.path()).await;
     }

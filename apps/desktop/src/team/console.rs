@@ -10,17 +10,54 @@ pub struct Panel {
     model: String,
     review: String,
     retry: Option<(Vec<u8>, String)>,
+    restore: Option<(i64, i32, u64)>,
+    refreshed: Option<std::time::Instant>,
 }
 impl Panel {
     pub fn id(&self) -> Option<i64> {
         self.current.as_ref().map(|c| c.show)
     }
+    pub fn scene_mode(&self, s: &Show) -> Option<&'static str> {
+        let control = self
+            .current
+            .as_ref()
+            .filter(|c| c.show == s.id && c.generation == s.attempts)?
+            .scene_control?;
+        if control.pending {
+            return Some("pending");
+        }
+        Some(if !control.backup {
+            "primary"
+        } else if control.custom_backup {
+            "backup"
+        } else {
+            "slate"
+        })
+    }
+    pub fn waiting(&self) -> bool {
+        self.current.as_ref().is_some_and(|c| {
+            c.scene_control.is_some_and(|v| v.pending)
+                || c.requests.iter().any(|q| {
+                    q.kind == "scene_switch" && matches!(q.state.as_str(), "queued" | "claimed")
+                })
+        })
+    }
     pub fn set(&mut self, c: Console) {
+        self.refreshed = Some(std::time::Instant::now());
         let changed = self
             .current
             .as_ref()
             .is_none_or(|old| (old.show, old.generation) != (c.show, c.generation));
-        if changed {
+        if changed
+            || self
+                .current
+                .as_ref()
+                .and_then(|c| c.scene_control)
+                .map(|v| v.revision)
+                != c.scene_control.map(|v| v.revision)
+        {
+            self.restore = None;
+            self.review.clear();
             self.text.clear();
             self.retry = None;
             self.forget = false;
@@ -104,6 +141,98 @@ impl Panel {
                 });
             }
         }
+        if let Some(control) = c.scene_control {
+            if self.waiting() {
+                ui.spinner();
+                ui.label("正在等待节点确认首个切换画面…");
+                if self
+                    .refreshed
+                    .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(450))
+                {
+                    return Some(Action::Console { id: s.id });
+                }
+                return None;
+            }
+            if let Some(q) = c
+                .requests
+                .iter()
+                .find(|q| q.kind == "scene_switch" && q.state != "accepted")
+            {
+                let last = c.requests.iter().find(|r| r.kind == "scene_switch");
+                if last.is_some_and(|last| last.id == q.id) {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        format!("上次切换 #{} 未确认生效，请核对当前预览。", q.id),
+                    );
+                }
+            }
+            if let Some(at) = control.sample_48k {
+                ui.weak(format!(
+                    "画面版本 {} · 节目时间 {:.2} 秒 · 节点处理 {} ms",
+                    control.revision,
+                    at as f64 / 48000.,
+                    control.elapsed_ms.unwrap_or(0)
+                ));
+            }
+            let key = (s.id, c.generation, control.revision);
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.restore = None;
+            }
+            let mut change = false;
+            ui.horizontal_wrapped(|ui| {
+                if control.backup {
+                    if self.restore == Some(key) {
+                        ui.label("主场景在后台继续播放，恢复后将按当前进度播出画面和声音。");
+                        if ui.button("确认恢复主场景").clicked() {
+                            change = true;
+                            self.restore = None;
+                        }
+                        if ui.button("取消恢复").clicked() {
+                            self.restore = None;
+                        }
+                    } else if ui.button("恢复主场景…").clicked() {
+                        self.restore = Some(key);
+                    }
+                } else {
+                    let label = if control.custom_backup {
+                        "切到静音备用场景"
+                    } else {
+                        "切到静音暂停画面"
+                    };
+                    if ui
+                        .button(egui::RichText::new(label).color(ui.visuals().error_fg_color))
+                        .clicked()
+                    {
+                        change = true;
+                    }
+                    ui.weak("保持推流连接，取消当前播报并暂停节目单。");
+                }
+            });
+            if change {
+                return self.cue(
+                    s,
+                    status,
+                    LiveCue::SwitchScene {
+                        expected: control.revision,
+                        backup: !control.backup,
+                    },
+                );
+            }
+        } else if s.scene_digest.is_some()
+            && matches!(s.scene_output.as_deref(), Some("backup" | "slate"))
+        {
+            ui.weak("本代次未准备好主场景，不能原地恢复。请检查素材和节点后重新排期。");
+        }
+        if s.scene_digest.is_some()
+            && (!s.scene_host
+                || self.scene_mode(s).or(s.scene_output.as_deref()) != Some("primary"))
+        {
+            ui.weak("本次播出没有在线主持角色。可核验观看端或刷新线路状态。");
+            return ui
+                .button("刷新中控")
+                .clicked()
+                .then_some(Action::Console { id: s.id });
+        }
         ui.label(format!(
             "执行代次 {} · 语音状态 {} · 模型请求剩余 {} 次",
             c.generation, c.state, c.remaining_calls
@@ -186,7 +315,9 @@ impl Panel {
                 last.id, last.kind, last.state
             ));
         }
-        let cue = cue?;
+        self.cue(s, status, cue?)
+    }
+    fn cue(&mut self, s: &Show, status: &mut String, cue: LiveCue) -> Option<Action> {
         let fingerprint = serde_json::to_vec(&(s.id, s.attempts, &cue)).unwrap();
         if self
             .retry
@@ -339,6 +470,9 @@ mod tests {
     use super::*;
     use orange_program::team::{Comment, Reply};
     fn select(panel: &mut Panel, show: &Show) -> Action {
+        click(panel, show, "选中并交给角色").expect("operator click must create a selection")
+    }
+    fn click(panel: &mut Panel, show: &Show, label: &str) -> Option<Action> {
         let ctx = egui::Context::default();
         let mut choice = None;
         let mut draw = |events| {
@@ -367,7 +501,7 @@ mod tests {
             .iter()
             .find_map(|item| {
                 if let egui::Shape::Text(t) = &item.shape
-                    && t.galley.job.text == "选中并交给角色"
+                    && t.galley.job.text == label
                 {
                     let rect = t.visual_bounding_rect().intersect(item.clip_rect);
                     if rect.is_positive() {
@@ -385,7 +519,54 @@ mod tests {
         };
         draw(vec![egui::Event::PointerMoved(point), button(true)]);
         draw(vec![button(false)]);
-        choice.expect("operator click must create a selection")
+        choice
+    }
+    #[test]
+    fn operator_must_reconfirm_a_return_after_a_revision_or_generation_change() {
+        let mut panel = Panel::default();
+        let mut show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"worker","room":1,"route":1,"revision":2,"scene_digest":"demo",
+            "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":1,"sent":true})).unwrap();
+        let state = |revision: u64, backup: bool, generation: i32| {
+            serde_json::from_value(serde_json::json!({
+            "show":9,"generation":generation,"remaining_calls":0,"turn":0,"state":"idle","requests":[],
+            "scene_control":{"revision":revision,"backup":backup,"custom_backup":true,"pending":false,"sample_48k":1920,"elapsed_ms":12}
+        })).unwrap()
+        };
+        panel.set(state(0, false, 1));
+        let Some(Action::LiveCue {
+            generation: 1,
+            cue:
+                LiveCue::SwitchScene {
+                    expected: 0,
+                    backup: true,
+                },
+            ..
+        }) = click(&mut panel, &show, "切到静音备用场景")
+        else {
+            panic!("missing standby command")
+        };
+        panel.set(state(1, true, 1));
+        assert!(click(&mut panel, &show, "恢复主场景…").is_none());
+        assert!(click(&mut panel, &show, "取消恢复").is_none());
+        assert!(click(&mut panel, &show, "恢复主场景…").is_none());
+        panel.set(state(3, true, 1));
+        assert!(panel.restore.is_none());
+        assert!(click(&mut panel, &show, "恢复主场景…").is_none());
+        panel.set(state(0, true, 2));
+        show.attempts = 2;
+        assert!(panel.restore.is_none());
+        assert!(click(&mut panel, &show, "恢复主场景…").is_none());
+        assert!(matches!(
+            click(&mut panel, &show, "确认恢复主场景"),
+            Some(Action::LiveCue {
+                generation: 2,
+                cue: LiveCue::SwitchScene {
+                    expected: 0,
+                    backup: false
+                },
+                ..
+            })
+        ));
     }
     #[test]
     fn clicking_question_preserves_its_team_show_and_generation() {
@@ -396,6 +577,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            scene_control: None,
             delivery: vec![],
             observations: vec![],
             show: 9,

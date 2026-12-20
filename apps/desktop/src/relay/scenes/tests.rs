@@ -1,0 +1,539 @@
+use super::*;
+use egui::{Event, Pos2};
+
+struct Ui {
+    ctx: egui::Context,
+    store: RoomStore,
+    room: Room,
+    editor: Editor,
+}
+fn button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    }
+}
+impl Ui {
+    fn settle_media(&mut self) {
+        let end = Instant::now() + Duration::from_secs(8);
+        loop {
+            self.draw(vec![]);
+            if !self.editor.media.busy() {
+                break;
+            }
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+    fn new() -> Self {
+        let store = RoomStore::initialize(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let room = store.load().unwrap();
+        let editor = Editor::new(store.scenes().unwrap());
+        Self {
+            ctx: Default::default(),
+            store,
+            room,
+            editor,
+        }
+    }
+    fn draw(&mut self, events: Vec<Event>) -> egui::FullOutput {
+        self.ctx.run(
+            egui::RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(850., 1100.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.group(|ui| self.editor.show(ui, &mut self.store, &mut self.room));
+                });
+            },
+        )
+    }
+    fn click(&mut self, label: &str) {
+        self.draw(vec![]);
+        let p = self
+            .draw(vec![])
+            .shapes
+            .iter()
+            .find_map(|s| {
+                if let egui::Shape::Text(t) = &s.shape
+                    && t.galley.job.text == label
+                {
+                    let r = t.visual_bounding_rect().intersect(s.clip_rect);
+                    return r.is_positive().then(|| r.center());
+                }
+                None
+            })
+            .unwrap_or_else(|| panic!("control not found: {label}"));
+        self.draw(vec![Event::PointerMoved(p), button(p, true)]);
+        self.draw(vec![button(p, false)]);
+    }
+    fn drag_inset(&mut self) {
+        let frame = self.draw(vec![]);
+        let id = self.editor.preview.as_ref().unwrap().texture.id();
+        let bounds = self
+            .ctx
+            .tessellate(frame.shapes, frame.pixels_per_point)
+            .into_iter()
+            .find_map(|shape| {
+                if let egui::epaint::Primitive::Mesh(m) = shape.primitive
+                    && m.texture_id == id
+                {
+                    Some(m.calc_bounds())
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        let point =
+            |x: f32, y: f32| bounds.min + egui::vec2(bounds.width() * x, bounds.height() * y);
+        let from = point(0.75, 0.75);
+        let to = point(0.35, 0.35);
+        self.draw(vec![Event::PointerMoved(from), button(from, true)]);
+        self.draw(vec![Event::PointerMoved(point(0.70, 0.70))]);
+        self.draw(vec![Event::PointerMoved(to)]);
+        self.draw(vec![button(to, false)]);
+    }
+}
+
+#[test]
+fn presenter_selection_is_versioned_and_never_replaced_implicitly() {
+    let mut ui = Ui::new();
+    let actor = |id: &str| orange_avatar::Asset::Builtin { id: id.into() };
+    let duck = actor("orange-duck");
+    let fox = actor("copper-fox");
+    ui.editor.select_actor(&duck, "鸭子");
+    ui.click("+ 虚拟形象");
+    ui.click("+ 虚拟形象");
+    assert!(ui.editor.uses_actor(&duck));
+    let saved = ui.store.scenes().unwrap();
+    let layers = saved.current().layers.len();
+    assert_eq!(saved.current().host(), duck.content_digest().ok());
+    assert_eq!(
+        saved
+            .current()
+            .layers
+            .iter()
+            .filter(|l| matches!(l.input, Input::Avatar { .. }))
+            .count(),
+        1
+    );
+    ui.editor.select_actor(&fox, "狐狸");
+    ui.draw(vec![]);
+    assert!(ui.editor.ready().is_none());
+    assert_eq!(
+        ui.store.scenes().unwrap().current().host(),
+        duck.content_digest().ok()
+    );
+    ui.click("改用房间角色 · 狐狸");
+    ui.editor.stop_preview();
+    let saved = ui.store.scenes().unwrap();
+    assert_eq!(saved.current().layers.len(), layers);
+    assert_eq!(saved.current().host(), fox.content_digest().ok());
+    assert!(!ui.editor.uses_actor(&duck) && ui.editor.uses_actor(&fox));
+}
+
+#[test]
+fn music_import_preview_controls_and_saved_settings_use_no_output_device() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = orange_program::scene::ImageStore::new(tmp.path());
+    let source = tmp.path().join("调音测试.wav");
+    let bytes = 48000u32 * 2 * 4;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend_from_slice(&(bytes + 36).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    wav.extend_from_slice(&48000u32.to_le_bytes());
+    wav.extend_from_slice(&96000u32.to_le_bytes());
+    wav.extend_from_slice(b"\x02\0\x10\0data");
+    wav.extend_from_slice(&bytes.to_le_bytes());
+    wav.resize(bytes as usize + 44, 0);
+    std::fs::write(&source, wav).unwrap();
+    let mut ui = Ui::new();
+    ui.editor.media.use_store(store.clone());
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, None, move || Some(source));
+    ui.settle_media();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while ui.editor.ready().is_none() {
+        ui.draw(vec![]);
+        assert!(Instant::now() < deadline, "{}", ui.editor.error);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    ui.click("暂停");
+    ui.click("继续");
+    ui.click("循环");
+    ui.click("素材静音");
+    ui.click("送入录像");
+    ui.click("从头播放");
+    let persisted = ui.store.scenes().unwrap();
+    let clip = persisted.current().clips().next().unwrap().1;
+    assert!(clip.repeat && clip.audio.muted);
+    assert!(clip.sends.stream && !clip.sends.recording && clip.sends.monitor);
+    assert!(store.media_path(&clip.file).unwrap().exists());
+    ui.editor.stop_preview();
+    ui.editor = Editor::new(persisted);
+    assert!(ui.editor.ready().is_none());
+}
+
+#[test]
+fn selecting_a_logical_capture_layer_requires_explicit_binding() {
+    let mut ui = Ui::new();
+    ui.click("+ 窗口");
+    ui.click("来源中断时整场切备用并静音");
+    ui.click("200 ms");
+    assert_eq!(
+        ui.store.scenes().unwrap().current().layers[1].video_delay_ms,
+        200
+    );
+    assert!(ui.editor.ready().is_none());
+    let deck = ui.store.scenes().unwrap();
+    assert!(deck.current().bindings().is_empty());
+    assert!(matches!(
+        deck.current().layers[1].input,
+        Input::Capture {
+            source: Kind::Window,
+            standby_on_loss: true,
+            target: None,
+            ..
+        }
+    ));
+    ui.click("显示");
+    assert!(ui.editor.ready().is_none());
+    ui.click(Canvas::Portrait.label());
+    ui.click("显示");
+    assert!(ui.editor.ready().is_some());
+    ui.click("+ 显示器");
+    assert!(ui.editor.ready().is_none());
+    assert!(ui.editor.capture.frames.frames.is_empty());
+    assert!(ui.store.scenes().unwrap().current().bindings().is_empty());
+    ui.click("撤销");
+    assert!(ui.editor.ready().is_some());
+    ui.click("+ 摄像头");
+    assert!(ui.editor.ready().is_none());
+    assert!(ui.editor.capture.frames.frames.is_empty());
+    assert!(matches!(
+        ui.editor.deck.current().layers.last().unwrap().input,
+        Input::Capture {
+            source: Kind::Camera,
+            target: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn editor_import_relink_and_text_preserve_the_original_layout() {
+    let mut ui = Ui::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let path = root.join("商标.png");
+    image::RgbaImage::from_pixel(36, 18, image::Rgba([240, 6, 12, 140]))
+        .save(&path)
+        .unwrap();
+    let store = orange_program::scene::ImageStore::new(root);
+    ui.editor.media.use_store(store.clone());
+    let original = path.clone();
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, None, move || Some(original));
+    assert!(ui.editor.ready().is_none());
+    ui.settle_media();
+    let layer = ui.editor.ready().unwrap().layers[1].clone();
+    let Input::Image { digest, .. } = &layer.input else {
+        panic!("imported layer missing")
+    };
+    let stored = root.join("scene-images").join(digest);
+    assert!(stored.exists());
+    let saved = ui.store.scenes().unwrap();
+    assert!(!serde_json::to_string(&saved).unwrap().contains("商标.png"));
+    std::fs::remove_file(&stored).unwrap();
+    ui.click("重新校验图片");
+    ui.settle_media();
+    assert!(ui.editor.ready().is_none());
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, Some(layer.id), move || Some(path));
+    ui.settle_media();
+    assert_eq!(&ui.editor.ready().unwrap().layers[1], &layer);
+    assert!(stored.exists());
+    ui.click("+ 文字");
+    ui.click(Canvas::Portrait.label());
+    let persisted = ui.store.scenes().unwrap();
+    assert!(
+        matches!(&persisted.current().layers[2].input,Input::Text{text,..} if text=="直播标题")
+    );
+    ui.editor = Editor::new(persisted.clone());
+    ui.editor.media.use_store(store);
+    assert!(ui.editor.ready().is_none());
+    ui.settle_media();
+    assert_eq!(ui.editor.ready().unwrap(), persisted.current());
+    let file = root.join("测试场景.orange-scene");
+    let dest = file.clone();
+    let export = ui.editor.ready().unwrap().clone();
+    ui.editor
+        .media
+        .transfer_with(&ui.ctx, Some(export), move || Some(dest));
+    ui.settle_media();
+    assert!(file.is_file());
+    let mut receiver = Ui::new();
+    receiver
+        .editor
+        .media
+        .use_store(orange_program::scene::ImageStore::new(
+            &root.join("second-user"),
+        ));
+    receiver
+        .editor
+        .media
+        .transfer_with(&receiver.ctx, None, move || Some(file));
+    receiver.settle_media();
+    let added = receiver.editor.ready().unwrap();
+    assert_eq!(added.id, 3);
+    assert_eq!(added.layers, persisted.current().layers);
+    assert_eq!(receiver.store.scenes().unwrap().scenes.len(), 3);
+    receiver.click("撤销");
+    assert_eq!(receiver.store.scenes().unwrap().scenes.len(), 2);
+}
+
+#[test]
+fn editor_drag_is_one_undo_step_and_locked_layers_stay_in_place() {
+    let mut ui = Ui::new();
+    ui.click("画中画");
+    let original = ui.editor.ready().unwrap().clone();
+    assert_eq!(original.id, 2);
+    ui.drag_inset();
+    let moved = ui.editor.ready().unwrap().clone();
+    assert!(
+        moved.layers[0].landscape.bounds.x.abs_diff(200) <= 2,
+        "{:?}",
+        moved.layers
+    );
+    assert_eq!(original.layers[0].portrait, moved.layers[0].portrait);
+    ui.click("撤销");
+    assert_eq!(ui.editor.ready().unwrap(), &original);
+    ui.click("重做");
+    assert_eq!(ui.editor.ready().unwrap(), &moved);
+    ui.click("撤销");
+    ui.click("锁定");
+    ui.drag_inset();
+    let layer = &ui.editor.ready().unwrap().layers[0];
+    assert!(layer.locked);
+    assert_eq!(layer.landscape, original.layers[0].landscape);
+    assert_eq!(ui.store.scenes().unwrap(), ui.editor.deck);
+}
+
+#[test]
+fn editor_keeps_canvas_layouts_separate_and_reopens_saved_draft() {
+    let mut ui = Ui::new();
+    ui.click("复制场景");
+    ui.click("+ 色块");
+    ui.click(Canvas::Portrait.label());
+    ui.click("显示");
+    let reopened = Editor::new(ui.store.scenes().unwrap());
+    let scene = reopened.ready().unwrap();
+    assert_eq!(scene.id, 3);
+    assert_eq!(scene.layers.len(), 2);
+    assert!(scene.layers[1].landscape.visible);
+    assert!(!scene.layers[1].portrait.visible);
+    ui.click("删除场景");
+    assert_eq!(ui.store.scenes().unwrap().scenes.len(), 2);
+}
+
+#[test]
+fn effects_are_scoped_to_the_canvas_and_support_copy_undo_and_reset() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    ui.click("+ 色块");
+    ui.click("图层效果");
+    ui.click("水平镜像");
+    ui.click("右转 90°");
+    ui.click("黑白");
+    ui.click("圆角白边");
+    ui.click("绿幕");
+    let deck = ui.store.scenes().unwrap();
+    let layer = deck.current().layers.last().unwrap();
+    let fx = layer.landscape.effects;
+    assert!(
+        fx.mirror
+            && fx.key.is_some()
+            && fx.radius == 12
+            && fx.border == 12
+            && fx.saturation == -100
+    );
+    assert_eq!(fx.rotation, orange_program::scene::effects::Rotation::Right);
+    assert!(layer.portrait.effects.bypass());
+    ui.click("复制效果到竖屏");
+    assert_eq!(
+        ui.store
+            .scenes()
+            .unwrap()
+            .current()
+            .layers
+            .last()
+            .unwrap()
+            .portrait
+            .effects,
+        fx
+    );
+    ui.click("撤销");
+    assert!(
+        ui.store
+            .scenes()
+            .unwrap()
+            .current()
+            .layers
+            .last()
+            .unwrap()
+            .portrait
+            .effects
+            .bypass()
+    );
+    ui.click("重置本画幅效果");
+    assert!(
+        ui.store
+            .scenes()
+            .unwrap()
+            .current()
+            .layers
+            .last()
+            .unwrap()
+            .landscape
+            .effects
+            .bypass()
+    );
+}
+
+#[test]
+fn embedded_green_screen_example_appends_and_previews_without_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ui = Ui::new();
+    ui.editor
+        .media
+        .use_store(orange_program::scene::ImageStore::new(dir.path()));
+    let old = ui.editor.deck.clone();
+    ui.click("添加绿幕示例");
+    let end = Instant::now() + Duration::from_secs(12);
+    loop {
+        ui.draw(vec![]);
+        if ui.editor.deck.scenes.len() == old.scenes.len() + 1
+            && ui.editor.ready().is_some()
+            && ui.editor.preview.as_ref().is_some_and(|p| {
+                p.pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[0] > 195 && p[1] > 120 && p[2] < 135)
+                    .count()
+                    > 1000
+            })
+        {
+            break;
+        }
+        assert!(Instant::now() < end, "{}", ui.editor.error);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let deck = ui.store.scenes().unwrap();
+    assert_eq!(deck.scenes[..old.scenes.len()], old.scenes);
+    assert_eq!(deck.current().name, "小橘直播间");
+    assert!(deck.current().bindings().is_empty() && deck.current().host().is_none());
+    assert!(deck.current().clips().next().unwrap().1.repeat);
+    let layer = &deck.current().layers[2];
+    assert!(layer.landscape.effects.mirror && !layer.portrait.effects.mirror);
+    assert!(layer.portrait.effects.key.is_some());
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), old);
+}
+fn hidden_camera(deck: &mut Deck, locked: bool) -> u32 {
+    use orange_program::scene::capture::Target;
+    let index = deck.selected_index();
+    let scene = &mut deck.scenes[index];
+    let id = scene
+        .add(Input::Capture {
+            source: Kind::Camera,
+            target: Some(Target::Camera {
+                group: "test-never-open".into(),
+                stream: "sim".into(),
+                max_width: 1280,
+                fps: 30,
+            }),
+            standby_on_loss: true,
+            stretch: false,
+        })
+        .unwrap();
+    let layer = scene.layers.last_mut().unwrap();
+    layer.locked = locked;
+    layer.landscape.visible = false;
+    layer.portrait.visible = false;
+    id
+}
+
+fn bound_count(deck: &Deck) -> usize {
+    deck.scenes
+        .iter()
+        .flat_map(|s| &s.layers)
+        .filter(|l| {
+            matches!(
+                l.input,
+                Input::Capture {
+                    target: Some(_),
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
+#[test]
+fn release_all_handles_locked_and_inactive_layers_and_cannot_be_undone() {
+    let mut ui = Ui::new();
+    let mut deck = Deck::default();
+    hidden_camera(&mut deck, true);
+    deck.create(true).unwrap();
+    assert_eq!(bound_count(&deck), 2);
+    assert!(deck.scenes.iter().all(|s| s.bindings().is_empty()));
+    ui.editor = Editor::new(deck.clone());
+    let mut earlier = deck.clone();
+    earlier.scenes[0].name = "旧布局".into();
+    ui.editor.undo.push(earlier);
+    ui.editor.redo.push(deck);
+    ui.click("解除全部预览绑定");
+    assert_eq!(bound_count(&ui.editor.deck), 0);
+    assert_eq!(bound_count(&ui.editor.saved), 0);
+    assert!(
+        ui.editor
+            .undo
+            .iter()
+            .chain(&ui.editor.redo)
+            .all(|d| bound_count(d) == 0)
+    );
+    ui.click("撤销");
+    assert_eq!(ui.editor.deck.scenes[0].name, "旧布局");
+    assert_eq!(bound_count(&ui.editor.deck), 0);
+    ui.click("重做");
+    assert_eq!(bound_count(&ui.editor.deck), 0);
+    assert!(ui.editor.deck.current().layers.last().unwrap().locked);
+}
+#[test]
+fn individual_release_survives_redo_and_keeps_the_other_layer() {
+    let mut ui = Ui::new();
+    let mut deck = Deck::default();
+    hidden_camera(&mut deck, false);
+    let selected = hidden_camera(&mut deck, false);
+    ui.editor = Editor::new(deck.clone());
+    ui.editor.undo.push(deck);
+    ui.click("解除绑定");
+    assert_eq!(bound_count(&ui.editor.deck), 1);
+    assert_eq!(ui.editor.layer, Some(selected));
+    ui.click("撤销");
+    assert_eq!(bound_count(&ui.editor.deck), 1);
+    ui.click("重做");
+    assert_eq!(bound_count(&ui.editor.deck), 1);
+    assert!(ui.editor.capture.frames.frames.is_empty());
+}

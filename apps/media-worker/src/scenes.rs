@@ -1,0 +1,658 @@
+use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
+use orange_program::canvas::Canvas;
+use orange_program::mix::MediaBuses;
+#[cfg(test)]
+use orange_program::monitor_feed::SAMPLES;
+use orange_program::scene::media::{Playback, Transport};
+use orange_program::scene::transition::Transition;
+use orange_program::scene::{Compositor, ImageStore, Input, Pictures, Scene};
+use orange_program::video::{Profile, Rate, Resolution};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex, Weak};
+
+/// Both canvases and the audio send always move together.
+pub struct Prepared {
+    resolution: Resolution,
+    rate: Rate,
+    tone_delay: orange_program::mix::Delay,
+    pub scene: Scene,
+    pub transition: Transition,
+    inputs: orange_capture::Inputs,
+    timing: orange_program::scene::timing::History,
+    sampled: orange_capture::Snapshot,
+    players: orange_capture::player::Players,
+    host: Option<Arc<HostFeed>>,
+    host_frame: Option<HostFrame>,
+    wide: Compositor,
+    tall: Compositor,
+}
+impl Prepared {
+    pub fn assets(
+        scene: &Scene,
+        video: &Profile,
+    ) -> Result<(orange_capture::player::Players, Compositor, Compositor), &'static str> {
+        let pictures = if scene
+            .layers
+            .iter()
+            .any(|l| matches!(l.input, Input::Image { .. }))
+        {
+            let profile = crate::user_data().map_err(|_| "无法定位场景图片库")?;
+            ImageStore::new(&profile).load(scene)?
+        } else {
+            Pictures::default()
+        };
+        let mut players = orange_capture::player::Players::default();
+        if scene.clips().next().is_some() {
+            let profile = crate::user_data().map_err(|_| "无法定位媒体库")?;
+            players.sync_profile(&ImageStore::new(&profile), scene, video)?;
+            players.prepare(std::time::Duration::from_secs(10))?;
+        }
+        Ok((
+            players,
+            Compositor::at_resolution(
+                scene,
+                Canvas::Landscape,
+                false,
+                &pictures,
+                video.resolution,
+            )?,
+            Compositor::at_resolution(scene, Canvas::Portrait, false, &pictures, video.resolution)?,
+        ))
+    }
+    pub fn new(scene: Scene, switcher: Option<&Switcher>) -> Result<Self, &'static str> {
+        let default = Profile::default();
+        let profile = switcher.map_or(&default, |s| &s.profile);
+        Self::with_profile(scene, switcher, profile)
+    }
+    pub fn with_profile(
+        scene: Scene,
+        switcher: Option<&Switcher>,
+        profile: &Profile,
+    ) -> Result<Self, &'static str> {
+        let (players, wide, tall) = Self::assets(&scene, profile)?;
+        let mut inputs = orange_capture::Inputs::default();
+        inputs.sync_in(scene.bindings(), switcher.and_then(|s| s.scope.as_ref()));
+        let prepared = Self {
+            resolution: profile.resolution,
+            rate: profile.rate,
+            tone_delay: Default::default(),
+            transition: Transition::default(),
+            players,
+            host: None,
+            host_frame: None,
+            inputs,
+            sampled: Default::default(),
+            timing: Default::default(),
+            wide,
+            tall,
+            scene,
+        };
+        prepared
+            .inputs
+            .wait_ready(std::time::Duration::from_secs(5))?;
+        let mut prepared = prepared;
+        if let Some(key) = prepared.scene.host() {
+            let s = switcher.ok_or("本场未绑定虚拟形象")?;
+            if s.canvases.iter().any(|&c| prepared.scene.shows_host(c)) {
+                let feed = s.renderer(key)?;
+                feed.wait_ready(std::time::Duration::from_secs(9))
+                    .map_err(|_| "角色预加载失败，请检查素材和渲染进程")?;
+                prepared.host = Some(feed);
+            }
+        }
+        Ok(prepared)
+    }
+    pub fn has_host(&self) -> bool {
+        self.host.is_some()
+    }
+    pub fn host_pid(&self) -> Option<u32> {
+        self.host_frame.as_ref().map(|f| f.pid)
+    }
+    pub fn host_pose(&mut self, sample: u64, mouth: u8) {
+        if let Some(feed) = &self.host {
+            feed.request(orange_avatar::layer::pose(sample, mouth));
+        }
+        if let Some(frame) = &self.host_frame {
+            self.scene
+                .place_host(&mut self.sampled.frames, frame.for_mouth(mouth));
+        }
+    }
+    pub fn paint_credit(&self, canvas: Canvas, pixels: &mut [u8]) -> orange_avatar::Result<()> {
+        if self.scene.shows_host(canvas)
+            && let Some(label) = self.host_frame.as_ref().and_then(|f| f.credit.as_ref())
+        {
+            let (w, h) = self.resolution.size(canvas);
+            label.paint_rgba(w, h, pixels)?;
+        }
+        Ok(())
+    }
+    fn sample<const N: usize>(
+        &mut self,
+        switcher: Option<&Switcher>,
+        sample: u64,
+        pcm: &mut MediaBuses<N>,
+        incoming: Option<&Self>,
+        delay_ms: u16,
+    ) {
+        self.sampled = self.inputs.sample();
+        self.host_frame = self.host.as_ref().and_then(|f| f.latest().ok());
+        if let Some(s) = switcher
+            && let Some((layer, op)) = s.state.lock().unwrap().command.take()
+        {
+            self.players.control(layer, op);
+        }
+        let mut tone = [0; N];
+        self.scene.audio(sample, &mut tone);
+        self.tone_delay.apply(delay_ms, &mut tone);
+        pcm.fill(tone.map(i32::from));
+        self.players.sample_outputs(
+            sample,
+            &mut self.sampled.frames,
+            pcm,
+            incoming.map(|s| &s.players),
+            delay_ms,
+        );
+        if let Some(s) = switcher {
+            let mut state = s.state.lock().unwrap();
+            state.host_present = self.has_host();
+            state.host_pid = self.host_pid();
+            state.host_sample = self.host_frame.as_ref().map(|f| f.sample);
+            state.media = self.players.statuses();
+            // A scene without file playback has no transport clock. Its
+            // status must remain stable across rejected or duplicate takes.
+            state.media_sample = if state.media.is_empty() {
+                None
+            } else {
+                Some(sample)
+            };
+            if state.instances != self.sampled.instances {
+                state.instances.clone_from(&self.sampled.instances);
+            }
+            if state.issues != self.sampled.issues {
+                state.issues.clone_from(&self.sampled.issues);
+            }
+        }
+    }
+    fn time_captures(&mut self, sample: u64, covered: bool) {
+        if covered {
+            self.timing.clear();
+        } else {
+            self.timing.apply(
+                &self.scene,
+                sample,
+                self.rate,
+                &mut self.sampled.frames,
+                &self.sampled.instances,
+            );
+        }
+    }
+    pub fn paint(&mut self, canvas: Canvas, sample: u64, frame: &mut [u8]) {
+        match canvas {
+            Canvas::Landscape => &mut self.wide,
+            Canvas::Portrait => &mut self.tall,
+        }
+        .render_frames(sample, frame, &self.sampled.frames);
+    }
+}
+
+/// The outgoing scene remains live until the last transition sample.
+/// Only one pair of scenes can be active, even if a controller retries.
+pub struct OnAir {
+    pub current: Prepared,
+    outgoing: Option<Prepared>,
+    start: u64,
+    scratch: Vec<u8>,
+}
+impl OnAir {
+    pub fn new(current: Prepared) -> Self {
+        Self {
+            current,
+            outgoing: None,
+            start: 0,
+            scratch: Vec::new(),
+        }
+    }
+    pub fn advance<const N: usize>(
+        &mut self,
+        switcher: Option<&Switcher>,
+        sample: u64,
+        pcm: &mut MediaBuses<N>,
+        delay_ms: u16,
+    ) -> bool {
+        let mut changed = false;
+        if let Some(mut next) = switcher.and_then(|s| s.begin_frame(sample)) {
+            self.start = sample;
+            if next.transition.samples() > 0 {
+                next.players.continue_from(&mut self.current.players);
+                let (w, h) = self.current.resolution.size(Canvas::Landscape);
+                self.scratch.resize((w * h * 4) as usize, 0);
+                self.outgoing = Some(std::mem::replace(&mut self.current, next));
+            } else {
+                self.current = next;
+            }
+            changed = true;
+        }
+        self.current.sample(switcher, sample, pcm, None, delay_ms);
+        let elapsed = sample - self.start;
+        if self.outgoing.is_some() && elapsed >= self.current.transition.samples() {
+            self.outgoing = None;
+            changed = true;
+        }
+        if let Some(old) = &mut self.outgoing {
+            let mut audio = [[0; N]; 3];
+            old.sample(None, sample, &mut audio, Some(&self.current), delay_ms);
+            for (a, b) in audio.iter().zip(pcm) {
+                self.current.transition.mix(elapsed, a, b);
+            }
+            changed = true;
+        }
+        changed
+    }
+    // Called only after checking source health. Delayed pictures must never
+    // conceal a missing input or outlive a standby transition.
+    pub fn time_captures(&mut self, sample: u64, covered: bool, switcher: Option<&Switcher>) {
+        self.current.time_captures(sample, covered);
+        if let Some(old) = &mut self.outgoing {
+            old.time_captures(sample, covered);
+        }
+        if let Some(s) = switcher {
+            let mut state = s.state.lock().unwrap();
+            if state.delays != self.current.timing.status {
+                state.delays.clone_from(&self.current.timing.status);
+            }
+        }
+    }
+    pub fn capture_loss(
+        &self,
+        canvases: &[Canvas],
+    ) -> Option<orange_program::scene::capture::Loss> {
+        let loss = |p: &Prepared| p.scene.capture_guard(canvases, &p.sampled.frames);
+        loss(&self.current).or_else(|| self.outgoing.as_ref().and_then(loss))
+    }
+    pub fn host_pid(&self) -> Option<u32> {
+        // Cancel speech immediately on departure. New hosts start speaking
+        // only when fully visible. A shared presenter keeps the same clock.
+        if self.outgoing.as_ref().is_some_and(|old| !old.has_host()) {
+            return None;
+        }
+        self.current.host_pid()
+    }
+    pub fn host_pose(&mut self, sample: u64, mouth: u8) {
+        self.current.host_pose(sample, mouth);
+        if let Some(old) = &mut self.outgoing {
+            if self.current.has_host() {
+                if let Some(frame) = &self.current.host_frame {
+                    old.scene
+                        .place_host(&mut old.sampled.frames, frame.for_mouth(mouth));
+                }
+            } else {
+                old.host_pose(sample, 0);
+            }
+        }
+    }
+    pub fn paint(&mut self, canvas: Canvas, sample: u64, pixels: &mut [u8]) {
+        self.current.paint(canvas, sample, pixels);
+        if let Some(old) = &mut self.outgoing {
+            old.paint(canvas, sample, &mut self.scratch);
+            self.current.transition.paint_at(
+                sample - self.start,
+                self.current.resolution.size(canvas).0 as usize,
+                &self.scratch,
+                pixels,
+                self.current.rate,
+            );
+        }
+    }
+    pub fn paint_credit(&self, canvas: Canvas, pixels: &mut [u8]) -> orange_avatar::Result<()> {
+        if let Some(old) = &self.outgoing
+            && !self.current.scene.shows_host(canvas)
+        {
+            return old.paint_credit(canvas, pixels);
+        }
+        self.current.paint_credit(canvas, pixels)
+    }
+}
+
+pub enum Stage {
+    Ready(Box<Prepared>),
+    AlreadyAccepted(u64),
+}
+
+struct Applying {
+    scene: Scene,
+    transition: Transition,
+    start: u64,
+    elapsed: u64,
+}
+#[derive(Default)]
+struct State {
+    host_present: bool,
+    host_pid: Option<u32>,
+    host_sample: Option<u64>,
+    media: Vec<Playback>,
+    media_sample: Option<u64>,
+    command: Option<(u32, Transport)>,
+    media_revision: u64,
+    instances: std::collections::BTreeMap<u32, u64>,
+    delays: std::collections::BTreeMap<u32, orange_program::scene::timing::Status>,
+    issues: std::collections::BTreeMap<u32, &'static str>,
+    take_failed: bool,
+    version: u64,
+    active: Option<(Scene, u64)>,
+    pending: Option<Prepared>,
+    applying: Option<Applying>,
+    last_transition: Transition,
+}
+
+/// One outstanding take. The worker acknowledges only after publishing all
+/// variants, and retries of the same revision never advance the sequence twice.
+#[derive(Default)]
+pub struct Switcher {
+    scope: Option<orange_capture::Scope>,
+    profile: Profile,
+    asset: Option<orange_avatar::Asset>,
+    feed: Mutex<Weak<HostFeed>>,
+    canvases: Vec<Canvas>,
+    state: Mutex<State>,
+    preparing: Mutex<()>,
+}
+impl Switcher {
+    pub fn new(config: &crate::config::Config) -> Self {
+        Self {
+            #[cfg(not(any(windows, unix)))]
+            scope: None,
+            #[cfg(any(windows, unix))]
+            scope: config.control_token.as_ref().map(|key| {
+                orange_capture::Scope::new(key, std::env::current_exe().unwrap_or_default())
+            }),
+            profile: config.video.clone(),
+            asset: config.scene_host.as_ref().map(|h| h.asset.clone()),
+            canvases: [Canvas::Landscape, Canvas::Portrait]
+                .into_iter()
+                .filter(|&c| config.preview_only() || config.has_canvas(c))
+                .collect(),
+            ..Self::default()
+        }
+    }
+    fn renderer(&self, key: &str) -> Result<Arc<HostFeed>, &'static str> {
+        let asset = self.asset.as_ref().ok_or("本场未绑定虚拟形象")?;
+        if asset.content_digest().ok() != Some(key) {
+            return Err("场景与本场角色版本不同");
+        }
+        let mut slot = self.feed.lock().unwrap();
+        if let Some(feed) = slot.upgrade() {
+            return Ok(feed);
+        }
+        let feed = Arc::new(
+            HostFeed::open(asset.clone(), self.profile.resolution.short_edge() * 8 / 9)
+                .map_err(|_| "无法启动角色渲染进程")?,
+        );
+        *slot = Arc::downgrade(&feed);
+        Ok(feed)
+    }
+    pub fn host_ready(&self) -> bool {
+        let s = self.state.lock().unwrap();
+        s.host_pid.is_some() && s.pending.is_none() && s.applying.is_none() && s.active.is_some()
+    }
+    pub fn transport(
+        &self,
+        version: u64,
+        revision: u64,
+        layer: u32,
+        cmd: Transport,
+    ) -> Result<u64, &'static str> {
+        let mut state = self.state.lock().unwrap();
+        if state.version != version
+            || state.pending.is_some()
+            || state.applying.is_some()
+            || state.command.is_some()
+            || state.media_revision != revision
+            || !state.media.iter().any(|p| p.layer == layer)
+        {
+            return Err("media changed");
+        }
+        if matches!(cmd,Transport::Volume{fader} if fader.percent>150) {
+            return Err("invalid levels");
+        }
+        state.command = Some((layer, cmd));
+        state.media_revision += 1;
+        Ok(state.media_revision)
+    }
+    // Do not hold the frame lock while verifying files, decoding or drawing text.
+    // A duplicate request stays idempotent even if its files have since disappeared.
+    fn check(
+        state: &State,
+        expected: u64,
+        scene: &Scene,
+        transition: Transition,
+    ) -> Result<Option<u64>, &'static str> {
+        let Some((active, _)) = &state.active else {
+            return Err("scene not ready");
+        };
+        if expected != state.version {
+            if expected.checked_add(1) == Some(state.version)
+                && active == scene
+                && state.last_transition == transition
+            {
+                return Ok(Some(state.version));
+            }
+            return Err("scene changed");
+        }
+        let next = expected.checked_add(1).ok_or("scene sequence exhausted")?;
+        if let Some((other, effect)) = state
+            .pending
+            .as_ref()
+            .map(|p| (&p.scene, p.transition))
+            .or_else(|| state.applying.as_ref().map(|a| (&a.scene, a.transition)))
+        {
+            return if other == scene && effect == transition {
+                Ok(Some(next))
+            } else {
+                Err("scene change pending")
+            };
+        }
+        Ok(None)
+    }
+    pub fn prepare(
+        &self,
+        expected: u64,
+        scene: Scene,
+        transition: Transition,
+    ) -> Result<Stage, &'static str> {
+        transition.validate()?;
+        if let Some(version) =
+            Self::check(&self.state.lock().unwrap(), expected, &scene, transition)?
+        {
+            return Ok(Stage::AlreadyAccepted(version));
+        }
+        let _guard = self
+            .preparing
+            .try_lock()
+            .map_err(|_| "scene change pending")?;
+        let mut prepared = Prepared::new(scene, Some(self))?;
+        prepared.transition = transition;
+        Ok(Stage::Ready(Box::new(prepared)))
+    }
+    pub fn enqueue(&self, expected: u64, prepared: Stage) -> Result<u64, &'static str> {
+        let prepared = match prepared {
+            Stage::Ready(value) => *value,
+            Stage::AlreadyAccepted(version) => return Ok(version),
+        };
+        let mut state = self.state.lock().unwrap();
+        if let Some(version) = Self::check(&state, expected, &prepared.scene, prepared.transition)?
+        {
+            return Ok(version);
+        }
+        state.pending = Some(prepared);
+        state.take_failed = false;
+        Ok(expected + 1)
+    }
+    pub fn request(
+        &self,
+        expected: u64,
+        scene: Scene,
+        transition: Transition,
+    ) -> Result<u64, &'static str> {
+        self.enqueue(expected, self.prepare(expected, scene, transition)?)
+    }
+    pub fn begin_frame(&self, sample: u64) -> Option<Prepared> {
+        let mut state = self.state.lock().unwrap();
+        if state.command.is_some() {
+            return None;
+        }
+        let next = state.pending.take()?;
+        if !next.inputs.sample().issues.is_empty()
+            || next
+                .host
+                .as_ref()
+                .is_some_and(|feed| feed.latest().is_err())
+        {
+            state.take_failed = true;
+            return None;
+        }
+        state.applying = Some(Applying {
+            scene: next.scene.clone(),
+            transition: next.transition,
+            start: sample,
+            elapsed: 0,
+        });
+        state.command = None;
+        state.media_revision = 0;
+        Some(next)
+    }
+    pub fn published(&self, scene: &Scene, sample: u64) -> Option<u64> {
+        let mut state = self.state.lock().unwrap();
+        if let Some(next) = &mut state.applying {
+            next.elapsed = sample - next.start;
+            if next.elapsed < next.transition.samples() {
+                return None;
+            }
+            let next = state.applying.take().unwrap();
+            state.version += 1;
+            state.last_transition = next.transition;
+            state.active = Some((next.scene, sample));
+        } else if state.active.is_none() {
+            state.active = Some((scene.clone(), sample));
+        } else {
+            return None;
+        }
+        Some(state.version)
+    }
+    pub fn can_resume(&self, version: Option<u64>) -> bool {
+        let s = self.state.lock().unwrap();
+        s.active.is_some()
+            && Some(s.version) == version
+            && s.pending.is_none()
+            && s.applying.is_none()
+    }
+    pub fn status(&self) -> Value {
+        let state = self.state.lock().unwrap();
+        let Some((active, sample)) = &state.active else {
+            return Value::Null;
+        };
+        let transition=state.applying.as_ref().map(|a|json!({
+            "target":a.scene.name,"effect":a.transition.effect,"duration_ms":a.transition.duration_ms,
+            "start_sample_48k":a.start,"elapsed_ms":a.elapsed/48
+        }));
+        let sources = active
+            .layers
+            .iter()
+            .chain(state.applying.iter().flat_map(|a| a.scene.layers.iter()))
+            .filter_map(|l| {
+                if let Input::Capture {
+                    source,
+                    standby_on_loss,
+                    ..
+                } = &l.input
+                    && l.needs_capture()
+                {
+                    let mut item = json!({"layer":l.id,"kind":source});
+                    if *standby_on_loss {
+                        item["standby_on_loss"] = true.into();
+                    }
+                    Some(item)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
+            "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
+            "media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,
+            "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transition_reserves_one_version_and_commits_after_the_last_frame() {
+        let a = Scene::new(1, "A".into());
+        let b = Scene::new(2, "B".into());
+        let s = Switcher::default();
+        s.published(&a, 0);
+        let spec = Transition {
+            effect: orange_program::scene::transition::Effect::Dissolve,
+            duration_ms: 600,
+        };
+        let mut air = OnAir::new(Prepared::new(a.clone(), Some(&s)).unwrap());
+        assert!(
+            s.request(
+                0,
+                b.clone(),
+                Transition {
+                    duration_ms: 111,
+                    ..spec
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(s.request(0, b.clone(), spec), Ok(1));
+        for step in 0..=15 {
+            let t = (step + 1) * 1920;
+            assert!(air.advance(Some(&s), t, &mut [[0; SAMPLES]; 3], 0));
+            assert_eq!(s.request(0, b.clone(), spec), Ok(1));
+            assert!(s.request(0, b.clone(), Transition::default()).is_err());
+            assert!(s.request(0, a.clone(), spec).is_err());
+            assert_eq!(
+                s.published(&air.current.scene, t),
+                (step == 15).then_some(1)
+            );
+            if step < 15 {
+                let status = s.status();
+                assert_eq!(status["transition"]["elapsed_ms"], step * 40);
+                assert_eq!(status["pending"], true);
+                assert_eq!(status["name"], "A");
+            }
+        }
+        assert!(air.outgoing.is_none());
+        assert_eq!(s.status()["sample_48k"], 30720);
+        assert_eq!(s.status()["name"], "B");
+        assert_eq!(s.request(0, b.clone(), spec), Ok(1));
+        assert_eq!(s.request(0, b, Transition::default()), Err("scene changed"));
+    }
+    #[test]
+    fn repeated_or_stale_takes_do_not_change_the_committed_frame() {
+        let a = Scene::new(1, "A".into());
+        let b = Scene::new(2, "B".into());
+        let cuts = Switcher::default();
+        let cut = Transition::default();
+        assert!(cuts.request(0, b.clone(), cut).is_err());
+        assert_eq!(cuts.published(&a, 0), Some(0));
+        assert_eq!(cuts.request(0, b.clone(), cut), Ok(1));
+        assert_eq!(cuts.request(0, b.clone(), cut), Ok(1));
+        assert!(cuts.request(0, a.clone(), cut).is_err());
+        let next = cuts.begin_frame(1920).unwrap();
+        assert_eq!(cuts.status()["name"], "A");
+        assert_eq!(cuts.request(0, b.clone(), cut), Ok(1));
+        assert_eq!(cuts.published(&next.scene, 1920), Some(1));
+        assert_eq!(cuts.published(&next.scene, 3840), None);
+        assert_eq!(cuts.request(0, b, cut), Ok(1));
+        assert!(cuts.request(0, a, cut).is_err());
+        assert!(cuts.begin_frame(3840).is_none());
+        assert_eq!(cuts.status()["sample_48k"], 1920);
+        assert_eq!(cuts.status()["version"], 1);
+    }
+}

@@ -1,0 +1,685 @@
+//! Bounded, predecoded audio/video units at the programme rate. A scene consumes each media
+//! layer once and shares the same image between all output canvases.
+#[cfg(any(target_os = "macos", test))]
+mod argb;
+#[cfg(any(windows, target_os = "macos"))]
+mod decoder;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(windows)]
+mod windows;
+#[cfg(any(windows, target_os = "macos"))]
+pub use decoder::{measure_sync, measure_sync_span};
+use image::RgbaImage;
+use orange_program::{
+    mix::Delay,
+    monitor_feed::SAMPLES,
+    scene::{
+        ImageStore, Scene,
+        capture::Frames,
+        media::{Clip, Playback, Transport},
+    },
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, TryRecvError},
+    },
+    time::{Duration, Instant},
+};
+
+type Result<T> = std::result::Result<T, &'static str>;
+struct Block {
+    frame: Option<Arc<RgbaImage>>,
+    pcm: [i16; SAMPLES],
+    start: u64,
+    duration: u64,
+    run: u64,
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn decode(
+    store: ImageStore,
+    clip: Clip,
+    samples: usize,
+    max_edge: u32,
+    generation: Arc<AtomicU64>,
+    tx: &mpsc::SyncSender<(u64, Result<Block>)>,
+) -> Result<()> {
+    let _pin = store.open_clip(&clip.file)?;
+    let path = store.media_path(&clip.file)?;
+    #[cfg(windows)]
+    let _runtime = windows::Runtime::start()?;
+    let mut epoch = 0;
+    let mut run = 0;
+    let mut pos = 0;
+    let mut tail: Option<Block> = None;
+    loop {
+        let requested = generation.load(Ordering::Acquire);
+        if requested == u64::MAX {
+            return Ok(());
+        }
+        if requested != epoch {
+            epoch = requested;
+            run = 0;
+            pos = 0;
+            tail = None;
+        }
+        let mut decoder =
+            decoder::Decoder::open(&path, clip.file.format.video(), max_edge, samples)?;
+        // Carry a fractional final frame across the loop seam. Non-looping
+        // playback discards the prefetched head when it mixes this block.
+        if let Some(mut last) = tail.take() {
+            decoder.head(&mut last.pcm[samples - pos as usize..samples])?;
+            if tx.send((epoch, Ok(last))).is_err() {
+                return Ok(());
+            }
+        }
+        while generation.load(Ordering::Acquire) == epoch {
+            let block = decoder.block(pos, run, samples)?;
+            pos += samples as u64;
+            let last = pos >= block.duration;
+            if last {
+                pos -= block.duration;
+                run += 1;
+                if pos > 0 {
+                    tail = Some(block);
+                    break;
+                }
+            }
+            if tx.send((epoch, Ok(block))).is_err() {
+                return Ok(());
+            }
+            if last {
+                break;
+            }
+        }
+    }
+}
+struct Player {
+    max_edge: u32,
+    samples: usize,
+    clip: Clip,
+    previous_sends: Option<[bool; 3]>,
+    skip: [usize; 3],
+    delay: Delay,
+    audio: Box<[i16; SAMPLES]>,
+    // The outgoing layout may read the incoming decoder for the duration
+    // of a transition. Only the incoming player advances it.
+    follow: Option<u32>,
+    rx: Receiver<(u64, Result<Block>)>,
+    generation: Arc<AtomicU64>,
+    current: Option<Block>,
+    last_tick: Option<u64>,
+    paused: bool,
+    ended: bool,
+    buffering: bool,
+    peak: u16,
+    failure: Option<&'static str>,
+}
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.generation.store(u64::MAX, Ordering::Release);
+    }
+}
+impl Player {
+    fn new(store: &ImageStore, clip: &Clip, samples: usize, max_edge: u32) -> Result<Self> {
+        let (tx, rx) = mpsc::sync_channel(3);
+        let generation = Arc::new(AtomicU64::new(0));
+        let epoch = generation.clone();
+        let folder = store.clone();
+        let media = clip.clone();
+        std::thread::Builder::new()
+            .name("scene-decoder".into())
+            .spawn(move || {
+                #[cfg(any(windows, target_os = "macos"))]
+                let result = decode(folder, media, samples, max_edge, epoch.clone(), &tx);
+                #[cfg(not(any(windows, target_os = "macos")))]
+                let result: Result<()> = {
+                    let _ = (folder, media);
+                    Err("本机尚未接入媒体解码器")
+                };
+                if let Err(error) = result {
+                    let _ = tx.send((epoch.load(Ordering::Acquire), Err(error)));
+                }
+            })
+            .map_err(|_| "无法启动解码线程")?;
+        Ok(Self {
+            max_edge,
+            samples,
+            clip: clip.clone(),
+            previous_sends: None,
+            skip: [0; 3],
+            delay: Delay::default(),
+            audio: Box::new([0; SAMPLES]),
+            follow: None,
+            rx,
+            generation,
+            current: None,
+            last_tick: None,
+            paused: false,
+            ended: false,
+            buffering: true,
+            peak: 0,
+            failure: None,
+        })
+    }
+    fn change(&mut self, action: Transport) {
+        if match action {
+            Transport::Volume { fader } => self.clip.audio.gain() == 0 || fader.gain() == 0,
+            Transport::Repeat { .. } | Transport::Route { .. } => false,
+            _ => true,
+        } {
+            self.delay.clear();
+        }
+        match action {
+            Transport::Pause => self.paused = true,
+            Transport::Play if !self.ended => self.paused = false,
+            Transport::Restart | Transport::Play => {
+                self.generation.fetch_add(1, Ordering::AcqRel);
+                self.last_tick = None;
+                self.current = None;
+                self.paused = false;
+                self.ended = false;
+                self.buffering = true;
+            }
+            Transport::Volume { fader } => self.clip.audio = fader,
+            Transport::Repeat { enabled } => self.clip.repeat = enabled,
+            Transport::Route { sends } => self.clip.sends = sends,
+        }
+    }
+    fn prepare_audio(&mut self, fresh: bool, ms: u16) {
+        self.audio.fill(0);
+        if self.paused || self.failure.is_some() || self.buffering {
+            self.delay.clear();
+            return;
+        }
+        if fresh && let Some(block) = &self.current {
+            let n = if self.clip.repeat {
+                self.samples
+            } else {
+                (block.duration - block.start).min(self.samples as u64) as usize
+            };
+            self.audio[..n].copy_from_slice(&block.pcm[..n]);
+        }
+        // A natural end drains the remaining delayed samples. Pause, restart
+        // and decoder failure discard only this source's pending audio.
+        self.delay.apply(ms, &mut self.audio[..self.samples]);
+    }
+    fn poll(&mut self) -> Result<bool> {
+        for _ in 0..5 {
+            match self.rx.try_recv() {
+                Ok((epoch, block)) if epoch == self.generation.load(Ordering::Acquire) => {
+                    self.current = Some(block?);
+                    self.buffering = false;
+                    return Ok(true);
+                }
+                Ok(_) => continue,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return Err("媒体解码器已停止"),
+            }
+        }
+        self.buffering = true;
+        Ok(false)
+    }
+    fn advance(&mut self, tick: u64) -> Result<bool> {
+        if self.failure.is_some() || self.ended {
+            return Ok(false);
+        }
+        if self.paused {
+            if self.current.is_none() {
+                self.poll()?;
+            }
+            if self.last_tick.is_some() {
+                self.last_tick = Some(tick);
+            }
+            return Ok(false);
+        }
+        if self.last_tick == Some(tick) {
+            return Ok(false);
+        }
+        let steps = self
+            .last_tick
+            .map_or(1, |prev| tick.saturating_sub(prev).clamp(1, 4));
+        let mut fresh = false;
+        for _ in 0..steps {
+            if let Some(block) = &self.current
+                && self.last_tick.is_some()
+                && !self.clip.repeat
+                && block.start + self.samples as u64 >= block.duration
+            {
+                // A late decoder can leave multiple steps to consume. Publish
+                // the final (possibly fractional) block once before hiding it.
+                if fresh {
+                    break;
+                }
+                self.ended = true;
+                self.buffering = false;
+                return Ok(false);
+            }
+            if (self.last_tick.is_some() || self.current.is_none()) && !self.poll()? {
+                break;
+            }
+            self.last_tick = Some(tick);
+            fresh = true;
+        }
+        Ok(fresh)
+    }
+    fn status(&self, layer: u32) -> Playback {
+        let block = self.current.as_ref();
+        Playback {
+            sends: Some(self.clip.sends),
+            layer,
+            format: self.clip.file.format,
+            peak: self.peak,
+            position: block.map_or(0, |b| if self.ended { b.duration } else { b.start }),
+            duration: block.map_or(0, |b| b.duration),
+            paused: self.paused,
+            finished: self.ended,
+            loops: block.map_or(0, |b| b.run),
+            buffering: self.buffering,
+            repeat: self.clip.repeat,
+            audio: self.clip.audio,
+            error: self.failure.map(str::to_owned),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Players(BTreeMap<u32, Player>);
+impl Players {
+    pub fn sync(&mut self, store: &ImageStore, scene: &Scene) -> Result<()> {
+        self.sync_profile(store, scene, &Default::default())
+    }
+    pub fn sync_profile(
+        &mut self,
+        store: &ImageStore,
+        scene: &Scene,
+        profile: &orange_program::video::Profile,
+    ) -> Result<()> {
+        let samples = profile.rate.samples();
+        let max_edge = profile
+            .resolution
+            .size(orange_program::canvas::Canvas::Landscape)
+            .0;
+        self.0.retain(|id, p| {
+            p.samples == samples
+                && p.max_edge == max_edge
+                && scene
+                    .clips()
+                    .any(|(i, clip)| *id == i && clip.file == p.clip.file)
+        });
+        for (id, clip) in scene.clips() {
+            if let Some(player) = self.0.get_mut(&id) {
+                player.clip.clone_from(clip);
+            } else {
+                self.0
+                    .insert(id, Player::new(store, clip, samples, max_edge)?);
+            }
+        }
+        Ok(())
+    }
+    pub fn prepare(&mut self, timeout: Duration) -> Result<()> {
+        let end = Instant::now() + timeout;
+        for player in self.0.values_mut() {
+            let (_, block) = player
+                .rx
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+                .map_err(|_| "媒体预加载超时")?;
+            player.current = Some(block?);
+            player.buffering = false;
+        }
+        Ok(())
+    }
+    pub fn control(&mut self, id: u32, cmd: Transport) {
+        if let Some(p) = self.0.get_mut(&id) {
+            p.change(cmd);
+        }
+    }
+    pub fn ready(&self) -> bool {
+        self.0
+            .values()
+            .all(|p| p.current.is_some() && p.failure.is_none())
+    }
+    pub fn statuses(&self) -> Vec<Playback> {
+        self.0.iter().map(|(&id, p)| p.status(id)).collect()
+    }
+    pub fn continue_from(&mut self, previous: &mut Self) {
+        for (&id, next) in &mut self.0 {
+            let Some(old) = previous.0.values_mut().find(|old| {
+                old.samples == next.samples
+                    && old.max_edge == next.max_edge
+                    && old.clip.file == next.clip.file
+                    && old.clip.repeat == next.clip.repeat
+                    && old.follow.is_none()
+                    && !old.paused
+                    && !old.ended
+                    && !old.buffering
+                    && old.failure.is_none()
+                    && old.current.is_some()
+                    && old.last_tick.is_some()
+            }) else {
+                continue;
+            };
+            std::mem::swap(old, next);
+            std::mem::swap(&mut old.clip, &mut next.clip);
+            old.previous_sends = next.previous_sends;
+            old.skip = next.skip;
+            old.follow = Some(id);
+        }
+    }
+    pub fn sample(&mut self, clock: u64, frames: &mut Frames, pcm: &mut [i16; SAMPLES]) {
+        self.sample_with(clock, frames, pcm, None);
+    }
+    pub fn sample_with(
+        &mut self,
+        clock: u64,
+        frames: &mut Frames,
+        pcm: &mut [i16; SAMPLES],
+        incoming: Option<&Self>,
+    ) {
+        let mut bus = pcm.map(i32::from);
+        self.sample_bus(clock, frames, &mut bus, incoming, 0);
+        *pcm = bus.map(|n| n.clamp(i16::MIN.into(), i16::MAX.into()) as i16);
+    }
+    pub fn sample_bus(
+        &mut self,
+        clock: u64,
+        frames: &mut Frames,
+        summed: &mut [i32; SAMPLES],
+        incoming: Option<&Self>,
+        delay_ms: u16,
+    ) {
+        self.sample_outputs(
+            clock,
+            frames,
+            std::slice::from_mut(summed),
+            incoming,
+            delay_ms,
+        );
+    }
+    pub fn sample_outputs<const N: usize>(
+        &mut self,
+        clock: u64,
+        frames: &mut Frames,
+        summed: &mut [[i32; N]],
+        incoming: Option<&Self>,
+        delay_ms: u16,
+    ) {
+        assert!(summed.len() <= 3);
+        if self.0.is_empty() {
+            return;
+        }
+        let mut heard = BTreeSet::new();
+        for (&id, player) in &mut self.0 {
+            debug_assert_eq!(player.samples, N);
+            player.peak = 0;
+            let sends = player.clip.sends.destinations();
+            if let Some(old) = player.previous_sends.replace(sends) {
+                for n in 0..3 {
+                    if !old[n] && sends[n] {
+                        player.skip[n] = usize::from(delay_ms) * 48;
+                    }
+                }
+            }
+            let skip = player.skip.map(|n| n.min(N));
+            player.skip = player.skip.map(|n| n.saturating_sub(N));
+            frames.remove(&id);
+            let tick = clock / N as u64;
+            let source = if let Some(other) = player.follow {
+                let Some(shared) = incoming.and_then(|p| p.0.get(&other)) else {
+                    continue;
+                };
+                shared
+            } else {
+                match player.advance(tick) {
+                    Ok(fresh) => {
+                        player.prepare_audio(fresh, delay_ms);
+                        &*player
+                    }
+                    Err(e) => {
+                        player.failure = Some(e);
+                        player.buffering = false;
+                        continue;
+                    }
+                }
+            };
+            let Some(block) = &source.current else {
+                continue;
+            };
+            if source.failure.is_some() {
+                continue;
+            }
+            if !(source.ended && player.clip.hide_at_end)
+                && let Some(image) = &block.frame
+            {
+                frames.insert(id, image.clone());
+            }
+            let gain = player.clip.audio.gain();
+            if !source.paused
+                && (!source.ended || source.audio.iter().any(|&s| s != 0))
+                && gain != 0
+            {
+                let mut peak = 0;
+                for (n, bus) in summed.iter_mut().enumerate() {
+                    if !sends[n] || !heard.insert((n, &player.clip.file)) {
+                        continue;
+                    }
+                    for (out, &sample) in bus[skip[n]..].iter_mut().zip(&source.audio[skip[n]..]) {
+                        let scaled = i32::from(sample) * gain / 100;
+                        peak = peak.max(scaled.unsigned_abs() as u16);
+                        *out += scaled;
+                    }
+                }
+                player.peak = peak;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orange_program::scene::media::{Format, MediaFile};
+    fn track(repeat: bool) -> Player {
+        let mut clip = Clip::new(MediaFile {
+            digest: "f".repeat(64),
+            format: Format::Mp4,
+        });
+        clip.repeat = repeat;
+        let (tx, rx) = mpsc::sync_channel(5);
+        let block = |run, start, value| Block {
+            pcm: [value; SAMPLES],
+            start,
+            run,
+            duration: 2500,
+            frame: Some(Arc::new(RgbaImage::new(1, 1))),
+        };
+        for b in [block(0, 0, 10), block(0, 1920, 20), block(1, 1340, 30)] {
+            tx.send((0, Ok(b))).unwrap();
+        }
+        tx.send((1, Ok(block(0, 0, 44)))).unwrap();
+        Player {
+            max_edge: 1280,
+            samples: SAMPLES,
+            clip,
+            previous_sends: None,
+            skip: [0; 3],
+            delay: Delay::default(),
+            audio: Box::new([0; SAMPLES]),
+            follow: None,
+            rx,
+            generation: Arc::new(AtomicU64::new(0)),
+            current: None,
+            last_tick: None,
+            paused: false,
+            ended: false,
+            buffering: true,
+            peak: 0,
+            failure: None,
+        }
+    }
+    #[test]
+    fn duplicated_file_deduplicates_per_bus_and_live_switch_fences_the_delay() {
+        let mut players = Players(BTreeMap::from([(1, track(true)), (2, track(true))]));
+        let mut sends = orange_program::scene::media::Sends {
+            stream: false,
+            ..Default::default()
+        };
+        players.control(1, Transport::Route { sends });
+        players.control(2, Transport::Route { sends });
+        let mut frames = Frames::new();
+        let mut out = [[0; SAMPLES]; 3];
+        players.sample_outputs(0, &mut frames, &mut out, None, 20);
+        assert_eq!(out[0], [0; SAMPLES]);
+        assert!(out[1][960..].iter().all(|&v| v == 10));
+        assert_eq!(out[1], out[2]);
+        sends.stream = true;
+        sends.recording = false;
+        players.control(1, Transport::Route { sends });
+        out.fill([0; SAMPLES]);
+        players.sample_outputs(1920, &mut frames, &mut out, None, 20);
+        assert!(out[0][..960].iter().all(|&v| v == 0));
+        assert!(out[0][960..].iter().all(|&v| v == 20));
+        assert!(out[1][..960].iter().all(|&v| v == 10));
+        assert!(out[1][960..].iter().all(|&v| v == 20));
+        assert_eq!(out[1], out[2]);
+    }
+    #[test]
+    fn delay_drains_the_tail_but_pause_clears_the_selected_source_only() {
+        let mut players = Players(BTreeMap::from([(1, track(false)), (2, track(false))]));
+        players.0.get_mut(&2).unwrap().clip.file.digest = "b".repeat(64);
+        let mut frames = Frames::new();
+        let mut audio = [0; SAMPLES];
+        players.sample_bus(0, &mut frames, &mut audio, None, 50);
+        assert!(audio.iter().all(|&v| v == 0));
+        players.control(1, Transport::Pause);
+        players.sample_bus(1920, &mut frames, &mut audio, None, 50);
+        assert!(audio[..480].iter().all(|&v| v == 0));
+        assert!(audio[480..].iter().all(|&v| v == 10));
+        audio.fill(0);
+        players.sample_bus(3840, &mut frames, &mut audio, None, 50);
+        assert!(audio[..480].iter().all(|&v| v == 10));
+        assert!(audio[480..1060].iter().all(|&v| v == 20));
+        assert!(audio[1060..].iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn shared_file_across_transition_advances_once_and_retains_distinct_faders() {
+        let mut a = Players(BTreeMap::from([(1, track(true))]));
+        let mut b = Players(BTreeMap::from([(7, track(true))]));
+        let mut left = Frames::new();
+        let mut right = Frames::new();
+        a.sample(0, &mut left, &mut [0; SAMPLES]);
+        b.0.get_mut(&7).unwrap().clip.audio.percent = 50;
+        b.continue_from(&mut a);
+        let mut x = [0; SAMPLES];
+        let mut y = [0; SAMPLES];
+        b.sample(1920, &mut right, &mut y);
+        a.sample_with(1920, &mut left, &mut x, Some(&b));
+        assert_eq!(x, [20; SAMPLES]);
+        assert_eq!(y, [10; SAMPLES]);
+        assert!(Arc::ptr_eq(&left[&1], &right[&7]));
+        drop(a);
+        y.fill(0);
+        b.sample(3840, &mut right, &mut y);
+        assert_eq!(y, [15; SAMPLES]);
+    }
+
+    #[test]
+    fn duplicate_sources_mix_once_and_non_looping_tail_is_silent() {
+        let mut players = Players(BTreeMap::from([(1, track(false)), (2, track(false))]));
+        players.prepare(Duration::from_secs(1)).unwrap();
+        let mut frames = Frames::new();
+        let mut pcm = [0; SAMPLES];
+        players.sample(0, &mut frames, &mut pcm);
+        assert_eq!(pcm, [10; SAMPLES]);
+        assert_eq!(frames.len(), 2);
+        pcm.fill(0);
+        players.sample(1920, &mut frames, &mut pcm);
+        assert!(pcm[..580].iter().all(|&n| n == 20));
+        assert!(pcm[580..].iter().all(|&n| n == 0));
+        pcm.fill(0);
+        players.sample(3840, &mut frames, &mut pcm);
+        assert!(frames.is_empty() && players.statuses().iter().all(|p| p.finished));
+    }
+    #[test]
+    fn catch_up_keeps_the_last_partial_block_visible_and_audible_once() {
+        let mut players = Players(BTreeMap::from([(1, track(false))]));
+        let mut frames = Frames::new();
+        let mut pcm = [0; SAMPLES];
+        players.sample(0, &mut frames, &mut pcm);
+        pcm.fill(0);
+        players.sample(3 * SAMPLES as u64, &mut frames, &mut pcm);
+        assert!(frames.contains_key(&1));
+        let state = players.statuses().remove(0);
+        assert!(!state.finished);
+        assert_eq!(state.position, 1920);
+        assert_eq!(pcm[..580], [20; 580]);
+        assert_eq!(pcm[580..], [0; SAMPLES - 580]);
+        pcm.fill(0);
+        players.sample(4 * SAMPLES as u64, &mut frames, &mut pcm);
+        assert!(frames.is_empty() && players.statuses()[0].finished);
+        assert_eq!(pcm, [0; SAMPLES]);
+    }
+    #[test]
+    fn pause_holds_the_image_and_restart_fences_old_decode_work() {
+        let mut players = Players(BTreeMap::from([(1, track(true))]));
+        let mut frames = Frames::new();
+        let mut pcm = [0; SAMPLES];
+        players.sample(0, &mut frames, &mut pcm);
+        let original = frames[&1].clone();
+        players.control(1, Transport::Pause);
+        pcm.fill(0);
+        players.sample(1920, &mut frames, &mut pcm);
+        assert!(Arc::ptr_eq(&frames[&1], &original));
+        assert_eq!(pcm, [0; SAMPLES]);
+        players.control(1, Transport::Restart);
+        players.sample(3840, &mut frames, &mut pcm);
+        assert_eq!(pcm, [44; SAMPLES]);
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn wav_loop_at_fractional_video_frame_never_pads_audio() {
+        use orange_program::scene::Input;
+        let dir = tempfile::tempdir().unwrap();
+        let store = ImageStore::new(dir.path());
+        let file = dir.path().join("loop.wav");
+        let count = 12960u32;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend_from_slice(&(count * 2 + 36).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend_from_slice(&48000u32.to_le_bytes());
+        wav.extend_from_slice(&96000u32.to_le_bytes());
+        wav.extend_from_slice(b"\x02\0\x10\0data");
+        wav.extend_from_slice(&(count * 2).to_le_bytes());
+        for _ in 0..count {
+            wav.extend_from_slice(&1000i16.to_le_bytes());
+        }
+        std::fs::write(&file, wav).unwrap();
+        let mut clip = Clip::new(store.import_clip(&file).unwrap());
+        clip.repeat = true;
+        let mut scene = Scene::new(1, "loop".into());
+        scene.add(Input::Media { clip }).unwrap();
+        let mut players = Players::default();
+        players.sync(&store, &scene).unwrap();
+        players.prepare(Duration::from_secs(5)).unwrap();
+        let mut frames = Frames::new();
+        for tick in 0..19 {
+            let mut pcm = [0; SAMPLES];
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                players.sample(tick * 1920, &mut frames, &mut pcm);
+                if !players.statuses()[0].buffering {
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(4));
+            }
+            assert!(pcm.iter().all(|&s| s == 1000), "silent seam at {tick}");
+        }
+        assert_eq!(players.statuses()[0].loops, 2);
+    }
+}

@@ -46,7 +46,8 @@ pub struct RouteSpec<'a> {
     pub team: i64,
     pub room: i64,
     pub name: &'a str,
-    pub actor_digest: &'a str,
+    pub actor_digest: Option<&'a str>,
+    pub scene_protocol: i32,
     pub fingerprint: &'a str,
     pub targets: &'a [String],
     pub canvases: std::collections::BTreeSet<orange_program::canvas::Canvas>,
@@ -57,6 +58,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         room,
         name: route_name,
         actor_digest,
+        scene_protocol,
         fingerprint,
         targets,
         canvases,
@@ -123,9 +125,9 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
     .await?;
     let route: i64 = tx
         .query_one(
-            "INSERT INTO os_routes(team,room,name,fingerprint,targets,actor_digest,canvases,seen_at)
-            VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,floor(extract(epoch from clock_timestamp()))::bigint)
-            ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=EXCLUDED.seen_at,actor_digest=EXCLUDED.actor_digest,canvases=EXCLUDED.canvases RETURNING id",
+            "INSERT INTO os_routes(team,room,name,fingerprint,targets,actor_digest,canvases,needs_source,seen_at)
+            VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,($6::text IS NULL),floor(extract(epoch from clock_timestamp()))::bigint)
+            ON CONFLICT(team,room,fingerprint) DO UPDATE SET seen_at=EXCLUDED.seen_at,actor_digest=EXCLUDED.actor_digest,canvases=EXCLUDED.canvases,needs_source=EXCLUDED.needs_source RETURNING id",
             &[&team, &room, &route_name, &fingerprint, &targets,&actor_digest,&serde_json::to_string(&canvases)?],
         )
         .await?
@@ -134,7 +136,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         &[&team,&room,&route,&node]).await?;
     tx.execute(
         "UPDATE os_schedules SET default_actor_digest=$2 WHERE route=$1 AND asset_digest IS NULL
-        AND default_actor_digest IS NULL AND state='queued'",
+        AND default_actor_digest IS NULL AND scene_digest IS NULL AND state='queued'",
         &[&route, &actor_digest],
     )
     .await?;
@@ -150,7 +152,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         &[&route, &node, &now],
     )
     .await?;
-    pulse(&tx, route, node, runner, now).await?;
+    pulse(&tx, route, node, runner, now, scene_protocol).await?;
     tx.commit().await?;
     Ok((route, node))
 }
@@ -161,6 +163,7 @@ pub async fn pulse(
     node: i64,
     runner: &str,
     now: i64,
+    scene_protocol: i32,
 ) -> Result<()> {
     if tx
         .execute(
@@ -177,8 +180,8 @@ pub async fn pulse(
             .transpose()?;
         #[cfg(not(windows))]
         let voices: Option<String> = None;
-        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices) VALUES($1,$2,$3,$4,$5::text::jsonb)",
-            &[&route,&node,&runner,&now,&voices]).await?;
+        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol) VALUES($1,$2,$3,$4,$5::text::jsonb,$6)",
+            &[&route,&node,&runner,&now,&voices,&scene_protocol]).await?;
     }
     Ok(())
 }

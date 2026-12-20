@@ -1,0 +1,162 @@
+use eframe::egui;
+use orange_program::recording::{
+    Container,
+    recovery::{Inspection, inspect, save_copy},
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+};
+
+struct Summary {
+    session: Option<(i64, String)>,
+    source: PathBuf,
+    info: Inspection,
+    copy: Option<PathBuf>,
+    message: Option<String>,
+}
+#[derive(Default)]
+pub(super) struct Panel {
+    pending: Option<mpsc::Receiver<std::io::Result<Summary>>>,
+    last: Option<std::io::Result<Summary>>,
+}
+impl Panel {
+    fn run(
+        &mut self,
+        ctx: egui::Context,
+        source: PathBuf,
+        folder: Option<PathBuf>,
+        session: Option<(i64, String)>,
+    ) {
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        self.last = None;
+        std::thread::spawn(move || {
+            let result = (|| {
+                if let Some(dir) = folder {
+                    let copy = save_copy(&source, &dir)?;
+                    let message = session.and_then(|(room, id)| {
+                        orange_sessions::user_data()
+                            .and_then(|root| {
+                                orange_sessions::register_copy(&root, room, &id, &source, &copy)
+                            })
+                            .err()
+                            .map(|_| "副本已保存，但未能关联到场次，请复制保存路径。".into())
+                    });
+                    Ok(Summary {
+                        session: None,
+                        source,
+                        info: copy.source,
+                        copy: Some(copy.path),
+                        message,
+                    })
+                } else {
+                    let info = inspect(&source)?;
+                    Ok(Summary {
+                        session,
+                        source,
+                        info,
+                        copy: None,
+                        message: None,
+                    })
+                }
+            })();
+            let _ = tx.send(result);
+            ctx.request_repaint();
+        });
+    }
+    pub fn tools(&mut self, ui: &mut egui::Ui) {
+        if let Some(rx) = &self.pending {
+            match rx.try_recv() {
+                Ok(result) => {
+                    self.last = Some(result);
+                    self.pending = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.last = Some(Err(std::io::Error::other("录像检查任务中断")));
+                    self.pending = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => (),
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    self.pending.is_none(),
+                    egui::Button::new("选择录像文件检查"),
+                )
+                .clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Orange Streaming 录像", &["mp4", "flv"])
+                    .pick_file()
+            {
+                self.run(ui.ctx().clone(), path, None, None);
+            }
+            if self.pending.is_some() {
+                ui.spinner();
+                ui.label("正在处理录像，请保留原文件…");
+            }
+        });
+        let mut recover = None;
+        if let Some(result) = &self.last {
+            match result {
+                Err(e) => {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        format!("无法处理录像，请确认文件已停止写入且目录可用。{e}"),
+                    );
+                }
+                Ok(out) => {
+                    ui.group(|ui|{
+                        let info=&out.info;
+                        ui.label(format!("原文件 · {}",out.source.display()));
+                        ui.strong(format!("可识别 {} 帧视频 · {} 个音频包 · 不完整尾部 {} 字节",
+                            info.frames,info.audio_packets,info.discarded()));
+                        if info.container==Container::Mp4 && !info.indexed{
+                            ui.label("缺少完整的 MP4 索引，保存副本时将重新生成。");
+                        }
+                        ui.weak("这里只检查文件结构，无法修复已损坏的画面或补回未写入的数据。请用播放器复核。");
+                        if let Some(copy)=&out.copy{
+                            ui.label(format!("恢复副本 · {}",copy.display()));
+                            if ui.button("复制副本路径").clicked(){ui.ctx().copy_text(copy.to_string_lossy().into_owned());}
+                            if let Some(message)=&out.message{ui.label(message);}
+                        }else if ui.button("选择目录并另存副本").clicked() {
+                            recover=Some((out.source.clone(),out.session.clone()));
+                        }
+                    });
+                }
+            }
+        }
+        if let Some((source, session)) = recover
+            && let Some(dir) = rfd::FileDialog::new().pick_folder()
+        {
+            self.run(ui.ctx().clone(), source, Some(dir), session);
+        }
+    }
+    pub fn controls(&mut self, ui: &mut egui::Ui, path: &str, room: i64, id: &str, ended: bool) {
+        let source = Path::new(path);
+        ui.add_enabled_ui(self.pending.is_none() && ended, |ui| {
+            if ui.small_button("检查结构").clicked() {
+                self.run(
+                    ui.ctx().clone(),
+                    source.into(),
+                    None,
+                    Some((room, id.to_owned())),
+                );
+            }
+            if ui
+                .small_button("另存恢复副本")
+                .on_hover_text("只复制完整的音视频片段，原文件保持不变。")
+                .clicked()
+                && let Some(folder) = rfd::FileDialog::new().pick_folder()
+            {
+                self.run(
+                    ui.ctx().clone(),
+                    source.into(),
+                    Some(folder),
+                    Some((room, id.to_owned())),
+                );
+            }
+        });
+    }
+}

@@ -1,0 +1,81 @@
+// Cross-check the completed endurance harness outputs and fingerprint raw
+// evidence. Run after controlled_dual_output_soak exits successfully.
+import {readFileSync,writeFileSync,createReadStream,statSync} from "node:fs";
+import {join} from "node:path";
+import {createHash} from "node:crypto";
+import assert from "node:assert/strict";
+const root=process.argv[2];
+if(!root)throw Error("请传入完成双路收流核验的目录");
+const read=name=>readFileSync(join(root,name),"utf8");
+const lines=name=>read(name).trim().split(/\r?\n/).map(line=>JSON.parse(line));
+const run=JSON.parse(read("run.json")),result=JSON.parse(read("result.json"));
+assert.equal(result.verified_seconds,run.duration_seconds);
+assert.ok(result.wall_ms>=1000*run.duration_seconds);
+assert.equal(run.fps,25);
+assert.equal(run.long_edge,1280);
+assert.equal(result.receivers.length,2);
+const telemetry=lines("metrics.jsonl"),diag=lines("diagnostics.jsonl");
+assert.equal(telemetry.length,result.samples);
+assert.equal(diag[0].mode,"test_pattern");
+assert.equal(diag[0].dropped_observations,0);
+assert.equal(diag[0].reason,"operator_stop");
+const destinations=diag.filter(r=>r.type==="destination");
+assert.equal(destinations.length,2);
+const active=telemetry.filter(r=>r.wide&&r.tall&&Number.isFinite(r.fps));
+assert.ok(active.length>1);
+for(let i=1;i<active.length;i++){
+    assert.ok(active[i].at_ms>active[i-1].at_ms);
+    assert.ok(active[i].frame>active[i-1].frame);
+}
+const late=active.filter(r=>r.fps<24).map(({at_ms,frame,fps})=>({at_ms,frame,fps}));
+const warm=telemetry.filter(r=>r.at_ms>=60000);
+const rss=warm.map(s=>s.process.rss_bytes);
+assert.equal(rss[0]??null,result.after_minute);
+assert.equal(rss.at(-1)??null,result.final_rss);
+const report={
+    version:run.worker_version, seconds:run.duration_seconds, wall_ms:result.wall_ms,
+    scope:run.scope,viewer_confirmation:diag[0].viewer_confirmation,gpu_memory_measured:run.gpu_memory_measured,
+    sampled_peak_bytes:Math.max(...telemetry.map(r=>r.process.rss_bytes)),
+    process_peak_bytes:Math.max(...telemetry.map(r=>r.process.peak_rss_bytes)),
+    after_minute_to_last_bytes:rss.length?rss.at(-1)-rss[0]:null,
+    sample_count:active.length, low_fps_samples:late, outputs:[],files:{}
+};
+assert.equal(report.sampled_peak_bytes,result.peak_sampled_rss);
+for(const [i,canvas] of ["landscape","portrait"].entries()){
+    const dest=destinations.find(d=>d.canvas===canvas);
+    assert.equal(dest.retries,0);
+    assert.equal(dest.quality.skipped_frames,0);
+    assert.equal(dest.quality.lagged_packets,0);
+    const minutes=diag.filter(r=>r.type==="output_minute"&&r.destination===dest.id).map(r=>r.stats);
+    assert.ok(minutes.length>=Math.floor(run.duration_seconds/60));
+    for(const m of minutes)assert.equal(m.skipped_frames+m.lagged_packets+m.retries,0);
+    const q=result.receivers[i],stats=JSON.parse(read("out"+i+".sync.json"));
+    assert.ok(q.video_frames>=run.duration_seconds*25);
+    assert.ok(q.audio_packets*1024>=run.duration_seconds*48000);
+    assert.equal(stats.truncated,false);
+    assert.equal(stats.pairs.length,q.measurements);
+    assert.equal(stats.missing,0);
+    assert.ok(stats.pairs.length>=run.duration_seconds-2);
+    assert.ok(stats.pairs.every((p,j)=>Number.isFinite(p.offset_ms)&&(!j||p.flash_sample>stats.pairs[j-1].flash_sample)));
+    const offsets=stats.pairs.map(p=>Math.abs(p.offset_ms)).sort((a,b)=>a-b);
+    assert.equal(offsets[Math.ceil(offsets.length*.95)-1],q.abs_p95_ms);
+    assert.equal(stats.abs_p95_ms,q.abs_p95_ms);
+    assert.ok(q.abs_p95_ms<=100);
+    assert.ok(Math.abs(q.last_ms-q.first_ms)<10);
+    assert.ok(Math.abs(stats.change_ms??0)<10);
+    assert.equal(stats.minutes.reduce((n,m)=>n+m.pairs,0),stats.pairs.length);
+    const log=read("out"+i+".log").split(/\r?\n/).filter(Boolean);
+    report.outputs.push({...q,canvas,media_duration_ms:stats.duration_ms,
+        demux_io_errors:log.filter(line=>line.includes("Error during demuxing: I/O error")).length,
+        log_lines:log.length,wall_minus_video_ms:result.wall_ms-stats.duration_ms,peak_queue:dest.quality.queue_peak,skipped:dest.quality.skipped_frames,
+        retries:dest.retries,lagged_packets:dest.quality.lagged_packets,max_abs_ms:offsets.at(-1),
+        beyond_100ms:offsets.filter(n=>n>100).length,minutes:stats.minutes.length,
+        min_minute_mean_fps:Math.min(...minutes.map(m=>m.mean_fps).filter(Number.isFinite))});
+}
+for(const name of ["run.json","metrics.jsonl","diagnostics.jsonl","out0.flv","out1.flv","out0.log","out1.log","out0.sync.json","out1.sync.json","result.json"]){
+    const path=join(root,name),sum=createHash("sha256");
+    for await(const chunk of createReadStream(path))sum.update(chunk);
+    report.files[name]={length:statSync(path).size,sha256:sum.digest("hex")};
+}
+writeFileSync(join(root,"audit.json"),JSON.stringify(report,null,2)+"\n");
+console.log("Audited",report.version,report.seconds,"seconds",report.outputs.map(o=>[o.canvas,o.video_frames,o.measurements,o.abs_p95_ms]),late.length,"samples below 24 fps");

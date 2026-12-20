@@ -19,12 +19,12 @@ const MIME: &str = "application/vnd.orange-streaming.character-pack.v1";
 static TRANSFERS: Semaphore = Semaphore::const_new(4);
 static VALIDATORS: Semaphore = Semaphore::const_new(2);
 type Failure = Box<dyn Error + Send + Sync>;
-fn valid(s: &str) -> bool {
+pub(crate) fn valid(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
-fn token(headers: &HeaderMap) -> Api<&str> {
+pub(crate) fn token(headers: &HeaderMap) -> Api<&str> {
     headers
         .get(header::AUTHORIZATION)
         .and_then(|h| h.to_str().ok())

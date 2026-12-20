@@ -1,0 +1,230 @@
+use super::*;
+use crate::rtmp::Feed;
+use bytes::Bytes;
+use std::time::Duration;
+
+// Test-only I/O faults. No runtime configuration in the shipping worker.
+#[derive(Default)]
+pub(super) struct Injection {
+    pub stall: std::sync::atomic::AtomicBool,
+    pub partial: bool,
+    pub low: bool,
+}
+impl Injection {
+    pub(super) fn write(
+        &self,
+        shared: &Shared,
+        file: &mut std::fs::File,
+        buf: &[u8],
+    ) -> std::io::Result<()> {
+        use std::io::Write;
+        if !buf.is_empty() && shared.progress.lock().unwrap().duration_ms >= 2600 {
+            if self.stall.swap(false, Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(3500));
+            }
+            if self.partial {
+                file.write_all(&buf[..buf.len() / 2])?;
+                return Err(std::io::ErrorKind::StorageFull.into());
+            }
+        }
+        file.write_all(buf)
+    }
+    pub(super) fn free(&self, shared: &Shared, actual: Option<u64>) -> Option<u64> {
+        if self.low && shared.progress.lock().unwrap().duration_ms >= 2400 {
+            Some(48 * MIB)
+        } else {
+            actual
+        }
+    }
+}
+
+fn spec(dir: &std::path::Path) -> Recording {
+    Recording {
+        reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
+        keep_recent: None,
+        container: Default::default(),
+        directory: dir.into(),
+        canvas: Some(Canvas::Portrait),
+        segment_seconds: 2,
+    }
+}
+fn packet(key: bool, ts: u32) -> Message {
+    Message::Video(
+        ts,
+        Bytes::from(vec![if key { 0x17 } else { 0x27 }, 1, 0, 0, 0, 1]),
+    )
+}
+fn headers(feed: &Feed) {
+    feed.send(Message::Video(
+        0,
+        Bytes::from_static(&[0x17, 0, 0, 0, 0, 1]),
+    ))
+    .unwrap();
+    feed.send(Message::Audio(
+        0,
+        Bytes::from_static(&[0xaf, 0, 0x11, 0x88]),
+    ))
+    .unwrap();
+}
+fn tags(bytes: &[u8]) -> Vec<(u8, u32, u8)> {
+    assert_eq!(&bytes[..13], b"FLV\x01\x05\0\0\0\x09\0\0\0\0");
+    let mut src = &bytes[13..];
+    let mut result = vec![];
+    while !src.is_empty() {
+        let len = u32::from_be_bytes([0, src[1], src[2], src[3]]) as usize;
+        let ts = u32::from_be_bytes([src[7], src[4], src[5], src[6]]);
+        assert_eq!(
+            u32::from_be_bytes(src[11 + len..15 + len].try_into().unwrap()) as usize,
+            len + 11
+        );
+        result.push((src[0], ts, src[12]));
+        src = &src[len + 15..];
+    }
+    result
+}
+
+#[test]
+fn private_audio_never_reaches_network_and_encoder_failure_never_substitutes_stream_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let feed = Feed::new(recorder.clone(), Some(Canvas::Portrait));
+    headers(&feed);
+    recorder.start(spec(dir.path())).unwrap();
+    feed.send(packet(true, 0)).unwrap();
+    let (_, mut network) = feed.subscribe();
+    let public = Message::Audio(21, Bytes::from_static(b"\xaf\x01network-only"));
+    let private = Message::Audio(21, Bytes::from_static(b"\xaf\x01recording-only"));
+    feed.audio(std::slice::from_ref(&public), Some(&[private]))
+        .unwrap();
+    recorder.audio_failed();
+    assert_eq!(recorder.status()["state"], "failed");
+    feed.audio(&[public], Some(&[])).unwrap();
+    for _ in 0..2 {
+        let Message::Audio(_, payload) = network.try_recv().unwrap().message else {
+            panic!("expected network audio")
+        };
+        assert_eq!(&payload[2..], b"network-only");
+    }
+    assert!(network.try_recv().is_err());
+    recorder.finish();
+    let file = std::fs::read_dir(dir.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let contents = std::fs::read(file).unwrap();
+    let contains = |marker: &[u8]| contents.windows(marker.len()).any(|b| b == marker);
+    assert!(contains(b"recording-only"));
+    assert!(!contains(b"network-only"));
+}
+
+#[test]
+fn independent_parts_start_at_keyframes_and_preserve_timestamps() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let feed = Feed::new(recorder.clone(), Some(Canvas::Portrait));
+    let other = Feed::new(recorder.clone(), Some(Canvas::Landscape));
+    headers(&feed);
+    headers(&other);
+    recorder.start(spec(dir.path())).unwrap();
+    assert!(recorder.start(spec(dir.path())).is_err());
+    other.send(packet(true, 5)).unwrap();
+    feed.send(packet(false, 300)).unwrap();
+    feed.send(packet(true, 1000)).unwrap();
+    feed.send(Message::Audio(990, Bytes::from_static(&[0xaf, 1, 0])))
+        .unwrap();
+    feed.send(Message::Audio(1021, Bytes::from_static(&[0xaf, 1, 0])))
+        .unwrap();
+    feed.send(packet(false, 3000)).unwrap();
+    feed.send(packet(true, 3040)).unwrap();
+    feed.send(Message::Audio(3020, Bytes::from_static(&[0xaf, 1, 1])))
+        .unwrap();
+    feed.send(Message::Audio(3041, Bytes::from_static(&[0xaf, 1, 2])))
+        .unwrap();
+    recorder.pause(true).unwrap();
+    feed.send(packet(true, 4000)).unwrap();
+    recorder.pause(false).unwrap();
+    feed.send(packet(false, 5900)).unwrap();
+    feed.send(packet(true, 6000)).unwrap();
+    recorder.finish();
+    let mut files = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|r| r.unwrap().path())
+        .collect::<Vec<_>>();
+    files.sort();
+    assert_eq!(files.len(), 3);
+    for (i, path) in files.iter().enumerate() {
+        let mut expected = vec![(9, 0, 0), (8, 0, 0), (9, 0, 1)];
+        if i == 0 {
+            expected.extend([(8, 21, 1), (9, 2000, 1), (8, 2020, 1)]);
+        } else if i == 1 {
+            expected.push((8, 1, 1));
+        }
+        assert_eq!(tags(&std::fs::read(path).unwrap()), expected);
+    }
+}
+
+#[test]
+fn stalled_writer_has_a_hard_limit_and_does_not_block_other_subscribers() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let (tx, rx) = mpsc::sync_channel(MAX_PACKETS);
+    let shared = Arc::new(Shared::default());
+    // This consumer never reads the queue until its sender disconnects.
+    let (release, gate) = mpsc::channel();
+    let thread = thread::spawn(move || {
+        let _ = gate.recv_timeout(Duration::from_secs(3));
+        drop(rx);
+    });
+    *recorder.job.lock().unwrap() = Some(Job {
+        spec: spec(dir.path()),
+        tx: Some(tx),
+        shared,
+        thread,
+        paused: false,
+    });
+    let feed = Feed::new(recorder.clone(), Some(Canvas::Portrait));
+    let (_, mut healthy) = feed.subscribe();
+    let mut large = vec![0; 1024 * 1024];
+    large[..2].copy_from_slice(&[0x27, 1]);
+    let packet = Message::Video(0, large.into());
+    for _ in 0..64 {
+        feed.send(packet.clone()).unwrap();
+        assert!(healthy.try_recv().is_ok());
+    }
+    let status = recorder.status();
+    assert_eq!(status["state"], "failed");
+    assert_eq!(status["queued_bytes"], MAX_BYTES);
+    assert_eq!(status["fault"], "queue_bytes");
+    assert_eq!(status["peak_queued_packets"], 16);
+    assert_eq!(status["peak_queued_bytes"], MAX_BYTES);
+    release.send(()).unwrap();
+    recorder.finish();
+}
+
+#[cfg(windows)]
+mod pressure;
+
+#[test]
+fn stale_confirmation_cannot_stop_a_new_recording_in_the_same_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = Recorder::default();
+    r.start_if(spec(dir.path()), Some(0)).unwrap();
+    r.stop_if(Some(1)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while r.status()["can_restart"] != true {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    r.start_if(spec(dir.path()), Some(1)).unwrap();
+    assert_eq!(r.stop_if(Some(1)), Err("recording changed"));
+    assert_eq!(r.pause_if(true, Some(1)), Err("recording changed"));
+    assert_eq!(
+        r.start_if(spec(dir.path()), Some(1)),
+        Err("recording changed")
+    );
+    assert!(r.armed());
+    assert_eq!(r.status()["run"], 2);
+    r.finish();
+}

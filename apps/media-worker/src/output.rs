@@ -25,7 +25,30 @@ impl std::fmt::Display for TlsHandshake {
 }
 impl std::error::Error for TlsHandshake {}
 
+#[derive(Default)]
+struct Quality {
+    retries: u64,
+    skipped_frames: u64,
+    previous_video: Option<u64>,
+    peak_queue: usize,
+    interval_peak: usize,
+    lagged_packets: u64,
+}
+impl Quality {
+    fn sent(&mut self, number: u64) {
+        if let Some(last) = self.previous_video.replace(number) {
+            self.skipped_frames += number.saturating_sub(last).saturating_sub(1);
+        }
+    }
+    fn counters(&mut self) -> serde_json::Value {
+        let interval_peak = std::mem::take(&mut self.interval_peak);
+        serde_json::json!({"retries":self.retries,"skipped_frames":self.skipped_frames,
+            "queue_peak":self.peak_queue,"interval_peak":interval_peak,"lagged_packets":self.lagged_packets})
+    }
+}
+
 pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch::Receiver<bool>) {
+    let mut quality = Quality::default();
     let secure = dest.url().is_ok_and(|url| url.scheme() == "rtmps");
     crate::monitor::report(
         serde_json::json!({"destination":dest.id,"platform":dest.platform,"transport":if secure{"rtmps"}else{"rtmp"},
@@ -33,6 +56,7 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
     );
     loop {
         if !*enabled.borrow_and_update() {
+            quality.previous_video = None;
             status(&dest.id, "stopped", 0);
             if enabled.changed().await.is_err() {
                 return;
@@ -42,13 +66,14 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
         status(&dest.id, "connecting", 0);
         tokio::select! {
             changed = enabled.changed() => if changed.is_err() {return;},
-            result = forward(&dest, &feed) => {
+            result = forward(&dest, &feed,&mut quality) => {
                 // Peer errors can contain credentials. Expose only the error category.
                 let kind = result.err().map(|e|if e.get_ref().is_some_and(|inner|inner.is::<TlsHandshake>()){
                     "tls_handshake".into()
                 }else{format!("{:?}",e.kind())});
                 crate::meter::retry(&dest.id);
-                crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind}));
+                quality.retries+=1;
+                crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind,"quality":quality.counters()}));
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(1)) => (),
                     changed = enabled.changed() => if changed.is_err() {return;},
@@ -188,7 +213,7 @@ impl Drop for Attempt<'_> {
         );
     }
 }
-async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
+async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Result<()> {
     static CONNECTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
     let mut publisher = timeout(Duration::from_secs(12), Publisher::connect(dest)).await??;
     let connection = CONNECTION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -199,6 +224,8 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
         bytes: 0,
     };
     let mut last_report = Instant::now();
+    let mut last_bytes = 0;
+    let mut frames = 0u64;
     let mut startup = true;
     let mut buf = [0; 8192];
     status(&dest.id, "waiting_keyframe", 0);
@@ -210,7 +237,16 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
                 publisher.handle(&buf[..n], dest).await?;
             }
             message = rx.recv() => {
-                let msg = message.map_err(io::Error::other)?;
+                let packet=message.map_err(|error|{
+                    if let tokio::sync::broadcast::error::RecvError::Lagged(n)=error {
+                        quality.lagged_packets+=n;
+                    }
+                    io::Error::other(error)
+                })?;
+                let msg=packet.message;
+                let queued=rx.len();
+                quality.peak_queue=quality.peak_queue.max(queued);
+                quality.interval_peak=quality.interval_peak.max(queued);
                 if base.is_none() {
                     headers.update(&msg);
                     if let Message::Video(ts,data) = &msg
@@ -240,12 +276,40 @@ async fn forward(dest: &Destination, feed: &Feed) -> Result<()> {
                     publisher.media(video,elapsed,data).await?;
                     crate::meter::packet(&dest.id,len,frame);
                     attempt.bytes += len as u64;
+                    if let Some(number)=packet.video_number {
+                        frames+=1;
+                        quality.sent(number);
+                    }
                     if first || last_report.elapsed() >= Duration::from_secs(1) {
-                        crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes}));
+                        let mut stats=quality.counters();
+                        if !first {
+                            let seconds=last_report.elapsed().as_secs_f64();
+                            stats["media_kbps"]=serde_json::json!(((attempt.bytes-last_bytes) as f64*0.008/seconds).round() as u64);
+                            stats["video_fps"]=serde_json::json!(frames as f64/seconds);
+                        }
+                        crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes,"quality":stats}));
+                        last_bytes=attempt.bytes;
+                        frames=0;
                         last_report = Instant::now();
                     }
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_actual_video_gaps_after_the_first_success_count() {
+        let mut q = Quality::default();
+        q.sent(150);
+        q.sent(151);
+        q.sent(176);
+        assert_eq!(q.skipped_frames, 24);
+        q.previous_video = None;
+        q.sent(220);
+        assert_eq!(q.skipped_frames, 24);
     }
 }

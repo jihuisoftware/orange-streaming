@@ -110,6 +110,9 @@ impl Package {
                 ("AvatarWorkerExe", "orange-avatar-worker.exe"),
                 ("MediaWorkerExe", "orange-media-worker.exe"),
             ];
+            if parts.as_slice() >= [0, 2, 0].as_slice() {
+                expected.push(("StudioGuide", "studio.md"));
+            }
             if parts.as_slice() >= [0, 1, 15].as_slice() {
                 expected.push(("BlenderGuide", "blender-authoring.md"));
             }
@@ -336,6 +339,39 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
     launch(&trial.folder.join("orange-streaming.exe"), data)?;
     eprintln!(
         "Installed desktop {} started and closed under an isolated data profile",
+        package.version
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "read-only check of built MSI hash, metadata and file hashes against the release artifacts"]
+fn verify_packaged_release_without_installing() -> Result<()> {
+    let package = Package::read("ORANGE_TEST_MSI_CURRENT")?;
+    assert_eq!(package.version, env!("CARGO_PKG_VERSION"));
+    let release = package
+        .path
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("missing target directory")?
+        .join("release");
+    let guides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/windows");
+    for (name, expected) in &package.files {
+        let path = if name.ends_with(".exe") {
+            release.join(name)
+        } else {
+            guides.join(name)
+        };
+        let mut hash = MSIFILEHASHINFO {
+            dwFileHashInfoSize: size_of::<MSIFILEHASHINFO>() as u32,
+            ..Default::default()
+        };
+        check(unsafe { MsiGetFileHashW(&HSTRING::from(path.as_os_str()), 0, &mut hash) })?;
+        assert_eq!(&hash.dwData, expected, "MSI file hash mismatch for {name}");
+    }
+    eprintln!(
+        "Verified {} payload hashes for {}",
+        package.files.len(),
         package.version
     );
     Ok(())

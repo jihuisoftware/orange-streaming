@@ -1,0 +1,403 @@
+//! Only the explicitly started independent studio follows its input pipe.
+//! The original Windows room manager can still reattach to a live worker.
+pub(crate) mod audio_check;
+use eframe::egui;
+use orange_program::{
+    canvas::Canvas,
+    preflight::Report,
+    scene::{
+        Input, Scene,
+        capture::{Kind, Target},
+    },
+};
+use serde_json::{Value, json};
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    net::{SocketAddr, TcpStream},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+type Result<T> = std::result::Result<T, &'static str>;
+const CLOSED: &str = "媒体进程已退出，请检查输出配置";
+const BROKEN: &str = "媒体进程通信中断";
+fn command(path: &Path) -> Command {
+    let mut c = Command::new(path);
+    #[cfg(test)]
+    if let Some(home) = std::env::var_os("ORANGE_OUTPUT_TEST_HOME") {
+        c.env("LOCALAPPDATA", &home).env("HOME", home);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x08000000);
+    }
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    c
+}
+fn send(child: &mut Child, config: &Value) -> Result<()> {
+    let mut raw = serde_json::to_vec(config).map_err(|_| "节目设置无效")?;
+    if raw.len() > 255 * 1024 {
+        return Err("节目设置过大");
+    }
+    raw.push(b'\n');
+    child
+        .stdin
+        .as_mut()
+        .ok_or(CLOSED)?
+        .write_all(&raw)
+        .map_err(|_| BROKEN)
+}
+struct Process(Child);
+impl Process {
+    fn wait(&mut self, limit: Duration) -> Result<()> {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.0.try_wait().map_err(|_| CLOSED)? {
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(CLOSED)
+                };
+            }
+            if start.elapsed() > limit {
+                return Err("等待媒体进程结束超时，请检查录像文件");
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.0.stdin.take();
+        if self.wait(Duration::from_secs(5)).is_err() && matches!(self.0.try_wait(), Ok(None)) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+pub(super) fn inspect(exe: &Path, config: &Value) -> Result<Report> {
+    let mut p = Process(
+        command(exe)
+            .args(["--preflight", "--studio-output"])
+            .spawn()
+            .map_err(|_| "找不到可用的媒体进程")?,
+    );
+    send(&mut p.0, &json!({"preflight":config}))?;
+    p.0.stdin.take();
+    let stdout = p.0.stdout.take().ok_or(CLOSED)?;
+    let read = thread::spawn(move || {
+        let mut bytes = vec![];
+        stdout.take(32768).read_to_end(&mut bytes).map(|_| bytes)
+    });
+    p.wait(Duration::from_secs(40))?;
+    let bytes = read.join().map_err(|_| BROKEN)?.map_err(|_| BROKEN)?;
+    serde_json::from_slice(&bytes).map_err(|_| "检查报告无效，请核对程序版本")
+}
+
+#[derive(Clone)]
+struct Connection {
+    addr: SocketAddr,
+    token: String,
+    session: Option<String>,
+}
+impl Connection {
+    fn call(&self, mut cmd: Value) -> Result<Value> {
+        if !self.addr.ip().is_loopback() {
+            return Err(BROKEN);
+        }
+        let mut socket = TcpStream::connect_timeout(&self.addr, Duration::from_millis(750))
+            .map_err(|_| BROKEN)?;
+        let take = cmd["command"] == "take_scene";
+        let snapshot = cmd["command"] == "snapshot";
+        cmd["token"] = json!(self.token);
+        cmd["session_id"] = json!(self.session);
+        socket
+            .set_write_timeout(Some(Duration::from_secs(2)))
+            .map_err(|_| BROKEN)?;
+        socket
+            .set_read_timeout(Some(Duration::from_secs(if take { 16 } else { 2 })))
+            .map_err(|_| BROKEN)?;
+        writeln!(socket, "{cmd}").map_err(|_| BROKEN)?;
+        let mut line = String::new();
+        BufReader::new(socket.take(256 * 1024))
+            .read_line(&mut line)
+            .map_err(|_| BROKEN)?;
+        let reply: Value = serde_json::from_str(&line).map_err(|_| BROKEN)?;
+        if reply.get("error").is_some() {
+            return Err("操作未生效，请核对当前场景、来源和节目状态后重试");
+        }
+        if snapshot && reply["session_id"].as_str() != self.session.as_deref() {
+            return Err("节目身份已变化");
+        }
+        Ok(reply)
+    }
+}
+fn connect(p: &mut Process, config: &Value) -> Result<Connection> {
+    let stdout = p.0.stdout.take().ok_or(CLOSED)?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    // Drain bounded status events for the full lifetime of the child.
+    thread::spawn(move || {
+        let mut lines = BufReader::new(stdout);
+        loop {
+            let mut line = String::new();
+            if !matches!(lines.by_ref().take(512*1024).read_line(&mut line),Ok(n) if n>0) {
+                return;
+            }
+            if let Ok(v) = serde_json::from_str::<Value>(&line)
+                && let Some(addr) = v["control"]
+                    .as_str()
+                    .and_then(|s| s.parse::<SocketAddr>().ok())
+                && addr.ip().is_loopback()
+            {
+                let _ = tx.try_send(addr);
+            }
+        }
+    });
+    send(&mut p.0, config)?;
+    let addr = rx
+        .recv_timeout(Duration::from_secs(25))
+        .map_err(|_| "媒体进程未就绪，请查看本场目录与权限")?;
+    Ok(Connection {
+        addr,
+        token: config["control_token"].as_str().ok_or(BROKEN)?.to_owned(),
+        session: config["session"]["id"].as_str().map(str::to_owned),
+    })
+}
+
+#[derive(Default, Clone)]
+pub(crate) struct State {
+    preview: Option<Canvas>,
+    pub snapshot: Value,
+    pub note: Option<&'static str>,
+    pub result: Option<Result<()>>,
+}
+pub(crate) struct Run {
+    shared: Arc<Mutex<State>>,
+    stop: Arc<AtomicBool>,
+    commands: mpsc::SyncSender<Value>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+impl Run {
+    /// The diagnostic has exactly one window from its own process. It cannot
+    /// create a journal, local recording, external destination or audio track.
+    pub(crate) fn probe(
+        exe: PathBuf,
+        token: &str,
+        target: &Target,
+        ctx: egui::Context,
+    ) -> Result<Self> {
+        let pid = match target {
+            Target::Window { process, .. } => *process,
+            #[cfg(target_os = "macos")]
+            Target::MacWindow { pid, .. } => *pid,
+            _ => return Err("自检只允许测试窗口"),
+        };
+        if pid != std::process::id() || !target.valid() {
+            return Err("自检窗口身份不符");
+        }
+        let mut scene = Scene::new(1, "采集自检".into());
+        scene.add(Input::Capture {
+            source: Kind::Window,
+            target: Some(target.clone()),
+            standby_on_loss: false,
+            stretch: true,
+        })?;
+        let config = json!({"scene":scene,"captures":scene.bindings(),"control_token":token,
+            "listen":"127.0.0.1:0","app":"probe","stream_key":"window-test","destinations":[]});
+        Self::launch(exe, config, ctx, true)
+    }
+    pub fn start(exe: PathBuf, config: Value, ctx: egui::Context) -> Result<Self> {
+        if config["session"]["id"].as_str().is_none() {
+            return Err("缺少播出身份");
+        }
+        Self::launch(exe, config, ctx, false)
+    }
+    fn launch(exe: PathBuf, config: Value, ctx: egui::Context, probe: bool) -> Result<Self> {
+        let shared = Arc::new(Mutex::new(State::default()));
+        let state = shared.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        let quit = stop.clone();
+        let (commands, rx) = mpsc::sync_channel(4);
+        let thread = thread::Builder::new()
+            .name("studio-output".into())
+            .spawn(move || {
+                let result = manage(&exe, &config, &ctx, &state, &quit, rx, probe);
+                state.lock().unwrap().result = Some(result);
+                ctx.request_repaint();
+            })
+            .map_err(|_| "无法启动输出线程")?;
+        Ok(Self {
+            shared,
+            stop,
+            commands,
+            thread: Some(thread),
+        })
+    }
+    pub fn preview(&self, canvas: Option<Canvas>) {
+        self.shared.lock().unwrap().preview = canvas;
+    }
+    pub fn state(&self) -> State {
+        let mut view = self.shared.lock().unwrap().clone();
+        if view.result.is_none() && self.thread.as_ref().is_some_and(|t| t.is_finished()) {
+            view.result = Some(Err(CLOSED));
+        }
+        view
+    }
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+    pub fn stop_and_wait(mut self) -> Result<()> {
+        self.stop();
+        if let Some(worker) = self.thread.take() {
+            worker.join().map_err(|_| CLOSED)?;
+        }
+        self.state().result.ok_or(CLOSED)?
+    }
+    pub fn stopping(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+    pub fn send(&self, cmd: Value) {
+        if self.commands.try_send(cmd).is_err() {
+            self.shared.lock().unwrap().note = Some("控制请求繁忙，请稍后再试");
+        }
+    }
+}
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.stop();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+fn manage(
+    exe: &Path,
+    config: &Value,
+    ctx: &egui::Context,
+    state: &Mutex<State>,
+    stop: &AtomicBool,
+    commands: mpsc::Receiver<Value>,
+    probe: bool,
+) -> Result<()> {
+    if !probe && !inspect(exe, config)?.ready() {
+        return Err("启动前复检未通过，请重新检查来源与录像目录");
+    }
+    if stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let mut p = Process(
+        command(exe)
+            .arg("--studio-output")
+            .spawn()
+            .map_err(|_| CLOSED)?,
+    );
+    let connection = connect(&mut p, config)?;
+    let mut last_good = Instant::now();
+    let mut command: Option<Value> = None;
+    let mut taking = false;
+    let (prepared, ready) = mpsc::channel();
+    let mut result = Ok(());
+    while !stop.load(Ordering::Acquire) {
+        if p.0.try_wait().map_err(|_| CLOSED)?.is_some() {
+            return Err(CLOSED);
+        }
+        if let Ok(note) = ready.try_recv() {
+            state.lock().unwrap().note = note;
+            taking = false;
+        }
+        if let Some(cmd) = command.take() {
+            if cmd["command"] == "take_scene" {
+                // Loading a large clip must not block an emergency cover, an
+                // input disconnect or a shutdown on the operator channel.
+                if taking {
+                    state.lock().unwrap().note = Some("上一场景仍在准备");
+                } else {
+                    let connection = connection.clone();
+                    let tx = prepared.clone();
+                    thread::Builder::new()
+                        .name("studio-take".into())
+                        .spawn(move || {
+                            let _ = tx.send(connection.call(cmd).err());
+                        })
+                        .map_err(|_| "无法准备下一场景")?;
+                    taking = true;
+                }
+            } else {
+                let note = connection.call(cmd).err();
+                state.lock().unwrap().note = note;
+            }
+        }
+        let canvas = if probe {
+            Some(Canvas::Landscape)
+        } else {
+            state.lock().unwrap().preview
+        };
+        match connection
+            .call(json!({"command":"snapshot","preview":canvas.is_some(),"canvas":canvas}))
+        {
+            Ok(snapshot) => {
+                last_good = Instant::now();
+                let failed = snapshot["source"] == "failed";
+                let recording_failed = snapshot["recording"]["state"] == "failed"
+                    && config["destinations"] == json!([]);
+                state.lock().unwrap().snapshot = snapshot;
+                if failed || recording_failed {
+                    result = Err(if failed {
+                        "节目画面或编码器中断"
+                    } else {
+                        "录像中断，请检查磁盘和录像文件"
+                    });
+                    break;
+                }
+            }
+            Err(_) if last_good.elapsed() < Duration::from_secs(6) => {}
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+        }
+        ctx.request_repaint();
+        command = commands.recv_timeout(Duration::from_millis(260)).ok();
+    }
+    // Closing stdin is also a stop request in independent mode. The recorder
+    // drains and seals the current segment before this process can be reused.
+    if let Some(mut pipe) = p.0.stdin.take() {
+        let _ = writeln!(pipe, "{{\"command\":\"shutdown\"}}");
+    }
+    p.wait(Duration::from_secs(25))
+        .map_err(|_| "输出未正常结束，请检查最后一段录像")?;
+    result
+}
+#[cfg(test)]
+pub(super) fn release_owner(exe: &Path, config: &Value) -> Result<()> {
+    let mut p = Process(
+        command(exe)
+            .arg("--studio-output")
+            .spawn()
+            .map_err(|_| CLOSED)?,
+    );
+    let api = connect(&mut p, config)?;
+    let start = Instant::now();
+    loop {
+        let state = api.call(json!({"command":"snapshot"}))?;
+        if state["recording"]["duration_ms"].as_u64().unwrap_or(0) > 2100 {
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(20) {
+            return Err("recording did not start");
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    // Simulate a disappearing UI. No shutdown command is sent.
+    drop(p.0.stdin.take());
+    p.wait(Duration::from_secs(15))
+}

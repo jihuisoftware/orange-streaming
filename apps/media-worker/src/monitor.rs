@@ -18,6 +18,7 @@ struct Monitor {
     source_error: Value,
     source: String,
     outputs: BTreeMap<String, Value>,
+    send_progress: BTreeMap<String, Instant>,
     events: mpsc::SyncSender<Value>,
 }
 
@@ -73,6 +74,7 @@ pub fn init<'a>(
                 source_error: Value::Null,
                 source: "idle".into(),
                 outputs,
+                send_progress: BTreeMap::new(),
                 events
             }))
             .is_ok()
@@ -118,6 +120,12 @@ pub fn report(mut event: Value) {
         }
     }
     let idle = monitor.source == "idle";
+    if let Some(id) = event["destination"].as_str()
+        && event["state"] == "sending"
+        && event["media_bytes"].is_number()
+    {
+        monitor.send_progress.insert(id.to_owned(), Instant::now());
+    }
     if let Some(output) = event["destination"]
         .as_str()
         .and_then(|id| monitor.outputs.get_mut(id))
@@ -218,7 +226,20 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
                 .and_then(|t| unix_ms().checked_sub(t))
                 .is_some_and(|ms| ms < orange_program::team::PREVIEW_FRESH_MS)
         });
-    json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":m.outputs.values().collect::<Vec<_>>()})
+    let destinations: Vec<_> = m
+        .outputs
+        .iter()
+        .map(|(id, output)| {
+            let mut out = output.clone();
+            if out["state"] == "sending"
+                && let Some(t) = m.send_progress.get(id)
+            {
+                out["progress_age_ms"] = json!(t.elapsed().as_millis() as u64);
+            }
+            out
+        })
+        .collect();
+    json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
 }
 
 fn unix_ms() -> u64 {
@@ -245,7 +266,12 @@ pub fn supervised_previews(canvases: Vec<orange_program::canvas::Canvas>) {
     }
     m.remote_canvases = canvases;
 }
-pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::Canvas) {
+pub fn preview_frame(
+    sample: u64,
+    rgba: &[u8],
+    canvas: orange_program::canvas::Canvas,
+    (width, height): (u32, u32),
+) {
     let monitor = MONITOR.get().expect("initialized monitor");
     let captured = unix_ms();
     {
@@ -262,13 +288,19 @@ pub fn preview_frame(sample: u64, rgba: &[u8], canvas: orange_program::canvas::C
             return;
         }
     }
-    let (width, height) = canvas.size();
     if let Some(jpeg) = thumbnail(rgba, width, height) {
         monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"captured_ms":captured,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
     }
 }
 pub fn thumbnail(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
-    let (w, h) = (width / 4, height / 4);
+    let (w, h) = if width > height {
+        (320, 180)
+    } else {
+        (180, 320)
+    };
+    if rgba.len() != (width * height * 4) as usize {
+        return None;
+    }
     let mut rgb = Vec::with_capacity((w * h * 3) as usize);
     for y in 0..h {
         for x in 0..w {

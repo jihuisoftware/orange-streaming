@@ -1,0 +1,568 @@
+use super::capture::Frames;
+use super::effects::{Edge, Effects, Filter, Rotation};
+use super::{Canvas, Input, Layout, Pictures, SCALE, Scene, TestPattern};
+use image::RgbaImage;
+use std::sync::Arc;
+
+enum Surface {
+    Bars,
+    Colour([u8; 3]),
+    Bitmap(Arc<RgbaImage>),
+}
+
+struct Draw {
+    effects: Effects,
+    filter: Option<Box<Filter>>,
+    mask: Vec<Edge>,
+    hide_missing: bool,
+    live: Option<(u32, Layout, bool)>,
+    left: usize,
+    top: usize,
+    columns: Vec<usize>,
+    rows: Vec<usize>,
+    opacity: u32,
+    surface: Surface,
+}
+
+const MISSING: [u8; 3] = [45, 52, 63];
+
+/// Recompute sampling coordinates only when source or canvas geometry changes.
+fn mapping(
+    layout: Layout,
+    size: [usize; 2],
+    source: [usize; 2],
+    fit: bool,
+) -> (usize, usize, Vec<usize>, Vec<usize>) {
+    let [width, height] = size;
+    let [mut sw, mut sh] = source;
+    let b = layout.bounds;
+    let mut c = layout.crop;
+    let fx = layout.effects;
+    if fx.rotation.swaps() {
+        std::mem::swap(&mut sw, &mut sh);
+        std::mem::swap(&mut c.x, &mut c.y);
+        std::mem::swap(&mut c.w, &mut c.h);
+    }
+    let (mut left, mut columns) = axis(b.x, b.w, width, c.x, c.w, sw);
+    let (mut top, mut rows) = axis(b.y, b.h, height, c.y, c.h, sh);
+    if fit {
+        let aspect = (sw as f64 * f64::from(c.w)) / (sh as f64 * f64::from(c.h));
+        let fitted_w = ((rows.len() as f64 * aspect).round() as usize).clamp(1, columns.len());
+        let fitted_h = ((columns.len() as f64 / aspect).round() as usize).clamp(1, rows.len());
+        left += (columns.len() - fitted_w) / 2;
+        top += (rows.len() - fitted_h) / 2;
+        columns = axis(0, SCALE, fitted_w, c.x, c.w, sw).1;
+        rows = axis(0, SCALE, fitted_h, c.y, c.h, sh).1;
+    }
+    if fx.mirror ^ matches!(fx.rotation, Rotation::Right | Rotation::Half) {
+        columns.reverse();
+    }
+    if fx.flip ^ matches!(fx.rotation, Rotation::Left | Rotation::Half) {
+        rows.reverse();
+    }
+    if fx.rotation.swaps() {
+        for y in &mut columns {
+            *y *= source[0];
+        }
+    }
+    (left, top, columns, rows)
+}
+
+// Only the pattern uses repeated scanlines. Images and glyphs retain their
+// original rows. Precompute nearest-neighbour maps before switching scenes.
+const BAR_ROWS: usize = 8;
+fn axis(
+    offset: u16,
+    length: u16,
+    size: usize,
+    crop: u16,
+    span: u16,
+    src: usize,
+) -> (usize, Vec<usize>) {
+    let scale = usize::from(SCALE);
+    let first = offset as usize * size / scale;
+    let count = (offset + length) as usize * size / scale - first;
+    let map = (0..count)
+        .map(|i| {
+            ((crop as u64 * count as u64 + i as u64 * span as u64) * src as u64
+                / (scale as u64 * count as u64)) as usize
+        })
+        .collect();
+    (first, map)
+}
+
+pub struct Compositor {
+    width: usize,
+    height: usize,
+    background: [u8; 4],
+    layers: Vec<Draw>,
+    bands: Vec<usize>,
+    pattern: Vec<u8>,
+    previous: Vec<u8>,
+    cache: Vec<u8>,
+}
+
+impl Compositor {
+    pub fn prepare(scene: &Scene, canvas: Canvas, preview: bool) -> Result<Self, &'static str> {
+        Self::with_pictures(scene, canvas, preview, &Pictures::default())
+    }
+
+    pub fn with_pictures(
+        scene: &Scene,
+        canvas: Canvas,
+        preview: bool,
+        pictures: &Pictures,
+    ) -> Result<Self, &'static str> {
+        Self::at_resolution(scene, canvas, preview, pictures, Default::default())
+    }
+    pub fn at_resolution(
+        scene: &Scene,
+        canvas: Canvas,
+        preview: bool,
+        pictures: &Pictures,
+        resolution: crate::video::Resolution,
+    ) -> Result<Self, &'static str> {
+        scene.validate()?;
+        let (w, h) = resolution.size(canvas);
+        let divisor = if preview { 4 } else { 1 };
+        let (width, height) = ((w / divisor) as usize, (h / divisor) as usize);
+        let mut layers = Vec::new();
+        let mut bands = vec![0, height];
+        for layer in &scene.layers {
+            let Layout {
+                bounds: b,
+                opacity,
+                visible,
+                ..
+            } = layer.layout(canvas);
+            if !visible || opacity == 0 {
+                continue;
+            }
+            let surface = match &layer.input {
+                Input::Media { clip } if !clip.file.format.video() => continue,
+                Input::Media { .. } => Surface::Colour(MISSING),
+                Input::Capture { .. } | Input::Avatar { .. } => Surface::Colour(MISSING),
+                Input::Solid { rgb } => Surface::Colour(*rgb),
+                Input::Pattern => Surface::Bars,
+                Input::Image { digest, .. } => Surface::Bitmap(pictures.get(digest)?),
+                Input::Text { text, rgb, size } => {
+                    let tw = w * u32::from(b.w) / u32::from(SCALE);
+                    let th = h * u32::from(b.h) / u32::from(SCALE);
+                    Surface::Bitmap(Arc::new(super::typography::label(
+                        text,
+                        *rgb,
+                        ((u32::from(*size) * resolution.short_edge() + 360) / 720) as u16,
+                        tw,
+                        th,
+                    )?))
+                }
+            };
+            let (sw, sh) = match &surface {
+                Surface::Bitmap(img) => (img.width() as usize, img.height() as usize),
+                Surface::Bars => (width, BAR_ROWS),
+                Surface::Colour(_) => (1, 1),
+            };
+            let layout = layer.layout(canvas);
+            let (left, top, columns, rows) = mapping(
+                layout,
+                [width, height],
+                [sw, sh],
+                matches!(layer.input, Input::Image { stretch: false, .. }),
+            );
+            let dynamic = match &layer.input {
+                Input::Avatar { .. } => Some(false),
+                Input::Capture { stretch, .. } => Some(*stretch),
+                Input::Media { clip } => Some(clip.stretch),
+                _ => None,
+            };
+            let live = if let Some(stretch) = dynamic {
+                bands.extend(top..top + rows.len());
+                Some((layer.id, layout, !stretch))
+            } else {
+                None
+            };
+            let effects = layout.effects;
+            let mask = effects.mask(columns.len(), rows.len());
+            if !mask.is_empty() {
+                bands.extend(top..top + rows.len());
+            }
+            bands.extend([top, top + rows.len()]);
+            if !matches!(surface, Surface::Colour(_)) {
+                for (y, pair) in rows.windows(2).enumerate() {
+                    if pair[0] != pair[1] {
+                        bands.push(top + y + 1);
+                    }
+                }
+            }
+            layers.push(Draw {
+                effects,
+                filter: Filter::prepare(effects),
+                mask,
+                hide_missing: matches!(layer.input, Input::Media { .. } | Input::Avatar { .. }),
+                live,
+                left,
+                top,
+                columns,
+                rows,
+                surface,
+                opacity: opacity.into(),
+            });
+        }
+        bands.sort_unstable();
+        bands.dedup();
+        let [r, g, b] = scene.background;
+        let mut prepared = Self {
+            width,
+            height,
+            background: [r, g, b, 255],
+            layers,
+            bands,
+            pattern: vec![0; width * BAR_ROWS * 4],
+            previous: vec![0; width * BAR_ROWS * 4],
+            cache: vec![0; width * height * 4],
+        };
+        prepared.update(0, true);
+        Ok(prepared)
+    }
+
+    pub fn size(&self) -> [usize; 2] {
+        [self.width, self.height]
+    }
+
+    pub fn render(&mut self, sample: u64, rgba: &mut [u8]) {
+        self.render_frames(sample, rgba, &Frames::new());
+    }
+
+    pub fn render_frames(&mut self, sample: u64, rgba: &mut [u8], frames: &Frames) {
+        let mut changed = false;
+        for layer in &mut self.layers {
+            let Some((id, layout, fit)) = layer.live else {
+                continue;
+            };
+            let next = frames
+                .get(&id)
+                .filter(|img| img.width() > 0 && img.height() > 0);
+            let resize = match (&layer.surface, next) {
+                (Surface::Bitmap(a), Some(b)) => {
+                    if Arc::ptr_eq(a, b) {
+                        continue;
+                    }
+                    a.dimensions() != b.dimensions()
+                }
+                (Surface::Colour(_), None) => continue,
+                _ => true,
+            };
+            if resize {
+                let dims = next.map_or([1, 1], |p| [p.width() as usize, p.height() as usize]);
+                (layer.left, layer.top, layer.columns, layer.rows) = mapping(
+                    layout,
+                    [self.width, self.height],
+                    dims,
+                    fit && next.is_some(),
+                );
+                layer.mask = layer.effects.mask(layer.columns.len(), layer.rows.len());
+            }
+            layer.surface =
+                next.map_or(Surface::Colour(MISSING), |img| Surface::Bitmap(img.clone()));
+            changed = true;
+        }
+        self.update(sample, changed);
+        rgba.copy_from_slice(&self.cache);
+    }
+
+    fn update(&mut self, sample: u64, initial: bool) {
+        if !initial
+            && !self
+                .layers
+                .iter()
+                .any(|l| matches!(l.surface, Surface::Bars))
+        {
+            return;
+        }
+        // The partial sweep update assumes ascending, unrotated sample axes.
+        let initial = initial
+            || self
+                .layers
+                .iter()
+                .any(|l| matches!(l.surface, Surface::Bars) && l.effects.oriented());
+        let stride = self.width * 4;
+        std::mem::swap(&mut self.previous, &mut self.pattern);
+        TestPattern::default().paint_size(
+            (self.width as u32, BAR_ROWS as u32),
+            sample,
+            &mut self.pattern,
+        );
+        let pixels = self.pattern.as_chunks::<4>().0;
+        let previous = self.previous.as_chunks::<4>().0;
+        // Static image and text layers are cached. During a sweep update only
+        // the affected columns, including any transparent overlays above them.
+        let mut changed = [None; BAR_ROWS];
+        for (row, span) in changed.iter_mut().enumerate() {
+            let start = row * self.width;
+            let range = start..start + self.width;
+            let mut pairs = pixels[range.clone()].iter().zip(&previous[range]);
+            if let Some(x) = pairs.position(|(a, b)| a != b) {
+                let end = pairs
+                    .rposition(|(a, b)| a != b)
+                    .map_or(x + 1, |n| x + 2 + n);
+                *span = Some((x, end));
+            }
+        }
+        for band in self.bands.windows(2) {
+            let (y, end) = (band[0], band[1]);
+            let (mut lo, mut hi) = if initial {
+                (0, self.width)
+            } else {
+                (self.width, 0)
+            };
+            if !initial {
+                for l in &self.layers {
+                    if !matches!(l.surface, Surface::Bars) || y < l.top || y >= l.top + l.rows.len()
+                    {
+                        continue;
+                    }
+                    if let Some((x0, x1)) = changed[l.rows[y - l.top]] {
+                        lo = lo.min(l.left + l.columns.partition_point(|&x| x < x0));
+                        hi = hi.max(l.left + l.columns.partition_point(|&x| x < x1));
+                    }
+                }
+                if lo >= hi {
+                    continue;
+                }
+            }
+            let (line, remaining) = self.cache[y * stride..end * stride].split_at_mut(stride);
+            let row = line.as_chunks_mut::<4>().0;
+            row[lo..hi].fill(self.background);
+            for layer in &self.layers {
+                if layer.hide_missing && matches!(layer.surface, Surface::Colour(_)) {
+                    continue;
+                }
+                if y < layer.top || y >= layer.top + layer.rows.len() {
+                    continue;
+                }
+                let x0 = lo.max(layer.left);
+                let x1 = hi.min(layer.left + layer.columns.len());
+                if x0 >= x1 {
+                    continue;
+                }
+                let sy = layer.rows[y - layer.top];
+                let offset = |stride| {
+                    if layer.effects.rotation.swaps() {
+                        sy
+                    } else {
+                        sy * stride
+                    }
+                };
+                let src = match &layer.surface {
+                    Surface::Bars => &pixels[offset(self.width)..],
+                    Surface::Colour([r, g, b]) => &[[*r, *g, *b, 255]][..],
+                    Surface::Bitmap(img) => {
+                        &img.as_raw().as_chunks::<4>().0[offset(img.width() as usize)..]
+                    }
+                };
+                let first = x0 - layer.left;
+                let columns = &layer.columns[first..];
+                let dest = &mut row[x0..x1];
+                let missing = layer.live.is_some() && matches!(layer.surface, Surface::Colour(_));
+                if missing || (layer.filter.is_none() && layer.mask.is_empty()) {
+                    for (dest, &x) in dest.iter_mut().zip(columns) {
+                        blend(dest, src[x], layer.opacity);
+                    }
+                } else {
+                    let edge = layer.mask.get(y - layer.top);
+                    for (i, (dest, &x)) in dest.iter_mut().zip(columns).enumerate() {
+                        let mut pixel = src[x];
+                        if let Some(filter) = &layer.filter {
+                            pixel = filter.apply(pixel);
+                        }
+                        if let Some(edge) = edge {
+                            let dx = first + i;
+                            let depth = dx.min(layer.columns.len() - 1 - dx);
+                            pixel = edge.apply(pixel, depth, layer.effects.border_rgb);
+                        }
+                        blend(dest, pixel, layer.opacity);
+                    }
+                }
+            }
+            for rest in remaining.chunks_exact_mut(stride) {
+                rest[lo * 4..hi * 4].copy_from_slice(&line[lo * 4..hi * 4]);
+            }
+        }
+    }
+}
+
+#[inline]
+fn blend(dest: &mut [u8; 4], pixel: [u8; 4], opacity: u32) {
+    let alpha = u32::from(pixel[3]) * opacity;
+    if alpha == 25500 {
+        *dest = pixel;
+    } else if alpha != 0 {
+        for (d, src) in dest[..3].iter_mut().zip(pixel) {
+            *d = ((u32::from(src) * alpha + u32::from(*d) * (25500 - alpha) + 12750) / 25500) as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{Deck, Rect};
+
+    #[test]
+    fn presenter_alpha_and_layout_opacity_preserve_background_and_foreground() {
+        let mut s = Scene::new(1, "透明形象".into());
+        s.background = [20, 40, 60];
+        let digest = "a".repeat(64);
+        s.add(Input::Avatar {
+            digest: digest.clone(),
+        })
+        .unwrap();
+        s.layers[0].landscape.opacity = 50;
+        s.layers[0].portrait.visible = false;
+        s.add(Input::Solid { rgb: [80, 72, 64] }).unwrap();
+        s.layers[1].landscape.bounds.h = 100;
+        assert!(s.shows_host(Canvas::Landscape) && !s.shows_host(Canvas::Portrait));
+        let mut wide = Compositor::prepare(&s, Canvas::Landscape, true).unwrap();
+        let mut frame = vec![0; 320 * 180 * 4];
+        let mut frames = Frames::default();
+        s.place_host(
+            &mut frames,
+            Arc::new(RgbaImage::from_fn(3, 3, |x, _| {
+                image::Rgba([220, 120, 20, [0, 128, 255][x as usize]])
+            })),
+        );
+        wide.render_frames(0, &mut frame, &frames);
+        let at = |frame: &[u8], x: usize, y: usize| frame.as_chunks::<4>().0[y * 320 + x];
+        assert_eq!(at(&frame, 100, 90), [20, 40, 60, 255]);
+        assert_eq!(at(&frame, 160, 90), [70, 60, 50, 255]);
+        assert_eq!(at(&frame, 220, 90), [120, 80, 40, 255]);
+        assert_eq!(at(&frame, 220, 8), [80, 72, 64, 255]);
+        wide.render_frames(1920, &mut frame, &Frames::default());
+        assert_eq!(at(&frame, 220, 90), [20, 40, 60, 255]);
+        s.layers[0].landscape.opacity = 0;
+        assert!(s.host().is_none());
+        s.add(Input::Avatar {
+            digest: "b".repeat(64),
+        })
+        .unwrap();
+        assert!(s.validate().is_err());
+    }
+
+    #[test]
+    fn live_frame_resizes_crops_and_disappears_without_disturbing_other_layers() {
+        use crate::scene::capture::Kind;
+        use image::Rgba;
+        let mut s = Scene::new(1, "窗口".into());
+        let id = s
+            .add(Input::Capture {
+                standby_on_loss: false,
+                source: Kind::Window,
+                stretch: false,
+                target: None,
+            })
+            .unwrap();
+        s.layers[0].landscape.bounds = Rect {
+            x: 250,
+            y: 0,
+            w: 500,
+            h: 1000,
+        };
+        s.layers[0].portrait.crop = Rect {
+            x: 500,
+            y: 0,
+            w: 500,
+            h: 1000,
+        };
+        s.add(Input::Solid { rgb: [73, 35, 86] }).unwrap();
+        s.layers[1].landscape.bounds.h = 100;
+        s.layers[1].portrait.visible = false;
+        let mut wide = Compositor::prepare(&s, Canvas::Landscape, true).unwrap();
+        let mut tall = Compositor::prepare(&s, Canvas::Portrait, true).unwrap();
+        let mut buf = vec![0; 320 * 180 * 4];
+        let px = |buf: &[u8], width: usize, x: usize, y: usize| {
+            let offset = (width * y + x) * 4;
+            <[u8; 3]>::try_from(&buf[offset..offset + 3]).unwrap()
+        };
+        let red = [200, 0, 0];
+        let green = [0, 200, 0];
+        let mut frames = Frames::from([(
+            id,
+            Arc::new(RgbaImage::from_fn(4, 2, |x, _| {
+                if x < 2 {
+                    Rgba([200, 0, 0, 255])
+                } else {
+                    Rgba([0, 200, 0, 255])
+                }
+            })),
+        )]);
+        wide.render_frames(0, &mut buf, &frames);
+        assert_eq!(px(&buf, 320, 95, 90), red);
+        assert_eq!(px(&buf, 320, 230, 90), green);
+        assert_eq!(px(&buf, 320, 95, 40), s.background);
+        tall.render_frames(0, &mut buf, &frames);
+        assert_eq!(px(&buf, 180, 2, 160), green);
+        frames.insert(
+            id,
+            Arc::new(RgbaImage::from_pixel(2, 6, Rgba([200, 0, 0, 255]))),
+        );
+        wide.render_frames(1920, &mut buf, &frames);
+        assert_eq!(px(&buf, 320, 95, 90), s.background);
+        assert_eq!(px(&buf, 320, 160, 90), red);
+        frames.clear();
+        wide.render_frames(3840, &mut buf, &frames);
+        assert_eq!(px(&buf, 320, 160, 90), MISSING);
+        assert_eq!(px(&buf, 320, 160, 2), [73, 35, 86]);
+        assert_eq!(px(&buf, 320, 5, 90), s.background);
+    }
+
+    #[test]
+    fn draft_edits_do_not_change_a_prepared_programme() {
+        let mut deck = Deck::default();
+        let mut live = Compositor::prepare(deck.current(), Canvas::Landscape, false).unwrap();
+        let mut frame = vec![0; 1280 * 720 * 4];
+        let mut expected = frame.clone();
+        deck.create(true).unwrap();
+        let i = deck.selected_index();
+        let scene = &mut deck.scenes[i];
+        scene.layers[0].landscape.crop = Rect {
+            x: 875,
+            w: 125,
+            ..Rect::FULL
+        };
+        scene
+            .add(Input::Solid {
+                rgb: [216, 116, 16],
+            })
+            .unwrap();
+        scene.layers[1].landscape.bounds.w = 500;
+        scene.layers[1].landscape.opacity = 50;
+        scene.layers[1].portrait.visible = false;
+        let mut wide = Compositor::prepare(scene, Canvas::Landscape, false).unwrap();
+        wide.render(1920, &mut frame);
+        assert_eq!(&frame[..4], &[116, 66, 16, 255]);
+        assert_eq!(&frame[640 * 4..640 * 4 + 4], &[16, 16, 16, 255]);
+        let mut tall = Compositor::prepare(scene, Canvas::Portrait, false).unwrap();
+        tall.render(1920, &mut frame);
+        TestPattern::default().paint(Canvas::Portrait, 1920, &mut expected);
+        assert!(frame == expected);
+        for sample in [0, 1920, 23040] {
+            live.render(sample, &mut frame);
+            TestPattern::default().paint(Canvas::Landscape, sample, &mut expected);
+            assert!(frame == expected);
+        }
+    }
+
+    #[test]
+    fn bad_layouts_and_duplicate_ids_are_refused_before_rendering() {
+        let mut deck = Deck::default();
+        deck.scenes[1].layers[0].portrait.crop.x = u16::MAX;
+        assert!(deck.validate().is_err());
+        deck.remove_selected().unwrap();
+        assert!(deck.remove_selected().is_err());
+        deck.scenes[0].layers[0].portrait.crop = Rect::FULL;
+        deck.validate().unwrap();
+        deck.create(true).unwrap();
+        deck.scenes[1].id = deck.scenes[0].id;
+        assert!(deck.validate().is_err());
+    }
+}

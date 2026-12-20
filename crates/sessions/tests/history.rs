@@ -33,11 +33,20 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     assert!(sessions(dir, 2).unwrap().is_empty());
     let mut second = Journal::begin(dir, &b, "external", "", &[target("secret-b")]).unwrap();
     assert!(sessions(dir, 1).unwrap()[0].end.is_none());
+    assert!(end_reason(dir, &a.id).unwrap().is_none());
     let reporter = live.reporter();
+    reporter.recording(RecordingFile {
+        path: "private-dir/hidden.mp4".into(),
+        canvas: "portrait".into(),
+        complete: true,
+        bytes: 428,
+        duration_ms: 90,
+        expired: false,
+    });
     for msg in [
         json!({"destination":"main","state":"connecting","media_bytes":0}),
-        json!({"destination":"main","state":"sending","media_bytes":300}),
-        json!({"destination":"main","state":"sending","media_bytes":400}),
+        json!({"destination":"main","state":"sending","media_bytes":300,"quality":{"skipped_frames":7,"queue_peak":4,"lagged_packets":1,"media_kbps":1700,"video_fps":29.91,"unsafe":"private-transcript"}}),
+        json!({"destination":"main","state":"sending","media_bytes":400,"quality":{"skipped_frames":7,"queue_peak":12,"lagged_packets":3}}),
         json!({"destination":"main","completed_bytes":450}),
         json!({"destination":"main","state":"retrying","error_kind":"ConnectionReset"}),
         json!({"destination":"main","state":"connecting","media_bytes":0}),
@@ -46,11 +55,34 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     ] {
         reporter.observe(&msg);
     }
+    let check = orange_program::viewing::Check {
+        request_id: "a2".repeat(16),
+        destination: "main".into(),
+        connection: 2,
+        receiver: orange_program::viewing::Receiver::ControlledReceiver,
+        picture: true,
+        sound: false,
+        evidence_sha256: Some("b3".repeat(32)),
+    };
+    observe_viewer(dir, 1, &a.id, &check, || true).unwrap();
     live.close("operator_stop").unwrap();
     second.close("operator_stop").unwrap();
     let r = record(dir, 1, &a.id).unwrap();
     assert_eq!(r.opening, "开场词 A");
     assert_eq!(r.outputs[0].bytes, 630);
+    let route = &r.outputs[0];
+    assert_eq!(
+        route.minutes.iter().map(|m| m.media_bytes).sum::<u64>(),
+        630
+    );
+    assert_eq!(
+        route.minutes.iter().map(|m| m.skipped_frames).sum::<u64>(),
+        7
+    );
+    assert_eq!(route.interruptions.len(), 1);
+    let incident = &route.interruptions[0];
+    assert!(incident.was_sending && incident.end_ms.is_some());
+    assert_eq!(incident.outcome, timeline::Outcome::Resumed);
     assert_eq!(r.outputs[0].canvas, "portrait");
     assert_eq!(r.outputs[0].platform, "youtube");
     assert_eq!(record(dir, 2, &b.id).unwrap().outputs[0].platform, "custom");
@@ -62,9 +94,48 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     let mut export = Vec::new();
     orange_sessions::export(dir, 1, &a.id, &mut export).unwrap();
     let lines = String::from_utf8(export).unwrap();
+    assert_eq!(
+        end_reason(dir, &a.id).unwrap().as_deref(),
+        Some("operator_stop")
+    );
+    assert!(lines.contains("\"queue_peak\":12") && lines.contains("\"last_video_fps\":29.91"));
+    assert!(lines.contains("\"container\":\"mp4\""));
+    let rows: Vec<serde_json::Value> = lines
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(rows[0]["version"], 2);
+    assert!(
+        rows.iter()
+            .any(|v| v["type"] == "output_minute" && v["destination"] == "output-1")
+    );
+    assert!(
+        rows.iter()
+            .any(|v| v["type"] == "output_interruption" && v["stats"]["outcome"] == "resumed")
+    );
+    let viewer = rows.iter().find(|r| r["type"] == "viewer_check").unwrap();
+    assert_eq!(viewer["destination"], "output-1");
+    assert_eq!(viewer["picture"], true);
+    assert_eq!(viewer["sound"], false);
+    assert_eq!(r.viewing[0].check, check);
+    for private in [
+        &check.request_id,
+        check.evidence_sha256.as_ref().unwrap(),
+        &check.destination,
+    ] {
+        assert!(!lines.contains(private));
+    }
     assert!(lines.contains("\"canvas\":\"portrait\""));
     assert!(lines.contains("\"platform\":\"youtube\""));
-    for private in ["开场词 A", "secret-a", "private-transcript", "rtmp://"] {
+    for private in [
+        "开场词 A",
+        "secret-a",
+        "private-transcript",
+        "rtmp://",
+        "test.invalid",
+        "private-dir",
+        "hidden.mp4",
+    ] {
         assert!(!lines.contains(private));
     }
     assert!(

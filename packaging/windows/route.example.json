@@ -1,0 +1,13 @@
+{
+  "team": 1,
+  "room": 1,
+  "name": "直播工作站",
+  "destinations": [
+    {
+      "id": "wide",
+      "server": "rtmps://example.invalid/live",
+      "key_env": "ORANGE_OUTPUT_PRIMARY",
+      "canvas": "landscape"
+    }
+  ]
+}

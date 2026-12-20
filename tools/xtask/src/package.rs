@@ -9,7 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// Build and package the executable paths actually emitted by Cargo, including custom target dirs.
-pub fn windows() -> Result<(), Box<dyn Error>> {
+struct Release {
+    root: PathBuf,
+    target: PathBuf,
+    paths: BTreeMap<String, String>,
+}
+fn build_release() -> Result<Release, Box<dyn Error>> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("Windows x64 packaging requires an x64 Windows build host".into());
     }
@@ -30,16 +35,6 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
             .as_str()
             .ok_or("missing Cargo target directory")?,
     );
-    let wix = env::var_os("WIX_EXE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let local = target.join("packaging-tools/wix.exe");
-            if local.is_file() {
-                local
-            } else {
-                PathBuf::from("wix.exe")
-            }
-        });
     let mut build = Command::new(cargo)
         .current_dir(&root)
         .args([
@@ -71,6 +66,29 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
     if !build.wait()?.success() {
         return Err("release build failed".into());
     }
+    Ok(Release {
+        root,
+        target,
+        paths,
+    })
+}
+
+pub fn windows() -> Result<(), Box<dyn Error>> {
+    let Release {
+        root,
+        target,
+        paths,
+    } = build_release()?;
+    let wix = env::var_os("WIX_EXE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let local = target.join("packaging-tools/wix.exe");
+            if local.is_file() {
+                local
+            } else {
+                PathBuf::from("wix.exe")
+            }
+        });
     let version = env!("CARGO_PKG_VERSION");
     let dir = target.join("installer");
     fs::create_dir_all(&dir)?;
@@ -84,6 +102,7 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(inputs.path().join(layout))?;
     for file in [
         "product.wxs",
+        "studio.md",
         "team-service.md",
         "character-formats.md",
         "blender-authoring.md",
@@ -136,5 +155,104 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
         format!("{digest:x}  {name}\n"),
     )?;
     println!("{}\nSHA-256 {digest:x}", path.display());
+    Ok(())
+}
+
+/// Archive only explicitly staged files, then check the actual extracted bytes.
+pub fn node() -> Result<(), Box<dyn Error>> {
+    let Release {
+        root,
+        target,
+        paths,
+    } = build_release()?;
+    let version = env!("CARGO_PKG_VERSION");
+    let dir = target.join("installer");
+    fs::create_dir_all(&dir)?;
+    let stage = tempfile::tempdir_in(&dir)?;
+    let inputs = stage.path();
+    let binaries = [
+        "orange-media-worker",
+        "orange-avatar-worker",
+        "orange-team-server",
+    ];
+    let mut sums = BTreeMap::new();
+    let hash = |path: PathBuf| -> io::Result<String> {
+        let mut h = Sha256::new();
+        io::copy(&mut File::open(path)?, &mut h)?;
+        Ok(format!("{:x}", h.finalize()))
+    };
+    for bin in binaries {
+        let path = paths.get(bin).ok_or("missing release binary")?;
+        let name = format!("{bin}.exe");
+        let file = inputs.join(&name);
+        fs::copy(path, &file)?;
+        sums.insert(name, hash(file)?);
+    }
+    for name in [
+        "node-quickstart.md",
+        "team-service.md",
+        "route.example.json",
+    ] {
+        let file = inputs.join(name);
+        fs::copy(root.join("packaging/windows").join(name), &file)?;
+        sums.insert(name.to_string(), hash(file)?);
+    }
+    let probe = Command::new(inputs.join("orange-media-worker.exe"))
+        .arg("--scene-protocol")
+        .output()?;
+    let value: Value = serde_json::from_slice(&probe.stdout)?;
+    if !probe.status.success() || value["version"] != version || value["protocol"] != 1 {
+        return Err("incorrect scene protocol or release version".into());
+    }
+    fs::write(
+        inputs.join("manifest.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "name":"Orange Streaming Node","platform":"windows-x64","version":version,"scene_protocol":1,"database_schema":11,"sha256":sums
+        }))?,
+    )?;
+    sums.insert("manifest.json".into(), hash(inputs.join("manifest.json"))?);
+    let name = format!("OrangeStreaming-Node-{version}-x64.zip");
+    let path = dir.join(&name);
+    let tar = PathBuf::from(env::var_os("SystemRoot").ok_or("missing SystemRoot")?)
+        .join("System32/tar.exe");
+    let temp = tempfile::tempdir_in(&dir)?;
+    let zip = temp.path().join(&name);
+    if !Command::new(&tar)
+        .current_dir(inputs)
+        .args(["-a", "-cf"])
+        .arg(&zip)
+        .args(sums.keys())
+        .status()?
+        .success()
+    {
+        return Err("could not create node archive".into());
+    }
+    let check = tempfile::tempdir_in(&dir)?;
+    if !Command::new(&tar)
+        .current_dir(check.path())
+        .arg("-xf")
+        .arg(&zip)
+        .status()?
+        .success()
+        || fs::read_dir(check.path())?.count() != sums.len()
+    {
+        return Err("node archive payload incomplete".into());
+    }
+    for (file, expected) in &sums {
+        if hash(check.path().join(file))? != *expected {
+            return Err(format!("node archive hash mismatch for {file}").into());
+        }
+    }
+    fs::rename(zip, &path)?;
+    let digest = hash(path.clone())?;
+    fs::write(
+        dir.join(format!("{name}.sha256")),
+        format!("{digest}  {name}\n"),
+    )?;
+    println!(
+        "{}\nVerified {} node files\nSHA-256 {digest}",
+        path.display(),
+        sums.len()
+    );
     Ok(())
 }

@@ -1,0 +1,72 @@
+# 本机双路持续发送与故障复验
+
+两项用例都使用单个临时房间、720p25 横竖屏色条、每秒一次的提示音和两个本机 FFmpeg 接收器。只监听和连接 127.0.0.1，不读取已保存的直播账号，不打开麦克风、摄像头或屏幕。完成测试后可在证据目录独立复核两路收流。
+
+## 准备
+
+在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
+
+```powershell
+cargo build --release --locked -p orange-media-worker
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
+```
+
+## 单路中断与恢复
+
+```powershell
+cargo test --workspace --locked --test interop -- endurance::timeline_observes --ignored --nocapture --test-threads=1
+```
+
+测试在 57 秒左右终止自身创建的竖屏接收器，63 秒左右恢复监听。横屏接收器持续收流。第 123 秒后主动加入 160 ms 音频延迟，录像超过 145 秒后收尾。检查故障行是否跨分钟合并、横屏包时间戳是否连续、恢复后的竖屏首帧能否解码，以及本地 MP4 完整检测是否识别到片尾偏差。这里的 P95 故意超过正式质量门槛，测试用于验证告警能力。
+
+`sync-timeline-*` 目录中的 `healthy.flv` 是健康路，`before.flv` 为突然停止前的收流，可能没有正常尾部。`after.flv` 为重启后的收流。`programme.mp4`、`sync.json` 是本地录像和逐次检测值。接收器重启至观测到数据的时间由轮询估计，离线再完整解码确认恢复文件。不能据此推断真实平台首个可观看画面的时刻。
+
+## 持续发送
+
+先用短时长试运行。再将 `ORANGE_LOCAL_SOAK_SECONDS` 设为 14400 运行 4 小时。允许 15–14400 秒。时长从两路都已发送后计算，额外等待至少一秒节目时钟余量，结束后还需解码检查。测试前要求证据盘空闲超过 3 GiB，运行中低于 1 GiB 时停止。此阈值不预留空间，请按实际速率预估磁盘开销。长测期间保持机器供电，避免睡眠。
+
+```powershell
+$env:ORANGE_LOCAL_SOAK_SECONDS = '15'
+cargo test --workspace --locked --test interop -- endurance::controlled_dual_output_soak --ignored --nocapture --test-threads=1
+```
+
+`sync-soak-*` 是当前测试独立目录。测试中的 `metrics.jsonl` 记录进程 CPU 累计时间、工作集、节目帧号和两路质量。长测约 5 秒一次。可在该次目录下新建空文件 `stop.request` 请求提前停止。提前停止、测试进程异常退出、仅有采样或尚未完成解码的运行都不计作通过。
+
+完成后要求两路从关键帧开始，视频和音频时间戳各自连续，无重试、漏帧、积压丢包或场次观测丢失。使用 FFprobe 流式检查包时钟，用 FFmpeg 流式解码画面和 PCM，按 48 kHz 时间轴核对提示音和闪帧。两路偏差绝对值 P95 应不超过 100 ms，另检查首尾差和前后段中位数变化是否小于 10 ms。查看 `out0.sync.json`、`out1.sync.json` 核对每分钟分布和异常点。结果写入 `result.json`。资源持续增长仍需单独评估。
+
+## 生成离线报告
+
+安装有 Node.js 时，在 PowerShell 设置 `$run` 为本次测试输出的独立目录，再运行以下命令。此脚本只用于开发复验，桌面程序无需安装 Node.js。
+
+```powershell
+node tools/test-support/quality-report.mjs $run
+```
+
+脚本读取已写完的指标行和结果，生成该目录下的 `report.html`，包含帧率、工作集、队列和同步摘要。不嵌入录制文件或账号。没有结果时只标记为阶段快照，不能据此判断进程是否仍在运行。中途生成的页面不会自动刷新。
+
+## 录像故障隔离
+
+在 Windows 机器上运行以下测试。FFmpeg、FFprobe 仅用于本地收流和回放。无需填满磁盘，也无需打开摄像头或推送到真实平台。
+
+```powershell
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+cargo test --release --locked -p orange-media-worker --bin orange-media-worker -- live_faults_are_isolated --ignored --nocapture --test-threads=1
+```
+
+仅测试二进制包含写入停顿、模拟容量读数和部分写入后返回磁盘已满的逻辑。它使用真实节目时钟、H.264/AAC 编码、两个本机 RTMP 接收端、独立写入线程、磁盘文件和场次数据库。测试共启动六次录制，分别覆盖积压超限、改目录继续、触发容量预留、MP4 半写入失败、FLV 半写入失败与最后恢复、反复暂停。复验全部完成分段及两个恢复副本，核对原件未变化、两路网络输出无重连、时间戳连续。
+
+`storage-*` 目录中的 `result.json` 汇总两路视频帧数、各次录制状态、队列峰值与写入耗时。`diagnostics.jsonl` 用来核对脱敏导出。真实磁盘写满、存储卡突然拔出、系统失去响应和断电恢复需要在指定隔离环境中另行验证。
+
+另用发布版媒体进程执行 Windows 文件锁测试。它只在本次新建的临时目录中，对媒体进程自己创建的录制文件施加短时写入限制。MP4、FLV 均需报告写入失败，解锁后为原件另存恢复副本，并在原连接上重新录制。此项验证 Windows 返回的真实写入错误，不涉及填满磁盘。
+
+```powershell
+cargo test --workspace --locked --test interop -- recording::locked_recording_files --ignored --nocapture --test-threads=1
+```
+
+如需查看故障注入测试的汇总报告，在本地将 `$storageRun` 设置为该次 `storage-*` 目录，运行 `node tools/test-support/storage-report.mjs $storageRun`。脚本核对六次录制、诊断文件和分段数量，并生成静态 HTML。
+
+## 尚需独立验收
+
+此测试不测 GPU 显存、真实设备、平台、模型或角色负载。真实双平台 4 小时仍需两个不同的授权账号、观看端复核与故障演练。24 小时验收仍需两个团队、两间房、两个独立工作节点、四路接收，定期切场、对话、插播、打断，并记录显存、进程资源及隔离恢复情况。详见[发布标准](roadmap.md)。

@@ -104,7 +104,10 @@ pub(super) async fn fetch(base: &str, key: &str, item: &AssetVersion) -> Result<
     }
     Ok(pack)
 }
-async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, Failure> {
+pub(super) async fn bounded_body(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, Failure> {
     let mut bytes = vec![];
     while let Some(chunk) = response
         .chunk()

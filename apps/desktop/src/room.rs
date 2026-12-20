@@ -16,6 +16,107 @@ pub struct RoomStore {
 }
 
 impl RoomStore {
+    pub fn standby(&self) -> Result<orange_program::standby::Slate, Box<dyn Error + Send + Sync>> {
+        let raw: Option<String> = self
+            .db
+            .query_row(
+                "SELECT contents FROM room_standby WHERE room=?1",
+                [self.active],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let profile: orange_program::standby::Slate = raw
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default();
+        profile.validate()?;
+        Ok(profile)
+    }
+    pub fn save_standby(
+        &self,
+        room: i64,
+        profile: &orange_program::standby::Slate,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if room != self.active {
+            return Err("当前房间已切换，请重新加载".into());
+        }
+        profile.validate()?;
+        self.db.execute("INSERT INTO room_standby(room,contents) VALUES(?1,?2) ON CONFLICT(room) DO UPDATE SET contents=excluded.contents",
+            params![room,serde_json::to_string(profile)?])?;
+        Ok(())
+    }
+    pub fn video(&self) -> Result<orange_program::video::Profile, Box<dyn Error + Send + Sync>> {
+        let raw: Option<String> = self
+            .db
+            .query_row(
+                "SELECT contents FROM room_video WHERE room=?1",
+                [self.active],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let profile: orange_program::video::Profile = raw
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default();
+        profile.validate()?;
+        Ok(profile)
+    }
+    pub fn save_video(
+        &self,
+        room: i64,
+        profile: &orange_program::video::Profile,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if room != self.active {
+            return Err("当前房间已切换，请重新加载".into());
+        }
+        profile.validate()?;
+        self.db.execute("INSERT INTO room_video(room,contents) VALUES(?1,?2) ON CONFLICT(room) DO UPDATE SET contents=excluded.contents",
+            params![room,serde_json::to_string(profile)?])?;
+        Ok(())
+    }
+    pub fn scenes(&self) -> Result<orange_program::scene::Deck, Box<dyn Error + Send + Sync>> {
+        let data: Option<String> = self
+            .db
+            .query_row(
+                "SELECT contents FROM room_scenes WHERE room_id=?1",
+                [self.active],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let deck: orange_program::scene::Deck = data
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default();
+        deck.validate()?;
+        Ok(deck)
+    }
+
+    pub fn save_scenes(
+        &mut self,
+        room: &mut Room,
+        deck: &orange_program::scene::Deck,
+    ) -> Result<(), Box<dyn Error>> {
+        deck.validate()?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if room.id != self.active
+            || tx.execute(
+                "UPDATE rooms SET revision=revision+1 WHERE id=?1 AND revision=?2",
+                params![room.id, room.revision],
+            )? != 1
+        {
+            return Err("房间草稿已更新，请重新载入房间".into());
+        }
+        tx.execute("INSERT INTO room_scenes(room_id,contents) VALUES(?1,?2) ON CONFLICT(room_id) DO UPDATE SET contents=excluded.contents",
+            params![room.id,serde_json::to_string(deck)?])?;
+        tx.commit()?;
+        room.revision += 1;
+        Ok(())
+    }
     pub fn monitor_prefs(&self) -> rusqlite::Result<crate::listening::Prefs> {
         Ok(self
             .db
@@ -59,6 +160,14 @@ impl RoomStore {
         room: &mut Room,
         bytes: &[u8],
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        self.prepare_session(room, Some(bytes))
+    }
+
+    pub fn prepare_session(
+        &mut self,
+        room: &mut Room,
+        destinations: Option<&[u8]>,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -74,6 +183,11 @@ impl RoomStore {
         {
             return Err("当前编辑内容尚未保存，请先保存节目草稿".into());
         }
+        let Some(bytes) = destinations else {
+            // Recording alone must not touch the saved publishing profile.
+            tx.commit()?;
+            return Ok(());
+        };
         let previous: Option<Vec<u8>> = tx
             .query_row(
                 "SELECT sealed FROM relay_destinations WHERE id=?1",
@@ -137,7 +251,7 @@ impl RoomStore {
         )?)?)
     }
 
-    fn initialize(db: Connection) -> rusqlite::Result<Self> {
+    pub(crate) fn initialize(db: Connection) -> rusqlite::Result<Self> {
         db.busy_timeout(std::time::Duration::from_secs(3))?;
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
@@ -156,6 +270,9 @@ impl RoomStore {
              CREATE TABLE IF NOT EXISTS room_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS prior_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_rundowns(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_scenes(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_standby(room INTEGER PRIMARY KEY,contents TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_video(room INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS last_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), room_id INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS room_monitor(room INTEGER PRIMARY KEY,device TEXT NOT NULL,label TEXT NOT NULL,
                 volume INTEGER NOT NULL CHECK(volume BETWEEN 0 AND 100),muted INTEGER NOT NULL CHECK(muted IN(0,1)));
@@ -442,6 +559,94 @@ impl RoomStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn offline_recording_never_reads_or_replaces_saved_targets() {
+        let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let mut room = store.load().unwrap();
+        let original = b"opaque profile";
+        store
+            .db
+            .execute(
+                "INSERT INTO relay_destinations(id,sealed) VALUES(1,?1)",
+                [&original[..]],
+            )
+            .unwrap();
+        store.prepare_session(&mut room, None).unwrap();
+        let saved: Vec<u8> = store
+            .db
+            .query_row(
+                "SELECT sealed FROM relay_destinations WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(saved, original);
+        room.revision += 1;
+        assert!(store.prepare_session(&mut room, None).is_err());
+    }
+    #[test]
+    fn scene_drafts_survive_reopen_preserve_other_rooms_and_reject_stale_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rooms.sqlite");
+        let mut store = RoomStore::initialize(Connection::open(&path).unwrap()).unwrap();
+        let mut first = store.load().unwrap();
+        let mut stale = store.load().unwrap();
+        let mut deck = store.scenes().unwrap();
+        deck.create(true).unwrap();
+        deck.scenes[2].name = "图层草稿".into();
+        deck.scenes[2].layers[0].portrait.bounds.h = 400;
+        store.save_scenes(&mut first, &deck).unwrap();
+        assert!(store.save_scenes(&mut stale, &Default::default()).is_err());
+        store.create("其他直播间").unwrap();
+        assert_eq!(store.scenes().unwrap(), Default::default());
+        assert!(store.save_scenes(&mut first, &deck).is_err());
+        drop(store);
+        let mut next = RoomStore::initialize(Connection::open(path).unwrap()).unwrap();
+        assert_eq!(next.select(first.id).unwrap().revision, first.revision);
+        assert_eq!(next.scenes().unwrap(), deck);
+    }
+    #[test]
+    fn video_profile_persists_per_room_and_cannot_be_written_to_a_stale_room() {
+        use orange_program::video::{Profile, Rate, Resolution};
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("profiles.sqlite");
+        let mut store = RoomStore::initialize(Connection::open(&path).unwrap()).unwrap();
+        let first = store.load().unwrap();
+        assert_eq!(store.video().unwrap(), Profile::default());
+        let video = Profile {
+            rate: Rate::Fps30,
+            resolution: Resolution::P1080,
+            bitrate_kbps: 5400,
+            encoder: Some("1".repeat(32)),
+        };
+        store.save_video(first.id, &video).unwrap();
+        let slate = orange_program::standby::Slate {
+            message: "稍后回来".into(),
+        };
+        store.save_standby(first.id, &slate).unwrap();
+        let other = store.create("独立房间").unwrap();
+        assert_eq!(store.video().unwrap(), Profile::default());
+        assert!(store.save_video(first.id, &Profile::default()).is_err());
+        assert_eq!(store.standby().unwrap(), Default::default());
+        assert!(store.save_standby(first.id, &slate).is_err());
+        assert!(
+            store
+                .save_video(
+                    other.id,
+                    &Profile {
+                        bitrate_kbps: 0,
+                        ..Default::default()
+                    }
+                )
+                .is_err()
+        );
+        drop(store);
+        let mut opened = RoomStore::initialize(Connection::open(path).unwrap()).unwrap();
+        opened.select(first.id).unwrap();
+        assert_eq!(opened.video().unwrap(), video);
+        assert_eq!(opened.standby().unwrap(), slate);
+    }
+
     #[test]
     fn monitor_preferences_are_room_local_and_do_not_revise_the_programme() {
         let profile = tempfile::tempdir().unwrap();

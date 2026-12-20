@@ -1,0 +1,427 @@
+//! Both containers share the same segment clock, space checks, recovery
+//! boundaries and journal. Never copy external metadata or publishing keys.
+use super::{Fault, Headers, Issue, Item, Message, Recording, Shared};
+use orange_program::recording::{Container, mp4::Mux};
+use orange_sessions::RecordingFile;
+use std::{
+    fs::File,
+    io,
+    path::PathBuf,
+    sync::{atomic::Ordering, mpsc::Receiver},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+type Result<T> = std::result::Result<T, Issue>;
+fn tag(out: &mut Vec<u8>, kind: u8, ts: u32, data: &[u8]) {
+    let len = data.len() as u32;
+    out.push(kind);
+    out.extend_from_slice(&len.to_be_bytes()[1..]);
+    let [ext, a, b, c] = ts.to_be_bytes();
+    out.extend_from_slice(&[a, b, c, ext, 0, 0, 0]);
+    out.extend_from_slice(data);
+    out.extend_from_slice(&(11 + len).to_be_bytes());
+}
+
+struct Part {
+    has_audio: bool,
+    mux: Option<Mux>,
+    config: Headers,
+    file: File,
+    path: PathBuf,
+    origin: u32,
+    duration: u32,
+    bytes: u64,
+}
+impl Part {
+    fn open(
+        spec: &Recording,
+        origin: u32,
+        headers: &Headers,
+        part: u32,
+        buf: &mut Vec<u8>,
+    ) -> Result<Self> {
+        let video = headers.video.as_deref().ok_or("缺少视频配置")?;
+        let audio = headers.audio.as_deref().ok_or("缺少音频配置")?;
+        let mux = match spec.container {
+            Container::Flv => {
+                buf.extend_from_slice(b"FLV\x01\x05\0\0\0\x09\0\0\0\0");
+                tag(buf, 9, 0, video);
+                tag(buf, 8, 0, audio);
+                None
+            }
+            Container::Mp4 => Some(Mux::open(video, audio, buf)?),
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| "系统时钟不可用")?
+            .as_millis();
+        let mut available = None;
+        for suffix in 0..100 {
+            let path = spec.directory.join(format!(
+                "Orange-{now}-{}-{part:04}-{suffix:02}.{}",
+                std::process::id(),
+                spec.container.extension()
+            ));
+            // Keep the original, non-replaceable handle for opt-in retention.
+            // No directory scan, filename-based deletion or previous run is involved.
+            let mut create = std::fs::OpenOptions::new();
+            create.write(true).create_new(true);
+            #[cfg(windows)]
+            if spec.keep_recent.is_some() {
+                use std::os::windows::fs::OpenOptionsExt;
+                use windows::Win32::Storage::FileSystem::{
+                    DELETE, FILE_GENERIC_WRITE, FILE_SHARE_READ,
+                };
+                create
+                    .access_mode(FILE_GENERIC_WRITE.0 | DELETE.0)
+                    .share_mode(FILE_SHARE_READ.0);
+            }
+            match create.open(&path) {
+                Ok(file) => {
+                    available = Some((file, path));
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(Issue::io(e, Fault::Directory)),
+            }
+        }
+        let (file, path) = available.ok_or(Fault::Directory)?;
+        Ok(Self {
+            has_audio: false,
+            mux,
+            config: headers.clone(),
+            file,
+            path,
+            origin,
+            duration: 0,
+            bytes: 0,
+        })
+    }
+    fn journal(&self, shared: &Shared, spec: &Recording, complete: bool) {
+        self.report(shared, spec, complete, false);
+    }
+    fn report(&self, shared: &Shared, spec: &Recording, complete: bool, expired: bool) {
+        if let Some(history) = &shared.history {
+            history.recording(RecordingFile {
+                expired,
+                path: self.path.to_string_lossy().into_owned(),
+                canvas: spec.canvas.map_or("source", |c| c.key()).into(),
+                bytes: self.bytes,
+                duration_ms: self.duration.into(),
+                complete,
+            });
+        }
+    }
+    fn write(&mut self, buf: &[u8], spec: &Recording, shared: &Shared) -> Result<()> {
+        #[cfg(test)]
+        let written = shared.injection.write(shared, &mut self.file, buf);
+        #[cfg(not(test))]
+        let written = std::io::Write::write_all(&mut self.file, buf);
+        if let Err(e) = written {
+            let _ = self.file.set_len(self.bytes);
+            self.journal(shared, spec, false);
+            shared.progress.lock().unwrap().writing = false;
+            return Err(Issue::io(e, Fault::Write));
+        }
+        self.bytes += buf.len() as u64;
+        Ok(())
+    }
+    fn finish(
+        mut self,
+        spec: &Recording,
+        shared: &Shared,
+        retained: &mut std::collections::VecDeque<Self>,
+    ) -> Result<()> {
+        if let Some(mux) = self.mux.take() {
+            let mut buf = vec![];
+            let duration = mux.finish(&mut buf);
+            self.write(&buf, spec, shared)?;
+            if let Err(e) = duration.apply(&mut self.file) {
+                self.journal(shared, spec, false);
+                return Err(Issue::io(e, Fault::Sync));
+            }
+            shared.progress.lock().unwrap().bytes += buf.len() as u64;
+        }
+        let result = self.file.sync_all();
+        self.journal(shared, spec, result.is_ok());
+        result.map_err(|e| Issue::io(e, Fault::Sync))?;
+        let healthy = shared.progress.lock().unwrap().failure.is_none();
+        if let Some(limit) = spec.keep_recent
+            && self.has_audio
+            && self.duration > 0
+            && healthy
+        {
+            retained.push_back(self);
+            while retained.len() > usize::from(limit) {
+                let old = retained.pop_front().unwrap();
+                if expire(&old.file).is_ok() {
+                    old.report(shared, spec, true, true);
+                    shared.progress.lock().unwrap().expired += 1;
+                    shared.event("recording_expired");
+                } else {
+                    shared.progress.lock().unwrap().retention_failed = true;
+                    shared.event("retention_failed");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn expire(file: &File) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{
+            FILE_DISPOSITION_INFO, FileDispositionInfo, SetFileInformationByHandle,
+        },
+    };
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: the original File is alive for the call. Windows removes
+    // precisely that file on close, even if the containing path has changed.
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileDispositionInfo,
+            (&raw const disposition).cast(),
+            std::mem::size_of_val(&disposition) as u32,
+        )
+    }
+    .map_err(io::Error::other)
+}
+#[cfg(not(windows))]
+fn expire(_: &File) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(windows)]
+pub(crate) fn available(dir: &std::path::Path) -> Option<u64> {
+    use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::HSTRING};
+    let mut free = 0;
+    unsafe {
+        GetDiskFreeSpaceExW(&HSTRING::from(dir.as_os_str()), Some(&mut free), None, None).ok()?;
+    }
+    Some(free)
+}
+#[cfg(target_os = "macos")]
+pub(crate) fn available(dir: &std::path::Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut stat = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // statvfs initializes the structure only on success.
+    if unsafe { libc::statvfs(path.as_ptr(), stat.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    let stat = unsafe { stat.assume_init() };
+    stat.f_frsize.checked_mul(stat.f_bavail as u64)
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn available(_: &std::path::Path) -> Option<u64> {
+    None
+}
+
+pub(super) fn run(spec: &Recording, shared: &Shared, rx: &Receiver<Item>) -> Result<()> {
+    run_with_space(spec, shared, rx, || available(&spec.directory))
+}
+
+fn run_with_space(
+    spec: &Recording,
+    shared: &Shared,
+    rx: &Receiver<Item>,
+    mut space: impl FnMut() -> Option<u64>,
+) -> Result<()> {
+    if !spec.directory.is_dir() {
+        return Err(Fault::Directory.into());
+    }
+    let mut part: Option<Part> = None;
+    let mut retained = std::collections::VecDeque::new();
+    // Video keyframes can arrive before the AAC packets for the end of the
+    // previous part. Keep at most one predecessor until audio reaches the cut.
+    let mut draining: Option<Part> = None;
+    let mut buf = Vec::new();
+    let mut sequence = 0;
+    let mut last_check = None;
+    let mut since_check = 0usize;
+    let mut checked_at = std::time::Instant::now();
+    for item in rx {
+        let _work = shared.begin_write();
+        shared.queued_packets.fetch_sub(1, Ordering::Relaxed);
+        shared
+            .queued_bytes
+            .fetch_sub(item.size(), Ordering::Relaxed);
+        let Item::Media(msg, headers) = item else {
+            shared.progress.lock().unwrap().writing = false;
+            if let Some(old) = draining.take() {
+                old.finish(spec, shared, &mut retained)?;
+            }
+            if let Some(old) = part.take() {
+                old.finish(spec, shared, &mut retained)?;
+            }
+            continue;
+        };
+        let (kind, ts, payload) = match msg {
+            Message::Audio(ts, data) => (8, ts, data),
+            Message::Video(ts, data) => (9, ts, data),
+            Message::Metadata(_) => continue,
+        };
+        if last_check.is_none_or(|t| ts.wrapping_sub(t) as i32 >= 1000)
+            || checked_at.elapsed() >= std::time::Duration::from_secs(1)
+            || since_check >= 4 * 1024 * 1024
+        {
+            checked_at = std::time::Instant::now();
+            let free = space();
+            #[cfg(test)]
+            let free = shared.injection.free(shared, free);
+            shared.progress.lock().unwrap().free_bytes = free;
+            if let Err(fault) = spec.check_space(free) {
+                // Stop retention before the last part is closed under space pressure.
+                shared.fail(fault.into());
+                if let Some(old) = draining.take() {
+                    old.finish(spec, shared, &mut retained)?;
+                }
+                if let Some(old) = part.take() {
+                    old.finish(spec, shared, &mut retained)?;
+                }
+                return Err(fault.into());
+            }
+            last_check = Some(ts);
+            since_check = 0;
+        }
+        buf.clear();
+        if let Some(h) = headers
+            && h.audio.is_some()
+            && h.video.is_some()
+            && part.as_ref().is_none_or(|p| {
+                ts.wrapping_sub(p.origin) >= spec.segment_seconds * 1000
+                    || p.config.video != h.video
+                    || p.config.audio != h.audio
+            })
+        {
+            if let Some(old) = draining.take() {
+                old.finish(spec, shared, &mut retained)?;
+            }
+            sequence += 1;
+            match Part::open(spec, ts, &h, sequence, &mut buf) {
+                Ok(next) => draining = part.replace(next),
+                Err(e) => {
+                    if let Some(old) = part.take() {
+                        old.finish(spec, shared, &mut retained)?;
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        let Some(active) = part.as_mut() else {
+            continue;
+        };
+        let current = if kind == 8 && (ts.wrapping_sub(active.origin) as i32) < 0 {
+            let Some(old) = draining.as_mut() else {
+                continue;
+            };
+            old
+        } else {
+            if kind == 8
+                && let Some(old) = draining.take()
+            {
+                old.finish(spec, shared, &mut retained)?;
+            }
+            active
+        };
+        let elapsed = ts.wrapping_sub(current.origin);
+        // The AAC encoder can emit an older sample after a keyframe.
+        if (elapsed as i32) < 0 {
+            continue;
+        }
+        if let Some(mux) = current.mux.as_mut() {
+            if let Err(e) = mux.packet(kind, elapsed, &payload, &mut buf) {
+                current.journal(shared, spec, false);
+                shared.progress.lock().unwrap().writing = false;
+                return Err(e.into());
+            }
+        } else {
+            tag(&mut buf, kind, elapsed, &payload);
+        }
+        let first = current.bytes == 0;
+        current.write(&buf, spec, shared)?;
+        current.has_audio |= kind == 8;
+        since_check += buf.len();
+        let previous = current.duration;
+        current.duration = current.duration.max(elapsed);
+        if first || previous / 1000 != current.duration / 1000 {
+            current.journal(shared, spec, false);
+        }
+        if first {
+            shared.event("recording_started");
+        }
+        let mut p = shared.progress.lock().unwrap();
+        if first {
+            p.path = Some(current.path.clone());
+            p.parts = sequence;
+            p.writing = true;
+        }
+        p.bytes += buf.len() as u64;
+        p.duration_ms += u64::from(current.duration - previous);
+        drop(p);
+        if first || previous / 1000 != current.duration / 1000 {
+            shared.report(false);
+        }
+    }
+    let _work = shared.begin_write();
+    shared.progress.lock().unwrap().writing = false;
+    if let Some(old) = draining {
+        old.finish(spec, shared, &mut retained)?;
+    }
+    if let Some(old) = part {
+        old.finish(spec, shared, &mut retained)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bytes::Bytes;
+    use std::sync::mpsc;
+    #[test]
+    fn capacity_loss_finishes_the_last_complete_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = Recording {
+            reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
+            keep_recent: None,
+            container: Container::Flv,
+            directory: dir.path().into(),
+            canvas: None,
+            segment_seconds: 60,
+        };
+        let shared = Shared::default();
+        let (tx, rx) = mpsc::channel();
+        for t in [0, 40, 1000] {
+            let msg = Item::Media(
+                Message::Video(t, Bytes::from_static(&[0x17, 1, 0, 0, 0, 1])),
+                Some(Box::new(Headers {
+                    video: Some(Bytes::from_static(&[0x17, 0, 0, 0, 0, 1])),
+                    audio: Some(Bytes::from_static(&[0xaf, 0, 0x11, 0x88])),
+                    metadata: None,
+                })),
+            );
+            shared.queued_bytes.fetch_add(msg.size(), Ordering::Relaxed);
+            shared.queued_packets.fetch_add(1, Ordering::Relaxed);
+            tx.send(msg).unwrap();
+        }
+        drop(tx);
+        let mut checks = [100_000_000, 0].into_iter();
+        assert_eq!(
+            run_with_space(&spec, &shared, &rx, || checks.next())
+                .unwrap_err()
+                .code,
+            Fault::Reserve
+        );
+        let p = shared.progress.lock().unwrap();
+        assert_eq!(p.duration_ms, 40);
+        assert!(!p.writing);
+        let data = std::fs::read(p.path.as_ref().unwrap()).unwrap();
+        assert_eq!(data.len() as u64, p.bytes);
+        assert_eq!(&data[data.len() - 4..], &17u32.to_be_bytes());
+    }
+}

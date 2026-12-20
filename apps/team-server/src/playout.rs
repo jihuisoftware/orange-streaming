@@ -1,4 +1,5 @@
 //! Trusted playout host. The HTTP service can restart independently of this process.
+mod source;
 use deadpool_postgres::Pool;
 use orange_program::{canvas::Canvas, team::Draft};
 use serde::Deserialize;
@@ -25,6 +26,7 @@ struct Profile {
     team: i64,
     room: i64,
     name: String,
+    #[serde(default)]
     actor: String,
     destinations: Vec<Target>,
 }
@@ -42,7 +44,8 @@ struct Target {
     canvas: Canvas,
 }
 struct Output {
-    actor_digest: String,
+    actor_digest: Option<String>,
+    scene_protocol: i32,
     profile: Profile,
     destinations: Vec<Value>,
     hashes: Vec<String>,
@@ -58,7 +61,7 @@ impl Output {
             || profile.name.chars().count() > 80
             || !matches!(
                 profile.actor.as_str(),
-                "orange-duck" | "copper-fox" | "seed-san" | "studio-fox"
+                "" | "orange-duck" | "copper-fox" | "seed-san" | "studio-fox"
             )
             || !(1..=16).contains(&profile.destinations.len())
         {
@@ -113,11 +116,18 @@ impl Output {
         let immutable = json!([profile.name, profile.actor, destinations]);
         let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&immutable)?));
         Ok(Self {
-            actor_digest: orange_avatar::Asset::Builtin {
-                id: profile.actor.clone(),
-            }
-            .content_digest()?
-            .to_owned(),
+            actor_digest: if profile.actor.is_empty() {
+                None
+            } else {
+                Some(
+                    orange_avatar::Asset::Builtin {
+                        id: profile.actor.clone(),
+                    }
+                    .content_digest()?
+                    .to_owned(),
+                )
+            },
+            scene_protocol: 0,
             profile,
             destinations,
             hashes,
@@ -126,6 +136,9 @@ impl Output {
     }
 }
 struct Job {
+    scene_protocol: i32,
+    scene: Option<String>,
+    backup: Option<String>,
     character_name: String,
     node: i64,
     runner: String,
@@ -169,7 +182,7 @@ async fn claim(
         &[&team, &now],
     )
     .await?;
-    crate::nodes::pulse(&tx, route, node, runner, now).await?;
+    crate::nodes::pulse(&tx, route, node, runner, now, out.scene_protocol).await?;
     // The media watchdog expires after six seconds without a fresh supervisor message.
     // Allow a longer grace before handing the same frozen slot to another process.
     tx.execute(
@@ -187,13 +200,14 @@ async fn claim(
     let row = tx
         .query_opt(
             "SELECT id,draft::text,asset_digest,(SELECT a.name FROM os_assets a
-            WHERE a.team=s.team AND a.digest=s.asset_digest) FROM os_schedules s WHERE route=$1 AND state='queued'
-        AND (s.asset_digest IS NOT NULL OR s.default_actor_digest IS NULL OR s.default_actor_digest=$5)
-        AND NOT EXISTS(SELECT 1 FROM os_show_voices v WHERE v.id=s.id AND v.required_voice IS NOT NULL
+            WHERE a.team=s.team AND a.digest=s.asset_digest),s.scene_digest,s.backup_digest FROM os_schedules s WHERE route=$1 AND state='queued'
+        AND (s.scene_digest IS NULL OR $6::integer>=1)
+        AND (s.asset_digest IS NOT NULL OR s.default_actor_digest IS NULL OR s.default_actor_digest=$5 OR (s.scene_digest IS NOT NULL AND s.attempts>0))
+        AND NOT EXISTS(SELECT 1 FROM os_show_voices v WHERE v.id=s.id AND v.required_voice IS NOT NULL AND (s.scene_digest IS NULL OR s.attempts=0)
           AND NOT EXISTS(SELECT 1 FROM os_node_workers w WHERE w.route=$1 AND w.node=$3 AND w.runner=$4
              AND w.voices @> jsonb_build_array(jsonb_build_object('id',v.required_voice))))
         AND starts<=$2 AND ends>$2 ORDER BY starts,id LIMIT 1 FOR UPDATE",
-            &[&route, &now,&node,&runner,&out.actor_digest],
+            &[&route, &now,&node,&runner,&out.actor_digest,&out.scene_protocol],
         )
         .await?;
     let count:i64=tx.query_one("SELECT count(*) FROM os_schedules WHERE team=$1 AND state IN ('starting','sending','stopping')",&[&team]).await?.get(0);
@@ -230,6 +244,9 @@ async fn claim(
         .await?;
         tx.commit().await?;
         return Ok(Some(Job {
+            scene_protocol: out.scene_protocol,
+            scene: row.get(4),
+            backup: row.get(5),
             character_name,
             node,
             runner: runner.to_owned(),
@@ -271,7 +288,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
         &[&route, &now],
     )
     .await?;
-    crate::nodes::pulse(&tx, route, job.node, &job.runner, now).await?;
+    crate::nodes::pulse(&tx, route, job.node, &job.runner, now, job.scene_protocol).await?;
     let grant = if changed == 1 {
         if let Some(s) = media.sample.as_deref() {
             crate::billing::record(&tx, job.id, job.generation, s).await?;
@@ -339,35 +356,33 @@ async fn play(
     job: &Job,
     drain: &watch::Receiver<bool>,
 ) -> Result<(&'static str, Media)> {
-    let cached = if let Some(digest) = &job.asset_digest {
-        match crate::assets::resolve(pool, out.profile.team, digest).await? {
-            Some(c) => Some(c),
-            None => return Ok(("asset_unavailable", Media::default())),
+    let stage = source::prepare(pool, out, job);
+    tokio::pin!(stage);
+    let source = loop {
+        tokio::select! {
+            built=&mut stage=>match built{
+                Ok(source)=>break source,
+                Err(_)=>return Ok(("asset_unavailable",Media::default())),
+            },
+            _=tokio::time::sleep(Duration::from_secs(2))=>{
+                if *drain.borrow(){return Ok(("interrupted",Media::default()))}
+                match timeout(Duration::from_secs(3),heartbeat(pool,job,route,&Media::default())).await??{
+                    Grant::Continue(_)=>{},
+                    Grant::Stop=>return Ok(("ended",Media::default())),
+                    Grant::Lost=>return Ok(("interrupted",Media::default())),
+                }
+            }
         }
-    } else {
-        None
     };
-    let asset =
-        cached
-            .as_ref()
-            .map(|c| c.asset.clone())
-            .unwrap_or_else(|| orange_avatar::Asset::Builtin {
-                id: out.profile.actor.clone(),
-            });
-    let path = std::env::current_exe()?.with_file_name(if cfg!(windows) {
-        "orange-media-worker.exe"
-    } else {
-        "orange-media-worker"
-    });
-    let mut cmd = Command::new(path);
-    cmd.arg("--supervised").env_remove("ORANGE_DATABASE_URL");
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("ORANGE_OUTPUT_")
-            || key.to_string_lossy().starts_with("ORANGE_YOUTUBE_")
-        {
-            cmd.env_remove(key);
+    if let Some(mode) = source.mode {
+        let updated=pool.get().await?.execute("UPDATE os_playout_runs SET scene_output=$3 WHERE schedule=$1 AND generation=$2 AND ended IS NULL",
+            &[&job.id,&job.generation,&mode]).await?;
+        if updated != 1 {
+            return Ok(("interrupted", Media::default()));
         }
     }
+    let mut cmd = source.worker()?;
+    cmd.arg("--supervised");
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -430,18 +445,8 @@ async fn play(
             }
         }
     });
-    let mut sheet = job.draft.rundown.clone();
-    sheet.freeze(Some(asset.content_digest()?));
-    let mut config = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"native",
-        "native":{"name":job.character_name,"opening":job.draft.opening,"rundown":sheet,
-        "asset":asset},"destinations":out.destinations});
-    if job.generation > 1 {
-        // Resume with the frozen character and silent standby until an operator takes over.
-        // Restarting a lost speech cursor would replay an opening, offer or unreviewed answer.
-        config["native"]["opening"] = "".into();
-        config["native"]["rundown"]["items"] = json!([]);
-        config["native"]["rundown"]["looping"] = false.into();
-    }
+    let mut config = source.config.clone();
+    config["destinations"] = json!(out.destinations);
     // Reconfirm the grant immediately before handing any destination credential to the worker.
     let initial_until =
         (SystemTime::now().duration_since(UNIX_EPOCH)? + Duration::from_secs(6)).as_millis() as u64;
@@ -509,7 +514,8 @@ async fn play(
     Ok((outcome, observed.borrow().clone()))
 }
 pub async fn run(pool: &Pool, file: &str) -> Result<()> {
-    let out = Output::load(file)?;
+    let mut out = Output::load(file)?;
+    out.scene_protocol = source::protocol().await;
     let runner = format!(
         "{}-{}-{:08x}",
         std::env::var("COMPUTERNAME").unwrap_or_else(|_| "playout".into()),
@@ -522,7 +528,8 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
             team: out.profile.team,
             room: out.profile.room,
             name: &out.profile.name,
-            actor_digest: &out.actor_digest,
+            actor_digest: out.actor_digest.as_deref(),
+            scene_protocol: out.scene_protocol,
             fingerprint: &out.fingerprint,
             targets: &out.hashes,
             canvases: out.profile.destinations.iter().map(|d| d.canvas).collect(),

@@ -1,0 +1,340 @@
+//! The output thread consumes every source once per 48 kHz programme block.
+//! Endpoint handles are dropped when the programme stops, even on encoder failure.
+use orange_capture::audio::{Kind, Track};
+use orange_program::mix::{InputBlock, Levels, Meter, Mix, Outputs, Router};
+use serde_json::{Value, json};
+use std::sync::Mutex;
+
+struct State {
+    version: u64,
+    applied: Option<(u64, u64)>,
+    levels: Levels,
+    disconnect: bool,
+    peaks: Meter,
+    recording: Meter,
+    monitor: Meter,
+    mic: Value,
+    system: Value,
+}
+pub struct Mixer(Mutex<State>, Option<orange_capture::Scope>);
+type Input = Option<Result<Track, &'static str>>;
+pub struct Sources<'a> {
+    mixer: &'a Mixer,
+    mic: Input,
+    system: Input,
+    last: Levels,
+    frame: Option<(u64, Levels, bool)>,
+    router: Router,
+}
+impl Mixer {
+    pub fn new(config: Option<&Mix>) -> Self {
+        Self(
+            Mutex::new(State {
+                version: 0,
+                applied: None,
+                levels: config.map(|m| m.levels).unwrap_or_default(),
+                disconnect: false,
+                peaks: Meter::default(),
+                recording: Meter::default(),
+                monitor: Meter::default(),
+                mic: Value::Null,
+                system: Value::Null,
+            }),
+            None,
+        )
+    }
+    pub fn in_scope(mut self, token: Option<&str>) -> Self {
+        #[cfg(any(windows, unix))]
+        {
+            self.1 = token.map(|t| {
+                orange_capture::Scope::new(t, std::env::current_exe().unwrap_or_default())
+            });
+        }
+        self
+    }
+    pub fn open(&self, config: Option<&Mix>) -> Sources<'_> {
+        let mic = config
+            .and_then(|m| m.microphone.clone())
+            .map(|id| Track::start_in(Kind::Microphone, id, self.1.as_ref()));
+        let system = config
+            .and_then(|m| m.system.clone())
+            .map(|id| Track::start_in(Kind::System, id, self.1.as_ref()));
+        Sources {
+            mixer: self,
+            mic,
+            system,
+            last: self.0.lock().unwrap().levels,
+            frame: None,
+            router: Router::default(),
+        }
+    }
+    pub fn set(&self, expected: u64, levels: Levels) -> Result<u64, &'static str> {
+        if !levels.valid() {
+            return Err("invalid levels");
+        }
+        let mut s = self.0.lock().unwrap();
+        if s.version != expected {
+            if expected.checked_add(1) == Some(s.version) && s.levels == levels {
+                return Ok(s.version);
+            }
+            return Err("mix changed");
+        }
+        s.version += 1;
+        s.levels = levels;
+        Ok(s.version)
+    }
+    pub fn disconnect(&self) -> u64 {
+        let mut s = self.0.lock().unwrap();
+        if !s.disconnect {
+            s.disconnect = true;
+            s.version += 1;
+        }
+        s.version
+    }
+    pub fn loopback_in_use(&self) -> bool {
+        let s = self.0.lock().unwrap();
+        !s.disconnect || !s.system.is_null()
+    }
+    pub fn snapshot(&self) -> Value {
+        let s = self.0.lock().unwrap();
+        json!({"version":s.version,"levels":s.levels,"meter":s.peaks,"microphone":s.mic,"system":s.system,
+            "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
+            "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
+    }
+}
+fn status(track: &Input) -> Value {
+    match track {
+        Some(Ok(input)) => {
+            let h = input.health();
+            json!({"state":h.state,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects})
+        }
+        Some(Err(message)) => json!({"state":message}),
+        None => Value::Null,
+    }
+}
+fn read<const N: usize>(input: &Input, flush: bool) -> InputBlock<N> {
+    if let Some(Ok(t)) = input {
+        if flush {
+            t.clear();
+        }
+        t.read_block()
+    } else {
+        InputBlock::default()
+    }
+}
+impl Sources<'_> {
+    /// Latch settings before decoding the programme so timing and gain
+    /// always use the same revision for an entire block.
+    pub fn begin(&mut self) -> Levels {
+        let s = self.mixer.0.lock().unwrap();
+        self.frame = Some((s.version, s.levels, s.disconnect));
+        s.levels
+    }
+    pub fn silence(&mut self) {
+        let (_, levels, _) = self
+            .frame
+            .as_mut()
+            .expect("latch levels before applying standby");
+        levels.mute_all = true;
+    }
+    pub fn mix<const N: usize>(&mut self, sample: u64, source: &[i16; N]) -> Outputs<N> {
+        self.render(sample, &[source.map(i32::from); 3], None)
+    }
+    pub fn mix_scene<const N: usize>(
+        &mut self,
+        sample: u64,
+        media: &orange_program::mix::MediaBuses<N>,
+        presenter: &[i16; N],
+    ) -> Outputs<N> {
+        self.render(sample, media, Some(presenter))
+    }
+    pub fn render<const N: usize>(
+        &mut self,
+        sample: u64,
+        source: &orange_program::mix::MediaBuses<N>,
+        presenter: Option<&[i16; N]>,
+    ) -> Outputs<N> {
+        if self.frame.is_none() {
+            self.begin();
+        }
+        let (version, levels, disconnect) = self.frame.take().unwrap();
+        if disconnect {
+            self.mic = None;
+            self.system = None;
+        }
+        let resume = self.last.mute_all && !levels.mute_all;
+        let mic = read(
+            &self.mic,
+            resume || (self.last.microphone.gain() == 0 && levels.microphone.gain() > 0),
+        );
+        let system = read(
+            &self.system,
+            resume || (self.last.system.gain() == 0 && levels.system.gain() > 0),
+        );
+        let out = self.router.mix(levels, source, presenter, &mic, &system);
+        self.last = levels;
+        let mut state = self.mixer.0.lock().unwrap();
+        if state.applied.is_none_or(|a| a.0 != version) {
+            state.applied = Some((version, sample));
+        }
+        state.peaks = out.stream.meter;
+        state.recording = out.recording.meter;
+        state.monitor = out.monitor.meter;
+        state.mic = status(&self.mic);
+        state.system = status(&self.system);
+        out
+    }
+}
+
+/// The isolated diagnostic runs the same programme mixer with a sample
+/// counter in place of a microphone. No room, device, output or listener.
+#[cfg(any(windows, unix))]
+pub fn diagnose(token: &str) -> std::io::Result<()> {
+    use std::{
+        io, thread,
+        time::{Duration, Instant},
+    };
+    let scope = orange_capture::Scope::new(token, std::env::current_exe()?);
+    let mut config = Mix::default();
+    config.levels.routes.monitor.microphone = false;
+    let mixer = Mixer::new(Some(&config));
+    let mut sources = mixer.open(None);
+    sources.mic = Some(Ok(Track::probe(&scope).map_err(io::Error::other)?));
+    let start = Instant::now();
+    let mut last = None;
+    let mut instance = None;
+    let mut count = 0;
+    const N: usize = 1600;
+    for tick in 0..180u64 {
+        let out = sources.mix(tick * N as u64, &[0; N]);
+        let s = mixer.snapshot();
+        let input = &s["microphone"];
+        if last.is_some() || out.stream.pcm[0] != 0 {
+            let id = input["instance"]
+                .as_u64()
+                .ok_or(io::ErrorKind::BrokenPipe)?;
+            if instance.is_some_and(|old| old != id)
+                || input["gaps"] != 0
+                || input["dropped"] != 0
+                || out.stream.pcm != out.recording.pcm
+                || out.monitor.pcm != [0; N]
+            {
+                println!(
+                    "{}",
+                    json!({"error":"mix","gaps":input["gaps"],"dropped":input["dropped"],"sample":count})
+                );
+                return Err(io::Error::other("音频共享或路由不连续"));
+            }
+            if instance.is_none() {
+                instance = Some(id);
+                println!("{}", json!({"instance":id,"ready":true}));
+                io::Write::flush(&mut io::stdout())?;
+            }
+            for n in out.stream.pcm {
+                if n <= 0 || last.is_some_and(|m: i16| n != m % 30000 + 1) {
+                    println!("{}", json!({"error":"sample","sample":count}));
+                    return Err(io::Error::other("节目采样点不连续"));
+                }
+                last = Some(n);
+                count += 1;
+            }
+            if count >= 96000 {
+                mixer.disconnect();
+                let end = sources.mix((tick + 1) * N as u64, &[0; N]);
+                if !mixer.snapshot()["microphone"].is_null()
+                    || end.stream.pcm != [0; N]
+                    || end.recording.pcm != [0; N]
+                {
+                    return Err(io::Error::other("断开后仍有输入"));
+                }
+                println!(
+                    "{}",
+                    json!({"samples":count,"disconnected":true,"monitor_silent":true})
+                );
+                return Ok(());
+            }
+        }
+        let next = start + Duration::from_secs_f64((tick + 1) as f64 / 30.);
+        thread::sleep(next.saturating_duration_since(Instant::now()));
+    }
+    Err(io::ErrorKind::TimedOut.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orange_program::monitor_feed::SAMPLES;
+    #[test]
+    fn role_onset_uses_the_role_fader_even_when_the_media_fader_is_muted() {
+        let mixer = Mixer::new(None);
+        let mut inputs = mixer.open(None);
+        let mut levels = Levels::default();
+        levels.programme.muted = true;
+        mixer.set(0, levels).unwrap();
+        let media = [[15000; SAMPLES]; 3];
+        let voice = [5000; SAMPLES];
+        let first = inputs.mix_scene(0, &media, &voice);
+        assert_eq!(first.stream.pcm, voice);
+        assert!(first.stream.role_enabled);
+        assert_eq!(mixer.snapshot()["meter"]["presenter"], 5000);
+        levels.programme.muted = false;
+        levels.presenter.muted = true;
+        mixer.set(1, levels).unwrap();
+        let second = inputs.mix_scene(1920, &media, &voice);
+        assert_eq!(second.stream.pcm, [15000; SAMPLES]);
+        assert!(!second.stream.role_enabled);
+        levels.mute_all = true;
+        mixer.set(2, levels).unwrap();
+        let muted = inputs.mix_scene(3840, &media, &voice);
+        assert_eq!(muted.stream.pcm, [0; SAMPLES]);
+        assert!(!muted.stream.role_enabled);
+    }
+    #[test]
+    fn live_controls_reject_stale_changes_and_never_require_devices() {
+        let config = Mix::default();
+        let mixer = Mixer::new(Some(&config));
+        let mut tracks = mixer.open(Some(&config));
+        let input = [22000; SAMPLES];
+        let start = tracks.mix(0, &input);
+        assert_eq!(start.stream.pcm, input);
+        assert!(start.stream.role_enabled);
+        let mut levels = Levels::default();
+        levels.programme.percent = 50;
+        assert_eq!(mixer.set(0, levels), Ok(1));
+        assert_eq!(tracks.mix(1920, &input).stream.pcm, [11000; SAMPLES]);
+        assert!(mixer.set(0, Levels::default()).is_err());
+        assert_eq!(mixer.set(0, levels), Ok(1));
+        levels.mute_all = true;
+        mixer.set(1, levels).unwrap();
+        let muted = tracks.mix(3840, &input);
+        assert_eq!(muted.stream.pcm, [0; SAMPLES]);
+        assert!(!muted.stream.role_enabled);
+        assert_eq!(mixer.snapshot()["applied_sample"], 3840);
+        assert_eq!(mixer.snapshot()["meter"]["output"], 0);
+    }
+    #[test]
+    fn disconnect_is_idempotent_and_keeps_the_programme_running() {
+        let mixer = Mixer::new(None);
+        let mut inputs = mixer.open(None);
+        inputs.mic = Some(Err("simulated unplug"));
+        inputs.system = Some(Err("simulated unplug"));
+        let input = [2000; SAMPLES];
+        assert_eq!(inputs.mix(0, &input).stream.pcm, input);
+        assert_eq!(mixer.snapshot()["system"]["state"], "simulated unplug");
+        assert_eq!(mixer.disconnect(), 1);
+        assert_eq!(mixer.disconnect(), 1);
+        assert_eq!(inputs.mix(1920, &input).stream.pcm, input);
+        assert!(mixer.snapshot()["microphone"].is_null() && !mixer.loopback_in_use());
+        assert!(
+            mixer
+                .set(
+                    0,
+                    Levels {
+                        mute_all: true,
+                        ..Default::default()
+                    }
+                )
+                .is_err()
+        );
+    }
+}

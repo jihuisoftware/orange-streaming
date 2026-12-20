@@ -33,7 +33,14 @@ impl Hub {
             Canvas::Portrait => &self.tall,
         }
     }
-    pub fn publish(&self, canvas: Canvas, sample: u64, pcm: &[i16; SAMPLES], rgba: &[u8]) {
+    pub fn publish(
+        &self,
+        canvas: Canvas,
+        sample: u64,
+        pcm: &[i16; SAMPLES],
+        rgba: &[u8],
+        (w, h): (u32, u32),
+    ) {
         let channel = self.channel(canvas);
         if channel.receiver_count() == 0 {
             return;
@@ -42,7 +49,6 @@ impl Hub {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
-        let (w, h) = canvas.size();
         let jpeg = if sample.is_multiple_of(2 * SAMPLES as u64) {
             crate::monitor::thumbnail(rgba, w, h)
         } else {
@@ -57,12 +63,13 @@ impl Hub {
         mut socket: TcpStream,
         session: &str,
         canvas: Canvas,
+        loopback: Option<&str>,
     ) -> io::Result<()> {
         let Ok(_slot) = self.slots.try_acquire() else {
             return socket.write_all(b"{\"error\":\"monitor busy\"}\n").await;
         };
         socket.set_nodelay(true)?;
-        let header = serde_json::json!({"monitor":monitor_feed::VERSION,"session_id":session,"canvas":canvas,"rate":monitor_feed::RATE,"block_samples":SAMPLES});
+        let header = serde_json::json!({"monitor":monitor_feed::VERSION,"session_id":session,"canvas":canvas,"rate":monitor_feed::RATE,"block_samples":SAMPLES,"loopback":loopback});
         let mut rx = self.channel(canvas).subscribe();
         timeout(
             Duration::from_secs(1),

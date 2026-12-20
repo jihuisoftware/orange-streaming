@@ -53,6 +53,8 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("nodes.sql"),
         include_str!("presenters.sql"),
         include_str!("preview.sql"),
+        include_str!("scenes.sql"),
+        include_str!("scene_switch.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -162,7 +164,15 @@ fn member(r: &Row) -> Api<Member> {
     })
 }
 fn room(r: Row) -> Api<Room> {
+    let meta = |column: &str| -> Api<Option<SceneVersion>> {
+        r.get::<_, Option<&str>>(column)
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| DB)
+    };
     Ok(Room {
+        scene: meta("scene_info")?,
+        backup: meta("backup_info")?,
         asset: if r.get::<_, Option<String>>("digest").is_some() {
             Some(crate::assets::version(&r))
         } else {
@@ -180,8 +190,9 @@ fn room(r: Row) -> Api<Room> {
 pub(crate) async fn read_room(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Room> {
     let row = tx
         .query_opt(
-            "SELECT r.id,r.revision,r.title,r.opening,r.rundown::text AS sheet,a.digest,a.asset_id,a.version,a.name,a.attribution,a.format,a.bytes
-             FROM os_rooms r LEFT JOIN os_assets a ON a.team=r.team AND a.digest=r.asset_digest WHERE r.team=$1 AND r.id=$2",
+            "SELECT r.id,r.revision,r.title,r.opening,r.rundown::text AS sheet,a.digest,a.asset_id,a.version,a.name,a.attribution,a.format,a.bytes,row_to_json(p)::text AS scene_info,row_to_json(b)::text AS backup_info
+             FROM os_rooms r LEFT JOIN os_scenes p ON p.team=r.team AND p.digest=r.scene_digest
+             LEFT JOIN os_scenes b ON b.team=r.team AND b.digest=r.backup_digest LEFT JOIN os_assets a ON a.team=r.team AND a.digest=r.asset_digest WHERE r.team=$1 AND r.id=$2",
             &[&team, &id],
         )
         .await
@@ -245,6 +256,25 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
             canvas,
             after,
         } => Reply::Preview(crate::preview::read(&tx, team, id, generation, canvas, after).await?),
+        Action::Scenes { after } => crate::scenes::list(&tx, team, &after).await?,
+        Action::ChooseScenes {
+            id,
+            revision,
+            scene,
+            backup,
+        } => {
+            crate::scenes::choose(
+                &tx,
+                team,
+                user.id,
+                id,
+                revision,
+                scene.as_deref(),
+                backup.as_deref(),
+            )
+            .await?;
+            Reply::ScenesChosen(read_room(&tx, team, id).await?)
+        }
         Action::Assets { after } => crate::assets::list(&tx, team, &after).await?,
         Action::ChooseAsset {
             id,

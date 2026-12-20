@@ -12,6 +12,8 @@ mod gateway;
 mod nodes;
 #[path = "preview.rs"]
 mod preview;
+#[path = "scenes.rs"]
+pub(super) mod scenes;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -116,7 +118,17 @@ async fn fixture(
             target
         })
         .collect();
-    std::fs::write(&path,serde_json::to_vec(&json!({"team":team,"room":room,"name":"试播线路","actor":if idx==1{"orange-duck"}else{"copper-fox"},"destinations":destinations})).unwrap()).unwrap();
+    let mut profile =
+        json!({"team":team,"room":room,"name":"试播线路","destinations":destinations});
+    if idx != 19 {
+        profile["actor"] = if idx == 1 {
+            "orange-duck"
+        } else {
+            "copper-fox"
+        }
+        .into();
+    }
+    std::fs::write(&path, serde_json::to_vec(&profile).unwrap()).unwrap();
     let node = |n| nodes::start_worker(dsn, dir, idx, n);
     let (agent, route) = node(0);
     let (competitor, same_route) = node(1);

@@ -1,0 +1,804 @@
+#[cfg(windows)]
+use crate::room::{Room, RoomStore};
+use eframe::egui;
+use orange_program::{
+    canvas::Canvas,
+    scene::{Compositor, Deck, Input, Layer, MAX_LAYERS, MAX_SCENES, Rect, SCALE, Scene},
+    signal::SAMPLE_RATE,
+};
+use std::time::{Duration, Instant};
+mod audition;
+mod capture;
+#[cfg(windows)]
+pub(super) use capture::timing_status;
+mod effects;
+mod host;
+mod media;
+#[cfg(windows)]
+pub(super) use media::transport;
+use orange_program::scene::capture::Kind;
+#[cfg(all(test, windows))]
+mod tests;
+
+struct Preview {
+    mixer: Compositor,
+    pixels: Vec<u8>,
+    texture: egui::TextureHandle,
+    tick: u64,
+}
+
+pub(crate) struct Editor {
+    deck: Deck,
+    saved: Deck,
+    undo: Vec<Deck>,
+    redo: Vec<Deck>,
+    layer: Option<u32>,
+    canvas: Canvas,
+    preview: Option<Preview>,
+    media: media::Media,
+    capture: capture::Panel,
+    host: host::Host,
+    render_error: Option<&'static str>,
+    origin: Option<Rect>,
+    start: Instant,
+    error: String,
+}
+impl Editor {
+    #[cfg(windows)]
+    pub fn new(deck: Deck) -> Self {
+        let store = orange_sessions::user_data()
+            .map(|root| orange_program::scene::ImageStore::new(&root))
+            .map_err(|_| "无法定位图片库");
+        Self::with_assets(deck, store)
+    }
+    pub fn with_assets(
+        deck: Deck,
+        store: Result<orange_program::scene::ImageStore, &'static str>,
+    ) -> Self {
+        let layer = deck.current().layers.last().map(|l| l.id);
+        Self {
+            saved: deck.clone(),
+            deck,
+            undo: vec![],
+            redo: vec![],
+            layer,
+            canvas: Canvas::Landscape,
+            preview: None,
+            media: media::Media::new(store),
+            capture: Default::default(),
+            host: Default::default(),
+            render_error: None,
+            origin: None,
+            start: Instant::now(),
+            error: String::new(),
+        }
+    }
+
+    pub fn ready(&self) -> Option<&Scene> {
+        (self.error.is_empty()
+            && self.capture.frames.issues.is_empty()
+            && self
+                .deck
+                .current()
+                .layers
+                .iter()
+                .filter(|l| l.needs_capture())
+                .all(|l| self.capture.frames.frames.contains_key(&l.id))
+            && self.render_error.is_none()
+            && self.saved == self.deck
+            && !self.media.busy()
+            && self.media.playable(self.deck.current())
+            && self.host.ready(self.deck.current())
+            && (self.preview.is_some()
+                || !self
+                    .deck
+                    .current()
+                    .layers
+                    .iter()
+                    .any(|l| matches!(l.input, Input::Text { .. } | Input::Image { .. }))))
+        .then(|| self.saved.current())
+    }
+
+    #[cfg(windows)]
+    pub fn stop_preview(&mut self) {
+        self.media.stop();
+        self.host.stop();
+        self.capture = Default::default();
+        self.preview = None;
+    }
+    #[cfg(any(windows, unix))]
+    pub fn use_capture_scope(&mut self, scope: &orange_capture::Scope) {
+        if self.capture.scope.as_ref() != Some(scope) {
+            self.capture.scope = Some(scope.clone());
+        }
+    }
+    pub fn uses_audio(&self, instance: u64) -> bool {
+        self.media.audition.uses_audio(instance)
+    }
+    pub fn uses_capture(&self, instance: u64) -> bool {
+        self.capture.frames.instances.iter().any(|(layer, &id)| {
+            id == instance
+                && !self.capture.frames.issues.contains_key(layer)
+                && self.capture.frames.frames.contains_key(layer)
+        })
+    }
+    pub fn select_actor(&mut self, asset: &orange_avatar::Asset, name: &str) {
+        self.host.select(asset, name);
+    }
+    #[cfg(windows)]
+    pub fn uses_actor(&self, asset: &orange_avatar::Asset) -> bool {
+        self.deck.scenes.iter().any(|s| {
+            s.host()
+                .is_some_and(|key| Some(key) == asset.content_digest().ok())
+        })
+    }
+
+    fn release_bindings(&mut self) {
+        for deck in std::iter::once(&mut self.deck)
+            .chain(std::iter::once(&mut self.saved))
+            .chain(self.undo.iter_mut())
+            .chain(self.redo.iter_mut())
+        {
+            for layer in deck.scenes.iter_mut().flat_map(|s| &mut s.layers) {
+                if let Input::Capture { target, .. } = &mut layer.input {
+                    *target = None;
+                }
+            }
+        }
+        self.capture.release();
+        self.preview = None;
+    }
+    /// Undo restores the layout, never the revoked identity of a device.
+    fn forget_revoked(&mut self, before: &Deck) {
+        for scene in &before.scenes {
+            let after = self.deck.scenes.iter().find(|s| s.id == scene.id);
+            for old in &scene.layers {
+                let Input::Capture {
+                    source,
+                    target: Some(previous),
+                    ..
+                } = &old.input
+                else {
+                    continue;
+                };
+                let retained=after.and_then(|s|s.layers.iter().find(|l|l.id==old.id))
+                    .is_some_and(|l|matches!(&l.input,Input::Capture{target:Some(next),source:kind,..} if source==kind && previous.same_source(next)));
+                if retained {
+                    continue;
+                }
+                for history in std::iter::once(&mut self.saved)
+                    .chain(self.undo.iter_mut())
+                    .chain(self.redo.iter_mut())
+                {
+                    if let Some(layer) = history
+                        .scenes
+                        .iter_mut()
+                        .find(|s| s.id == scene.id)
+                        .and_then(|s| s.layers.iter_mut().find(|l| l.id == old.id))
+                        && let Input::Capture { target, .. } = &mut layer.input
+                    {
+                        *target = None;
+                    }
+                }
+            }
+        }
+    }
+
+    fn select_top(&mut self) {
+        self.layer = self.deck.current().layers.last().map(|l| l.id);
+        self.origin = None;
+    }
+
+    #[cfg(windows)]
+    pub fn show(&mut self, ui: &mut egui::Ui, store: &mut RoomStore, room: &mut Room) {
+        self.edit(ui, |deck| store.save_scenes(room, deck));
+    }
+    pub fn independent(mut self) -> Self {
+        self.host.independent = true;
+        self.media.independent = true;
+        self
+    }
+    pub fn pending(&self) -> bool {
+        self.saved != self.deck || self.media.transferring() || self.media.audition.pending()
+    }
+    pub fn studio_mix(&self) -> Result<orange_program::mix::Mix, &'static str> {
+        self.media.audition.freeze_mix()
+    }
+    pub fn programme_host(&self) -> Option<&orange_avatar::Asset> {
+        self.host.selected.as_ref()
+    }
+    pub fn live_output(&mut self, active: bool) {
+        self.media.audition.set_on_air(active)
+    }
+    pub fn demo_audio(&mut self) {
+        self.media.demo_audio(self.deck.selected);
+    }
+    pub fn sound_toolbar(&mut self, ui: &mut egui::Ui) {
+        self.media.audition.toolbar(ui);
+    }
+    pub fn edit(
+        &mut self,
+        ui: &mut egui::Ui,
+        save: impl FnOnce(&Deck) -> Result<(), Box<dyn std::error::Error>>,
+    ) {
+        let before = self.deck.clone();
+        if self.host.independent {
+            self.media.audition.desk_controls(
+                ui,
+                (self.start.elapsed().as_millis() as u64) * 48,
+                self.deck.current(),
+                self.capture.scope.as_ref(),
+            );
+        }
+        let canvas_before = self.canvas;
+        let mut restoring = false;
+        let ready = self.ready().is_some();
+        // An offline template can travel without local devices or a matching actor.
+        // ImageStore rechecks all assets on export. Airing still requires ready().
+        let exportable = self.saved == self.deck && self.deck.current().validate().is_ok();
+        self.media.bundles(ui, &mut self.deck, exportable, ready);
+        let count = self
+            .deck
+            .scenes
+            .iter()
+            .flat_map(|s| &s.layers)
+            .filter(|l| {
+                matches!(
+                    l.input,
+                    Input::Capture {
+                        target: Some(_),
+                        ..
+                    }
+                )
+            })
+            .count();
+        if count > 0 {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("草稿共绑定 {count} 个采集图层"));
+                if ui
+                    .button("解除全部预览绑定")
+                    .on_hover_text("包括其他场景、隐藏和锁定图层。撤销不会重新打开设备。")
+                    .clicked()
+                {
+                    self.release_bindings();
+                }
+                if !self.host.independent {
+                    ui.weak("仅影响预览，正在播出的画面保持不变。");
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("场景草稿");
+            for scene in &self.deck.scenes {
+                ui.push_id(scene.id, |ui| {
+                    ui.selectable_value(&mut self.deck.selected, scene.id, &scene.name);
+                });
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let i = self.deck.selected_index();
+            ui.add(
+                egui::TextEdit::singleline(&mut self.deck.scenes[i].name)
+                    .desired_width(135.)
+                    .char_limit(40)
+                    .hint_text("场景名称"),
+            );
+            let can_add = self.deck.scenes.len() < MAX_SCENES;
+            for (label, copy) in [("新建场景", false), ("复制场景", true)] {
+                if ui.add_enabled(can_add, egui::Button::new(label)).clicked()
+                    && let Err(e) = self.deck.create(copy)
+                {
+                    ui.colored_label(ui.visuals().error_fg_color, e);
+                }
+            }
+            if ui
+                .add_enabled(self.deck.scenes.len() > 1, egui::Button::new("删除场景"))
+                .clicked()
+            {
+                self.deck.remove_selected().unwrap();
+            }
+            if ui.add_enabled(i > 0, egui::Button::new("前移")).clicked() {
+                self.deck.scenes.swap(i, i - 1);
+            }
+            if ui
+                .add_enabled(i + 1 < self.deck.scenes.len(), egui::Button::new("后移"))
+                .clicked()
+            {
+                self.deck.scenes.swap(i, i + 1);
+            }
+            if ui
+                .add_enabled(!self.undo.is_empty(), egui::Button::new("撤销"))
+                .clicked()
+            {
+                self.redo
+                    .push(std::mem::replace(&mut self.deck, self.undo.pop().unwrap()));
+                restoring = true;
+            }
+            if ui
+                .add_enabled(!self.redo.is_empty(), egui::Button::new("重做"))
+                .clicked()
+            {
+                self.undo
+                    .push(std::mem::replace(&mut self.deck, self.redo.pop().unwrap()));
+                restoring = true;
+            }
+        });
+        if before.selected != self.deck.selected || restoring {
+            self.select_top();
+            self.capture.cancel();
+        }
+        let index = self.deck.selected_index();
+        let scene = &mut self.deck.scenes[index];
+        if let Some(id) = self.media.poll_import(ui, scene) {
+            self.layer = Some(id);
+            self.preview = None;
+        }
+        ui.horizontal_wrapped(|ui| {
+            for c in [Canvas::Landscape, Canvas::Portrait] {
+                ui.selectable_value(&mut self.canvas, c, c.label());
+            }
+            ui.label("背景");
+            ui.color_edit_button_srgb(&mut scene.background);
+            ui.add_enabled_ui(scene.layers.len() < MAX_LAYERS, |ui| {
+                if let Some(id) = self.host.add(ui, scene) {
+                    self.layer = Some(id);
+                }
+                if ui
+                    .add_enabled(!self.media.busy(), egui::Button::new("+ 视频 / 音乐"))
+                    .clicked()
+                {
+                    self.media.pick_clip(ui.ctx(), scene.id, None);
+                }
+                if ui
+                    .add_enabled(!self.media.busy(), egui::Button::new("+ 图片"))
+                    .clicked()
+                {
+                    self.media.pick(ui.ctx(), scene.id, None);
+                }
+                if ui.button("+ 文字").clicked() {
+                    self.layer = scene
+                        .add(Input::Text {
+                            text: "直播标题".into(),
+                            rgb: [255, 255, 255],
+                            size: 64,
+                        })
+                        .ok();
+                    if let Some(l) = scene.layers.last_mut()
+                        && self.layer.is_some()
+                    {
+                        l.landscape.bounds = Rect {
+                            x: 50,
+                            y: 60,
+                            w: 900,
+                            h: 170,
+                        };
+                        l.portrait.bounds = Rect {
+                            x: 60,
+                            y: 70,
+                            w: 880,
+                            h: 140,
+                        };
+                    }
+                }
+                for source in [Kind::Window, Kind::Display, Kind::Camera] {
+                    if ui.button(format!("+ {}", capture::label(source))).clicked() {
+                        self.layer = scene
+                            .add(Input::Capture {
+                                standby_on_loss: false,
+                                source,
+                                stretch: false,
+                                target: None,
+                            })
+                            .ok();
+                    }
+                }
+                if ui.button("+ 测试信号").clicked() {
+                    self.layer = scene.add(Input::Pattern).ok();
+                }
+                if ui.button("+ 色块").clicked() {
+                    self.layer = scene
+                        .add(Input::Solid {
+                            rgb: [235, 103, 35],
+                        })
+                        .ok();
+                    if self.layer.is_some()
+                        && let Some(l) = scene.layers.last_mut()
+                    {
+                        for view in [&mut l.landscape, &mut l.portrait] {
+                            view.bounds = Rect {
+                                x: 100,
+                                y: 760,
+                                w: 800,
+                                h: 120,
+                            };
+                        }
+                    }
+                }
+            });
+        });
+        if self.host.independent && ui.available_width() >= 910. {
+            ui.add_space(6.);
+            let area = ui.available_rect_before_wrap();
+            let mut right = area;
+            right.min.x = right.max.x - 399.;
+            let mut left = area;
+            left.max.x = right.min.x - 14.;
+            let panel = |ui: &mut egui::Ui, rect| {
+                ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                )
+            };
+            let mut details = panel(ui, right);
+            let mut monitor = panel(ui, left);
+            let card = egui::Frame::group(ui.style())
+                .inner_margin(14)
+                .corner_radius(10)
+                .fill(if ui.visuals().dark_mode {
+                    egui::Color32::from_rgb(32, 40, 53)
+                } else {
+                    ui.visuals().faint_bg_color
+                });
+            card.show(&mut details, |ui| {
+                ui.set_width(ui.available_width());
+                ui.heading("图层属性");
+                ui.separator();
+                self.inspector(ui);
+            });
+            card.show(&mut monitor, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.heading("场景预览");
+                    ui.weak(self.canvas.label());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(if self.media.audition.enabled() {
+                            "试听中"
+                        } else {
+                            "静音"
+                        });
+                    });
+                });
+                ui.add_space(4.);
+                self.preview_scene(ui, &before, canvas_before);
+            });
+            ui.advance_cursor_after_rect(details.min_rect().union(monitor.min_rect()));
+        } else {
+            self.inspector(ui);
+            self.preview_scene(ui, &before, canvas_before);
+        }
+        self.capture.focus(self.deck.current(), self.layer);
+        let changed = before != self.deck;
+        if changed {
+            self.forget_revoked(&before);
+        }
+        let retry = !self.error.is_empty() && ui.button("重试保存场景").clicked();
+        if self.deck != self.saved
+            && !ui.input(|i| i.pointer.primary_down())
+            && (self.error.is_empty() || changed || retry)
+        {
+            match save(&self.deck) {
+                Ok(()) => {
+                    if !restoring {
+                        if self.undo.len() >= 40 {
+                            self.undo.remove(0);
+                        }
+                        self.undo.push(self.saved.clone());
+                        self.redo.clear();
+                    }
+                    self.saved = self.deck.clone();
+                    self.error.clear();
+                }
+                Err(e) => self.error = e.to_string(),
+            }
+        } else if self.deck == self.saved {
+            self.error.clear();
+        }
+        if !self.error.is_empty() {
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                format!("草稿未保存：{}", self.error),
+            );
+        } else if self.deck == self.saved {
+            ui.weak(
+                "本地预览 · 草稿已保存。画布上可拖动已选图层，位置和裁剪按各自画幅的千分比设置。",
+            );
+        }
+    }
+
+    fn inspector(&mut self, ui: &mut egui::Ui) {
+        let index = self.deck.selected_index();
+        let scene = &mut self.deck.scenes[index];
+        ui.horizontal_wrapped(|ui| {
+            ui.label("图层（上层在前）");
+            for l in scene.layers.iter().rev() {
+                let kind = match l.input {
+                    Input::Avatar { .. } => "虚拟形象",
+                    Input::Media { ref clip } => {
+                        if clip.file.format.video() {
+                            "视频"
+                        } else {
+                            "音乐"
+                        }
+                    }
+                    Input::Capture { source, .. } => capture::label(source),
+                    Input::Pattern => "测试信号",
+                    Input::Solid { .. } => "色块",
+                    Input::Image { .. } => "图片",
+                    Input::Text { .. } => "文字",
+                };
+                ui.selectable_value(&mut self.layer, Some(l.id), format!("{kind} #{}", l.id));
+            }
+        });
+        if let Some(i) = scene.layers.iter().position(|l| Some(l.id) == self.layer) {
+            ui.horizontal_wrapped(|ui| {
+                if self.host.independent {
+                    ui.spacing_mut().slider_width = 65.;
+                }
+                ui.checkbox(&mut scene.layers[i].locked, "锁定");
+                let unlocked = !scene.layers[i].locked;
+                ui.add_enabled_ui(unlocked, |ui| {
+                    let l = &mut scene.layers[i];
+                    if !music(l) {
+                        ui.checkbox(&mut l.layout_mut(self.canvas).visible, "显示");
+                    }
+                    if let Input::Solid { rgb } = &mut l.input {
+                        ui.color_edit_button_srgb(rgb);
+                    }
+                    if !music(l) {
+                        ui.add(
+                            egui::Slider::new(&mut l.layout_mut(self.canvas).opacity, 0..=100)
+                                .text("不透明度"),
+                        );
+                    }
+                    if ui
+                        .add_enabled(i + 1 < scene.layers.len(), egui::Button::new("上移"))
+                        .clicked()
+                    {
+                        scene.layers.swap(i, i + 1);
+                    }
+                    if ui.add_enabled(i > 0, egui::Button::new("下移")).clicked() {
+                        scene.layers.swap(i, i - 1);
+                    }
+                    if ui.button("删除图层").clicked() {
+                        scene.layers.remove(i);
+                        self.layer = scene.layers.last().map(|l| l.id);
+                    }
+                });
+            });
+        }
+        if let Some(layer) = scene.layers.iter_mut().find(|l| Some(l.id) == self.layer) {
+            ui.add_enabled_ui(!layer.locked, |ui| {
+                self.media.properties(ui, scene.id, layer);
+                if music(layer) {
+                    return;
+                }
+                self.capture
+                    .controls(ui, (scene.id, layer.id), &mut layer.input);
+                if matches!(layer.input,Input::Capture{..}){
+                    ui.horizontal_wrapped(|ui|{
+                        ui.label("画面延迟");
+                        ui.add(egui::DragValue::new(&mut layer.video_delay_ms).range(0..=orange_program::mix::MAX_MS).suffix(" ms"));
+                        for ms in [0,100,200,400]{
+                            ui.selectable_value(&mut layer.video_delay_ms,ms,if ms==0{"无延迟".to_string()}else{format!("{ms} ms")});
+                        }
+                    });
+                    ui.weak("画面先到时增加延迟，声音先到时调整对应音轨。横竖屏共用，按节目帧率取最近整帧。本地预览为 25 fps。");
+                }
+                let view = layer.layout_mut(self.canvas);
+                rect_controls(ui, "位置", &mut view.bounds);
+                rect_controls(ui, "裁剪", &mut view.crop);
+                effects::panel(ui, scene.id, layer, self.canvas);
+            });
+        }
+        self.host.controls(ui, scene);
+        if scene.layers.iter().any(|l| l.input == Input::Pattern) {
+            ui.checkbox(&mut scene.tone, "该场景播出时发送同步提示音（预览静音）");
+        } else {
+            scene.tone = false;
+        }
+    }
+    fn preview_scene(&mut self, ui: &mut egui::Ui, before: &Deck, canvas_before: Canvas) {
+        if before != &self.deck || canvas_before != self.canvas {
+            self.preview = None;
+            self.render_error = None;
+        }
+        let preview_sample = self.start.elapsed().as_millis() as u64 / 40 * 1920;
+        self.capture.sample(ui, self.deck.current(), preview_sample);
+        if self.media.resolve(ui, self.deck.current()) {
+            self.draw(ui);
+        } else {
+            if self.host.independent && self.media.audition.active() {
+                self.media.preview(
+                    ui,
+                    self.deck.current(),
+                    preview_sample,
+                    &mut self.capture.frames.frames,
+                );
+            }
+            self.preview = None;
+        }
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui) {
+        let i = self.deck.selected_index();
+        let scene = &mut self.deck.scenes[i];
+        let tick = self.start.elapsed().as_millis() as u64 / 40;
+        let sample = tick * u64::from(SAMPLE_RATE) / 25;
+        self.media
+            .preview(ui, scene, sample, &mut self.capture.frames.frames);
+        self.host
+            .preview(ui, scene, sample, &mut self.capture.frames.frames);
+        if self.preview.is_none() {
+            if let Some(e) = self.render_error {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+                if ui.button("重试生成预览").clicked() {
+                    self.render_error = None;
+                }
+                return;
+            }
+            let mut mixer =
+                match Compositor::with_pictures(scene, self.canvas, true, self.media.pictures()) {
+                    Ok(mixer) => mixer,
+                    Err(e) => {
+                        self.render_error = Some(e);
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                };
+            let size = mixer.size();
+            let mut pixels = vec![0; size[0] * size[1] * 4];
+            mixer.render_frames(sample, &mut pixels, &self.capture.frames.frames);
+            if let Err(e) = self.host.credit(scene, self.canvas, size, &mut pixels) {
+                self.render_error = Some(e);
+                return;
+            }
+            let image = egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
+            let texture = ui
+                .ctx()
+                .load_texture("scene-draft", image, egui::TextureOptions::LINEAR);
+            self.preview = Some(Preview {
+                mixer,
+                pixels,
+                texture,
+                tick,
+            });
+        }
+        let p = self.preview.as_mut().unwrap();
+        if p.tick != tick {
+            p.mixer
+                .render_frames(sample, &mut p.pixels, &self.capture.frames.frames);
+            if let Err(e) = self
+                .host
+                .credit(scene, self.canvas, p.mixer.size(), &mut p.pixels)
+            {
+                self.render_error = Some(e);
+                return;
+            }
+            p.texture.set(
+                egui::ColorImage::from_rgba_unmultiplied(p.mixer.size(), &p.pixels),
+                egui::TextureOptions::LINEAR,
+            );
+            p.tick = tick;
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(40));
+        let size = p.texture.size_vec2();
+        let cap = if self.host.independent {
+            let height = if scene.clips().next().is_some() {
+                315.
+            } else {
+                455.
+            };
+            height / size.y
+        } else {
+            1.5
+        };
+        let scale = (ui.available_width() / size.x).clamp(0.1, cap);
+        let offset = if self.host.independent {
+            ((ui.available_width() - size.x * scale) * 0.5).max(0.)
+        } else {
+            0.
+        };
+        let image = egui::Image::from_texture(&p.texture)
+            .fit_to_exact_size(size * scale)
+            .sense(egui::Sense::click_and_drag());
+        let res = if offset > 0. {
+            ui.horizontal(|ui| {
+                ui.add_space(offset);
+                ui.add(image)
+            })
+            .inner
+        } else {
+            ui.add(image)
+        };
+        let canvas = self.canvas;
+        let screen = |l: &Layer| {
+            let b = l.layout(canvas).bounds;
+            let point = |x, y| {
+                res.rect.min
+                    + egui::vec2(x as f32 * res.rect.width(), y as f32 * res.rect.height())
+                        / SCALE as f32
+            };
+            egui::Rect::from_min_max(point(b.x, b.y), point(b.x + b.w, b.y + b.h))
+        };
+        if (res.clicked() || res.drag_started())
+            && let Some(pos) = ui
+                .input(|i| i.pointer.press_origin())
+                .or_else(|| res.interact_pointer_pos())
+        {
+            self.layer = scene
+                .layers
+                .iter()
+                .rev()
+                .find(|l| !music(l) && l.layout(canvas).visible && screen(l).contains(pos))
+                .map(|l| l.id);
+        }
+        if let Some(layer) = scene
+            .layers
+            .iter_mut()
+            .find(|l| !music(l) && Some(l.id) == self.layer && l.layout(canvas).visible)
+        {
+            if res.drag_started() && !layer.locked {
+                self.origin = Some(layer.layout(canvas).bounds);
+            }
+            if res.dragged()
+                && let Some(origin) = self.origin
+                && !layer.locked
+            {
+                let delta = res.total_drag_delta().unwrap_or_default();
+                let b = &mut layer.layout_mut(canvas).bounds;
+                b.x = (origin.x as f32 + delta.x / res.rect.width() * SCALE as f32)
+                    .round()
+                    .clamp(0., (SCALE - b.w) as f32) as u16;
+                b.y = (origin.y as f32 + delta.y / res.rect.height() * SCALE as f32)
+                    .round()
+                    .clamp(0., (SCALE - b.h) as f32) as u16;
+                self.preview = None;
+            }
+            ui.painter().rect_stroke(
+                screen(layer),
+                0.,
+                (1.5, egui::Color32::from_rgb(255, 164, 46)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if res.drag_stopped() {
+            self.origin = None;
+        }
+    }
+}
+
+fn music(l: &Layer) -> bool {
+    matches!(&l.input,Input::Media{clip} if !clip.file.format.video())
+}
+
+fn rect_controls(ui: &mut egui::Ui, title: &str, b: &mut Rect) {
+    ui.push_id(title, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(title);
+            ui.add(
+                egui::DragValue::new(&mut b.x)
+                    .range(0..=SCALE - b.w)
+                    .prefix("X "),
+            );
+            ui.add(
+                egui::DragValue::new(&mut b.y)
+                    .range(0..=SCALE - b.h)
+                    .prefix("Y "),
+            );
+            ui.add(
+                egui::DragValue::new(&mut b.w)
+                    .range(10..=SCALE - b.x)
+                    .prefix("宽 "),
+            );
+            ui.add(
+                egui::DragValue::new(&mut b.h)
+                    .range(10..=SCALE - b.y)
+                    .prefix("高 "),
+            );
+            if ui.small_button("重置").clicked() {
+                *b = Rect::FULL;
+            }
+        })
+    });
+}

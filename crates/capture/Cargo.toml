@@ -1,0 +1,51 @@
+[package]
+name = "orange-capture"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+orange-program = { path = "../program" }
+image = { version = "0.25", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2="0.6"
+dispatch2="0.3"
+objc2-screen-capture-kit = { version="0.3.2",default-features=false,features=["std","SCShareableContent","SCStream","block2","dispatch2","libc","objc2-core-foundation","objc2-core-graphics","objc2-core-media"] }
+objc2-core-graphics = { version="0.3.2",default-features=false,features=["std","CGDirectDisplay","CGWindow","CGDisplayConfiguration","libc"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features=["std","NSArray","NSDictionary","NSError","NSString","NSURL","NSValue","NSBundle","objc2-core-foundation"] }
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std","AVCaptureDevice","AVCaptureSession","AVCaptureSessionPreset","AVCaptureInput","AVCaptureOutput","AVCaptureVideoDataOutput","AVCaptureAudioDataOutput","AVCaptureOutputBase","block2","dispatch2","AVAsset","AVAssetReader","AVAssetReaderOutput","AVAssetTrack","AVMediaFormat","objc2-core-media","objc2-core-foundation"] }
+objc2-core-media = { version = "0.3.2", default-features = false, features = ["std","CMTime","CMSampleBuffer","CMBlockBuffer","CMFormatDescription","objc2-core-video","objc2-core-audio-types"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["std","CVPixelBuffer","CVImageBuffer","CVBuffer","CVBase","CVReturn"] }
+objc2-core-foundation = "0.3.2"
+objc2-core-audio-types = "0.3.2"
+objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","AVAudioSettings"]}
+
+[target.'cfg(unix)'.dependencies]
+libc="0.2"
+
+[target.'cfg(any(windows,unix))'.dependencies]
+serde.workspace = true
+serde_json.workspace = true
+hmac = "0.13"
+sha2 = "0.11"
+getrandom = "0.4"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time", "macros", "sync"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-future = "0.3"
+windows = { version = "0.62", features = [
+    "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Foundation",
+    "Graphics_Imaging","Media_Capture_Frames","Media_MediaProperties",
+    "Win32_Media_MediaFoundation", "Win32_System_LibraryLoader",
+    "Win32_Media_Audio","Win32_Devices_FunctionDiscovery","Win32_System_Com",
+    "Win32_UI_Shell_PropertiesSystem","Win32_System_Com_StructuredStorage","Win32_System_Variant",
+    "Win32_System_WinRT_Graphics_Capture", "Win32_System_WinRT_Direct3D11",
+    "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging",
+] }

@@ -1,5 +1,6 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
-use orange_program::rundown::Rundown;
+pub mod timeline;
+use orange_program::{recording::Run as RecordingRun, rundown::Rundown};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,6 +24,15 @@ fn now() -> i64 {
         .as_millis() as i64
 }
 pub fn user_data() -> Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .ok_or("无法定位用户目录")?;
+        Ok(home.join("Library/Application Support/Orange Streaming"))
+    }
+    #[cfg(not(target_os = "macos"))]
     Ok(
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("missing LOCALAPPDATA")?)
             .join("Orange Streaming"),
@@ -78,6 +88,46 @@ impl Target {
         }
     }
 }
+/// Independent studios and rooms have separate histories but the same local
+/// publisher namespace. Only the endpoint fingerprint is used as a filename.
+/// Locks are released by the OS even when the publisher is forcibly stopped.
+pub fn reserve_outputs(root: &Path, targets: &[Target]) -> Result<Vec<File>> {
+    if targets.is_empty() {
+        return Ok(vec![]);
+    }
+    let folder = root.join("publisher-leases");
+    std::fs::create_dir_all(&folder)?;
+    targets
+        .iter()
+        .map(|t| {
+            let lock = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(folder.join(&t.fingerprint))?;
+            lock.try_lock()
+                .map_err(|_| "推流目标已被本机其他节目使用")?;
+            Ok(lock)
+        })
+        .collect()
+}
+#[test]
+fn studio_and_room_cannot_publish_the_same_endpoint() {
+    let folder = tempfile::tempdir().unwrap();
+    let endpoint = |id: &str| {
+        Target::new(
+            id.into(),
+            "localhost".into(),
+            "rtmp://localhost/live",
+            "private-test",
+        )
+    };
+    let first = reserve_outputs(folder.path(), &[endpoint("studio")]).unwrap();
+    assert!(reserve_outputs(folder.path(), &[endpoint("room")]).is_err());
+    drop(first);
+    assert!(reserve_outputs(folder.path(), &[endpoint("room")]).is_ok());
+}
 fn db(dir: &Path) -> Result<Connection> {
     std::fs::create_dir_all(dir)?;
     let db = Connection::open(dir.join("studio.sqlite3"))?;
@@ -98,12 +148,31 @@ fn db(dir: &Path) -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS output_claims(hash TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id));
         CREATE TABLE IF NOT EXISTS broadcast_platforms(session TEXT NOT NULL,id TEXT NOT NULL,platform TEXT NOT NULL,
             PRIMARY KEY(session,id),FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
+        CREATE TABLE IF NOT EXISTS broadcast_quality(
+          session TEXT NOT NULL,id TEXT NOT NULL,skipped INTEGER NOT NULL,peak INTEGER NOT NULL,
+          lagged INTEGER NOT NULL,kbps INTEGER,fps REAL,PRIMARY KEY(session,id),
+          FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_transports(session TEXT NOT NULL,id TEXT NOT NULL,transport TEXT NOT NULL,ca_sha256 TEXT,
             PRIMARY KEY(session,id),FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_canvases(
           session TEXT NOT NULL,id TEXT NOT NULL,canvas TEXT NOT NULL,PRIMARY KEY(session,id),
           FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id));
         CREATE TABLE IF NOT EXISTS broadcast_rundowns(session TEXT PRIMARY KEY REFERENCES broadcasts(id),contents TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS recording_runs(
+          session TEXT NOT NULL REFERENCES broadcasts(id),number INTEGER NOT NULL,stats TEXT NOT NULL,
+          PRIMARY KEY(session,number));
+        CREATE TABLE IF NOT EXISTS local_recordings(
+          session TEXT NOT NULL REFERENCES broadcasts(id),path TEXT NOT NULL,canvas TEXT NOT NULL,
+          bytes INTEGER NOT NULL,duration_ms INTEGER NOT NULL,complete INTEGER NOT NULL,
+          PRIMARY KEY(session,path));
+        CREATE TABLE IF NOT EXISTS expired_recordings(
+          session TEXT NOT NULL,path TEXT NOT NULL,PRIMARY KEY(session,path),
+          FOREIGN KEY(session,path) REFERENCES local_recordings(session,path));
+        CREATE TABLE IF NOT EXISTS recording_copies(
+          session TEXT NOT NULL,original TEXT NOT NULL,path TEXT NOT NULL,
+          bytes INTEGER NOT NULL,frames INTEGER NOT NULL,
+          PRIMARY KEY(session,path),
+          FOREIGN KEY(session,original) REFERENCES local_recordings(session,path));
         CREATE TABLE IF NOT EXISTS viewer_checks(
           seq INTEGER PRIMARY KEY, session TEXT NOT NULL,target TEXT NOT NULL,request_id TEXT NOT NULL,
           at INTEGER NOT NULL,contents TEXT NOT NULL,UNIQUE(session,request_id),
@@ -112,6 +181,7 @@ fn db(dir: &Path) -> Result<Connection> {
           seq INTEGER PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id),at INTEGER NOT NULL,
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);")?;
+    db.execute_batch(timeline::SCHEMA)?;
     Ok(db)
 }
 fn lease(dir: &Path, id: &str) -> Result<File> {
@@ -165,7 +235,29 @@ fn reconcile(tx: &Transaction<'_>, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+struct Quality {
+    interval_peak: Option<u64>,
+    skipped: u64,
+    peak: u64,
+    lagged: u64,
+    kbps: Option<u64>,
+    fps: Option<f64>,
+}
+impl Quality {
+    fn read(v: &Value) -> Option<Self> {
+        Some(Self {
+            interval_peak: v["interval_peak"].as_u64(),
+            skipped: v["skipped_frames"].as_u64()?,
+            peak: v["queue_peak"].as_u64()?,
+            lagged: v["lagged_packets"].as_u64()?,
+            kbps: v["media_kbps"].as_u64(),
+            fps: v["video_fps"].as_f64(),
+        })
+    }
+}
 struct Entry {
+    elapsed: u64,
+    quality: Option<Quality>,
     at: i64,
     target: Option<String>,
     state: Option<String>,
@@ -173,7 +265,7 @@ struct Entry {
     note: Option<(String, String)>,
 }
 impl Entry {
-    fn from_signal(v: &Value) -> Option<Self> {
+    fn from_signal(v: &Value, elapsed: u64) -> Option<Self> {
         let at = now();
         let target = v["destination"].as_str().map(str::to_owned);
         let state = target
@@ -199,6 +291,57 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(profile) = v.get("video_profile") {
+            let profile =
+                serde_json::from_value::<orange_program::video::Profile>(profile.clone()).ok()?;
+            profile.validate().ok()?;
+            Some(("video_profile".into(), profile.description()))
+        } else if let Some(active) = v["standby_event"]["active"].as_bool() {
+            let e = &v["standby_event"];
+            let kind = if active {
+                match serde_json::from_value::<orange_program::scene::capture::Loss>(
+                    e["trigger"].clone(),
+                ) {
+                    Ok(loss) => format!("来源中断备用 · {}", loss.description()),
+                    Err(_) => "紧急备用".to_owned(),
+                }
+            } else if e["fallback"] == true {
+                "角色中断备用".to_owned()
+            } else {
+                "恢复节目".to_owned()
+            };
+            Some((
+                "standby".into(),
+                format!(
+                    "{kind} · {} ms · 切换 {} ms",
+                    e["sample_48k"].as_u64()? / 48,
+                    e["elapsed_ms"].as_u64()?
+                ),
+            ))
+        } else if let Some(human) = v["handoff_event"]["human"].as_bool() {
+            let sample = v["handoff_event"]["sample_48k"].as_u64()?;
+            let name = if human {
+                "真人接管"
+            } else {
+                "交还角色"
+            };
+            Some(("handoff".into(), format!("{name} · {} ms", sample / 48)))
+        } else if let Some(state) = v["recording_event"].as_str() {
+            Some(("recording".into(), state.into()))
+        } else if let Some(id) = v["scene_event"]["id"].as_u64() {
+            let version = v["scene_event"]["version"].as_u64()?;
+            let sample = v["scene_event"]["sample_48k"].as_u64()?;
+            let effect = serde_json::from_value::<orange_program::scene::transition::Transition>(
+                v["scene_event"]["transition"].clone(),
+            )
+            .ok()
+            .filter(|t| t.duration_ms > 0 && t.validate().is_ok())
+            .map(|t| format!(" · {} {} ms", t.effect.label(), t.duration_ms))
+            .unwrap_or_default();
+            Some((
+                "scene_take".into(),
+                format!("#{id} · v{} · {} ms{effect}", version + 1, sample / 48),
+            ))
         } else if let Some(kind) = v["script_event"]["kind"].as_str() {
             let index = v["script_event"]["index"]
                 .as_u64()
@@ -223,8 +366,10 @@ impl Entry {
             return None;
         }
         Some(Self {
+            elapsed,
             at,
             target,
+            quality: Quality::read(&v["quality"]),
             state,
             bytes,
             note,
@@ -233,15 +378,30 @@ impl Entry {
 }
 enum Work {
     Entry(Entry),
+    Recording(RecordingFile),
+    RecordingRun(RecordingRun),
     End(String),
 }
 #[derive(Clone)]
 pub struct Reporter {
+    start: Instant,
     tx: mpsc::SyncSender<Work>,
     lost: Arc<AtomicU64>,
     failed: Arc<std::sync::atomic::AtomicBool>,
 }
 impl Reporter {
+    // Paths belong exclusively to local history. Never put them into the
+    // general event stream, stdout, or diagnostics exported by the operator.
+    pub fn recording_run(&self, run: RecordingRun) {
+        if self.tx.try_send(Work::RecordingRun(run)).is_err() {
+            self.lost.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    pub fn recording(&self, file: RecordingFile) {
+        if self.tx.try_send(Work::Recording(file)).is_err() {
+            self.lost.fetch_add(1, Ordering::Relaxed);
+        }
+    }
     pub fn status(&self) -> (bool, u64) {
         (
             !self.failed.load(Ordering::Acquire),
@@ -249,7 +409,7 @@ impl Reporter {
         )
     }
     pub fn observe(&self, signal: &Value) {
-        if let Some(e) = Entry::from_signal(signal)
+        if let Some(e) = Entry::from_signal(signal, self.start.elapsed().as_millis() as u64)
             && self.tx.try_send(Work::Entry(e)).is_err()
         {
             self.lost.fetch_add(1, Ordering::Relaxed);
@@ -258,6 +418,7 @@ impl Reporter {
 }
 #[derive(Clone)]
 struct Output {
+    timeline: timeline::Timeline,
     state: String,
     total: u64,
     attempt: u64,
@@ -349,6 +510,7 @@ impl Journal {
             outputs.insert(
                 target.id.clone(),
                 Output {
+                    timeline: Default::default(),
                     state: "waiting_source".into(),
                     total: 0,
                     attempt: 0,
@@ -365,6 +527,7 @@ impl Journal {
         let lost = Arc::new(AtomicU64::new(0));
         let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let reporter = Reporter {
+            start: Instant::now(),
             tx: send,
             lost: Arc::clone(&lost),
             failed: Arc::clone(&failed),
@@ -444,6 +607,8 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
     Ok(rows)
 }
 pub struct Stats {
+    pub minutes: Vec<timeline::Minute>,
+    pub interruptions: Vec<timeline::Interruption>,
     pub transport: Option<String>,
     pub ca_sha256: Option<String>,
     pub platform: String,
@@ -455,7 +620,56 @@ pub struct Stats {
     pub sending_ms: u64,
     pub retries: u64,
 }
+pub struct RecordingFile {
+    pub expired: bool,
+    pub path: String,
+    pub canvas: String,
+    pub bytes: u64,
+    pub duration_ms: u64,
+    pub complete: bool,
+}
+pub struct Recovered {
+    pub original: String,
+    pub path: String,
+    pub bytes: u64,
+    pub frames: u64,
+}
+
+/// Link a completed copy without changing the original segment's status.
+/// Recovery paths are strictly local and are omitted from diagnostic exports.
+pub fn register_copy(
+    dir: &Path,
+    room: i64,
+    id: &str,
+    source: &Path,
+    copy: &orange_program::recording::recovery::Copy,
+) -> Result<()> {
+    let original = source.to_str().ok_or("无法识别原录像路径")?;
+    let path = copy.path.to_str().ok_or("无法识别副本路径")?;
+    if path == original
+        || copy.bytes == 0
+        || copy.source.frames == 0
+        || !copy.path.is_file()
+        || copy.path.metadata()?.len() != copy.bytes
+    {
+        return Err("无法核对恢复副本".into());
+    }
+    let count = db(dir)?.execute(
+        "INSERT INTO recording_copies(session,original,path,bytes,frames)
+        SELECT r.session,r.path,?4,?5,?6 FROM local_recordings r JOIN broadcasts b ON b.id=r.session
+        WHERE b.room_id=?1 AND r.session=?2 AND r.path=?3 AND b.ended IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path)",
+        params![room, id, original, path, copy.bytes, copy.source.frames],
+    )?;
+    if count != 1 {
+        return Err("找不到已结束场次中的对应录像".into());
+    }
+    Ok(())
+}
 pub struct Record {
+    pub recording_runs: Vec<RecordingRun>,
+    pub recordings: Vec<RecordingFile>,
+    pub copies: Vec<Recovered>,
     pub viewing: Vec<orange_program::viewing::Observation>,
     pub rundown: Rundown,
     pub revision: i64,
@@ -537,6 +751,16 @@ pub fn observe_viewer(
     tx.commit()?;
     Ok(saved)
 }
+/// Poll only the terminal journal entry, without reconciling other rooms.
+pub fn end_reason(dir: &Path, id: &str) -> Result<Option<String>> {
+    Ok(db(dir)?
+        .query_row(
+            "SELECT reason FROM broadcasts WHERE id=?1 AND ended IS NOT NULL",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
 pub fn sessions(dir: &Path, room: i64) -> Result<Vec<Summary>> {
     let mut db = db(dir)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -565,6 +789,9 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                recording_runs: vec![],
+                recordings: vec![],
+                copies: vec![],
                 viewing: vec![],
                 rundown: Rundown::default(),
                 revision: r.get(0)?,
@@ -591,10 +818,22 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         .prepare(&format!("{CHECKS} ORDER BY seq DESC LIMIT 200"))?
         .query_map([id], observation)?
         .collect::<rusqlite::Result<_>>()?;
+    each_recording_run(&tx, id, |run| {
+        record.recording_runs.push(run);
+        Ok(())
+    })?;
+    record.recordings=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?
+        .query_map([id],|row| Ok(RecordingFile{path:row.get(0)?,canvas:row.get(1)?,bytes:row.get(2)?,duration_ms:row.get(3)?,complete:row.get(4)?,expired:row.get(5)?}))?
+        .collect::<rusqlite::Result<_>>()?;
+    record.copies=tx.prepare("SELECT original,path,bytes,frames FROM recording_copies WHERE session=?1 ORDER BY rowid")?
+        .query_map([id],|row| Ok(Recovered{original:row.get(0)?,path:row.get(1)?,bytes:row.get(2)?,frames:row.get(3)?}))?
+        .collect::<rusqlite::Result<_>>()?;
     record.outputs = tx
         .prepare(TARGET_DETAILS)?
         .query_map([id], |r| {
             Ok(Stats {
+                minutes: vec![],
+                interruptions: vec![],
                 id: r.get(0)?,
                 host: r.get(1)?,
                 state: r.get(2)?,
@@ -608,6 +847,9 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    for stats in &mut record.outputs {
+        timeline::load(&tx, id, stats)?;
+    }
     record.events = tx
         .prepare(
             "SELECT strftime('%H:%M:%f',at/1000.0,'unixepoch','localtime'),target,kind,detail
@@ -620,6 +862,19 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
 
 /// Export a consistent read transaction as UTF-8 JSON lines, including the entire event log.
 /// Room titles, scripts, platform paths, control tokens, dialogue and source credentials are omitted.
+fn each_recording_run(
+    tx: &Transaction<'_>,
+    id: &str,
+    mut visit: impl FnMut(RecordingRun) -> Result<()>,
+) -> Result<()> {
+    let mut stmt =
+        tx.prepare("SELECT stats FROM recording_runs WHERE session=?1 ORDER BY number")?;
+    let mut rows = stmt.query([id])?;
+    while let Some(row) = rows.next()? {
+        visit(serde_json::from_str(row.get_ref(0)?.as_str()?)?)?;
+    }
+    Ok(())
+}
 pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<()> {
     let mut db = db(dir)?;
     let tx = db.transaction()?;
@@ -634,26 +889,64 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
     writeln!(
         out,
         "{}",
-        serde_json::json!({"format":"orange-session-diagnostics","version":1,"session":id,"room":room,"revision":revision,
+        serde_json::json!({"format":"orange-session-diagnostics","version":2,"session":id,"room":room,"revision":revision,
         "mode":mode,"started_ms":start,"ended_ms":end,"reason":reason,"dropped_observations":lost,"viewer_confirmation":if has_checks{"see_per_connection_observations"}else{"unverified"}})
     )?;
     let mut targets = tx.prepare(TARGET_DETAILS)?;
+    let mut quality = tx.prepare(
+        "SELECT skipped,peak,lagged,kbps,fps FROM broadcast_quality WHERE session=?1 AND id=?2",
+    )?;
+    let mut aliases = HashMap::new();
     let mut rows = targets.query([id])?;
     while let Some(r) = rows.next()? {
+        let target = r.get::<_, String>(0)?;
+        let alias = format!("output-{}", aliases.len() + 1);
+        let stats=quality.query_row(params![id,target],|q|Ok(serde_json::json!({
+            "skipped_frames":q.get::<_,u64>(0)?,"queue_peak":q.get::<_,u64>(1)?,"lagged_packets":q.get::<_,u64>(2)?,
+            "last_media_kbps":q.get::<_,Option<u64>>(3)?,"last_video_fps":q.get::<_,Option<f64>>(4)?
+        }))).optional()?;
+        aliases.insert(target.clone(), alias.clone());
         writeln!(
             out,
             "{}",
-            serde_json::json!({"type":"destination","id":r.get::<_,String>(0)?,"host":r.get::<_,String>(1)?,
+            serde_json::json!({"type":"destination","id":alias,"quality":stats,
             "state":r.get::<_,String>(2)?,"media_bytes":r.get::<_,u64>(3)?,"sending_ms":r.get::<_,u64>(4)?,"retries":r.get::<_,u64>(5)?,"canvas":r.get::<_,String>(6)?,"platform":r.get::<_,String>(7)?,
-            "transport":r.get::<_,Option<String>>(8)?,"ca_sha256":r.get::<_,Option<String>>(9)?})
+            "transport":r.get::<_,Option<String>>(8)?})
+        )?;
+        timeline::export(&tx, id, &target, &alias, out)?;
+    }
+    each_recording_run(&tx, id, |run| {
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({"type":"recording_run","stats":run})
+        )?;
+        Ok(())
+    })?;
+    let mut files=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?;
+    let mut rows = files.query([id])?;
+    while let Some(f) = rows.next()? {
+        let path = f.get::<_, String>(0)?;
+        let container = match path.trim_end_matches(".part").rsplit('.').next() {
+            Some("mp4") => "mp4",
+            Some("flv") => "flv",
+            _ => "unknown",
+        };
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({"type":"recording","container":container,"canvas":f.get::<_,String>(1)?,"bytes":f.get::<_,u64>(2)?,"duration_ms":f.get::<_,u64>(3)?,"complete":f.get::<_,bool>(4)?,"expired":f.get::<_,bool>(5)?})
         )?;
     }
     let mut checks = tx.prepare(&format!("{CHECKS} ORDER BY seq"))?;
     for check in checks.query_map([id], observation)? {
+        let o = check?;
+        let c = o.check;
         writeln!(
             out,
             "{}",
-            serde_json::json!({"type":"viewer_check","observation":check?})
+            serde_json::json!({"type":"viewer_check","sequence":o.sequence,"at_utc":o.at_utc,"destination":aliases.get(&c.destination),
+                "receiver":c.receiver,"connection":c.connection,"picture":c.picture,"sound":c.sound})
         )?;
     }
     let mut events = tx.prepare(
@@ -665,7 +958,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
             out,
             "{}",
             serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
-            "destination":r.get::<_,String>(2)?,"kind":r.get::<_,String>(3)?,"detail":r.get::<_,String>(4)?})
+            "destination":aliases.get(&r.get::<_,String>(2)?),"kind":r.get::<_,String>(3)?,"detail":r.get::<_,String>(4)?})
         )?;
     }
     out.flush()?;
@@ -693,6 +986,8 @@ fn write_events(
             let target = e.target.as_deref().unwrap_or("");
             if let Some(o) = outputs.get_mut(target) {
                 o.advance(e.at);
+                let added = e.bytes.unwrap_or(0).saturating_sub(o.attempt);
+                o.timeline.observe(&tx, id, target, &e, added)?;
                 if let Some(state) = e.state {
                     if state == "connecting" {
                         o.attempt = 0;
@@ -711,6 +1006,12 @@ fn write_events(
                     o.total += value - o.attempt;
                     o.attempt = value;
                 }
+                if let Some(q) = e.quality {
+                    tx.execute("INSERT INTO broadcast_quality(session,id,skipped,peak,lagged,kbps,fps) VALUES(?1,?2,?3,?4,?5,?6,?7)
+                    ON CONFLICT(session,id) DO UPDATE SET skipped=MAX(skipped,excluded.skipped),peak=MAX(peak,excluded.peak),lagged=MAX(lagged,excluded.lagged),
+                    kbps=COALESCE(excluded.kbps,kbps),fps=COALESCE(excluded.fps,fps)",
+                    params![id,target,q.skipped,q.peak,q.lagged,q.kbps,q.fps])?;
+                }
                 o.save(&tx, id, target)?;
             }
             if let Some((kind, detail)) = e.note {
@@ -718,12 +1019,32 @@ fn write_events(
                 if kind == "source" && matches!(detail.as_str(), "idle" | "failed") {
                     for (key, o) in &mut outputs {
                         o.advance(e.at);
+                        o.timeline.stop(
+                            &tx,
+                            id,
+                            key,
+                            e.elapsed,
+                            timeline::Outcome::SourceStopped,
+                        )?;
                         if o.state != "stopped" {
                             o.state = "waiting_source".into();
                         }
                         o.save(&tx, id, key)?;
                     }
                 }
+            }
+        } else if let Some(Work::RecordingRun(run)) = work {
+            tx.execute("INSERT INTO recording_runs(session,number,stats) VALUES(?1,?2,?3) ON CONFLICT(session,number) DO UPDATE SET stats=excluded.stats",
+                params![id,run.number,serde_json::to_string(&run)?])?;
+        } else if let Some(Work::Recording(file)) = work {
+            tx.execute("INSERT INTO local_recordings(session,path,canvas,bytes,duration_ms,complete) VALUES(?1,?2,?3,?4,?5,?6)
+                ON CONFLICT(session,path) DO UPDATE SET bytes=excluded.bytes,duration_ms=excluded.duration_ms,complete=excluded.complete",
+                params![id,file.path,file.canvas,file.bytes,file.duration_ms,file.complete])?;
+            if file.expired {
+                tx.execute(
+                    "INSERT OR IGNORE INTO expired_recordings(session,path) VALUES(?1,?2)",
+                    params![id, file.path],
+                )?;
             }
         } else if let Some(Work::End(reason)) = work {
             for (key, o) in &mut outputs {

@@ -1,0 +1,212 @@
+//! Standalone synthetic check. Never inherits a room, a device, playback
+//! settings or destinations. Only the random test token is sent to the mixer.
+use super::{Process, command};
+use eframe::egui;
+use orange_capture::{Scope, audio::Track};
+use serde_json::{Value, json};
+use std::{
+    fs::OpenOptions,
+    io::{self, BufRead, BufReader, Read, Write},
+    path::Path,
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+type Result<T> = std::result::Result<T, &'static str>;
+
+fn check_preview(track: &Track) -> Result<u64> {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        let block = track.read();
+        if block[0] > 0
+            && block.windows(2).all(|p| p[1] == p[0] % 30000 + 1)
+            && let Some(id) = track.health().instance
+        {
+            return Ok(id);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    Err("没有收到连续的预览音频")
+}
+fn exercise() -> Result<Value> {
+    let exe = std::env::current_exe()
+        .map_err(|_| "无法定位工作台")?
+        .with_file_name(format!(
+            "orange-media-worker{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+    let token = crate::production::nonce()?;
+    let scope = Scope::new(&token, exe.clone());
+    let preview = Track::probe(&scope)?;
+    let id = check_preview(&preview)?;
+    let mut child = Process(
+        command(&exe)
+            .arg("--check-audio")
+            .spawn()
+            .map_err(|_| "无法启动媒体进程")?,
+    );
+    let mut stdin = child.0.stdin.take().ok_or("无法开始音频自检")?;
+    writeln!(stdin, "{token}").map_err(|_| "发送自检设置失败")?;
+    drop(stdin);
+    let out = child.0.stdout.take().ok_or("无法接收音频自检结果")?;
+    let (tx, rx) = mpsc::sync_channel(2);
+    thread::spawn(move || {
+        for line in BufReader::new(out.take(2048)).lines().take(2) {
+            let Some(message) = line
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            else {
+                break;
+            };
+            if tx.send(message).is_err() {
+                break;
+            }
+        }
+    });
+    let ready = rx
+        .recv_timeout(Duration::from_secs(7))
+        .map_err(|_| "节目端未收到测试音频")?;
+    if ready["instance"].as_u64() != Some(id) || ready["ready"] != true {
+        return Err("预览与节目没有共用音频采集实例");
+    }
+    let stall = Instant::now();
+    thread::sleep(Duration::from_millis(400));
+    let stalled = stall.elapsed().as_millis();
+    let dropped = preview.health().dropped;
+    if dropped == 0 {
+        return Err("未观察到预览缓冲区丢弃旧数据");
+    }
+    preview.clear();
+    if preview.read().iter().any(|n| *n != 0) {
+        return Err("清空后仍有旧音频");
+    }
+    if check_preview(&preview)? != id {
+        return Err("预览清空后实例发生变化");
+    }
+    drop(preview);
+    let detach = Instant::now();
+    thread::sleep(Duration::from_millis(700));
+    let elapsed = detach.elapsed().as_millis();
+    if let Ok(info) = rx.try_recv() {
+        return Err(match info["error"].as_str() {
+            Some("mix") if info["gaps"].as_u64().unwrap_or(0) > 0 => "预览断开期间节目出现音频缺口",
+            Some("mix") if info["dropped"].as_u64().unwrap_or(0) > 0 => {
+                "预览断开期间节目缓冲发生丢弃"
+            }
+            Some("sample") => "预览断开期间节目采样点不连续",
+            _ => "重接前节目已退出或路由异常",
+        });
+    }
+    let preview = Track::probe(&scope)?;
+    if check_preview(&preview)? != id {
+        return Err("重新接入时采集实例已改变");
+    }
+    let report = rx
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|_| "节目采样不连续或调音路由异常")?;
+    child.wait(Duration::from_secs(4))?;
+    if report["samples"] != 96000
+        || report["disconnected"] != true
+        || report["monitor_silent"] != true
+    {
+        return Err("节目采样、静音或断开验证失败");
+    }
+    preview.clear();
+    if check_preview(&preview)? != id {
+        return Err("节目退出后预览未能继续采集");
+    }
+    drop(preview);
+    scope
+        .wait_audio_probe_released(Duration::from_secs(5))
+        .map_err(|_| "共享音频未按时释放")?;
+    Ok(
+        json!({"shared":true,"preview_stall_ms":stalled,"preview_dropped_samples":dropped,
+        "preview_detached_ms":elapsed,"rejoined":true,"stream_samples":96000,"recording_samples":96000,
+        "monitor_silent":true,"programme_disconnected":true,"preview_continued":true,"released":true}),
+    )
+}
+fn report() -> Value {
+    let start = Instant::now();
+    let mut data = match exercise() {
+        Ok(v) => v,
+        Err(e) => json!({"error":e}),
+    };
+    data["source"] = json!("synthetic_counter");
+    data["rate"] = json!(48000);
+    data["version"] = json!(env!("CARGO_PKG_VERSION"));
+    data["os"] = json!(std::env::consts::OS);
+    data["arch"] = json!(std::env::consts::ARCH);
+    data["elapsed_ms"] = json!(start.elapsed().as_millis());
+    data
+}
+fn save(path: &Path, report: &Value) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(&serde_json::to_vec_pretty(report)?)?;
+    file.sync_all()
+}
+pub(crate) fn run(path: &Path) -> eframe::Result {
+    if path.exists() {
+        return Err(eframe::Error::AppCreation("请使用新文件名".into()));
+    }
+    let data = report();
+    save(path, &data).map_err(|e| eframe::Error::AppCreation(e.into()))?;
+    if let Some(reason) = data["error"].as_str() {
+        return Err(eframe::Error::AppCreation(reason.into()));
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(crate) struct Panel {
+    running: Option<mpsc::Receiver<Value>>,
+    result: Option<Value>,
+    note: String,
+}
+impl Panel {
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui) {
+        if let Some(rx) = &self.running {
+            match rx.try_recv() {
+                Ok(r) => {
+                    self.running = None;
+                    self.note = r["error"]
+                        .as_str()
+                        .unwrap_or("合成音频通过 · 节目连续 96,000 点 · 重接及释放正常")
+                        .into();
+                    self.result = Some(r);
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.label("正在检查预览和节目音频…");
+                    ui.ctx().request_repaint_after(Duration::from_millis(150));
+                    return;
+                }
+                Err(_) => {
+                    self.running = None;
+                    self.note = "音频自检中断".into();
+                }
+            }
+        }
+        if ui.button("音频共享自检").on_hover_text("仅使用合成信号，检查慢预览、断开、重接和节目连续性。不会启用设备、播放声音、录像或推流。").clicked(){
+            let(tx,rx)=mpsc::channel();
+            self.running=Some(rx);
+            self.note.clear();
+            self.result=None;
+            thread::spawn(move||{let _=tx.send(report());});
+        }
+        if !self.note.is_empty() {
+            ui.label(&self.note);
+        }
+        if let Some(result) = &self.result
+            && ui.small_button("保存音频报告").clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .set_file_name("audio-check.json")
+                .save_file()
+        {
+            self.note = if save(&path, result).is_ok() {
+                "已保存音频自检报告"
+            } else {
+                "保存失败，请使用新文件名"
+            }
+            .into();
+        }
+    }
+}

@@ -148,6 +148,18 @@ impl Drop for Live {
         }
     }
 }
+fn conflicts_with_loopback(header: &Value, device: &str) -> bool {
+    header["loopback"]
+        .as_str()
+        .is_some_and(|id| id.eq_ignore_ascii_case(device))
+}
+#[test]
+fn monitor_must_not_play_into_its_own_system_input() {
+    let header = json!({"loopback":"render-A"});
+    assert!(conflicts_with_loopback(&header, "RENDER-a"));
+    assert!(!conflicts_with_loopback(&header, "render-B"));
+    assert!(!conflicts_with_loopback(&json!({}), "render-A"));
+}
 fn play(
     addr: SocketAddr,
     token: &str,
@@ -184,6 +196,9 @@ fn play(
         return Err("媒体进程未提供本场监听".into());
     }
     let mut sink = device::Sink::open(device)?;
+    if conflicts_with_loopback(&h, &sink.id) {
+        return Err("该设备正在采集系统声音，请选择其他监听设备以免回声".into());
+    }
     c.state.lock().unwrap().connections += 1;
     let mut check = Instant::now();
     while c.running.load(Ordering::Acquire) {

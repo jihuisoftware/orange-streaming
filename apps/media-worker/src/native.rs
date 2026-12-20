@@ -1,13 +1,16 @@
 use crate::config::NativeSource;
-use crate::encode::{AudioEncoder, FRAME_SAMPLES, RATE, VideoEncoder};
+use crate::encode::{AudioOutputs, AudioPackets, FRAME_SAMPLES, RATE, VideoEncoder};
 use crate::ingest::Room;
 use crate::live_voice::Track;
 use crate::rtmp::{Feed, Message};
+use crate::scenes::{OnAir, Prepared};
 use crate::{monitor, output};
 use orange_avatar::{FrameRequest, Session};
 use orange_program::canvas::Canvas;
+use orange_program::signal::frame_sample;
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,11 +22,51 @@ use tokio::time::{Instant, timeout};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 struct Variant {
+    slate: Vec<u8>,
+    covered: bool,
+    refresh: bool,
+    monitor_clock: orange_program::video::MonitorClock,
     captions: Option<crate::captions::Overlay>,
     canvas: Canvas,
     encoder: VideoEncoder,
     feed: Feed,
     rgba: Vec<u8>,
+}
+
+impl Variant {
+    fn cover(&mut self, active: bool) {
+        self.refresh = self.covered != active;
+        if active {
+            self.rgba.copy_from_slice(&self.slate);
+            if self.refresh {
+                self.monitor_clock.silence_pending();
+            }
+        }
+        self.covered = active;
+    }
+    fn publish(
+        &mut self,
+        room: &Room,
+        tick: u64,
+        sample: u64,
+        pcm: &[i16],
+        sound: &AudioPackets,
+    ) -> Result<()> {
+        let video = &room.config.video;
+        let size = video.resolution.size(self.canvas);
+        if self.refresh || tick.is_multiple_of(u64::from(video.rate.fps() / 5)) {
+            monitor::preview_frame(sample, &self.rgba, self.canvas, size);
+        }
+        self.monitor_clock.push(sample, pcm, |at, block| {
+            room.listen
+                .publish(self.canvas, at, block, &self.rgba, size);
+        });
+        for packet in self.encoder.frame(&self.rgba)? {
+            self.feed.send(packet)?;
+        }
+        self.feed.audio(&sound.stream, sound.recording.as_deref())?;
+        Ok(())
+    }
 }
 
 struct Renderer {
@@ -33,9 +76,14 @@ struct Renderer {
 }
 impl Renderer {
     async fn open(source: &NativeSource, views: &[[u32; 2]]) -> Result<Self> {
-        let exe = std::env::current_exe()?.with_file_name("orange-avatar-worker.exe");
-        let mut child = Command::new(exe)
-            .creation_flags(0x08000000)
+        let exe = std::env::current_exe()?.with_file_name(format!(
+            "orange-avatar-worker{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        let mut command = Command::new(exe);
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
+        let mut child = command
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -84,23 +132,35 @@ impl Renderer {
     }
 }
 
-pub async fn run(room: Arc<Room>, source: NativeSource, stop: watch::Receiver<bool>) {
+pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) {
     let mut feeds = BTreeMap::new();
     let mut outputs = JoinSet::new();
     for (d, enabled) in room.config.destinations.iter().zip(&room.switches) {
         let canvas = d.canvas.unwrap_or_default();
-        let feed = feeds.entry(canvas).or_insert_with(Feed::new);
+        let feed = feeds
+            .entry(canvas)
+            .or_insert_with(|| Feed::new(room.recorder.clone(), Some(canvas)));
         monitor::report(json!({"destination":d.id,"canvas":canvas}));
         outputs.spawn(output::run(d.clone(), feed.clone(), enabled.subscribe()));
     }
+    if let Some(canvas) = room.config.recording.as_ref().and_then(|r| r.canvas) {
+        feeds
+            .entry(canvas)
+            .or_insert_with(|| Feed::new(room.recorder.clone(), Some(canvas)));
+    }
+    let recorder = room.recorder.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<()> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        rt.block_on(produce(room, source, feeds, stop))
+        match room.config.video.rate {
+            orange_program::video::Rate::Fps25 => rt.block_on(produce::<1920>(room, feeds, stop)),
+            orange_program::video::Rate::Fps30 => rt.block_on(produce::<1600>(room, feeds, stop)),
+        }
     })
     .await;
     outputs.shutdown().await;
+    recorder.stop();
     match result {
         Ok(Ok(())) => monitor::report(json!({"source":"idle"})),
         Ok(Err(e)) => monitor::report(json!({"source":"failed","source_error":e.to_string()})),
@@ -108,29 +168,100 @@ pub async fn run(room: Arc<Room>, source: NativeSource, stop: watch::Receiver<bo
     }
 }
 
-async fn produce(
+struct HostBlock<const N: usize> {
+    pcm: [i16; N],
+    mouth: u8,
+    scripted: Option<crate::playout::Block<N>>,
+}
+impl<const N: usize> HostBlock<N> {
+    fn silent() -> Self {
+        Self {
+            pcm: [0; N],
+            mouth: 0,
+            scripted: None,
+        }
+    }
+}
+fn host_audio<const N: usize>(
+    room: &Room,
+    track: &mut Track,
+    opening: &mut Option<String>,
+    sample: u64,
+    ready: bool,
+    captions: bool,
+    delay_ms: u16,
+) -> Result<(u64, HostBlock<N>)> {
+    let Some(voice) = &room.voice else {
+        return Ok((0, HostBlock::silent()));
+    };
+    let on_air = monitor::has_sending_target() || room.recorder.writing();
+    let (revision, block) = room.handoff.frame(|human| -> Result<HostBlock<N>> {
+        if ready
+            && !human
+            && on_air
+            && let Some(text) = opening.take()
+        {
+            voice.submit("opening".into(), crate::live_voice::Prompt::Say(text), true)?;
+        }
+        // The first block after cancellation also acknowledges the old
+        // generation's silence and drops buffered PCM and its caption.
+        let (pcm, mouth, manual) = track.block(voice, sample, captions, delay_ms);
+        if human || !ready {
+            return Ok(HostBlock::silent());
+        }
+        let scripted = room
+            .script
+            .as_ref()
+            .and_then(|p| p.block(manual, on_air, sample, captions, delay_ms));
+        let (pcm, mouth) = scripted.as_ref().map_or((pcm, mouth), |b| (b.pcm, b.mouth));
+        Ok(HostBlock {
+            pcm,
+            mouth,
+            scripted,
+        })
+    });
+    Ok((revision, block?))
+}
+
+async fn produce<const N: usize>(
     room: Arc<Room>,
-    source: NativeSource,
     feeds: BTreeMap<Canvas, Feed>,
     mut stop: watch::Receiver<bool>,
 ) -> Result<()> {
-    let mut audio = AudioEncoder::new()?;
+    let initial = if let Some(pattern) = room.config.test_pattern {
+        let mut scene = orange_program::scene::Scene::new(1, "测试信号".into());
+        scene.add(orange_program::scene::Input::Pattern)?;
+        scene.tone = pattern.tone;
+        Some(scene)
+    } else {
+        room.config.scene.clone()
+    };
+    let prepared = initial
+        .map(|s| Prepared::with_profile(s, room.scenes.as_ref(), &room.config.video))
+        .transpose()?;
+    if feeds.is_empty() {
+        return preview_scene(&room, prepared.ok_or("missing preview source")?, stop).await;
+    }
+    let mut audio = AudioOutputs::<N>::new(room.config.destinations.is_empty())?;
     let mut variants = Vec::new();
     let mut views = Vec::new();
-    let font = source
-        .rundown
-        .show_captions
+    let font = room
+        .config
+        .host()
+        .is_some_and(|s| s.rundown.show_captions)
         .then(crate::captions::system_font)
         .transpose()?;
     for (canvas, feed) in feeds {
-        let (w, h) = canvas.size();
-        let encoder = VideoEncoder::new(w, h)?;
+        let (w, h) = room.config.video.resolution.size(canvas);
+        let encoder = VideoEncoder::new(w, h, &room.config.video)?;
         feed.send(encoder.header()?)?;
         feed.send(audio.header()?)?;
         let mut metadata = rml_rtmp::sessions::StreamMetadata::new();
         metadata.video_width = Some(w);
         metadata.video_height = Some(h);
-        metadata.video_frame_rate = Some(25.);
+        metadata.video_frame_rate = Some(room.config.video.rate.fps() as f32);
+        metadata.video_bitrate_kbps = Some(room.config.video.bitrate_kbps);
+        metadata.audio_bitrate_kbps = Some(96);
         metadata.audio_sample_rate = Some(RATE as u32);
         metadata.audio_channels = Some(1);
         metadata.audio_codec_id = Some(10);
@@ -138,17 +269,30 @@ async fn produce(
         feed.send(Message::Metadata(metadata))?;
         views.push([w, h]);
         variants.push(Variant {
-            captions: font
-                .as_ref()
-                .map(|f| crate::captions::Overlay::new(f.clone(), canvas)),
+            slate: room
+                .config
+                .standby
+                .render(canvas, room.config.video.resolution)?
+                .0,
+            covered: false,
+            refresh: false,
+            monitor_clock: Default::default(),
+            captions: font.as_ref().map(|f| {
+                crate::captions::Overlay::new(f.clone(), canvas, room.config.video.resolution)
+            }),
             canvas,
             encoder,
             feed,
             rgba: vec![0; (w * h * 4) as usize],
         });
     }
+    monitor::report(json!({"video_profile":room.config.video}));
+    if let Some(scene) = prepared {
+        return broadcast_scene(&room, scene, variants, audio, stop).await;
+    }
+    let source = room.config.native.as_ref().ok_or("missing native source")?;
     let mut renderer =
-        Some(timeout(Duration::from_secs(10), Renderer::open(&source, &views)).await??);
+        Some(timeout(Duration::from_secs(10), Renderer::open(source, &views)).await??);
     let voice = room
         .voice
         .as_ref()
@@ -156,6 +300,7 @@ async fn produce(
     let mut opening = (room.script.is_none() && !source.opening.trim().is_empty())
         .then(|| source.opening.clone());
     let mut track = Track::default();
+    let mut inputs = room.mixer.open(room.config.mix.as_ref());
     let mut tick = 0u64;
     let mut deadline = Instant::now();
     let mut retry = deadline;
@@ -171,29 +316,30 @@ async fn produce(
             _=stop.changed()=>return Ok(()),
             _=tokio::time::sleep_until(deadline)=>()
         }
-        if opening.is_some()
-            && monitor::has_sending_target()
-            && let Some(text) = opening.take()
-        {
-            voice.submit("opening".into(), crate::live_voice::Prompt::Say(text), true)?;
+        let standby = room.standby.frame();
+        if standby.active {
+            opening = None;
         }
-        let (voice_pcm, voice_mouth, manual) =
-            track.block(voice, tick * FRAME_SAMPLES as u64, font.is_some());
-        let scripted = room.script.as_ref().and_then(|p| {
-            p.block(
-                manual,
-                monitor::has_sending_target(),
-                tick * FRAME_SAMPLES as u64,
-                font.is_some(),
-            )
-        });
-        let (pcm, mouth) = scripted
-            .as_ref()
-            .map_or((&voice_pcm, voice_mouth), |b| (&b.pcm, b.mouth));
+        let (
+            revision,
+            HostBlock {
+                pcm,
+                mouth,
+                scripted,
+            },
+        ) = host_audio::<N>(
+            &room,
+            &mut track,
+            &mut opening,
+            tick * N as u64,
+            renderer.is_some() && !standby.active,
+            font.is_some(),
+            inputs.begin().effects.presenter_ms,
+        )?;
         let pose = FrameRequest {
-            sample_48k: tick * FRAME_SAMPLES as u64,
+            sample_48k: tick * N as u64,
             mouth,
-            blink: tick % 90 < 3,
+            blink: (tick * N as u64) % 172800 < 5760,
             greeting: false,
             greeting_ms: 0,
         };
@@ -220,20 +366,23 @@ async fn produce(
             renderer = None;
             voice.cancel();
             retry = Instant::now() + Duration::from_secs(2);
-            for pixel in variants
-                .iter_mut()
-                .flat_map(|v| v.rgba.as_chunks_mut::<4>().0)
-            {
-                pixel.copy_from_slice(&[35, 40, 38, 255]);
-            }
             monitor::report(
                 json!({"programme":{"frame":tick,"rendering":false,"state":"fallback"}}),
             );
         }
         // While the actor is unavailable, keep a continuous neutral slate and silent programme.
-        let silence = [0; FRAME_SAMPLES];
-        let programme_pcm = if renderer.is_some() { pcm } else { &silence };
-        let sound = audio.frame(programme_pcm)?;
+        let covered = standby.active || renderer.is_none();
+        if covered {
+            inputs.silence();
+            if !variants[0].covered {
+                audio.silence_pending();
+            }
+        }
+        let silence = [0; N];
+        let role_pcm = if renderer.is_some() { &pcm } else { &silence };
+        let mixed = inputs.mix(pose.sample_48k, role_pcm);
+        let audible = mixed.role_audible(monitor::has_sending_target(), room.recorder.writing());
+        let sound = audio.frame(pose.sample_48k, &mixed, &room.recorder)?;
         let caption = scripted
             .as_ref()
             .and_then(|b| b.caption.as_ref())
@@ -244,28 +393,22 @@ async fn produce(
             {
                 overlay.paint(cue, &mut v.rgba);
             }
-            if tick.is_multiple_of(5) {
-                monitor::preview_frame(pose.sample_48k, &v.rgba, v.canvas);
-            }
-            room.listen
-                .publish(v.canvas, pose.sample_48k, programme_pcm, &v.rgba);
-            for packet in v.encoder.frame(&v.rgba)? {
-                v.feed.send(packet)?;
-            }
-            for packet in &sound {
-                v.feed.send(packet.clone())?;
-            }
+            v.cover(covered);
+            v.publish(&room, tick, pose.sample_48k, &mixed.monitor.pcm, &sound)?;
         }
         track.encoded(
             voice,
-            renderer.is_some(),
-            programme_pcm.iter().all(|&v| v == 0),
+            renderer.is_some() && audible,
+            !audible || role_pcm.iter().all(|&v| v == 0),
         );
         if renderer.is_some()
             && let (Some(player), Some(block)) = (&room.script, &scripted)
         {
             player.encoded(block);
         }
+        room.standby
+            .encoded(standby, pose.sample_48k, renderer.is_none());
+        room.handoff.encoded(revision, pose.sample_48k);
         measured_frames += 1;
         let window = measured_since.elapsed();
         if (tick == 0 || window >= Duration::from_secs(1))
@@ -274,15 +417,243 @@ async fn produce(
             let fps = (window >= Duration::from_secs(1))
                 .then(|| f64::from(measured_frames) / window.as_secs_f64());
             monitor::report(
-                json!({"programme":{"frame":tick,"sample_48k":pose.sample_48k,"rendering":true,"mouth":mouth,"renderer_pid":r._child.id(),"actual_fps":fps,"video_encoders":variants.len(),"audio_encoders":1}}),
+                json!({"programme":{"frame":tick,"sample_48k":pose.sample_48k,"rendering":true,"mouth":mouth,"renderer_pid":r._child.id(),"actual_fps":fps,"profile":room.config.video,"video_encoders":variants.len(),"audio_encoders":audio.count()}}),
             );
             measured_since = Instant::now();
             measured_frames = 0;
         }
         tick += 1;
-        deadline += Duration::from_millis(40);
+        deadline += Duration::from_secs_f64(N as f64 / RATE as f64);
         if Instant::now().saturating_duration_since(deadline) > Duration::from_millis(400) {
             deadline = Instant::now();
         }
     }
+}
+
+// A preview never opens an encoder, allocates a network feed or journals a show.
+async fn preview_scene(
+    room: &Room,
+    initial: Prepared,
+    mut stop: watch::Receiver<bool>,
+) -> Result<()> {
+    let mut programme = OnAir::new(initial);
+    let mut frame = Vec::new();
+    let fps = room.config.video.rate.fps();
+    let start = Instant::now();
+    let mut timer = tokio::time::interval(Duration::from_millis(40));
+    let mut next_picture = 0;
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    monitor::report(json!({"source":"previewing"}));
+    while !*stop.borrow() {
+        tokio::select! {
+            _ = stop.changed() => break,
+            _ = timer.tick() => {}
+        }
+        let tick = (start.elapsed().as_nanos() * u128::from(fps) / 1_000_000_000) as u64;
+        let sample = frame_sample(tick, NonZeroU32::new(fps).unwrap()).ok_or("clock overflow")?;
+        if programme.advance(
+            room.scenes.as_ref(),
+            sample,
+            &mut [[0; FRAME_SAMPLES]; 3],
+            0,
+        ) {
+            next_picture = tick;
+        }
+        programme.time_captures(sample, false, room.scenes.as_ref());
+        programme.host_pose(sample, 0);
+        if tick < next_picture {
+            continue;
+        }
+        next_picture = tick + 5;
+        for canvas in [Canvas::Landscape, Canvas::Portrait] {
+            let (w, h) = canvas.size();
+            frame.resize((w * h * 4) as usize, 0);
+            programme.paint(canvas, sample, &mut frame);
+            programme.paint_credit(canvas, &mut frame)?;
+            monitor::preview_frame(sample, &frame, canvas, canvas.size());
+        }
+        if let Some(s) = &room.scenes {
+            let _ = s.published(&programme.current.scene, sample);
+        }
+    }
+    Ok(())
+}
+
+async fn broadcast_scene<const N: usize>(
+    room: &Room,
+    initial: Prepared,
+    mut variants: Vec<Variant>,
+    mut audio: AudioOutputs<N>,
+    mut stop: watch::Receiver<bool>,
+) -> Result<()> {
+    let mut programme = OnAir::new(initial);
+    let mut backup = None;
+    let mut backup_sample = 0;
+    if let Some(settings) = &room.config.team_switch {
+        backup = settings
+            .backup
+            .as_ref()
+            .and_then(|scene| Prepared::with_profile(scene.clone(), None, &room.config.video).ok())
+            .map(OnAir::new);
+        room.standby
+            .begin_team(settings.start_covered, backup.is_some());
+    }
+    let canvases: Vec<_> = variants.iter().map(|v| v.canvas).collect();
+    let fps = NonZeroU32::new(room.config.video.rate.fps()).unwrap();
+    let mut pcm = [[0; N]; 3];
+    let mut inputs = room.mixer.open(room.config.mix.as_ref());
+    let mut timer = tokio::time::interval(Duration::from_secs_f64(N as f64 / RATE as f64));
+    let mut track = Track::default();
+    let mut previous_pid = None;
+    let mut opening = room
+        .config
+        .scene_host
+        .as_ref()
+        .filter(|h| room.script.is_none() && !h.opening.trim().is_empty())
+        .map(|h| h.opening.clone());
+    let captions = room
+        .config
+        .scene_host
+        .as_ref()
+        .is_some_and(|h| h.rundown.show_captions);
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    monitor::report(json!({"source":"publishing"}));
+    let mut tick = 0;
+    let mut measured_since = Instant::now();
+    let mut measured_frames = 0;
+    while !*stop.borrow() {
+        tokio::select! {
+            _ = stop.changed() => break,
+            _ = timer.tick() => {}
+        }
+        let sample = frame_sample(tick, fps).ok_or("clock overflow")?;
+        let prior = room.standby.frame();
+        let levels = inputs.begin();
+        let delay = if !prior.active && levels.programme_audible() {
+            levels.effects.media_ms
+        } else {
+            0
+        };
+        programme.advance(room.scenes.as_ref(), sample, &mut pcm, delay);
+        let standby = room
+            .standby
+            .capture_frame(prior, programme.capture_loss(&canvases), || {
+                room.suspend_host()
+            });
+        if standby.active {
+            opening = None;
+            inputs.silence();
+            if !variants[0].covered {
+                audio.silence_pending();
+            }
+        }
+        if standby.active
+            && let Some(standin) = &mut backup
+        {
+            standin.advance(None, backup_sample, &mut [[0; N]; 3], 0);
+        }
+        programme.time_captures(sample, standby.active, room.scenes.as_ref());
+        let picture_time = if room.config.test_pattern.is_some() {
+            orange_program::scene::timing::pattern_time(
+                sample,
+                levels.effects.test_video_ms,
+                room.config.video.rate,
+            )
+        } else {
+            sample
+        };
+        let pid = programme.host_pid();
+        let ready = pid.is_some() && !standby.active;
+        if let Some(voice) = &room.voice
+            && previous_pid.is_some()
+            && previous_pid != pid
+        {
+            voice.cancel();
+            track = Track::default();
+        }
+        let (
+            revision,
+            HostBlock {
+                pcm: role_pcm,
+                mouth,
+                scripted,
+            },
+        ) = host_audio::<N>(
+            room,
+            &mut track,
+            &mut opening,
+            sample,
+            ready,
+            captions,
+            levels.effects.presenter_ms,
+        )?;
+        previous_pid = pid;
+        programme.host_pose(sample, mouth);
+        let mixed = if room.scenes.is_some() {
+            inputs.mix_scene(sample, &pcm, &role_pcm)
+        } else {
+            inputs.render(sample, &pcm, None)
+        };
+        let audible = mixed.role_audible(monitor::has_sending_target(), room.recorder.writing());
+        let sound = audio.frame(sample, &mixed, &room.recorder)?;
+        let caption = scripted
+            .as_ref()
+            .and_then(|b| b.caption.as_ref())
+            .or(track.caption.as_ref());
+        for variant in &mut variants {
+            if !standby.active {
+                programme.paint(variant.canvas, picture_time, &mut variant.rgba);
+                if ready && let (Some(cue), Some(overlay)) = (caption, &mut variant.captions) {
+                    overlay.paint(cue, &mut variant.rgba);
+                }
+                programme.paint_credit(variant.canvas, &mut variant.rgba)?;
+            }
+            variant.cover(standby.active);
+            if standby.active
+                && let Some(standin) = &mut backup
+            {
+                standin.paint(variant.canvas, backup_sample, &mut variant.rgba);
+            }
+            variant.publish(room, tick, sample, &mixed.monitor.pcm, &sound)?;
+        }
+        if let Some(voice) = &room.voice {
+            track.encoded(
+                voice,
+                ready && audible,
+                !audible || role_pcm.iter().all(|&v| v == 0),
+            );
+        }
+        if let (Some(player), Some(block)) = (&room.script, &scripted) {
+            player.encoded(block);
+        }
+        if standby.active {
+            backup_sample += N as u64;
+        }
+        room.standby.encoded(standby, sample, false);
+        if room.local_handoff {
+            room.handoff.encoded(revision, sample);
+        }
+        if let Some(s) = &room.scenes
+            && let Some(version) = s.published(&programme.current.scene, sample)
+        {
+            monitor::report(
+                json!({"scene_event":{"id":programme.current.scene.id,"version":version,"sample_48k":sample,"transition":programme.current.transition}}),
+            );
+        }
+        measured_frames += 1;
+        let elapsed = measured_since.elapsed();
+        if tick == 0 || elapsed >= Duration::from_secs(1) {
+            let actual_fps =
+                (tick != 0).then(|| f64::from(measured_frames) / elapsed.as_secs_f64());
+            monitor::report(json!({"programme":{
+                "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps,
+                "renderer_pid":pid,"mouth":mouth,"host_available":ready,
+                "profile":room.config.video,"video_encoders":variants.len(), "audio_encoders":audio.count()
+            }}));
+            measured_since = Instant::now();
+            measured_frames = 0;
+        }
+        tick += 1;
+    }
+    Ok(())
 }

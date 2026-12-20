@@ -14,6 +14,8 @@ fn line(input: &mut impl BufRead) -> Result<Option<Vec<u8>>> {
 }
 
 fn main() -> Result<()> {
+    let layer =
+        std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--transparent"));
     let mut input = io::stdin().lock();
     let mut output = io::BufWriter::new(io::stdout().lock());
     let session: Session = serde_json::from_slice(&line(&mut input)?.ok_or("expected session")?)?;
@@ -27,7 +29,8 @@ fn main() -> Result<()> {
                 output,
                 "{}",
                 serde_json::json!({"ready":ch.manifest.name,"animated":ch.animated(),"format":"RGBA8","report":if ch.report.is_empty(){ch.manifest.attribution.as_str()}else{ch.report.as_str()},
-                    "version":if session.additional.is_empty(){1}else{2},"canvases":session.canvases()?})
+                    "version":if session.additional.is_empty(){1}else{2},"canvases":session.canvases()?,
+                    "alpha":if layer{"straight"}else{"opaque"},"credit":ch.required_credit()})
             )?;
             ch
         }
@@ -44,7 +47,12 @@ fn main() -> Result<()> {
         let pose = cmd.pose()?;
         output.write_all(&cmd.sample_48k.to_le_bytes())?;
         for &[w, h] in &views {
-            output.write_all(character.render(pose, w, h)?.as_raw())?;
+            let frame = if layer {
+                character.render_layer(pose, w, h)?
+            } else {
+                character.render(pose, w, h)?
+            };
+            output.write_all(frame.as_raw())?;
         }
         output.flush()?;
     }

@@ -1,0 +1,539 @@
+//! Frozen launch settings for the independent studio. No platform key, local
+//! audio endpoint or capture binding ever enters the portable scene package.
+pub(crate) mod monitor;
+#[cfg(test)]
+mod tests;
+pub(crate) mod worker;
+use crate::relay::scenes::Editor;
+use eframe::egui;
+use orange_program::{
+    canvas::Canvas,
+    preflight::{Report, Status},
+    recording::{Container, Recording},
+    scene::transition::{Effect, Transition},
+    video::{Profile, Rate, Resolution},
+};
+use serde_json::{Value, json};
+use std::{path::PathBuf, sync::mpsc, time::Duration};
+
+pub(crate) fn nonce() -> Result<String, &'static str> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "无法生成本场标识")?;
+    Ok(format!("{:032x}", u128::from_le_bytes(bytes)))
+}
+#[derive(Default)]
+struct Destination {
+    server: String,
+    key: String,
+    canvas: Canvas,
+}
+struct Review {
+    frozen: Value,
+    rx: mpsc::Receiver<Result<Report, &'static str>>,
+    report: Option<Report>,
+}
+pub(crate) struct Panel {
+    exe: PathBuf,
+    token: String,
+    open: bool,
+    profile: Profile,
+    recording: Option<Recording>,
+    destinations: Vec<Destination>,
+    review: Option<Review>,
+    active: Option<worker::Run>,
+    viewer: monitor::View,
+    effect: Effect,
+    note: String,
+    last_file: Option<String>,
+    ending: bool,
+    resume: Option<(u64, u64)>,
+}
+fn canvas(ui: &mut egui::Ui, value: &mut Canvas) {
+    for c in [Canvas::Landscape, Canvas::Portrait] {
+        ui.selectable_value(value, c, c.label());
+    }
+}
+fn default_recording(directory: PathBuf) -> Recording {
+    Recording {
+        directory,
+        canvas: Some(Canvas::Landscape),
+        segment_seconds: 1800,
+        container: Container::Mp4,
+        keep_recent: None,
+        reserve_mib: 128,
+    }
+}
+impl Panel {
+    pub fn new(editor: &mut Editor) -> Result<Self, Box<dyn std::error::Error>> {
+        let exe = std::env::current_exe()?.with_file_name(format!(
+            "orange-media-worker{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        let token = nonce()?;
+        #[cfg(any(windows, unix))]
+        editor.use_capture_scope(&orange_capture::Scope::new(&token, exe.clone()));
+        #[cfg(not(any(windows, unix)))]
+        let _ = editor;
+        Ok(Self {
+            exe,
+            token,
+            open: std::env::args_os().any(|arg| arg == "--output"),
+            profile: Default::default(),
+            recording: None,
+            destinations: vec![],
+            active: None,
+            review: None,
+            viewer: Default::default(),
+            effect: Effect::Cut,
+            note: String::new(),
+            last_file: None,
+            ending: false,
+            resume: None,
+        })
+    }
+    pub fn busy(&self) -> bool {
+        self.active.is_some()
+    }
+    fn config(&self, editor: &Editor, session: &str) -> Result<Value, &'static str> {
+        if self.recording.is_none() && self.destinations.is_empty() {
+            return Err("请先选择录像目录或添加推流目标");
+        }
+        self.profile.validate()?;
+        if let Some(rec) = &self.recording {
+            rec.validate(true)?;
+        }
+        let scene = editor
+            .ready()
+            .ok_or("请等待草稿保存及预览就绪，核对画面、设备和素材")?;
+        let host = if let Some(key) = scene.host() {
+            let asset = editor
+                .programme_host()
+                .filter(|a| a.content_digest().ok() == Some(key))
+                .ok_or("虚拟形象尚未就绪")?;
+            Some(json!({"asset":asset,"name":"场景形象"}))
+        } else {
+            None
+        };
+        let mix = editor.studio_mix()?;
+        if !mix.valid() {
+            return Err("请检查音频设备与增益设置");
+        }
+        let mut outputs = Vec::new();
+        let mut unique = std::collections::HashSet::new();
+        for (index, d) in self.destinations.iter().enumerate() {
+            let url = orange_program::output::server_url(d.server.trim(), &d.key)
+                .map_err(|_| "请填写 RTMP 或 RTMPS 服务器地址和单独的推流码")?;
+            if !unique.insert((url.clone(), &d.key)) {
+                return Err("同一个推流目标不能发送两次");
+            }
+            outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":d.canvas}));
+        }
+        Ok(json!({
+            "session":{"id":session,"room_id":1,"revision":1,"title":scene.name,"actor_key":scene.host().unwrap_or_default()},
+            "listen":"127.0.0.1:0","app":"studio","stream_key":session,
+            "control_listen":"127.0.0.1:0","control_token":self.token,
+            "video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
+            "destinations":outputs,"recording":self.recording,"mix":mix
+        }))
+    }
+    fn check(&mut self, editor: &Editor, ctx: &egui::Context) -> Result<(), &'static str> {
+        let frozen = self.config(editor, &nonce()?)?;
+        let exe = self.exe.clone();
+        let request = frozen.clone();
+        let ctx = ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("studio-preflight".into())
+            .spawn(move || {
+                let _ = tx.send(worker::inspect(&exe, &request));
+                ctx.request_repaint();
+            })
+            .map_err(|_| "无法启动检查")?;
+        self.review = Some(Review {
+            frozen,
+            rx,
+            report: None,
+        });
+        self.note.clear();
+        Ok(())
+    }
+    fn confirm(&mut self, editor: &Editor, ctx: &egui::Context) -> Result<(), &'static str> {
+        if self.busy() {
+            return Err("已有节目正在输出");
+        }
+        let r = self.review.take().ok_or("请先检查本场设置")?;
+        if !r.report.as_ref().is_some_and(Report::ready) {
+            return Err("开播检查未通过");
+        }
+        let session = r.frozen["session"]["id"].as_str().ok_or("缺少场次标识")?;
+        if self.config(editor, session)? != r.frozen {
+            return Err("场景、输出或设备已更改，请重新检查");
+        }
+        self.active = Some(worker::Run::start(self.exe.clone(), r.frozen, ctx.clone())?);
+        self.viewer = Default::default();
+        self.last_file = None;
+        self.note.clear();
+        self.ending = false;
+        self.resume = None;
+        Ok(())
+    }
+    pub fn toolbar(&mut self, ui: &mut egui::Ui) {
+        ui.toggle_value(&mut self.open, "录制与推流");
+        if let Some(run) = &self.active {
+            let status = run.state();
+            let source = status.snapshot["source"].as_str();
+            if run.stopping() {
+                ui.label("正在结束输出…");
+            } else {
+                ui.colored_label(
+                    egui::Color32::from_rgb(255, 170, 99),
+                    if status.snapshot["standby"]["active"] == true {
+                        "静音备用中"
+                    } else if source == Some("publishing") {
+                        "节目运行中"
+                    } else {
+                        "正在启动输出…"
+                    },
+                );
+                if ui.button("结束本场").clicked() {
+                    self.ending = true;
+                    self.open = true;
+                }
+            }
+        }
+    }
+    pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
+        let state = self.active.as_ref().map(worker::Run::state);
+        if let Some(s) = &state {
+            if let Some(path) = s.snapshot["recording"]["path"].as_str() {
+                self.last_file = Some(path.into());
+            }
+            if let Some(result) = s.result {
+                self.note = match result {
+                    Err(e) => e.into(),
+                    Ok(()) if s.snapshot["recording"]["state"] == "failed" => {
+                        "本场已结束，录像出现错误，请检查最后一段".into()
+                    }
+                    Ok(()) => "本场输出已结束，媒体进程已退出".into(),
+                };
+                self.active = None;
+                self.open = true;
+            } else {
+                ui.ctx().request_repaint_after(Duration::from_millis(300));
+            }
+        }
+        editor.live_output(self.busy());
+        if !self.open {
+            if let Some(run) = &self.active {
+                run.preview(None);
+            }
+            self.viewer = Default::default();
+            return;
+        }
+        ui.group(|ui| {
+            if let (Some(run), Some(status)) = (&self.active, &state) {
+                let s = &status.snapshot;
+                if self.ending {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong("结束录像和所有推流？");
+                        if ui.button("确认结束本场").clicked() {
+                            run.stop();
+                            self.ending = false;
+                        }
+                        if ui.button("继续播出").clicked() {
+                            self.ending = false;
+                        }
+                    });
+                }
+                if let Some(msg) = status.note {
+                    ui.colored_label(ui.visuals().warn_fg_color, msg);
+                }
+                if !run.stopping() {
+                    self.live(ui, s, editor);
+                }
+            } else {
+                self.setup(ui, editor);
+                if !self.note.is_empty() {
+                    ui.label(&self.note);
+                }
+            }
+            if let Some(path) = &self.last_file {
+                ui.label(format!("最近录像 · {path}"));
+            }
+        });
+    }
+    fn setup(&mut self, ui: &mut egui::Ui, editor: &Editor) {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("节目输出");
+            for resolution in Resolution::ALL {
+                ui.selectable_value(
+                    &mut self.profile.resolution,
+                    resolution,
+                    format!("{}p", resolution.short_edge()),
+                );
+            }
+            for rate in [Rate::Fps25, Rate::Fps30] {
+                ui.selectable_value(&mut self.profile.rate, rate, format!("{} fps", rate.fps()));
+            }
+            ui.add(
+                egui::DragValue::new(&mut self.profile.bitrate_kbps)
+                    .speed(50.)
+                    .range(Profile::MIN_KBPS..=Profile::MAX_KBPS)
+                    .suffix(" kbps"),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("选择录像目录…").clicked()
+                && let Some(path) = rfd::FileDialog::new().pick_folder()
+            {
+                self.recording = Some(default_recording(path));
+            }
+            if let Some(rec) = &mut self.recording {
+                canvas(ui, rec.canvas.as_mut().unwrap());
+                ui.selectable_value(&mut rec.container, Container::Mp4, "MP4");
+                ui.selectable_value(&mut rec.container, Container::Flv, "FLV");
+                ui.add(
+                    egui::DragValue::new(&mut rec.segment_seconds)
+                        .range(2..=86400)
+                        .suffix(" 秒分段"),
+                );
+                if ui.button("取消录像").clicked() {
+                    self.recording = None;
+                }
+            } else {
+                ui.weak("不录像");
+            }
+        });
+        if let Some(rec) = &self.recording {
+            ui.label(format!(
+                "本机录像 · {} · 预留 {} MiB",
+                rec.directory.display(),
+                rec.reserve_mib
+            ));
+        }
+        let mut remove = None;
+        for (i, d) in self.destinations.iter_mut().enumerate() {
+            ui.push_id(("dest", i), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("目标 {}", i + 1));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut d.server)
+                            .desired_width(225.)
+                            .hint_text("rtmps://服务器/应用"),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut d.key)
+                            .desired_width(160.)
+                            .password(true)
+                            .hint_text("推流码"),
+                    );
+                    canvas(ui, &mut d.canvas);
+                    if ui.button("移除").clicked() {
+                        remove = Some(i);
+                    }
+                })
+            });
+        }
+        if let Some(i) = remove {
+            self.destinations.remove(i);
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    self.destinations.len() < 16,
+                    egui::Button::new("添加推流目标"),
+                )
+                .clicked()
+            {
+                self.destinations.push(Default::default());
+            }
+            ui.weak("推流码只在本次窗口中使用。检查不会连接目标。");
+            if ui
+                .add_enabled(
+                    self.review.as_ref().is_none_or(|r| r.report.is_some()),
+                    egui::Button::new("检查本场设置"),
+                )
+                .clicked()
+                && let Err(e) = self.check(editor, ui.ctx())
+            {
+                self.note = e.into();
+            }
+        });
+        if let Some(r) = self.review.as_mut()
+            && r.report.is_none()
+        {
+            match r.rx.try_recv() {
+                Ok(Ok(report)) => r.report = Some(report),
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.label("正在检查素材、设备和编码器…");
+                }
+                _ => {
+                    self.note = "检查进程失败，请确认程序完整".into();
+                    self.review = None;
+                }
+            }
+        }
+        if let Some(r) = &self.review
+            && r.report.is_some()
+            && self
+                .config(
+                    editor,
+                    r.frozen["session"]["id"].as_str().unwrap_or_default(),
+                )
+                .as_ref()
+                .ok()
+                != Some(&r.frozen)
+        {
+            self.review = None;
+            self.note = "草稿、设备或目标已变化，请重新检查本场设置。".into();
+        }
+        if let Some(r) = &self.review
+            && let Some(report) = &r.report
+        {
+            for check in &report.checks {
+                if !matches!(check.status, Status::Pass) {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        format!("{} · {}", check.label, check.detail),
+                    );
+                }
+            }
+            if report.ready() {
+                ui.label(format!(
+                    "{} · {} · {} 个画面采集源 · {} 路推流",
+                    r.frozen["scene"]["name"].as_str().unwrap_or("场景"),
+                    self.profile.description(),
+                    r.frozen["captures"].as_object().map_or(0, |o| o.len()),
+                    self.destinations.len()
+                ));
+                if !r.frozen["mix"]["microphone"].is_null() {
+                    ui.colored_label(ui.visuals().warn_fg_color, "含本机麦克风");
+                }
+                if !r.frozen["mix"]["system"].is_null() {
+                    ui.colored_label(ui.visuals().warn_fg_color, "含本机系统声音与通知");
+                }
+                ui.weak(
+                    "输出期间录制和推流独立运行。关闭独立窗口会结束本场。确认平台和声音后再开始。",
+                );
+                let title = if self.destinations.is_empty() {
+                    "确认开始本地录像"
+                } else if self.recording.is_some() {
+                    "确认开始录像与推流"
+                } else {
+                    "确认开始推流"
+                };
+                if ui.button(title).clicked()
+                    && let Err(e) = self.confirm(editor, ui.ctx())
+                {
+                    self.note = e.into();
+                }
+            }
+        }
+    }
+    fn live(&mut self, ui: &mut egui::Ui, s: &Value, editor: &Editor) {
+        let Some(run) = &self.active else { return };
+        if s["source"] != "publishing" {
+            ui.label("正在检查并准备节目…");
+            return;
+        }
+        let scene = &s["scene"];
+        let version = scene["version"].as_u64();
+        ui.horizontal_wrapped(|ui|{
+            ui.strong(format!("正在输出 · {}",scene["name"].as_str().unwrap_or("场景")));
+            if let Some(rev)=s["standby"]["revision"].as_u64(){
+                if s["standby"]["pending"]==true{ui.label("备用切换中…");}
+                else if s["standby"]["active"]==true{
+                    if self.resume==Some((rev,version.unwrap_or(0))){
+                        if ui.button("确认恢复画面和声音").clicked(){
+                            run.send(json!({"command":"set_standby","expected":rev,"active":false,"scene_version":version}));
+                            self.resume=None;
+                        }
+                        if ui.button("取消恢复").clicked(){self.resume=None;}
+                    }else if ui.button("退出静音备用…").clicked(){self.resume=Some((rev,version.unwrap_or(0)));}
+                }else if ui.button("紧急遮挡并静音").clicked(){
+                    run.send(json!({"command":"set_standby","expected":rev,"active":true}));
+                }
+            }
+            if let Some(v)=s["mix"]["version"].as_u64(){
+                if let Ok(mix)=editor.studio_mix() && ui.button("应用调音台参数").clicked(){
+                    run.send(json!({"command":"set_levels","expected":v,"levels":mix.levels}));
+                }
+                if ui.button("断开播出音频输入").clicked(){run.send(json!({"command":"disconnect_audio_inputs"}));}
+            }
+        });
+        let available = [Canvas::Landscape, Canvas::Portrait].map(|c| {
+            self.destinations.iter().any(|d| d.canvas == c)
+                || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
+        });
+        self.viewer.show(ui, s, run, editor, available);
+        let rec = &s["recording"];
+        if let Some(status) = rec["state"].as_str() {
+            ui.horizontal_wrapped(|ui|{
+                let text=match status{"paused"=>"暂停录像","recording"=>"录像中","failed"=>"录像失败","stopped"=>"录像已停止","finishing"=>"正在收尾",_=>"等待关键帧"};
+                ui.label(format!("{text} · {:.1} 秒 · {} 段",rec["duration_ms"].as_u64().unwrap_or(0) as f64/1000.,rec["parts"].as_u64().unwrap_or(0)));
+                if matches!(status,"recording"|"paused")&&ui.button(if status=="paused"{"继续录像"}else{"暂停录像"}).clicked(){
+                    run.send(json!({"command":"pause_recording","paused":status!="paused","expected_run":rec["run"]}));
+                }
+                if !self.destinations.is_empty()&&matches!(status,"recording"|"paused"|"waiting_keyframe")&&ui.button("停止录像，继续推流").clicked(){
+                    run.send(json!({"command":"stop_recording","expected_run":rec["run"]}));
+                }
+                if let Some(e)=rec["error"].as_str(){ui.colored_label(ui.visuals().error_fg_color,e);}
+            });
+        }
+        if !self.destinations.is_empty() && (rec.is_null() || rec["can_restart"] == true) {
+            ui.horizontal_wrapped(|ui|{
+                for c in [Canvas::Landscape,Canvas::Portrait]{
+                    if !self.destinations.iter().any(|d|d.canvas==c) && self.recording.as_ref().and_then(|r|r.canvas)!=Some(c){continue}
+                    if ui.button(format!("另录 {} MP4…",c.label())).clicked() &&
+                        let Some(path)=rfd::FileDialog::new().pick_folder(){
+                        let mut recording=default_recording(path);
+                        recording.canvas=Some(c);
+                        run.send(json!({"command":"start_recording","expected_run":rec["run"].as_u64().unwrap_or(0),"recording":recording}));
+                    }
+                }
+            });
+        }
+        for (i, d) in s["destinations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let number = d["destination"]
+                .as_str()
+                .and_then(|id| id.strip_prefix("target-"))
+                .and_then(|n| n.parse::<usize>().ok())
+                .unwrap_or(i + 1);
+            let orientation = self
+                .destinations
+                .get(number.saturating_sub(1))
+                .map(|v| v.canvas.label())
+                .unwrap_or("");
+            let label = match d["state"].as_str() {
+                Some("sending") => "正在发送",
+                Some("retrying") => "正在重连",
+                Some("stopped") => "已停止",
+                _ => "等待画面",
+            };
+            ui.horizontal_wrapped(|ui|{
+                ui.label(format!("目标 {number} · {orientation} · {label} · {} kbps · 重试 {} 次",d["quality"]["media_kbps"].as_u64().unwrap_or(0),d["quality"]["retries"].as_u64().unwrap_or(0)));
+                if ui.button(if d["enabled"]==false{"重新连接"}else{"停止此路"}).clicked(){
+                    run.send(json!({"command":"set_enabled","id":d["destination"],"enabled":d["enabled"]==false}));
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui|{
+            egui::ComboBox::from_id_salt("studio-transition").selected_text(self.effect.label()).show_ui(ui,|ui|{
+                for e in Effect::ALL{ui.selectable_value(&mut self.effect,e,e.label());}
+            });
+            if let (Some(ready),Some(expected))=(editor.ready(),version){
+                if ready.host().is_some_and(|key|s["host"]["digest"].as_str()!=Some(key)){ui.label("当前节目未预载此形象");}
+                else if ui.add_enabled(scene["pending"]!=true,egui::Button::new(format!("切到预览 · {}",ready.name))).clicked(){
+                    let transition=Transition{effect:self.effect,duration_ms:if self.effect==Effect::Cut{0}else{600}};
+                    run.send(json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition}));
+                }
+            }
+        });
+        ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。参数只修改现有音轨，换设备需重新开播。平台观看状态需另行核对。");
+    }
+}

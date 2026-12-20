@@ -1,4 +1,6 @@
-use crate::{encode::FRAME_SAMPLES, monitor};
+#[cfg(target_os = "macos")]
+use crate::apple_speech as orange_voice;
+use crate::monitor;
 use orange_dialogue::{Dialogue, Exchange, Reply};
 use serde_json::json;
 use std::collections::VecDeque;
@@ -368,8 +370,33 @@ fn prepare(
     Ok(())
 }
 
+/// Advance only the visual cursor during the initial sync interval.
+/// Speech stays in its cancellable clip and is never copied to a second
+/// playback queue. Only audio actually sent advances the spoken position.
+#[derive(Clone, Copy)]
+pub struct Timing {
+    delay: usize,
+    remaining: usize,
+}
+impl Timing {
+    pub fn new(ms: u16) -> Self {
+        let delay = usize::from(ms) * (crate::encode::RATE / 1000);
+        Self {
+            delay,
+            remaining: delay,
+        }
+    }
+    pub fn next<const N: usize>(&mut self) -> (usize, usize) {
+        let advance = self.delay - self.remaining;
+        let silence = self.remaining.min(N);
+        self.remaining -= silence;
+        (advance, silence)
+    }
+}
+
 #[derive(Default)]
 pub struct Track {
+    timing: Option<Timing>,
     pub caption: Option<crate::captions::Cue>,
     silence_id: Option<u64>,
     onset: Option<u64>,
@@ -380,14 +407,15 @@ pub struct Track {
     completed: Vec<String>,
 }
 impl Track {
-    pub fn block(
+    pub fn block<const N: usize>(
         &mut self,
         voice: &Voice,
         sample: u64,
         captions: bool,
-    ) -> ([i16; FRAME_SAMPLES], u8, Option<u64>) {
+        delay_ms: u16,
+    ) -> ([i16; N], u8, Option<u64>) {
         self.caption = None;
-        let mut block = [0; FRAME_SAMPLES];
+        let mut block = [0; N];
         let mut s = voice.state.lock().expect("live voice");
         if let Some(turn) = &s.turn
             && turn.first_sample.is_none()
@@ -414,8 +442,51 @@ impl Track {
                 ..Default::default()
             };
         }
-        let mut pos = 0;
-        while pos < FRAME_SAMPLES {
+        if self.timing.is_none() && !turn.ready.is_empty() {
+            self.timing = Some(Timing::new(delay_ms));
+        }
+        let (mut ahead, silence) = self.timing.as_mut().map_or((0, 0), Timing::next::<N>);
+        let mut visual_count = 0;
+        let mut power = 0.;
+        for (clip, offset) in self
+            .clip
+            .iter()
+            .map(|c| (c, self.cursor))
+            .chain(turn.ready.iter().map(|c| (c, 0)))
+        {
+            let available = clip.pcm.len() - offset;
+            if ahead >= available {
+                ahead -= available;
+                continue;
+            }
+            let start = offset + ahead;
+            ahead = 0;
+            let n = (N - visual_count).min(clip.pcm.len() - start);
+            if captions && (visual_count == 0 || n >= N / 2) {
+                self.caption = Some(crate::captions::Cue::new(
+                    &clip.text,
+                    "",
+                    start + n / 2,
+                    clip.pcm.len(),
+                ));
+            }
+            power += clip.pcm[start..start + n]
+                .iter()
+                .map(|&v| (f32::from(v) / 32768.).powi(2))
+                .sum::<f32>();
+            visual_count += n;
+            if visual_count == N {
+                break;
+            }
+        }
+        let rms = (power / N as f32).sqrt();
+        self.mouth = if visual_count == 0 {
+            0.
+        } else {
+            self.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.)
+        };
+        let mut pos = silence;
+        while pos < N {
             if self.clip.is_none() {
                 let Some(clip) = turn.ready.pop_front() else {
                     break;
@@ -429,15 +500,7 @@ impl Track {
                 self.cursor = 0;
             }
             let clip = self.clip.as_ref().unwrap();
-            let n = (clip.pcm.len() - self.cursor).min(FRAME_SAMPLES - pos);
-            if captions && n > 0 && (pos == 0 || n >= FRAME_SAMPLES / 2) {
-                self.caption = Some(crate::captions::Cue::new(
-                    &clip.text,
-                    "",
-                    self.cursor + n / 2,
-                    clip.pcm.len(),
-                ));
-            }
+            let n = (clip.pcm.len() - self.cursor).min(N - pos);
             block[pos..pos + n].copy_from_slice(&clip.pcm[self.cursor..self.cursor + n]);
             self.cursor += n;
             pos += n;
@@ -445,26 +508,18 @@ impl Track {
                 self.completed.push(self.clip.take().unwrap().text);
             }
         }
-        if pos == 0 {
-            self.mouth = 0.;
-            return (block, 0, Some(self.id));
+        if pos == silence {
+            return (block, self.mouth.round() as u8, Some(self.id));
         }
         turn.end_sample = sample + pos as u64;
         if turn.first_audible.is_none() {
             const WINDOW: usize = 960;
-            let voiced = block.as_chunks::<WINDOW>().0.iter().position(|w| {
+            let voiced = block.chunks(WINDOW).position(|w| {
                 let power: i64 = w.iter().map(|&v| i64::from(v) * i64::from(v)).sum();
-                power > 650 * 650 * WINDOW as i64
+                power > 650 * 650 * w.len() as i64
             });
             self.onset = voiced.map(|i| sample + (i * WINDOW) as u64);
         }
-        let rms = (block
-            .iter()
-            .map(|&v| (f32::from(v) / 32768.).powi(2))
-            .sum::<f32>()
-            / FRAME_SAMPLES as f32)
-            .sqrt();
-        self.mouth = self.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
         (block, self.mouth.round() as u8, Some(self.id))
     }
     pub fn encoded(&mut self, voice: &Voice, audible: bool, silent: bool) {

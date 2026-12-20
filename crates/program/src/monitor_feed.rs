@@ -1,7 +1,7 @@
 //! Authenticated local monitor stream, version 1. All integers and PCM are little endian.
 use std::io::{self, Read};
 pub const VERSION: &str = "orange-monitor-pcm-jpeg/1";
-pub const RATE: u32 = 48000;
+pub const RATE: u32 = crate::signal::SAMPLE_RATE;
 pub const SAMPLES: usize = 1920;
 pub const MAX_JPEG: usize = 48 * 1024;
 pub struct Block {

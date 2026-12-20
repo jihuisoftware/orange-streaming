@@ -1,0 +1,479 @@
+//! The encoder never waits for file I/O. A slow recorder is closed rather
+//! than dropping individual dependent frames or blocking the RTMP senders.
+#[cfg(test)]
+mod tests;
+mod writer;
+
+use crate::rtmp::{Headers, Message};
+use orange_program::{
+    canvas::Canvas,
+    recording::{Fault, MIB, Recording, Run},
+};
+use orange_sessions::Reporter;
+use serde_json::{Value, json};
+use std::time::Instant;
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{self, SyncSender},
+    },
+    thread::{self, JoinHandle},
+};
+
+const MAX_PACKETS: usize = 192;
+pub fn check_directory(spec: &Recording) -> Result<Option<u64>, &'static str> {
+    use std::io::Write;
+    let path = &spec.directory;
+    if !path.is_dir() {
+        return Err("录像目录不存在，请重新选择目录");
+    }
+    let free = writer::available(path);
+    spec.check_space(free).map_err(Fault::label)?;
+    let mut probe = tempfile::Builder::new()
+        .prefix(".orange-check-")
+        .tempfile_in(path)
+        .map_err(|_| "录像目录不可写，请检查目录权限")?;
+    probe
+        .write_all(b"Orange Streaming")
+        .and_then(|()| probe.as_file().sync_all())
+        .map_err(|_| "录像目录试写失败，请检查磁盘空间与权限")?;
+    probe
+        .close()
+        .map_err(|_| "无法清理录像目录中的临时检查文件，请检查目录权限")?;
+    Ok(free)
+}
+const MAX_BYTES: usize = 16 * 1024 * 1024;
+
+enum Item {
+    Media(Message, Option<Box<Headers>>),
+    Boundary,
+}
+impl Item {
+    fn size(&self) -> usize {
+        match self {
+            Self::Media(Message::Video(_, p) | Message::Audio(_, p), headers) => {
+                p.len()
+                    + headers.as_ref().map_or(0, |h| {
+                        h.video.as_ref().map_or(0, |v| v.len())
+                            + h.audio.as_ref().map_or(0, |a| a.len())
+                    })
+            }
+            _ => 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Issue {
+    code: Fault,
+    text: &'static str,
+}
+impl From<Fault> for Issue {
+    fn from(code: Fault) -> Self {
+        Self {
+            code,
+            text: code.label(),
+        }
+    }
+}
+impl From<&'static str> for Issue {
+    fn from(text: &'static str) -> Self {
+        Self {
+            code: Fault::Container,
+            text,
+        }
+    }
+}
+impl Issue {
+    fn io(err: std::io::Error, fallback: Fault) -> Self {
+        if err.kind() == std::io::ErrorKind::StorageFull
+            || (cfg!(windows) && matches!(err.raw_os_error(), Some(39 | 112)))
+        {
+            Fault::DiskFull.into()
+        } else {
+            fallback.into()
+        }
+    }
+}
+#[derive(Default)]
+struct Progress {
+    in_flight: Option<Instant>,
+    max_write_ms: u64,
+    expired: u32,
+    retention_failed: bool,
+    parts: u32,
+    bytes: u64,
+    duration_ms: u64,
+    path: Option<std::path::PathBuf>,
+    free_bytes: Option<u64>,
+    writing: bool,
+    failure: Option<Issue>,
+}
+#[derive(Default)]
+struct Shared {
+    run: Option<(u64, Recording)>,
+    queued_packets: AtomicUsize,
+    peak_packets: AtomicUsize,
+    #[cfg(test)]
+    injection: tests::Injection,
+    peak_queued: AtomicUsize,
+    progress: Mutex<Progress>,
+    queued_bytes: AtomicUsize,
+    history: Option<Reporter>,
+}
+struct WriteGuard<'a>(&'a Shared);
+impl Drop for WriteGuard<'_> {
+    fn drop(&mut self) {
+        let mut p = self.0.progress.lock().unwrap();
+        if let Some(at) = p.in_flight.take() {
+            p.max_write_ms = p.max_write_ms.max(at.elapsed().as_millis() as u64);
+        }
+    }
+}
+impl Shared {
+    fn begin_write(&self) -> WriteGuard<'_> {
+        self.progress.lock().unwrap().in_flight = Some(Instant::now());
+        WriteGuard(self)
+    }
+    fn report(&self, closed: bool) {
+        if let (Some(reporter), Some((number, spec))) = (&self.history, &self.run) {
+            let p = self.progress.lock().unwrap();
+            reporter.recording_run(Run {
+                number: *number,
+                container: spec.container,
+                canvas: spec.canvas,
+                reserve_mib: spec.reserve_mib,
+                last_free_mib: p.free_bytes.map(|n| n / MIB),
+                parts: p.parts,
+                bytes: p.bytes,
+                duration_ms: p.duration_ms,
+                peak_queued_bytes: self.peak_queued.load(Ordering::Relaxed),
+                peak_queued_packets: self.peak_packets.load(Ordering::Relaxed),
+                max_write_ms: p
+                    .max_write_ms
+                    .max(p.in_flight.map_or(0, |t| t.elapsed().as_millis() as u64)),
+                fault: p.failure.map(|e| e.code),
+                closed,
+                retention_failed: p.retention_failed,
+            });
+        }
+    }
+    fn event(&self, state: &str) {
+        if let Some(reporter) = &self.history {
+            reporter.observe(&json!({"recording_event":state}));
+        }
+    }
+    fn fail(&self, reason: Issue) {
+        let mut p = self.progress.lock().unwrap();
+        if p.failure.is_none() {
+            p.failure = Some(reason);
+            p.writing = false;
+            drop(p);
+            self.event("recording_failed");
+            self.report(false);
+        }
+    }
+}
+
+struct Job {
+    spec: Recording,
+    tx: Option<SyncSender<Item>>,
+    shared: Arc<Shared>,
+    thread: JoinHandle<()>,
+    paused: bool,
+}
+impl Job {
+    fn enqueue(&mut self, item: Item) {
+        if self.thread.is_finished() || self.shared.progress.lock().unwrap().failure.is_some() {
+            self.tx = None;
+            return;
+        }
+        let Some(tx) = self.tx.as_ref() else { return };
+        let bytes = item.size();
+        let total = self.shared.queued_bytes.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        let packets = self.shared.queued_packets.fetch_add(1, Ordering::Relaxed) + 1;
+        let fault = if total > MAX_BYTES {
+            Some(Fault::QueueBytes)
+        } else if packets > MAX_PACKETS {
+            Some(Fault::QueuePackets)
+        } else {
+            match tx.try_send(item) {
+                Ok(()) => None,
+                Err(mpsc::TrySendError::Full(_)) => Some(Fault::QueuePackets),
+                Err(mpsc::TrySendError::Disconnected(_)) => Some(Fault::Writer),
+            }
+        };
+        if let Some(code) = fault {
+            self.shared.queued_bytes.fetch_sub(bytes, Ordering::Relaxed);
+            self.shared.queued_packets.fetch_sub(1, Ordering::Relaxed);
+            self.shared.fail(code.into());
+            self.tx = None;
+        } else {
+            self.shared.peak_queued.fetch_max(total, Ordering::Relaxed);
+            self.shared
+                .peak_packets
+                .fetch_max(packets, Ordering::Relaxed);
+        }
+    }
+
+    fn status(&self) -> Value {
+        let p = self.shared.progress.lock().unwrap();
+        let state = if p.failure.is_some() {
+            "failed"
+        } else if self.thread.is_finished() {
+            "stopped"
+        } else if self.tx.is_none() {
+            "finishing"
+        } else if self.paused {
+            "paused"
+        } else if p.writing {
+            "recording"
+        } else {
+            "waiting_keyframe"
+        };
+        let busy_ms = p.in_flight.map_or(0, |t| t.elapsed().as_millis() as u64);
+        let finished = self.thread.is_finished();
+        let queued = if finished {
+            0
+        } else {
+            self.shared.queued_bytes.load(Ordering::Relaxed)
+        };
+        let remaining = p.free_bytes.and_then(|free| {
+            if p.duration_ms < 3000 || p.bytes == 0 {
+                return None;
+            }
+            let available = free
+                .saturating_sub(self.spec.reserve_bytes())
+                .saturating_sub(queued as u64);
+            Some(
+                (u128::from(available) * u128::from(p.duration_ms) / (1000 * u128::from(p.bytes)))
+                    .min(u128::from(u64::MAX)) as u64,
+            )
+        });
+        json!({"state":state, "canvas":self.spec.canvas, "parts":p.parts,
+             "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
+             "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
+             "queued_packets":if finished{0}else{self.shared.queued_packets.load(Ordering::Relaxed)},
+             "peak_queued_packets":self.shared.peak_packets.load(Ordering::Relaxed),"packet_limit":MAX_PACKETS,"byte_limit":MAX_BYTES,
+             "container":self.spec.container,
+             "keep_recent":self.spec.keep_recent,"expired":p.expired,"retention_failed":p.retention_failed,
+             "path":p.path, "bytes":p.bytes, "duration_ms":p.duration_ms,
+             "free_bytes":p.free_bytes,
+             "peak_queued_bytes":self.shared.peak_queued.load(Ordering::Relaxed),
+             "queued_bytes":queued,"fault":p.failure.map(|e|e.code),
+             "error":p.failure.map(|e|e.text)})
+    }
+}
+
+#[derive(Default)]
+pub struct Recorder {
+    next: AtomicUsize,
+    #[cfg(test)]
+    inject: Mutex<tests::Injection>,
+    // At most one failed writer may finish in the background while its
+    // replacement records to a different directory. No unbounded retries.
+    retiring: Mutex<Option<Job>>,
+    job: Mutex<Option<Job>>,
+    history: Option<Reporter>,
+}
+impl Recorder {
+    pub fn new(history: Option<Reporter>) -> Self {
+        Self {
+            history,
+            ..Self::default()
+        }
+    }
+    fn check(job: Option<&Job>, expected: Option<u64>) -> Result<(), &'static str> {
+        let current = job
+            .and_then(|j| j.shared.run.as_ref().map(|r| r.0))
+            .unwrap_or(0);
+        if expected.is_some_and(|n| n != current) {
+            return Err("recording changed");
+        }
+        Ok(())
+    }
+    pub fn start(&self, spec: Recording) -> Result<(), &'static str> {
+        self.start_if(spec, None)
+    }
+    pub fn start_if(&self, spec: Recording, expected: Option<u64>) -> Result<(), &'static str> {
+        let mut job = self.job.lock().unwrap();
+        Self::check(job.as_ref(), expected)?;
+        let mut retiring = self.retiring.lock().unwrap();
+        if retiring.as_ref().is_some_and(|j| j.thread.is_finished()) {
+            *retiring = None;
+        }
+        if retiring
+            .as_ref()
+            .is_some_and(|j| j.spec.directory == spec.directory)
+        {
+            return Err("recording busy");
+        }
+        let redirect = job.as_ref().is_some_and(|j| !j.thread.is_finished());
+        if let Some(current) = job.as_ref()
+            && redirect
+            && (retiring.is_some()
+                || current.spec.directory == spec.directory
+                || current.shared.progress.lock().unwrap().failure.is_none())
+        {
+            return Err("recording busy");
+        }
+        let (tx, rx) = mpsc::sync_channel(MAX_PACKETS);
+        let number = self.next.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+        let shared = Arc::new(Shared {
+            run: Some((number, spec.clone())),
+            #[cfg(test)]
+            injection: std::mem::take(&mut *self.inject.lock().unwrap()),
+            history: self.history.clone(),
+            ..Default::default()
+        });
+        let writer = shared.clone();
+        let settings = spec.clone();
+        let thread = thread::Builder::new()
+            .name("local-recording".into())
+            .spawn(move || {
+                writer.report(false);
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    writer::run(&settings, &writer, &rx)
+                }));
+                match run {
+                    Ok(Err(reason)) => writer.fail(reason),
+                    Err(_) => writer.fail(Fault::Writer.into()),
+                    Ok(Ok(())) => {
+                        if writer.progress.lock().unwrap().failure.is_none() {
+                            writer.event("recording_stopped");
+                        }
+                    }
+                }
+                writer.report(true);
+            })
+            .map_err(|_| "recording thread unavailable")?;
+        if redirect && let Some(mut previous) = job.take() {
+            previous.tx = None;
+            *retiring = Some(previous);
+        }
+        *job = Some(Job {
+            spec,
+            tx: Some(tx),
+            shared,
+            thread,
+            paused: false,
+        });
+        Ok(())
+    }
+
+    pub fn send(&self, canvas: Option<Canvas>, headers: &Headers, msg: &Message) {
+        let key = match msg {
+            Message::Video(_, data) if data.get(1) == Some(&1) => data[0] == 0x17,
+            Message::Audio(_, data) if data.get(1) == Some(&1) => false,
+            _ => return,
+        };
+        let mut guard = self.job.lock().unwrap();
+        if let Some(job) = guard.as_mut()
+            && job.tx.is_some()
+            && !job.paused
+            && job.spec.canvas == canvas
+        {
+            let snapshot = key.then(|| {
+                Box::new(Headers {
+                    metadata: None,
+                    video: headers.video.clone(),
+                    audio: headers.audio.clone(),
+                })
+            });
+            job.enqueue(Item::Media(msg.clone(), snapshot));
+        }
+    }
+    pub fn disconnected(&self) {
+        if let Some(job) = self.job.lock().unwrap().as_mut() {
+            job.enqueue(Item::Boundary);
+        }
+    }
+    #[cfg(test)]
+    pub fn pause(&self, paused: bool) -> Result<(), &'static str> {
+        self.pause_if(paused, None)
+    }
+    pub fn pause_if(&self, paused: bool, expected: Option<u64>) -> Result<(), &'static str> {
+        let mut guard = self.job.lock().unwrap();
+        Self::check(guard.as_ref(), expected)?;
+        let job = guard
+            .as_mut()
+            .filter(|j| {
+                j.tx.is_some()
+                    && !j.thread.is_finished()
+                    && j.shared.progress.lock().unwrap().failure.is_none()
+            })
+            .ok_or("recording inactive")?;
+        if paused != job.paused {
+            job.paused = paused;
+            if paused {
+                job.enqueue(Item::Boundary);
+            }
+            job.shared.event(if paused {
+                "recording_paused"
+            } else {
+                "recording_resumed"
+            });
+        }
+        Ok(())
+    }
+    pub fn armed(&self) -> bool {
+        self.job.lock().unwrap().as_ref().is_some_and(|j| {
+            j.tx.is_some()
+                && !j.thread.is_finished()
+                && j.shared.progress.lock().unwrap().failure.is_none()
+        })
+    }
+    pub fn audio_failed(&self) {
+        if let Some(job) = self.job.lock().unwrap().as_mut() {
+            job.shared.fail(Fault::Audio.into());
+            job.tx = None;
+        }
+    }
+    pub fn writing(&self) -> bool {
+        self.job.lock().unwrap().as_ref().is_some_and(|j| {
+            let p = j.shared.progress.lock().unwrap();
+            j.tx.is_some() && !j.paused && p.writing && p.failure.is_none()
+        })
+    }
+    pub fn status(&self) -> Value {
+        let guard = self.job.lock().unwrap();
+        let Some(active) = guard.as_ref() else {
+            return Value::Null;
+        };
+        let mut status = active.status();
+        let retiring = self.retiring.lock().unwrap();
+        let older = retiring.as_ref().filter(|j| !j.thread.is_finished());
+        if let Some(old) = older {
+            status["draining_run"] = json!(old.shared.run.as_ref().map(|r| r.0));
+            status["busy_directory"] = json!(old.spec.directory);
+        } else if status["state"] == "failed" && status["can_restart"] == false {
+            status["can_redirect"] = true.into();
+            status["busy_directory"] = json!(active.spec.directory);
+        }
+        status
+    }
+    pub fn stop(&self) {
+        let _ = self.stop_if(None);
+    }
+    pub fn stop_if(&self, expected: Option<u64>) -> Result<(), &'static str> {
+        let mut job = self.job.lock().unwrap();
+        Self::check(job.as_ref(), expected)?;
+        if let Some(job) = job.as_mut() {
+            job.tx = None;
+        }
+        Ok(())
+    }
+    pub fn finish(&self) -> bool {
+        let mut complete = true;
+        let job = self.job.lock().unwrap().take();
+        let retiring = self.retiring.lock().unwrap().take();
+        for mut job in [job, retiring].into_iter().flatten() {
+            job.tx = None;
+            if job.thread.join().is_err() || job.shared.progress.lock().unwrap().failure.is_some() {
+                complete = false;
+            }
+        }
+        complete
+    }
+}

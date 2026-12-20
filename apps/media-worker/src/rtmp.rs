@@ -75,20 +75,50 @@ impl Headers {
 }
 
 #[derive(Clone)]
+pub struct Routed {
+    pub message: Message,
+    pub video_number: Option<u64>,
+}
+#[derive(Clone)]
 pub struct Feed {
-    tx: broadcast::Sender<Message>,
+    tx: broadcast::Sender<Routed>,
+    video_number: Arc<std::sync::atomic::AtomicU64>,
     headers: Arc<Mutex<Headers>>,
+    recorder: Arc<crate::recording::Recorder>,
+    canvas: Option<orange_program::canvas::Canvas>,
 }
 
 impl Feed {
-    pub fn new() -> Self {
+    pub fn new(
+        recorder: Arc<crate::recording::Recorder>,
+        canvas: Option<orange_program::canvas::Canvas>,
+    ) -> Self {
         Self {
+            recorder,
+            canvas,
             tx: broadcast::channel(128).0,
+            video_number: Default::default(),
             headers: Default::default(),
         }
     }
 
     pub fn send(&self, msg: Message) -> Result<()> {
+        self.dispatch(msg, true)
+    }
+
+    pub fn audio(&self, stream: &[Message], recording: Option<&[Message]>) -> Result<()> {
+        for packet in stream {
+            self.dispatch(packet.clone(), recording.is_none())?;
+        }
+        if let Some(packets) = recording {
+            let headers = self.headers.lock().expect("feed header lock");
+            for packet in packets {
+                self.recorder.send(self.canvas, &headers, packet);
+            }
+        }
+        Ok(())
+    }
+    fn dispatch(&self, msg: Message, include_recorder: bool) -> Result<()> {
         match &msg {
             Message::Video(_, p) if p.len() < 5 || p[0] & 0x0f != 7 || p[1] > 2 => {
                 return Err(io::Error::new(
@@ -109,11 +139,21 @@ impl Feed {
         }
         let mut headers = self.headers.lock().expect("feed header lock");
         headers.update(&msg);
-        let _ = self.tx.send(msg);
+        if include_recorder {
+            self.recorder.send(self.canvas, &headers, &msg);
+        }
+        let video_number = matches!(&msg,Message::Video(_,p) if p.get(1)==Some(&1)).then(|| {
+            self.video_number
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        });
+        let _ = self.tx.send(Routed {
+            message: msg,
+            video_number,
+        });
         Ok(())
     }
 
-    pub fn subscribe(&self) -> (Headers, broadcast::Receiver<Message>) {
+    pub fn subscribe(&self) -> (Headers, broadcast::Receiver<Routed>) {
         let headers = self.headers.lock().expect("feed header lock");
         (headers.clone(), self.tx.subscribe())
     }

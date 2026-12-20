@@ -172,6 +172,54 @@ impl Editor {
                             );
                         }
                     });
+                let mut valid_scene = true;
+                if room.scene.is_none()
+                    && room.asset.is_none()
+                    && cal
+                        .routes
+                        .iter()
+                        .any(|r| Some(r.id) == self.route && r.needs_source)
+                {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "该线路没有默认角色，请先选择主场景或团队角色。",
+                    );
+                    valid_scene = false;
+                }
+                if let Some(v) = &room.scene {
+                    ui.strong(format!(
+                        "主场景「{}」· 备用 {}",
+                        v.name,
+                        room.backup
+                            .as_ref()
+                            .map_or("默认暂停画面", |b| b.name.as_str())
+                    ));
+                    ui.monospace(&v.digest);
+                    if v.host.is_none() {
+                        ui.weak("普通场景只播素材与画面，房间开场词与角色节目单不播出。");
+                    }
+                    if let Some(route) = cal.routes.iter().find(|r| Some(r.id) == self.route) {
+                        if !route.scene_ready {
+                            valid_scene = false;
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                "所选线路没有支持场景的在线执行端。",
+                            );
+                        }
+                        let asset = room
+                            .asset
+                            .as_ref()
+                            .map(|a| &a.digest)
+                            .or(route.actor_digest.as_ref());
+                        if v.host.as_ref().is_some_and(|host| Some(host) != asset) {
+                            valid_scene = false;
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                "请先匹配场景中使用的角色版本。",
+                            );
+                        }
+                    }
+                }
                 ui.checkbox(&mut self.immediate, "立即开播");
                 if !self.immediate {
                     ui.label("本机开播时间（年-月-日 时:分:秒）");
@@ -187,7 +235,13 @@ impl Editor {
                 });
                 if let Some(route) = self.route
                     && ui
-                        .button(format!("提交已保存版本 {} 的播出排期", room.revision))
+                        .add_enabled(
+                            valid_scene,
+                            egui::Button::new(format!(
+                                "提交已保存版本 {} 的播出排期",
+                                room.revision
+                            )),
+                        )
                         .clicked()
                 {
                     let start = if self.immediate {
@@ -235,6 +289,33 @@ impl Editor {
                 {
                     self.preview.show(ui, s, &route.canvases, base, token);
                 }
+                if let Some(digest) = &s.scene_digest {
+                    ui.label(format!("冻结场景 · {digest}"));
+                    if let Some(b) = &s.backup_digest {
+                        ui.weak(format!("静音备用 · {b}"));
+                    }
+                    match self.console.scene_mode(s).or(s.scene_output.as_deref()) {
+                        Some("pending") => {
+                            ui.weak("节点正在切换画面");
+                        }
+                        Some("backup") => {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                "本次执行使用静音备用场景",
+                            );
+                        }
+                        Some("slate") => {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                "本次执行使用默认暂停画面",
+                            );
+                        }
+                        Some("primary") => {
+                            ui.weak("本次执行使用主场景");
+                        }
+                        _ => {}
+                    }
+                }
                 if let Some(digest) = &s.asset_digest {
                     ui.label(format!("冻结角色摘要：{digest}"));
                 }
@@ -245,7 +326,7 @@ impl Editor {
                     action = Some(command);
                 }
                 if s.attempts > 1 && s.state == "sending" {
-                    ui.strong("已接管 · 正在发送备用节目");
+                    ui.strong(format!("已接管 · 第 {} 代执行进程", s.attempts));
                 }
                 if let Some(voice) = &s.required_voice
                     && s.state == "queued"
@@ -288,6 +369,21 @@ impl Editor {
                             local_time(r.began),
                             r.reason.as_deref().unwrap_or("执行中")
                         ));
+                        for event in &r.scene_changes {
+                            let mode = match event.output.as_str() {
+                                "primary" => "主场景",
+                                "backup" => "静音备用场景",
+                                _ => "静音暂停画面",
+                            };
+                            ui.weak(format!(
+                                "  #{} · 版本 {} · {:.2} 秒切至{} · 节点处理 {} ms",
+                                event.receipt,
+                                event.revision,
+                                event.sample_48k as f64 / 48000.,
+                                mode,
+                                event.elapsed_ms
+                            ));
+                        }
                     }
                 }
                 ui.label(format!(

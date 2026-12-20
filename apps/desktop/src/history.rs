@@ -1,9 +1,14 @@
 use eframe::egui;
 use orange_sessions::{Record, Summary};
 use std::sync::mpsc;
+pub(crate) mod calibration;
+mod recovery;
+mod timeline;
 
 #[derive(Default)]
 pub struct History {
+    recovery: recovery::Panel,
+    calibration: calibration::Panel,
     pub template: Option<(String, orange_program::rundown::Rundown, String)>,
     export_status: String,
     exporting: Option<mpsc::Receiver<orange_sessions::Result<std::path::PathBuf>>>,
@@ -107,6 +112,8 @@ impl History {
         if self.pending.is_some() {
             ui.spinner();
         }
+        self.recovery.tools(ui);
+        self.calibration.tools(ui);
         let mut pick = None;
         for row in &self.rows {
             let state = if row.end.is_none() {
@@ -141,11 +148,13 @@ impl History {
             ui.separator();
             ui.label(format!("场次 {id}"));
             ui.label(format!(
-                "开播草稿版本 {}　节目源 {}　角色 {}",
+                "开播草稿版本 {}　节目源 {}",
                 r.revision,
-                label(&r.mode),
-                r.actor
+                label(&r.mode)
             ));
+            if r.mode == "native" || (r.mode == "scene" && r.actor != "scene") {
+                ui.label(format!("角色 {}", r.actor));
+            }
             if !r.opening.is_empty() {
                 ui.collapsing("本场开场词", |ui| {
                     ui.label(&r.opening);
@@ -208,6 +217,99 @@ impl History {
                     self.template = Some((r.opening.clone(), r.rundown.clone(), r.actor.clone()));
                 }
             }
+            if !r.recording_runs.is_empty() {
+                ui.strong("录制与磁盘状态");
+                for run in &r.recording_runs {
+                    ui.group(|ui|{
+                        ui.label(format!("第 {} 次 · {} · {} 段 · {:.1} 秒 · {:.2} MiB",run.number,run.container.extension().to_ascii_uppercase(),run.parts,run.duration_ms as f64/1000.,run.bytes as f64/1048576.));
+                        let last=run.last_free_mib.map_or("未读取".to_owned(),|n|format!("{n} MiB"));
+                        ui.weak(format!("预留 {} MiB · 最近可用 {last} · 队列峰值 {} 包 / {:.1} KiB · 最慢写入 {} ms",
+                             run.reserve_mib,run.peak_queued_packets,run.peak_queued_bytes as f64/1024.,run.max_write_ms));
+                        if let Some(fault)=run.fault{
+                            ui.colored_label(ui.visuals().error_fg_color,fault.label());
+                        }
+                        if !run.closed {ui.weak("还未收到本次写入结束记录，请核对分段状态。");}
+                        if run.retention_failed {ui.weak("部分旧分段未能清理。");}
+                    });
+                }
+            }
+            if !r.recordings.is_empty() {
+                let ended = self
+                    .rows
+                    .iter()
+                    .any(|row| row.id == *id && row.end.is_some());
+                let total: u64 = r
+                    .recordings
+                    .iter()
+                    .filter(|p| !p.expired)
+                    .map(|p| p.bytes)
+                    .sum();
+                ui.strong(format!(
+                    "本地录像 · {} 段 · {:.2} MiB",
+                    r.recordings.len(),
+                    total as f64 / 1048576.
+                ));
+                for (index, part) in r.recordings.iter().enumerate() {
+                    if part.expired {
+                        ui.weak(format!("第 {} 段 · 已按滚动保留设置清理", index + 1));
+                        continue;
+                    }
+                    ui.push_id(index, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(format!(
+                                "第 {} 段 · {} · {} · {:.1} 秒 · {:.2} MiB · {}",
+                                index + 1,
+                                if part.path.ends_with(".mp4") {
+                                    "MP4"
+                                } else {
+                                    "FLV"
+                                },
+                                match part.canvas.as_str() {
+                                    "portrait" => "竖屏",
+                                    "landscape" => "横屏",
+                                    _ => "原画幅",
+                                },
+                                part.duration_ms as f64 / 1000.,
+                                part.bytes as f64 / 1048576.,
+                                if part.complete {
+                                    "已保存"
+                                } else if !ended {
+                                    "录制中或等待收尾"
+                                } else {
+                                    "未正常结束，需检查文件"
+                                }
+                            ));
+                            if ui.small_button("复制录像路径").clicked() {
+                                ui.ctx().copy_text(part.path.clone());
+                            }
+                            self.recovery.controls(ui, &part.path, room, id, ended);
+                            if part.complete
+                                && part.path.ends_with(".mp4")
+                                && r.mode == "test_pattern"
+                            {
+                                self.calibration.control(ui, &part.path);
+                            }
+                        });
+                        ui.label(&part.path);
+                        self.calibration.detail(ui, &part.path);
+                        for copy in r.copies.iter().filter(|copy| copy.original == part.path) {
+                            ui.push_id(&copy.path, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(format!(
+                                        "恢复副本 · {} 帧 · {:.2} MiB",
+                                        copy.frames,
+                                        copy.bytes as f64 / 1048576.
+                                    ));
+                                    if ui.small_button("复制副本路径").clicked() {
+                                        ui.ctx().copy_text(copy.path.clone());
+                                    }
+                                    ui.label(&copy.path);
+                                });
+                            });
+                        }
+                    });
+                }
+            }
             for o in &r.outputs {
                 ui.group(|ui| {
                     ui.strong(format!("{} · {}", o.id, o.host));
@@ -235,9 +337,12 @@ impl History {
                         o.sending_ms as f64 / 1000.,
                         o.retries
                     ));
+                    ui.push_id((&o.id, id), |ui| timeline::show(ui, o));
                 });
             }
-            if r.viewing.is_empty() {
+            if r.outputs.is_empty() {
+                ui.label("本场仅录制，未推流。");
+            } else if r.viewing.is_empty() {
                 ui.label("观看端状态：待核验");
             } else {
                 ui.collapsing("观看端人工记录（按连接）", |ui| {
@@ -259,6 +364,7 @@ impl History {
             {
                 export_to = Some((id.clone(), path));
             }
+            ui.weak("诊断含场次编号、每分钟发送质量、断线与恢复、录像写入故障及分段统计和观看核验结果。目标使用代号，省略服务器地址、密钥、录制路径与播报内容。");
             if !self.export_status.is_empty() {
                 ui.label(&self.export_status);
             }
@@ -293,6 +399,19 @@ fn label(value: &str) -> &str {
         "worker_error" => "后台错误",
         "source" => "节目源",
         "native" => "角色节目",
+        "test_pattern" => "测试信号",
+        "scene" => "场景节目",
+        "scene_take" => "场景切换",
+        "video_profile" => "视频输出",
+        "handoff" => "主持交接",
+        "recording" => "本地录像",
+        "recording_started" => "新建录像分段",
+        "recording_paused" => "暂停录制",
+        "recording_resumed" => "恢复录制",
+        "recording_stopped" => "录制结束",
+        "recording_failed" => "录制失败",
+        "recording_expired" => "旧录像分段已清理",
+        "retention_failed" => "旧录像分段清理失败",
         "external" => "外部输入",
         "output" => "目标状态",
         "output_error" => "发送错误",
@@ -332,6 +451,9 @@ impl Overview {
             ui.heading("直播间总览");
             refresh = ui.button("刷新状态").clicked();
         });
+        ui.label(
+            "在直播中控制作场景、接入外部节目或使用测试信号。使用 2D 或 3D 形象时，可先进入角色排练。",
+        );
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(result) => {
@@ -383,13 +505,20 @@ impl Overview {
                     name
                 });
                 if let Some(r) = live {
-                    ui.label(format!(
-                        "场次进行中 · {} 秒　发送 {}/{} 路　重试 {} 路",
-                        r.elapsed_ms / 1000,
-                        r.sending,
-                        r.targets,
-                        r.retrying
-                    ));
+                    if r.targets == 0 {
+                        ui.label(format!(
+                            "本地场次进行中 · {} 秒 · 未推流",
+                            r.elapsed_ms / 1000
+                        ));
+                    } else {
+                        ui.label(format!(
+                            "场次进行中 · {} 秒　发送 {}/{} 路　重试 {} 路",
+                            r.elapsed_ms / 1000,
+                            r.sending,
+                            r.targets,
+                            r.retrying
+                        ));
+                    }
                     if r.stale {
                         ui.label("最近一次记录超过 10 秒，请在中控查看实时状态。");
                     }
@@ -399,11 +528,11 @@ impl Overview {
                     ui.label("正在读取场次");
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("排练").clicked() {
-                        open = Some((*id, false));
-                    }
                     if ui.button("直播中控").clicked() {
                         open = Some((*id, true));
+                    }
+                    if ui.button("角色排练").clicked() {
+                        open = Some((*id, false));
                     }
                 });
             });

@@ -1,0 +1,1031 @@
+//! Exercise only the test child window. No display enumeration or screen readback.
+use super::pattern::{start_executable, wait_exit};
+use super::*;
+use base64::Engine;
+use orange_program::scene::{
+    Deck, Input, Rect,
+    capture::{Kind, Target},
+};
+use windows::{
+    Win32::{
+        Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Graphics::Gdi::*,
+        System::LibraryLoader::GetModuleHandleW,
+        UI::WindowsAndMessaging::*,
+    },
+    core::w,
+};
+
+const CLASS: &str = "OrangeTestSurface";
+unsafe extern "system" fn paint(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_PAINT => {
+                let mut ps = PAINTSTRUCT::default();
+                let hdc = BeginPaint(hwnd, &mut ps);
+                let mut area = RECT::default();
+                let _ = GetClientRect(hwnd, &mut area);
+                let colour = if GetWindowLongPtrW(hwnd, GWLP_USERDATA) == 0 {
+                    0x2020dc
+                } else {
+                    0x28dc28
+                };
+                let brush = CreateSolidBrush(COLORREF(colour));
+                FillRect(hdc, &area, brush);
+                let _ = DeleteObject(brush.into());
+                let _ = EndPaint(hwnd, &ps);
+                LRESULT(0)
+            }
+            WM_APP => {
+                match w.0 {
+                    1 | 4 => {
+                        let large = w.0 == 1;
+                        SetWindowLongPtrW(hwnd, GWLP_USERDATA, isize::from(large));
+                        let _ = SetWindowPos(
+                            hwnd,
+                            None,
+                            0,
+                            0,
+                            if large { 360 } else { 320 },
+                            if large { 220 } else { 180 },
+                            SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
+                        );
+                        let _ = InvalidateRect(Some(hwnd), None, true);
+                    }
+                    5 | 6 => {
+                        SetWindowLongPtrW(hwnd, GWLP_USERDATA, isize::from(w.0 == 5));
+                        let _ = InvalidateRect(Some(hwnd), None, true);
+                    }
+                    2 => {
+                        let _ = ShowWindow(hwnd, SW_HIDE);
+                    }
+                    _ => {
+                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                        let _ = InvalidateRect(Some(hwnd), None, true);
+                    }
+                }
+                LRESULT(0)
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(hwnd, msg, w, l),
+        }
+    }
+}
+
+struct TestWindow {
+    hwnd: HWND,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+impl TestWindow {
+    fn open() -> Self {
+        let (tx, rx) = mpsc::channel();
+        let thread = std::thread::spawn(move || unsafe {
+            let instance = GetModuleHandleW(None).unwrap().into();
+            let class = w!("OrangeTestSurface");
+            let wc = WNDCLASSW {
+                hInstance: instance,
+                lpszClassName: class,
+                lpfnWndProc: Some(paint),
+                ..Default::default()
+            };
+            assert_ne!(RegisterClassW(&wc), 0);
+            let hwnd = CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                class,
+                w!("Orange Streaming capture test"),
+                WS_POPUP,
+                48,
+                48,
+                320,
+                180,
+                None,
+                None,
+                Some(instance),
+                None,
+            )
+            .unwrap();
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            tx.send(hwnd.0 as usize).unwrap();
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                DispatchMessageW(&msg);
+            }
+            let _ = UnregisterClassW(class, Some(instance));
+        });
+        let hwnd = HWND(rx.recv_timeout(Duration::from_secs(5)).unwrap() as *mut _);
+        Self {
+            hwnd,
+            thread: Some(thread),
+        }
+    }
+    fn target(&self) -> Target {
+        let mut process = 0;
+        let thread = unsafe { GetWindowThreadProcessId(self.hwnd, Some(&mut process)) };
+        assert_eq!(process, std::process::id());
+        Target::Window {
+            handle: self.hwnd.0 as u64,
+            process,
+            thread,
+            class: CLASS.into(),
+        }
+    }
+    fn change(&self, n: usize) {
+        unsafe {
+            PostMessageW(Some(self.hwnd), WM_APP, WPARAM(n), LPARAM(0)).unwrap();
+        }
+    }
+}
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn wait_colour(addr: &str, expected: [u8; 3], missing: bool) -> u64 {
+    let end = Instant::now() + Duration::from_secs(12);
+    let mut observed = None;
+    loop {
+        let s = admin(
+            addr,
+            json!({"command":"snapshot","preview":true,"canvas":"landscape"}),
+        );
+        assert_ne!(s["source"], "failed", "{}", s["source_error"]);
+        if s["scene"]["version"].is_u64()
+            && let Some(jpeg) = s["preview"]["jpeg"].as_str()
+        {
+            let img = image::load_from_memory(
+                &base64::engine::general_purpose::STANDARD
+                    .decode(jpeg)
+                    .unwrap(),
+            )
+            .unwrap()
+            .to_rgb8();
+            let colour = img.get_pixel(160, 90).0;
+            let unavailable = s["scene"]["capture_issues"]["2"].is_string();
+            observed = Some((colour, unavailable, s["preview"]["sample_48k"].as_u64()));
+            if unavailable == missing
+                && colour.iter().zip(expected).all(|(a, b)| a.abs_diff(b) < 30)
+            {
+                assert!(img.get_pixel(8, 12)[0] > 180);
+                let sample = s["preview"]["sample_48k"].as_u64().unwrap();
+                eprintln!(
+                    "frame at {sample} samples: centre {colour:?}, unavailable={unavailable}"
+                );
+                return sample;
+            }
+        }
+        assert!(
+            Instant::now() < end,
+            "expected {expected:?} missing={missing}, observed {observed:?}, capture status: {}",
+            s["scene"]
+        );
+        std::thread::sleep(Duration::from_millis(60));
+    }
+}
+
+#[test]
+#[ignore = "opens a dedicated non-activating colour window, requires Windows Graphics Capture and FFmpeg"]
+fn selected_window_resize_hide_restore_close_and_record() {
+    let window = TestWindow::open();
+    let dir = tempfile::tempdir().unwrap();
+    let mut scene = Deck::default().current().clone();
+    scene
+        .add(Input::Capture {
+            standby_on_loss: false,
+            source: Kind::Window,
+            target: Some(window.target()),
+            stretch: false,
+        })
+        .unwrap();
+    scene.layers[1].landscape.bounds = Rect {
+        x: 100,
+        y: 100,
+        w: 800,
+        h: 800,
+    };
+    let id = "11110000222200003333000044440000";
+    let executable = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_orange-media-worker")));
+    eprintln!("Capture worker: {}", executable.display());
+    let (mut worker, addr) = start_executable(
+        &executable,
+        dir.path(),
+        json!([]),
+        json!({
+            "session":{"id":id,"room_id":1,"revision":1,"title":"窗口采集验证","actor_key":"scene"},
+            "recording":{"directory":dir.path(),"canvas":"landscape","segment_seconds":60},
+            "scene":scene,"captures":scene.bindings()
+        }),
+    );
+    let red = wait_colour(&addr, [220, 32, 32], false);
+    let mut next = scene.clone();
+    next.name = "测试窗口 · 切场后".into();
+    next.layers[1].landscape.bounds.x = 50;
+    let take = json!({"command":"take_scene","expected":0,"session_id":id,"scene":next,"captures":next.bindings()});
+    for _ in 0..2 {
+        let reply = admin(&addr, take.clone());
+        assert_eq!(reply["accepted"], 1, "{reply}");
+    }
+    let end = Instant::now() + Duration::from_secs(4);
+    loop {
+        let s = admin(&addr, json!({"command":"snapshot"}));
+        if s["scene"]["version"] == 1 {
+            assert_eq!(
+                s["scene"]["capture_sources"],
+                json!([{"layer":2,"kind":"window"}])
+            );
+            assert!(!s.to_string().contains(CLASS));
+            break;
+        }
+        assert!(Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    window.change(1);
+    let green = wait_colour(&addr, [40, 220, 40], false);
+    for _ in 0..3 {
+        window.change(4);
+        wait_colour(&addr, [220, 32, 32], false);
+        window.change(1);
+        wait_colour(&addr, [40, 220, 40], false);
+    }
+    window.change(2);
+    let hidden = wait_colour(&addr, [45, 52, 63], true);
+    window.change(3);
+    let restored = wait_colour(&addr, [40, 220, 40], false);
+    // Change both pixels and extent while hidden. A stale green texture
+    // from before the hide cannot satisfy the red-after-restore check.
+    window.change(2);
+    let hidden_again = wait_colour(&addr, [45, 52, 63], true);
+    window.change(4);
+    window.change(3);
+    let small = wait_colour(&addr, [220, 32, 32], false);
+    window.change(2);
+    let third = wait_colour(&addr, [45, 52, 63], true);
+    window.change(1);
+    window.change(3);
+    let large = wait_colour(&addr, [40, 220, 40], false);
+    assert!(restored < hidden_again && hidden_again < small && small < third && third < large);
+    drop(window);
+    let closed = wait_colour(&addr, [45, 52, 63], true);
+    assert!(red < green && green < hidden && hidden < restored && large < closed);
+    let retry = admin(
+        &addr,
+        json!({"command":"take_scene","expected":1,"session_id":id,"scene":scene,"captures":scene.bindings()}),
+    );
+    assert!(retry["error"].is_string(), "{retry}");
+    assert_eq!(
+        admin(&addr, json!({"command":"snapshot"}))["scene"]["version"],
+        1
+    );
+    let last = wait_colour(&addr, [45, 52, 63], true);
+    assert!(last >= closed);
+    std::thread::sleep(Duration::from_millis(350));
+    assert_eq!(
+        admin(&addr, json!({"command":"shutdown","session_id":id}))["stopping"],
+        true
+    );
+    wait_exit(&mut worker);
+    let history = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, id).unwrap();
+    assert_eq!(history.recordings.len(), 1);
+    let path = Path::new(&history.recordings[0].path);
+    let video = packets(path, "v");
+    assert!(
+        video
+            .windows(2)
+            .all(|p| (seconds(&p[1]) - seconds(&p[0]) - 0.04).abs() < 0.001)
+    );
+    let raw = decode(
+        path,
+        &[
+            "-an",
+            "-vf",
+            "scale=16:16:flags=neighbor",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let frames = raw.as_chunks::<768>().0;
+    assert_eq!(frames.len(), video.len());
+    for (sample, colour) in [
+        (red, [220, 32, 32]),
+        (green, [40, 220, 40]),
+        (hidden, [45, 52, 63]),
+        (restored, [40, 220, 40]),
+        (hidden_again, [45, 52, 63]),
+        (small, [220, 32, 32]),
+        (third, [45, 52, 63]),
+        (large, [40, 220, 40]),
+        (closed, [45, 52, 63]),
+    ] {
+        let frame = &frames[sample as usize / 1920];
+        assert!(
+            frame[408..411]
+                .iter()
+                .zip(colour)
+                .all(|(a, b)| a.abs_diff(b) < 32)
+        );
+    }
+    eprintln!("{} continuous decoded video frames", frames.len());
+    if let Some(root) = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE") {
+        let dest = PathBuf::from(root).join(format!(
+            "window-{}-{}.flv",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
+        std::fs::copy(path, &dest).unwrap();
+        eprintln!("Window evidence: {}", dest.display());
+    }
+}
+
+#[test]
+#[ignore = "dedicated non-activating colour window, Windows Graphics Capture, two local FFmpeg receivers"]
+fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
+    use super::{
+        profiles::{ID, config, finish, wait, worker},
+        standby::{check, evidence, switch},
+    };
+    use orange_program::{
+        scene::{ImageStore, Scene},
+        video::{Profile, Rate, Resolution},
+    };
+    let window = TestWindow::open();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let data = root.join("Orange Streaming");
+    let mut music = super::media::generate(&ImageStore::new(&data), root, "wav");
+    music.repeat = true;
+    let mut scene = Scene::new(6, "不导出的场景名称".into());
+    scene.background = [223, 30, 28];
+    scene.add(Input::Media { clip: music }).unwrap();
+    scene
+        .add(Input::Capture {
+            source: Kind::Window,
+            standby_on_loss: true,
+            stretch: true,
+            target: Some(window.target()),
+        })
+        .unwrap();
+    // Only the portrait programme needs this window. Losing it must also protect landscape.
+    scene.layers[1].landscape.visible = false;
+    let spec = Profile {
+        resolution: Resolution::P540,
+        rate: Rate::Fps30,
+        bitrate_kbps: 1400,
+        encoder: None,
+    };
+    let mut cfg = config(root, &spec);
+    cfg["scene"] = json!(scene);
+    cfg["captures"] = json!(scene.bindings());
+    cfg["mix"] = json!({});
+    cfg["recording"]["container"] = "mp4".into();
+    cfg["recording"]["canvas"] = "portrait".into();
+    let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let servers = ports
+        .each_ref()
+        .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()));
+    drop(ports);
+    let mut sinks =
+        [0, 1].map(|i| receiver(&format!("{}/check", servers[i]), root, &format!("net{i}")));
+    let (mut process, addr) = start_executable(
+        &worker(),
+        root,
+        json!([
+            {"id":"wide","server":servers[0],"stream_key":"check","canvas":"landscape"},
+            {"id":"tall","server":servers[1],"stream_key":"check","canvas":"portrait"}
+        ]),
+        cfg,
+    );
+    let live = wait(&addr, |s| {
+        s["destinations"]
+            .as_array()
+            .is_some_and(|v| v.len() == 2 && v.iter().all(|d| d["state"] == "sending"))
+    });
+    assert_eq!(live["scene"]["capture_sources"][0]["standby_on_loss"], true);
+    assert_eq!(live["standby"]["active"], false);
+    let (_, mut feed) = super::listening::subscribe(&addr, CONTROL_KEY, ID);
+    use orange_program::monitor_feed::Block;
+    for _ in 0..34 {
+        assert!(
+            Block::read(&mut feed)
+                .unwrap()
+                .pcm
+                .iter()
+                .any(|v| v.unsigned_abs() > 1000)
+        );
+    }
+    let hide = Instant::now();
+    window.change(2);
+    let on = wait(&addr, |s| {
+        s["standby"]["active"] == true && s["standby"]["pending"] == false
+    });
+    let hide_ms = hide.elapsed().as_millis();
+    let start = on["standby"]["sample_48k"].as_u64().unwrap();
+    let loss = json!({"scene":6,"layer":2,"source":"window"});
+    assert_eq!(on["standby"]["blocked_by"], loss);
+    assert_eq!(on["standby"]["trigger"], loss);
+    assert!(on["scene"]["capture_issues"]["2"].is_string());
+    assert!(!on.to_string().contains(CLASS));
+    let restore = json!({"command":"set_standby","expected":1,"session_id":ID,"active":false,"scene_version":0});
+    assert_eq!(
+        admin(&addr, restore.clone())["error"],
+        "protected source missing"
+    );
+    let mut silence = 0;
+    let mut previous = None;
+    for _ in 0..28 {
+        let b = Block::read(&mut feed).unwrap();
+        if let Some(at) = previous {
+            assert_eq!(b.sample, at + 1920);
+        }
+        previous = Some(b.sample);
+        if b.sample + 1920 > start {
+            assert!(b.pcm.iter().all(|v| *v == 0));
+            silence += 1;
+        }
+    }
+    assert!(silence >= 18);
+    drop(feed);
+    window.change(3);
+    let resumed = wait(&addr, |s| {
+        s["standby"]["blocked_by"].is_null() && s["scene"]["capture_issues"]["2"].is_null()
+    });
+    assert_eq!(resumed["standby"]["active"], true);
+    assert_eq!(resumed["standby"]["trigger"], loss);
+    scene.id = 7;
+    scene.background = [30, 185, 50];
+    scene.layers.pop();
+    assert_eq!(
+        admin(
+            &addr,
+            json!({"command":"take_scene","session_id":ID,"scene":scene,"expected":0})
+        )["accepted"],
+        1
+    );
+    wait(&addr, |s| {
+        s["scene"]["version"] == 1
+            && s["recording"]["duration_ms"].as_u64().unwrap_or_default() * 48 > start + 80000
+    });
+    assert_eq!(admin(&addr, restore)["error"], "standby scene changed");
+    let off = switch(&addr, 1, false, Some(1));
+    assert!(off["standby"]["trigger"].is_null());
+    let end = off["standby"]["sample_48k"].as_u64().unwrap();
+    wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() * 48 > end + 60000
+    });
+    let file = finish(&mut process, &addr, root, &spec);
+    let out = evidence("window");
+    let mut result = json!({"on":on["standby"],"after_window_returns":resumed["standby"],"off":off["standby"],"hide_to_observation_ms":hide_ms,"silent_monitor_blocks":silence});
+    for (i, sink) in sinks.iter_mut().enumerate() {
+        wait_exit(sink);
+        let path = root.join(format!("net{i}.flv"));
+        let name = ["landscape", "portrait"][i];
+        result[name] = check(&path, end - start);
+        if let Some(out) = &out {
+            std::fs::copy(path, out.join(format!("{name}.flv"))).unwrap();
+        }
+    }
+    result["recording"] = check(&file, end - start);
+    let mut diag = vec![];
+    orange_sessions::export(&data, 1, ID, &mut diag).unwrap();
+    let diag = String::from_utf8(diag).unwrap();
+    assert!(diag.contains("来源中断备用 · 场景 #6 · 窗口 #2"));
+    assert!(
+        !diag.contains(CLASS) && !diag.contains("不导出的场景名称") && !diag.contains("127.0.0.1")
+    );
+    eprintln!("{result}");
+    if let Some(out) = out {
+        std::fs::write(out.join("diagnostics.jsonl"), diag).unwrap();
+        std::fs::copy(file, out.join("portrait.mp4")).unwrap();
+        std::fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&result).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+#[ignore = "dedicated non-activating colour window, Windows Graphics Capture, local recording"]
+fn closing_outgoing_window_during_dissolve_blocks_restoration_until_cut_finishes() {
+    use super::profiles::{ID, config, finish, wait, worker};
+    use orange_program::{
+        scene::Scene,
+        video::{Profile, Resolution},
+    };
+    let window = TestWindow::open();
+    let dir = tempfile::tempdir().unwrap();
+    let mut scene = Scene::new(4, "演示".into());
+    scene
+        .add(Input::Capture {
+            source: Kind::Window,
+            standby_on_loss: true,
+            stretch: true,
+            target: Some(window.target()),
+        })
+        .unwrap();
+    let spec = Profile {
+        resolution: Resolution::P540,
+        ..Default::default()
+    };
+    let mut cfg = config(dir.path(), &spec);
+    cfg["scene"] = json!(scene);
+    cfg["captures"] = json!(scene.bindings());
+    let (mut process, addr) = start_executable(&worker(), dir.path(), json!([]), cfg);
+    wait(&addr, |s| {
+        s["scene"]["version"] == 0
+            && s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 500
+    });
+    let mut next = Scene::new(5, "后续节目".into());
+    next.background = [30, 185, 50];
+    assert_eq!(
+        admin(
+            &addr,
+            json!({"command":"take_scene","scene":next,"session_id":ID,"expected":0,"transition":{"effect":"dissolve","duration_ms":2000}})
+        )["accepted"],
+        1
+    );
+    let cut = wait(&addr, |s| {
+        s["scene"]["transition"]["elapsed_ms"]
+            .as_u64()
+            .unwrap_or_default()
+            >= 200
+    });
+    let at = cut["scene"]["transition"]["start_sample_48k"]
+        .as_u64()
+        .unwrap();
+    drop(window);
+    let held = wait(&addr, |s| {
+        s["standby"]["active"] == true && s["standby"]["pending"] == false
+    });
+    assert_eq!(held["standby"]["blocked_by"]["scene"], 4);
+    assert_eq!(held["scene"]["pending"], true);
+    let start = held["standby"]["sample_48k"].as_u64().unwrap();
+    assert!(start > at && start < at + 96000);
+    let after = wait(&addr, |s| {
+        s["scene"]["version"] == 1 && s["standby"]["blocked_by"].is_null()
+    });
+    assert_eq!(after["standby"]["active"], true);
+    let live = super::standby::switch(&addr, 1, false, Some(1));
+    let end = live["standby"]["sample_48k"].as_u64().unwrap();
+    wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() * 48 > end + 24000
+    });
+    let file = finish(&mut process, &addr, dir.path(), &spec);
+    let raw = decode(
+        &file,
+        &[
+            "-an",
+            "-vf",
+            "scale=128:128:flags=area",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let pics = raw.as_chunks::<49152>().0;
+    let first = (start / 1920) as usize;
+    let last = (end / 1920) as usize;
+    assert!(pics[first - 1][0] > 100 && pics[last][1] > 140);
+    for pic in &pics[first..last] {
+        assert!(pic[0] < 40 && pic[1] < 50 && pic[2] < 65);
+        assert!(
+            pic.as_chunks::<3>()
+                .0
+                .iter()
+                .any(|p| p[0] > 180 && p[1] > 100 && p[2] < 110)
+        );
+    }
+    if let Some(out) = super::standby::evidence("dissolve") {
+        std::fs::copy(file, out.join("cut.flv")).unwrap();
+        std::fs::write(out.join("result.json"),serde_json::to_vec_pretty(&json!({"transition_start":at,"enter":held["standby"],"after":after["standby"],"return":live["standby"],"slate_frames":last-first})).unwrap()).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "dedicated test window, independent preview and media processes, FFmpeg"]
+fn shared_preview_and_live_keep_one_source_through_detach_and_take() {
+    use super::profiles::{ID, config, finish, wait, worker};
+    use orange_capture::{Inputs, Scope};
+    use orange_program::{
+        canvas::Canvas,
+        scene::{Compositor, Pictures, Scene},
+        video::{Profile, Resolution},
+    };
+    let window = TestWindow::open();
+    let profile = Profile {
+        resolution: Resolution::P540,
+        ..Default::default()
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let mut scene = Scene::new(1, "全屏".into());
+    scene
+        .add(Input::Capture {
+            source: Kind::Window,
+            target: Some(window.target()),
+            stretch: true,
+            standby_on_loss: false,
+        })
+        .unwrap();
+    let scope = Scope::new(CONTROL_KEY, worker());
+    let preview = |s: &Scene| {
+        let mut input = Inputs::default();
+        input.sync_in(s.bindings(), Some(&scope));
+        input.wait_ready(Duration::from_secs(5)).unwrap();
+        input
+    };
+    let draft = preview(&scene);
+    let marker = draft.sample().instances[&1];
+    let mut cfg = config(dir, &profile);
+    cfg["scene"] = json!(scene);
+    cfg["captures"] = json!(scene.bindings());
+    cfg["recording"]["container"] = "mp4".into();
+    let (mut process, addr) = start_executable(&worker(), dir, json!([]), cfg);
+    let active = wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 500
+    });
+    assert_eq!(active["scene"]["capture_instances"]["1"], marker);
+    assert!(!active.to_string().contains(CLASS));
+    let mut next = Scene::new(2, "画中画".into());
+    next.add(Input::Solid { rgb: [20, 60, 210] }).unwrap();
+    next.add(scene.layers[0].input.clone()).unwrap();
+    next.layers[1].landscape.bounds = Rect {
+        x: 500,
+        y: 500,
+        w: 500,
+        h: 500,
+    };
+    next.layers[1].landscape.crop = Rect {
+        x: 0,
+        y: 50,
+        w: 900,
+        h: 900,
+    };
+    let inset = preview(&next);
+    assert_eq!(inset.sample().instances[&2], marker);
+    let mut compositor =
+        Compositor::with_pictures(&next, Canvas::Landscape, true, &Pictures::default()).unwrap();
+    let mut pixels = vec![0; 320 * 180 * 4];
+    compositor.render_frames(0, &mut pixels, &inset.sample().frames);
+    assert!(pixels[2] > 180 && pixels[(150 * 320 + 280) * 4] > 180);
+    // Stop both preview subscriptions for longer than the helper's idle grace.
+    drop(draft);
+    drop(inset);
+    std::thread::sleep(Duration::from_millis(600));
+    let detached = admin(&addr, json!({"command":"snapshot"}));
+    assert_eq!(detached["scene"]["capture_instances"]["1"], marker);
+    assert!(
+        detached["scene"]["capture_issues"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    );
+    let reattached = preview(&next);
+    assert_eq!(reattached.sample().instances[&2], marker);
+    assert_eq!(
+        admin(
+            &addr,
+            json!({"command":"take_scene","scene":next,"captures":next.bindings(),"session_id":ID,"expected":0})
+        )["accepted"],
+        1
+    );
+    let taken = wait(&addr, |s| s["scene"]["version"] == 1);
+    let at = taken["scene"]["sample_48k"].as_u64().unwrap();
+    assert_eq!(taken["scene"]["capture_instances"]["2"], marker);
+    wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() * 48 > at + 42000
+    });
+    let path = finish(&mut process, &addr, dir, &profile);
+    std::thread::sleep(Duration::from_millis(550));
+    let last = reattached.sample();
+    assert_eq!(last.instances[&2], marker);
+    assert!(last.frames[&2].get_pixel(15, 15)[0] > 175);
+    drop(reattached);
+    let raw = decode(
+        &path,
+        &[
+            "-an",
+            "-vf",
+            "scale=32:32:flags=area",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let pics = raw.as_chunks::<3072>().0;
+    let index = (at / 1920) as usize;
+    assert!(index > 20 && pics.len() > index + 15);
+    assert!(pics[..index].iter().all(|p| p[0] > 170 && p[2] < 70));
+    assert!(
+        pics[index..]
+            .iter()
+            .all(|p| p[2] > 170 && p[0] < 80 && p[(27 * 32 + 27) * 3] > 170)
+    );
+    let mut diag = vec![];
+    orange_sessions::export(&dir.join("Orange Streaming"), 1, ID, &mut diag).unwrap();
+    let diag = String::from_utf8(diag).unwrap();
+    for private in [
+        CONTROL_KEY,
+        CLASS,
+        &marker.to_string(),
+        "capture_instances",
+        "OrangeStreaming-Capture",
+    ] {
+        assert!(!diag.contains(private));
+    }
+    let proof = json!({"same_instance_before_and_after_take":true,"preview_detach_ms":600,"preview_alive_after_worker_ms":550,"full_frames":index,"inset_frames":pics.len()-index,"sample_48k":at,"capture_issues_on_detach":detached["scene"]["capture_issues"]});
+    eprintln!("{proof}");
+    if let Some(out) = super::standby::evidence("shared-window") {
+        std::fs::copy(path, out.join("shared.mp4")).unwrap();
+        std::fs::write(out.join("diagnostics.jsonl"), diag).unwrap();
+        std::fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&proof).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+#[ignore = "one dedicated colour window and a local recording with independent FFmpeg decoding"]
+fn window_key_is_preview_only_until_the_take_and_does_not_hide_a_lost_capture() {
+    use super::profiles::{ID, config, finish, wait, worker};
+    use orange_program::{
+        canvas::Canvas,
+        scene::{
+            Compositor, Scene,
+            effects::{Effects, Key},
+        },
+        video::Profile,
+    };
+    let window = TestWindow::open();
+    let tmp = tempfile::tempdir().unwrap();
+    let spec = Profile::default();
+    let mut s = Scene::new(1, "窗口抠像".into());
+    s.background = [26, 56, 178];
+    s.add(Input::Solid { rgb: [230, 65, 32] }).unwrap();
+    s.layers[0].landscape.bounds.h = 100;
+    s.add(Input::Capture {
+        source: Kind::Window,
+        standby_on_loss: false,
+        stretch: true,
+        target: Some(window.target()),
+    })
+    .unwrap();
+    s.layers[1].landscape.bounds = Rect {
+        x: 100,
+        y: 100,
+        w: 800,
+        h: 800,
+    };
+    let mut cfg = config(tmp.path(), &spec);
+    cfg["scene"] = json!(s);
+    cfg["captures"] = json!(s.bindings());
+    let (mut process, addr) = start_executable(&worker(), tmp.path(), json!([]), cfg);
+    wait_colour(&addr, [220, 32, 32], false);
+    window.change(1);
+    let green = wait_colour(&addr, [40, 220, 40], false);
+    let scope = orange_capture::Scope::new(CONTROL_KEY, worker());
+    let mut feed = orange_capture::Inputs::default();
+    feed.sync_in(s.bindings(), Some(&scope));
+    feed.wait_ready(Duration::from_secs(5)).unwrap();
+    let snapshot = feed.sample();
+    let current = admin(&addr, json!({"command":"snapshot"}));
+    assert_eq!(
+        current["scene"]["capture_instances"]["2"],
+        snapshot.instances[&2]
+    );
+    s.layers[1].landscape.effects = Effects {
+        key: Some(Key::default()),
+        radius: 15,
+        border: 25,
+        brightness: 30,
+        ..Default::default()
+    };
+    let mut preview = Compositor::prepare(&s, Canvas::Landscape, true).unwrap();
+    let mut pixels = vec![0; 320 * 180 * 4];
+    preview.render_frames(0, &mut pixels, &snapshot.frames);
+    assert_eq!(
+        pixels.as_chunks::<4>().0[90 * 320 + 160],
+        [26, 56, 178, 255]
+    );
+    std::thread::sleep(Duration::from_millis(450));
+    assert!(wait_colour(&addr, [40, 220, 40], false) >= green);
+    assert_eq!(
+        admin(
+            &addr,
+            json!({"session_id":ID,"command":"take_scene","scene":s,"captures":s.bindings(),"expected":0})
+        )["accepted"],
+        1
+    );
+    let cut = wait(&addr, |snap| snap["scene"]["version"] == 1);
+    let at = cut["scene"]["sample_48k"].as_u64().unwrap();
+    let keyed = wait_colour(&addr, [26, 56, 178], false);
+    assert!(keyed >= at);
+    std::thread::sleep(Duration::from_millis(500));
+    drop(window);
+    let lost = wait_colour(&addr, [45, 52, 63], true);
+    std::thread::sleep(Duration::from_millis(400));
+    let file = finish(&mut process, &addr, tmp.path(), &spec);
+    let raw = decode(
+        &file,
+        &[
+            "-an",
+            "-vf",
+            "scale=128:72:flags=area",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let frames = raw.as_chunks::<27648>().0;
+    // The 14 px stroke starts at y=72. A 10:1 area resize mixes it
+    // with the backing colour on both rows. Check its native interior.
+    let full = decode(
+        &file,
+        &[
+            "-an",
+            "-vf",
+            "crop=8:8:636:74",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let strokes = full.as_chunks::<192>().0;
+    assert_eq!(strokes.len(), frames.len());
+    let pixel =
+        |n: u64, x: usize, y: usize| frames[(n / 1920) as usize].as_chunks::<3>().0[y * 128 + x];
+    for n in (green..at).step_by(1920) {
+        let c = pixel(n, 64, 36);
+        assert!(c[1] > 180 && c[2] < 85, "{n} {c:?}");
+    }
+    for n in (at..=keyed + 15360).step_by(1920) {
+        let c = pixel(n, 64, 36);
+        assert!(c[0] < 60 && c[2] > 150, "{n} {c:?}");
+        let line = &strokes[(n / 1920) as usize];
+        assert!(
+            line.iter().all(|v| *v > 220),
+            "missing white border {line:?}"
+        );
+    }
+    let neutral = pixel(lost, 64, 36);
+    assert!(strokes[(lost / 1920) as usize].iter().all(|v| *v < 100));
+    assert!(
+        neutral
+            .iter()
+            .zip([45, 52, 63])
+            .all(|(a, b)| a.abs_diff(b) < 15)
+    );
+    if let Some(out) = super::standby::evidence("window-key") {
+        std::fs::copy(file, out.join("window.flv")).unwrap();
+        std::fs::write(out.join("result.json"),serde_json::to_vec_pretty(&json!({"first_green":green,"take":at,"first_keyed_preview":keyed,"after_close":lost,"neutral":neutral,"video_frames":frames.len()})).unwrap()).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "dedicated test window and two independent local capture layers"]
+fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_standby() {
+    use super::{
+        calibration::evidence,
+        profiles::{config, finish, wait, worker},
+        standby::switch,
+    };
+    use orange_program::{
+        scene::Scene,
+        video::{Profile, Rate, Resolution},
+    };
+    let proof = evidence("window");
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let window = TestWindow::open();
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = Profile {
+            resolution: Resolution::P540,
+            rate,
+            ..Default::default()
+        };
+        let mut scene = Scene::new(1, "同步窗口".into());
+        for i in 0..2 {
+            scene
+                .add(Input::Capture {
+                    source: Kind::Window,
+                    stretch: true,
+                    target: Some(window.target()),
+                    standby_on_loss: false,
+                })
+                .unwrap();
+            scene.layers[i].landscape.bounds = Rect {
+                x: i as u16 * 500,
+                y: 0,
+                w: 500,
+                h: 1000,
+            };
+        }
+        scene.layers[1].video_delay_ms = 400;
+        let mut cfg = config(tmp.path(), &profile);
+        cfg["scene"] = json!(scene);
+        cfg["captures"] = json!(scene.bindings());
+        cfg["recording"]["container"] = "mp4".into();
+        let (mut process, addr) = start_executable(&worker(), tmp.path(), json!([]), cfg);
+        let live = wait(&addr, |s| {
+            s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 650
+                && s["scene"]["capture_delays"]["2"]["warming"] == false
+        });
+        assert!(live["scene"]["capture_instances"]["1"].is_number());
+        assert_eq!(
+            live["scene"]["capture_instances"]["1"],
+            live["scene"]["capture_instances"]["2"]
+        );
+        let status = &live["scene"]["capture_delays"]["2"];
+        assert_eq!(status["held_samples"], 19200);
+        assert_eq!(status["limited"], false);
+        window.change(5);
+        std::thread::sleep(Duration::from_millis(950));
+        let on = switch(&addr, 0, true, None);
+        assert_eq!(on["scene"]["capture_delays"], json!({}));
+        window.change(6);
+        std::thread::sleep(Duration::from_millis(650));
+        let off = switch(&addr, 1, false, Some(0));
+        std::thread::sleep(Duration::from_millis(700));
+        drop(window);
+        let lost = wait(&addr, |s| {
+            s["scene"]["capture_issues"]["2"].is_string()
+                && s["scene"]["capture_delays"]["2"].is_null()
+        });
+        assert!(lost["scene"]["capture_issues"]["1"].is_string());
+        std::thread::sleep(Duration::from_millis(500));
+        let file = finish(&mut process, &addr, tmp.path(), &profile);
+        let picture = decode(
+            &file,
+            &[
+                "-an",
+                "-vf",
+                "scale=16:16:flags=area",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+            ],
+        );
+        let frames = picture.as_chunks::<768>().0;
+        let at = |s: &Value| {
+            (s["standby"]["sample_48k"].as_u64().unwrap() / rate.samples() as u64) as usize
+        };
+        let (on, off) = (at(&on), at(&off));
+        let mut tracks = vec![];
+        for x in [4, 12] {
+            let pixels: Vec<[u8; 3]> = frames
+                .iter()
+                .map(|f| f.as_chunks::<3>().0[128 + x])
+                .collect();
+            let green = pixels.iter().position(|p| p[1] > 165).unwrap();
+            assert!(pixels[..green].iter().all(|p| p[0] > 155 && p[1] < 100));
+            assert!(pixels[green..on].iter().all(|p| p[1] > 165));
+            assert!(pixels[on..off].iter().all(|p| p[1] < 80 && p[0] < 90));
+            let missing = off + pixels[off..].iter().position(|p| p[0] < 80).unwrap();
+            assert!(missing >= off + 8);
+            assert!(
+                pixels[off..missing]
+                    .iter()
+                    .all(|p| p[0] > 155 && p[1] < 100)
+            );
+            assert!(
+                pixels[missing..]
+                    .iter()
+                    .all(|p| p[0].abs_diff(45) < 12 && p[1].abs_diff(52) < 12)
+            );
+            tracks.push((green, missing));
+        }
+        let gap = tracks[1].0 - tracks[0].0;
+        assert_eq!(gap * rate.samples(), 19200);
+        assert_eq!(tracks[0].1, tracks[1].1);
+        let result = json!({"fps":rate.fps(),"frames":frames.len(),"enter":on,"return":off,"normal_and_delayed":tracks,"delta_frames":gap,"delay_status":status});
+        eprintln!("{result}");
+        if let Some(out) = &proof {
+            std::fs::copy(file, out.join(format!("{}.mp4", rate.fps()))).unwrap();
+            std::fs::write(
+                out.join(format!("{}.json", rate.fps())),
+                serde_json::to_vec_pretty(&result).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}

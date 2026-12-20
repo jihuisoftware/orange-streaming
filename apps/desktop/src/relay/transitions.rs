@@ -1,0 +1,186 @@
+use eframe::egui;
+use orange_program::scene::transition::{Effect, Transition};
+use serde_json::Value;
+
+pub(super) struct Panel {
+    effect: Effect,
+    duration_ms: u16,
+}
+impl Default for Panel {
+    fn default() -> Self {
+        Self {
+            effect: Effect::Cut,
+            duration_ms: 600,
+        }
+    }
+}
+pub fn progress(ui: &mut egui::Ui, status: &Value) {
+    if let (Some(name), Some(elapsed), Some(total)) = (
+        status["target"].as_str(),
+        status["elapsed_ms"].as_u64(),
+        status["duration_ms"].as_u64(),
+    ) && total > 0
+    {
+        let effect = serde_json::from_value::<Effect>(status["effect"].clone())
+            .map(|e| e.label())
+            .unwrap_or("转场");
+        ui.add(
+            egui::ProgressBar::new(elapsed as f32 / total as f32)
+                .text(format!("{effect} → {name} · {elapsed} / {total} ms")),
+        );
+    }
+}
+impl Panel {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        name: &str,
+        enabled: bool,
+        supported: bool,
+    ) -> Option<Transition> {
+        if supported {
+            ui.add_enabled_ui(enabled, |ui| {
+                egui::ComboBox::from_id_salt("transition")
+                    .selected_text(self.effect.label())
+                    .show_ui(ui, |ui| {
+                        for e in Effect::ALL {
+                            ui.selectable_value(&mut self.effect, e, e.label());
+                        }
+                    });
+                if self.effect != Effect::Cut {
+                    ui.add(
+                        egui::Slider::new(
+                            &mut self.duration_ms,
+                            Transition::MIN_MS..=Transition::MAX_MS,
+                        )
+                        .step_by(f64::from(Transition::STEP_MS))
+                        .suffix(" ms")
+                        .text("时长"),
+                    );
+                }
+            });
+        }
+        let clicked = ui
+            .add_enabled(enabled, egui::Button::new(format!("切到直播 · {name}  F9")))
+            .on_hover_text("将已准备好的预览场景切到节目。转场结束前不能再次切换。")
+            .clicked();
+        let shortcut = enabled
+            && !ui.ctx().wants_keyboard_input()
+            && !ui.ctx().is_using_pointer()
+            && ui.input(|i| {
+                i.focused
+                    && i.events.iter().any(|event| {
+                        matches!(event, egui::Event::Key {
+                        key:egui::Key::F9, pressed:true, repeat:false, modifiers, ..
+                    } if modifiers.is_none())
+                    })
+            });
+        if !enabled || !(clicked || shortcut) {
+            return None;
+        }
+        Some(if supported && self.effect != Effect::Cut {
+            Transition {
+                effect: self.effect,
+                duration_ms: self.duration_ms,
+            }
+        } else {
+            Transition::default()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn holding_f9_does_not_retrigger_and_editing_text_blocks_it() {
+        let ctx = egui::Context::default();
+        let mut panel = Panel::default();
+        let mut text = String::new();
+        let mut frame = |pressed: bool, editing: bool| {
+            let mut result = None;
+            let _ = ctx.run(
+                egui::RawInput {
+                    focused: true,
+                    events: vec![egui::Event::Key {
+                        key: egui::Key::F9,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let field = ui.text_edit_singleline(&mut text);
+                        if editing {
+                            field.request_focus();
+                        }
+                        result = panel.show(ui, "新场景", true, true);
+                    });
+                },
+            );
+            result
+        };
+        assert_eq!(frame(true, false), Some(Transition::default()));
+        assert_eq!(frame(true, false), None);
+        assert_eq!(frame(false, false), None);
+        assert_eq!(frame(true, true), None);
+    }
+
+    #[test]
+    fn hotkey_requires_focus_readiness_and_a_fresh_unmodified_press() {
+        let ctx = egui::Context::default();
+        let mut panel = Panel {
+            effect: Effect::WipeLeft,
+            duration_ms: 800,
+        };
+        let mut press = |enabled, focused, repeat, modifiers, supported| {
+            let mut result = None;
+            let _ = ctx.run(
+                egui::RawInput {
+                    focused,
+                    events: vec![
+                        egui::Event::Key {
+                            key: egui::Key::F9,
+                            physical_key: None,
+                            pressed: true,
+                            repeat,
+                            modifiers,
+                        },
+                        egui::Event::Key {
+                            key: egui::Key::F9,
+                            physical_key: None,
+                            pressed: false,
+                            repeat: false,
+                            modifiers,
+                        },
+                    ],
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        result = panel.show(ui, "下一个", enabled, supported);
+                    });
+                },
+            );
+            result
+        };
+        let none = egui::Modifiers::NONE;
+        assert!(press(false, true, false, none, true).is_none());
+        assert!(press(true, false, false, none, true).is_none());
+        assert!(press(true, true, false, egui::Modifiers::CTRL, true).is_none());
+        assert_eq!(
+            press(true, true, false, none, true),
+            Some(Transition {
+                effect: Effect::WipeLeft,
+                duration_ms: 800
+            })
+        );
+        assert_eq!(
+            press(true, true, false, none, false),
+            Some(Transition::default())
+        );
+    }
+}

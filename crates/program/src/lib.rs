@@ -1,12 +1,20 @@
 //! Renderer-independent controls timed in audio samples since the start of a session.
+pub mod calibration;
 pub mod canvas;
 pub mod materials;
+pub mod mix;
 pub mod monitor_feed;
 pub mod output;
+pub mod preflight;
 pub mod presenter;
+pub mod recording;
 pub mod rundown;
+pub mod scene;
+pub mod signal;
+pub mod standby;
 pub mod team;
 pub mod usage;
+pub mod video;
 pub mod viewing;
 use serde::{Deserialize, Serialize};
 use std::fmt;

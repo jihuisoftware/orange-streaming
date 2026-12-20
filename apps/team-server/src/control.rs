@@ -1,6 +1,6 @@
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
-use orange_program::team::{Console, CueRecord, LiveCue};
+use orange_program::team::{Console, CueRecord, LiveCue, SceneControl};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_postgres::Transaction;
@@ -31,6 +31,7 @@ pub async fn enqueue(
     cue: &LiveCue,
 ) -> Api<i64> {
     let kind = match cue {
+        LiveCue::SwitchScene { .. } => "scene_switch",
         LiveCue::Ask { model, question }
             if content(model, 256) && model.len() <= 256 && content(question, 800) =>
         {
@@ -51,7 +52,12 @@ pub async fn enqueue(
     let snap = tx
         .query_opt(
             "SELECT attempts,state,heartbeat>=floor(extract(epoch from clock_timestamp()))-10
-                AND ends>floor(extract(epoch from clock_timestamp()))
+                AND ends>floor(extract(epoch from clock_timestamp())),
+                scene_digest IS NULL OR EXISTS(SELECT 1 FROM os_scenes p JOIN os_playout_runs x ON x.schedule=os_schedules.id
+                 AND x.generation=os_schedules.attempts WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest
+                 AND p.host IS NOT NULL AND x.scene_output='primary'),
+                (SELECT (value->'scene_control')::text FROM os_control_status c WHERE c.schedule=os_schedules.id AND c.generation=os_schedules.attempts),
+                scene_digest IS NOT NULL
          FROM os_schedules WHERE team=$1 AND id=$2 FOR UPDATE",
             &[&team, &id],
         )
@@ -76,10 +82,30 @@ pub async fn enqueue(
     {
         return Err(StatusCode::CONFLICT);
     }
+    let switch = snap
+        .get::<_, Option<&str>>(4)
+        .and_then(|v| serde_json::from_str::<SceneControl>(v).ok());
+    if snap.get::<_, bool>(5) {
+        let pending:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_live_cues WHERE schedule=$1 AND generation=$2 AND kind='scene_switch' AND state IN ('queued','claimed'))",&[&id,&generation]).await.map_err(|_|DB)?.get(0);
+        if pending || switch.is_some_and(|s| s.pending) {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
+    if let LiveCue::SwitchScene { expected, backup } = cue {
+        let current = switch.filter(|_| snap.get::<_, bool>(5)).ok_or(BAD)?;
+        if current.revision != *expected
+            || current.backup == *backup
+            || current.sample_48k.is_none()
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+    } else if !snap.get::<_, bool>(3) || switch.is_some_and(|s| s.backup) {
+        return Err(BAD);
+    }
     if kind == "ask" && remaining(tx, id).await.map_err(|_| DB)? <= 0 {
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
-    if kind == "interrupt" {
+    if kind == "interrupt" || kind == "scene_switch" {
         tx.execute("UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE schedule=$1 AND state='queued'",&[&id]).await.map_err(|_|DB)?;
     }
     let pending: i64 = tx
@@ -102,7 +128,18 @@ pub async fn enqueue(
         .await
         .map_err(|_| DB)?
         .get(0);
-    audit(tx, team, user, "live_cue", id, &format!("{kind} #{n}")).await?;
+    let detail = match cue {
+        LiveCue::SwitchScene { backup, expected } => format!(
+            "{} · v{expected} · #{n}",
+            if *backup {
+                "切备用"
+            } else {
+                "恢复主场景"
+            }
+        ),
+        _ => format!("{kind} #{n}"),
+    };
+    audit(tx, team, user, "live_cue", id, &detail).await?;
     Ok(n)
 }
 pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
@@ -115,6 +152,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         .unwrap_or_default();
     let rows=tx.query("SELECT id,kind,state FROM os_live_cues WHERE schedule=$1 AND generation=$2 ORDER BY id DESC LIMIT 16",&[&id,&generation]).await.map_err(|_|DB)?;
     Ok(Console {
+        scene_control: serde_json::from_value(status["scene_control"].clone()).ok(),
         delivery: serde_json::from_value(status["delivery"].clone()).unwrap_or_default(),
         observations: crate::viewing::latest(tx, team, id, generation).await?,
         audience: crate::audience::feed(tx, id).await?,
@@ -145,12 +183,31 @@ pub async fn next(
         tx.execute("INSERT INTO os_control_status VALUES($1,$2,$3::text::jsonb) ON CONFLICT(schedule) DO UPDATE SET generation=excluded.generation,value=excluded.value
             WHERE os_control_status.generation!=excluded.generation OR os_control_status.value!=excluded.value",&[&id,&generation,&status.to_string()]).await?;
     }
+    if let Ok(scene) = serde_json::from_value::<SceneControl>(status["scene_control"].clone())
+        && !scene.pending
+        && let Some(sample) = scene.sample_48k
+    {
+        let output = if !scene.backup {
+            "primary"
+        } else if scene.custom_backup {
+            "backup"
+        } else {
+            "slate"
+        };
+        tx.execute("UPDATE os_playout_runs SET scene_output=$3 WHERE schedule=$1 AND generation=$2 AND scene_output IS DISTINCT FROM $3 AND ended IS NULL",&[&id,&generation,&output]).await?;
+        if let (Some(receipt), Some(elapsed)) = (scene.receipt, scene.elapsed_ms) {
+            tx.execute("WITH accepted AS (UPDATE os_live_cues SET state='accepted' WHERE schedule=$1 AND generation=$2 AND id=$3 AND kind='scene_switch' AND state IN ('claimed','unconfirmed') RETURNING id)
+                INSERT INTO os_scene_changes(schedule,generation,receipt,output,revision,sample_48k,elapsed_ms)
+                SELECT $1,$2,id,$4,$5,$6,$7 FROM accepted ON CONFLICT DO NOTHING",
+                &[&id,&generation,&receipt,&output,&(scene.revision as i64),&(sample as i64),&(elapsed as i64)]).await?;
+        }
+    }
     acknowledge(tx, id, generation, ack).await?;
     tx.execute("UPDATE os_live_cues SET state='expired',payload=NULL WHERE schedule=$1 AND state='queued' AND expires<=clock_timestamp()",&[&id]).await?;
     tx.execute("UPDATE os_live_cues SET state='unconfirmed' WHERE schedule=$1 AND state='claimed' AND expires+interval '2 seconds'<=clock_timestamp()",&[&id]).await?;
     let pending=tx.query_opt(
         "SELECT q.id,q.payload::text,m.active AND m.role IN ('admin','operator') FROM os_live_cues q JOIN os_members m ON m.id=q.creator
-        WHERE q.schedule=$1 AND q.generation=$2 AND q.state='queued' AND (q.kind='interrupt' OR NOT EXISTS(
+        WHERE q.schedule=$1 AND q.generation=$2 AND q.state='queued' AND (q.kind IN ('interrupt','scene_switch') OR NOT EXISTS(
           SELECT 1 FROM os_live_cues p WHERE p.schedule=q.schedule AND p.generation=q.generation AND p.state='claimed'))
         ORDER BY q.id LIMIT 1 FOR UPDATE OF q FOR SHARE OF m",
         &[&id,&generation],
@@ -169,6 +226,9 @@ pub async fn next(
     let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
     let key = format!("team-{receipt}");
     let command = match cue {
+        LiveCue::SwitchScene { expected, backup } => {
+            json!({"command":"set_standby","expected":expected,"active":backup})
+        }
         LiveCue::Ask { model, question } => {
             json!({"command":"ask","model":model,"question":question,"request_id":key})
         }

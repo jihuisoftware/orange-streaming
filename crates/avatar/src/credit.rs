@@ -7,7 +7,7 @@ use std::{
 };
 
 type Label = ((u32, u32), Arc<RgbaImage>);
-pub(crate) struct Credit {
+pub struct Credit {
     text: String,
     font: FontArc,
     labels: Mutex<Vec<Label>>,
@@ -16,6 +16,10 @@ impl Credit {
     pub fn new(text: String) -> Result<Self> {
         let dir = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join("Fonts");
         let fonts = [
+            #[cfg(target_os = "macos")]
+            PathBuf::from("/System/Library/Fonts/PingFang.ttc"),
+            #[cfg(target_os = "macos")]
+            PathBuf::from("/System/Library/Fonts/STHeiti Light.ttc"),
             dir.join("segoeui.ttf"),
             dir.join("msyh.ttc"),
             dir.join("simsun.ttc"),
@@ -88,7 +92,15 @@ impl Credit {
         }
         mask
     }
-    pub fn paint(&self, frame: &mut RgbaImage) -> Result<()> {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+    pub fn paint_rgba(&self, w: u32, h: u32, pixels: &mut [u8]) -> Result<()> {
+        let mut view =
+            image::ImageBuffer::<Rgba<u8>, _>::from_raw(w, h, pixels).ok_or("署名画布无效")?;
+        self.paint(&mut view)
+    }
+    pub fn paint(&self, frame: &mut impl image::GenericImage<Pixel = Rgba<u8>>) -> Result<()> {
         let size = frame.dimensions();
         let mut cache = self.labels.lock().map_err(|_| "署名缓存不可用")?;
         let label = if let Some((_, l)) = cache.iter().find(|(s, _)| *s == size) {
@@ -103,7 +115,12 @@ impl Credit {
         };
         let x = size.0 / 16;
         let y = size.1.saturating_sub(size.1 / 16 + label.height());
-        image::imageops::overlay(frame, &*label, i64::from(x), i64::from(y));
+        for (i, j, pixel) in label.enumerate_pixels() {
+            if x + i < size.0 && y + j < size.1 {
+                let old = frame.get_pixel(x + i, y + j);
+                frame.put_pixel(x + i, y + j, Rgba(crate::scene::over(pixel.0, old.0)));
+            }
+        }
         Ok(())
     }
 }

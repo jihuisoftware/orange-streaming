@@ -1,8 +1,7 @@
 //! The programme lane owns its PCM cursor independently of the on-demand dialogue lane.
-use crate::{
-    encode::{FRAME_SAMPLES, RATE},
-    monitor,
-};
+#[cfg(target_os = "macos")]
+use crate::apple_speech as orange_voice;
+use crate::{encode::RATE, monitor};
 use orange_program::rundown::{AfterInsert, Kind, Rundown, Segment};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,6 +21,7 @@ enum Prepared {
     Failed(String),
 }
 struct Run {
+    timing: Option<crate::live_voice::Timing>,
     items: Vec<Segment>,
     looping: bool,
     repeat_from: usize,
@@ -34,6 +34,7 @@ struct Run {
     cycle: u64,
     armed: bool,
     paused: bool,
+    human: bool,
     hold: bool,
     override_active: Option<u64>,
     quit: bool,
@@ -55,6 +56,7 @@ impl Run {
         items.extend_from_slice(&sheet.items);
         let index = (!items.is_empty()).then_some(0);
         Self {
+            timing: None,
             items,
             looping: sheet.looping,
             repeat_from,
@@ -67,6 +69,7 @@ impl Run {
             cycle: 1,
             armed: false,
             paused: false,
+            human: false,
             hold: false,
             override_active: None,
             quit: false,
@@ -89,6 +92,7 @@ impl Run {
         self.index == Some(i) || self.next() == Some(i)
     }
     fn seek(&mut self, index: Option<usize>) {
+        self.timing = None;
         self.index = index;
         self.position = 0;
         self.mouth = 0.;
@@ -158,6 +162,9 @@ impl Run {
         Ok(())
     }
     fn status(&self) -> &'static str {
+        if self.human {
+            return "human";
+        }
         let Some(i) = self.index else {
             return "completed";
         };
@@ -196,9 +203,10 @@ struct Shared {
 pub struct Player {
     shared: Arc<Shared>,
 }
-pub struct Block {
+pub struct Block<const N: usize> {
+    timing: crate::live_voice::Timing,
     pub caption: Option<crate::captions::Cue>,
-    pub pcm: [i16; FRAME_SAMPLES],
+    pub pcm: [i16; N],
     pub mouth: u8,
     epoch: u64,
     offset: usize,
@@ -224,6 +232,13 @@ impl Player {
     pub fn shutdown(&self) {
         self.shared.state.lock().expect("programme").quit = true;
         self.shared.changed.notify_all();
+    }
+    pub fn handoff(&self, human: bool) {
+        let mut s = self.shared.state.lock().expect("programme");
+        s.human = human;
+        s.override_active = None;
+        s.mouth = 0.;
+        s.revision += 1;
     }
     pub fn hold(&self) {
         let mut s = self.shared.state.lock().expect("programme");
@@ -285,15 +300,19 @@ impl Player {
             "cursor_samples":s.position,"sample_48k":s.clock,"position_ms":s.position as u64*1000/RATE as u64,"total_ms":total,"error":error,
             "segments":s.items.iter().map(|i|json!({"title":i.title,"kind":i.kind})).collect::<Vec<_>>()})
     }
-    pub fn block(
+    pub fn block<const N: usize>(
         &self,
         manual: Option<u64>,
         can_send: bool,
         sample: u64,
         captions: bool,
-    ) -> Option<Block> {
+        delay_ms: u16,
+    ) -> Option<Block<N>> {
         let mut s = self.shared.state.lock().expect("programme");
         s.clock = sample;
+        if s.human {
+            return None;
+        }
         if s.set_override(manual) {
             s.note(if manual.is_some() { "insert" } else { "return" });
             self.shared.changed.notify_one();
@@ -309,26 +328,38 @@ impl Player {
         let Some(Prepared::Audio(samples)) = s.cache.get(&i) else {
             return None;
         };
-        let count = (samples.len() - s.position).min(FRAME_SAMPLES);
-        let caption = captions.then(|| {
+        let mut timing = s
+            .timing
+            .unwrap_or_else(|| crate::live_voice::Timing::new(delay_ms));
+        let (ahead, silence) = timing.next::<N>();
+        let count = (samples.len() - s.position).min(N - silence);
+        let start = (s.position + ahead).min(samples.len());
+        let visual = &samples[start..(start + N).min(samples.len())];
+        let caption = (captions && !visual.is_empty()).then(|| {
             let segment = &s.items[i];
             let title = if segment.kind == Kind::Product {
                 segment.title.as_str()
             } else {
                 ""
             };
-            crate::captions::Cue::new(&segment.text, title, s.position + count / 2, samples.len())
+            crate::captions::Cue::new(
+                &segment.text,
+                title,
+                start + visual.len() / 2,
+                samples.len(),
+            )
         });
-        let mut pcm = [0; FRAME_SAMPLES];
-        pcm[..count].copy_from_slice(&samples[s.position..s.position + count]);
-        let rms = (pcm
+        let mut pcm = [0; N];
+        pcm[silence..silence + count].copy_from_slice(&samples[s.position..s.position + count]);
+        let rms = (visual
             .iter()
             .map(|&v| (f32::from(v) / 32768.).powi(2))
             .sum::<f32>()
-            / FRAME_SAMPLES as f32)
+            / N as f32)
             .sqrt();
         s.mouth = s.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
         Some(Block {
+            timing,
             caption,
             pcm,
             mouth: s.mouth.round() as u8,
@@ -337,7 +368,7 @@ impl Player {
             count,
         })
     }
-    pub fn encoded(&self, b: &Block) {
+    pub fn encoded<const N: usize>(&self, b: &Block<N>) {
         let mut s = self.shared.state.lock().expect("programme");
         if b.epoch != s.epoch || b.offset != s.position {
             return;
@@ -349,7 +380,8 @@ impl Player {
             return;
         };
         let len = samples.len();
-        if s.position == 0 {
+        s.timing = Some(b.timing);
+        if s.position == 0 && b.count > 0 {
             s.note("segment_started");
         }
         s.position += b.count;
@@ -407,6 +439,7 @@ fn prefetch(shared: Arc<Shared>, voice: orange_program::presenter::Voice) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::encode::FRAME_SAMPLES;
     fn sheet() -> Rundown {
         Rundown {
             items: ["第一段", "第二段"]
@@ -420,6 +453,81 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn non_aligned_voice_offset_preserves_every_sample_and_can_be_cancelled_before_onset() {
+        let mut run = Run::new("", &sheet());
+        run.armed = true;
+        run.cache.insert(0, Prepared::Audio(vec![8000; 10000]));
+        let player = Player {
+            shared: Arc::new(Shared {
+                state: Mutex::new(run),
+                changed: Condvar::new(),
+            }),
+        };
+        let first = player
+            .block::<FRAME_SAMPLES>(None, true, 0, true, 57)
+            .unwrap();
+        assert!(first.pcm.iter().all(|&s| s == 0));
+        assert!(first.caption.is_some() && first.mouth > 0);
+        player.encoded(&first);
+        assert_eq!(player.snapshot()["cursor_samples"], 0);
+        player.handoff(true);
+        assert!(
+            player
+                .block::<FRAME_SAMPLES>(None, true, 1920, true, 0)
+                .is_none()
+        );
+        player.handoff(false);
+        let start = player
+            .block::<FRAME_SAMPLES>(None, true, 3840, true, 0)
+            .unwrap();
+        assert!(start.pcm[..816].iter().all(|&s| s == 0));
+        assert!(start.pcm[816..].iter().all(|&s| s == 8000));
+        assert_eq!(start.count, 1104);
+    }
+
+    #[test]
+    fn human_handoff_preserves_pause_hold_and_last_submitted_pcm() {
+        for (paused, held) in [(false, false), (true, false), (false, true)] {
+            let mut run = Run::new("", &sheet());
+            run.paused = paused;
+            run.hold = held;
+            run.armed = true;
+            run.position = 700;
+            run.override_active = Some(7);
+            run.cache
+                .insert(0, Prepared::Audio((0..9000).map(|n| n as i16).collect()));
+            let player = Player {
+                shared: Arc::new(Shared {
+                    state: Mutex::new(run),
+                    changed: Condvar::new(),
+                }),
+            };
+            player.handoff(true);
+            assert_eq!(player.snapshot()["state"], "human");
+            assert!(
+                player
+                    .block::<FRAME_SAMPLES>(None, true, 1920, true, 0)
+                    .is_none()
+            );
+            assert_eq!(player.snapshot()["cursor_samples"], 700);
+            player.handoff(false);
+            let block = player.block::<FRAME_SAMPLES>(None, true, 3840, true, 0);
+            if paused || held {
+                assert!(block.is_none());
+                assert_eq!(
+                    player.snapshot()["state"],
+                    if paused { "paused" } else { "held" }
+                );
+            } else {
+                let block = block.unwrap();
+                assert_eq!(block.pcm[0], 700);
+                player.encoded(&block);
+                assert_eq!(player.snapshot()["cursor_samples"], 700 + FRAME_SAMPLES);
+            }
+        }
+    }
+
     #[test]
     fn loop_skips_the_opening_and_manual_overrides_respect_policy() {
         let mut run = Run::new("欢迎", &sheet());

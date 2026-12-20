@@ -1,8 +1,10 @@
 //! File-based virtual character assets and offscreen RGBA rendering.
 pub mod authoring;
 mod bundle;
+pub mod layer;
 pub use bundle::BUNDLE_LIMIT;
 mod credit;
+pub use credit::Credit;
 mod motion;
 mod scene;
 mod vrm;
@@ -449,7 +451,7 @@ pub struct Character {
     pub report: String,
     pub manifest: Manifest,
     model: Model,
-    layer_frames: Mutex<VecDeque<(u64, Arc<RgbaImage>)>>,
+    layer_frames: Mutex<VecDeque<(u64, bool, Arc<RgbaImage>)>>,
 }
 impl Character {
     pub fn idle_cycle_ms(&self) -> Option<u64> {
@@ -462,9 +464,26 @@ impl Character {
         matches!(&self.manifest.renderer,Renderer::Gltf3d{actions,..} if actions.idle.is_some() || actions.greet.is_some())
     }
     pub fn render(&self, pose: Pose, w: u32, h: u32) -> Result<Arc<RgbaImage>> {
+        self.draw(pose, w, h, false)
+    }
+
+    /// Straight RGBA for composition. The scene output paints the required
+    /// credit separately, so cropping the subject cannot crop the attribution.
+    pub fn render_layer(&self, pose: Pose, w: u32, h: u32) -> Result<Arc<RgbaImage>> {
+        self.draw(pose, w, h, true)
+    }
+    pub fn required_credit(&self) -> Option<&str> {
+        self.credit.as_ref().map(|c| c.text())
+    }
+    fn draw(&self, pose: Pose, w: u32, h: u32, transparent: bool) -> Result<Arc<RgbaImage>> {
         if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 4096 * 2160 {
             return Err("无效的渲染尺寸".into());
         }
+        let clear = if transparent {
+            Rgba([0, 0, 0, 0])
+        } else {
+            CLEAR
+        };
         match &self.model {
             Model::Layers(layers) => {
                 let mask = layers
@@ -473,30 +492,49 @@ impl Character {
                     .filter(|(_, l)| l.0.visible(pose))
                     .fold(0u64, |mask, (i, _)| mask | (1u64 << i));
                 let mut cache = self.layer_frames.lock().map_err(|_| "图层缓存已失效")?;
-                if let Some(i) = cache
-                    .iter()
-                    .position(|(m, img)| *m == mask && img.dimensions() == (w, h))
-                {
+                if let Some(i) = cache.iter().position(|(m, layer, img)| {
+                    *m == mask && *layer == transparent && img.dimensions() == (w, h)
+                }) {
                     let entry = cache.remove(i).unwrap();
-                    let image = Arc::clone(&entry.1);
+                    let image = Arc::clone(&entry.2);
                     cache.push_front(entry);
                     return Ok(image);
                 }
-                let mut frame = RgbaImage::from_pixel(w, h, CLEAR);
+                let mut frame = RgbaImage::from_pixel(w, h, clear);
                 let (iw, ih) = layers[0].1.dimensions();
-                let mut combined = RgbaImage::from_pixel(iw, ih, CLEAR);
+                let mut combined = RgbaImage::from_pixel(iw, ih, clear);
                 for (layer, img) in layers {
                     if layer.visible(pose) {
                         image::imageops::overlay(&mut combined, img, 0, 0);
                     }
                 }
                 let scale = (w as f32 / iw as f32).min(h as f32 / ih as f32);
-                let scaled = image::imageops::resize(
+                // Interpolate covered colours, not the invisible RGB values
+                // around the sprite. The compositor expects straight alpha.
+                if transparent {
+                    for px in combined.pixels_mut() {
+                        let alpha = u16::from(px[3]);
+                        for c in &mut px.0[..3] {
+                            *c = ((u16::from(*c) * alpha + 127) / 255) as u8;
+                        }
+                    }
+                }
+                let mut scaled = image::imageops::resize(
                     &combined,
                     ((iw as f32 * scale).round() as u32).max(1),
                     ((ih as f32 * scale).round() as u32).max(1),
                     image::imageops::FilterType::Triangle,
                 );
+                if transparent {
+                    for px in scaled.pixels_mut() {
+                        let a = u16::from(px[3]);
+                        if a != 0 && a != 255 {
+                            for c in &mut px.0[..3] {
+                                *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
+                            }
+                        }
+                    }
+                }
                 image::imageops::overlay(
                     &mut frame,
                     &scaled,
@@ -507,7 +545,7 @@ impl Character {
                 while !cache.is_empty()
                     && (cache
                         .iter()
-                        .map(|(_, img)| img.as_raw().len())
+                        .map(|(_, _, img)| img.as_raw().len())
                         .sum::<usize>()
                         + image.as_raw().len()
                         > 24 * 1024 * 1024
@@ -516,14 +554,14 @@ impl Character {
                     cache.pop_back();
                 }
                 if image.as_raw().len() <= 24 * 1024 * 1024 {
-                    cache.push_front((mask, Arc::clone(&image)));
+                    cache.push_front((mask, transparent, Arc::clone(&image)));
                 }
                 Ok(image)
             }
             Model::Mesh(scene) => {
-                let mut frame = RgbaImage::from_pixel(w, h, CLEAR);
-                scene.draw(&mut frame, pose);
-                if let Some(credit) = &self.credit {
+                let mut frame = RgbaImage::from_pixel(w, h, clear);
+                scene.draw(&mut frame, pose, transparent);
+                if !transparent && let Some(credit) = &self.credit {
                     credit.paint(&mut frame)?;
                 }
                 Ok(Arc::new(frame))

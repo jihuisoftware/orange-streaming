@@ -7,9 +7,27 @@ use url::Url;
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
+    pub team_switch: Option<TeamSwitch>,
+    #[serde(default)]
+    pub standby: orange_program::standby::Slate,
+    #[serde(default)]
+    pub video: orange_program::video::Profile,
+    #[serde(default)]
     pub session: Option<orange_sessions::Launch>,
     #[serde(default)]
     pub native: Option<NativeSource>,
+    #[serde(default)]
+    pub scene_host: Option<NativeSource>,
+    #[serde(default)]
+    pub test_pattern: Option<orange_program::signal::TestPattern>,
+    #[serde(default)]
+    pub scene: Option<orange_program::scene::Scene>,
+    #[serde(default, deserialize_with = "read_bindings")]
+    pub captures: orange_program::scene::capture::Bindings,
+    #[serde(default)]
+    pub recording: Option<orange_program::recording::Recording>,
+    #[serde(default)]
+    pub mix: Option<orange_program::mix::Mix>,
     pub listen: SocketAddr,
     pub app: String,
     pub stream_key: String,
@@ -18,6 +36,32 @@ pub struct Config {
     pub control_token: Option<String>,
     #[serde(default)]
     pub control_listen: Option<SocketAddr>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TeamSwitch {
+    pub start_covered: bool,
+    pub backup: Option<orange_program::scene::Scene>,
+}
+
+// Internally tagged commands buffer map keys as strings. Decode canonical layer IDs.
+pub fn read_bindings<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<orange_program::scene::capture::Bindings, D::Error> {
+    let map =
+        std::collections::BTreeMap::<String, orange_program::scene::capture::Target>::deserialize(
+            input,
+        )?;
+    map.into_iter()
+        .map(|(key, value)| {
+            let id = key.parse::<u32>().map_err(serde::de::Error::custom)?;
+            if id.to_string() != key {
+                return Err(serde::de::Error::custom("noncanonical layer ID"));
+            }
+            Ok((id, value))
+        })
+        .collect()
 }
 
 #[derive(Clone, Deserialize)]
@@ -47,17 +91,112 @@ pub struct Destination {
 }
 
 impl Config {
+    pub fn host(&self) -> Option<&NativeSource> {
+        self.native.as_ref().or(self.scene_host.as_ref())
+    }
+    pub fn preview_only(&self) -> bool {
+        self.destinations.is_empty() && self.recording.is_none()
+    }
+    pub fn has_canvas(&self, canvas: orange_program::canvas::Canvas) -> bool {
+        self.generated()
+            && (self
+                .destinations
+                .iter()
+                .any(|d| d.canvas.unwrap_or_default() == canvas)
+                || self.recording.as_ref().and_then(|r| r.canvas) == Some(canvas))
+    }
+    pub fn generated(&self) -> bool {
+        self.native.is_some() || self.test_pattern.is_some() || self.scene.is_some()
+    }
+
+    pub fn mode(&self) -> &'static str {
+        if self.scene.is_some() {
+            "scene"
+        } else if self.test_pattern.is_some() {
+            "test_pattern"
+        } else if self.native.is_some() {
+            "native"
+        } else {
+            "external"
+        }
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
+        self.video.validate()?;
+        self.standby.validate()?;
+        if let Some(team) = &self.team_switch {
+            if self.scene.is_none()
+                || self.control_token.is_some()
+                || self.session.is_some()
+                || self.preview_only()
+            {
+                return Err("invalid supervised scene control");
+            }
+            if let Some(backup) = &team.backup {
+                backup.validate()?;
+                if backup.host().is_some()
+                    || backup.layers.iter().any(|l| l.needs_capture())
+                    || backup.tone
+                    || backup
+                        .clips()
+                        .any(|(_, clip)| !clip.audio.muted || !clip.repeat)
+                {
+                    return Err("backup must be a portable silent scene");
+                }
+            }
+        }
+        if (!self.generated() || self.preview_only()) && self.video != Default::default() {
+            return Err("只能为本机播出节目设置视频规格");
+        }
+        if let Some(mix) = &self.mix
+            && (!mix.valid()
+                || !self.generated()
+                || self.session.is_none()
+                || self.control_token.is_none())
+        {
+            return Err("invalid local audio routing");
+        }
+        if [
+            self.test_pattern.is_some(),
+            self.native.is_some(),
+            self.scene.is_some(),
+        ]
+        .into_iter()
+        .filter(|v| *v)
+        .count()
+            > 1
+        {
+            return Err("choose exactly one programme source");
+        }
+        if self.scene_host.is_some() && self.scene.is_none() {
+            return Err("scene presenter requires scene mode");
+        }
+        if let Some(scene) = &self.scene {
+            scene.validate()?;
+            if scene.guards_capture()
+                && !self.preview_only()
+                && (self.session.is_none() || self.control_token.is_none())
+            {
+                return Err("来源中断保护需要本机中控");
+            }
+            if let Some(digest) = scene.host()
+                && self
+                    .scene_host
+                    .as_ref()
+                    .and_then(|s| s.asset.content_digest().ok())
+                    != Some(digest)
+            {
+                return Err("角色版本与场景不符");
+            }
+        }
         if self
-            .native
-            .as_ref()
+            .host()
             .is_some_and(|s| s.rundown.materials.cards.iter().any(|c| !c.approved))
         {
             return Err("unapproved material in broadcast snapshot");
         }
         if self
-            .native
-            .as_ref()
+            .host()
             .is_some_and(|n| n.rundown.validate(true).is_err())
         {
             return Err("invalid programme rundown");
@@ -65,16 +204,11 @@ impl Config {
         if self.session.as_ref().is_some_and(|s| !s.valid()) {
             return Err("invalid room session snapshot");
         }
-        if self
-            .native
-            .as_ref()
-            .is_some_and(|s| s.name.chars().count() > 128)
-        {
+        if self.host().is_some_and(|s| s.name.chars().count() > 128) {
             return Err("invalid character name");
         }
         if self
-            .native
-            .as_ref()
+            .host()
             .is_some_and(|s| s.opening.chars().count() > 2000)
         {
             return Err("opening exceeds 2000 characters");
@@ -82,7 +216,17 @@ impl Config {
         if !self.listen.ip().is_loopback() || self.app.is_empty() || self.stream_key.is_empty() {
             return Err("expected loopback ingest and a non-empty application and stream key");
         }
-        if self.destinations.is_empty() || self.destinations.len() > 16 {
+        if let Some(spec) = &self.recording {
+            spec.validate(self.generated())?;
+            if self.session.is_none() || self.control_token.is_none() {
+                return Err("recording requires a controller and session");
+            }
+        }
+        if self.preview_only() && (self.test_pattern.is_some() || self.scene.is_some()) {
+            if self.session.is_some() || self.control_token.is_none() {
+                return Err("preview requires a controller and no broadcast session");
+            }
+        } else if self.preview_only() || self.destinations.len() > 16 {
             return Err("expected 1 to 16 destinations");
         }
         let mut ids = HashSet::new();
@@ -101,7 +245,7 @@ impl Config {
         }
         let mut endpoints = HashSet::new();
         for dest in &self.destinations {
-            if self.native.is_none() && dest.canvas.is_some() {
+            if !self.generated() && dest.canvas.is_some() {
                 return Err("external programme uses its original canvas");
             }
             if dest.id.is_empty()
@@ -135,6 +279,63 @@ impl Destination {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_visible_presenter_requires_its_bound_asset_in_scene_mode() {
+        use orange_program::scene::{Input, Scene};
+        let duck = orange_avatar::Asset::Builtin {
+            id: "orange-duck".into(),
+        };
+        let mut scene = Scene::new(1, "角色".into());
+        scene
+            .add(Input::Avatar {
+                digest: duck.content_digest().unwrap().to_owned(),
+            })
+            .unwrap();
+        let mut doc = serde_json::json!({
+            "listen":"127.0.0.1:0","app":"live","stream_key":"demo",
+            "control_token":"x".repeat(32),"destinations":[],"scene":scene
+        });
+        let check = |v: &serde_json::Value| {
+            serde_json::from_value::<Config>(v.clone())
+                .unwrap()
+                .validate()
+        };
+        assert_eq!(check(&doc), Err("角色版本与场景不符"));
+        doc["scene_host"] = serde_json::json!({"asset":{"source":"builtin","id":"copper-fox"}});
+        assert_eq!(check(&doc), Err("角色版本与场景不符"));
+        doc["scene_host"]["asset"] = serde_json::json!(duck);
+        assert_eq!(check(&doc), Ok(()));
+        doc["scene"] = serde_json::Value::Null;
+        assert_eq!(check(&doc), Err("scene presenter requires scene mode"));
+    }
+
+    #[test]
+    fn preview_is_explicit_and_cannot_register_as_a_broadcast() {
+        let mut json = serde_json::json!({
+            "listen":"127.0.0.1:0","app":"live","stream_key":"demo",
+            "control_token":"x".repeat(32),"destinations":[],"test_pattern":{}
+        });
+        let check = |v: &serde_json::Value| {
+            serde_json::from_value::<Config>(v.clone())
+                .unwrap()
+                .validate()
+        };
+        assert!(check(&json).is_ok());
+        json["session"] = serde_json::json!({"id":"a".repeat(32),"room_id":1,"revision":1,"title":"test","actor_key":""});
+        assert!(check(&json).is_err());
+        json["session"] = serde_json::Value::Null;
+        json["control_token"] = serde_json::Value::Null;
+        assert!(check(&json).is_err());
+        json["test_pattern"] = serde_json::Value::Null;
+        assert!(check(&json).is_err());
+        json["destinations"] = serde_json::json!([{"id":"out","server":"rtmp://localhost/live","stream_key":"k","canvas":"portrait"}]);
+        assert!(check(&json).is_err());
+        json["test_pattern"] = serde_json::json!({"tone":true});
+        assert!(check(&json).is_ok());
+        json["native"] = serde_json::json!({"asset":{"source":"builtin","id":"orange-duck"}});
+        assert_eq!(check(&json), Err("choose exactly one programme source"));
+    }
+
     #[test]
     fn rejects_duplicate_publishers_after_default_port_and_path_normalization() {
         let config: Config = serde_json::from_value(serde_json::json!({

@@ -1,0 +1,199 @@
+//! A programme picture is a low-rate, session-bound encoding input snapshot.
+//! Drop it on a canvas change, a pending standby or a stale worker poll.
+use crate::relay::scenes::Editor;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use eframe::egui;
+use orange_program::canvas::Canvas;
+use serde_json::Value;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(crate) fn valid_sample(snapshot: &Value, canvas: Canvas, now: u64) -> Option<u64> {
+    let picture = &snapshot["preview"];
+    let sample = picture["sample_48k"].as_u64()?;
+    let age = now.checked_sub(picture["captured_ms"].as_u64()?)?;
+    if age >= orange_program::team::PREVIEW_FRESH_MS
+        || picture["canvas"].as_str() != Some(canvas.key())
+        || snapshot["standby"]["pending"] == true
+        || ["standby", "scene"].iter().any(|key| {
+            snapshot[*key]["sample_48k"]
+                .as_u64()
+                .is_some_and(|at| sample < at)
+        })
+    {
+        return None;
+    }
+    Some(sample)
+}
+pub(crate) fn image(snapshot: &Value, canvas: Canvas) -> Option<image::RgbaImage> {
+    let text = snapshot["preview"]["jpeg"].as_str()?;
+    if text.len() > 65536 {
+        return None;
+    }
+    let bytes = STANDARD.decode(text).ok()?;
+    let reader =
+        image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Jpeg);
+    let expected = match canvas {
+        Canvas::Landscape => (320, 180),
+        Canvas::Portrait => (180, 320),
+    };
+    if reader.into_dimensions().ok()? != expected {
+        return None;
+    }
+    Some(
+        image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
+            .ok()?
+            .into_rgba8(),
+    )
+}
+pub(crate) fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+#[derive(Default)]
+pub(super) struct View {
+    canvas: Canvas,
+    frame: Option<(Canvas, u64, egui::TextureHandle)>,
+}
+impl View {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        run: &super::worker::Run,
+        editor: &Editor,
+        available: [bool; 2],
+    ) {
+        if !available[self.canvas as usize] {
+            self.canvas = if available[0] {
+                Canvas::Landscape
+            } else {
+                Canvas::Portrait
+            };
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("节目监看");
+            for (index, c) in [Canvas::Landscape, Canvas::Portrait]
+                .into_iter()
+                .enumerate()
+            {
+                if available[index] {
+                    ui.selectable_value(&mut self.canvas, c, c.label());
+                }
+            }
+            ui.weak("媒体进程返回的编码前画面 · 静音");
+        });
+        run.preview(Some(self.canvas));
+        let sample = valid_sample(s, self.canvas, now());
+        if self
+            .frame
+            .as_ref()
+            .is_none_or(|(canvas, at, _)| *canvas != self.canvas || Some(*at) != sample)
+        {
+            self.frame = sample.and_then(|at| {
+                let pixels = image(s, self.canvas)?;
+                let size = [pixels.width() as usize, pixels.height() as usize];
+                let frame = egui::ColorImage::from_rgba_unmultiplied(size, pixels.as_raw());
+                let texture = ui.ctx().load_texture(
+                    "independent-programme",
+                    frame,
+                    egui::TextureOptions::LINEAR,
+                );
+                Some((self.canvas, at, texture))
+            });
+        }
+        let issues = s["scene"]["capture_issues"].as_object();
+        let instances = s["scene"]["capture_instances"].as_object();
+        let shared = instances
+            .into_iter()
+            .flat_map(|m| m.iter())
+            .filter(|(id, _)| !issues.is_some_and(|m| m.contains_key(*id)))
+            .filter_map(|(_, v)| v.as_u64())
+            .filter(|id| editor.uses_capture(*id))
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        ui.horizontal_wrapped(|ui| {
+            if let Some((_, _, tex)) = &self.frame {
+                let size = tex.size_vec2();
+                let scale = (ui.available_width() / size.x).min(180. / size.y).min(1.);
+                ui.image((tex.id(), size * scale));
+            } else {
+                ui.label("等待新的节目画面…");
+            }
+            ui.vertical(|ui| {
+                if let Some((_, at, _)) = &self.frame {
+                    ui.label(format!("节目时间 {:.2} 秒", *at as f64 / 48000.));
+                }
+                if shared > 0 {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(136, 227, 193),
+                        format!("{shared} 个画面来源与预览共用采集"),
+                    );
+                }
+                for (key, title) in [("microphone", "麦克风"), ("system", "系统声音")] {
+                    let track = &s["mix"][key];
+                    if let Some(state) = track["state"].as_str() {
+                        let same = track["instance"]
+                            .as_u64()
+                            .is_some_and(|i| editor.uses_audio(i));
+                        let link = if same { " · 与预览共享" } else { "" };
+                        let reconnects = track["reconnects"].as_u64().unwrap_or(0);
+                        ui.label(format!("{title} · {state}{link} · 重连 {reconnects}"));
+                    }
+                }
+                if let Some(problems) = issues {
+                    for (id, error) in problems {
+                        if let Some(reason) = error.as_str() {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                format!("播出图层 #{id} · {reason}"),
+                            );
+                        }
+                    }
+                }
+                if s["standby"]["active"] == true {
+                    ui.strong("静音备用画面");
+                }
+                ui.weak("观众实际收到的画面请在平台核对。");
+            });
+        });
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn discard_late_snapshots_on_cover_or_cut() {
+        let mut s = json!({"preview":{"canvas":"landscape","captured_ms":100,"sample_48k":1920}});
+        assert_eq!(valid_sample(&s, Canvas::Landscape, 102), Some(1920));
+        assert!(valid_sample(&s, Canvas::Portrait, 102).is_none());
+        assert!(valid_sample(&s, Canvas::Landscape, 99).is_none());
+        assert!(valid_sample(&s, Canvas::Landscape, 3100).is_none());
+        s["standby"] = json!({"pending":true});
+        assert!(valid_sample(&s, Canvas::Landscape, 102).is_none());
+        s["standby"] = json!({"pending":false,"sample_48k":1921});
+        assert!(valid_sample(&s, Canvas::Landscape, 102).is_none());
+        s["standby"] = Value::Null;
+        s["scene"] = json!({"sample_48k":3840});
+        assert!(valid_sample(&s, Canvas::Landscape, 102).is_none());
+    }
+    #[test]
+    fn reject_wrong_shape_and_unbounded_thumbnail() {
+        let mut buf = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut buf)
+            .encode(
+                &vec![127; 320 * 180 * 3],
+                320,
+                180,
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+        let mut s = json!({"preview":{"jpeg":STANDARD.encode(buf)}});
+        assert!(image(&s, Canvas::Landscape).is_some());
+        assert!(image(&s, Canvas::Portrait).is_none());
+        s["preview"]["jpeg"] = Value::String("a".repeat(65537));
+        assert!(image(&s, Canvas::Landscape).is_none());
+    }
+}

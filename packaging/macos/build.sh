@@ -1,0 +1,86 @@
+#!/bin/sh
+# Local development build. Does not install the app or use a developer identity.
+set -eu
+if [ "$(uname -s)" != Darwin ]; then
+    echo "Run on a Mac with a native Rust toolchain." >&2
+    exit 2
+fi
+if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && { [ ! -f "$1" ] || [ "${1#/}" = "$1" ]; }; }; then
+    echo 'Expected one absolute scene file path or no arguments' >&2
+    exit 2
+fi
+cd "$(dirname "$0")/../.."
+# Development baseline for ScreenCaptureKit and modern device discovery.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+export CARGO_TARGET_DIR="$PWD/target/mac-native"
+arch=$(uname -m)
+case "$arch" in
+    arm64) target=aarch64-apple-darwin ;;
+    x86_64) target=x86_64-apple-darwin ;;
+    *) echo "Unsupported architecture $arch" >&2; exit 2 ;;
+esac
+version=$(awk '/^\[workspace.package\]/{p=1;next}p && /^version = /{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)
+echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+mkdir -p "$CARGO_TARGET_DIR"
+export ORANGE_NATIVE_MEDIA_REPORT
+ORANGE_NATIVE_MEDIA_REPORT=$(mktemp -d "$CARGO_TARGET_DIR/media.XXXXXXXX")
+export ORANGE_TEST_SOUND_DESK="$ORANGE_NATIVE_MEDIA_REPORT/mixer"
+cargo test --locked --target "$target" -p orange-program -p orange-avatar -p orange-capture -p orange-streaming -p orange-avatar-worker -p orange-media-worker -p orange-sessions
+cargo build --release --locked --target "$target" -p orange-streaming -p orange-avatar-worker -p orange-media-worker
+bin="$CARGO_TARGET_DIR/$target/release"
+mkdir -p target/installer
+out=$(mktemp -d "$PWD/target/installer/mac-$version-$arch.XXXXXXXX")
+app="$out/Orange Streaming.app"
+cp -R "$ORANGE_NATIVE_MEDIA_REPORT" "$out/media"
+for report in sync movie stereo.mp3 stereo.m4a; do
+    test -s "$out/media/$report.json"
+done
+for mixfile in result.json stream.wav recording.wav monitor.wav; do
+    test -s "$out/media/mixer/$mixfile"
+done
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+sed "s/VERSION_TO_REPLACE/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
+for tool in orange-streaming orange-avatar-worker orange-media-worker; do
+    lipo "$bin/$tool" -verify_arch "$arch"
+    install -m 755 "$bin/$tool" "$app/Contents/MacOS/$tool"
+done
+cp docs/scene-studio.md docs/native-capture.md docs/native-media.md docs/sound-desk.md docs/studio-output.md "$app/Contents/Resources/"
+codesign --force --sign - "$app/Contents/MacOS/orange-avatar-worker"
+codesign --force --sign - "$app/Contents/MacOS/orange-media-worker"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+
+# Exercise both packaged processes and the shared Unix-domain PCM endpoint.
+# The probe never enumerates, prompts for or opens a user device.
+"$app/Contents/MacOS/orange-streaming" --check-audio "$out/audio-check.json"
+test -s "$out/audio-check.json"
+
+# With a Windows handoff supplied, import and modify it in a clean native profile.
+# Without one this just generates a local fixture; neither case asserts a round trip.
+export ORANGE_EXCHANGE_OUT="$out/exchange"
+export ORANGE_EXCHANGE_WORKER="$app/Contents/MacOS/orange-avatar-worker"
+if [ "$#" -eq 0 ]; then
+    export ORANGE_EXCHANGE_STAGE=send
+else
+    export ORANGE_EXCHANGE_STAGE=edit
+    export ORANGE_EXCHANGE_IN="$1"
+fi
+cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming scene_studio::tests::native_scene_exchange -- --exact --ignored --nocapture
+# Verify the packaged native codecs and worker without opening real devices
+# or contacting platforms. The optional RTMP listeners use loopback only.
+export ORANGE_OUTPUT_TEST_HOME="$out/output"
+mkdir "$ORANGE_OUTPUT_TEST_HOME"
+export ORANGE_TEST_MEDIA_WORKER="$app/Contents/MacOS/orange-media-worker"
+cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
+cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets --ignored --nocapture --test-threads=1
+test -s "$out/output/local/sync.json"
+if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
+    test -x "$FFMPEG_BIN/ffmpeg"
+    cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::independent_dual_output -- --exact --ignored --nocapture --test-threads=1
+    test -s "$out/output/dual/result.json"
+fi
+archive="OrangeStreaming-SceneStudio-$version-$arch.zip"
+ditto -c -k --keepParent "$app" "$out/$archive"
+(cd "$out" && shasum -a 256 "$archive" > "$archive.sha256")
+printf 'Local ad-hoc build and native evidence: %s\n' "$out"

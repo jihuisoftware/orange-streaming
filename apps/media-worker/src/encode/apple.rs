@@ -1,0 +1,290 @@
+//! Apple codecs, owned by the programme thread. Feed their compressed access
+//! units into the same H.264/AAC packet, RTMP and recording paths as Windows.
+use super::{Message, RATE, Result, avcc};
+use block2::RcBlock;
+use bytes::Bytes;
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_media::{
+    CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetH264ParameterSetAtIndex,
+    kCMVideoCodecType_H264,
+};
+use objc2_core_video::{
+    CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
+    CVPixelBufferGetDataSize, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
+    CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_32BGRA,
+};
+use objc2_video_toolbox::*;
+use orange_program::video::{Encoder, Profile};
+use std::{
+    ptr::{self, NonNull},
+    sync::mpsc,
+    time::Duration,
+};
+mod audio;
+pub use audio::AudioEncoder;
+
+const ID: &str = "00000000000000000000000061766331";
+pub fn encoders() -> Result<Vec<Encoder>> {
+    Ok(vec![Encoder {
+        id: ID.into(),
+        name: "Apple VideoToolbox · H.264".into(),
+    }])
+}
+
+fn check(status: i32, step: &str) -> Result<()> {
+    if status != 0 {
+        return Err(format!("{step} (OSStatus {status})").into());
+    }
+    Ok(())
+}
+
+struct AccessUnit {
+    header: Bytes,
+    nalu_size: usize,
+    payload: Vec<u8>,
+}
+fn extract(sample: &CMSampleBuffer) -> Result<AccessUnit> {
+    // Pointers returned by CoreMedia remain valid while the format
+    // description is retained. Only owned byte arrays enter the channel.
+    unsafe {
+        if !sample.is_valid() || !sample.data_is_ready() || sample.num_samples() != 1 {
+            return Err("invalid VideoToolbox sample".into());
+        }
+        let desc = sample
+            .format_description()
+            .ok_or("missing H.264 description")?;
+        let mut unit_width = 0;
+        let mut parameter = |index| -> Result<Vec<u8>> {
+            let mut address = ptr::null();
+            let mut size = 0;
+            let mut count = 0;
+            check(
+                CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                    &desc,
+                    index,
+                    &mut address,
+                    &mut size,
+                    &mut count,
+                    &mut unit_width,
+                ),
+                "H.264 初始化参数",
+            )?;
+            if address.is_null() || count != 2 || size == 0 || size > 65535 {
+                return Err("unsupported AVC configuration".into());
+            }
+            Ok(std::slice::from_raw_parts(address, size).to_vec())
+        };
+        let header = avcc::config(&parameter(0)?, &parameter(1)?)?;
+        let block = sample.data_buffer().ok_or("empty encoded frame")?;
+        let len = block.data_length();
+        if !(1..=32 * 1024 * 1024).contains(&len) {
+            return Err("invalid encoded picture length".into());
+        }
+        let mut payload = vec![0; len];
+        check(
+            block.copy_data_bytes(0, len, NonNull::from(&mut payload[0]).cast()),
+            "H.264 数据读取",
+        )?;
+        Ok(AccessUnit {
+            header,
+            nalu_size: unit_width as usize,
+            payload,
+        })
+    }
+}
+
+struct Session(CFRetained<VTCompressionSession>);
+impl Drop for Session {
+    fn drop(&mut self) {
+        unsafe { self.0.invalidate() }
+    }
+}
+pub struct VideoEncoder {
+    session: Session,
+    width: usize,
+    height: usize,
+    header: Bytes,
+    sample: u64,
+    step: u64,
+}
+impl VideoEncoder {
+    pub fn new(w: u32, h: u32, profile: &Profile) -> Result<Self> {
+        profile.validate()?;
+        if w.min(h) < 16
+            || w.max(h) > 1920
+            || w.min(h) > 1080
+            || !w.is_multiple_of(2)
+            || !h.is_multiple_of(2)
+        {
+            return Err("unsupported video dimensions".into());
+        }
+        if profile.encoder.as_deref().is_some_and(|key| key != ID) {
+            return Err("请重新选择本机视频编码器".into());
+        }
+        let mut raw = ptr::null_mut();
+        // All properties are set before the first frame. No reordered frames:
+        // the wire format uses a zero composition offset and decode time = PTS.
+        let session = unsafe {
+            check(
+                VTCompressionSession::create(
+                    None,
+                    w as i32,
+                    h as i32,
+                    kCMVideoCodecType_H264,
+                    None,
+                    None,
+                    None,
+                    None,
+                    ptr::null_mut(),
+                    NonNull::from(&mut raw),
+                ),
+                "创建视频编码器",
+            )?;
+            let session = Session(CFRetained::from_raw(
+                NonNull::new(raw).ok_or("empty compression session")?,
+            ));
+            let set = |key: &CFString, value: &CFType| {
+                check(
+                    VTSessionSetProperty(&session.0, key, Some(value)),
+                    "视频编码参数",
+                )
+            };
+            set(kVTCompressionPropertyKey_RealTime, CFBoolean::new(true))?;
+            set(
+                kVTCompressionPropertyKey_AllowFrameReordering,
+                CFBoolean::new(false),
+            )?;
+            set(
+                kVTCompressionPropertyKey_ProfileLevel,
+                kVTProfileLevel_H264_Baseline_AutoLevel,
+            )?;
+            let fps = CFNumber::new_i32(profile.rate.fps() as i32);
+            set(kVTCompressionPropertyKey_MaxKeyFrameInterval, &fps)?;
+            set(kVTCompressionPropertyKey_ExpectedFrameRate, &fps)?;
+            set(
+                kVTCompressionPropertyKey_AverageBitRate,
+                &CFNumber::new_i32((profile.bitrate_kbps * 1000) as i32),
+            )?;
+            check(session.0.prepare_to_encode_frames(), "准备 H.264 编码")?;
+            session
+        };
+        let mut encoder = Self {
+            session,
+            width: w as usize,
+            height: h as usize,
+            header: Bytes::new(),
+            sample: 0,
+            step: profile.rate.samples() as u64,
+        };
+        // The SPS/PPS only exist after a real sample is encoded. Discard this
+        // frame, then explicitly request another IDR for programme sample zero.
+        let first = encoder.encode(&vec![0; w as usize * h as usize * 4], 0, true)?;
+        avcc::frame(&first.payload, first.nalu_size, 0, true)?;
+        encoder.header = first.header;
+        Ok(encoder)
+    }
+    fn pixel_buffer(&self, rgba: &[u8]) -> Result<CFRetained<CVPixelBuffer>> {
+        let (w, h) = (self.width, self.height);
+        if rgba.len() != 4 * w * h {
+            return Err("invalid programme frame size".into());
+        }
+        let mut raw = ptr::null_mut();
+        unsafe {
+            check(
+                CVPixelBufferCreate(
+                    None,
+                    w,
+                    h,
+                    kCVPixelFormatType_32BGRA,
+                    None,
+                    NonNull::from(&mut raw),
+                ),
+                "创建视频画面",
+            )?;
+            let buffer = CFRetained::from_raw(NonNull::new(raw).ok_or("missing pixel buffer")?);
+            let flags = CVPixelBufferLockFlags::empty();
+            check(CVPixelBufferLockBaseAddress(&buffer, flags), "锁定视频画面")?;
+            let pitch = CVPixelBufferGetBytesPerRow(&buffer);
+            let dst = CVPixelBufferGetBaseAddress(&buffer).cast::<u8>();
+            if dst.is_null()
+                || pitch < 4 * w
+                || pitch > 65536
+                || pitch * h > CVPixelBufferGetDataSize(&buffer)
+            {
+                CVPixelBufferUnlockBaseAddress(&buffer, flags);
+                return Err("invalid video row pitch".into());
+            }
+            // Address only visible row bytes while the buffer is exclusively
+            // locked. Leave any allocator-defined padding untouched.
+            for (y, row) in rgba.chunks_exact(w * 4).enumerate() {
+                let dest = std::slice::from_raw_parts_mut(dst.add(pitch * y), w * 4);
+                for (out, src) in dest
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(row.as_chunks::<4>().0)
+                {
+                    *out = [src[2], src[1], src[0], 255];
+                }
+            }
+            check(
+                CVPixelBufferUnlockBaseAddress(&buffer, flags),
+                "释放视频画面",
+            )?;
+            Ok(buffer)
+        }
+    }
+    fn encode(&self, rgba: &[u8], at: u64, key: bool) -> Result<AccessUnit> {
+        let buffer = self.pixel_buffer(rgba)?;
+        let (tx, rx) = mpsc::sync_channel(1);
+        let callback = RcBlock::new(
+            move |status: i32, flags: VTEncodeInfoFlags, sample: *mut CMSampleBuffer| {
+                let result: Result<AccessUnit> = if status != 0
+                    || flags.contains(VTEncodeInfoFlags::FrameDropped)
+                    || sample.is_null()
+                {
+                    Err(format!("VideoToolbox dropped frame ({status})").into())
+                } else {
+                    // The SDK owns this sample for the duration of the callback.
+                    extract(unsafe { &*sample })
+                };
+                let _ = tx.try_send(result);
+            },
+        );
+        unsafe {
+            let force = CFDictionary::from_slices(
+                &[kVTEncodeFrameOptionKey_ForceKeyFrame],
+                &[CFBoolean::new(true)],
+            );
+            let pts = CMTime::new(at.try_into()?, RATE as i32);
+            let duration = CMTime::new(self.step as i64, RATE as i32);
+            check(
+                self.session.0.encode_frame_with_output_handler(
+                    &buffer,
+                    pts,
+                    duration,
+                    key.then_some(force.as_opaque()),
+                    ptr::null_mut(),
+                    RcBlock::as_ptr(&callback),
+                ),
+                "提交 H.264 视频帧",
+            )?;
+            check(self.session.0.complete_frames(pts), "等待 H.264 视频帧")?;
+        }
+        rx.recv_timeout(Duration::from_secs(3))
+            .map_err(|_| "H.264 编码器未返回画面")?
+    }
+    pub fn header(&self) -> Result<Message> {
+        Ok(Message::Video(0, self.header.clone()))
+    }
+    pub fn frame(&mut self, rgba: &[u8]) -> Result<Vec<Message>> {
+        let key = self.sample.is_multiple_of(RATE as u64);
+        let unit = self.encode(rgba, self.sample + self.step, key)?;
+        if unit.header != self.header {
+            return Err("H.264 参数在播出中发生变化".into());
+        }
+        let frame = avcc::frame(&unit.payload, unit.nalu_size, self.sample, key)?;
+        self.sample += self.step;
+        Ok(vec![frame])
+    }
+}

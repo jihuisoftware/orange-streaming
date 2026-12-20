@@ -1,0 +1,310 @@
+//! Room-independent scene production. The same Editor and .orange-scene codec
+//! serve both the live Windows desk and the offline desktop on macOS.
+#[cfg(test)]
+mod tests;
+use crate::relay::scenes::Editor;
+use eframe::egui;
+use orange_avatar::{Asset, Pack};
+use orange_program::scene::{Deck, ImageStore};
+use std::{
+    error::Error,
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::mpsc,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+const MAX_DRAFT: u64 = 2 * 1024 * 1024;
+
+fn profile() -> Result<PathBuf> {
+    #[cfg(windows)]
+    let root = orange_sessions::user_data().map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let root = {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .ok_or("找不到用户主目录")?;
+        if cfg!(target_os = "macos") {
+            home.join("Library/Application Support/Orange Streaming")
+        } else {
+            home.join(".local/share/orange-streaming")
+        }
+    };
+    Ok(root.join("SceneStudio"))
+}
+
+struct Draft {
+    path: PathBuf,
+    _lock: File,
+}
+impl Draft {
+    fn open(root: &Path) -> Result<(Self, Deck)> {
+        fs::create_dir_all(root)?;
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(root.join("draft.lock"))?;
+        lock.try_lock().map_err(|e| {
+            format!("无法独占场景草稿，请关闭另一个场景制作窗口并检查目录权限。{e}")
+        })?;
+        let path = root.join("draft.json");
+        let deck: Deck = match File::open(&path) {
+            Ok(file) => {
+                if file.metadata()?.len() > MAX_DRAFT {
+                    return Err("草稿超出大小限制，未修改原文件".into());
+                }
+                serde_json::from_reader(io::BufReader::new(file))?
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Deck::default(),
+            Err(e) => return Err(e.into()),
+        };
+        deck.validate()?;
+        Ok((Self { path, _lock: lock }, deck))
+    }
+    fn save(&self, deck: &Deck) -> Result<()> {
+        deck.validate()?;
+        let bytes = serde_json::to_vec(deck)?;
+        if bytes.len() as u64 > MAX_DRAFT {
+            return Err("草稿超出大小限制，未修改原文件".into());
+        }
+        let mut tmp = tempfile::NamedTempFile::new_in(self.path.parent().unwrap())?;
+        tmp.write_all(&bytes)?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(&self.path)?;
+        Ok(())
+    }
+}
+
+struct Studio {
+    draft: Draft,
+    window_probe: crate::window_probe::Panel,
+    sound_probe: crate::production::worker::audio_check::Panel,
+    production: crate::production::Panel,
+    #[cfg(any(windows, target_os = "macos"))]
+    calibration: crate::history::calibration::Panel,
+    editor: Editor,
+    actor: String,
+    loading: Option<mpsc::Receiver<std::result::Result<Asset, String>>>,
+    message: String,
+    closing: bool,
+    discard: bool,
+}
+const BUILTINS: [(&str, &str); 4] = [
+    ("orange-duck", "小橘 · 2D"),
+    ("copper-fox", "赤栗 · 3D"),
+    ("studio-fox", "榛果 · 3D"),
+    ("seed-san", "Seed-san · VRM"),
+];
+
+impl Studio {
+    fn new(root: &Path) -> Result<Self> {
+        let (draft, deck) = Draft::open(root)?;
+        let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(root))).independent();
+        let production = crate::production::Panel::new(&mut editor)?;
+        Ok(Self {
+            draft,
+            window_probe: Default::default(),
+            sound_probe: Default::default(),
+            production,
+            #[cfg(any(windows, target_os = "macos"))]
+            calibration: Default::default(),
+            editor,
+            actor: String::from("未选角色"),
+            loading: None,
+            message: String::new(),
+            closing: false,
+            discard: false,
+        })
+    }
+    fn actor_picker(&mut self, ui: &mut egui::Ui) {
+        if let Some(rx) = &self.loading {
+            match rx.try_recv() {
+                Ok(Ok(asset)) => {
+                    self.actor = "本地角色包".into();
+                    self.editor.select_actor(&asset, &self.actor);
+                    self.loading = None;
+                }
+                Ok(Err(e)) => {
+                    self.message = e;
+                    self.loading = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.message = "读取角色中断".into();
+                    self.loading = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.label("正在验证本地角色包…");
+                    return;
+                }
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("预览角色");
+            egui::ComboBox::from_id_salt("actor")
+                .selected_text(&self.actor)
+                .show_ui(ui, |ui| {
+                    for (id, name) in BUILTINS {
+                        if ui.selectable_label(self.actor == name, name).clicked() {
+                            self.editor
+                                .select_actor(&Asset::Builtin { id: id.into() }, name);
+                            self.actor = name.into();
+                            self.message.clear();
+                        }
+                    }
+                });
+            if ui.button("选择本地角色包目录").clicked()
+                && let Some(path) = rfd::FileDialog::new().pick_folder()
+            {
+                self.message.clear();
+                let (tx, rx) = mpsc::channel();
+                self.loading = Some(rx);
+                let ctx = ui.ctx().clone();
+                std::thread::spawn(move || {
+                    let result = Pack::from_directory(&path)
+                        .map(|pack| Asset::Directory {
+                            path,
+                            digest: pack.digest(),
+                        })
+                        .map_err(|e| e.to_string());
+                    let _ = tx.send(result);
+                    ctx.request_repaint();
+                });
+            }
+            ui.weak("选择后再添加或替换图层。导出时只保留角色版本。");
+        });
+        if !self.message.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.message);
+        }
+    }
+
+    fn draw(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("heading").show(ctx,|ui|{
+            ui.add_space(7.);
+            ui.horizontal_wrapped(|ui|{
+                ui.label(egui::RichText::new("ORANGE").color(egui::Color32::from_rgb(255,157,82)).strong().size(18.));
+                ui.heading("场景制作");
+                ui.weak("独立草稿 · 自动保存到本机 · 导出场景包后可在直播间导入");
+            });
+            #[cfg(target_os="macos")]
+            ui.label("Mac 场景制作 · 选择采集来源时才请求系统授权。关闭或移交场景后请在使用的电脑上重新绑定。");
+            self.actor_picker(ui);
+            ui.horizontal_wrapped(|ui|{
+                self.production.toolbar(ui);
+                self.editor.sound_toolbar(ui);
+                self.window_probe.show(ui);
+                self.sound_probe.show(ui);
+            });
+            ui.add_space(5.);
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                self.production.show(ui, &mut self.editor);
+                self.editor.edit(ui, |deck| self.draft.save(deck));
+                #[cfg(any(windows, target_os = "macos"))]
+                ui.collapsing("检测 MP4 音画同步", |ui| self.calibration.tools(ui));
+            });
+        });
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.discard
+            && (self.editor.pending() || self.loading.is_some() || self.production.busy())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.closing = true;
+        }
+        if self.closing {
+            egui::Modal::new("leave".into()).show(ctx, |ui| {
+                ui.heading("关闭场景制作？");
+                if self.production.busy() {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "关闭将结束本窗口的录制和所有推流，等待录像收尾。",
+                    );
+                }
+                if self.editor.pending() || self.loading.is_some() || self.production.busy() {
+                    ui.label(
+                        "仍有未保存的修改、混音试录或正在处理的文件。退出后未保存的内容将丢失。",
+                    );
+                } else {
+                    ui.label("处理已完成，可以退出。");
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("返回编辑").clicked() {
+                        self.closing = false;
+                    }
+                    if ui.button("确认退出").clicked() {
+                        self.discard = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+            });
+        }
+    }
+}
+impl eframe::App for Studio {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.draw(ctx)
+    }
+}
+struct OpenError(String);
+impl eframe::App for OpenError {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("无法打开独立场景草稿");
+            ui.label(&self.0);
+            ui.weak("原草稿未被替换。请确认其他编辑窗口已经退出，或备份并检查草稿文件后重新打开。");
+            if ui.button("关闭").clicked() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+    }
+}
+pub fn open() -> eframe::Result {
+    let options = eframe::NativeOptions {
+        #[cfg(any(windows, target_os = "macos"))]
+        renderer: if std::env::args_os().any(|a| a == "--opengl") {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::Wgpu
+        },
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Orange Streaming · 场景制作")
+            .with_inner_size([1120., 740.])
+            .with_min_inner_size([720., 530.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Orange Streaming · 场景制作",
+        options,
+        Box::new(|cc| {
+            crate::install_fonts(&cc.egui_ctx);
+            let ctx = &cc.egui_ctx;
+            let mut visuals = egui::Visuals::dark();
+            visuals.panel_fill = egui::Color32::from_rgb(20, 26, 37);
+            visuals.override_text_color = Some(egui::Color32::from_rgb(228, 235, 245));
+            visuals.selection.bg_fill = egui::Color32::from_rgb(26, 94, 113);
+            visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(49, 61, 79);
+            visuals.widgets.inactive.weak_bg_fill = visuals.widgets.inactive.bg_fill;
+            ctx.set_theme(egui::Theme::Dark);
+            ctx.set_visuals_of(egui::Theme::Dark, visuals);
+            ctx.style_mut_of(egui::Theme::Dark, |s| {
+                s.spacing.item_spacing = egui::vec2(8., 7.);
+                s.spacing.button_padding = egui::vec2(6., 3.);
+                s.spacing.interact_size.y = 24.;
+                s.spacing.window_margin = egui::Margin::same(12);
+            });
+            match profile().and_then(|root| Studio::new(&root)) {
+                Ok(mut studio) => {
+                    if std::env::args_os().any(|a| a == "--mix-demo") {
+                        studio.editor.demo_audio();
+                    }
+                    Ok(Box::new(studio))
+                }
+                Err(e) => Ok(Box::new(OpenError(e.to_string()))),
+            }
+        }),
+    )
+}
