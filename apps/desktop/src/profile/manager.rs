@@ -1,5 +1,6 @@
-//! Separate local utility. Do not open a room database or take the desktop's
-//! shared profile lock here. Only the actual transfer takes an exclusive lock.
+//! Separate local utility. Only a transfer takes an exclusive profile lock.
+//! The optional emergency controls hold a shared guard just while querying a
+//! running worker or verifying shutdown. They never open a draft or start media.
 use super::{
     exists,
     restore::{self, Outcome, Repair, Verified},
@@ -68,6 +69,7 @@ struct Job {
     response: mpsc::Receiver<Result<Finished, String>>,
 }
 struct Manager {
+    background: Option<crate::production::worker::rescue::Panel>,
     root: PathBuf,
     job: Option<Job>,
     backup: Option<Verified>,
@@ -81,6 +83,7 @@ struct Manager {
 impl Manager {
     fn new(root: PathBuf) -> Self {
         let mut app = Self {
+            background: None,
             root,
             job: None,
             backup: None,
@@ -171,6 +174,19 @@ impl Manager {
         self.refresh();
     }
     fn draw(&mut self, ui: &mut egui::Ui) {
+        if let Some(panel) = &mut self.background {
+            if ui
+                .add_enabled(!panel.busy(), egui::Button::new("返回资料管理"))
+                .clicked()
+            {
+                self.background = None;
+                self.refresh();
+                return;
+            }
+            ui.separator();
+            panel.draw(ui, &self.root);
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new("ORANGE")
@@ -241,6 +257,14 @@ impl Manager {
         }
         ui.add_space(8.);
         if self.confirm.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("管理后台播出").clicked() {
+                    self.background = Some(Default::default());
+                    self.trusted = false;
+                    ui.ctx().request_repaint();
+                }
+                ui.weak("独立房间无法打开时，也可在这里遮挡或结束已转入后台的场次。");
+            });
             ui.horizontal_wrapped(|ui| {
                 if ui.button("新建备份…").clicked()
                     && let Some(parent) = rfd::FileDialog::new()
@@ -328,7 +352,9 @@ fn location(ui: &mut egui::Ui, label: &str, path: &Path) {
 impl eframe::App for Manager {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll();
-        if self.job.is_some() && ctx.input(|i| i.viewport().close_requested()) {
+        if (self.job.is_some() || self.background.as_ref().is_some_and(|p| p.busy()))
+            && ctx.input(|i| i.viewport().close_requested())
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -360,7 +386,7 @@ pub(crate) fn open(root: PathBuf) -> eframe::Result {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::fs;
     fn settle(app: &mut Manager) {
@@ -422,6 +448,59 @@ mod tests {
                 ],
             );
         }
+    }
+    pub(crate) fn emergency_controls(root: &Path, session: &str, token: &str, external: bool) {
+        let ctx = egui::Context::default();
+        let mut app = Manager::new(root.to_owned());
+        let wait_for = |app: &mut Manager, expected: &str| {
+            let until = Instant::now() + Duration::from_secs(12);
+            loop {
+                let texts = draw(app, &ctx, vec![])
+                    .into_iter()
+                    .map(|(s, _)| s)
+                    .collect::<Vec<_>>();
+                assert!(!texts.iter().any(|s| s.contains(token)
+                    || s.contains("studio-check")
+                    || s.contains("127.0.0.1")
+                    || s.contains("房间 #2 · 场次")));
+                if texts.iter().any(|s| s.contains(expected)) {
+                    return;
+                }
+                assert!(Instant::now() < until, "missing {expected} in {texts:?}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let label = format!("房间 #1 · 场次 {}", &session[..8]);
+        click(&mut app, &ctx, "管理后台播出");
+        wait_for(&mut app, &label);
+        if external {
+            wait_for(&mut app, "等待外部 RTMP");
+            assert!(
+                !draw(&mut app, &ctx, vec![])
+                    .iter()
+                    .any(|(label, _)| label == "紧急遮挡并静音")
+            );
+        } else {
+            wait_for(&mut app, "发送 2/2");
+        }
+        click(&mut app, &ctx, "结束本场…");
+        click(&mut app, &ctx, "取消下播");
+        click(&mut app, &ctx, "返回资料管理");
+        assert!(app.background.is_none());
+        click(&mut app, &ctx, "管理后台播出");
+        wait_for(&mut app, &label);
+        if !external {
+            click(&mut app, &ctx, "紧急遮挡并静音");
+            wait_for(&mut app, "已切到静音备用");
+            wait_for(&mut app, "静音备用中");
+            std::thread::sleep(Duration::from_millis(1050));
+        }
+        click(&mut app, &ctx, "结束本场…");
+        click(&mut app, &ctx, "确认结束本场");
+        wait_for(&mut app, "已结束本场");
+        wait_for(&mut app, "未检测到可连接的后台场次");
+        click(&mut app, &ctx, "返回资料管理");
+        assert!(app.background.is_none());
     }
     #[test]
     fn utility_confirms_trust_before_switch_and_keeps_original() -> orange_sessions::Result<()> {

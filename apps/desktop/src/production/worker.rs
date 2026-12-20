@@ -2,6 +2,8 @@
 //! handoff. Reopening a room never starts a second media process.
 pub(crate) mod audio_check;
 #[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod rescue;
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) mod trial;
 use eframe::egui;
 use orange_program::{
@@ -135,6 +137,14 @@ struct Connection {
     session: Option<String>,
 }
 impl Connection {
+    fn from_locator(link: orange_sessions::background::Locator) -> Self {
+        Self {
+            addr: link.addr,
+            input: link.addr,
+            token: link.token,
+            session: Some(link.session),
+        }
+    }
     fn call(&self, mut cmd: Value) -> Result<Value> {
         if !self.addr.ip().is_loopback() {
             return Err(BROKEN);
@@ -518,7 +528,7 @@ struct ControlLoop {
     connection: Connection,
     probe: bool,
     record_only: bool,
-    root: Option<PathBuf>,
+    root: Option<(PathBuf, i64)>,
 }
 impl ControlLoop {
     fn run(
@@ -650,9 +660,16 @@ impl ControlLoop {
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
-        if let Some(root) = root {
+        if let Some((root, room)) = root {
             // A controller outage must not terminate a previously detached show.
             if result.is_err() && !stop.load(Ordering::Acquire) {
+                // A second window can finish this exact session while the desk
+                // is attached. Do not treat a verified stop as an outage.
+                if let Some(id) = connection.session.as_deref()
+                    && orange_sessions::background::ended_cleanly(&root, room, id).unwrap_or(false)
+                {
+                    return Ok(());
+                }
                 return result;
             }
             let _ = connection.call(json!({"command":"shutdown"}));
@@ -711,16 +728,11 @@ impl Attachment {
         else {
             return Ok(None);
         };
-        let mut connection = Connection {
-            addr: link.addr,
-            input: link.addr,
-            token: link.token,
-            session: Some(link.session.clone()),
-        };
+        let mut connection = Connection::from_locator(link);
         let brief: Brief =
             serde_json::from_value(connection.call(json!({"command":"resume_studio"}))?)
                 .map_err(|_| BROKEN)?;
-        if brief.session_id != link.session
+        if Some(&brief.session_id) != connection.session.as_ref()
             || brief.room != room
             || !brief.input.ip().is_loopback()
             || brief.input.port() == 0
@@ -762,7 +774,7 @@ impl Attachment {
         let control = ControlLoop {
             process: None,
             connection: self.connection,
-            root: Some(self.root),
+            root: Some((self.root, self.brief.room)),
             probe: false,
             record_only: self.brief.targets.is_empty(),
         };

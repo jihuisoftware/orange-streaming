@@ -174,6 +174,89 @@ pub fn find(dir: &Path, room: i64) -> Result<Option<(Locator, u64)>> {
     Ok(Some((entry, number)))
 }
 
+/// Read only existing leases. The recovery utility must never create a lease,
+/// repair a profile or migrate a database just to look for an active output.
+pub fn held(dir: &Path, id: &str) -> Result<bool> {
+    if !valid_id(id) {
+        return Err("invalid live session identifier".into());
+    }
+    let leases = dir.join("session-leases");
+    let file = leases.join(id);
+    for (path, directory) in [(&leases, true), (&file, false)] {
+        let meta = fs::symlink_metadata(path)?;
+        if meta.is_symlink() || (directory && !meta.is_dir()) || (!directory && !meta.is_file()) {
+            return Err("invalid lease location".into());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Err("invalid lease location".into());
+            }
+        }
+    }
+    let handle = File::open(file)?;
+    match handle.try_lock_shared() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+
+/// Re-read the exact identity shown to the operator. A later show in the same
+/// room must never inherit an older confirmation.
+pub fn current(dir: &Path, id: &str) -> Result<Option<Locator>> {
+    if !held(dir, id)? {
+        return Ok(None);
+    }
+    let locator = read(&path(dir, id)?)?;
+    if locator.session != id {
+        return Err("wrong background session".into());
+    }
+    Ok(Some(locator))
+}
+
+#[derive(Default)]
+pub struct Inventory {
+    pub live: Vec<Locator>,
+    pub unavailable: usize,
+}
+
+/// Discover explicit background grants without depending on readable drafts,
+/// room names or a working SQLite database. Never probe a stale endpoint.
+pub fn inventory(dir: &Path) -> Result<Inventory> {
+    let mut list = Inventory::default();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(id) = name
+            .strip_prefix(".studio-live-")
+            .and_then(|n| n.strip_suffix(".bin"))
+        else {
+            continue;
+        };
+        match current(dir, id) {
+            Ok(Some(locator)) => list.live.push(locator),
+            Ok(None) => {}
+            Err(_) => list.unavailable += 1,
+        }
+    }
+    list.live.sort_by_key(|l| l.room);
+    Ok(list)
+}
+
+/// A released lease alone does not establish a clean shutdown.
+pub fn ended_cleanly(dir: &Path, room: i64, id: &str) -> Result<bool> {
+    let reader = rusqlite::Connection::open_with_flags(
+        dir.join("studio.sqlite3"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    reader.busy_timeout(std::time::Duration::from_millis(500))?;
+    reader.pragma_update(None, "trusted_schema", false)?;
+    Ok(reader.query_row("SELECT EXISTS(SELECT 1 FROM broadcasts WHERE room_id=?1 AND id=?2 AND ended IS NOT NULL AND reason='operator_stop')",
+        rusqlite::params![room,id],|row|row.get(0))?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +317,34 @@ mod tests {
         journal.close("operator_stop").unwrap();
         assert!(find(root, entry.room).unwrap().is_none());
     }
+    #[test]
+    fn emergency_inventory_needs_a_live_lease_but_no_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let entry = locator();
+        let _ticket = entry.register(root).unwrap();
+        let owner = lease(root, &entry.session).unwrap();
+        assert!(inventory(root).unwrap().live.is_empty());
+        owner.try_lock().unwrap();
+        let duplicate = "d".repeat(32);
+        let other = lease(root, &duplicate).unwrap();
+        other.try_lock().unwrap();
+        fs::copy(
+            path(root, &entry.session).unwrap(),
+            path(root, &duplicate).unwrap(),
+        )
+        .unwrap();
+        let list = inventory(root).unwrap();
+        assert_eq!(list.live.len(), 1);
+        assert_eq!(list.live[0].session, entry.session);
+        assert_eq!(list.unavailable, 1);
+        assert!(ended_cleanly(root, entry.room, &entry.session).is_err());
+        assert!(!root.join("studio.sqlite3").exists());
+        drop(owner);
+        assert!(current(root, &entry.session).unwrap().is_none());
+        assert!(!held(root, &entry.session).unwrap());
+    }
+
     #[test]
     fn abandoned_worker_removes_only_matching_locator() {
         let dir = tempfile::tempdir().unwrap();

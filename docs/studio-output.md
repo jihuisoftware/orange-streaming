@@ -55,6 +55,15 @@
 
 后台连接所需的本机回环地址、场次身份和控制凭据只存放在该用户的临时连接文件中。Windows 使用当前用户的 DPAPI，macOS 代码要求仅文件所有者可访问。文件中没有平台密钥、接流码或采集配置。正常下播会移除连接文件，清点异常结束的场次时也会清理。不要复制或改动正在使用的资料目录。升级、备份和还原前请结束全部输出。
 
+### 草稿无法打开时管理后台播出
+
+从 Windows 开始菜单或工作台的「资料管理」进入「管理后台播出」。也可在独立房间打开失败时点「打开资料管理」。Mac 开发版可用 `--profile-manager` 打开同一界面。
+
+- 核对房间编号和场次前八位。这里仅管理当前系统用户已授权转入后台的独立场次，也包括已接回的场次。列表显示本机发送进度、录像和采集类型。未转入后台的窗口、旧房间与团队节点仍由各自中控管理。请同时检查平台播放。
+- 本机场景可单击「紧急遮挡并静音」。工作台等媒体进程确认应用备用画面才提示成功。遮挡时仍然采集和输出。此页不能解除遮挡。恢复前回到原工作台核对主场景。外部 RTMP 的遮挡与静音由上游控制。
+- 点「结束本场…」后再次确认。Esc 或「取消下播」放弃本次操作。下播请求只针对所选场次，其他房间和独立预览继续工作。下播后会检查场次锁是否释放以及结束原因。无法核实正常收尾时请检查最后一段录像。
+- 本页从本机临时连接文件查找仍持有场次锁的媒体进程，无需读取草稿、房间清单或加载角色。查看不会接回、开播或获取外部接流码。管理页关闭时节目继续。连接文件丢失、权限或进程异常会导致场次不可见或操作失败，空列表不能作为已下播的证明。请核对原工作台和平台。
+
 ### 复验后台交接
 
 先按下方复验步骤准备发布版媒体进程和 FFmpeg。将 `ORANGE_OUTPUT_TEST_HOME` 设为全新空目录。以下测试只使用测试画面、合成音和本机回环。
@@ -64,6 +73,15 @@ cargo test -p orange-streaming production::tests::background::background_continu
 ```
 
 测试会启动单独的工作台控制进程，模拟点击退出、取消和授权按钮，等待控制进程退出后接回两次。核对原会话、RTMP 连接和录像编号、节目监看、逐包时间戳、脱敏诊断及临时连接文件的清理。
+
+下列两项均需新建独立的 `ORANGE_OUTPUT_TEST_HOME`。第一项在两个房间四路回环发送期间损坏第一间的测试草稿，验证管理页取消下播、紧急遮挡、静音和最终下播，并独立解码两份录像和四路收流。第二项验证外部转推在重新接回后可由管理页结束，原控制窗口能识别正常收尾。
+
+```powershell
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path ("target/interop/rescue-" + [guid]::NewGuid().ToString("N"))).FullName
+cargo test -p orange-streaming production::tests::rooms::emergency_cover_and_stop_without_opening_the_damaged_draft -- --exact --ignored --nocapture
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path ("target/interop/rescue-rtmp-" + [guid]::NewGuid().ToString("N"))).FullName
+cargo test -p orange-streaming production::tests::passthrough::external_relay_recognizes_emergency_shutdown -- --exact --ignored --nocapture
+```
 
 ## 推流连接与恢复
 

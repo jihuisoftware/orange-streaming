@@ -139,6 +139,11 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     mkdir "$out/rooms"
     ORANGE_OUTPUT_TEST_HOME="$out/rooms" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::studio_rooms_keep_outputs_and_history_separate -- --exact --ignored --nocapture
     test -s "$out/rooms/rooms-verified.json"
+    mkdir "$out/rescue" "$out/rescue-rtmp"
+    ORANGE_OUTPUT_TEST_HOME="$out/rescue" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::emergency_cover_and_stop_without_opening_the_damaged_draft -- --exact --ignored --nocapture
+    test -s "$out/rescue/rooms-verified.json"
+    ORANGE_OUTPUT_TEST_HOME="$out/rescue-rtmp" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::passthrough::external_relay_recognizes_emergency_shutdown -- --exact --ignored --nocapture
+    test -s "$out/rescue-rtmp/passthrough/verified.json"
 fi
 # Programme monitoring uses the packaged worker. The local renderer is
 # simulated unless the silent hardware check is requested separately.

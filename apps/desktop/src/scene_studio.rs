@@ -461,6 +461,13 @@ impl eframe::App for OpenError {
             ui.heading("无法打开独立场景草稿");
             ui.label(&self.0);
             ui.weak("原草稿未被替换。请确认其他编辑窗口已经退出，或备份并检查草稿文件后重新打开。");
+            #[cfg(any(windows,target_os="macos"))]
+            {
+                ui.label("若已授权后台继续，采集、录像和推流可能仍在运行。可到「资料管理 → 管理后台播出」紧急遮挡或结束本场。");
+                if ui.button("打开资料管理").clicked() && crate::profile::manager::launch().is_err(){
+                    self.0="无法打开资料管理，请单独启动程序并使用 --profile-manager 参数。".into();
+                }
+            }
             if ui.button("关闭").clicked() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }

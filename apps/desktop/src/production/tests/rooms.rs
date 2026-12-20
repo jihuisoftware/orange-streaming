@@ -117,7 +117,7 @@ fn verify(file: &Path, second: bool, portrait: bool) -> Value {
     let frames = images.as_chunks::<3072>().0;
     assert_eq!(frames.len(), counts[0]);
     let mut covered = 0;
-    for pic in frames {
+    for (index, pic) in frames.iter().enumerate() {
         let green = pic
             .as_chunks::<3>()
             .0
@@ -126,6 +126,11 @@ fn verify(file: &Path, second: bool, portrait: bool) -> Value {
         assert_eq!(green, second, "cross-room frame in {}", file.display());
         if !second && pic[0] < 70 && pic[1] < 70 && pic[2] < 85 {
             covered += 1;
+        } else {
+            assert_eq!(
+                covered, 0,
+                "main image returned after emergency cover at frame {index}"
+            );
         }
     }
     if !second {
@@ -140,7 +145,25 @@ fn verify(file: &Path, second: bool, portrait: bool) -> Value {
         .max()
         .unwrap();
     assert!(if second { peak <= 2 } else { peak > 1000 });
-    json!({"frames":counts[0],"audio":counts[1],"covered":covered,"peak":peak})
+    // Exclude both edges to allow for AAC priming and the shorter of the
+    // last audio packet and the last frame. The entire interior must be mute.
+    let silent_peak = if second {
+        peak
+    } else {
+        let a = (frames.len() - covered + 4) * 1920;
+        let b = (frames.len() - 4) * 1920;
+        audio.as_chunks::<2>().0[a..b]
+            .iter()
+            .map(|v| i16::from_le_bytes(*v).unsigned_abs())
+            .max()
+            .unwrap()
+    };
+    assert!(
+        silent_peak <= 2,
+        "audio escaped cover in {}",
+        file.display()
+    );
+    json!({"frames":counts[0],"audio":counts[1],"covered":covered,"peak":peak,"silent_peak":silent_peak})
 }
 fn ready(s: &Value) -> bool {
     s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1800
@@ -152,6 +175,16 @@ fn ready(s: &Value) -> bool {
 #[test]
 #[ignore = "two packaged local studio workers, four FFmpeg receivers and two recordings"]
 fn studio_rooms_keep_outputs_and_history_separate() {
+    two_rooms(false);
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "isolated studio profile, two workers, four FFmpeg receivers and a broken draft"]
+fn emergency_cover_and_stop_without_opening_the_damaged_draft() {
+    two_rooms(true);
+}
+fn two_rooms(rescue: bool) {
     let root = path("ORANGE_OUTPUT_TEST_HOME").join(if cfg!(target_os = "macos") {
         "Library/Application Support/Orange Streaming/SceneStudio"
     } else {
@@ -227,14 +260,42 @@ fn studio_rooms_keep_outputs_and_history_separate() {
         live.iter()
             .all(|row| row.targets == 2 && row.sending == 2 && !row.stale)
     );
-    press(&mut first, &mut scene_a, egui::Key::F6, true);
-    wait(first.active.as_ref().unwrap(), |s| {
-        s["standby"]["active"] == true && s["standby"]["pending"] == false
-    });
-    thread::sleep(Duration::from_millis(1050));
+    if rescue {
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            let _cleanup = background::Cleanup;
+            let draft = root.join("draft.json");
+            assert!(!draft.exists());
+            fs::write(&draft, b"broken").unwrap();
+            background::detach(&mut first);
+            crate::profile::manager::tests::emergency_controls(
+                root.parent().unwrap(),
+                one["session_id"].as_str().unwrap(),
+                &first.token,
+                false,
+            );
+            assert_eq!(fs::read(&draft).unwrap(), b"broken");
+            let history =
+                orange_sessions::record(&root, 1, one["session_id"].as_str().unwrap()).unwrap();
+            assert_eq!(
+                history
+                    .events
+                    .iter()
+                    .filter(|(_, _, k, _)| k == "studio_handoff")
+                    .count(),
+                1
+            );
+        }
+    } else {
+        press(&mut first, &mut scene_a, egui::Key::F6, true);
+        wait(first.active.as_ref().unwrap(), |s| {
+            s["standby"]["active"] == true && s["standby"]["pending"] == false
+        });
+        thread::sleep(Duration::from_millis(1050));
+        stop(&mut first);
+    }
     let check = wait(other.active.as_ref().unwrap(), ready);
     assert_eq!(check["standby"]["active"], false);
-    stop(&mut first);
     let after = orange_sessions::running(&root).unwrap();
     assert_eq!(after.len(), 1);
     assert_eq!(after[0].id, id);

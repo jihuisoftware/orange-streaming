@@ -203,6 +203,17 @@ fn verify(source: &Value, file: &Path, w: usize, h: usize, fps: usize) -> Value 
 #[test]
 #[ignore = "packaged desktop media worker and isolated FFmpeg RTMP publishers and receivers"]
 fn external_relay_reconnects_and_preserves_original_packets() {
+    rounds(false)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "two disposable upstreams and a rejoined controller stopped via the profile utility"]
+fn external_relay_recognizes_emergency_shutdown() {
+    rounds(true)
+}
+
+fn rounds(emergency: bool) {
     let (dir, mut editor, mut panel) = prepare("passthrough");
     panel.external = true;
     editor.demo_audio();
@@ -285,7 +296,27 @@ fn external_relay_reconnects_and_preserves_original_packets() {
         });
         report.push(json!({"width":w,"height":h,"fps":fps,"input":idle["ingest"],"targets":targets,"recording":recording}));
     }
-    stop(&mut panel);
+    if emergency {
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            crate::profile::manager::tests::emergency_controls(
+                background::root().parent().unwrap(),
+                &session,
+                &panel.token,
+                true,
+            );
+            // The original rejoined desk has received no local stop request.
+            let run = panel.active.as_ref().unwrap();
+            let until = Instant::now() + Duration::from_secs(12);
+            while run.state().result.is_none() {
+                assert!(Instant::now() < until);
+                thread::sleep(Duration::from_millis(100));
+            }
+            assert_eq!(run.state().result, Some(Ok(())));
+        }
+    } else {
+        stop(&mut panel);
+    }
     assert!(TcpListener::bind(addr).is_ok());
     let profile = path("ORANGE_OUTPUT_TEST_HOME").join(if cfg!(target_os = "macos") {
         "Library/Application Support/Orange Streaming/SceneStudio"
