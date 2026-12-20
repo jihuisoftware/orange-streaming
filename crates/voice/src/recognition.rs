@@ -92,35 +92,20 @@ impl Drop for Event {
     }
 }
 
-pub fn transcribe(pcm: &[i16], cancelled: impl Fn() -> bool) -> Result<Option<String>> {
-    if cancelled() {
-        return Ok(None);
-    }
-    if pcm.len() < RATE as usize / 5 || pcm.len() > RATE as usize * MAX_SECONDS as usize {
-        return Err("请按住说话至少 0.2 秒，每次最多 30 秒".into());
-    }
-    if !pcm.iter().any(|v| v.unsigned_abs() > 120) {
-        return Err("未检测到声音，请检查麦克风并重试".into());
-    }
-    let _apartment = Apartment::enter().map_err(|e| e.to_string())?;
-    let mut data = vec![0; RATE as usize / 5]; // 100 ms lead-in; PCM uses two bytes per sample.
-    data.extend(pcm.iter().flat_map(|s| s.to_le_bytes()));
-    data.resize(data.len() + RATE as usize * 2, 0);
+/// One gesture, one apartment and one recognizer. The inactive grammar
+/// can load while the separate capture worker collects a finite utterance.
+/// The recognizer is never pointed at an audio device.
+pub struct Prepared {
+    grammar: ISpRecoGrammar,
+    context: ISpRecoContext,
+    recognizer: ISpRecognizer,
+    _apartment: Apartment,
+}
+
+fn stream(data: &[u8]) -> Result<ISpStream> {
     unsafe {
-        let category: ISpObjectTokenCategory =
-            CoCreateInstance(&SpObjectTokenCategory, None, CLSCTX_INPROC_SERVER)?;
-        category.SetId(SPCAT_RECOGNIZERS, false)?;
-        let tokens = category.EnumTokens(w!("Language=804"), PCWSTR::null())?;
-        let mut token = None;
-        let mut fetched = 0;
-        tokens.Next(1, &mut token, Some(&mut fetched))?;
-        let token =
-            token.ok_or("未找到简体中文离线识别引擎，请在 Windows 语言设置中安装中文语音识别")?;
-        let recognizer: ISpRecognizer =
-            CoCreateInstance(&SpInprocRecognizer, None, CLSCTX_INPROC_SERVER)?;
-        recognizer.SetRecognizer(&token)?;
         let audio: ISpStream = CoCreateInstance(&SpStream, None, CLSCTX_INPROC_SERVER)?;
-        let memory = SHCreateMemStream(Some(&data)).ok_or("无法建立内存音频流")?;
+        let memory = SHCreateMemStream(Some(data)).ok_or("无法建立内存音频流")?;
         let format = WAVEFORMATEX {
             wFormatTag: 1,
             nChannels: 1,
@@ -131,20 +116,96 @@ pub fn transcribe(pcm: &[i16], cancelled: impl Fn() -> bool) -> Result<Option<St
             cbSize: 0,
         };
         audio.SetBaseStream(&memory, &WAVE_FORMAT, &format)?;
-        recognizer.SetInput(&audio, true)?;
-        let ctx = recognizer.CreateRecoContext()?;
-        ctx.SetNotifyWin32Event()?;
-        let mask = [
-            SPEI_RESERVED1,
-            SPEI_RESERVED2,
-            SPEI_RECOGNITION,
-            SPEI_END_SR_STREAM,
-        ]
-        .into_iter()
-        .fold(0, |bits, event| bits | (1u64 << event.0));
-        ctx.SetInterest(mask, mask)?;
-        let grammar = ctx.CreateGrammar(1)?;
-        grammar.LoadDictation(PCWSTR::null(), SPLO_STATIC)?;
+        Ok(audio)
+    }
+}
+impl Prepared {
+    fn load(data: &[u8]) -> Result<Self> {
+        let _apartment = Apartment::enter().map_err(|e| e.to_string())?;
+        unsafe {
+            let category: ISpObjectTokenCategory =
+                CoCreateInstance(&SpObjectTokenCategory, None, CLSCTX_INPROC_SERVER)?;
+            category.SetId(SPCAT_RECOGNIZERS, false)?;
+            let tokens = category.EnumTokens(w!("Language=804"), PCWSTR::null())?;
+            let mut token = None;
+            let mut fetched = 0;
+            tokens.Next(1, &mut token, Some(&mut fetched))?;
+            let token = token
+                .ok_or("未找到简体中文离线识别引擎，请在 Windows 语言设置中安装中文语音识别")?;
+            let recognizer: ISpRecognizer =
+                CoCreateInstance(&SpInprocRecognizer, None, CLSCTX_INPROC_SERVER)?;
+            recognizer.SetRecognizer(&token)?;
+            let audio = stream(data)?;
+            recognizer.SetInput(&audio, true)?;
+            let ctx = recognizer.CreateRecoContext()?;
+            ctx.SetNotifyWin32Event()?;
+            let mask = [
+                SPEI_RESERVED1,
+                SPEI_RESERVED2,
+                SPEI_RECOGNITION,
+                SPEI_END_SR_STREAM,
+            ]
+            .into_iter()
+            .fold(0, |bits, event| bits | (1u64 << event.0));
+            ctx.SetInterest(mask, mask)?;
+            let grammar = ctx.CreateGrammar(1)?;
+            grammar.LoadDictation(PCWSTR::null(), SPLO_STATIC)?;
+            Ok(Self {
+                grammar,
+                context: ctx,
+                recognizer,
+                _apartment,
+            })
+        }
+    }
+    pub fn prepare() -> Result<Self> {
+        // An inactive, memory-only input also fences engines which eagerly
+        // look for an input while loading the dictation grammar.
+        let ready = Self::load(&[0; 3200])?;
+        unsafe {
+            ready.recognizer.SetRecoState(SPRST_INACTIVE)?;
+        }
+        Ok(ready)
+    }
+}
+
+pub fn transcribe(pcm: &[i16], cancelled: impl Fn() -> bool) -> Result<Option<String>> {
+    transcribe_prepared(None, pcm, cancelled)
+}
+pub fn transcribe_prepared(
+    ready: Option<Prepared>,
+    pcm: &[i16],
+    cancelled: impl Fn() -> bool,
+) -> Result<Option<String>> {
+    if cancelled() {
+        return Ok(None);
+    }
+    if pcm.len() < RATE as usize / 5 || pcm.len() > RATE as usize * MAX_SECONDS as usize {
+        return Err("请按住说话至少 0.2 秒，每次最多 30 秒".into());
+    }
+    if !pcm.iter().any(|v| v.unsigned_abs() > 120) {
+        return Err("未检测到声音，请检查麦克风并重试".into());
+    }
+    let mut data = vec![0; RATE as usize / 5]; // 100 ms lead-in; PCM uses two bytes per sample.
+    data.extend(pcm.iter().flat_map(|s| s.to_le_bytes()));
+    data.resize(data.len() + RATE as usize * 2, 0);
+
+    let worker = if let Some(ready) = ready {
+        let input = stream(&data)?;
+        if unsafe { ready.recognizer.SetInput(&input, true) }.is_ok() {
+            ready
+        } else {
+            drop(ready);
+            Prepared::load(&data)?
+        }
+    } else {
+        Prepared::load(&data)?
+    };
+    if cancelled() {
+        return Ok(None);
+    }
+    let (recognizer, ctx, grammar) = (&worker.recognizer, &worker.context, &worker.grammar);
+    unsafe {
         grammar.SetDictationState(SPRS_ACTIVE)?;
         recognizer.SetRecoState(SPRST_ACTIVE)?;
         let deadline = Instant::now()
@@ -206,6 +267,22 @@ mod tests {
         let pcm = resample(&normalized, 48_000).unwrap();
         let text = transcribe(&pcm, || false).unwrap().unwrap();
         eprintln!("Chinese dictation: {text}");
+        let recognizer = Prepared::prepare().unwrap();
+        let start = Instant::now();
+        let ready = transcribe_prepared(Some(recognizer), &pcm, || false)
+            .unwrap()
+            .unwrap();
+        assert!(
+            ready.contains("天气"),
+            "unexpected prepared transcript: {ready}"
+        );
+        eprintln!("Prepared loopback {} ms", start.elapsed().as_millis());
+        let cancelled = Prepared::prepare().unwrap();
+        assert!(
+            transcribe_prepared(Some(cancelled), &pcm, || true)
+                .unwrap()
+                .is_none()
+        );
         assert!(text.contains("天气"), "unexpected transcript: {text}");
     }
 }

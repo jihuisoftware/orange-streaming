@@ -55,6 +55,15 @@ impl Dialogue {
         Self::with_dispatch_observer(|| {})
     }
     pub fn with_dispatch_observer(dispatched: fn()) -> std::io::Result<Self> {
+        Self::configured(local_threads(), dispatched)
+    }
+    pub fn configured(threads: Option<usize>, dispatched: fn()) -> std::io::Result<Self> {
+        if threads.is_some_and(|n| !(1..=thread_limit()).contains(&n)) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "模型 CPU 线程数超出范围",
+            ));
+        }
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -78,7 +87,7 @@ impl Dialogue {
                                 if changed.is_err() { break; }
                                 continue;
                             }
-                            reply = run(&client, job, dispatched, |clause| {let _=sender.send((id,Reply::Clause(clause)));}) => {
+                            reply = run(&client, job, threads, dispatched, |clause| {let _=sender.send((id,Reply::Clause(clause)));}) => {
                                 let _ = sender.send((id, reply.unwrap_or_else(Reply::Error)));
                             }
                         }
@@ -371,9 +380,40 @@ async fn streamed(
     }
 }
 
+/// Leave the server's CPU scheduling untouched unless the local operator
+/// chose a thread budget. Preload and inference must use identical settings.
+pub fn thread_limit() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().min(64))
+}
+pub fn local_threads() -> Option<usize> {
+    let count = std::env::var("ORANGE_OLLAMA_THREADS")
+        .ok()?
+        .parse::<usize>()
+        .ok()?;
+    (1..=thread_limit()).contains(&count).then_some(count)
+}
+fn options(inference: bool, threads: Option<usize>) -> serde_json::Value {
+    let mut options = serde_json::json!({"num_ctx":4096});
+    if inference {
+        options["num_predict"] = 128.into();
+    }
+    if let Some(n) = threads {
+        options["num_thread"] = n.into();
+    }
+    options
+}
+fn instruction(character: &str, concise: bool) -> String {
+    if concise {
+        format!("你是主播{character:?}。简体中文短答，首句八字内。")
+    } else {
+        format!("你是主播{character:?}。用简体中文口语答一两句，首句简短直答。")
+    }
+}
+
 async fn run(
     client: &Client,
     job: Job,
+    threads: Option<usize>,
     dispatched: fn(),
     emit: impl Fn(String),
 ) -> Result<Reply, String> {
@@ -381,7 +421,7 @@ async fn run(
         Job::Warm(model) => {
             ensure_local_model(client, &model).await?;
             let status:serde_json::Value=body(client.post(format!("{URL}/api/chat")).json(
-                &serde_json::json!({"model":model,"messages":[],"stream":false,"keep_alive":"5m","options":{"num_ctx":4096}})
+                &serde_json::json!({"model":model,"messages":[],"stream":false,"keep_alive":"5m","options":options(false,threads)})
             )).await?;
             if status["done"] != true {
                 return Err("模型预热未完成".into());
@@ -419,7 +459,10 @@ async fn run(
             ensure_local_model(client, &model).await?;
             let mut messages = vec![Message::new(
                 "system",
-                &format!("你是主播{character:?}。用简体中文口语答一两句，首句简短直答。"),
+                &instruction(
+                    &character,
+                    early_speech && !use_catalog && persona.is_empty() && background.is_empty(),
+                ),
             )];
             if !persona.is_empty() || !background.is_empty() {
                 messages.push(Message::new("system",&format!(
@@ -438,7 +481,7 @@ async fn run(
                 .post(format!("{URL}/api/chat"))
                 .json(&serde_json::json!({
                     "model":model,"messages":messages,"stream":early_speech,"think":false,
-                    "options":{"num_ctx":4096,"num_predict":128}
+                    "options":options(true,threads)
                 }));
             dispatched();
             if early_speech {
@@ -457,6 +500,21 @@ async fn run(
 #[cfg(test)]
 mod sentence_tests {
     use super::*;
+    #[test]
+    fn thread_budget_matches_between_warm_and_reply_and_short_prompt_preserves_role() {
+        assert!(options(false, None).get("num_thread").is_none());
+        for inference in [false, true] {
+            let v = options(inference, Some(8));
+            assert_eq!(v["num_thread"], 8);
+            assert_eq!(v["num_ctx"], 4096);
+            assert_eq!(v.get("num_predict").is_some(), inference);
+        }
+        for concise in [false, true] {
+            let text = instruction("小橘", concise);
+            assert!(text.contains("小橘") && text.contains("简体中文"));
+            assert_eq!(text.contains("八字"), concise);
+        }
+    }
     #[test]
     fn short_spoken_lead_in_does_not_split_prices() {
         let clauses = std::cell::RefCell::new(Vec::new());

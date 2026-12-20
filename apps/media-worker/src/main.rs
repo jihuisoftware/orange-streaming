@@ -974,6 +974,7 @@ async fn worker() -> io::Result<()> {
                 source.rundown.materials.clone(),
                 source.rundown.review_answers,
                 profile,
+                source.model_threads,
             )?),
         )
     } else {

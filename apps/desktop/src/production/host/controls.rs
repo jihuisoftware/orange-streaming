@@ -138,9 +138,17 @@ impl Live {
             ..Default::default()
         };
     }
+    pub(crate) fn model_threads(&self) -> usize {
+        self.model.threads().unwrap_or(0)
+    }
+    #[cfg(test)]
+    pub(in crate::production) fn set_test_threads(&mut self, n: usize) {
+        self.model.change_budget(n);
+    }
     pub(crate) fn prepare_model(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("本机问答模型 · 可选预热", |ui| {
             ui.weak("仅连接本机 Ollama。预热会占用内存，不会提交问题或开启麦克风。");
+            self.model.settings(ui);
             self.model.show(ui);
         });
     }
@@ -149,8 +157,8 @@ impl Live {
         self.model.warm_test(name)
     }
     #[cfg(all(windows, test))]
-    pub(in crate::production) fn microphone_fixture(&mut self, text: &str) {
-        self.voice.fixture(text);
+    pub(in crate::production) fn microphone_fixture(&mut self, text: &str) -> Duration {
+        self.voice.fixture(text)
     }
     #[cfg(all(windows, test))]
     pub(in crate::production) fn collecting_fixture(&self) -> bool {
@@ -441,6 +449,21 @@ impl Live {
                     ""
                 }
             ));
+            if let (Some(send), Some(generate), Some(synth), Some(play)) = (
+                timing["delivery_ms"].as_u64(),
+                timing["first_clause_ms"].as_u64(),
+                timing["synthesis_ms"].as_u64(),
+                timing["playback_ms"].as_u64(),
+            ) {
+                let label = if reviewed {
+                    "生成与审核"
+                } else {
+                    "首句生成"
+                };
+                ui.weak(format!(
+                    "传递 {send} ms · {label} {generate} ms · 合成 {synth} ms · 等待播出 {play} ms"
+                ));
+            }
             if let (Some(n), Some(p50), Some(p95)) = (
                 timing["direct_turns"].as_u64(),
                 timing["p50_ms"].as_u64(),

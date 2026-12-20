@@ -70,6 +70,8 @@ pub fn read_bindings<'de, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields)]
 pub struct NativeSource {
     #[serde(default)]
+    pub model_threads: Option<usize>,
+    #[serde(default)]
     pub rundown: orange_program::rundown::Rundown,
     #[serde(default)]
     pub name: String,
@@ -125,6 +127,13 @@ impl Config {
 
     pub fn validate(&self) -> Result<(), &'static str> {
         self.video.validate()?;
+        if self
+            .host()
+            .and_then(|h| h.model_threads)
+            .is_some_and(|n| n > orange_dialogue::thread_limit())
+        {
+            return Err("模型 CPU 线程数超出本机范围");
+        }
         self.standby.validate()?;
         if let Some(scene) = &self.local_backup
             && (!self.generated()

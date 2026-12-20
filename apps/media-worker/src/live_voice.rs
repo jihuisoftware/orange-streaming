@@ -144,6 +144,7 @@ impl Voice {
         materials: orange_program::materials::Catalog,
         review_answers: bool,
         profile: orange_program::presenter::Presenter,
+        model_threads: Option<usize>,
     ) -> io::Result<Self> {
         let generation = Arc::new(AtomicU64::new(0));
         let active = Arc::clone(&generation);
@@ -153,7 +154,10 @@ impl Voice {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        let mut dialogue = Dialogue::with_dispatch_observer(crate::meter::model_dispatch)?;
+        let threads = model_threads
+            .or_else(orange_dialogue::local_threads)
+            .filter(|&n| n != 0);
+        let mut dialogue = Dialogue::configured(threads, crate::meter::model_dispatch)?;
         let host = Host {
             profile,
             character,
@@ -389,6 +393,19 @@ impl Voice {
     }
 }
 
+/// Shorten only the initial digital silence of a generated answer. Keep
+/// 20 ms before the first nonzero sample and never cut a word or a pause.
+fn remove_lead_in(pcm: &mut Vec<i16>) -> usize {
+    let Some(first) = pcm.iter().position(|&v| v != 0) else {
+        return 0;
+    };
+    let removed = first.saturating_sub(960).min(9600);
+    if removed > 0 {
+        pcm.drain(..removed);
+    }
+    removed
+}
+
 fn prepare(
     id: u64,
     prompt: Prompt,
@@ -400,12 +417,15 @@ fn prepare(
     if cancelled() {
         return Ok(());
     }
+    let generated = matches!(&prompt, Prompt::Ask { .. });
     let mut first = true;
     let mut synthesize = |text: String| -> Result<(), String> {
         if cancelled() {
             return Ok(());
         }
-        if first {
+        let initial = first;
+        if initial {
+            state.lock().expect("live voice").timings.clause(id);
             monitor::report(json!({"cue":{"generation":id,"state":"synthesizing"}}));
             first = false;
         }
@@ -425,18 +445,21 @@ fn prepare(
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let Some(pcm) = orange_voice::programme_pcm_with(&text, &host.profile.voice, cancelled)
+        let Some(mut pcm) = orange_voice::programme_pcm_with(&text, &host.profile.voice, cancelled)
             .map_err(|e| e.to_string())?
         else {
             return Ok(());
         };
-        if let Some(t) = state
-            .lock()
-            .expect("live voice")
-            .turn
-            .as_mut()
-            .filter(|t| t.id == id)
-        {
+        let removed = if initial && generated {
+            remove_lead_in(&mut pcm)
+        } else {
+            0
+        };
+        let mut active = state.lock().expect("live voice");
+        if initial {
+            active.timings.ready(id, removed);
+        }
+        if let Some(t) = active.turn.as_mut().filter(|t| t.id == id) {
             t.ready.push_back(Clip { text, pcm });
         }
         Ok(())
@@ -738,6 +761,18 @@ impl Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trimming_keeps_quiet_consonants_and_deliberate_gaps() {
+        let mut audio = vec![0; 4800];
+        audio.extend([1, 0, -1, 0, 0, 0, 10000]);
+        assert_eq!(remove_lead_in(&mut audio), 3840);
+        assert_eq!(&audio[960..], &[1, 0, -1, 0, 0, 0, 10000]);
+        assert_eq!(remove_lead_in(&mut audio), 0);
+        assert_eq!(remove_lead_in(&mut vec![0; 5000]), 0);
+        let mut gap = vec![0; 20000];
+        gap.push(-100);
+        assert_eq!(remove_lead_in(&mut gap), 9600);
+    }
     #[test]
     fn selections_never_inherit_operator_context_even_for_catalogue_followups() {
         let mut s = State::default();

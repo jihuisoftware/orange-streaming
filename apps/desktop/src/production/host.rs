@@ -346,6 +346,9 @@ impl Draft {
         ui.strong(format!(
             "主持 {name} · {opening} · {segments} 段 · {cards} 条已审核资料"
         ));
+        if let Some(threads) = host["model_threads"].as_u64().filter(|n| *n > 0) {
+            ui.label(format!("本场模型请求使用 {threads} 个 CPU 线程"));
+        }
         if rundown["review_answers"] == true {
             ui.label("模型回答需要先审核。手动插播和节目单将直接播出。");
         } else {

@@ -28,7 +28,10 @@ if ($job.ExitCode -ne 0) { throw '本机试录未通过，请检查报告或文�
 ```powershell
 cargo xtask package-windows
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-node tools/test-support/programme-trial.mjs target/installer/OrangeStreaming-0.2.50-x64.msi "target/interop/msi-trial-$([guid]::NewGuid())"
+$meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+$version = ($meta.packages | Where-Object { $_.name -eq 'orange-streaming' }).version
+$msi = Join-Path $meta.target_directory "installer/OrangeStreaming-$version-x64.msi"
+node tools/test-support/programme-trial.mjs $msi "target/interop/msi-trial-$([guid]::NewGuid())"
 ```
 
 解包检查不会注册 MSI，也不验证开始菜单。正式安装演练从 0.2.50 起在启动安装目录的应用后再执行一次本机试录。Mac 开发构建也会运行包内程序，结果保存在构建输出目录的 `programme.json`。[Windows 解包复验结果](evidence/windows-0.2.50-programme.json)

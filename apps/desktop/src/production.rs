@@ -233,7 +233,12 @@ impl Panel {
         let scene = editor
             .ready()
             .ok_or("请等待草稿保存及预览就绪，核对画面、设备和素材")?;
-        let host = self.host.freeze(editor, scene.host())?;
+        let mut host = self.host.freeze(editor, scene.host())?;
+        if self.host.enabled
+            && let Some(host) = host.as_mut()
+        {
+            host["model_threads"] = json!(self.speaker.model_threads());
+        }
         let actor_key = host
             .as_ref()
             .and_then(|_| editor.programme_host()?.content_digest().ok())

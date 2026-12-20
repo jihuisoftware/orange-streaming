@@ -1,4 +1,4 @@
-//! Only the local model name goes into warm-up requests.
+//! Warm-up sends the local model name and runtime options, never user text.
 use eframe::egui;
 use orange_dialogue::{Dialogue, Reply};
 use std::time::{Duration, Instant};
@@ -10,6 +10,7 @@ enum Task {
 #[derive(Default)]
 pub(super) struct Model {
     name: String,
+    budget: Option<usize>,
     choices: Vec<String>,
     client: Option<Dialogue>,
     task: Option<Task>,
@@ -17,6 +18,46 @@ pub(super) struct Model {
     error: Option<String>,
 }
 impl Model {
+    pub fn threads(&self) -> Option<usize> {
+        self.budget
+            .or_else(orange_dialogue::local_threads)
+            .filter(|&n| n != 0)
+    }
+    pub(super) fn change_budget(&mut self, n: usize) {
+        if self.task.is_none() && n <= orange_dialogue::thread_limit() {
+            self.budget = Some(n);
+            self.warmed = None;
+            self.client = None;
+            self.error = None;
+        }
+    }
+    pub fn settings(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            let mut n = self.threads().unwrap_or(0);
+            ui.label("模型 CPU 线程数");
+            if ui
+                .add_enabled(
+                    self.task.is_none(),
+                    egui::DragValue::new(&mut n).range(0..=orange_dialogue::thread_limit()),
+                )
+                .changed()
+            {
+                self.change_budget(n);
+            }
+            if ui
+                .add_enabled(
+                    self.task.is_none() && n != 0,
+                    egui::Button::new("使用服务默认值"),
+                )
+                .clicked()
+            {
+                self.change_budget(0);
+            }
+        });
+        ui.weak(
+            "0 使用服务默认值。线程过多会与编码抢占资源。调整后请重新预热并试播，开播后本场固定。",
+        );
+    }
     pub fn name(&self) -> &str {
         self.name.trim()
     }
@@ -35,7 +76,7 @@ impl Model {
         }
         self.error = None;
         if self.client.is_none() {
-            self.client = Dialogue::open().ok();
+            self.client = Dialogue::configured(self.threads(), || {}).ok();
         }
         let Some(client) = self.client.as_mut() else {
             self.error = Some("无法启动本机模型连接".into());
@@ -84,6 +125,11 @@ impl Model {
         }
     }
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        if let Some(threads) = self.threads() {
+            ui.weak(format!(
+                "本机模型请求使用 {threads} 个 CPU 线程，实际分配取决于模型服务。"
+            ));
+        }
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(self.task.is_none(), |ui| {
                 ui.add(
@@ -180,4 +226,11 @@ fn warm_receipt_cannot_cross_model_or_cancelled_request() {
     picker.task = Some(Task::Warm("local".into(), Instant::now()));
     picker.receive(Reply::Warmed("local".into()));
     assert!(picker.warmed.is_some() && picker.can_ask());
+    picker.change_budget(1);
+    assert_eq!(picker.threads(), Some(1));
+    assert!(picker.warmed.is_none());
+    picker.change_budget(0);
+    assert_eq!(picker.threads(), None);
+    picker.change_budget(usize::MAX);
+    assert_eq!(picker.threads(), None);
 }

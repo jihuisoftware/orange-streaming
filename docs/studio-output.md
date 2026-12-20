@@ -65,6 +65,16 @@
 - macOS 开发包通过 Speech.framework 请求语音识别权限，并单独请求麦克风权限。仅在简体中文识别器可用、报告[支持本机识别](https://developer.apple.com/documentation/Speech/SFSpeechRecognizer/supportsOnDeviceRecognition)且请求要求本机识别时，才提交内存音频。缺少授权或本机能力时保留文字入口，不降级到联网听写。应用包内包含[语音识别用途说明](https://developer.apple.com/documentation/bundleresources/information-property-list/nsspeechrecognitionusagedescription)。
 - 语音任务绑定场次、场景版本、主持交接和当前问答代次。失焦、Esc、收起面板、进入备用、真人接管或切场会取消任务。用户已经明确填入提问框的文字仍可修改。输入中断或过期结果不会自动提交。
 
+### 调整本机问答速度
+
+开启「本场启用主持」后，在「本机问答模型 · 可选预热」选择模型和 CPU 线程数。0 表示由模型服务决定，也可点「使用服务默认值」。先试默认值，再根据本机录像、编码负载和首音用时调整。增加线程数可能挤占直播资源。每次修改会清除上次预热提示，请重新预热、检查并确认本场。开播后线程数固定，实际采用的线程数由本机服务决定。
+
+Windows 在按住提问期间准备本机识别器，松开后才送入本次语音。不带自定义人设、背景和商品知识的直接问答会提示模型先简短回答。人设、资料约束和人工审核继续生效。模型回答首段仅缩短开头连续为零的采样，最多缩短 200 ms，保留开口前 20 ms，不裁剪句间停顿或手动台词。
+
+松键自动提问的首音读数下方分列转写后传递、模型生成、语音合成与等待播出时间。生成耗时包括本机模型检查和首句等待。审核模式下还包含人工审批。等待播出包括同步偏移和节目端编码提交。各阶段按同一轮相加得到总耗时，不能直接将各阶段的 P95 相加。
+
+桌面进程可以通过 `ORANGE_OLLAMA_THREADS` 指定初始值。只接受正整数，最大为本进程可用逻辑处理器数与 64 中的较小值。超范围或无效值退回服务默认值。工作台中的显式选择优先。此项只影响本机模型的预热和提问，不随场景、房间包、账号或节目单移交。下面的 12 线程是本轮测试配置，不是其他设备的推荐值。
+
 ### 松键自动提问与计时
 
 默认保留转写草稿。也可以先选好本机模型和提问麦克风，清空文字问题，勾选「松开后自动向本机模型提问」。这会跳过转写校对。请先核对回答方式。连续问答关闭审核时，模型会直接分句播报。开启审核或选择「单独回答观众问题」时，仍需人工批准回答。评论列表选答始终需要审核。
@@ -102,25 +112,28 @@ node tools/test-support/studio-host-report.mjs $env:ORANGE_OUTPUT_TEST_HOME ai
 
 ### 独立工作台松键复验
 
-仅在 Windows 使用受控测试目录。准备好本机 Ollama、已安装的中文模型、简体中文合成和听写组件及 FFmpeg。按下面的「受控复验」设置 `ORANGE_TEST_MEDIA_WORKER` 和 `FFMPEG_BIN`。本测试用内存中的系统合成普通话替代实体录音设备，通过工作台 UI 勾选自动提问并触发 F8，逐次检查媒体进程的回执。每种角色会运行 30 次直接提问及一次人工审核，后者还检查打断和停声。去掉 `ORANGE_TEST_F8_SERIES` 可只做一次直接提问及一次审核。
+仅在 Windows 使用受控测试目录。准备好本机 Ollama、已安装的中文模型、简体中文合成和听写组件及 FFmpeg。按下面的「受控复验」设置 `ORANGE_TEST_MEDIA_WORKER` 和 `FFMPEG_BIN`。本测试用内存中的系统合成普通话替代实体录音设备，通过工作台 UI 勾选自动提问并触发 F8，逐次检查媒体进程的回执。每次按住的时长取自实际合成问题的音频长度，录音线程在收到松开事件前不会交出音频。每种角色会运行 30 次直接提问及一次人工审核，后者还检查打断和停声。去掉 `ORANGE_TEST_F8_SERIES` 可只做一次直接提问及一次审核。
 
 ```powershell
 $env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"
 $env:ORANGE_TEST_F8_SERIES = "1"
+$env:ORANGE_TEST_DESK_THREADS = "12"
+$env:ORANGE_TEST_F8_RTMP = "1"
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/f8-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --bin orange-streaming production::tests::host::push_to_talk::release_dispatches_once_and_review_stays_mandatory -- --ignored --exact --nocapture
 if ($LASTEXITCODE) { throw "松键提问复验失败" }
 node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 ```
 
-独立解码工具核对录像的时间长度、每轮首音附近的声音和审核前的静音，并按最近秩法复算 P50 与 P95。审核前静音区间起于上一轮停声采样点，止于批准后的首音，两端各留 200 ms 编码余量。测试输入不包含真实房间或账号内容。[Windows 逐轮计时及录像核对](evidence/windows-0.2.48-dictation.json)
+设置 `ORANGE_TEST_F8_RTMP=1` 时还会并行发送至本机回环接收器，去掉此项即可只录制。`ORANGE_TEST_DESK_THREADS` 通过测试面板设置本场预算，需在本机可选范围内。独立解码工具核对录像及可选回环文件的时间长度、每轮首音附近的声音和审核前的静音，并按最近秩法复算 P50 与 P95。审核前静音区间起于上一轮停声采样点，止于批准后的首音，两端各留 200 ms 编码余量。测试输入不包含真实房间或账号内容。[0.2.48 基线](evidence/windows-0.2.48-dictation.json) · [0.2.51 仅录制](evidence/windows-0.2.51-dictation.json) · [0.2.51 录制与回环](evidence/windows-0.2.51-rtmp-dictation.json)
 
 ### 热机问答和打断延迟
 
-Windows 需本机模型、中文合成与离线识别、FFmpeg 和 release 版媒体及形象进程。以下命令使用本机回环收流，合成普通话模拟松键后的音频，跳过手动校对。模型回答按句播报。每次使用新的证据目录，模型和已安装的音色由测试机提供。
+Windows 需本机模型、中文合成与离线识别、FFmpeg 和 release 版媒体及形象进程。以下命令直接测试媒体进程，通过本机回环收流。语音组从取得完整合成音频时才开始初始化识别器，不模拟按键期间的准备工作，也不经过工作台校对。模型回答按句播报。每次使用新的证据目录，模型和已安装的音色由测试机提供。
 
 ```powershell
 $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_OLLAMA_THREADS = "12"
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/dialogue-$([guid]::NewGuid())").FullName
 $env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"
 foreach ($voice in "1","0") {
@@ -137,7 +150,7 @@ if ($LASTEXITCODE) { throw "取消测试失败" }
 node tools/test-support/dialogue-report.mjs $env:ORANGE_TEST_NATIVE_EVIDENCE
 ```
 
-每组 30 轮，按从小到大第 15 和第 29 项分别计算 P50 和 P95。输出依次保留听写、提交问题到首句开始合成、合成到开始播放、开始播放到可闻事件、首音总时长、确认打断到节目停声的毫秒数。可闻事件取角色音轨首个超过能量阈值的 20 ms 窗口，计时包含编码与事件到达。阶段分位数不能直接相加。另在生成和首句合成中各取消 10 次，解码独立接收端的声音检查是否有迟到输出。完成采样不代表达标，请核对报告内的两项判定。[0.2.44 计时](evidence/windows-0.2.44-dialogue.json) · [0.2.45 计时](evidence/windows-0.2.45-dialogue.json)
+每组 30 轮，按从小到大第 15 和第 29 项分别计算 P50 和 P95。输出依次保留听写、提交问题到首句开始合成、合成到开始播放、开始播放到可闻事件、首音总时长、确认打断到节目停声的毫秒数。可闻事件取角色音轨首个超过能量阈值的 20 ms 窗口，计时包含编码与事件到达。阶段分位数不能直接相加。另在生成和首句合成中各取消 10 次，解码独立接收端的声音检查是否有迟到输出。完成采样不代表达标，请核对报告内的两项判定。[0.2.44 计时](evidence/windows-0.2.44-dialogue.json) · [0.2.45 计时](evidence/windows-0.2.45-dialogue.json) · [0.2.51 计时](evidence/windows-0.2.51-dialogue.json)
 
 ### 连续问答与观众选答
 

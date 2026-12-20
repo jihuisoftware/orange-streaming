@@ -11,6 +11,9 @@ pub struct Clock {
     before_ms: u64,
     transcription_ms: u64,
     review: bool,
+    clause_ms: Option<u64>,
+    ready_ms: Option<u64>,
+    removed_samples: usize,
 }
 impl Clock {
     pub fn start(id: u64, model: &str, request: Dictation, before_ms: u64) -> Self {
@@ -21,6 +24,9 @@ impl Clock {
             before_ms,
             transcription_ms: request.transcribed_ms,
             review: request.review,
+            clause_ms: None,
+            ready_ms: None,
+            removed_samples: 0,
         }
     }
 }
@@ -32,6 +38,25 @@ pub struct Timings {
     pub last: Value,
 }
 impl Timings {
+    pub fn clause(&mut self, id: u64) {
+        if let Some(c) = self
+            .running
+            .as_mut()
+            .filter(|c| c.id == id && c.clause_ms.is_none())
+        {
+            c.clause_ms = Some(c.admitted.elapsed().as_millis() as u64);
+        }
+    }
+    pub fn ready(&mut self, id: u64, removed: usize) {
+        if let Some(c) = self
+            .running
+            .as_mut()
+            .filter(|c| c.id == id && c.ready_ms.is_none())
+        {
+            c.ready_ms = Some(c.admitted.elapsed().as_millis() as u64);
+            c.removed_samples = removed;
+        }
+    }
     pub fn audible(&mut self, id: u64, sample: u64) {
         if self.running.as_ref().is_none_or(|c| c.id != id) {
             return;
@@ -59,7 +84,17 @@ impl Timings {
                 .get((ordered.len() * p).div_ceil(100).saturating_sub(1))
                 .copied()
         };
+        let synthesis = clock
+            .ready_ms
+            .zip(clock.clause_ms)
+            .and_then(|(end, start)| end.checked_sub(start));
+        let playback = clock
+            .ready_ms
+            .and_then(|ready| elapsed.checked_sub(clock.before_ms + ready));
         self.last = json!({"generation":clock.id,"reviewed":clock.review,
+            "delivery_ms":clock.before_ms.saturating_sub(clock.transcription_ms),
+            "first_clause_ms":clock.clause_ms,"synthesis_ms":synthesis,"playback_ms":playback,
+            "trimmed_samples":clock.removed_samples,
             "transcription_ms":clock.transcription_ms,"onset_ms":elapsed,
             "direct_turns":ordered.len(),"p50_ms":percentile(50),"p95_ms":percentile(95)});
     }
@@ -73,6 +108,9 @@ fn timings_are_once_per_generation_and_never_pool_reviews_or_different_models() 
         admitted: Instant::now(),
         before_ms: 100,
         transcription_ms: 80,
+        clause_ms: None,
+        ready_ms: None,
+        removed_samples: 0,
         review,
     };
     let mut t = Timings {
@@ -81,7 +119,23 @@ fn timings_are_once_per_generation_and_never_pool_reviews_or_different_models() 
     };
     t.audible(2, 1920);
     assert!(t.last.is_null());
+    t.clause(1);
+    t.ready(2, 3000);
+    t.ready(1, 96);
+    t.ready(1, 0);
     t.audible(1, 1920);
+    assert_eq!(t.last["trimmed_samples"], 96);
+    let sum: u64 = [
+        "transcription_ms",
+        "delivery_ms",
+        "first_clause_ms",
+        "synthesis_ms",
+        "playback_ms",
+    ]
+    .iter()
+    .map(|key| t.last[key].as_u64().unwrap())
+    .sum();
+    assert_eq!(t.last["onset_ms"], sum);
     assert_eq!(t.last["direct_turns"], 0);
     assert!(t.last["p95_ms"].is_null());
     t.audible(1, 1920);

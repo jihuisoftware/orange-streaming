@@ -2,7 +2,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use eframe::egui;
-use orange_voice::recognition::{MAX_SECONDS, resample, transcribe};
+use orange_voice::recognition::{MAX_SECONDS, Prepared, resample, transcribe_prepared};
 use std::error::Error;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -175,6 +175,7 @@ fn record(
         device.name().unwrap_or_else(|_| "麦克风".into()),
     ));
     let deadline = Instant::now() + Duration::from_secs(u64::from(MAX_SECONDS));
+    let prepared = Prepared::prepare().ok();
     while flags.held.load(Ordering::Acquire) && Instant::now() < deadline {
         if let Ok(error) = errors.try_recv() {
             return Err(format!("麦克风已断开或采集失败：{error}").into());
@@ -196,7 +197,7 @@ fn record(
     send(Update::Recognizing);
     let pcm = resample(&raw, rate)?;
     drop(raw);
-    transcribe(&pcm, cancelled)
+    transcribe_prepared(prepared, &pcm, cancelled)
 }
 
 #[derive(Default)]

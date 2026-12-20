@@ -1,5 +1,5 @@
 //! An opt-in offline ASR baseline built from generated audio. Never opens a capture device.
-use orange_voice::recognition::{RATE, resample, transcribe};
+use orange_voice::recognition::{Prepared, RATE, resample, transcribe_prepared};
 use std::time::Instant;
 
 fn characters(text: &str) -> Vec<char> {
@@ -23,6 +23,15 @@ fn edits(reference: &[char], actual: &[char]) -> usize {
 #[test]
 #[ignore = "30 synthetic Mandarin utterances; needs Windows Chinese voice and dictation engine"]
 fn synthetic_mandarin_accuracy_and_latency() {
+    exercise(false);
+}
+
+#[test]
+#[ignore = "30 synthetic Mandarin utterances with a new inactive grammar for each gesture"]
+fn synthetic_prepared_mandarin_accuracy_and_latency() {
+    exercise(true);
+}
+fn exercise(prepared: bool) {
     let phrases = [
         "今天天气很好",
         "请介绍一下你自己",
@@ -61,8 +70,9 @@ fn synthetic_mandarin_accuracy_and_latency() {
                     }
                 })
                 .collect();
+            let ready = prepared.then(|| Prepared::prepare().unwrap());
             let start = Instant::now();
-            let result = transcribe(&pcm, || false);
+            let result = transcribe_prepared(ready, &pcm, || false);
             let elapsed = start.elapsed().as_secs_f64() * 1000.;
             let (text, error) = match result {
                 Ok(Some(t)) => (t, None),
@@ -85,7 +95,7 @@ fn synthetic_mandarin_accuracy_and_latency() {
     }
     timings.sort_by(f64::total_cmp);
     eprintln!(
-        "30 synthetic samples ASR P50 {:.0} ms P95 {:.0} ms; {nonempty} non-empty",
+        "30 synthetic samples prepared={prepared} ASR P50 {:.0} ms P95 {:.0} ms, {nonempty} non-empty",
         timings[14], timings[28]
     );
     for (label, (wrong, total)) in ["clean", "quiet", "noise18dB"].into_iter().zip(conditions) {

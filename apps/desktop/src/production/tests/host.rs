@@ -78,6 +78,40 @@ fn interrupt(run: &worker::Run, active: &Value) -> Value {
     assert_eq!(after["rundown"]["state"], "held");
     json!({"sample":sample,"observed_ms":elapsed})
 }
+#[test]
+fn thread_budget_is_frozen_and_never_enters_an_ordinary_programme() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut editor =
+        Editor::with_assets(Deck::default(), Ok(ImageStore::new(tmp.path()))).independent();
+    editor.select_actor(
+        &orange_avatar::Asset::Builtin {
+            id: "orange-duck".into(),
+        },
+        "小橘",
+    );
+    let mut panel = Panel::new(&mut editor).unwrap();
+    panel.recording = Some(default_recording(tmp.path().into()));
+    panel.speaker.set_test_threads(1);
+    assert!(panel.config(&editor, &nonce().unwrap()).unwrap()["scene_host"].is_null());
+    panel.host.enabled = true;
+    let frozen = panel.config(&editor, &nonce().unwrap()).unwrap();
+    assert_eq!(frozen["scene_host"]["model_threads"], 1);
+    let (_, rx) = mpsc::channel();
+    let mut report = Report::default();
+    report.add("编码器", Status::Pass, "测试");
+    panel.review = Some(Review {
+        rx,
+        frozen,
+        report: Some(report),
+    });
+    panel.speaker.set_test_threads(0);
+    assert!(panel.confirm(&editor, &Default::default()).is_err());
+    assert!(!panel.busy());
+    assert_eq!(
+        panel.config(&editor, &nonce().unwrap()).unwrap()["scene_host"]["model_threads"],
+        0
+    );
+}
 fn exercise(actor: &str, model: Option<&str>) {
     let (dir, _, mut panel) = prepare(&format!(
         "host-{}-{}",

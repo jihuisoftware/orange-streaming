@@ -23,7 +23,23 @@ fn devices() -> Result<Devices> {
     apple::authorize()?;
     audio::devices(Kind::Microphone)
 }
+#[cfg(any(not(windows), test))]
 pub(super) fn transcribe(samples: &[i16], cancelled: impl Fn() -> bool) -> Result<Option<String>> {
+    #[cfg(windows)]
+    {
+        recognize(samples, cancelled, None)
+    }
+    #[cfg(not(windows))]
+    {
+        recognize(samples, cancelled)
+    }
+}
+
+fn recognize(
+    samples: &[i16],
+    cancelled: impl Fn() -> bool,
+    #[cfg(windows)] ready: Option<orange_voice::recognition::Prepared>,
+) -> Result<Option<String>> {
     if cancelled() {
         return Ok(None);
     }
@@ -35,7 +51,7 @@ pub(super) fn transcribe(samples: &[i16], cancelled: impl Fn() -> bool) -> Resul
         let raw: Vec<f32> = samples.iter().map(|&n| f32::from(n) / 32768.).collect();
         let pcm =
             orange_voice::recognition::resample(&raw, 48000).map_err(|_| "无法转换提问音频")?;
-        orange_voice::recognition::transcribe(&pcm, cancelled)
+        orange_voice::recognition::transcribe_prepared(ready, &pcm, cancelled)
             .map_err(|_| "转写失败，请检查 Windows 简体中文离线识别引擎或重新提问")
     }
     #[cfg(target_os = "macos")]
@@ -169,14 +185,15 @@ pub(super) struct Voice {
 }
 impl Voice {
     #[cfg(all(test, windows))]
-    pub fn fixture(&mut self, text: &str) {
+    pub fn fixture(&mut self, text: &str) -> Duration {
         self.devices = vec![(String::new(), "Synthetic only".into())];
         self.selected = Some(0);
-        self.fixture = Some(
-            orange_voice::programme_pcm(text, &|| false)
-                .unwrap()
-                .unwrap(),
-        );
+        let pcm = orange_voice::programme_pcm(text, &|| false)
+            .unwrap()
+            .unwrap();
+        let duration = Duration::from_secs_f64(pcm.len() as f64 / 48000.);
+        self.fixture = Some(pcm);
+        duration
     }
     #[cfg(all(test, windows))]
     pub fn fixture_ready(&self) -> bool {
@@ -315,21 +332,34 @@ impl Voice {
                     },
                 )
             };
-            #[cfg(all(test, windows))]
-            let samples = if let Some(pcm) = fixture {
-                current.ready.store(true, Ordering::Release);
-                while current.held.load(Ordering::Acquire) {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                Ok(pcm)
-            } else {
-                capture()
+            let collect = || {
+                #[cfg(all(test, windows))]
+                let samples = if let Some(pcm) = fixture {
+                    current.ready.store(true, Ordering::Release);
+                    while current.held.load(Ordering::Acquire) {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    Ok(pcm)
+                } else {
+                    capture()
+                };
+                #[cfg(not(all(test, windows)))]
+                let samples = capture();
+                current.held.store(false, Ordering::Release);
+                ctx.request_repaint();
+                samples
             };
-            #[cfg(not(all(test, windows)))]
-            let samples = capture();
-            current.held.store(false, Ordering::Release);
-            ctx.request_repaint();
-            let text = samples
+            #[cfg(windows)]
+            let text = std::thread::scope(|scope| {
+                // Capture starts independently. All SAPI calls, including COM
+                // teardown, stay in this worker's own apartment.
+                let input = scope.spawn(collect);
+                let ready = orange_voice::recognition::Prepared::prepare().ok();
+                let pcm = input.join().map_err(|_| "采集线程中断")??;
+                recognize(&pcm, || current.cancelled.load(Ordering::Acquire), ready)
+            });
+            #[cfg(not(windows))]
+            let text = collect()
                 .and_then(|pcm| transcribe(&pcm, || current.cancelled.load(Ordering::Acquire)));
             let _ = tx.send(text);
             ctx.request_repaint();

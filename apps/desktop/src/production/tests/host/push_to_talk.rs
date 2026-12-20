@@ -108,10 +108,34 @@ fn exercise(actor: &str, model: &str) {
     fs::write(dir.join("presenter.json"), sheet.to_string()).unwrap();
     panel.host_profile(&dir);
     panel.host.enabled = true;
+    // This optional integration mode runs real RTMP and local recording
+    // together. Exercise the desk's per-show override separately from the
+    // process-wide default, including the prewarm request.
+    if let Ok(n) = std::env::var("ORANGE_TEST_DESK_THREADS") {
+        let n = n.parse::<usize>().unwrap();
+        panel.speaker.set_test_threads(n);
+        assert_eq!(panel.speaker.model_threads(), n);
+    }
+    let threads = panel.speaker.model_threads();
+    let mut sink = if std::env::var("ORANGE_TEST_F8_RTMP").as_deref() == Ok("1") {
+        let addr = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .to_string();
+        let rx = listen(&dir, &addr, "f8");
+        panel
+            .destinations
+            .push(destination(&addr, Canvas::Landscape));
+        Some(rx)
+    } else {
+        None
+    };
     panel.speaker.warm_test(model);
     begin(&mut panel, &editor);
     let initial = wait(current(&panel), |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 600
+            && (sink.is_none() || s["destinations"][0]["state"] == "sending")
     });
     let mut scene = Scene::new(3, "语音提问".into());
     scene.add(Input::Pattern).unwrap();
@@ -165,7 +189,7 @@ fn exercise(actor: &str, model: &str) {
                     && s["cue"]["generation"] != results.last().unwrap()["generation"]
             });
         }
-        panel
+        let duration = panel
             .speaker
             .microphone_fixture(prompts[trial % prompts.len()]);
         if trial == 0 || reviewed {
@@ -178,6 +202,15 @@ fn exercise(actor: &str, model: &str) {
             assert!(Instant::now() < deadline, "microphone fixture never armed");
             thread::sleep(Duration::from_millis(15));
         }
+        // Real gestures last the duration of the spoken prompt. Only local
+        // preparation can overlap this interval. The PCM is withheld until key-up.
+        let captured = Instant::now();
+        while captured.elapsed() < duration {
+            draw(&ctx, &mut panel, vec![]);
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(panel.speaker.collecting_fixture());
+        let held_ms = captured.elapsed().as_millis();
         let before = current(&panel).state().snapshot;
         if reviewed {
             assert_eq!(before["cue"]["state"], "cancelled");
@@ -229,7 +262,23 @@ fn exercise(actor: &str, model: &str) {
                 if reviewed {
                     assert_eq!(stamp["p95_ms"], results.last().unwrap()["p95_ms"]);
                 }
-                results.push(stamp.clone());
+                let total: u64 = [
+                    "transcription_ms",
+                    "delivery_ms",
+                    "first_clause_ms",
+                    "synthesis_ms",
+                    "playback_ms",
+                ]
+                .iter()
+                .map(|key| stamp[key].as_u64().unwrap())
+                .sum();
+                assert_eq!(stamp["onset_ms"], total);
+                let mut row = stamp.clone();
+                row["hold_ms"] = json!(held_ms);
+                if sink.is_some() {
+                    assert_eq!(s["destinations"][0]["state"], "sending");
+                }
+                results.push(row);
                 fs::write(
                     dir.join("turns.json"),
                     serde_json::to_vec(&results).unwrap(),
@@ -250,9 +299,12 @@ fn exercise(actor: &str, model: &str) {
         thread::sleep(Duration::from_millis(if reviewed { 850 } else { 100 }));
     }
     stop(&mut panel);
+    if let Some(receiver) = &mut sink {
+        finish(receiver);
+    }
     assert_eq!(movies(&dir).len(), 1);
     let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"actor":actor,
-        "model":model,"source":"synthetic Mandarin","rejected_stale":8,"review_pause":review_pause,"samples":results});
+        "model":model,"threads":(threads>0).then_some(threads),"loopback":sink.is_some(),"source":"synthetic Mandarin","rejected_stale":8,"review_pause":review_pause,"samples":results});
     eprintln!(
         "{actor}: {count} direct turns + reviewed response, P95 {} ms",
         results.last().unwrap()["p95_ms"]
