@@ -109,12 +109,14 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
                         Event::VideoDataReceived {
                             timestamp, data, ..
                         } if permit.is_some() => {
-                            feed.send(Message::Video(timestamp.value, data))?
+                            feed.send(Message::Video(timestamp.value, data.clone()))?;
+                            crate::monitor::input_media(true, &data);
                         }
                         Event::AudioDataReceived {
                             timestamp, data, ..
                         } if permit.is_some() => {
-                            feed.send(Message::Audio(timestamp.value, data))?
+                            feed.send(Message::Audio(timestamp.value, data.clone()))?;
+                            crate::monitor::input_media(false, &data);
                         }
                         _ => (),
                     },

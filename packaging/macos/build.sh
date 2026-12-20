@@ -90,6 +90,8 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     test -x "$FFMPEG_BIN/ffmpeg"
     cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::independent_dual_output -- --exact --ignored --nocapture --test-threads=1
     test -s "$out/output/dual/result.json"
+    cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::passthrough::external_relay_reconnects_and_preserves_original_packets -- --exact --ignored --nocapture
+    test -s "$out/output/passthrough/verified.json"
 fi
 archive="OrangeStreaming-SceneStudio-$version-$arch.zip"
 ditto -c -k --keepParent "$app" "$out/$archive"

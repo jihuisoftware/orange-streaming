@@ -119,6 +119,7 @@ pub(super) fn inspect(exe: &Path, config: &Value) -> Result<Report> {
 #[derive(Clone)]
 struct Connection {
     addr: SocketAddr,
+    input: SocketAddr,
     token: String,
     session: Option<String>,
 }
@@ -180,17 +181,22 @@ fn connect(p: &mut Process, config: &Value) -> Result<Connection> {
                     .as_str()
                     .and_then(|s| s.parse::<SocketAddr>().ok())
                 && addr.ip().is_loopback()
+                && let Some(input) = v["listening"]
+                    .as_str()
+                    .and_then(|s| s.parse::<SocketAddr>().ok())
+                    .filter(|s| s.ip().is_loopback() && s.port() != 0 && *s != addr)
             {
-                let _ = tx.try_send(addr);
+                let _ = tx.try_send((addr, input));
             }
         }
     });
     send(&mut p.0, config)?;
-    let addr = rx
+    let (addr, input) = rx
         .recv_timeout(Duration::from_secs(25))
         .map_err(|_| "媒体进程未就绪，请查看本场目录与权限")?;
     Ok(Connection {
         addr,
+        input,
         token: config["control_token"].as_str().ok_or(BROKEN)?.to_owned(),
         session: config["session"]["id"].as_str().map(str::to_owned),
     })
@@ -198,6 +204,7 @@ fn connect(p: &mut Process, config: &Value) -> Result<Connection> {
 
 #[derive(Default, Clone)]
 pub(crate) struct State {
+    input: Option<SocketAddr>,
     preview: Option<Canvas>,
     pub snapshot: Value,
     received: Option<Instant>,
@@ -212,6 +219,7 @@ impl State {
     }
 }
 pub(crate) struct Run {
+    input_key: Option<String>,
     shared: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
     commands: mpsc::SyncSender<Value>,
@@ -253,6 +261,13 @@ impl Run {
         Self::launch(exe, config, ctx, false)
     }
     fn launch(exe: PathBuf, config: Value, ctx: egui::Context, probe: bool) -> Result<Self> {
+        // The local publisher key is never part of an operator snapshot,
+        // session identifier, diagnostic record or scene export.
+        let input_key = if !probe && config["app"] == "live" && config["scene"].is_null() {
+            Some(config["stream_key"].as_str().ok_or(BROKEN)?.to_owned())
+        } else {
+            None
+        };
         let shared = Arc::new(Mutex::new(State::default()));
         let state = shared.clone();
         let stop = Arc::new(AtomicBool::new(false));
@@ -267,11 +282,20 @@ impl Run {
             })
             .map_err(|_| "无法启动输出线程")?;
         Ok(Self {
+            input_key,
             shared,
             stop,
             commands,
             thread: Some(thread),
         })
+    }
+    pub(super) fn input(&self) -> Option<(SocketAddr, &str)> {
+        let key = self.input_key.as_deref()?;
+        let state = self.shared.lock().ok()?;
+        if self.stopping() || state.stale() || state.result.is_some() {
+            return None;
+        }
+        Some((state.input?, key))
     }
     pub fn preview(&self, canvas: Option<Canvas>) {
         self.shared.lock().unwrap().preview = canvas;
@@ -362,6 +386,7 @@ fn manage(
             .map_err(|_| CLOSED)?,
     );
     let connection = connect(&mut p, config)?;
+    state.lock().unwrap().input = Some(connection.input);
     if !probe && config["scene_host"].is_object() {
         state.lock().unwrap().operator = Some(connection.clone());
     }

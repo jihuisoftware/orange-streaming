@@ -5,7 +5,9 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
+mod ingest;
 struct Monitor {
+    ingest: ingest::Traffic,
     outgoing_pictures: Arc<Mutex<BTreeMap<orange_program::canvas::Canvas, Value>>>,
     remote_canvases: Vec<orange_program::canvas::Canvas>,
     history: Option<orange_sessions::Reporter>,
@@ -62,6 +64,7 @@ pub fn init<'a>(
     assert!(
         MONITOR
             .set(Mutex::new(Monitor {
+                ingest: Default::default(),
                 remote_canvases: Vec::new(),
                 outgoing_pictures,
                 history,
@@ -81,6 +84,15 @@ pub fn init<'a>(
     );
 }
 
+pub fn input_media(video: bool, payload: &[u8]) {
+    if let Some(state) = MONITOR.get() {
+        state
+            .lock()
+            .expect("monitor lock")
+            .ingest
+            .packet(video, Instant::now(), payload);
+    }
+}
 pub fn report(mut event: Value) {
     let mut monitor = MONITOR
         .get()
@@ -88,6 +100,13 @@ pub fn report(mut event: Value) {
         .lock()
         .expect("monitor lock");
     if let Some(state) = event["source"].as_str() {
+        if monitor.mode == "external" {
+            match state {
+                "publishing" => monitor.ingest.connected(Instant::now()),
+                "idle" => monitor.ingest.closed(),
+                _ => {}
+            }
+        }
         monitor.source = state.to_owned();
         monitor.source_error = event["source_error"].clone();
         if matches!(state, "idle" | "failed") {
@@ -100,6 +119,11 @@ pub fn report(mut event: Value) {
                 .into();
             }
         }
+    }
+    if event["ingest_connection"] == "closed"
+        && let Some(kind) = event["error_kind"].as_str()
+    {
+        monitor.ingest.failure(kind);
     }
     if let Some(mode) = event["mode"].as_str() {
         monitor.mode = mode.to_owned();
@@ -249,7 +273,7 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
             out
         })
         .collect();
-    json!({"session_id":m.session,"history":history,"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
+    json!({"session_id":m.session,"history":history,"ingest":(m.mode=="external").then(||m.ingest.snapshot(Instant::now())),"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
 }
 
 fn unix_ms() -> u64 {
