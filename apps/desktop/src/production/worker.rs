@@ -1,6 +1,8 @@
 //! Only the explicitly started independent studio follows its input pipe.
 //! The original Windows room manager can still reattach to a live worker.
 pub(crate) mod audio_check;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod trial;
 use eframe::egui;
 use orange_program::{
     canvas::Canvas,
@@ -98,8 +100,11 @@ pub(super) fn encoders(exe: &Path) -> Result<Vec<orange_program::video::Encoder>
 }
 
 pub(super) fn inspect(exe: &Path, config: &Value) -> Result<Report> {
+    inspect_with(command(exe), config)
+}
+fn inspect_with(mut worker: Command, config: &Value) -> Result<Report> {
     let mut p = Process(
-        command(exe)
+        worker
             .args(["--preflight", "--studio-output"])
             .spawn()
             .map_err(|_| "找不到可用的媒体进程")?,

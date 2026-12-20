@@ -65,6 +65,10 @@ fn main() -> eframe::Result {
 fn run_app() -> eframe::Result {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
+    #[cfg(any(windows, target_os = "macos"))]
+    if first.as_deref() == Some(std::ffi::OsStr::new("--check-programme")) {
+        return production::worker::trial::check(args);
+    }
     if first.as_deref() == Some(std::ffi::OsStr::new("--check-audio")) {
         let path = args
             .next()

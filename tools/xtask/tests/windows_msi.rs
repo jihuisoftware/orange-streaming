@@ -349,6 +349,34 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
         }
     }
     launch(&trial.folder.join("orange-streaming.exe"), data, false)?;
+    let parts = package
+        .version
+        .split('.')
+        .map(str::parse::<u32>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    if parts.as_slice() >= [0, 2, 50].as_slice() {
+        let path = trial.root.join(format!(
+            "试录 {}-{}.json",
+            package.version,
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
+        ));
+        let status = std::process::Command::new(trial.folder.join("orange-streaming.exe"))
+            .arg("--check-programme")
+            .arg(&path)
+            .env("LOCALAPPDATA", data)
+            .status()?;
+        let report: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
+        if !status.success()
+            || report["version"] != package.version
+            || report["passed"] != true
+            || report["target_count"] != 0
+            || report["sync"]["abs_p95_ms"]
+                .as_f64()
+                .is_none_or(|ms| ms > 100.)
+        {
+            return Err("installed programme recording check failed".into());
+        }
+    }
     eprintln!(
         "Installed desktop {} started and closed under an isolated data profile",
         package.version

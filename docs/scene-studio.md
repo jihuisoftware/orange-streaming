@@ -1,5 +1,38 @@
 # 独立场景制作与跨电脑移交
 
+## 第一次试录
+
+1. 打开 Orange Streaming。在 Windows 的「直播间总览」或独立场景制作顶栏点「本机试录 10 秒」。Mac 开发版直接在场景制作顶栏操作。
+2. 首次可用横屏 720p、25 fps。计划在其他盘录像时点「选择试录目录」。按「开始本机试录」，看彩条、移动标记和进度。每秒的同步提示音只录入文件，不通过扬声器播放。试录不调用模型、摄像头、麦克风、系统声音或推流账号。
+3. 结束后程序自动回读 MP4，核对闪帧和提示音。查看平均帧率、音画绝对偏差 P95 和磁盘写入情况。可「另存样片」或「保存报告」。关闭面板或重新选择规格会清理本次临时文件。试录不写入个人场次记录，也不修改原有输出设置。
+4. **普通直播**　点「制作普通节目」或进入「独立场景制作」。添加窗口、图片或本地媒体，分别看横竖屏预览。打开「录制与推流」先只选录像，回放确认后再添加平台。无需 OBS 或语言模型。
+5. **虚拟主持**　Windows 可点「排练虚拟角色」预听台词，选择监听设备和可选的本机模型。在独立工作台选择形象，添加角色图层，打开「虚拟主持」并确认节目单。已有编码节目可通过「直播中控」或独立窗口的「外部 RTMP」接入。
+
+请避开正式播出运行试录。若目录不可写或空间低于预留值，选择其他磁盘重试。帧率偏低可改用 540p 或 25 fps。通过本机试录仍需用实际来源和目标平台检查观看效果。
+
+### 命令行试录与发布包复验
+
+桌面程序支持 `--check-programme 新报告.json`。默认在报告目录中做约十秒的横屏 720p25 试录，只保留 JSON。加 `--portrait` 改为竖屏，加 `--30fps` 改为 30 fps，加 `--1080p` 改为 1080p。加 `--keep-sample` 才会另存同名 MP4，已存在的文件不会被覆盖。请使用新文件名。在 Windows 安装目录打开 PowerShell，运行下面的命令。
+
+```powershell
+$report = Join-Path $env:USERPROFILE "Orange-trial-$([guid]::NewGuid()).json"
+$job = Start-Process -FilePath (Resolve-Path .\orange-streaming.exe).Path -ArgumentList @('--check-programme', ('"' + $report + '"'), '--keep-sample') -Wait -PassThru
+if (Test-Path -LiteralPath $report) { Get-Content -Encoding utf8 -Raw -LiteralPath $report | ConvertFrom-Json }
+if ($job.ExitCode -ne 0) { throw '本机试录未通过，请检查报告或文件名' }
+```
+
+每次新建临时资料目录，使用单个测试图层和本机编码器。检测包括目录试写、实时预览、录像正常收尾与整段解码。通过条件为至少 5 次不同的有效预览且覆盖至第 8 秒之后、录像时长距 10 秒不超过 1 秒、至少 9 对同步事件、无缺失且绝对偏差 P95 不超过 100 ms。帧率另取至少 7 个采样窗口，平均值至少达到选择帧率的 95%。这是短时检查，不能代替长播或实机联调。
+
+开发者在项目根目录运行以下命令，可从本次本机构建的 MSI 提取文件，与发布目录及操作指南逐个比对。脚本使用本地 WiX、Node.js 和 FFmpeg。复验目录中保留解包文件、两个样片和 `verified.json` 供检查。
+
+```powershell
+cargo xtask package-windows
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+node tools/test-support/programme-trial.mjs target/installer/OrangeStreaming-0.2.50-x64.msi "target/interop/msi-trial-$([guid]::NewGuid())"
+```
+
+解包检查不会注册 MSI，也不验证开始菜单。正式安装演练从 0.2.50 起在启动安装目录的应用后再执行一次本机试录。Mac 开发构建也会运行包内程序，结果保存在构建输出目录的 `programme.json`。[Windows 解包复验结果](evidence/windows-0.2.50-programme.json)
+
 ## 打开编辑器
 
 Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-streaming.exe --scene-studio`。macOS 开发版直接进入场景制作。两端共用编辑器、场景包、图片与媒体校验、文字合成、预览和角色渲染协议。这个窗口使用独立的历史目录，不读取既有房间的凭据和排期。只有在「录制与推流」中检查并确认设置后才开始输出。[独立输出与收尾](studio-output.md)

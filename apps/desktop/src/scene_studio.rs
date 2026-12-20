@@ -98,6 +98,8 @@ struct Studio {
     team: Option<Box<team::Window>>,
     #[cfg(any(windows, target_os = "macos"))]
     handoff: transfer::Panel,
+    #[cfg(any(windows, target_os = "macos"))]
+    quick: crate::production::worker::trial::Panel,
     window_probe: crate::window_probe::Panel,
     sound_probe: crate::production::worker::audio_check::Panel,
     production: crate::production::Panel,
@@ -140,6 +142,8 @@ impl Studio {
             team: None,
             #[cfg(any(windows, target_os = "macos"))]
             handoff: Default::default(),
+            #[cfg(any(windows, target_os = "macos"))]
+            quick: Default::default(),
             window_probe: Default::default(),
             sound_probe: Default::default(),
             production,
@@ -248,7 +252,7 @@ impl Studio {
 
     fn can_switch(&self) -> bool {
         #[cfg(any(windows, target_os = "macos"))]
-        if self.team.is_some() || self.handoff.visible() {
+        if self.team.is_some() || self.handoff.visible() || self.quick.visible() {
             return false;
         }
         !self.closing
@@ -275,6 +279,8 @@ impl Studio {
             ui.horizontal_wrapped(|ui|{
                 ui.label(egui::RichText::new("ORANGE").color(egui::Color32::from_rgb(255,157,82)).strong().size(18.));
                 ui.heading("场景制作");
+                #[cfg(any(windows,target_os="macos"))]
+                if ui.add_enabled(!self.closing,egui::Button::new("本机试录 10 秒")).clicked(){ self.quick.open(); }
                 self.rooms.toolbar(ui);
                 #[cfg(any(windows,target_os="macos"))]
                 if ui.add_enabled(self.team.is_none() && !self.closing,egui::Button::new("团队工作台")).clicked(){
@@ -308,7 +314,8 @@ impl Studio {
                         && !self.archive.visible()
                         && !self.rooms.visible()
                         && self.team.is_none()
-                        && !self.handoff.visible();
+                        && !self.handoff.visible()
+                        && !self.quick.visible();
                     #[cfg(not(any(windows, target_os = "macos")))]
                     let allow_take = !self.closing;
                     self.production.show(ui, &mut self.editor, allow_take);
@@ -321,6 +328,7 @@ impl Studio {
         self.archive.show(ctx, self.production.busy());
         #[cfg(any(windows, target_os = "macos"))]
         {
+            self.quick.show(ctx);
             self.team_window(ctx);
             let mut panel = std::mem::take(&mut self.handoff);
             panel.show(ctx, Some(self));

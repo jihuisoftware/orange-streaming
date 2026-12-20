@@ -1,0 +1,366 @@
+//! A ten-second local programme. The check does not accept a room ID,
+//! a device, an external source, a user draft or a destination.
+mod panel;
+pub(crate) use panel::Panel;
+#[cfg(test)]
+mod tests;
+use super::{Process, command, connect, inspect_with};
+use crate::production::{default_recording, nonce};
+use orange_program::{
+    calibration::{Report, Span},
+    canvas::Canvas,
+    preflight::Status,
+    scene::{Input, Scene},
+    video::{Profile, Rate, Resolution},
+};
+use serde_json::{Value, json};
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+type Result<T> = std::result::Result<T, String>;
+const TARGET_MS: u64 = 10000;
+const CANCELLED: &str = "已取消本机试录";
+#[derive(Default, Clone, Copy)]
+struct Options {
+    canvas: Canvas,
+    resolution: Resolution,
+    rate: Rate,
+}
+impl Options {
+    fn profile(self) -> Profile {
+        Profile {
+            resolution: self.resolution,
+            rate: self.rate,
+            bitrate_kbps: match self.resolution {
+                Resolution::P540 => 1600,
+                Resolution::P720 => 2500,
+                Resolution::P1080 => 5000,
+            },
+            encoder: None,
+        }
+    }
+    fn config(self, dir: &Path, session: &str) -> Result<Value> {
+        if !dir.is_absolute() || dir.to_str().is_none() {
+            return Err("请选择有效的本机试录目录".into());
+        }
+        let mut scene = Scene::new(1, "本机试录".into());
+        scene.add(Input::Pattern)?;
+        scene.tone = true;
+        let mut recording = default_recording(dir.into());
+        recording.canvas = Some(self.canvas);
+        Ok(json!({
+            "session":{"id":session,"room_id":1,"revision":1,"title":"本机试录","actor_key":"scene"},
+            "listen":"127.0.0.1:0","app":"studio","stream_key":nonce()?,
+            "control_listen":"127.0.0.1:0","control_token":nonce()?,
+            "video":self.profile(),"scene":scene,"destinations":[],"recording":recording
+        }))
+    }
+}
+fn isolated_worker(exe: &Path, home: &Path) -> Command {
+    let mut cmd = command(exe);
+    cmd.env("LOCALAPPDATA", home).env("HOME", home);
+    cmd
+}
+fn executable() -> Result<PathBuf> {
+    #[cfg(test)]
+    if let Some(worker) = std::env::var_os("ORANGE_TEST_MEDIA_WORKER") {
+        return Ok(worker.into());
+    }
+    Ok(std::env::current_exe()
+        .map_err(|_| "无法定位程序")?
+        .with_file_name(format!(
+            "orange-media-worker{}",
+            std::env::consts::EXE_SUFFIX
+        )))
+}
+fn cancelled(stop: &AtomicBool) -> Result<()> {
+    if stop.load(Ordering::Acquire) {
+        Err(CANCELLED.into())
+    } else {
+        Ok(())
+    }
+}
+#[derive(Default)]
+struct Metrics {
+    fps: Vec<f64>,
+    last_frame: Option<u64>,
+    last_preview: Option<u64>,
+    pictures: u64,
+    peak_bytes: u64,
+    max_write_ms: u64,
+}
+impl Metrics {
+    fn observe(&mut self, s: &Value) -> Result<u64> {
+        let rec = &s["recording"];
+        if s["source"] == "failed" {
+            return Err("节目编码中断，请检查程序安装并降低分辨率重试".into());
+        }
+        if rec["state"] == "failed" {
+            return Err("录像写入中断，请检查目录权限和可用空间".into());
+        }
+        let video = &s["programme"];
+        if let (Some(n), Some(fps)) = (video["frame"].as_u64(), video["actual_fps"].as_f64())
+            && self.last_frame.is_none_or(|prev| n > prev)
+        {
+            self.last_frame = Some(n);
+            self.fps.push(fps);
+        }
+        self.peak_bytes = self
+            .peak_bytes
+            .max(rec["peak_queued_bytes"].as_u64().unwrap_or(0));
+        self.max_write_ms = self
+            .max_write_ms
+            .max(rec["max_write_ms"].as_u64().unwrap_or(0));
+        Ok(rec["duration_ms"].as_u64().unwrap_or(0))
+    }
+    fn preview(&mut self, s: &Value, canvas: Canvas) -> Option<image::RgbaImage> {
+        let sample =
+            crate::production::monitor::valid_sample(s, canvas, crate::production::monitor::now())?;
+        if self.last_preview.is_some_and(|old| sample <= old) {
+            return None;
+        }
+        let pixels = crate::production::monitor::image(s, canvas)?;
+        let [r, g, b, _] = pixels
+            .get_pixel(pixels.width() * 3 / 16, pixels.height() / 3)
+            .0;
+        if r < 165 || g < 165 || b > 85 {
+            return None;
+        }
+        self.pictures += 1;
+        self.last_preview = Some(sample);
+        Some(pixels)
+    }
+    fn average(&self) -> f64 {
+        self.fps.iter().sum::<f64>() / self.fps.len().max(1) as f64
+    }
+    fn verdict(&self, options: Options, sync: &Report) -> Option<&'static str> {
+        if self.pictures < 5 || self.last_preview.is_none_or(|at| at < 8 * 48000) {
+            Some("未取得足够的实时测试画面，请检查媒体进程并重试")
+        } else if sync.truncated
+            || sync.duration_ms.abs_diff(TARGET_MS) > 1000
+            || sync.pairs.len() < 9
+            || sync.missing != 0
+        {
+            Some("未取得完整的十秒同步测试，检查磁盘和编码负载后重试")
+        } else if !sync.abs_p95_ms.is_finite() || sync.abs_p95_ms > 100. {
+            Some("音画偏差超过 100 ms，请降低视频规格后重试")
+        } else if self.fps.len() < 7
+            || !self.average().is_finite()
+            || self.average() < f64::from(options.rate.fps()) * 0.95
+        {
+            Some("本机节目帧率偏低，请降低视频规格或关闭高负载程序后重试")
+        } else {
+            None
+        }
+    }
+}
+
+struct Sample {
+    _dir: tempfile::TempDir,
+    movie: PathBuf,
+    report: Value,
+    issue: Option<&'static str>,
+}
+impl Sample {
+    fn save_movie(&self, dest: &Path) -> Result<()> {
+        save(dest, |out| {
+            io::copy(&mut File::open(&self.movie)?, out)?;
+            Ok(())
+        })
+    }
+}
+
+fn save(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> Result<()> {
+    if path.exists() {
+        return Err("文件已存在，请换一个名字".into());
+    }
+    let abs = std::path::absolute(path).map_err(|_| "保存路径无效")?;
+    let mut tmp = tempfile::NamedTempFile::new_in(abs.parent().ok_or("请选择文件目录")?)
+        .map_err(|_| "无法写入目录")?;
+    write(tmp.as_file_mut())
+        .and_then(|()| tmp.as_file().sync_all())
+        .map_err(|_| "保存失败，请检查磁盘空间")?;
+    tmp.persist_noclobber(abs)
+        .map_err(|_| "文件已存在或无法保存")?;
+    Ok(())
+}
+fn save_report(path: &Path, data: &Value) -> Result<()> {
+    save(path, |out| {
+        serde_json::to_writer_pretty(&mut *out, data)?;
+        writeln!(out)
+    })
+}
+fn run(
+    exe: &Path,
+    options: Options,
+    base: &Path,
+    stop: &AtomicBool,
+    progress: impl Fn(u8, Option<image::RgbaImage>),
+) -> Result<Sample> {
+    cancelled(stop)?;
+    let start = Instant::now();
+    let base = std::path::absolute(base).map_err(|_| "试录目录无效")?;
+    let dir = tempfile::Builder::new()
+        .prefix("orange-trial-")
+        .tempdir_in(&base)
+        .map_err(|_| "无法创建临时试录目录，请检查权限")?;
+    let home = dir.path().join("profile");
+    let session = nonce()?;
+    let config = options.config(dir.path(), &session)?;
+    progress(2, None);
+    let checks = inspect_with(isolated_worker(exe, &home), &config)?;
+    if !checks.ready() {
+        return Err(checks.failure().unwrap_or("本机输出检查失败").into());
+    }
+    cancelled(stop)?;
+    progress(8, None);
+    let mut child = Process(
+        isolated_worker(exe, &home)
+            .arg("--studio-output")
+            .spawn()
+            .map_err(|_| "无法启动媒体进程，请检查安装")?,
+    );
+    let control = connect(&mut child, &config)?;
+    let recording = Instant::now();
+    let mut metrics = Metrics::default();
+    loop {
+        cancelled(stop)?;
+        if recording.elapsed() > Duration::from_secs(35) {
+            return Err("试录超时，请检查本机编码和磁盘写入速度".into());
+        }
+        let snapshot =
+            control.call(json!({"command":"snapshot","preview":true,"canvas":options.canvas}))?;
+        let ms = metrics.observe(&snapshot)?;
+        progress(
+            10 + (ms.min(TARGET_MS) * 70 / TARGET_MS) as u8,
+            metrics.preview(&snapshot, options.canvas),
+        );
+        if ms >= TARGET_MS {
+            cancelled(stop)?;
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    let wall_ms = recording.elapsed().as_millis();
+    // Closing stdin requests the same graceful drain as ending an independent show.
+    child.0.stdin.take();
+    child.wait(Duration::from_secs(25))?;
+    cancelled(stop)?;
+    progress(82, None);
+    let archive = home.join(if cfg!(windows) {
+        "Orange Streaming/SceneStudio"
+    } else {
+        "Library/Application Support/Orange Streaming/SceneStudio"
+    });
+    let record =
+        orange_sessions::record(&archive, 1, &session).map_err(|_| "无法读取试录收尾记录")?;
+    let [item] = record.recordings.as_slice() else {
+        return Err("试录没有生成单个完整的 MP4".into());
+    };
+    let movie = PathBuf::from(&item.path);
+    if !item.complete
+        || item.expired
+        || item.bytes == 0
+        || movie.parent() != Some(dir.path())
+        || movie.extension().and_then(|s| s.to_str()) != Some("mp4")
+        || !record.outputs.is_empty()
+        || !fs::symlink_metadata(&movie).is_ok_and(|m| m.is_file() && m.len() == item.bytes)
+    {
+        return Err("录像文件或收尾记录不完整".into());
+    }
+    let sync = orange_capture::player::measure_sync_span(&movie, Span::Full, |n| {
+        progress(83 + ((u16::from(n.min(100)) * 16 / 100) as u8), None);
+        !stop.load(Ordering::Acquire)
+    })?;
+    cancelled(stop)?;
+    let issue = metrics.verdict(options, &sync);
+    let warnings: Vec<_> = checks
+        .checks
+        .iter()
+        .filter(|i| i.status == Status::Warning)
+        .map(|i| &i.label)
+        .collect();
+    let report = json!({
+        "version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
+        "source":"synthetic_bars_tone","target_count":0,"canvas":options.canvas,"video":options.profile(),
+        "checks":checks.checks.len(),"warnings":warnings,"recording_bytes":item.bytes,
+        "recording_ms":item.duration_ms,"capture_wall_ms":wall_ms,"total_ms":start.elapsed().as_millis(),
+        "preview_pictures":metrics.pictures,"fps_samples":metrics.fps,"mean_fps":metrics.average(),"peak_queued_bytes":metrics.peak_bytes,
+        "max_write_ms":metrics.max_write_ms,"sync":sync,"passed":issue.is_none(),"issue":issue,
+    });
+    progress(100, None);
+    Ok(Sample {
+        _dir: dir,
+        movie,
+        report,
+        issue,
+    })
+}
+
+fn cli(args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
+    let mut args = args;
+    let path = PathBuf::from(
+        args.next()
+            .filter(|v| !v.is_empty())
+            .ok_or("请指定新的 JSON 报告路径")?,
+    );
+    if path.exists()
+        || path
+            .extension()
+            .is_none_or(|x| !x.eq_ignore_ascii_case("json"))
+    {
+        return Err("请指定未使用的 .json 文件名".into());
+    }
+    let mut options = Options::default();
+    let mut keep = false;
+    for arg in args {
+        match arg.to_str(){
+            Some("--portrait")=>options.canvas=Canvas::Portrait,
+            Some("--30fps")=>options.rate=Rate::Fps30,
+            Some("--1080p")=>options.resolution=Resolution::P1080,
+            Some("--keep-sample")=>keep=true,
+            _=>return Err("用法 orange-streaming --check-programme NEW.json [--portrait] [--30fps] [--1080p] [--keep-sample]".into())
+        }
+    }
+    let sample = path.with_extension("mp4");
+    if keep && sample.exists() {
+        return Err("同名 MP4 已存在".into());
+    }
+    let parent = std::path::absolute(&path).map_err(|_| "报告路径无效")?;
+    let result = run(
+        &executable()?,
+        options,
+        parent.parent().ok_or("请选择报告目录")?,
+        &AtomicBool::new(false),
+        |_, _| {},
+    );
+    match result {
+        Ok(v) => {
+            if keep {
+                v.save_movie(&sample)?;
+            }
+            save_report(&path, &v.report)?;
+            if let Some(reason) = v.issue {
+                return Err(reason.into());
+            }
+            Ok(())
+        }
+        Err(error) => {
+            save_report(
+                &path,
+                &json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"passed":false,"issue":error}),
+            )?;
+            Err(error)
+        }
+    }
+}
+pub(crate) fn check(args: impl Iterator<Item = std::ffi::OsString>) -> eframe::Result {
+    cli(args).map_err(|e| eframe::Error::AppCreation(e.into()))
+}

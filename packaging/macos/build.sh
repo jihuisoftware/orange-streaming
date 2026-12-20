@@ -56,6 +56,11 @@ codesign --verify --deep --strict --verbose=2 "$app"
 "$app/Contents/MacOS/orange-streaming" --check-audio "$out/audio-check.json"
 test -s "$out/audio-check.json"
 
+# Exercise the installed application layout with no user profile, account
+# or input device. Only the numeric result survives this check.
+"$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.json"
+test -s "$out/programme.json"
+
 # With a Windows handoff supplied, import and modify it in a clean native profile.
 # Without one this just generates a local fixture; neither case asserts a round trip.
 export ORANGE_EXCHANGE_OUT="$out/exchange"

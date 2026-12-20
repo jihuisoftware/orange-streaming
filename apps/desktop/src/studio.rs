@@ -35,6 +35,7 @@ pub struct Studio {
     creating: bool,
     new_title: String,
     room_error: String,
+    quick: crate::production::worker::trial::Panel,
     handoff: crate::scene_studio::transfer::Panel,
     relay: Option<crate::relay::Relay>,
     relay_error: String,
@@ -91,6 +92,7 @@ impl Studio {
             creating: false,
             new_title: String::new(),
             room_error: String::new(),
+            quick: Default::default(),
             handoff: Default::default(),
             relay: None,
             relay_error: String::new(),
@@ -120,6 +122,34 @@ impl Studio {
         })
     }
 
+    fn open_studio(&mut self) {
+        if let Err(e) = std::env::current_exe().and_then(|exe| {
+            std::process::Command::new(exe)
+                .arg("--scene-studio")
+                .spawn()
+        }) {
+            self.room_error = format!("无法打开场景制作窗口。{e}");
+        }
+    }
+    fn start_strip(&mut self, ui: &mut egui::Ui) {
+        ui.group(|ui|{
+            ui.horizontal_wrapped(|ui|{
+                ui.strong("快速开始");
+                if ui.button("本机试录 10 秒").clicked(){self.quick.open();}
+                if ui.button("制作普通节目").clicked(){self.open_studio();}
+                if ui.button("排练虚拟角色").clicked(){
+                    self.navigation=Some((self.room.id,View::Rehearsal));
+                    ui.ctx().request_repaint();
+                }
+                if ui.button("打开直播中控").clicked(){
+                    self.navigation=Some((self.room.id,View::Live));
+                    ui.ctx().request_repaint();
+                }
+            });
+            ui.weak("首次使用可先试录测试图，检查视频、音频与写盘。普通节目无需角色、模型或 OBS。");
+            ui.weak("虚拟角色可先在排练中选择监听设备和本机模型。已有编码节目可在直播中控选择外部接流。");
+        });
+    }
     fn update_clock(&mut self) {
         let Some(started) = self.started else { return };
         let sample =
@@ -387,18 +417,14 @@ impl eframe::App for Studio {
                     .button("独立场景制作")
                     .on_hover_text("在新窗口编辑和交换模板，不改变当前房间")
                     .clicked()
-                    && let Err(e) = std::env::current_exe().and_then(|exe| {
-                        std::process::Command::new(exe)
-                            .arg("--scene-studio")
-                            .spawn()
-                    })
                 {
-                    self.room_error = format!("无法打开场景制作窗口。{e}");
+                    self.open_studio();
                 }
             });
             ui.add_space(8.0);
         });
         self.handoff.show_legacy(ctx);
+        self.quick.show(ctx);
         let mut create = false;
         if self.creating {
             egui::Window::new("新建直播间")
@@ -530,6 +556,7 @@ impl eframe::App for Studio {
         }
         if self.view == View::Rooms {
             egui::CentralPanel::default().show(ctx, |ui| {
+                self.start_strip(ui);
                 egui::ScrollArea::vertical().show(ui, |ui| match self.store.rooms() {
                     Ok(rooms) => {
                         if let Some((id, live)) = self.overview.show(ui, &rooms) {
