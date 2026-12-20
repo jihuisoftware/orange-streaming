@@ -1,4 +1,7 @@
-use super::{EXECUTABLES, Release, build_msi, build_node, build_release, checksum, hash, wix_path};
+use super::{
+    EXECUTABLES, GUARD, GUARD_FILE, Release, build_msi, build_node, build_release, checksum, hash,
+    wix_path,
+};
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -191,6 +194,16 @@ fn check_embedded(release: &Release, msi: &Path) -> Result<()> {
     {
         return Err("unable to extract embedded cabinet".into());
     }
+    if hash(work.path().join("cab/Binary/OrangeInstallGuard"))?
+        != hash(
+            release
+                .paths
+                .get(GUARD)
+                .ok_or("missing staged installer guard")?,
+        )?
+    {
+        return Err("installer changed its embedded guard".into());
+    }
     let extracted = work.path().join("cab/File");
     if fs::read_dir(&extracted)?.count() != 9 + crate::notices::FILES.len() {
         return Err("unexpected cabinet contents".into());
@@ -227,6 +240,14 @@ fn stage(
         sign(&file)?;
         *source = file.to_str().ok_or("invalid staging directory")?.to_owned();
     }
+    let file = dir.join(GUARD_FILE);
+    let source = release
+        .paths
+        .get_mut(GUARD)
+        .ok_or("missing installer guard")?;
+    fs::copy(&*source, &file)?;
+    sign(&file)?;
+    *source = file.to_str().ok_or("invalid staging directory")?.to_owned();
     Ok(())
 }
 
@@ -336,6 +357,9 @@ mod tests {
             fs::write(&file, bin).unwrap();
             paths.insert(bin.to_owned(), file.to_str().unwrap().to_owned());
         }
+        let guard = dir.join(GUARD_FILE);
+        fs::write(&guard, "guard").unwrap();
+        paths.insert(GUARD.into(), guard.to_str().unwrap().to_owned());
         Release {
             root: dir.into(),
             target: dir.into(),
@@ -364,7 +388,7 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(count, 3);
-        assert_eq!(fs::read_dir(dir).unwrap().count(), 4);
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 5);
         for (_, bin) in EXECUTABLES {
             assert_eq!(fs::read_to_string(dir.join(bin)).unwrap(), bin);
         }
@@ -411,7 +435,7 @@ mod tests {
                 catalog(dir, false)
             },
         )?;
-        assert_eq!(order, ["exe", "exe", "exe", "exe", "msi", "cat"]);
+        assert_eq!(order, ["exe", "exe", "exe", "exe", "dll", "msi", "cat"]);
         let zip = dest.join("files").join(&packages()[1]);
         fs::write(&zip, "replacement").map_err(|e| format!("replacing test ZIP: {e}"))?;
         checksum(&zip)?;

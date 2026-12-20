@@ -10,6 +10,9 @@ use std::process::{Command, Stdio};
 
 pub mod signing;
 
+const GUARD: &str = "orange_installer_guard";
+const GUARD_FILE: &str = "orange_installer_guard.dll";
+
 const EXECUTABLES: [(&str, &str); 4] = [
     ("DesktopExe", "orange-streaming"),
     ("MediaWorkerExe", "orange-media-worker"),
@@ -79,6 +82,8 @@ fn build_release() -> Result<Release, Box<dyn Error>> {
             "orange-media-worker",
             "-p",
             "orange-team-server",
+            "-p",
+            "orange-installer-guard",
         ])
         .stdout(Stdio::piped())
         .spawn()?;
@@ -90,6 +95,16 @@ fn build_release() -> Result<Release, Box<dyn Error>> {
                 (item["target"]["name"].as_str(), item["executable"].as_str())
         {
             paths.insert(name.to_owned(), exe.to_owned());
+        } else if item["reason"] == "compiler-artifact"
+            && item["target"]["name"] == GUARD
+            && let Some(file) = item["filenames"].as_array().and_then(|files| {
+                files
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .find(|f| Path::new(f).ends_with(GUARD_FILE))
+            })
+        {
+            paths.insert(GUARD.into(), file.to_owned());
         }
     }
     if !build.wait()?.success() {
@@ -156,6 +171,10 @@ fn build_msi(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
             inputs.path().join(layout).join(file),
         )?;
     }
+    fs::copy(
+        paths.get(GUARD).ok_or("missing installer guard DLL")?,
+        inputs.path().join(GUARD_FILE),
+    )?;
     let name = format!("OrangeStreaming-{version}-x64.msi");
     let path = dir.join(&name);
     let mut package = Command::new(wix_path(root, target));

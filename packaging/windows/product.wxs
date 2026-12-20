@@ -7,6 +7,19 @@
       <RegistrySearch Id="FindInstalledStudioDirectory" Root="HKCU" Key="Software\Orange Streaming\Setup"
                       Name="InstallDirectory" Type="raw" />
     </Property>
+    <!-- Query both the registered location and the resolved target before
+         Windows Installer validates files or removes an earlier version. -->
+    <Property Id="ORANGEPREVIOUSFOLDER" Secure="yes">
+      <RegistrySearch Id="FindOriginalStudioDirectory" Root="HKCU" Key="Software\Orange Streaming\Setup"
+                      Name="InstallDirectory" Type="raw" />
+    </Property>
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+    <Binary Id="OrangeInstallGuard" SourceFile="orange_installer_guard.dll" />
+    <CustomAction Id="CheckOrangePrograms" BinaryRef="OrangeInstallGuard"
+                  DllEntry="CheckOrangePrograms" Execute="immediate" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="CheckOrangePrograms" Before="InstallValidate" />
+    </InstallExecuteSequence>
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="AppsFolder" Name="Programs">

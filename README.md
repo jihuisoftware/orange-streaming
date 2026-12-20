@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.62 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.63 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 绑定摄像头、窗口或显示器后，可分别查看[预览和节目采集统计](docs/native-capture.md#采集统计与复盘)，下播后在场次中核对中断、恢复及尺寸变化。
 
@@ -466,14 +466,14 @@ dotnet tool install --tool-path .\target\packaging-tools wix --version 4.0.6 --a
 cargo xtask package-windows
 ```
 
-打包命令使用同一 Cargo 工作区生成的桌面端、角色进程、媒体进程和团队服务，输出 `target/installer/OrangeStreaming-<版本>-x64.msi` 及同名 SHA-256 校验文件。安装程序注册开始菜单入口，程序文件位于当前用户的 Programs 目录。项目数据库独立于安装目录，卸载程序保留房间草稿。
+打包命令使用同一 Cargo 工作区生成的桌面端、角色进程、媒体进程、团队服务和安装检查 DLL，输出 `target/installer/OrangeStreaming-<版本>-x64.msi` 及同名 SHA-256 校验文件。安装程序注册开始菜单入口，程序文件位于当前用户的 Programs 目录。项目数据库独立于安装目录，卸载程序保留房间草稿。升级前请先结束所有输出。检测到正在使用安装目录中的程序时，[安装程序会停止并提示稍后重试](packaging/windows/studio.md#安装程序提示正在使用)。
 
 0.1.5 已在开发机完成真实的当前用户 MSI 安装验收：从 0.1.4 升级，核对三个程序的安装文件哈希，卸载、重装并再次启动，在隔离用户资料中保留了自定义中文开场词。该测试覆盖含中文和空格的自定义程序目录，卸载后核验了注册状态、开始菜单项和程序文件。干净 Windows 镜像上的发布验收另行进行。
 
 下列测试会实际修改当前用户的安装注册与开始菜单，仅在专用测试会话使用。它要求显式设置 `ORANGE_TEST_PER_USER_INSTALL=1`，并将 `ORANGE_TEST_MSI_PREVIOUS`、`ORANGE_TEST_MSI_CURRENT` 指向带配套校验和的相邻版本安装包。发现既有安装或快捷方式时会退出。
 
 ```powershell
-cargo test --locked -p xtask --test windows_msi -- --ignored --nocapture
+cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_reinstall -- --ignored --exact --nocapture --test-threads=1
 ```
 
 ## 角色直播

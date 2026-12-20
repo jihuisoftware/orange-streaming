@@ -15,7 +15,7 @@ Windows MSI 安装目录、节点 ZIP 根目录和 Mac 应用的 `Contents/Resou
 
 | 构建选项 | 程序范围 |
 |---|---|
-| `windows` | Windows x64 桌面、媒体、角色、团队服务 |
+| `windows` | Windows x64 桌面、媒体、角色、团队服务及 MSI 内嵌的安装检查模块 |
 | `node` | Windows x64 媒体、角色、团队服务 |
 | `aarch64-apple-darwin` | Apple 芯片桌面、媒体、角色 |
 | `x86_64-apple-darwin` | Intel Mac 桌面、媒体、角色 |

@@ -1,5 +1,7 @@
 //! Opt-in, real per-user Windows Installer smoke. Refuses any existing Orange Streaming install.
 #![cfg(windows)]
+#[path = "windows_msi/guard.rs"]
+mod guard;
 #[path = "windows_msi/profile.rs"]
 mod profile;
 use sha2::{Digest, Sha256};
@@ -460,6 +462,7 @@ fn verify_packaged_release_without_installing() -> Result<()> {
         .and_then(Path::parent)
         .ok_or("missing target directory")?
         .join("release");
+    guard::verify(&package, &release)?;
     let guides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/windows");
     let generated = tempfile::tempdir()?;
     if !std::process::Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -569,6 +572,9 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             "UPDATE rooms SET opening=?1,revision=revision+1 WHERE id=1",
             [marker],
         )?;
+        if numbers(&new.version)? >= vec![0, 2, 63] && numbers(&old.version)? >= vec![0, 2, 50] {
+            guard::refuse_change(&trial, &old, Some(&new))?;
+        }
         install(
             "/i",
             new.path.as_os_str(),
@@ -737,6 +743,10 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             Ok(())
         };
         retained()?;
+        if numbers(&new.version)? >= vec![0, 2, 63] {
+            guard::refuse_change(&trial, &new, None)?;
+            retained()?;
+        }
         trial.cleanup()?;
         if shortcut.exists()
             || shortcut

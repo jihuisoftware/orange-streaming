@@ -27,6 +27,7 @@ export function verify(folder, profile) {
     const programs = ["orange-avatar-worker","orange-media-worker"];
     if (profile !== "node") programs.unshift("orange-streaming");
     if (targets[profile] === win) programs.push("orange-team-server");
+    if (profile === "windows") programs.push("orange-installer-guard");
     assert.deepEqual(index.binaries, programs);
     const entries = new Set();
     const chunks = text.split(/\n=== SHA-256 ([a-f0-9]{64}) ===\n/);

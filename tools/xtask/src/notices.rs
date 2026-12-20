@@ -29,6 +29,9 @@ fn graph(profile: &str) -> Result<(&str, Vec<&'static str>)> {
                 bins.remove(0);
             }
             bins.push("orange-team-server");
+            if profile == "windows" {
+                bins.push("orange-installer-guard");
+            }
             Ok((WINDOWS, bins))
         }
         "aarch64-apple-darwin" | "x86_64-apple-darwin" => Ok((profile, bins)),
