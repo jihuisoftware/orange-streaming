@@ -8,6 +8,35 @@ use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub mod signing;
+
+const EXECUTABLES: [(&str, &str); 4] = [
+    ("DesktopExe", "orange-streaming"),
+    ("MediaWorkerExe", "orange-media-worker"),
+    ("AvatarWorkerExe", "orange-avatar-worker"),
+    ("TeamServerExe", "orange-team-server"),
+];
+
+fn hash(path: impl AsRef<Path>) -> io::Result<String> {
+    let mut h = Sha256::new();
+    io::copy(&mut File::open(path)?, &mut h)?;
+    Ok(format!("{:x}", h.finalize()))
+}
+
+fn checksum(path: &Path) -> Result<(), Box<dyn Error>> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("missing filename")?;
+    let digest = hash(path)?;
+    fs::write(
+        path.with_file_name(format!("{name}.sha256")),
+        format!("{digest}  {name}\n"),
+    )?;
+    println!("{}\nSHA-256 {digest}", path.display());
+    Ok(())
+}
+
 /// Build and package the executable paths actually emitted by Cargo, including custom target dirs.
 struct Release {
     root: PathBuf,
@@ -74,11 +103,12 @@ fn build_release() -> Result<Release, Box<dyn Error>> {
 }
 
 pub fn windows() -> Result<(), Box<dyn Error>> {
-    let Release {
-        root,
-        target,
-        paths,
-    } = build_release()?;
+    let release = build_release()?;
+    let dir = release.target.join("installer");
+    checksum(&build_msi(&release, &dir)?)
+}
+
+fn wix_path(root: &Path, target: &Path) -> PathBuf {
     let wix = env::var_os("WIX_EXE")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -89,15 +119,27 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
                 PathBuf::from("wix.exe")
             }
         });
+    if wix.is_relative() && wix.components().count() > 1 {
+        root.join(wix)
+    } else {
+        wix
+    }
+}
+
+fn build_msi(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    let Release {
+        root,
+        target,
+        paths,
+    } = release;
     let version = env!("CARGO_PKG_VERSION");
-    let dir = target.join("installer");
-    fs::create_dir_all(&dir)?;
+    fs::create_dir_all(dir)?;
     // WiX reads inputs separately for the FileHash table and for the cabinet.
     // Use private copies so an editor save or another Cargo build cannot change
     // an input between the two reads.
     let inputs = tempfile::Builder::new()
         .prefix("wix-inputs-")
-        .tempdir_in(&dir)?;
+        .tempdir_in(dir)?;
     let layout = Path::new("packaging/windows");
     fs::create_dir_all(inputs.path().join(layout))?;
     for file in [
@@ -115,12 +157,7 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
     }
     let name = format!("OrangeStreaming-{version}-x64.msi");
     let path = dir.join(&name);
-    let wix = if wix.is_relative() && wix.components().count() > 1 {
-        root.join(wix)
-    } else {
-        wix
-    };
-    let mut package = Command::new(wix);
+    let mut package = Command::new(wix_path(root, target));
     package
         .current_dir(inputs.path())
         .args([
@@ -131,12 +168,7 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
             "-d",
         ])
         .arg(format!("ProductVersion={version}"));
-    for (define, bin) in [
-        ("DesktopExe", "orange-streaming"),
-        ("MediaWorkerExe", "orange-media-worker"),
-        ("AvatarWorkerExe", "orange-avatar-worker"),
-        ("TeamServerExe", "orange-team-server"),
-    ] {
+    for (define, bin) in EXECUTABLES {
         let file = paths
             .get(bin)
             .ok_or_else(|| format!("missing Cargo artifact {bin}"))?;
@@ -147,41 +179,24 @@ pub fn windows() -> Result<(), Box<dyn Error>> {
     if !package.arg("-o").arg(&path).status()?.success() {
         return Err("WiX build failed".into());
     }
-    let mut hash = Sha256::new();
-    io::copy(&mut File::open(&path)?, &mut hash)?;
-    let digest = hash.finalize();
-    fs::write(
-        dir.join(format!("{name}.sha256")),
-        format!("{digest:x}  {name}\n"),
-    )?;
-    println!("{}\nSHA-256 {digest:x}", path.display());
-    Ok(())
+    Ok(path)
 }
 
 /// Archive only explicitly staged files, then check the actual extracted bytes.
 pub fn node() -> Result<(), Box<dyn Error>> {
-    let Release {
-        root,
-        target,
-        paths,
-    } = build_release()?;
+    let release = build_release()?;
+    let dir = release.target.join("installer");
+    checksum(&build_node(&release, &dir)?)
+}
+
+fn build_node(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    let Release { root, paths, .. } = release;
     let version = env!("CARGO_PKG_VERSION");
-    let dir = target.join("installer");
-    fs::create_dir_all(&dir)?;
-    let stage = tempfile::tempdir_in(&dir)?;
+    fs::create_dir_all(dir)?;
+    let stage = tempfile::tempdir_in(dir)?;
     let inputs = stage.path();
-    let binaries = [
-        "orange-media-worker",
-        "orange-avatar-worker",
-        "orange-team-server",
-    ];
     let mut sums = BTreeMap::new();
-    let hash = |path: PathBuf| -> io::Result<String> {
-        let mut h = Sha256::new();
-        io::copy(&mut File::open(path)?, &mut h)?;
-        Ok(format!("{:x}", h.finalize()))
-    };
-    for bin in binaries {
+    for &(_, bin) in &EXECUTABLES[1..] {
         let path = paths.get(bin).ok_or("missing release binary")?;
         let name = format!("{bin}.exe");
         let file = inputs.join(&name);
@@ -221,7 +236,7 @@ pub fn node() -> Result<(), Box<dyn Error>> {
     let path = dir.join(&name);
     let tar = PathBuf::from(env::var_os("SystemRoot").ok_or("missing SystemRoot")?)
         .join("System32/tar.exe");
-    let temp = tempfile::tempdir_in(&dir)?;
+    let temp = tempfile::tempdir_in(dir)?;
     let zip = temp.path().join(&name);
     if !Command::new(&tar)
         .current_dir(inputs)
@@ -233,7 +248,7 @@ pub fn node() -> Result<(), Box<dyn Error>> {
     {
         return Err("could not create node archive".into());
     }
-    let check = tempfile::tempdir_in(&dir)?;
+    let check = tempfile::tempdir_in(dir)?;
     if !Command::new(&tar)
         .current_dir(check.path())
         .arg("-xf")
@@ -250,15 +265,6 @@ pub fn node() -> Result<(), Box<dyn Error>> {
         }
     }
     fs::rename(zip, &path)?;
-    let digest = hash(path.clone())?;
-    fs::write(
-        dir.join(format!("{name}.sha256")),
-        format!("{digest}  {name}\n"),
-    )?;
-    println!(
-        "{}\nVerified {} node files\nSHA-256 {digest}",
-        path.display(),
-        sums.len()
-    );
-    Ok(())
+    println!("Verified {} node files", sums.len());
+    Ok(path)
 }

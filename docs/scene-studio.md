@@ -178,7 +178,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming scene_studio::tes
 
 ### 2. Mac 原生构建与编辑
 
-安装原生 Rust 工具链和 Xcode 命令行开发工具。在 Mac 源码根目录用收到的文件绝对路径运行下列脚本。脚本仅构建本机架构，先跑共享模块测试，再将编辑器、媒体进程与角色进程放在同一个应用包内，检查架构并作本机临时签名。产物保存在 `target/installer/mac-*`，未做 Developer ID 签名或公证。省略参数时只生成本机起始样例。
+安装原生 Rust 工具链和 Xcode 命令行开发工具。在 Mac 源码根目录用收到的文件绝对路径运行下列脚本。脚本仅构建本机架构，先跑共享模块测试，再将编辑器、媒体进程与角色进程放在同一个应用包内，检查架构并作本机临时签名。产物保存在 `target/installer/mac-*`，未做 Developer ID 签名或公证。省略参数时只生成本机起始样例。正式发布人员可另行选择[签名和公证](release-signing.md#macos)。
 
 ```sh
 sh packaging/macos/build.sh "$HOME/Downloads/studio.orange-scene"

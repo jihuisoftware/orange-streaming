@@ -1,15 +1,24 @@
 #!/bin/sh
-# Local development build. Does not install the app or use a developer identity.
+# Local ad-hoc by default. Only --distribute permits use of a signing identity and an Apple upload.
 set -eu
 if [ "$(uname -s)" != Darwin ]; then
     echo "Run on a Mac with a native Rust toolchain." >&2
     exit 2
+fi
+distribute=0
+if [ "${1:-}" = --distribute ]; then
+    distribute=1
+    shift
 fi
 if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && { [ ! -f "$1" ] || [ "${1#/}" = "$1" ]; }; }; then
     echo 'Expected one absolute scene file path or no arguments' >&2
     exit 2
 fi
 cd "$(dirname "$0")/../.."
+if [ "$distribute" = 1 ]; then
+    . ./packaging/macos/distribution.sh
+    check_distribution_config
+fi
 # Development baseline for ScreenCaptureKit and modern device discovery.
 export MACOSX_DEPLOYMENT_TARGET=14.0
 export CARGO_TARGET_DIR="$PWD/target/mac-native"
@@ -46,9 +55,13 @@ for tool in orange-streaming orange-avatar-worker orange-media-worker; do
     install -m 755 "$bin/$tool" "$app/Contents/MacOS/$tool"
 done
 cp docs/scene-studio.md docs/native-capture.md docs/native-media.md docs/sound-desk.md docs/studio-output.md docs/team-scenes.md "$app/Contents/Resources/"
-codesign --force --sign - "$app/Contents/MacOS/orange-avatar-worker"
-codesign --force --sign - "$app/Contents/MacOS/orange-media-worker"
-codesign --force --sign - "$app"
+if [ "$distribute" = 1 ]; then
+    sign_distribution
+else
+    codesign --force --sign - "$app/Contents/MacOS/orange-avatar-worker"
+    codesign --force --sign - "$app/Contents/MacOS/orange-media-worker"
+    codesign --force --sign - "$app"
+fi
 codesign --verify --deep --strict --verbose=2 "$app"
 
 # Exercise both packaged processes and the shared Unix-domain PCM endpoint.
@@ -134,6 +147,10 @@ fi
 if [ "${ORANGE_TEST_STUDIO_TEAM:-0}" = 1 ]; then
     node tools/test-support/team-studio.mjs "$out/team.json" "$target"
     test -s "$out/team.json"
+fi
+if [ "$distribute" = 1 ]; then
+    notarize_distribution
+    exit 0
 fi
 archive="OrangeStreaming-SceneStudio-$version-$arch.zip"
 ditto -c -k --keepParent "$app" "$out/$archive"

@@ -1,0 +1,78 @@
+{
+  "version": "0.2.52",
+  "os": "windows",
+  "arch": "x64",
+  "source": "extracted MSI",
+  "msi_sha256": "229426166331a379a2f608bed95582739bd8631e323270bc4da1e9d2f8d88d4e",
+  "files_checked": 9,
+  "profile_untouched": true,
+  "no_clobber": true,
+  "missing_worker_rejected": true,
+  "cases": [
+    {
+      "canvas": "landscape",
+      "video": {
+        "bitrate_kbps": 2500,
+        "encoder": null,
+        "rate": "fps25",
+        "resolution": "p720"
+      },
+      "mean_fps": 25.03,
+      "duration_ms": 10040,
+      "bytes": 352008,
+      "preview_pictures": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "kept": true,
+      "independent": {
+        "width": 1280,
+        "height": 720,
+        "frames": 252,
+        "samples": 481280,
+        "pairs": 9,
+        "abs_p95_ms": 0
+      }
+    },
+    {
+      "canvas": "portrait",
+      "video": {
+        "bitrate_kbps": 5000,
+        "encoder": null,
+        "rate": "fps30",
+        "resolution": "p1080"
+      },
+      "mean_fps": 30.02,
+      "duration_ms": 10033,
+      "bytes": 426283,
+      "preview_pictures": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "kept": true,
+      "independent": {
+        "width": 1080,
+        "height": 1920,
+        "frames": 302,
+        "samples": 480256,
+        "pairs": 9,
+        "abs_p95_ms": 0
+      }
+    },
+    {
+      "canvas": "landscape",
+      "video": {
+        "bitrate_kbps": 2500,
+        "encoder": null,
+        "rate": "fps25",
+        "resolution": "p720"
+      },
+      "mean_fps": 25.01,
+      "duration_ms": 10040,
+      "bytes": 352008,
+      "preview_pictures": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "kept": false,
+      "independent": null
+    }
+  ]
+}
