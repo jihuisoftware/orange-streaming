@@ -153,6 +153,21 @@ fn exercise(actor: &str, model: Option<&str>) {
         s["rundown"]["state"] == "playing" && cursor(s) > 72000
     });
     assert!(first["scene"]["renderer_pid"].is_number());
+    let _cleanup = background::Cleanup;
+    if model.is_none() {
+        background::detach(&mut panel);
+        drop(panel);
+        thread::sleep(Duration::from_millis(650));
+        panel = background::reopen(&mut editor);
+        assert!(panel.host.enabled && panel.background.review == Some(true));
+        let after = wait(current(&panel), |s| cursor(s) > cursor(&first) + 18000);
+        assert_eq!(
+            after["scene"]["renderer_pid"],
+            first["scene"]["renderer_pid"]
+        );
+        assert_eq!(after["session_id"], first["session_id"]);
+        assert_eq!(after["recording"]["run"], first["recording"]["run"]);
+    }
     panel.open = false;
     press(&mut panel, &mut editor, egui::Key::F7, true);
     assert!(panel.open);

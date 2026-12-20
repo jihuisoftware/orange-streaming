@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 mod apple_speech;
+mod background;
 mod captions;
 mod config;
 mod encode;
@@ -592,6 +593,7 @@ fn control(
 async fn management(
     mut socket: TcpStream,
     room: Arc<Room>,
+    background: Option<Arc<background::Service>>,
     stop: watch::Sender<bool>,
 ) -> io::Result<()> {
     let mut buf = Vec::new();
@@ -614,6 +616,33 @@ async fn management(
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let expected = object.remove("session_id");
+    if let Some(op @ ("keep_studio" | "resume_studio")) =
+        object.get("command").and_then(serde_json::Value::as_str)
+    {
+        let session = expected
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .ok_or(io::ErrorKind::PermissionDenied)?
+            .to_owned();
+        let keep = if op == "keep_studio" {
+            Some(
+                object
+                    .get("host_enabled")
+                    .and_then(serde_json::Value::as_bool)
+                    .ok_or(io::ErrorKind::InvalidInput)?,
+            )
+        } else {
+            None
+        };
+        let service = background.ok_or(io::ErrorKind::PermissionDenied)?;
+        let response =
+            tokio::task::spawn_blocking(move || service.handle(&room.config, &session, keep))
+                .await
+                .map_err(io::Error::other)?
+                .unwrap_or_else(|reason| serde_json::json!({"error":reason}));
+        socket.write_all(format!("{response}\n").as_bytes()).await?;
+        return Ok(());
+    }
     let host_revision = match object.remove("host_revision") {
         None => 0,
         Some(n) => n.as_u64().ok_or(io::ErrorKind::InvalidInput)?,
@@ -1012,9 +1041,24 @@ async fn worker() -> io::Result<()> {
         switches,
         publisher: Semaphore::new(1),
     });
+    let background = if independent()
+        && !supervised
+        && room.config.session.is_some()
+        && !room.config.preview_only()
+        && let Some(addr) = control_addr
+    {
+        Some(Arc::new(background::Service::new(
+            user_data().map_err(io::Error::other)?,
+            addr,
+            listener.local_addr()?,
+        )))
+    } else {
+        None
+    };
+    let owner = background.clone();
     let controls = Arc::clone(&room);
     let (stop, mut stopped) = watch::channel(false);
-    // A closed control pipe leaves a healthy live session running until explicit shutdown.
+    // Independent output requires an explicit background handoff to survive EOF.
     let keepalive = stop.clone();
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
@@ -1079,9 +1123,11 @@ async fn worker() -> io::Result<()> {
                 Err(_) => eprintln!("invalid worker command"),
             }
         }
-        if controls.config.preview_only() || independent() {
-            // An independent studio has no reattachable control credentials.
-            // EOF must close the writer and network even if the editor crashed.
+        if controls.config.preview_only()
+            || (independent() && !owner.as_ref().is_some_and(|s| s.active()))
+        {
+            // Default owner loss remains fail-closed. Only a confirmed
+            // handoff with a registered locator can keep the show running.
             stop.send_replace(true);
         } else if supervised {
             std::process::exit(75);
@@ -1118,8 +1164,18 @@ async fn worker() -> io::Result<()> {
     };
     let slots = Arc::new(Semaphore::new(8));
     let admin_slots = Arc::new(Semaphore::new(8));
+    let mut health = tokio::time::interval(std::time::Duration::from_secs(1));
     let reason = loop {
         tokio::select! {
+            _ = health.tick(), if background.is_some() => {
+                // No desktop may be polling a detached show. Do not leave
+                // capture devices open after the sole output has failed.
+                if background.as_ref().is_some_and(|s|s.active()) &&
+                    (native_session.as_ref().is_some_and(|job|job.is_finished()) ||
+                    room.config.destinations.is_empty() && room.recorder.status()["state"]=="failed"){
+                    break "worker_error";
+                }
+            }
             _ = stopped.changed() => break "operator_stop",
             _ = tokio::signal::ctrl_c() => break "process_stop",
             Some(_) = clients.join_next() => (),
@@ -1133,9 +1189,10 @@ async fn worker() -> io::Result<()> {
                 if let Ok(slot)=Arc::clone(&admin_slots).try_acquire_owned() {
                     let room=Arc::clone(&room);
                     let stop=keepalive.clone();
+                    let service=background.clone();
                     clients.spawn(async move {
                         let _slot=slot;
-                        let _=management(socket,room,stop).await;
+                        let _=management(socket,room,service,stop).await;
                     });
                 }
             }
@@ -1162,7 +1219,15 @@ async fn worker() -> io::Result<()> {
         script.shutdown();
     }
     let recording_ok = room.recorder.finish();
+    if let Some(service) = background {
+        service.close();
+    }
     if let Some(journal) = history.as_mut() {
+        let reason = if independent() && !recording_ok {
+            "worker_error"
+        } else {
+            reason
+        };
         journal.close(reason).map_err(io::Error::other)?;
     }
     if let Some(task) = usage_task {

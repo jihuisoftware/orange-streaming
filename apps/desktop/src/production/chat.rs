@@ -74,6 +74,22 @@ fn connection(snapshot: &Value, number: usize) -> Option<i64> {
     d["connection"].as_i64().filter(|v| *v > 0)
 }
 impl Desk {
+    pub(super) fn resumed(number: u64) -> Self {
+        Self {
+            number,
+            ..Default::default()
+        }
+    }
+    pub(super) fn release(&mut self, run: &Run) -> Result<(), &'static str> {
+        self.stop("已断开");
+        if self.inbox.withdraw {
+            if !run.try_command(json!({"command":"withdraw_comment","number":self.number})) {
+                return Err("请等待上一条评论处理完成再试");
+            }
+            self.inbox.withdraw = false;
+        }
+        Ok(())
+    }
     fn stop(&mut self, message: &'static str) {
         self.feed = None;
         self.code = None;

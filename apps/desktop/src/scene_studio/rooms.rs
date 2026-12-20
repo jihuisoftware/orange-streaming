@@ -361,9 +361,9 @@ impl Panel {
                         ui.strong(format!("#{} · {}",id,self.catalog.name(id).unwrap()));
                         self.activity.status(ui,id);
                         if id==self.id {ui.label("当前"); return;}
-                        if self.activity.rows.contains_key(&id){ui.label("正在使用");return;}
-                        if ui.add_enabled(can_switch,egui::Button::new("本窗口切换")).clicked(){self.confirm=Some(id);}
-                        if ui.button("新窗口打开").clicked(){
+                        let active=self.activity.rows.contains_key(&id);
+                        if ui.add_enabled(can_switch && !active,egui::Button::new("本窗口切换")).clicked(){self.confirm=Some(id);}
+                        if ui.button(if active{"接回后台"}else{"新窗口打开"}).on_hover_text("用新窗口打开本房间。若原窗口仍在使用，请回到原窗口操作。").clicked(){
                             let child=std::env::current_exe().and_then(|exe|{
                                 let mut command=std::process::Command::new(exe);
                                 command.args(["--scene-studio","--studio-room",&id.to_string()]);

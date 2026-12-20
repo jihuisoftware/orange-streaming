@@ -39,7 +39,7 @@ fn exercise() -> Result<Value> {
     let scope = Scope::new(&token, exe.clone());
     let preview = Track::probe(&scope)?;
     let id = check_preview(&preview)?;
-    let mut child = Process(
+    let mut child = Process::owned(
         command(&exe)
             .arg("--check-audio")
             .spawn()

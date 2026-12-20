@@ -1,5 +1,6 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
+mod background;
 pub(crate) mod backup;
 mod chat;
 pub(crate) mod dashboard;
@@ -47,6 +48,7 @@ pub(crate) struct Panel {
     video_path: Option<PathBuf>,
     open: bool,
     external: bool,
+    background: background::Background,
     backup: backup::Picker,
     replacement: backup::Live,
     profile: Profile,
@@ -168,6 +170,7 @@ impl Panel {
             video_path: None,
             open: std::env::args_os().any(|arg| arg == "--output"),
             external: false,
+            background: Default::default(),
             backup: Default::default(),
             replacement: Default::default(),
             profile: Default::default(),
@@ -463,7 +466,18 @@ impl Panel {
         true
     }
     pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, allow_take: bool) {
+        if self.waiting(ui) {
+            return;
+        }
         let state = self.active.as_ref().map(worker::Run::state);
+        if state
+            .as_ref()
+            .is_some_and(|s| s.handing_off && s.result.is_none() || s.detached)
+        {
+            ui.label("正在确认后台继续…");
+            ui.ctx().request_repaint_after(Duration::from_millis(75));
+            return;
+        }
         if let Some(s) = &state {
             if let Some(path) = s.snapshot["recording"]["path"].as_str() {
                 self.last_file = Some(path.into());
@@ -477,6 +491,16 @@ impl Panel {
                     Ok(()) => "本场输出已结束，媒体进程已退出".into(),
                 };
                 self.active = None;
+                if self.background.attached {
+                    self.background.attached = false;
+                    self.background.canvas = None;
+                    self.background.review = None;
+                    self.background.retry = result.is_err();
+                    self.destinations.clear();
+                    if self.background.retry {
+                        self.note.push_str("。后台可能仍在输出，请重新连接确认。");
+                    }
+                }
                 self.speaker = Default::default();
                 self.chat = Default::default();
                 self.host.enabled = false;
@@ -554,6 +578,9 @@ impl Panel {
             ui.set_min_width(ui.available_width());
             if let (Some(run), Some(status)) = (&self.active, &state) {
                 let s = &status.snapshot;
+                if self.background.attached{
+                    ui.weak("已接回原场次。预览设备、形象与评论授权需重新选择。请先核对节目再切换。");
+                }
                 if let Some(msg) = status.note {
                     ui.colored_label(ui.visuals().warn_fg_color, msg);
                 }
@@ -810,7 +837,7 @@ impl Panel {
                     }
                 }
                 ui.weak(
-                    "输出期间录制和推流独立运行。关闭独立窗口会结束本场。确认平台和声音后再开始。",
+                    "输出期间录制和推流独立运行。关闭时可选择结束本场，或确认在后台继续。确认平台和声音后再开始。",
                 );
                 let title = if self.external {
                     "确认启动本机接流"
@@ -834,6 +861,13 @@ impl Panel {
                 }
             }
         }
+    }
+    // A recording-only canvas remains available for monitoring and later
+    // recordings even if the reopened controller has no local output draft.
+    fn has_canvas(&self, c: Canvas) -> bool {
+        self.destinations.iter().any(|d| d.canvas == c)
+            || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
+            || self.background.canvas == Some(c)
     }
     fn outputs(&mut self, ui: &mut egui::Ui, s: &Value) {
         let Some(run) = &self.active else {
@@ -870,7 +904,7 @@ impl Panel {
                     return;
                 }
                 for c in [Canvas::Landscape,Canvas::Portrait]{
-                    if !self.destinations.iter().any(|d|d.canvas==c) && self.recording.as_ref().and_then(|r|r.canvas)!=Some(c){continue}
+                    if !self.has_canvas(c){continue}
                     if ui.button(format!("另录 {} MP4…",c.label())).clicked() &&
                         let Some(path)=rfd::FileDialog::new().pick_folder(){
                         let mut recording=default_recording(path);
@@ -985,10 +1019,7 @@ impl Panel {
                 if ui.button("断开播出音频输入").clicked(){run.send(json!({"command":"disconnect_audio_inputs"}));}
             }
         });
-        let available = [Canvas::Landscape, Canvas::Portrait].map(|c| {
-            self.destinations.iter().any(|d| d.canvas == c)
-                || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
-        });
+        let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
         crate::relay::transitions::progress(ui, &scene["transition"]);
         if let (Some(ready), Some(expected)) = (editor.ready(), version) {
@@ -1018,7 +1049,14 @@ impl Panel {
             run.send(request.command());
         }
         if self.host.enabled && s["handoff"].is_object() {
-            self.speaker.show(ui, run, s, self.host.review_required());
+            self.speaker.show(
+                ui,
+                run,
+                s,
+                self.background
+                    .review
+                    .unwrap_or_else(|| self.host.review_required()),
+            );
         }
         #[cfg(any(windows, target_os = "macos"))]
         self.viewer.player.question(self.speaker.monitoring_pause());

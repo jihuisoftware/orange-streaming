@@ -221,7 +221,7 @@ fn run(
     }
     cancelled(stop)?;
     progress(8, None);
-    let mut child = Process(
+    let mut child = Process::owned(
         isolated_worker(exe, &home)
             .arg("--studio-output")
             .spawn()

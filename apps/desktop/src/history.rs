@@ -625,6 +625,9 @@ impl History {
 fn label(value: &str) -> &str {
     match value {
         "started" => "开播",
+        "studio_handoff" => "后台交接",
+        "detached" => "转入后台",
+        "resumed" => "接回后台",
         "ended" => "结束",
         "operator_stop" => "手动下播",
         "process_stop" => "进程正常退出",

@@ -1,5 +1,6 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
 mod answers;
+pub mod background;
 mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
@@ -233,7 +234,10 @@ fn reconcile(tx: &Transaction<'_>, dir: &Path) -> Result<()> {
     for (id, seen) in active {
         let lock = lease(dir, &id)?;
         match lock.try_lock() {
-            Ok(()) => finish(tx, &id, seen, "worker_lost")?,
+            Ok(()) => {
+                finish(tx, &id, seen, "worker_lost")?;
+                background::discard_abandoned(dir, &id);
+            }
             Err(TryLockError::WouldBlock) => (),
             Err(TryLockError::Error(e)) => return Err(e.into()),
         }
@@ -312,6 +316,13 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(action) = v["studio_handoff"].as_str() {
+            let detail = match action {
+                "detached" => "已选择后台继续",
+                "resumed" => "工作台重新连接",
+                _ => return None,
+            };
+            Some(("studio_handoff".into(), detail.into()))
         } else if let Some(edit) = v.get("audio_input") {
             let input = match edit["input"].as_str()? {
                 "microphone" => "麦克风",

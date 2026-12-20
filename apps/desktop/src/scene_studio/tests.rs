@@ -237,6 +237,57 @@ fn exclusive_and_atomic_draft_never_replaces_bad_input() {
     assert_eq!(fs::read(&path).unwrap(), b"{");
 }
 
+pub(crate) fn close_to_background(root: &std::path::Path, panel: crate::production::Panel) {
+    let mut studio = Studio::new(root).unwrap();
+    studio.production = panel;
+    let ctx = egui::Context::default();
+    let draw_close = |studio: &mut Studio| {
+        let mut input = egui::RawInput {
+            focused: true,
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(1120., 1250.),
+            )),
+            ..Default::default()
+        };
+        input
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .unwrap()
+            .events
+            .push(egui::ViewportEvent::Close);
+        let output = ctx.run(input, |ctx| studio.draw(ctx));
+        assert!(
+            output.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .iter()
+                .any(|cmd| matches!(cmd, egui::ViewportCommand::CancelClose))
+        );
+        assert!(studio.closing && !studio.keep_consent);
+    };
+    let consent = "我确认关闭窗口后继续采集和输出";
+    let keep = "后台继续并关闭窗口";
+    draw_close(&mut studio);
+    interact(&ctx, &mut studio, &[keep, consent, "返回编辑"], "结束本场");
+    assert!(!studio.closing && !studio.production.background_exit().1);
+    draw_close(&mut studio);
+    interact(&ctx, &mut studio, &[consent, keep], "");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    loop {
+        let out = ctx.run(Default::default(), |ctx| studio.draw(ctx));
+        if out.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, egui::ViewportCommand::Close))
+        {
+            assert!(studio.discard && studio.production.background_exit().1);
+            return;
+        }
+        assert!(std::time::Instant::now() < until, "{:?}", studio.keep_error);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+}
+
 pub(super) fn interact(ctx: &egui::Context, desk: &mut Studio, labels: &[&str], expected: &str) {
     let mut draw = |events: Vec<Event>| {
         ctx.run(

@@ -133,6 +133,9 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     test -s "$out/output/dual/result.json"
     cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::passthrough::external_relay_reconnects_and_preserves_original_packets -- --exact --ignored --nocapture
     test -s "$out/output/passthrough/verified.json"
+    mkdir "$out/background"
+    ORANGE_OUTPUT_TEST_HOME="$out/background" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::background::background_continues_and_rejoins -- --exact --ignored --nocapture
+    test -s "$out/background/background.flv"
     mkdir "$out/rooms"
     ORANGE_OUTPUT_TEST_HOME="$out/rooms" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::studio_rooms_keep_outputs_and_history_separate -- --exact --ignored --nocapture
     test -s "$out/rooms/rooms-verified.json"

@@ -4,7 +4,7 @@ pub(crate) mod rooms;
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) mod team;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) mod transfer;
 use crate::relay::scenes::Editor;
@@ -114,6 +114,8 @@ struct Studio {
     loading: Option<mpsc::Receiver<std::result::Result<Asset, String>>>,
     message: String,
     closing: bool,
+    keep_consent: bool,
+    keep_error: Option<&'static str>,
     discard: bool,
 }
 const BUILTINS: [(&str, &str); 4] = [
@@ -160,6 +162,8 @@ impl Studio {
             loading: None,
             message: String::new(),
             closing: false,
+            keep_consent: false,
+            keep_error: None,
             discard: false,
         })
     }
@@ -282,6 +286,13 @@ impl Studio {
         Ok(())
     }
     fn draw(&mut self, ctx: &egui::Context) {
+        self.production
+            .find_background(&self.rooms.root, ctx, &mut self.editor);
+        if self.production.background_exit().1 {
+            self.discard = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
         egui::TopBottomPanel::top("heading").show(ctx,|ui|{
             ui.add_space(7.);
             ui.horizontal_wrapped(|ui|{
@@ -380,37 +391,60 @@ impl Studio {
                 || self.production.busy())
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if !self.closing {
+                self.keep_consent = false;
+                self.keep_error = None;
+            }
             self.closing = true;
         }
         if self.closing {
             egui::Modal::new("leave".into()).show(ctx, |ui| {
                 ui.heading("关闭场景制作？");
+                let (pending,done,note)=self.production.background_exit();
+                if pending || done{
+                    ui.spinner();
+                    ui.label("正在确认后台继续播出…");
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    return;
+                }
                 if self.production.busy() {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
-                        "关闭将结束本窗口的录制和所有推流，等待录像收尾。",
+                        "选择结束本场将停止录像和所有推流，等待录像收尾。",
                     );
                 }
                 if self.editor.pending()
                     || self.production.unsaved_host()
                     || self.loading.is_some()
-                    || self.production.busy()
                 {
                     ui.label(
                         "仍有未保存的修改、混音试录或正在处理的文件。退出后未保存的内容将丢失。",
                     );
-                } else {
+                } else if !self.production.busy() {
                     ui.label("处理已完成，可以退出。");
                 }
                 ui.horizontal(|ui| {
                     if ui.button("返回编辑").clicked() {
                         self.closing = false;
                     }
-                    if ui.button("确认退出").clicked() {
+                    if ui.button(if self.production.busy(){"结束本场并退出"}else{"确认退出"}).clicked() {
                         self.discard = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 });
+                if self.production.may_keep(){
+                    ui.separator();
+                    ui.label("后台继续会保留已启用的摄像头、窗口、屏幕、麦克风和系统声音采集，录像、推流和节目单继续运行。评论连接和监听会断开。请用原用户重新打开本房间接管或下播。");
+                    ui.checkbox(&mut self.keep_consent,"我确认关闭窗口后继续采集和输出");
+                    if ui.add_enabled(self.keep_consent,egui::Button::new("后台继续并关闭窗口")).clicked(){
+                        self.keep_consent=false;
+                        self.keep_error=self.production.keep_running(ctx).err();
+                        ctx.request_repaint();
+                    }
+                    if let Some(message)=self.keep_error.or(note){
+                        ui.colored_label(ui.visuals().warn_fg_color,message);
+                    }
+                }
             });
         }
     }

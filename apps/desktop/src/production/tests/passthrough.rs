@@ -224,9 +224,18 @@ fn external_relay_reconnects_and_preserves_original_packets() {
     assert!(addr.ip().is_loopback() && key != session);
     let key = key.to_owned();
     let url = format!("rtmp://{addr}/live/{key}");
+    let _cleanup = background::Cleanup;
     let mut report = vec![];
     let formats = [(640, 360, 25), (360, 640, 30)];
     for (index, (w, h, fps)) in formats.into_iter().enumerate() {
+        if index == 1 {
+            background::detach(&mut panel);
+            drop(panel);
+            panel = background::reopen(&mut editor);
+            assert!(panel.external && panel.destinations.len() == 2);
+            assert!(panel.active.as_ref().unwrap().input() == Some((addr, key.as_str())));
+        }
+        let run = panel.active.as_ref().unwrap();
         let source = dir.join(format!("source-{index}.flv"));
         generate(&source, w, h, fps);
         if index == 0 {
