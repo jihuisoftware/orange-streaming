@@ -400,6 +400,27 @@ impl History {
                     self.template = Some((r.opening.clone(), r.rundown.clone(), r.actor.clone()));
                 }
             }
+            let capture = &r.capture;
+            if capture.series > 0 || capture.unreadable > 0 {
+                ui.collapsing(format!("视频采集复盘 · {} 段 · 中断 {} 次 · 恢复 {} 次",capture.series,capture.interruptions,capture.recoveries),|ui|{
+                    ui.label(format!("最长观测中断 {} ms · 每次切入的每个采集图层分别统计",capture.longest_loss_ms));
+                    if capture.unfinished>0 || capture.unreadable>0 || r.lost>0{
+                        ui.colored_label(ui.visuals().warn_fg_color,format!("{} 段未收到结束汇总，{} 条不可读。正在播出或记录缺失时，合计只反映已保存的部分。",capture.unfinished,capture.unreadable));
+                    }
+                    if capture.series>capture.latest.len() as u64{
+                        ui.weak("此处只显示最近 200 段。请导出诊断查看其余记录。");
+                    }
+                    for event in &capture.latest{
+                        ui.group(|ui|{
+                            ui.strong(event.reading.label());
+                            ui.label(format!("节目 {:.2} 至 {:.2} 秒 · {}",event.start_48k as f64 /48000.,event.sample_48k as f64 /48000.,
+                                if event.change==orange_program::scene::capture::health::Change::End{"已结束观察"}else{"最后读数"}));
+                            ui.label(event.reading.summary());
+                            if event.suppressed>0{ui.weak(format!("频繁变化中有 {} 次合并记录",event.suppressed));}
+                        });
+                    }
+                });
+            }
             if !r.recording_runs.is_empty() {
                 ui.strong("录制与磁盘状态");
                 for run in &r.recording_runs {
@@ -568,7 +589,7 @@ impl History {
             {
                 export_to = Some((id.clone(), path));
             }
-            ui.weak("诊断含场次编号、每分钟发送质量、断线与恢复、录像写入故障及分段统计和观看核验结果。目标使用代号，省略服务器地址、密钥、录制路径与播报内容。");
+            ui.weak("诊断含场次编号、视频采集统计、每分钟发送质量、断线与恢复、录像写入故障及分段统计和观看核验结果。目标使用代号，省略服务器地址、密钥、录制路径与播报内容。");
             if r.lost > 0 {
                 ui.label(format!("历史写入队列有 {} 条观测未能保留。", r.lost));
             }
@@ -580,7 +601,18 @@ impl History {
                         ui.label(destination);
                     }
                     ui.label(label(kind));
-                    ui.label(label(detail));
+                    if kind == "video_input" {
+                        if let Ok(input) = serde_json::from_str::<
+                            orange_program::scene::capture::health::Event,
+                        >(detail)
+                        {
+                            ui.label(input.description());
+                        } else {
+                            ui.weak("无法读取本条采集记录");
+                        }
+                    } else {
+                        ui.label(label(detail));
+                    }
                 });
             }
         }
@@ -607,6 +639,7 @@ fn label(value: &str) -> &str {
         "encoder" => "硬件编码",
         "audio_input" => "播出音频输入",
         "audio_clock" => "音频时钟",
+        "video_input" => "视频采集",
         "handoff" => "主持交接",
         "recording" => "本地录像",
         "recording_started" => "新建录像分段",

@@ -9,6 +9,7 @@ use orange_program::{
 use std::time::{Duration, Instant};
 mod audition;
 mod capture;
+pub(crate) use capture::on_air_health;
 #[cfg(windows)]
 pub(super) use capture::timing_status;
 mod effects;

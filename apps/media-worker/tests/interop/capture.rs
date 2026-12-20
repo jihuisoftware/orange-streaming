@@ -147,6 +147,18 @@ fn selected_window_resize_hide_restore_close_and_record() {
     );
     let last = wait_colour(&addr, [45, 52, 63], true);
     assert!(last >= closed);
+    let status = admin(&addr, json!({"command":"snapshot"}));
+    let metrics = &status["scene"]["capture_health"][0];
+    assert_eq!(metrics["layer"], 2);
+    assert_eq!(metrics["kind"], "window");
+    assert_eq!(metrics["available"], false);
+    assert!(metrics["interruptions"].as_u64().unwrap() >= 4);
+    assert_eq!(
+        metrics["interruptions"].as_u64().unwrap(),
+        metrics["recoveries"].as_u64().unwrap() + 1
+    );
+    assert!(metrics["resizes"].as_u64().unwrap() >= 6);
+    assert!(!metrics.to_string().contains(CLASS));
     std::thread::sleep(Duration::from_millis(350));
     assert_eq!(
         admin(&addr, json!({"command":"shutdown","session_id":id}))["stopping"],
@@ -154,6 +166,28 @@ fn selected_window_resize_hide_restore_close_and_record() {
     );
     wait_exit(&mut worker);
     let history = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, id).unwrap();
+    let mut bytes = Vec::new();
+    orange_sessions::export(&dir.path().join("Orange Streaming"), 1, id, &mut bytes).unwrap();
+    let report = String::from_utf8(bytes).unwrap();
+    let series = quality_events(&report);
+    assert_eq!(series.iter().filter(|e| e["change"] == "start").count(), 2);
+    assert_eq!(series.iter().filter(|e| e["change"] == "end").count(), 2);
+    let tail = series.last().unwrap();
+    assert_eq!(tail["change"], "end");
+    assert_eq!(tail["reading"]["interruptions"], metrics["interruptions"]);
+    assert_eq!(tail["reading"]["available"], false);
+    assert!(tail["reading"]["current_loss_ms"].as_u64().unwrap() >= 250);
+    if let Some(root) = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE") {
+        let file = PathBuf::from(root).join("window-quality.json");
+        std::fs::write(file, serde_json::to_vec_pretty(&series).unwrap()).unwrap();
+    }
+    assert_eq!(history.capture.series, 2);
+    assert_eq!(history.capture.unfinished, 0);
+    assert_eq!(history.capture.unreadable, 0);
+    assert_eq!(
+        history.capture.latest[0].reading.interruptions,
+        metrics["interruptions"].as_u64().unwrap()
+    );
     assert_eq!(history.recordings.len(), 1);
     let path = Path::new(&history.recordings[0].path);
     let video = packets(path, "v");
@@ -219,6 +253,46 @@ fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
 #[ignore = "dedicated test window, silent backup clip and two local receivers"]
 fn protected_window_uses_silent_loop_until_manual_return() {
     protected_loss(true);
+}
+fn quality_events(report: &str) -> Vec<Value> {
+    assert!(!report.contains(CLASS));
+    let series = report
+        .lines()
+        .filter_map(|s| {
+            let event = serde_json::from_str::<Value>(s).unwrap();
+            event.get("video_input").cloned()
+        })
+        .collect::<Vec<_>>();
+    assert!(!series.is_empty());
+    assert!(
+        series
+            .windows(2)
+            .all(|w| w[0]["sample_48k"].as_u64().unwrap() <= w[1]["sample_48k"].as_u64().unwrap())
+    );
+    for value in &series {
+        let event: orange_program::scene::capture::health::Event =
+            serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(event.reading.kind, Kind::Window);
+        assert_eq!(event.reading.layer, 2);
+        assert!(event.reading.available_polls <= event.reading.polls);
+        assert!(event.reading.updates <= event.reading.available_polls);
+        assert!(event.sample_48k >= event.start_48k);
+        for field in [
+            "handle",
+            "class",
+            "device",
+            "instance_id",
+            "process",
+            "thread",
+            "title",
+            "target",
+            "image",
+            "pixels",
+        ] {
+            assert!(value["reading"].get(field).is_none());
+        }
+    }
+    series
 }
 fn protected_loss(custom: bool) {
     use super::{
@@ -328,6 +402,8 @@ fn protected_loss(custom: bool) {
     assert_eq!(on["standby"]["blocked_by"], loss);
     assert_eq!(on["standby"]["trigger"], loss);
     assert!(on["scene"]["capture_issues"]["2"].is_string());
+    assert_eq!(on["scene"]["capture_health"][0]["available"], false);
+    assert_eq!(on["scene"]["capture_health"][0]["problem"], "hidden");
     assert!(!on.to_string().contains(CLASS));
     let restore = json!({"command":"set_standby","expected":1,"session_id":ID,"active":false,"scene_version":0});
     assert_eq!(
@@ -354,6 +430,13 @@ fn protected_loss(custom: bool) {
         s["standby"]["blocked_by"].is_null() && s["scene"]["capture_issues"]["2"].is_null()
     });
     assert_eq!(resumed["standby"]["active"], true);
+    assert_eq!(resumed["scene"]["capture_health"][0]["available"], true);
+    assert!(
+        resumed["scene"]["capture_health"][0]["recoveries"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
     assert_eq!(resumed["standby"]["trigger"], loss);
     scene.id = 7;
     scene.background = [30, 185, 50];
@@ -392,6 +475,12 @@ fn protected_loss(custom: bool) {
     let mut diag = vec![];
     orange_sessions::export(&data, 1, ID, &mut diag).unwrap();
     let diag = String::from_utf8(diag).unwrap();
+    let events = quality_events(&diag);
+    assert!(events.iter().any(|e| e["change"] == "interrupted"));
+    assert!(events.iter().any(|e| e["change"] == "recovered"));
+    assert_eq!(events.last().unwrap()["change"], "end");
+    assert!(events.iter().all(|e| e["reading"]["scene"] == 6));
+    result["capture_health"] = json!(events);
     assert!(diag.contains("来源中断备用 · 场景 #6 · 窗口 #2"));
     assert_eq!(diag.contains("自定义静音场景"), custom);
     assert!(
@@ -848,6 +937,24 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
             live["scene"]["capture_instances"]["1"],
             live["scene"]["capture_instances"]["2"]
         );
+        let readings = live["scene"]["capture_health"].as_array().unwrap();
+        assert_eq!(readings.len(), 2);
+        assert_eq!(readings[0]["layer"], 1);
+        assert_eq!(readings[1]["layer"], 2);
+        for field in [
+            "polls",
+            "updates",
+            "available_polls",
+            "width",
+            "height",
+            "available",
+            "resizes",
+        ] {
+            assert_eq!(
+                readings[0][field], readings[1][field],
+                "delayed picture changed raw capture statistics"
+            );
+        }
         let status = &live["scene"]["capture_delays"]["2"];
         assert_eq!(status["held_samples"], 19200);
         assert_eq!(status["limited"], false);
@@ -865,6 +972,11 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
                 && s["scene"]["capture_delays"]["2"].is_null()
         });
         assert!(lost["scene"]["capture_issues"]["1"].is_string());
+        for reading in lost["scene"]["capture_health"].as_array().unwrap() {
+            assert_eq!(reading["available"], false);
+            assert!(reading["problem"].is_string());
+            assert!(reading["interruptions"].as_u64().unwrap() >= 1);
+        }
         std::thread::sleep(Duration::from_millis(500));
         let file = finish(&mut process, &addr, tmp.path(), &profile);
         let picture = decode(

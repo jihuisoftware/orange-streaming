@@ -14,6 +14,7 @@ mod live_frames;
 #[cfg(target_os = "macos")]
 mod mac;
 pub mod player;
+pub mod quality;
 #[cfg(any(windows, unix))]
 pub mod shared;
 #[cfg(windows)]

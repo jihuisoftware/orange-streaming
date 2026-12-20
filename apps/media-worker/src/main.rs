@@ -1002,10 +1002,9 @@ async fn worker() -> io::Result<()> {
             .in_scope(config.control_token.as_deref())
             .with_history(history.as_ref().map(|s| s.reporter())),
         recorder,
-        scenes: config
-            .scene
-            .as_ref()
-            .map(|_| scenes::Switcher::new(&config)),
+        scenes: config.scene.as_ref().map(|_| {
+            scenes::Switcher::new(&config).with_history(history.as_ref().map(|j| j.reporter()))
+        }),
         listen: listen::Hub::new(),
         script,
         voice,

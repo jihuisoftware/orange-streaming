@@ -1,5 +1,7 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
 mod answers;
+mod video_input;
+pub use video_input::CaptureSummary;
 pub mod profile;
 pub use answers::Answer;
 pub mod timeline;
@@ -330,6 +332,10 @@ impl Entry {
                     edit["sample_48k"].as_u64()? / 48
                 ),
             ))
+        } else if let Some(capture) = v.get("video_input") {
+            let event: orange_program::scene::capture::health::Event =
+                serde_json::from_value(capture.clone()).ok()?;
+            Some(("video_input".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(clock) = v.get("audio_clock") {
             let input = match clock["input"].as_str()? {
                 "microphone" => "麦克风",
@@ -775,6 +781,7 @@ pub fn register_copy(
     Ok(())
 }
 pub struct Record {
+    pub capture: CaptureSummary,
     pub answers: Vec<Answer>,
     pub recording_runs: Vec<RecordingRun>,
     pub recordings: Vec<RecordingFile>,
@@ -898,6 +905,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                capture: CaptureSummary::default(),
                 answers: vec![],
                 recording_runs: vec![],
                 recordings: vec![],
@@ -925,6 +933,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         record.rundown = serde_json::from_str(&contents)?;
     }
     record.answers = answers::recent(&tx, id)?;
+    record.capture = CaptureSummary::read(&tx, id)?;
     record.viewing = tx
         .prepare(&format!("{CHECKS} ORDER BY seq DESC LIMIT 200"))?
         .query_map([id], observation)?
@@ -1066,12 +1075,24 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
     )?;
     let mut rows = events.query([id])?;
     while let Some(r) = rows.next()? {
-        writeln!(
-            out,
-            "{}",
-            serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
-            "destination":aliases.get(&r.get::<_,String>(2)?),"kind":r.get::<_,String>(3)?,"detail":r.get::<_,String>(4)?})
-        )?;
+        let kind = r.get::<_, String>(3)?;
+        let detail = r.get::<_, String>(4)?;
+        let mut row = serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
+            "destination":aliases.get(&r.get::<_,String>(2)?),"kind":kind});
+        if kind == "video_input" {
+            // Do not copy raw JSON from the database into diagnostics.
+            if let Ok(input) =
+                serde_json::from_str::<orange_program::scene::capture::health::Event>(&detail)
+            {
+                row["detail"] = input.description().into();
+                row["video_input"] = serde_json::to_value(input)?;
+            } else {
+                row["detail"] = "采集记录不可读".into();
+            }
+        } else {
+            row["detail"] = detail.into();
+        }
+        writeln!(out, "{row}")?;
     }
     out.flush()?;
     Ok(())

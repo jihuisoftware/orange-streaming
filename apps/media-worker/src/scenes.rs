@@ -1,3 +1,4 @@
+mod quality;
 use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
 use orange_program::canvas::Canvas;
 use orange_program::mix::MediaBuses;
@@ -20,6 +21,7 @@ pub struct Prepared {
     inputs: orange_capture::Inputs,
     timing: orange_program::scene::timing::History,
     sampled: orange_capture::Snapshot,
+    quality: quality::Log,
     players: orange_capture::player::Players,
     host: Option<Arc<HostFeed>>,
     host_frame: Option<HostFrame>,
@@ -82,6 +84,7 @@ impl Prepared {
             host_frame: None,
             inputs,
             sampled: Default::default(),
+            quality: quality::Log::new(switcher.and_then(|s| s.reporter.clone())),
             timing: Default::default(),
             wide,
             tall,
@@ -146,6 +149,9 @@ impl Prepared {
         delay_ms: u16,
     ) {
         self.sampled = self.inputs.sample();
+        if switcher.is_some() {
+            self.quality.observe(&self.scene, &self.sampled, sample);
+        }
         self.host_frame = self.host.as_ref().and_then(|f| f.latest().ok());
         if let Some(s) = switcher
             && let Some((layer, op)) = s.state.lock().unwrap().command.take()
@@ -176,6 +182,10 @@ impl Prepared {
             } else {
                 Some(sample)
             };
+            state.capture_readings.clear();
+            state
+                .capture_readings
+                .extend(self.quality.tracker.readings());
             if state.instances != self.sampled.instances {
                 state.instances.clone_from(&self.sampled.instances);
             }
@@ -233,6 +243,7 @@ impl OnAir {
         let mut changed = false;
         if let Some(mut next) = switcher.and_then(|s| s.begin_frame(sample)) {
             self.start = sample;
+            self.current.quality.finish();
             if next.transition.samples() > 0 {
                 next.players.continue_from(&mut self.current.players);
                 let (w, h) = self.current.resolution.size(Canvas::Landscape);
@@ -345,6 +356,7 @@ struct State {
     command: Option<(u32, Transport)>,
     media_revision: u64,
     instances: std::collections::BTreeMap<u32, u64>,
+    capture_readings: Vec<orange_program::scene::capture::health::Reading>,
     delays: std::collections::BTreeMap<u32, orange_program::scene::timing::Status>,
     issues: std::collections::BTreeMap<u32, &'static str>,
     take_failed: bool,
@@ -359,6 +371,7 @@ struct State {
 /// variants, and retries of the same revision never advance the sequence twice.
 #[derive(Default)]
 pub struct Switcher {
+    reporter: Option<orange_sessions::Reporter>,
     protected_start: bool,
     scope: Option<orange_capture::Scope>,
     profile: Profile,
@@ -369,6 +382,10 @@ pub struct Switcher {
     preparing: Mutex<()>,
 }
 impl Switcher {
+    pub fn with_history(mut self, reporter: Option<orange_sessions::Reporter>) -> Self {
+        self.reporter = reporter;
+        self
+    }
     pub fn new(config: &crate::config::Config) -> Self {
         Self {
             protected_start: config.team_switch.as_ref().is_some_and(|s| s.start_covered)
@@ -611,7 +628,7 @@ impl Switcher {
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
             "media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
-            "capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,
+            "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }
 }

@@ -1,5 +1,6 @@
 //! A saved layer describes a logical source. Native target identities exist
 //! only in memory and in the local controller's authenticated launch/take data.
+pub mod health;
 use super::{Input, Scene};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};

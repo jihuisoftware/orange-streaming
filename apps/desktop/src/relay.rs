@@ -974,6 +974,7 @@ impl Relay {
                         ));
                     }
                 }
+                scenes::on_air_health(ui, &snapshot.scene);
                 if let Some(delays) = snapshot.scene["capture_delays"].as_object() {
                     for (id, value) in delays {
                         if let (Ok(layer), Ok(status)) =

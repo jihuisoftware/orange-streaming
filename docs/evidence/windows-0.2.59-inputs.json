@@ -1,0 +1,202 @@
+{
+  "version": "0.2.59",
+  "os": "windows",
+  "source": "dedicated synthetic test window",
+  "physical_camera": false,
+  "public_stream": false,
+  "video_packets": 142,
+  "switched": [
+    {
+      "start_48k": 0,
+      "ended": true,
+      "available": true,
+      "problem": null,
+      "scene": 1,
+      "layer": 2,
+      "elapsed_ms": 47,
+      "width": 400,
+      "height": 225,
+      "polls": 2,
+      "available_polls": 2,
+      "updates": 1,
+      "longest_poll_ms": 47,
+      "interruptions": 0,
+      "recoveries": 0,
+      "current_loss_ms": 0,
+      "longest_loss_ms": 0,
+      "resizes": 0,
+      "producer_changes": 0,
+      "merged_changes": 0
+    },
+    {
+      "start_48k": 3840,
+      "ended": true,
+      "available": false,
+      "problem": "closed",
+      "scene": 1,
+      "layer": 2,
+      "elapsed_ms": 5549,
+      "width": 450,
+      "height": 275,
+      "polls": 140,
+      "available_polls": 47,
+      "updates": 11,
+      "longest_poll_ms": 48,
+      "interruptions": 10,
+      "recoveries": 9,
+      "current_loss_ms": 552,
+      "longest_loss_ms": 609,
+      "resizes": 9,
+      "producer_changes": 0,
+      "merged_changes": 11
+    }
+  ],
+  "shared": [
+    {
+      "start_48k": 0,
+      "ended": true,
+      "available": true,
+      "problem": null,
+      "scene": 1,
+      "layer": 1,
+      "elapsed_ms": 1150,
+      "width": 400,
+      "height": 225,
+      "polls": 30,
+      "available_polls": 30,
+      "updates": 1,
+      "longest_poll_ms": 48,
+      "interruptions": 0,
+      "recoveries": 0,
+      "current_loss_ms": 0,
+      "longest_loss_ms": 0,
+      "resizes": 0,
+      "producer_changes": 0,
+      "merged_changes": 0
+    },
+    {
+      "start_48k": 57600,
+      "ended": true,
+      "available": true,
+      "problem": null,
+      "scene": 2,
+      "layer": 2,
+      "elapsed_ms": 875,
+      "width": 400,
+      "height": 225,
+      "polls": 23,
+      "available_polls": 23,
+      "updates": 1,
+      "longest_poll_ms": 48,
+      "interruptions": 0,
+      "recoveries": 0,
+      "current_loss_ms": 0,
+      "longest_loss_ms": 0,
+      "resizes": 0,
+      "producer_changes": 0,
+      "merged_changes": 0
+    }
+  ],
+  "delay": [
+    {
+      "fps": 25,
+      "frames": 93,
+      "offset_frames": 10,
+      "lost_together": true
+    },
+    {
+      "fps": 30,
+      "frames": 110,
+      "offset_frames": 12,
+      "lost_together": true
+    }
+  ],
+  "builtin": {
+    "summary": {
+      "start_48k": 0,
+      "ended": true,
+      "available": true,
+      "problem": null,
+      "scene": 6,
+      "layer": 2,
+      "elapsed_ms": 2653,
+      "width": 400,
+      "height": 225,
+      "polls": 81,
+      "available_polls": 45,
+      "updates": 2,
+      "longest_poll_ms": 47,
+      "interruptions": 1,
+      "recoveries": 1,
+      "current_loss_ms": 0,
+      "longest_loss_ms": 1200,
+      "resizes": 0,
+      "producer_changes": 0,
+      "merged_changes": 0
+    },
+    "hide_to_observation_ms": 75,
+    "silent_blocks": 28,
+    "manual_return": true,
+    "video": {
+      "landscape": {
+        "frames": 136,
+        "aac": 210,
+        "middle_peak": 0
+      },
+      "portrait": {
+        "frames": 136,
+        "aac": 210,
+        "middle_peak": 0
+      },
+      "recording": {
+        "frames": 136,
+        "aac": 210,
+        "middle_peak": 0
+      }
+    }
+  },
+  "custom": {
+    "summary": {
+      "start_48k": 0,
+      "ended": true,
+      "available": true,
+      "problem": null,
+      "scene": 6,
+      "layer": 2,
+      "elapsed_ms": 5638,
+      "width": 400,
+      "height": 225,
+      "polls": 170,
+      "available_polls": 43,
+      "updates": 2,
+      "longest_poll_ms": 48,
+      "interruptions": 1,
+      "recoveries": 1,
+      "current_loss_ms": 0,
+      "longest_loss_ms": 4232,
+      "resizes": 0,
+      "producer_changes": 0,
+      "merged_changes": 0
+    },
+    "hide_to_observation_ms": 73,
+    "silent_blocks": 103,
+    "manual_return": true,
+    "video": {
+      "landscape": {
+        "frames": 210,
+        "aac": 326,
+        "middle_peak": 0
+      },
+      "portrait": {
+        "frames": 210,
+        "aac": 326,
+        "middle_peak": 0
+      },
+      "recording": {
+        "frames": 210,
+        "aac": 326,
+        "middle_peak": 0
+      }
+    }
+  }
+}

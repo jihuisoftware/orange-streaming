@@ -116,6 +116,7 @@ impl View {
                 Some((self.canvas, at, texture))
             });
         }
+        crate::relay::scenes::on_air_health(ui, &s["scene"]);
         let issues = s["scene"]["capture_issues"].as_object();
         let instances = s["scene"]["capture_instances"].as_object();
         let shared = instances

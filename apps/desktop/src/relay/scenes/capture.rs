@@ -18,6 +18,7 @@ pub(super) fn label(kind: Kind) -> &'static str {
 pub(super) struct Panel {
     pub scope: Option<orange_capture::Scope>,
     inputs: Inputs,
+    quality: orange_capture::quality::Tracker,
     timing: orange_program::scene::timing::History,
     pub frames: Snapshot,
     scanning: Option<mpsc::Receiver<Result<Vec<Choice>, &'static str>>>,
@@ -36,6 +37,7 @@ impl Panel {
         self.cancel();
         self.inputs = Inputs::default();
         self.frames = Snapshot::default();
+        self.quality = Default::default();
         self.timing = Default::default();
     }
     pub fn focus(&mut self, scene: &Scene, selected: Option<u32>) {
@@ -192,6 +194,7 @@ impl Panel {
         let bindings = scene.bindings();
         self.inputs.sync_in(bindings, self.scope.as_ref());
         self.frames = self.inputs.sample();
+        self.quality.sample(scene, &self.frames);
         self.timing.apply(
             scene,
             sample,
@@ -227,6 +230,9 @@ impl Panel {
                 }
             }
         }
+        if self.quality.readings().next().is_some() {
+            health_panel(ui, "预览采集统计", self.quality.readings());
+        }
         for (layer, status) in &self.timing.status {
             timing_status(ui, "预览", *layer, *status);
         }
@@ -234,6 +240,48 @@ impl Panel {
             ui.weak("采集绑定仅在本次工作台中有效，不随场景包保存。修改预览后，正在播出的来源持续到切场或结束。");
         }
     }
+}
+
+pub(crate) fn on_air_health(ui: &mut egui::Ui, scene: &serde_json::Value) {
+    if let Some(items) = scene["capture_health"].as_array().filter(|v| !v.is_empty()) {
+        health_panel(
+            ui,
+            "节目采集统计",
+            items
+                .iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok()),
+        );
+    }
+}
+
+fn health_panel(
+    ui: &mut egui::Ui,
+    title: &str,
+    items: impl Iterator<Item = orange_program::scene::capture::health::Reading>,
+) {
+    ui.collapsing(title,|ui|{
+        let values=items.collect::<Vec<_>>();
+        for r in &values{
+            if r.available{
+                ui.strong(r.label());
+            }else{
+                ui.colored_label(ui.visuals().warn_fg_color,r.label());
+            }
+            ui.label(r.summary());
+            if let (Some(first),Some(age))=(r.first_frame_ms,r.last_update_ms){
+                ui.weak(format!("首次见到画面 {first} ms · 上次更新距今 {age} ms · 最大取样间隔 {} ms",r.longest_poll_ms));
+            }
+            ui.separator();
+        }
+        ui.weak("按图层统计延迟处理前取到的新帧。同一来源可对应多个图层。静止画面可保持可用，更新率不代表设备标称帧率。");
+        if ui.small_button("复制采集统计").on_hover_text("只复制场景和图层编号、来源类型及数值，不包含设备名、窗口标题或画面").clicked()
+            && let Ok(text)=serde_json::to_string_pretty(&serde_json::json!({
+                "version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"arch":std::env::consts::ARCH,
+                "scope":title,"readings":values
+            })){
+            ui.ctx().copy_text(text);
+        }
+    });
 }
 
 pub(crate) fn timing_status(
@@ -262,6 +310,96 @@ pub(crate) fn timing_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn copy_uses_only_typed_video_statistics() {
+        use orange_program::scene::capture::health::Reading;
+        use serde_json::json;
+        let mut scene = Scene::new(2, "private-scene".into());
+        let layer = scene
+            .add(Input::Capture {
+                source: Kind::Camera,
+                target: Some(Target::Camera {
+                    group: "private-group".into(),
+                    stream: "private-camera".into(),
+                    fps: 25,
+                    max_width: 1280,
+                }),
+                standby_on_loss: true,
+                stretch: false,
+            })
+            .unwrap();
+        let mut sample = Snapshot::default();
+        let mut tracker = orange_capture::quality::Tracker::default();
+        sample.instances.insert(layer, 99887766);
+        sample
+            .frames
+            .insert(layer, std::sync::Arc::new(image::RgbaImage::new(80, 45)));
+        tracker.sample(&scene, &sample);
+        sample.frames.clear();
+        sample.issues.insert(layer, "摄像头中断，正在重连原设备");
+        tracker.sample(&scene, &sample);
+        let reading = tracker.readings().next().unwrap();
+        let mut malformed = json!(reading);
+        malformed["name"] = json!("private-title");
+        let status = json!({"name":"private-scene","capture_health":[reading,malformed],"capture_issues":{"1":"private-error"}});
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let draw = |events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| on_air_health(ui, &status));
+                },
+            )
+        };
+        let click = |title: &str| {
+            draw(vec![]);
+            let out = draw(vec![]);
+            let pos = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == title => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {title}"));
+            let event = |pressed| {
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ]
+            };
+            draw(event(true));
+            draw(event(false))
+        };
+        click("节目采集统计");
+        let copied = click("复制采集统计")
+            .platform_output
+            .commands
+            .into_iter()
+            .find_map(|cmd| match cmd {
+                egui::OutputCommand::CopyText(s) => Some(s),
+                _ => None,
+            })
+            .unwrap();
+        assert!(!copied.contains("private") && !copied.contains("99887766"));
+        let result: serde_json::Value = serde_json::from_str(&copied).unwrap();
+        assert_eq!(result["scope"], "节目采集统计");
+        assert_eq!(result["readings"][0]["problem"], "reconnecting");
+        let data: Vec<Reading> = serde_json::from_value(result["readings"].clone()).unwrap();
+        assert_eq!(data, [reading]);
+    }
+
     fn pending() -> (
         Panel,
         Scene,
