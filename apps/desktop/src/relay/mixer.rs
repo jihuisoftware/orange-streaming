@@ -405,13 +405,7 @@ fn peak(ui: &mut egui::Ui, value: u16) {
     );
 }
 fn health(ui: &mut egui::Ui, track: &Value) {
-    let reconnects = track["reconnects"].as_u64().unwrap_or(0);
-    let state = track["state"].as_str().unwrap_or("等待输入");
-    let dropped = track["dropped"].as_u64().unwrap_or(0);
-    let gaps = track["gaps"].as_u64().unwrap_or(0);
-    ui.weak(format!(
-        "{state} · 恢复 {reconnects} 次 · 缺块 {gaps} 次 · 丢弃 {dropped} 个过期采样"
-    ));
+    crate::production::dashboard::input_health(ui, track);
 }
 
 #[cfg(test)]

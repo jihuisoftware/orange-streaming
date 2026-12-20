@@ -46,7 +46,38 @@ impl Routes {
     }
 }
 
+/// Input position in millionths of a sample. The same mapping is used when
+/// interpolating device PCM and fencing captured audio on a route change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputClock {
+    pub phase: u32,
+    pub ppm: i32,
+}
+impl InputClock {
+    pub const UNIT: u64 = 1_000_000;
+    fn step(self) -> u64 {
+        Self::UNIT.saturating_add_signed(i64::from(self.ppm)).max(1)
+    }
+    pub fn position(self, n: usize) -> (usize, u32) {
+        let pos = u64::from(self.phase) + n as u64 * self.step();
+        ((pos / Self::UNIT) as usize, (pos % Self::UNIT) as u32)
+    }
+    fn mask<const N: usize>(self, pcm: &mut [i16; N], skip: &mut usize, consumed: usize) {
+        if *skip == 0 {
+            return;
+        }
+        // Never include even a fraction of the last pre-enable sample.
+        let boundary = (*skip as u64)
+            .saturating_mul(Self::UNIT)
+            .saturating_sub(u64::from(self.phase));
+        let count = (boundary.div_ceil(self.step()) as usize).min(N);
+        pcm[..count].fill(0);
+        *skip = skip.saturating_sub(consumed);
+    }
+}
+
 pub struct InputBlock<const N: usize = SAMPLES> {
+    pub clock: InputClock,
     pub pcm: [i16; N],
     pub reset: bool,
     /// Endpoint samples already captured before this read, including the block.
@@ -58,6 +89,7 @@ impl<const N: usize> Default for InputBlock<N> {
         Self {
             pcm: [0; N],
             reset: true,
+            clock: InputClock::default(),
             queued: 0,
             consumed: 0,
         }
@@ -136,11 +168,11 @@ impl Bus {
         let mut microphone = mic.pcm;
         let mut desktop = system.pcm;
         mask_prefix(&mut source, &mut self.media_skip);
-        mask_prefix(&mut microphone[..mic.consumed.min(N)], &mut self.mic_skip);
-        mask_prefix(
-            &mut desktop[..system.consumed.min(N)],
-            &mut self.system_skip,
-        );
+        mic.clock
+            .mask(&mut microphone, &mut self.mic_skip, mic.consumed);
+        system
+            .clock
+            .mask(&mut desktop, &mut self.system_skip, system.consumed);
         let (pcm, meter) =
             self.mixer
                 .render_bus(l, &source, role.unwrap_or(&[0; N]), &microphone, &desktop);
@@ -188,9 +220,46 @@ mod tests {
     fn input(v: i16) -> InputBlock {
         InputBlock {
             pcm: [v; SAMPLES],
+            clock: InputClock::default(),
             consumed: SAMPLES,
             queued: SAMPLES,
             reset: false,
+        }
+    }
+    #[test]
+    fn route_reopen_masks_fractional_device_positions_without_affecting_recording() {
+        for ppm in [-1500, 1500] {
+            let mut router = Router::default();
+            let mut levels = Levels::default();
+            levels.routes.stream.microphone = false;
+            levels.routes.monitor.system = false;
+            let mut mic = input(100);
+            let mut system = input(300);
+            router.mix(levels, &[[0; SAMPLES]; 3], None, &mic, &system);
+            levels.routes = Routes::default();
+            let clock = InputClock {
+                ppm,
+                phase: 400_000,
+            };
+            let (consumed, phase) = clock.position(SAMPLES);
+            for device in [&mut mic, &mut system] {
+                device.queued = consumed + 1200;
+                device.consumed = consumed;
+                device.clock = clock;
+            }
+            let out = router.mix(levels, &[[0; SAMPLES]; 3], None, &mic, &system);
+            assert_eq!(out.stream.pcm, [300; SAMPLES]);
+            assert_eq!(out.monitor.pcm, [100; SAMPLES]);
+            let next = InputClock { ppm, phase };
+            mic.clock = next;
+            system.clock = next;
+            let out = router.mix(levels, &[[0; SAMPLES]; 3], None, &mic, &system);
+            assert_eq!(out.recording.pcm, [400; SAMPLES]);
+            for i in 0..SAMPLES {
+                let old = next.position(i).0 < 1200;
+                assert_eq!(out.stream.pcm[i], if old { 300 } else { 400 });
+                assert_eq!(out.monitor.pcm[i], if old { 100 } else { 400 });
+            }
         }
     }
     #[test]

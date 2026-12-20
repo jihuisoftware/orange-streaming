@@ -1,5 +1,6 @@
 //! The output thread consumes every source once per 48 kHz programme block.
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
+mod clock;
 use orange_capture::audio::{Kind, Track};
 use orange_program::mix::{InputBlock, Levels, Meter, Mix, Outputs, Router};
 use serde_json::{Value, json};
@@ -16,20 +17,26 @@ struct State {
     mic: Value,
     system: Value,
 }
-pub struct Mixer(Mutex<State>, Option<orange_capture::Scope>);
+pub struct Mixer {
+    state: Mutex<State>,
+    scope: Option<orange_capture::Scope>,
+    history: Option<orange_sessions::Reporter>,
+}
 type Input = Option<Result<Track, &'static str>>;
 pub struct Sources<'a> {
     mixer: &'a Mixer,
     mic: Input,
     system: Input,
+    mic_clock: clock::Log,
+    system_clock: clock::Log,
     last: Levels,
     frame: Option<(u64, Levels, bool)>,
     router: Router,
 }
 impl Mixer {
     pub fn new(config: Option<&Mix>) -> Self {
-        Self(
-            Mutex::new(State {
+        Self {
+            state: Mutex::new(State {
                 version: 0,
                 applied: None,
                 levels: config.map(|m| m.levels).unwrap_or_default(),
@@ -40,13 +47,18 @@ impl Mixer {
                 mic: Value::Null,
                 system: Value::Null,
             }),
-            None,
-        )
+            scope: None,
+            history: None,
+        }
+    }
+    pub fn with_history(mut self, history: Option<orange_sessions::Reporter>) -> Self {
+        self.history = history;
+        self
     }
     pub fn in_scope(mut self, token: Option<&str>) -> Self {
         #[cfg(any(windows, unix))]
         {
-            self.1 = token.map(|t| {
+            self.scope = token.map(|t| {
                 orange_capture::Scope::new(t, std::env::current_exe().unwrap_or_default())
             });
         }
@@ -55,15 +67,17 @@ impl Mixer {
     pub fn open(&self, config: Option<&Mix>) -> Sources<'_> {
         let mic = config
             .and_then(|m| m.microphone.clone())
-            .map(|id| Track::start_in(Kind::Microphone, id, self.1.as_ref()));
+            .map(|id| Track::start_in(Kind::Microphone, id, self.scope.as_ref()));
         let system = config
             .and_then(|m| m.system.clone())
-            .map(|id| Track::start_in(Kind::System, id, self.1.as_ref()));
+            .map(|id| Track::start_in(Kind::System, id, self.scope.as_ref()));
         Sources {
             mixer: self,
+            mic_clock: clock::Log::new(self.history.clone(), "microphone"),
+            system_clock: clock::Log::new(self.history.clone(), "system"),
             mic,
             system,
-            last: self.0.lock().unwrap().levels,
+            last: self.state.lock().unwrap().levels,
             frame: None,
             router: Router::default(),
         }
@@ -72,7 +86,7 @@ impl Mixer {
         if !levels.valid() {
             return Err("invalid levels");
         }
-        let mut s = self.0.lock().unwrap();
+        let mut s = self.state.lock().unwrap();
         if s.version != expected {
             if expected.checked_add(1) == Some(s.version) && s.levels == levels {
                 return Ok(s.version);
@@ -84,7 +98,7 @@ impl Mixer {
         Ok(s.version)
     }
     pub fn disconnect(&self) -> u64 {
-        let mut s = self.0.lock().unwrap();
+        let mut s = self.state.lock().unwrap();
         if !s.disconnect {
             s.disconnect = true;
             s.version += 1;
@@ -92,21 +106,23 @@ impl Mixer {
         s.version
     }
     pub fn loopback_in_use(&self) -> bool {
-        let s = self.0.lock().unwrap();
+        let s = self.state.lock().unwrap();
         !s.disconnect || !s.system.is_null()
     }
     pub fn snapshot(&self) -> Value {
-        let s = self.0.lock().unwrap();
+        let s = self.state.lock().unwrap();
         json!({"version":s.version,"levels":s.levels,"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
 }
-fn status(track: &Input) -> Value {
+fn status(track: &Input, sample: u64, log: &mut clock::Log) -> Value {
     match track {
         Some(Ok(input)) => {
             let h = input.health();
-            json!({"state":h.state,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects})
+            log.observe(sample, &h);
+            json!({"state":h.state,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,
+                "buffered_ms":h.buffered_ms,"correction_ppm":h.correction_ppm,"adjusted_samples":h.adjusted_samples})
         }
         Some(Err(message)) => json!({"state":message}),
         None => Value::Null,
@@ -126,7 +142,7 @@ impl Sources<'_> {
     /// Latch settings before decoding the programme so timing and gain
     /// always use the same revision for an entire block.
     pub fn begin(&mut self) -> Levels {
-        let s = self.mixer.0.lock().unwrap();
+        let s = self.mixer.state.lock().unwrap();
         self.frame = Some((s.version, s.levels, s.disconnect));
         s.levels
     }
@@ -161,6 +177,8 @@ impl Sources<'_> {
         if disconnect {
             self.mic = None;
             self.system = None;
+            self.mic_clock.finish();
+            self.system_clock.finish();
         }
         let resume = self.last.mute_all && !levels.mute_all;
         let mic = read(
@@ -173,15 +191,17 @@ impl Sources<'_> {
         );
         let out = self.router.mix(levels, source, presenter, &mic, &system);
         self.last = levels;
-        let mut state = self.mixer.0.lock().unwrap();
+        let mic_status = status(&self.mic, sample, &mut self.mic_clock);
+        let system_status = status(&self.system, sample, &mut self.system_clock);
+        let mut state = self.mixer.state.lock().unwrap();
         if state.applied.is_none_or(|a| a.0 != version) {
             state.applied = Some((version, sample));
         }
         state.peaks = out.stream.meter;
         state.recording = out.recording.meter;
         state.monitor = out.monitor.meter;
-        state.mic = status(&self.mic);
-        state.system = status(&self.system);
+        state.mic = mic_status;
+        state.system = system_status;
         out
     }
 }

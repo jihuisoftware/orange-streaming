@@ -582,6 +582,7 @@ fn label(value: &str) -> &str {
         "scene_take" => "场景切换",
         "video_profile" => "视频输出",
         "encoder" => "硬件编码",
+        "audio_clock" => "音频时钟",
         "handoff" => "主持交接",
         "recording" => "本地录像",
         "recording_started" => "新建录像分段",

@@ -138,7 +138,32 @@ pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &
         }
     }
 }
+pub(crate) fn input_health(ui: &mut egui::Ui, track: &Value) {
+    let state = track["state"].as_str().unwrap_or("等待输入");
+    let reconnects = track["reconnects"].as_u64().unwrap_or(0);
+    let gaps = track["gaps"].as_u64().unwrap_or(0);
+    let dropped = track["dropped"].as_u64().unwrap_or(0);
+    let mut detail =
+        format!("{state} · 恢复 {reconnects} 次 · 缺块 {gaps} 次 · 丢弃 {dropped} 个过期采样");
+    if let (Some(ms), Some(ppm)) = (
+        track["buffered_ms"].as_u64(),
+        track["correction_ppm"].as_i64(),
+    ) {
+        detail.push_str(&format!(" · 缓冲 {ms} ms · 校正 {ppm:+} ppm"));
+    }
+    ui.weak(detail).on_hover_text("缓冲为本次读取后仍排队的音频。正值表示加快读取，负值表示减慢。校正量不是测得的声卡误差或音画偏差。");
+}
+
 pub(super) fn sound(ui: &mut egui::Ui, s: &Value) {
+    for (key, title) in [("microphone", "麦克风"), ("system", "系统声音")] {
+        let track = &s["mix"][key];
+        if track.is_object() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(title);
+                input_health(ui, track);
+            });
+        }
+    }
     let outputs = &s["mix"]["outputs"];
     ui.horizontal_wrapped(|ui| {
         for (k, title) in [

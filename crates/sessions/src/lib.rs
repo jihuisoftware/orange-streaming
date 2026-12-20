@@ -310,6 +310,35 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(clock) = v.get("audio_clock") {
+            let input = match clock["input"].as_str()? {
+                "microphone" => "麦克风",
+                "system" => "系统声音",
+                _ => return None,
+            };
+            let active = clock["active"].as_u64()?;
+            let range = if active == 0 {
+                "未收到完整音频块".to_owned()
+            } else {
+                format!(
+                    "缓冲 {}–{} ms · 校正峰值 {} ppm",
+                    clock["min_ms"].as_u64()?,
+                    clock["max_ms"].as_u64()?,
+                    clock["peak_ppm"].as_u64()?
+                )
+            };
+            Some((
+                "audio_clock".into(),
+                format!(
+                    "{input} · 第 {} 分钟 · 完整块 {active}/{} · {range} · 累计调节 {:+} 点，缺块 {} 次，丢弃 {} 点，重连 {} 次",
+                    clock["minute"].as_u64()?.checked_add(1)?,
+                    clock["blocks"].as_u64()?,
+                    clock["adjusted"].as_i64()?,
+                    clock["gaps"].as_u64()?,
+                    clock["dropped"].as_u64()?,
+                    clock["reconnects"].as_u64()?
+                ),
+            ))
         } else if let Some(info) = v.get("encoder_event") {
             let canvas: orange_program::canvas::Canvas =
                 serde_json::from_value(info["canvas"].clone()).ok()?;

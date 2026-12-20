@@ -52,6 +52,7 @@ impl Lane {
                         as i16
                 });
                 InputBlock {
+                    clock: Default::default(),
                     pcm,
                     // Synthesized on this tick, with no device backlog that
                     // predates a route change. Do not mask a fresh tone block.
@@ -104,8 +105,8 @@ impl Lane {
                             ui.label(name);
                             ui.label(h.state);
                             ui.weak(format!(
-                                "重连 {} · 缓冲丢弃 {} 点 · 缺口 {} 次",
-                                h.reconnects, h.dropped, h.gaps
+                                "重连 {} · 丢弃 {} 点 · 缺口 {} 次 · 缓冲 {} ms · 校正 {:+} ppm",
+                                h.reconnects, h.dropped, h.gaps, h.buffered_ms, h.correction_ppm
                             ));
                         }
                         Source::Tone { hz } => {

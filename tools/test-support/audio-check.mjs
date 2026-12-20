@@ -35,6 +35,18 @@ for(let i=0;i<n;i++){
     }
     assert.equal(r.stream_samples,96000);
     assert.equal(r.recording_samples,96000);
+    const clocks=r.simulated_clocks;
+    assert.deepEqual(clocks.map(c=>[c.fps,c.device_rate]),[[25,48048],[25,47952],[30,48048],[30,47952]]);
+    for(const c of clocks){
+        assert.equal(c.pulses,120);
+        assert.ok(Number.isInteger(c.peak_ppm)&&c.peak_ppm>0&&c.peak_ppm<=1500);
+        assert.ok(c.abs_p95_samples>=0&&c.abs_p95_samples<=480);
+        assert.ok(c.peak_samples>=c.abs_p95_samples&&c.peak_samples<=960);
+        assert.ok(Math.abs(c.final_samples)<=480);
+        const expected=(c.device_rate-r.rate)*c.pulses;
+        assert.ok(Math.abs(c.adjusted_samples-expected)<=480);
+    }
+    if(i)assert.deepEqual(clocks,results[0].simulated_clocks);
     for(const [key,min] of [["preview_stall_ms",400],["preview_detached_ms",700],["preview_dropped_samples",1],["elapsed_ms",1900]]){
         assert.ok(Number.isSafeInteger(r[key])&&r[key]>=min,key);
     }

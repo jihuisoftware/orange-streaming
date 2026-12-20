@@ -6,7 +6,7 @@ mod effects;
 mod routing;
 pub use effects::{Delay, Effects, MAX_MS};
 use effects::{Limiter, Noise};
-pub use routing::{Channels, InputBlock, OutputBlock, Outputs, Router, Routes};
+pub use routing::{Channels, InputBlock, InputClock, OutputBlock, Outputs, Router, Routes};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

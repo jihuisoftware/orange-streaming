@@ -131,6 +131,19 @@ fn report() -> Value {
         Ok(v) => v,
         Err(e) => json!({"error":e}),
     };
+    if data.get("error").is_none() {
+        match orange_capture::audio::check_clocks() {
+            Ok(rows) => {
+                data["simulated_clocks"] = json!(rows.map(|row| json!({
+                    "fps":row.fps,"device_rate":row.device_rate,"pulses":row.pulses,
+                    "abs_p95_samples":row.abs_p95_samples,"peak_samples":row.peak_samples,
+                    "final_samples":row.final_samples,"adjusted_samples":row.adjusted_samples,
+                    "peak_ppm":row.peak_ppm
+                })))
+            }
+            Err(reason) => data["error"] = json!(reason),
+        }
+    }
     data["source"] = json!("synthetic_counter");
     data["rate"] = json!(48000);
     data["version"] = json!(env!("CARGO_PKG_VERSION"));
@@ -170,7 +183,7 @@ impl Panel {
                     self.running = None;
                     self.note = r["error"]
                         .as_str()
-                        .unwrap_or("合成音频通过 · 节目连续 96,000 点 · 重接及释放正常")
+                        .unwrap_or("合成音频通过 · 节目连续 96,000 点 · 双路时钟校正通过")
                         .into();
                     self.result = Some(r);
                 }
@@ -185,7 +198,7 @@ impl Panel {
                 }
             }
         }
-        if ui.button("音频共享自检").on_hover_text("仅使用合成信号，检查慢预览、断开、重接和节目连续性。不会启用设备、播放声音、录像或推流。").clicked(){
+        if ui.button("音频共享自检").on_hover_text("仅使用合成信号，检查慢预览、断开、重接、节目连续性和模拟声卡时钟偏差。不会启用设备、播放声音、录像或推流。").clicked(){
             let(tx,rx)=mpsc::channel();
             self.running=Some(rx);
             self.note.clear();

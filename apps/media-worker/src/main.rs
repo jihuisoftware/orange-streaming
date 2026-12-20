@@ -846,7 +846,9 @@ async fn worker() -> io::Result<()> {
             && !config.preview_only()
             && config.session.is_some(),
         handoff: handoff::Handoff::default(),
-        mixer: mixer::Mixer::new(config.mix.as_ref()).in_scope(config.control_token.as_deref()),
+        mixer: mixer::Mixer::new(config.mix.as_ref())
+            .in_scope(config.control_token.as_deref())
+            .with_history(history.as_ref().map(|s| s.reporter())),
         recorder,
         scenes: config
             .scene

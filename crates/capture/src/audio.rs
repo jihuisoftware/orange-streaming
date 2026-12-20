@@ -1,5 +1,10 @@
 //! Nonblocking programme inputs. One producer per explicitly selected endpoint.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix, test))]
+mod check;
+#[cfg(any(windows, unix, test))]
+pub use check::{ClockCheck, check_clocks};
+mod clock;
+use orange_program::mix::{InputBlock, InputClock};
 use orange_program::monitor_feed::RATE;
 use orange_program::monitor_feed::SAMPLES;
 #[cfg(any(windows, unix, test))]
@@ -54,6 +59,8 @@ struct Buffer {
     reconnects: u64,
     discontinuity: bool,
     data: VecDeque<i16>,
+    recovery: clock::Recovery,
+    adjusted: i64,
     last: Option<Instant>,
     active: bool,
     error: Option<&'static str>,
@@ -117,8 +124,24 @@ impl Buffer {
     fn block(&mut self, now: Instant) -> [i16; SAMPLES] {
         self.take_block(now)
     }
+    #[cfg(test)]
     fn take_block<const N: usize>(&mut self, now: Instant) -> [i16; N] {
-        let mut out = [0; N];
+        self.read_block(now).pcm
+    }
+    fn read_block<const N: usize>(&mut self, now: Instant) -> InputBlock<N> {
+        let queued = self.data.len();
+        let mut block = InputBlock {
+            queued,
+            reset: self.discontinuity,
+            ..Default::default()
+        };
+        if block.reset || !self.active {
+            self.recovery = Default::default();
+        }
+        if N == 0 {
+            return block;
+        }
+
         if self.error.is_some()
             || self
                 .last
@@ -127,23 +150,34 @@ impl Buffer {
             self.active = false;
             self.data.clear();
             self.discontinuity = true;
-            return out;
+            block.reset = true;
+            self.recovery = Default::default();
+            return block;
         }
         // Shared readers have an additional process boundary. Keep one
         // complete block in reserve when priming or recovering from a gap.
         let reserve = if self.instance.is_some() { N } else { N / 2 };
         if !self.active && self.data.len() < N + reserve {
-            return out;
+            return block;
         }
-        let frames = self.data.len().min(N);
-        for (dst, s) in out.iter_mut().zip(self.data.drain(..frames)) {
-            *dst = s;
-        }
-        self.active = frames == N;
-        if !self.active {
+        self.active = queued >= N;
+        // Silence and partial reads must not consume the reset intended
+        // for the first complete block after an interruption.
+        self.discontinuity = !self.active;
+        let (timing, count) = if self.active {
+            let plan = self.recovery.plan(N, queued, reserve);
+            self.adjusted += plan.1 as i64 - N as i64;
+            plan
+        } else {
             self.gaps += 1;
-        }
-        out
+            block.reset = true;
+            self.recovery = Default::default();
+            (InputClock::default(), queued)
+        };
+        clock::render(&mut self.data, &mut block.pcm, timing, count);
+        block.clock = timing;
+        block.consumed = count;
+        block
     }
 }
 
@@ -177,6 +211,10 @@ pub struct Health {
     pub state: &'static str,
     pub dropped: u64,
     pub gaps: u64,
+    pub active: bool,
+    pub buffered_ms: u64,
+    pub correction_ppm: i32,
+    pub adjusted_samples: i64,
 }
 impl Track {
     pub fn start_in(
@@ -250,15 +288,7 @@ impl Track {
         (block.pcm, block.reset)
     }
     pub fn read_block<const N: usize>(&self) -> orange_program::mix::InputBlock<N> {
-        let mut b = self.0.lock().unwrap();
-        let queued = b.data.len();
-        let pcm = b.take_block(Instant::now());
-        orange_program::mix::InputBlock {
-            pcm,
-            reset: std::mem::take(&mut b.discontinuity),
-            queued,
-            consumed: queued - b.data.len(),
-        }
+        self.0.lock().unwrap().read_block(Instant::now())
     }
     pub fn clear(&self) {
         let mut b = self.0.lock().unwrap();
@@ -279,6 +309,14 @@ impl Track {
             }),
             dropped: b.dropped,
             gaps: b.gaps,
+            active: b.active && !b.discontinuity,
+            buffered_ms: b.data.len() as u64 * 1000 / u64::from(RATE),
+            correction_ppm: if b.active && !b.discontinuity {
+                b.recovery.correction()
+            } else {
+                0
+            },
+            adjusted_samples: b.adjusted,
         }
     }
 }
@@ -303,6 +341,24 @@ mod tests {
         assert_eq!(buffer.block(now), [-2400; SAMPLES]);
         assert_eq!(buffer.reconnects, 1);
         assert!(buffer.error.is_none());
+    }
+    #[test]
+    fn rebuffering_retains_the_reset_until_the_first_complete_block() {
+        let now = Instant::now();
+        let mut b = Buffer::default();
+        b.opened();
+        b.submit(&[240; 3200], now, false);
+        assert!(b.read_block::<1600>(now).reset);
+        assert!(!b.read_block::<1600>(now).reset);
+        assert!(b.read_block::<1600>(now).reset);
+        assert_eq!(b.gaps, 1);
+        b.submit(&[-12; 1600], now, false);
+        let waiting = b.read_block::<1600>(now);
+        assert!(waiting.reset && waiting.consumed == 0);
+        b.submit(&[-12; 3200], now, false);
+        let restarted = b.read_block::<1600>(now);
+        assert!(restarted.reset && restarted.pcm == [-12; 1600]);
+        assert!(!b.read_block::<1600>(now).reset);
     }
     #[test]
     fn three_channels_retain_expected_frequencies_independent_of_muting() {
