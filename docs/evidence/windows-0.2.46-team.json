@@ -1,0 +1,26 @@
+{
+  "arch": "x86_64",
+  "cancelled_before_creation": true,
+  "credentials_absent": true,
+  "original": {
+    "actor": "3c81fa1a1155ec8c66159079b07360c9328b09a1566f650a77f0ced6e3c3deba",
+    "primary_layers": 7,
+    "primary_media": 1,
+    "rooms": 2,
+    "scenes": 3,
+    "standby_layers": 1,
+    "started": false
+  },
+  "os": "windows",
+  "restored": {
+    "actor": "3c81fa1a1155ec8c66159079b07360c9328b09a1566f650a77f0ced6e3c3deba",
+    "primary_layers": 7,
+    "primary_media": 1,
+    "rooms": 2,
+    "scenes": 3,
+    "standby_layers": 1,
+    "started": false
+  },
+  "version": "0.2.46",
+  "wrong_size_rejected": true
+}

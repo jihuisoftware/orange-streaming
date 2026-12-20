@@ -5,7 +5,7 @@ mod calendar;
 mod console;
 mod nodes;
 mod preview;
-mod scenes;
+pub(crate) mod scenes;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -121,6 +121,23 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
         bytes.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&bytes).map_err(|_| Failure::message("工作台与团队服务版本不兼容"))
+}
+
+/// Explicitly limit local uploads to programme content. Neither desktop
+/// may send a room path, credential, destination or device binding here.
+pub(crate) struct Local<'a> {
+    pub title: &'a str,
+    pub opening: &'a str,
+    pub rundown: &'a orange_program::rundown::Rundown,
+}
+impl Local<'_> {
+    fn snapshot(&self) -> Draft {
+        Draft {
+            title: self.title.to_owned(),
+            opening: self.opening.to_owned(),
+            rundown: self.rundown.clone(),
+        }
+    }
 }
 
 pub struct Panel {
@@ -352,9 +369,9 @@ impl Panel {
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
-        local: &crate::room::Room,
-        local_asset: &orange_avatar::Asset,
-    ) -> Option<(Draft, Option<AssetVersion>)> {
+        local: Option<Local<'_>>,
+        local_asset: Option<&orange_avatar::Asset>,
+    ) -> Option<Box<Room>> {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
         match self.scenes.poll(&mut self.status) {
@@ -374,7 +391,7 @@ impl Panel {
                     let page = self.library.first();
                     self.send(&ctx, page);
                 }
-                Ok(assets::Done::Rehearsal(draft, item)) => return Some((draft, Some(item))),
+                Ok(assets::Done::Rehearsal(room)) => return Some(room),
                 Err(e) => {
                     if e.status == Some(StatusCode::UNAUTHORIZED) {
                         self.clear();
@@ -456,22 +473,19 @@ impl Panel {
                         op = Some(Action::Workspace);
                     }
                     if role != Role::Viewer
+                        && let Some(local) = &local
                         && ui
                             .button(format!("将本机「{}」作为新团队草稿", local.title))
                             .clicked()
                     {
-                        let draft = Draft {
-                            title: local.title.clone(),
-                            opening: local.opening.clone(),
-                            rundown: local.rundown.clone(),
-                        };
+                        let draft = local.snapshot();
                         let bytes = serde_json::to_vec(&draft).expect("serializable room");
                         if self
                             .create_id
                             .as_ref()
                             .is_none_or(|(prior, _)| prior != &bytes)
                         {
-                            match crate::secrets::token() {
+                            match crate::production::nonce() {
                                 Ok(id) => self.create_id = Some((bytes, id)),
                                 Err(_) => {
                                     self.status = "无法生成草稿请求编号".into();
@@ -528,7 +542,8 @@ impl Panel {
                                 },
                             });
                         }
-                        if ui.button("用当前本机节目单替换此草稿的节目单").clicked()
+                        if let Some(local) = &local
+                            && ui.button("用当前本机节目单替换此草稿的节目单").clicked()
                         {
                             r.draft.rundown = local.rundown.clone();
                             self.status = "节目单已载入，保存团队草稿后生效".into();
@@ -554,12 +569,18 @@ impl Panel {
                                 ctx.clone(),
                                 self.base.clone(),
                                 self.token.clone(),
-                                r.draft.clone(),
-                                asset.clone(),
+                                Box::new(r.clone()),
                             );
                         }
-                    } else if ui.button("使用本机当前角色创建排练副本").clicked() {
-                        copy = Some((r.draft.clone(), None));
+                    } else if ui
+                        .button(if local_asset.is_some() {
+                            "使用本机当前角色创建排练副本"
+                        } else {
+                            "创建无角色排练副本"
+                        })
+                        .clicked()
+                    {
+                        copy = Some(Box::new(r.clone()));
                     }
                     if let Some(next) =
                         self.schedule
@@ -725,13 +746,7 @@ mod tests {
             ..Panel::default()
         };
         let ctx = egui::Context::default();
-        let local = crate::room::Room {
-            id: 1,
-            title: "本机排练样本".into(),
-            opening: String::new(),
-            revision: 1,
-            rundown: Default::default(),
-        };
+        let sheet = Default::default();
         let copy = std::cell::RefCell::new(None);
         let draw = |panel: &mut Panel, events| {
             ctx.run(
@@ -747,10 +762,14 @@ mod tests {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         if let Some(result) = panel.show(
                             ui,
-                            &local,
-                            &orange_avatar::Asset::Builtin {
+                            Some(Local {
+                                title: "本机排练样本",
+                                opening: "",
+                                rundown: &sheet,
+                            }),
+                            Some(&orange_avatar::Asset::Builtin {
                                 id: "orange-duck".into(),
-                            },
+                            }),
                         ) {
                             copy.replace(Some(result));
                         }
@@ -806,30 +825,41 @@ mod tests {
             assert!(Instant::now() < deadline, "{}", panel.status);
             std::thread::sleep(Duration::from_millis(15));
         }
-        let (draft, item) = copy.take().unwrap();
-        let item = item.unwrap();
+        let room = copy.take().unwrap();
+        let draft = room.draft;
+        let item = room.asset.unwrap();
         assert_eq!(item.asset_id, "stage-host");
-        let mut local_store = crate::room::RoomStore::open().unwrap();
-        let key = local_store.add_shared_character(&item).unwrap();
-        local_store
-            .create_template(&draft.title, &draft.opening, &draft.rundown, &key)
-            .unwrap();
-        drop(local_store);
-        let store = crate::room::RoomStore::open().unwrap();
-        let (entries, selected) = store.characters().unwrap();
-        assert_eq!(selected, key);
-        assert_eq!(store.load().unwrap().opening, "柏树");
-        assert_eq!(
-            entries
-                .iter()
-                .find(|e| e.key == key)
-                .unwrap()
-                .asset
-                .read()
-                .unwrap()
-                .digest(),
-            key
-        );
+        #[cfg(windows)]
+        {
+            let mut local_store = crate::room::RoomStore::open().unwrap();
+            let key = local_store.add_shared_character(&item).unwrap();
+            local_store
+                .create_template(&draft.title, &draft.opening, &draft.rundown, &key)
+                .unwrap();
+            drop(local_store);
+            let store = crate::room::RoomStore::open().unwrap();
+            let (entries, selected) = store.characters().unwrap();
+            assert_eq!(selected, key);
+            assert_eq!(store.load().unwrap().opening, "柏树");
+            assert_eq!(
+                entries
+                    .iter()
+                    .find(|e| e.key == key)
+                    .unwrap()
+                    .asset
+                    .read()
+                    .unwrap()
+                    .digest(),
+                key
+            );
+        }
+        let root = orange_sessions::user_data().unwrap();
+        let retrieved = orange_avatar::Asset::Directory {
+            path: root.join("characters").join(&item.digest),
+            digest: item.digest.clone(),
+        };
+        assert_eq!(retrieved.read().unwrap().digest(), item.digest);
+        assert_eq!(draft.opening, "柏树");
         panel.send(&ctx, Action::Calendar { room: id });
         complete(&mut panel);
         assert_eq!(panel.schedule.room(), Some(id));
@@ -865,12 +895,37 @@ mod tests {
             .unwrap_err();
         assert_eq!(denied.status, Some(StatusCode::FORBIDDEN), "{denied:?}");
         let artist = std::env::var("ORANGE_TEST_PUBLISH_MEMBER").unwrap();
-        rt.block_on(scenes::check_client(
+        let (primary, backup) = rt.block_on(scenes::check_client(
             &panel.base,
             &artist,
             &panel.token,
             tmp.path(),
         ));
+        let url = endpoint(&panel.base).unwrap();
+        let revision = panel.room.as_ref().unwrap().revision;
+        let Reply::ScenesChosen(assigned) = rt
+            .block_on(call(
+                url.clone(),
+                artist.clone(),
+                Action::ChooseScenes {
+                    id,
+                    revision,
+                    scene: Some(primary),
+                    backup: Some(backup),
+                },
+            ))
+            .unwrap()
+        else {
+            panic!("choose scenes")
+        };
+        let Reply::Room(selected) = rt
+            .block_on(call(url, panel.token.clone(), Action::Room { id }))
+            .unwrap()
+        else {
+            panic!("read back")
+        };
+        assert_eq!(selected.revision, assigned.revision);
+        crate::scene_studio::team::verify_download(&panel, selected);
         let receipt = rt
             .block_on(assets::publish(&panel.base, &artist, &asset))
             .unwrap();

@@ -1,13 +1,13 @@
 use super::{Failure, client_for, endpoint};
 use eframe::egui;
 use orange_avatar::{Asset, BUNDLE_LIMIT, Pack};
-use orange_program::team::{Action, AssetVersion, Draft, Reply, Role, Room};
+use orange_program::team::{Action, AssetVersion, Reply, Role, Room};
 use reqwest::StatusCode;
 use std::{sync::mpsc, time::Duration};
 
 pub(super) enum Done {
     Published(AssetVersion),
-    Rehearsal(Draft, AssetVersion),
+    Rehearsal(Box<Room>),
 }
 pub(super) struct Library {
     page: Vec<AssetVersion>,
@@ -144,22 +144,21 @@ impl Library {
         self.transfer = None;
         Some(result)
     }
-    pub fn copy(
-        &mut self,
-        ctx: egui::Context,
-        base: String,
-        key: String,
-        draft: Draft,
-        item: AssetVersion,
-    ) {
+    pub fn copy(&mut self, ctx: egui::Context, base: String, key: String, room: Box<Room>) {
         self.begin(ctx, async move {
-            let pack = fetch(&base, &key, &item).await?;
+            let item = room
+                .asset
+                .as_ref()
+                .ok_or_else(|| Failure::message("请选择团队角色"))?;
+            let pack = fetch(&base, &key, item).await?;
             pack.load().map_err(|e| Failure::message(&e.to_string()))?;
-            let library =
-                crate::characters::library_path().map_err(|e| Failure::message(&e.to_string()))?;
+            let library = orange_sessions::user_data()
+                .map_err(|e| Failure::message(&e.to_string()))?
+                .join("characters");
+            crate::profile::exists(&library, true).map_err(|e| Failure::message(&e.to_string()))?;
             pack.install(&library)
                 .map_err(|e| Failure::message(&e.to_string()))?;
-            Ok(Done::Rehearsal(draft, item))
+            Ok(Done::Rehearsal(room))
         });
     }
     fn begin(
@@ -184,16 +183,22 @@ impl Library {
         ui: &mut egui::Ui,
         role: Role,
         room: Option<&Room>,
-        local: &Asset,
+        local: Option<&Asset>,
         base: &str,
         key: &str,
     ) -> Option<Action> {
         let mut op = None;
         ui.horizontal_wrapped(|ui| {
+            if local.is_none() && role != Role::Viewer {
+                ui.weak("选择本机角色后可发布到团队。");
+            }
             if ui.button("读取团队角色库").clicked() {
                 op = Some(self.first());
             }
-            if role != Role::Viewer && ui.button("发布本机当前角色到团队").clicked() {
+            if role != Role::Viewer
+                && let Some(local) = local
+                && ui.button("发布本机当前角色到团队").clicked()
+            {
                 let (base, key, asset) = (base.to_owned(), key.to_owned(), local.clone());
                 self.begin(ui.ctx().clone(), async move {
                     publish(&base, &key, &asset).await.map(Done::Published)

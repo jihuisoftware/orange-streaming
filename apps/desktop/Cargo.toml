@@ -22,6 +22,9 @@ serde.workspace = true
 image = { version="0.25",default-features=false,features=["jpeg"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+chrono = {version="0.4",default-features=false,features=["clock","std"]}
+reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}
+tokio-util={version="0.7",features=["io"]}
 eframe = { version = "0.33", default-features = false, features = ["wgpu"] }
 wgpu = { version = "27", default-features = false, features = ["dx12", "metal", "wgsl", "std"] }
 
@@ -31,7 +34,7 @@ orange-youtube={path="../../crates/youtube",features=["fixtures"]}
 axum="0.8"
 
 [target.'cfg(not(windows))'.dependencies]
-tokio={version="1",features=["rt","time","macros","net","sync"]}
+tokio={version="1",features=["rt","time","macros","net","sync","fs","io-util"]}
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -42,11 +45,8 @@ objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","blo
 
 [target.'cfg(windows)'.dependencies]
 orange-credentials={path="../../crates/credentials"}
-chrono = {version="0.4",default-features=false,features=["clock","std"]}
-reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}
 rusqlite = { version = "0.37", features = ["bundled"] }
 cpal = "0.16"
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util","fs"] }
-tokio-util={version="0.7",features=["io"]}
 orange-voice = {path="../../crates/voice"}
 windows = { version = "0.62", features = ["Win32_System_Com","Win32_Media_Audio","Win32_Devices_FunctionDiscovery","Win32_UI_Shell_PropertiesSystem","Win32_System_Com_StructuredStorage","Win32_System_Variant"] }

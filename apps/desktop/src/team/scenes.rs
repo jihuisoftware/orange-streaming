@@ -118,7 +118,26 @@ async fn fetch(
     item: SceneVersion,
     path: PathBuf,
 ) -> Result<Done, Failure> {
-    let url = address(&base, &item.digest)?;
+    let temp = download(
+        &base,
+        &key,
+        &item,
+        path.parent()
+            .ok_or_else(|| Failure::message("保存路径无效"))?,
+    )
+    .await?;
+    temp.persist_noclobber(&path)
+        .map_err(|_| Failure::message("无法保存场景，请选择尚不存在的文件名"))?;
+    Ok(Done::Downloaded(path))
+}
+
+async fn download(
+    base: &str,
+    key: &str,
+    item: &SceneVersion,
+    dir: &Path,
+) -> Result<tempfile::NamedTempFile, Failure> {
+    let url = address(base, &item.digest)?;
     let mut response = client_for(&url, Duration::from_secs(1800))?
         .get(url)
         .bearer_auth(key)
@@ -132,8 +151,7 @@ async fn fetch(
     if item.bytes <= 0 || item.bytes as u64 > SCENE_TRANSFER_LIMIT {
         return Err(invalid());
     }
-    let temp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)
-        .map_err(|_| invalid())?;
+    let temp = tempfile::NamedTempFile::new_in(dir).map_err(|_| invalid())?;
     let mut f = tokio::fs::File::from_std(temp.reopen().map_err(|_| invalid())?);
     let mut hash = Sha256::new();
     let mut n = 0;
@@ -151,9 +169,68 @@ async fn fetch(
     if n != item.bytes || format!("{:x}", hash.finalize()) != item.digest {
         return Err(invalid());
     }
-    temp.persist_noclobber(&path)
-        .map_err(|_| Failure::message("无法保存场景，请选择尚不存在的文件名"))?;
-    Ok(Done::Downloaded(path))
+    Ok(temp)
+}
+
+/// Only the metadata is exposed in the confirmation view. Each download
+/// requires fresh authorization, even if the desk displayed it earlier.
+#[derive(Clone)]
+pub(crate) struct Source {
+    base: String,
+    key: String,
+    pub(crate) versions: Vec<SceneVersion>,
+}
+impl super::Panel {
+    pub(crate) fn source(&self, room: &Room) -> Option<Source> {
+        let primary = room.scene.clone()?;
+        let mut versions = vec![primary];
+        versions.extend(room.backup.clone());
+        Some(Source {
+            base: self.base.clone(),
+            key: self.token.clone(),
+            versions,
+        })
+    }
+}
+impl Source {
+    pub(crate) fn import(
+        &self,
+        root: &Path,
+        mut cancel: tokio::sync::oneshot::Receiver<()>,
+    ) -> Result<Vec<orange_program::scene::Scene>, String> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| "无法启动下载")?;
+        let store = ImageStore::new(root);
+        let mut list = Vec::new();
+        for item in &self.versions {
+            let file = rt.block_on(async {
+                tokio::select! {
+                    biased;
+                    _=&mut cancel=> Err("已取消排练场景下载".to_owned()),
+                    result=download(&self.base,&self.key,item,root)=>result.map_err(|e|e.text)
+                }
+            })?;
+            let scene = store.import_scene(file.path())?;
+            if scene.name != item.name
+                || scene.layers.len() as i32 != item.layers
+                || scene.host() != item.host.as_deref()
+                || scene.media_files().len() as i32 != item.media_files
+                || scene.layers.iter().any(|l| l.needs_capture()) != item.needs_capture
+            {
+                return Err("场景资料与所选版本不符".into());
+            }
+            list.push(scene);
+        }
+        if !matches!(
+            cancel.try_recv(),
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+        ) {
+            return Err("已取消排练场景下载".into());
+        }
+        Ok(list)
+    }
 }
 #[derive(Default)]
 pub(super) struct Library {
@@ -404,7 +481,12 @@ impl Library {
 }
 
 #[cfg(test)]
-pub(super) async fn check_client(base: &str, operator: &str, viewer: &str, dir: &Path) {
+pub(super) async fn check_client(
+    base: &str,
+    operator: &str,
+    viewer: &str,
+    dir: &Path,
+) -> (String, String) {
     let input = dir.join("示例.orange-scene");
     let output = dir.join("下载.orange-scene");
     let bytes = include_bytes!(concat!(
@@ -427,13 +509,25 @@ pub(super) async fn check_client(base: &str, operator: &str, viewer: &str, dir: 
         panic!()
     };
     assert_eq!(std::fs::read(file).unwrap(), bytes);
+    let primary = item.digest.clone();
     assert!(
         fetch(base.into(), viewer.into(), item, input.clone())
             .await
             .is_err()
     );
     assert_eq!(std::fs::read(input).unwrap(), b"changed after selection");
+    let file = dir.join("standby.orange-scene");
+    let mut backup = orange_program::scene::Scene::new(1, "本地备用卡".into());
+    backup.add(orange_program::scene::Input::Pattern).unwrap();
+    ImageStore::new(dir).export_scene(&backup, &file).unwrap();
+    let Done::Published(secondary) = publish(base.into(), operator.into(), inspect(&file).unwrap())
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
     eprintln!("Desktop confirmed immutable scene bytes, streaming download and no-clobber.");
+    (primary, secondary.digest)
 }
 #[test]
 fn bundled_scene_is_verified_before_publication() {

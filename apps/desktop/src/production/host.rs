@@ -79,6 +79,19 @@ impl Plan {
         Ok(())
     }
 }
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn write_rehearsal(dir: &Path, draft: &orange_program::team::Draft) -> io::Result<()> {
+    if !draft.validate() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Plan {
+        version: 1,
+        name: draft.title.clone(),
+        opening: draft.opening.clone(),
+        sheet: draft.rundown.clone(),
+    }
+    .save(&dir.join("presenter.json"))
+}
 #[derive(Default)]
 pub(super) struct Draft {
     pub visible: bool,
@@ -104,6 +117,14 @@ impl Draft {
                 ..Default::default()
             },
         }
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn team_source<'a>(&'a self, title: &'a str) -> Option<crate::team::Local<'a>> {
+        (!self.damaged && !self.dirty).then_some(crate::team::Local {
+            title,
+            opening: &self.plan.opening,
+            rundown: &self.plan.sheet,
+        })
     }
     pub fn dirty(&self) -> bool {
         self.dirty

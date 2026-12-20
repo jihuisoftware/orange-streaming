@@ -45,7 +45,7 @@ for tool in orange-streaming orange-avatar-worker orange-media-worker; do
     lipo "$bin/$tool" -verify_arch "$arch"
     install -m 755 "$bin/$tool" "$app/Contents/MacOS/$tool"
 done
-cp docs/scene-studio.md docs/native-capture.md docs/native-media.md docs/sound-desk.md docs/studio-output.md "$app/Contents/Resources/"
+cp docs/scene-studio.md docs/native-capture.md docs/native-media.md docs/sound-desk.md docs/studio-output.md docs/team-scenes.md "$app/Contents/Resources/"
 codesign --force --sign - "$app/Contents/MacOS/orange-avatar-worker"
 codesign --force --sign - "$app/Contents/MacOS/orange-media-worker"
 codesign --force --sign - "$app"
@@ -95,6 +95,11 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     mkdir "$out/rooms"
     ORANGE_OUTPUT_TEST_HOME="$out/rooms" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::studio_rooms_keep_outputs_and_history_separate -- --exact --ignored --nocapture
     test -s "$out/rooms/rooms-verified.json"
+fi
+# Optional loopback team service with disposable accounts and database.
+if [ "${ORANGE_TEST_STUDIO_TEAM:-0}" = 1 ]; then
+    node tools/test-support/team-studio.mjs "$out/team.json" "$target"
+    test -s "$out/team.json"
 fi
 archive="OrangeStreaming-SceneStudio-$version-$arch.zip"
 ditto -c -k --keepParent "$app" "$out/$archive"

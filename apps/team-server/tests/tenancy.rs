@@ -429,6 +429,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             json!({"operation":"invite","invite":{"name":"制作验收","role":"operator"}}),
         )
         .await;
+        #[cfg(windows)]
         let rehearsal = Command::new(&test)
             .args([
                 "native_presenter_edits_survive_room_changes_and_speak",
@@ -439,6 +440,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
             .env("LOCALAPPDATA", dir.path().join("presenter-rehearsal"))
             .status()
             .unwrap();
+        #[cfg(windows)]
         assert!(
             rehearsal.success(),
             "native presenter editor and rehearsal failed"
@@ -459,6 +461,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
                 artist["token"].as_str().unwrap(),
             )
             .env("LOCALAPPDATA", dir.path().join("native-viewer"))
+            .env("HOME", dir.path().join("native-viewer"))
             .status()
             .unwrap();
         assert!(

@@ -210,6 +210,10 @@ impl Editor {
     pub fn studio_mix(&self) -> Result<orange_program::mix::Mix, &'static str> {
         self.media.audition.freeze_mix()
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn scene_actor_digest(&self) -> Option<&str> {
+        self.deck.current().host()
+    }
     pub fn programme_host(&self) -> Option<&orange_avatar::Asset> {
         self.host.selected.as_ref()
     }

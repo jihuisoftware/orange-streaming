@@ -285,14 +285,15 @@ impl Editor {
                                 || b.start != start
                                 || b.duration_secs != duration
                         }) {
-                            self.request = crate::secrets::token().ok().map(|request_id| Booking {
-                                room: room.id,
-                                revision: room.revision,
-                                route,
-                                start,
-                                duration_secs: duration,
-                                request_id,
-                            });
+                            self.request =
+                                crate::production::nonce().ok().map(|request_id| Booking {
+                                    room: room.id,
+                                    revision: room.revision,
+                                    route,
+                                    start,
+                                    duration_secs: duration,
+                                    request_id,
+                                });
                         }
                         if let Some(b) = &self.request {
                             action = Some(Action::Book { booking: b.clone() });

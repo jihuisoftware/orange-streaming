@@ -89,6 +89,25 @@ node tools/test-support/team-switch-report.mjs target/interop/team-scenes-179771
 
 [测试源码](../apps/team-server/tests/tenancy/scenes.rs) · [节点操作指南](../packaging/windows/node-quickstart.md) · [开发进度](progress.md)
 
+## 团队房间取回与还原
+
+[操作步骤](scene-studio.md#在独立工作台使用团队房间)适用于 Windows 和 Mac 独立工作台。取回的内容来自操作时选中的房间版本与面板草稿。确认时核对场景、节目和目标房间名称。排期中的执行版本保持不变。
+
+复验需要 Rust、Node.js、PostgreSQL 17 工具和本机中文字体。请在项目根目录运行。程序通过 Cargo 返回的可执行文件路径启动临时数据库、回环团队服务和桌面测试，不使用现有数据库或真实成员口令。Windows 可指定工具目录，再给出一个不存在的报告文件名。
+
+```powershell
+$env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
+node tools/test-support/team-studio.mjs "target/interop/team-$([guid]::NewGuid()).json"
+```
+
+Mac 上可在[原生开发包构建](scene-studio.md#2-mac-原生构建与编辑)时加做团队测试。请把工具目录改为本机绝对路径。
+
+```sh
+ORANGE_TEST_PG_BIN=/path/to/postgresql/bin ORANGE_TEST_STUDIO_TEAM=1 sh packaging/macos/build.sh
+```
+
+测试包含两团队隔离、成员撤权、并发编辑、数据库备份还原、团队角色下载、主备场景下载与本机资料还原。取消与长度不符的下载均不得创建房间。报告核对副本的场景数、图层数、媒体文件数、角色版本及输出状态，并检查本机副本的两份草稿文件不含测试服务地址和成员口令。Mac 可在构建输出目录查看 `team.json`。原生应用签名、跨系统移交、真实节点间接管和平台观看另外验收。[Windows 0.2.46 样本](evidence/windows-0.2.46-team.json)
+
 ## 团队评论隔离与审核复验
 
 Windows 需要临时 PostgreSQL 测试工具、FFmpeg、中文音色和已启动的本机 Ollama。使用运行者提供的本地模型。测试通过本机模拟服务接收虚构评论，不读取真实频道。程序会生成临时数据库及账号，接收器只监听本机回环。请使用空白的证据目录。以下路径示例与上方的测试工具相同。

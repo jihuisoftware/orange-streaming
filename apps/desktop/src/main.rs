@@ -22,7 +22,7 @@ mod secrets;
 mod speech;
 #[cfg(windows)]
 mod studio;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod team;
 #[cfg(any(windows, target_os = "macos"))]
 mod viewing;

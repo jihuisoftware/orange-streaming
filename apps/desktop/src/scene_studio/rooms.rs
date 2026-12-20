@@ -82,6 +82,22 @@ impl Catalog {
         rename: Option<(i64, &str)>,
         name: &str,
     ) -> Checked<(Self, i64)> {
+        Self::commit(root, rename, name, None)
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn add_rehearsal(
+        root: &Path,
+        name: &str,
+        prepared: tempfile::TempDir,
+    ) -> Checked<i64> {
+        Self::commit(root, None, name, Some(prepared)).map(|(_, id)| id)
+    }
+    fn commit(
+        root: &Path,
+        rename: Option<(i64, &str)>,
+        name: &str,
+        prepared: Option<tempfile::TempDir>,
+    ) -> Checked<(Self, i64)> {
         let lock_path = root.join("rooms.lock");
         crate::profile::exists(&lock_path, false)?;
         let lock = File::options()
@@ -116,7 +132,22 @@ impl Catalog {
         let mut file = tempfile::NamedTempFile::new_in(root)?;
         file.write_all(&data)?;
         file.as_file().sync_all()?;
-        file.persist(root.join(FILE))?;
+        if let Some(staging) = prepared {
+            // A reader must never see the new room until both its files are
+            // ready. The catalog lock serializes normal and team creations.
+            let folder = catalog.path(root, id)?;
+            let parent = root.join("rooms");
+            if !crate::profile::exists(&parent, true)? {
+                fs::create_dir(&parent)?;
+            }
+            fs::rename(staging.path(), &folder)?;
+            if let Err(err) = file.persist(root.join(FILE)) {
+                fs::rename(&folder, staging.path())?;
+                return Err(err.into());
+            }
+        } else {
+            file.persist(root.join(FILE))?;
+        }
         Ok((catalog, id))
     }
 }
@@ -238,10 +269,10 @@ impl Panel {
             path,
         ))
     }
-    fn current(&self) -> &str {
+    pub(super) fn current(&self) -> &str {
         self.catalog.name(self.id).expect("opened room")
     }
-    fn refresh(&mut self) {
+    pub(super) fn refresh(&mut self) {
         self.activity.last = None;
         match Catalog::read(&self.root) {
             Ok(catalog) if catalog.ids().contains(&self.id) => {

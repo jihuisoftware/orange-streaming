@@ -339,7 +339,9 @@ impl Panel {
             .as_ref()
             .is_none_or(|(last, _)| last != &fingerprint)
         {
-            self.retry = crate::secrets::token().ok().map(|key| (fingerprint, key));
+            self.retry = crate::production::nonce()
+                .ok()
+                .map(|key| (fingerprint, key));
         }
         let Some((_, key)) = &self.retry else {
             *status = "无法生成指令编号".into();

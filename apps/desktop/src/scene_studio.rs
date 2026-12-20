@@ -1,6 +1,8 @@
 //! Room-independent scene production. The same Editor and .orange-scene codec
 //! serve both the live Windows desk and the offline desktop on macOS.
 pub(crate) mod rooms;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod team;
 #[cfg(test)]
 mod tests;
 use crate::relay::scenes::Editor;
@@ -86,6 +88,8 @@ impl Draft {
 struct Studio {
     rooms: rooms::Panel,
     draft: Draft,
+    #[cfg(any(windows, target_os = "macos"))]
+    team: Option<Box<team::Window>>,
     window_probe: crate::window_probe::Panel,
     sound_probe: crate::production::worker::audio_check::Panel,
     production: crate::production::Panel,
@@ -124,6 +128,8 @@ impl Studio {
         Ok(Self {
             rooms,
             draft,
+            #[cfg(any(windows, target_os = "macos"))]
+            team: None,
             window_probe: Default::default(),
             sound_probe: Default::default(),
             production,
@@ -143,7 +149,14 @@ impl Studio {
         if let Some(rx) = &self.loading {
             match rx.try_recv() {
                 Ok(Ok(asset)) => {
-                    self.actor = "本地角色包".into();
+                    self.actor = match &asset {
+                        Asset::Builtin { id } => BUILTINS
+                            .iter()
+                            .find(|(key, _)| key == id)
+                            .map_or("内置角色", |(_, name)| *name),
+                        _ => "本地角色包",
+                    }
+                    .into();
                     self.editor.select_actor(&asset, &self.actor);
                     self.loading = None;
                 }
@@ -175,6 +188,26 @@ impl Studio {
                         }
                     }
                 });
+            #[cfg(any(windows, target_os = "macos"))]
+            if let Some(digest) = self.editor.scene_actor_digest()
+                && self
+                    .editor
+                    .programme_host()
+                    .and_then(|a| a.content_digest().ok())
+                    != Some(digest)
+                && ui.button("匹配场景角色").clicked()
+            {
+                let digest = digest.to_owned();
+                let root = self.rooms.root.clone();
+                let ctx = ui.ctx().clone();
+                let (tx, rx) = mpsc::channel();
+                self.message.clear();
+                self.loading = Some(rx);
+                std::thread::spawn(move || {
+                    let _ = tx.send(team::matched(&root, &digest));
+                    ctx.request_repaint();
+                });
+            }
             if ui.button("选择本地角色包目录").clicked()
                 && let Some(path) = rfd::FileDialog::new().pick_folder()
             {
@@ -201,6 +234,10 @@ impl Studio {
     }
 
     fn can_switch(&self) -> bool {
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.team.is_some() {
+            return false;
+        }
         !self.closing
             && !self.production.busy()
             && !self.editor.pending()
@@ -226,6 +263,10 @@ impl Studio {
                 ui.label(egui::RichText::new("ORANGE").color(egui::Color32::from_rgb(255,157,82)).strong().size(18.));
                 ui.heading("场景制作");
                 self.rooms.toolbar(ui);
+                #[cfg(any(windows,target_os="macos"))]
+                if ui.add_enabled(self.team.is_none() && !self.closing,egui::Button::new("团队工作台")).clicked(){
+                    self.team=Some(Box::default());
+                }
                 ui.weak("独立草稿 · 自动保存到本机");
             });
             #[cfg(target_os="macos")]
@@ -246,8 +287,10 @@ impl Studio {
                 .id_salt(("studio", self.rooms.id))
                 .show(ui, |ui| {
                     #[cfg(any(windows, target_os = "macos"))]
-                    let allow_take =
-                        !self.closing && !self.archive.visible() && !self.rooms.visible();
+                    let allow_take = !self.closing
+                        && !self.archive.visible()
+                        && !self.rooms.visible()
+                        && self.team.is_none();
                     #[cfg(not(any(windows, target_os = "macos")))]
                     let allow_take = !self.closing;
                     self.production.show(ui, &mut self.editor, allow_take);
@@ -258,6 +301,16 @@ impl Studio {
         });
         #[cfg(any(windows, target_os = "macos"))]
         self.archive.show(ctx, self.production.busy());
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            self.team_window(ctx);
+            if self.team.as_ref().is_some_and(|t| t.busy())
+                && ctx.input(|i| i.viewport().close_requested())
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                return;
+            }
+        }
         if !self.closing
             && let Some(id) = self.rooms.show(ctx, self.can_switch())
         {

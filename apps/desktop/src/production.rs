@@ -170,6 +170,10 @@ impl Panel {
     pub fn host_profile(&mut self, path: &std::path::Path) {
         self.host = host::Draft::open(path);
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn team_source<'a>(&'a self, title: &'a str) -> Option<crate::team::Local<'a>> {
+        self.host.team_source(title)
+    }
     pub fn unsaved_host(&self) -> bool {
         self.host.dirty()
     }
