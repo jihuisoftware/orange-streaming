@@ -139,6 +139,8 @@ impl Studio {
                 ui.strong("快速开始");
                 if ui.button("本机试录 10 秒").clicked(){self.quick.open();}
                 if ui.button("制作普通节目").clicked(){self.open_studio();}
+                if ui.button("资料管理").on_hover_text("在独立窗口备份、校验或还原本机资料").clicked()
+                    && let Err(e)=crate::profile::manager::launch(){self.room_error=format!("无法打开资料管理。{e}");}
                 if ui.button("排练虚拟角色").clicked(){
                     self.navigation=Some((self.room.id,View::Rehearsal));
                     ui.ctx().request_repaint();

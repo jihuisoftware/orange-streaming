@@ -68,6 +68,8 @@ fi
 codesign --verify --deep --strict --verbose=2 "$app"
 
 "$app/Contents/MacOS/orange-streaming" --check-notices
+ORANGE_TEST_PROFILE_EXE="$app/Contents/MacOS/orange-streaming" \
+    cargo test --locked --target "$target" -p orange-streaming --test profile_package -- --ignored --nocapture
 
 # Exercise both packaged processes and the shared Unix-domain PCM endpoint.
 # The probe never enumerates, prompts for or opens a user device.

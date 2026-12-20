@@ -300,6 +300,9 @@ impl Studio {
                 }
                 #[cfg(any(windows,target_os="macos"))]
                 self.notices.button(ui);
+                #[cfg(any(windows,target_os="macos"))]
+                if ui.button("资料管理").on_hover_text("在独立窗口备份、校验或还原本机资料").clicked()
+                    && let Err(e)=crate::profile::manager::launch(){self.message=format!("无法打开资料管理。{e}");}
                 ui.weak("独立草稿 · 自动保存到本机");
             });
             #[cfg(target_os="macos")]

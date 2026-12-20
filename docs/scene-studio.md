@@ -1,5 +1,28 @@
 # 独立场景制作与跨电脑移交
 
+## 本机资料管理
+
+在顶栏点击「资料管理」，独立的管理窗口可以在关闭工作台后继续运行。仅校验备份时可保持工作台打开。新建备份和还原时，请先保存草稿、结束所有输出并关闭其他窗口。在 Windows 上也可从开始菜单打开「Orange Streaming 资料管理」。在 Mac 开发版上，如果应用安装在“应用程序”目录，可在终端运行以下命令。
+
+```sh
+"/Applications/Orange Streaming.app/Contents/MacOS/orange-streaming" --profile-manager
+```
+
+- 点击「新建备份」并选择私有存放目录，程序会创建独立子目录并校验。请保护好整个备份目录。外部录像、团队 PostgreSQL 和引用的外部角色目录需另行备份。
+- 点击「选择备份并校验」，选中含 `orange-profile.json` 的目录。核实来源和版本，点击「还原这份备份」并确认。还原会先核对清单和暂存文件，有旧资料时整目录改名为同级的 `Orange-Original-日期时间-随机编号`。不要在操作完成前拔盘或强制退出。若程序提示上次还原中断，先确认保护目录的内容，再选择放回原件或保留两份资料。
+- 仅用于同系统原用户。备份可能含私人资料和系统加密的凭据，摘要不证明来源可信。跨电脑制作请使用场景包或房间移交包。Mac 原生资料管理仍需实机验收。
+
+### 在隔离资料目录复验
+
+先执行 `cargo test --workspace --locked --bin orange-streaming profile::`。覆盖备份损坏、校验后清单被替换、后台占用、旧房间文件锁、目录冲突、两次改名之间的中断及确认按钮。发布物测试只使用新建的临时用户目录。将 `ORANGE_TEST_PROFILE_EXE` 指向可信的当前版本桌面程序，运行以下命令。Mac 原生构建脚本会使用应用包内的程序自动运行第一项。
+
+```powershell
+cargo test --locked -p orange-streaming --test profile_package -- --ignored --nocapture
+cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_offline_upgrade -- --ignored --exact --nocapture
+```
+
+第二项只适用于 Windows。可另将 `ORANGE_TEST_OLD_PROFILE_EXE` 指向旧版解包的桌面程序，验证旧版创建的备份。测试只查找并关闭自己启动的应用窗口，不安装 MSI。实际安装、快捷方式、回退和断电恢复需在隔离机器上另行复验。
+
 ## 第一次试录
 
 1. 打开 Orange Streaming。在 Windows 的「直播间总览」或独立场景制作顶栏点「本机试录 10 秒」。Mac 开发版直接在场景制作顶栏操作。

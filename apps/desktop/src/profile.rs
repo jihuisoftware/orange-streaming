@@ -13,6 +13,10 @@ use std::{
     path::Path,
 };
 
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod manager;
+#[cfg(any(windows, target_os = "macos"))]
+mod restore;
 #[cfg(test)]
 mod tests;
 
@@ -273,13 +277,22 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMa
     Ok(files.0)
 }
 
+fn private_stage(parent: &Path) -> Result<tempfile::TempDir> {
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".orange-profile-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staging.permissions(fs::Permissions::from_mode(0o700));
+    }
+    Ok(staging.tempdir_in(parent)?)
+}
+
 fn stage(target: &Path) -> Result<tempfile::TempDir> {
     if exists(target, true)? {
         return Err("目标已存在，请保留原资料并改用新目录".into());
     }
-    Ok(tempfile::Builder::new()
-        .prefix(".orange-")
-        .tempdir_in(target.parent().ok_or("目录无效")?)?)
+    private_stage(target.parent().ok_or("目录无效")?)
 }
 
 pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
@@ -289,8 +302,13 @@ pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
     } else {
         Some(access(root, true)?)
     };
-    let os = std::env::consts::OS;
     if action == "--backup-profile" {
+        if folder
+            .file_name()
+            .is_some_and(|s| s.eq_ignore_ascii_case(".orange-streaming-restore-previous"))
+        {
+            return Err("该目录名保留给还原操作，请换用其他目录".into());
+        }
         if folder
             .parent()
             .ok_or("目录无效")?
@@ -303,7 +321,7 @@ pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
         let files = inventory(root, Some(tmp.path()), true)?;
         let bytes = serde_json::to_vec_pretty(&Manifest {
             version: 1,
-            os: os.into(),
+            os: std::env::consts::OS.into(),
             release: env!("CARGO_PKG_VERSION").into(),
             files,
         })?;
@@ -314,27 +332,77 @@ pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
         index.write_all(&bytes)?;
         index.sync_all()?;
         drop(index);
-        fs::rename(tmp.path(), folder)?;
+        publish(tmp.path(), &folder)?;
         return Ok(());
-    }
-    let index = folder.join(INDEX);
-    if !exists(&folder, true)? || !exists(&index, false)? || index.metadata()?.len() > LIMIT {
-        return Err("未找到有效备份清单".into());
-    }
-    let manifest: Manifest = serde_json::from_reader(io::BufReader::new(File::open(index)?))?;
-    if manifest.version != 1 || manifest.os != os {
-        return Err("备份格式或系统不匹配".into());
     }
     let tmp = match action {
         "--restore-profile" => Some(stage(root)?),
         "--verify-backup" => None,
         _ => return Err("未知的资料操作".into()),
     };
-    if inventory(&folder, tmp.as_ref().map(|t| t.path()), false)? != manifest.files {
-        return Err("备份不完整或内容已变化".into());
-    }
+    verified(&folder, tmp.as_ref().map(|t| t.path()), None)?;
     if let Some(tmp) = tmp {
-        fs::rename(tmp.path(), root)?;
+        publish(tmp.path(), root)?;
     }
     Ok(())
+}
+
+fn publish(source: &Path, target: &Path) -> Result<()> {
+    if exists(target, true)? {
+        return Err("目标目录已存在，请保留原件".into());
+    }
+    // Do not replace a directory created between the check and the move.
+    #[cfg(windows)]
+    {
+        use windows::{Win32::Storage::FileSystem::MoveFileW, core::HSTRING};
+        unsafe {
+            MoveFileW(
+                &HSTRING::from(source.as_os_str()),
+                &HSTRING::from(target.as_os_str()),
+            )?;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::{ffi::CString, os::unix::ffi::OsStrExt};
+        let from = CString::new(source.as_os_str().as_bytes())?;
+        let to = CString::new(target.as_os_str().as_bytes())?;
+        if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } != 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    fs::rename(source, target)?;
+    Ok(())
+}
+
+// Re-read the manifest and validate the exact bytes that will be used.
+// A previous successful UI check never authorizes a different backup.
+fn verified(
+    folder: &Path,
+    staged: Option<&Path>,
+    expected: Option<&str>,
+) -> Result<(Manifest, String)> {
+    use std::io::Read;
+    let index = folder.join(INDEX);
+    if !exists(folder, true)? || !exists(&index, false)? {
+        return Err("未找到有效备份清单".into());
+    }
+    let mut bytes = Vec::new();
+    File::open(index)?.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > LIMIT {
+        return Err("备份清单过大".into());
+    }
+    let identity = format!("{:x}", Sha256::digest(&bytes));
+    if expected.is_some_and(|old| old != identity) {
+        return Err("备份清单已变化，请重新选择并校验".into());
+    }
+    let manifest: Manifest = serde_json::from_slice(&bytes)?;
+    if manifest.version != 1 || manifest.os != std::env::consts::OS {
+        return Err("备份格式或系统不匹配".into());
+    }
+    if inventory(folder, staged, false)? != manifest.files {
+        return Err("备份不完整或内容已变化".into());
+    }
+    Ok((manifest, identity))
 }

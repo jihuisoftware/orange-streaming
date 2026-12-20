@@ -6,7 +6,36 @@ use std::{
     path::Path,
 };
 
+/// While a graphical restore is switching directories, this fixed sibling
+/// holds the *whole* previous profile. Never create a blank profile over a
+/// half-finished switch, including on first startup after a crash.
+pub fn previous(root: &Path) -> std::path::PathBuf {
+    root.with_file_name(".orange-streaming-restore-previous")
+}
+
+pub fn interrupted(root: &Path) -> Result<bool> {
+    match fs::symlink_metadata(previous(root)) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub fn access(root: &Path, exclusive: bool) -> Result<File> {
+    let lock = acquire(root, exclusive)?;
+    if interrupted(root)? {
+        return Err("上次资料还原尚未完成，请先打开资料管理处理原件".into());
+    }
+    Ok(lock)
+}
+
+/// The only caller allowed past the interrupted-restore check is the
+/// explicit, offline original-preservation operation.
+pub fn repair_access(root: &Path) -> Result<File> {
+    acquire(root, true)
+}
+
+fn acquire(root: &Path, exclusive: bool) -> Result<File> {
     let parent = root.parent().ok_or("无法定位用户资料目录")?;
     fs::create_dir_all(parent)?;
     // Keep the lock outside the profile so it also guards first launch during restore.

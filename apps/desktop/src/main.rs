@@ -128,8 +128,23 @@ fn run_app() -> eframe::Result {
         return profile::run(action, &root, std::path::Path::new(&path))
             .map_err(eframe::Error::AppCreation);
     }
-    let _profile =
-        orange_sessions::profile::access(&root, false).map_err(eframe::Error::AppCreation)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    if first.as_deref() == Some(std::ffi::OsStr::new("--profile-manager")) {
+        if args.next().is_some() {
+            return Err(eframe::Error::AppCreation(
+                "usage: orange-streaming --profile-manager".into(),
+            ));
+        }
+        return profile::manager::open(root);
+    }
+    let _profile = match orange_sessions::profile::access(&root, false) {
+        Ok(lock) => lock,
+        #[cfg(any(windows, target_os = "macos"))]
+        Err(_) if orange_sessions::profile::interrupted(&root).unwrap_or(false) => {
+            return profile::manager::open(root);
+        }
+        Err(e) => return Err(eframe::Error::AppCreation(e)),
+    };
     #[cfg(windows)]
     if first.as_deref() != Some(std::ffi::OsStr::new("--scene-studio")) {
         return open_rooms();

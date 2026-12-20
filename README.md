@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.56 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.57 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 团队服务升级到数据库版本 14。直播中控会提示异常计量，场次账单可按执行节点和代次追溯。可在「用量与账单」或用 `orange-team-server verify-usage` [核对本机 CSV](packaging/windows/team-service.md#核对本机账单)。
 
@@ -12,7 +12,7 @@ Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.56 内测�
 
 录完可从场次记录直接[回放 MP4](docs/studio-output.md#回放已结束场次)，暂停、定位、试听或将本软件的 FLV 另存为可回放的 MP4 副本。无需安装外部播放器。
 
-升级前先关闭工作台和所有播出，使用 `--backup-profile` 和 `--verify-backup` 保存并检查本机资料。还原时程序拒绝覆盖已有用户目录。[备份、还原与版本回退](packaging/windows/studio.md#备份还原与版本回退)
+升级前从 Windows 开始菜单打开「Orange Streaming 资料管理」，或在总览和独立工作台中点「资料管理」。保存草稿、结束全部播出并关闭工作台后，创建并校验本机私有备份。图形界面还原时会单独保留原件。命令行还原仍要求目标目录不存在。[备份、还原与版本回退](packaging/windows/studio.md#备份还原与版本回退)
 
 本地节目可在直播中[切换麦克风或系统声音](packaging/windows/studio.md#切换播出音频设备)，无需停播。新设备不可用时保留原输入。麦克风和系统声音各自校正采集时钟，直播中可查看缓冲和校正量。「音频共享自检」可在没有实体设备时验证快慢两种模拟声卡的混音结果。[使用方法与限制](docs/sound-desk.md#音频输入时钟)
 

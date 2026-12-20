@@ -107,6 +107,36 @@ impl Package {
                 .split('.')
                 .map(str::parse::<u32>)
                 .collect::<std::result::Result<Vec<_>, _>>()?;
+            if parts.as_slice() >= [0, 2, 57].as_slice() {
+                for (column, expected) in [
+                    ("Target", "[#DesktopExe]"),
+                    ("Arguments", "--profile-manager"),
+                ] {
+                    let mut view = Msi(MSIHANDLE(0));
+                    let mut row = Msi(MSIHANDLE(0));
+                    let query = format!(
+                        "SELECT `{column}` FROM `Shortcut` WHERE `Shortcut`='ProfileShortcut'"
+                    );
+                    check(MsiDatabaseOpenViewW(
+                        db.0,
+                        &HSTRING::from(query),
+                        &mut view.0,
+                    ))?;
+                    check(MsiViewExecute(view.0, MSIHANDLE(0)))?;
+                    check(MsiViewFetch(view.0, &mut row.0))?;
+                    let mut buf = [0u16; 100];
+                    let mut n = buf.len() as u32;
+                    check(MsiRecordGetStringW(
+                        row.0,
+                        1,
+                        Some(PWSTR(buf.as_mut_ptr())),
+                        Some(&mut n),
+                    ))?;
+                    if String::from_utf16_lossy(&buf[..n as usize]) != expected {
+                        return Err("invalid profile manager shortcut".into());
+                    }
+                }
+            }
             let mut expected = vec![
                 ("DesktopExe", "orange-streaming.exe"),
                 ("AvatarWorkerExe", "orange-avatar-worker.exe"),
@@ -234,6 +264,7 @@ impl Trial {
 struct Find {
     pid: u32,
     hwnd: Option<HWND>,
+    manager: bool,
 }
 unsafe extern "system" fn find_window(hwnd: HWND, param: LPARAM) -> BOOL {
     let find = unsafe { &mut *(param.0 as *mut Find) };
@@ -242,7 +273,9 @@ unsafe extern "system" fn find_window(hwnd: HWND, param: LPARAM) -> BOOL {
     if pid == find.pid {
         let mut title = [0; 128];
         let n = unsafe { GetWindowTextW(hwnd, &mut title) };
-        if String::from_utf16_lossy(&title[..n as usize]).starts_with("Orange Streaming") {
+        let title = String::from_utf16_lossy(&title[..n as usize]);
+        if title.starts_with("Orange Streaming") && (!find.manager || title.contains("资料管理"))
+        {
             find.hwnd = Some(hwnd);
         }
     }
@@ -262,6 +295,16 @@ impl Drop for App {
 }
 
 fn launch(exe: &Path, data: &Path, studio: bool) -> Result<()> {
+    window(
+        exe,
+        data,
+        if studio { Some("--scene-studio") } else { None },
+        false,
+    )
+}
+
+fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<()> {
+    let studio = arg == Some("--scene-studio");
     let mut variables: Vec<_> = std::env::vars_os()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("LOCALAPPDATA"))
         .collect();
@@ -282,14 +325,14 @@ fn launch(exe: &Path, data: &Path, studio: bool) -> Result<()> {
         wShowWindow: SW_HIDE.0 as u16,
         ..Default::default()
     };
-    let mut command: Vec<_> = OsStr::new(&format!("\"{}\" --scene-studio", exe.display()))
+    let mut command: Vec<_> = OsStr::new(&format!("\"{}\" {}", exe.display(), arg.unwrap_or("")))
         .encode_wide()
         .chain([0])
         .collect();
     unsafe {
         CreateProcessW(
             &HSTRING::from(exe.as_os_str()),
-            studio.then_some(PWSTR(command.as_mut_ptr())),
+            arg.map(|_| PWSTR(command.as_mut_ptr())),
             None,
             None,
             false,
@@ -309,19 +352,21 @@ fn launch(exe: &Path, data: &Path, studio: bool) -> Result<()> {
         }
         let mut window = Find {
             pid: child.dwProcessId,
+            manager,
             hwnd: None,
         };
         unsafe {
             EnumWindows(Some(find_window), LPARAM(&mut window as *mut Find as isize))?;
         }
         if let Some(hwnd) = window.hwnd
-            && data
-                .join(if studio {
-                    "Orange Streaming/SceneStudio/draft.lock"
-                } else {
-                    "Orange Streaming/studio.sqlite3"
-                })
-                .is_file()
+            && (manager
+                || data
+                    .join(if studio {
+                        "Orange Streaming/SceneStudio/draft.lock"
+                    } else {
+                        "Orange Streaming/studio.sqlite3"
+                    })
+                    .is_file())
         {
             unsafe {
                 PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
@@ -360,6 +405,20 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
         .split('.')
         .map(str::parse::<u32>)
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    if parts.as_slice() >= [0, 2, 57].as_slice() {
+        if !shortcut
+            .with_file_name("Orange Streaming 资料管理.lnk")
+            .is_file()
+        {
+            return Err("missing profile manager shortcut".into());
+        }
+        window(
+            &trial.folder.join("orange-streaming.exe"),
+            data,
+            Some("--profile-manager"),
+            true,
+        )?;
+    }
     if parts.as_slice() >= [0, 2, 50].as_slice() {
         let path = trial.root.join(format!(
             "试录 {}-{}.json",
@@ -455,6 +514,9 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
     let shortcut = roaming.join("Microsoft/Windows/Start Menu/Programs/Orange Streaming.lnk");
     if !related()?.is_empty()
         || shortcut.exists()
+        || shortcut
+            .with_file_name("Orange Streaming 资料管理.lnk")
+            .exists()
         || local.join("Programs/Orange Streaming").exists()
     {
         return Err(
@@ -676,7 +738,12 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
         };
         retained()?;
         trial.cleanup()?;
-        if shortcut.exists() || trial.folder.join("orange-streaming.exe").exists() {
+        if shortcut.exists()
+            || shortcut
+                .with_file_name("Orange Streaming 资料管理.lnk")
+                .exists()
+            || trial.folder.join("orange-streaming.exe").exists()
+        {
             return Err("uninstall left installed program or shortcut".into());
         }
         retained()?;
@@ -715,8 +782,65 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
     })();
     let cleanup = trial.cleanup();
     cleanup?;
-    if shortcut.exists() || trial.folder.join("orange-streaming.exe").exists() {
+    if shortcut.exists()
+        || shortcut
+            .with_file_name("Orange Streaming 资料管理.lnk")
+            .exists()
+        || trial.folder.join("orange-streaming.exe").exists()
+    {
         return Err("test uninstall incomplete".into());
     }
     scenario
+}
+
+#[test]
+#[ignore = "opens the extracted profile manager under a disposable local application data directory"]
+fn extracted_profile_manager_and_offline_upgrade() -> Result<()> {
+    let exe = PathBuf::from(
+        std::env::var_os("ORANGE_TEST_PROFILE_EXE").ok_or("missing profile manager executable")?,
+    );
+    let old = std::env::var_os("ORANGE_TEST_OLD_PROFILE_EXE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| exe.clone());
+    let temp = tempfile::tempdir()?;
+    let data = temp.path().join("演练 用户");
+    fs::create_dir(&data)?;
+    let root = data.join("Orange Streaming");
+    let held = data.join(".orange-streaming-restore-previous");
+    let folder = temp.path().join("完整 备份");
+    window(&exe, &data, Some("--profile-manager"), true)?;
+    assert!(!root.exists());
+    fs::create_dir(&held)?;
+    fs::write(held.join("marker"), b"preserve")?;
+    window(&exe, &data, None, true)?;
+    assert!(!root.exists());
+    assert_eq!(fs::read(held.join("marker"))?, b"preserve");
+    fs::rename(&held, &root)?;
+    let studio = root.join("SceneStudio");
+    fs::create_dir(&studio)?;
+    let draft = serde_json::to_vec(&orange_program::scene::Deck::default())?;
+    fs::write(studio.join("draft.json"), &draft)?;
+    let command = |app: &Path, op: &str| -> Result<bool> {
+        Ok(std::process::Command::new(app)
+            .arg(op)
+            .arg(&folder)
+            .env("LOCALAPPDATA", &data)
+            .status()?
+            .success())
+    };
+    assert!(command(&old, "--backup-profile")?);
+    assert!(command(&exe, "--verify-backup")?);
+    assert!(!command(&exe, "--restore-profile")?);
+    assert_eq!(fs::read(root.join("marker"))?, b"preserve");
+    fs::rename(&root, temp.path().join("original"))?;
+    assert!(command(&exe, "--restore-profile")?);
+    assert_eq!(fs::read(studio.join("draft.json"))?, draft);
+    assert!(!root.join("marker").exists());
+    fs::write(folder.join("SceneStudio/draft.json"), b"{}")?;
+    assert!(!command(&exe, "--verify-backup")?);
+    assert_eq!(fs::read(studio.join("draft.json"))?, draft);
+    eprintln!(
+        "Profile manager startup, interrupted-start guard, backup verification, no-overwrite, CLI restore and damage rejection passed"
+    );
+    Ok(())
 }
