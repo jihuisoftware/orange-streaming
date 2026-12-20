@@ -2,6 +2,7 @@
 mod binding;
 pub(crate) mod leases;
 mod source;
+mod usage;
 use deadpool_postgres::Pool;
 use orange_program::{canvas::Canvas, team::Draft};
 use serde::Deserialize;
@@ -233,7 +234,7 @@ async fn claim(
             "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3,node=$4,granted_at=CASE WHEN $5 THEN clock_timestamp() END WHERE id=$1 RETURNING attempts",
             &[&id,&now,&runner,&node,&out.short_lease]).await?.get(0);
         tx.execute(
-            "INSERT INTO os_playout_runs(schedule,generation,runner,began,node) VALUES($1,$2,$3,$4,$5)",
+            "INSERT INTO os_playout_runs(schedule,generation,runner,began,node,usage_rejected) VALUES($1,$2,$3,$4,$5,0)",
             &[&id, &generation, &runner, &now,&node],
         )
         .await?;
@@ -297,9 +298,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
             job.bound_scene.as_deref(),
         )
         .await?;
-        if let Some(s) = media.sample.as_deref() {
-            crate::billing::record(&tx, job.id, job.generation, s).await?;
-        }
+        media.usage.persist(&tx, job.id, job.generation).await?;
         Grant::Continue(if media.sent {
             crate::control::next(&tx, job.id, job.generation, &media.status, media.ack).await?
         } else {
@@ -338,9 +337,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
             &[&job.id, &job.generation],
         )
         .await?;
-        if let Some(s) = media.sample.as_deref() {
-            crate::billing::record(&tx, job.id, job.generation, s).await?;
-        }
+        media.usage.persist(&tx, job.id, job.generation).await?;
         tx.execute("DELETE FROM os_live_outputs WHERE schedule=$1", &[&job.id])
             .await?;
         tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
@@ -353,7 +350,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
 struct Media {
     status: Value,
     ack: Option<(i64, bool)>,
-    sample: Option<std::sync::Arc<orange_program::usage::Sample>>,
+    usage: usage::Feed,
     sent: bool,
     failed: bool,
 }
@@ -413,6 +410,12 @@ async fn play(
         latest,
         demand,
     ));
+    let expected = out
+        .profile
+        .destinations
+        .iter()
+        .map(|d| d.id.clone())
+        .collect::<Vec<_>>();
     let reader = tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
@@ -442,15 +445,8 @@ async fn play(
                     }
                     state.sent |= value["state"] == "sending";
                     state.failed |= value["source"] == "failed";
-                    if let Some(raw) = value.get("usage")
-                        && let Ok(sample) =
-                            serde_json::from_value::<orange_program::usage::Sample>(raw.clone())
-                        && state
-                            .sample
-                            .as_ref()
-                            .is_none_or(|old| !old.sealed && sample.sequence >= old.sequence)
-                    {
-                        state.sample = Some(std::sync::Arc::new(sample));
+                    if let Some(raw) = value.get("usage") {
+                        state.usage.receive(raw, &expected);
                     }
                 });
             }

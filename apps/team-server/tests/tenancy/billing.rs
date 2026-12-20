@@ -70,6 +70,9 @@ pub(super) async fn normal(c: &Client, url: &str, a: &Fixture, id: &Value, measu
     let v = details(c, url, a, id).await;
     let s = &v[0]["sample"];
     assert_eq!(s["sealed"], true, "missing final reading: {s}");
+    assert_eq!(v[0]["rejected"], 0);
+    assert!(v[0]["node"].as_i64().is_some_and(|n| n > 0));
+    assert!(v[0]["began_utc"].is_string() && v[0]["ended_utc"].is_string());
     let mut sum = 0;
     for (i, track) in measured.iter().enumerate() {
         let frames = track["video_packets"]
@@ -142,6 +145,15 @@ pub(super) async fn reconcile(
     } = trial;
     let generations = details(c, url, a, failover).await;
     assert_eq!(generations.len(), 2);
+    for run in &generations {
+        assert_eq!(
+            run["rejected"], 0,
+            "normal playout readings rejected: {run}"
+        );
+        assert!(
+            run["node"].is_number() && run["began_utc"].is_string() && run["ended_utc"].is_string()
+        );
+    }
     assert_eq!(generations[0]["sample"]["sealed"], false);
     assert_eq!(generations[1]["sample"]["sealed"], true);
     let partial = bill(c, url, a).await["lines"]
@@ -424,6 +436,7 @@ pub(super) async fn reconcile(
         .find(|r| r["show"] == id)
         .unwrap();
     assert_eq!(row["programme_fen_hour"], 3600);
+    assert_eq!(row["rejected"], 0);
     let calls = i64::from(model.is_some());
     assert_eq!(row["model_calls"], calls);
     assert_eq!(row["reserved_fen"], 0);
@@ -479,6 +492,10 @@ pub(super) async fn reconcile(
             && !csv.contains("苹果")
             && !csv.contains("schedule-test")
     );
+    let check = orange_program::usage::audit::verify(csv.as_bytes()).unwrap();
+    assert_eq!(check.cost_fen, show_total as u64);
+    assert_eq!(check.rejected_checkpoints, 0);
+    assert!(check.partial >= 1);
     std::fs::write(dir.join("usage.csv"), csv).unwrap();
     std::fs::write(dir.join("billing.json"),serde_json::to_vec_pretty(&json!({"settled_show":row,"generation":s,"partial_show":partial,"surviving_frames":healthy,"reconnected_file_frames":resumed})).unwrap()).unwrap();
     eprintln!(

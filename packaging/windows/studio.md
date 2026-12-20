@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.55 内测操作指南
+# Orange Streaming · Windows 0.2.56 内测操作指南
 
 ## 第一次试录
 

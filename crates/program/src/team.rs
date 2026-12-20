@@ -350,6 +350,8 @@ pub struct SceneControl {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    pub usage_rejected: Option<i64>,
+    pub usage_issue: Option<String>,
     #[serde(default)]
     pub scene_control: Option<SceneControl>,
     #[serde(default)]

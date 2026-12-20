@@ -47,7 +47,7 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    const USAGE: &str = "orange-team-server create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
+    const USAGE: &str = "orange-team-server verify-usage FILE.csv | create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
     if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
         println!("{USAGE}");
         return Ok(());
@@ -56,6 +56,13 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         && op == "youtube-authorize"
     {
         return youtube::authorize(std::path::Path::new(path)).await;
+    }
+    if let [op, path] = args.as_slice()
+        && op == "verify-usage"
+    {
+        let report = orange_program::usage::audit::verify(std::fs::File::open(path)?)?;
+        println!("{}", serde_json::to_string(&report)?);
+        return Ok(());
     }
     let url = std::env::var("ORANGE_DATABASE_URL")
         .map_err(|_| "set ORANGE_DATABASE_URL to a dedicated PostgreSQL database")?;

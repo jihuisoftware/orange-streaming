@@ -1,0 +1,119 @@
+{
+  "version": "0.2.56",
+  "topology": "one Windows x64 host, temporary PostgreSQL, two teams, four RTMP loopback receivers",
+  "physical_failover": false,
+  "public_channels": false,
+  "receivers": [
+    {
+      "video_packets": 151,
+      "max_step_ms": 40,
+      "decoded": true
+    },
+    {
+      "video_packets": 151,
+      "max_step_ms": 40,
+      "decoded": true
+    },
+    {
+      "video_packets": 406,
+      "max_step_ms": 40,
+      "decoded": true
+    },
+    {
+      "video_packets": 406,
+      "max_step_ms": 40,
+      "decoded": true
+    }
+  ],
+  "failover": {
+    "links": [
+      {
+        "connections": 2,
+        "gap_ms": 8902,
+        "output": 0,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 2,
+        "gap_ms": 8902,
+        "output": 1,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 1,
+        "gap_ms": null,
+        "output": 2,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 1,
+        "gap_ms": null,
+        "output": 3,
+        "peak_concurrent": 1
+      }
+    ],
+    "decode_seconds": 10.6960258,
+    "unaffected": [
+      {
+        "video_packets": 920,
+        "max_step_ms": 40,
+        "decoded": true
+      },
+      {
+        "video_packets": 920,
+        "max_step_ms": 40,
+        "decoded": true
+      }
+    ],
+    "generations": [
+      {
+        "generation": 2,
+        "reason": "ended",
+        "lease_wait_ms": null,
+        "restart_ms": 552
+      },
+      {
+        "generation": 1,
+        "reason": "lease_expired",
+        "lease_wait_ms": 9107,
+        "restart_ms": null
+      }
+    ],
+    "coverage": "partial",
+    "programme_ms": 14080
+  },
+  "isolated_reconnect": {
+    "healthy": {
+      "video_packets": 1224,
+      "max_step_ms": 40,
+      "decoded": true
+    },
+    "interrupted": {
+      "video_packets": 91,
+      "max_step_ms": 40,
+      "decoded": false
+    },
+    "recovered": {
+      "video_packets": 1056,
+      "max_step_ms": 40,
+      "decoded": true
+    },
+    "sender_frames": 1148,
+    "sender_minus_observed": 1,
+    "retries": 1,
+    "programme_ms": 48960,
+    "output_ms": 94880,
+    "model_calls": 1,
+    "cost_fen": 113
+  },
+  "csv": {
+    "shows": 5,
+    "generations": 4,
+    "outputs": 8,
+    "partial": 1,
+    "unmetered": 0,
+    "live": 0,
+    "rejected_checkpoints": 0,
+    "cost_fen": 153
+  }
+}

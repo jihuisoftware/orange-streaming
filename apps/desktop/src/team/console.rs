@@ -83,6 +83,15 @@ impl Panel {
         if c.generation != s.attempts {
             return Some(Action::Console { id: s.id });
         }
+        if let Some(n) = c.usage_rejected.filter(|n| *n > 0) {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!(
+                    "本代次已拒绝 {n} 条异常用量读数，最近一次为{}。以下累计值取自最后有效读数。",
+                    super::billing::issue(c.usage_issue.as_deref())
+                ),
+            );
+        }
         for target in &c.delivery {
             let conn = if target.state == "sending" {
                 target.connection
@@ -595,6 +604,8 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            usage_rejected: Some(3),
+            usage_issue: Some("counter_regression".into()),
             scene_control: None,
             delivery: vec![],
             observations: vec![],

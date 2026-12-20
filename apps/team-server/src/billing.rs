@@ -122,6 +122,7 @@ pub(crate) async fn scope(
 }
 fn line(r: Row) -> Line {
     Line {
+        rejected: r.get("rejected"),
         gpu_engine_ms: r.get("gpu_engine_ms"),
         gpu_sample_ms: r.get("gpu_sample_ms"),
         room: r.get("room"),
@@ -153,10 +154,11 @@ pub async fn report(
     }
     let (policy, revision) = policy(tx, team).await?;
     // A single statement gives the amounts and the page the same snapshot during active playout.
-    let rows=tx.query("WITH month_rows AS MATERIALIZED(SELECT * FROM os_bill_lines WHERE team=$1 AND month=$2),
+    let rows=tx.query("WITH month_rows AS MATERIALIZED(SELECT * FROM os_checked_bill_lines WHERE team=$1 AND month=$2),
         totals AS (SELECT coalesce(sum(cost_fen),0)::bigint AS spent,coalesce(sum(cost_fen+reserved_fen),0)::bigint AS committed FROM month_rows),
         scoped AS (SELECT * FROM month_rows WHERE $3::bigint IS NULL OR room=$3),
         scope_totals AS (SELECT coalesce(sum(cost_fen),0)::bigint AS scope_fen,
+            coalesce(sum(rejected),0)::bigint AS scope_rejected,
             count(*) FILTER(WHERE coverage IN ('partial','unmetered')) AS unknown,
             coalesce(sum(programme_ms),0)::bigint AS scope_programme,coalesce(sum(output_ms),0)::bigint AS scope_output,
             coalesce(sum(model_calls),0)::bigint AS scope_calls,coalesce(sum(media_bytes),0)::bigint AS scope_bytes,
@@ -166,6 +168,7 @@ pub async fn report(
         SELECT * FROM totals CROSS JOIN scope_totals LEFT JOIN page ON true ORDER BY show",&[&team,&month,&room,&after]).await.map_err(|_|DB)?;
     let sums = &rows[0];
     let totals = orange_program::usage::Totals {
+        rejected: sums.get("scope_rejected"),
         programme_ms: sums.get("scope_programme"),
         output_ms: sums.get("scope_output"),
         model_calls: sums.get("scope_calls"),
@@ -214,12 +217,21 @@ pub async fn detail(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Vec<Detail>
         return Err(StatusCode::NOT_FOUND);
     }
     let rows=tx.query("SELECT r.generation,to_char(u.seen AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),u.sequence,
-        u.programme_frames,u.model_calls,u.outputs::text,u.sealed,u.gpu_engine_ms,u.gpu_sample_ms FROM os_playout_runs r LEFT JOIN os_usage_generations u USING(schedule,generation)
+        u.programme_frames,u.model_calls,u.outputs::text,u.sealed,u.gpu_engine_ms,u.gpu_sample_ms,
+        r.node,r.usage_rejected,r.usage_issue,
+        to_char(to_timestamp(r.began) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS began_utc,
+        to_char(to_timestamp(r.ended) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS ended_utc
+        FROM os_playout_runs r LEFT JOIN os_usage_generations u USING(schedule,generation)
         WHERE r.schedule=$1 ORDER BY r.generation",&[&id]).await.map_err(|_|DB)?;
     rows.iter()
         .map(|r| {
             Ok(Detail {
                 generation: r.get(0),
+                node: r.get("node"),
+                began_utc: r.get("began_utc"),
+                ended_utc: r.get("ended_utc"),
+                rejected: r.get("usage_rejected"),
+                issue: r.get("usage_issue"),
                 seen_utc: r.get(1),
                 sample: match r.get::<_, Option<i64>>(2) {
                     Some(sequence) => Some(Sample {
@@ -262,7 +274,10 @@ pub async fn download(
         // both IDs are database-authenticated or parsed integers. No free text enters this SQL.
         let room=query.room.map(|r|format!("AND room={r}")).unwrap_or_default();
         let copy=format!("COPY (
-            WITH lines AS MATERIALIZED (SELECT * FROM os_bill_lines WHERE team={team} AND month='{}' {room})
+            WITH scoped AS MATERIALIZED (SELECT * FROM os_checked_bill_lines WHERE team={team} AND month='{}' {room}),
+            lines AS MATERIALIZED (SELECT l.*,s.attempts AS generation_count,r.output_count AS targets_per_generation,
+                count(*) OVER () AS show_count FROM scoped l JOIN os_schedules s ON s.id=l.show
+                LEFT JOIN os_show_rates r ON r.schedule=l.show)
             SELECT 'show' AS row_kind,team,month,room,show,NULL::integer AS generation,'' AS destination,state,coverage,
                 CASE WHEN coverage!='unmetered' THEN programme_ms END AS programme_ms,
                 CASE WHEN coverage!='unmetered' THEN output_ms END AS output_ms,
@@ -270,15 +285,20 @@ pub async fn download(
                 CASE WHEN coverage!='unmetered' THEN media_bytes END AS media_bytes,
                 CASE WHEN coverage!='unmetered' THEN retries END AS retries,
                 programme_fen_hour,output_fen_hour,model_fen_call,CASE WHEN coverage!='unmetered' THEN cost_fen END AS cost_fen,
-                gpu_engine_ms,gpu_sample_ms,CASE WHEN gpu_engine_ms IS NULL THEN 'unavailable' ELSE 'sampled_worker_engines' END AS gpu_status FROM lines
+                gpu_engine_ms,gpu_sample_ms,CASE WHEN gpu_engine_ms IS NULL THEN 'unavailable' ELSE 'sampled_worker_engines' END AS gpu_status,
+                rejected AS rejected_checkpoints,NULL::text AS last_checkpoint_issue,NULL::bigint AS node_id,
+                NULL::text AS began_utc,NULL::text AS ended_utc,show_count,generation_count,targets_per_generation FROM lines
             UNION ALL SELECT 'generation',l.team,l.month,l.room,l.show,r.generation,'',l.state,
                 CASE WHEN u.sealed THEN 'complete' WHEN u.sequence IS NULL THEN 'unmeasured' ELSE 'checkpoint' END,
                 u.programme_frames*40,NULL,u.model_calls,NULL,NULL,NULL,NULL,NULL,NULL,u.gpu_engine_ms,u.gpu_sample_ms,
-                CASE WHEN u.gpu_engine_ms IS NULL THEN 'unavailable' ELSE 'sampled_worker_engines' END
+                CASE WHEN u.gpu_engine_ms IS NULL THEN 'unavailable' ELSE 'sampled_worker_engines' END,
+                r.usage_rejected,r.usage_issue,r.node,
+                to_char(to_timestamp(r.began) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
+                to_char(to_timestamp(r.ended) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),NULL,NULL,NULL
                 FROM lines l JOIN os_playout_runs r ON r.schedule=l.show LEFT JOIN os_usage_generations u USING(schedule,generation)
             UNION ALL SELECT 'output',l.team,l.month,l.room,l.show,u.generation,'output:'||o.k,l.state,
                 CASE WHEN u.sealed THEN 'complete' ELSE 'checkpoint' END,NULL,(o.v->>'frames')::bigint*40,NULL,
-                (o.v->>'bytes')::bigint,(o.v->>'retries')::bigint,NULL,NULL,NULL,NULL,NULL,NULL,'not_per_output'
+                (o.v->>'bytes')::bigint,(o.v->>'retries')::bigint,NULL,NULL,NULL,NULL,NULL,NULL,'not_per_output',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
                 FROM lines l JOIN os_usage_generations u ON u.schedule=l.show CROSS JOIN LATERAL jsonb_each(u.outputs) AS o(k,v)
             ORDER BY room,show,generation NULLS FIRST,row_kind,destination
         ) TO STDOUT WITH (FORMAT CSV,HEADER true)",query.month);

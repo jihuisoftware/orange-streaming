@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+pub mod audit;
 
 /// Cumulative within a single media-worker generation; one native H.264 access unit is 40 ms.
 #[derive(Clone, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -58,6 +59,8 @@ impl Policy {
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Line {
+    #[serde(default)]
+    pub rejected: i64,
     pub gpu_engine_ms: Option<i64>,
     pub gpu_sample_ms: i64,
     pub room: i64,
@@ -91,6 +94,8 @@ pub struct Report {
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Totals {
+    #[serde(default)]
+    pub rejected: i64,
     pub programme_ms: i64,
     pub output_ms: i64,
     pub model_calls: i64,
@@ -101,6 +106,11 @@ pub struct Totals {
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Detail {
+    pub node: Option<i64>,
+    pub began_utc: Option<String>,
+    pub ended_utc: Option<String>,
+    pub rejected: Option<i64>,
+    pub issue: Option<String>,
     pub generation: i32,
     pub seen_utc: Option<String>,
     pub sample: Option<Sample>,

@@ -3,6 +3,8 @@ use rand::{RngCore, rngs::OsRng};
 mod assets;
 #[path = "tenancy/scheduling.rs"]
 mod scheduling;
+#[path = "tenancy/usage_guard.rs"]
+mod usage_guard;
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use std::{
@@ -202,7 +204,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
         let version = String::from_utf8_lossy(&version.stdout);
         if matches!(
             version.trim(),
-            "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12"
+            "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13"
         ) {
             Some((
                 version.trim() == "2",
@@ -236,6 +238,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     }
     let a_key = a["token"].as_str().unwrap();
     let b_key = b["token"].as_str().unwrap();
+    usage_guard::verify(&dsn, &client, &url, b_key).await;
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
     let operator = ok(&client, &url, a_key, invite("制作", "operator")).await;
     let viewer = ok(&client, &url, a_key, invite("审看", "viewer")).await;

@@ -21,6 +21,78 @@ fn coverage(s: &str) -> &str {
     }
 }
 
+pub(super) fn issue(code: Option<&str>) -> &'static str {
+    match code {
+        Some("malformed") => "格式无效",
+        Some("destinations") => "目标与本次线路不符",
+        Some("invalid_count") => "计数超出有效范围",
+        Some("stale_sequence") => "收到过期序号",
+        Some("sequence_conflict") => "同一序号的计数不一致",
+        Some("counter_regression") => "累计计数回退",
+        Some("after_seal") => "封存后收到变更",
+        _ => "未识别的异常",
+    }
+}
+
+fn generation(ui: &mut egui::Ui, run: &Detail) {
+    let node = run
+        .node
+        .map_or_else(|| "未记录节点".to_owned(), |n| format!("节点 #{n}"));
+    ui.strong(format!("第 {} 代 · {node}", run.generation));
+    if let Some(start) = &run.began_utc {
+        ui.label(format!(
+            "执行时间（UTC） {start} 至 {}",
+            run.ended_utc.as_deref().unwrap_or("尚未记录结束")
+        ));
+    }
+    match run.rejected {
+        Some(n) if n > 0 => {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!(
+                    "已拒绝 {n} 条异常读数，最近一次为{}",
+                    issue(run.issue.as_deref())
+                ),
+            );
+        }
+        None => {
+            ui.weak("此代次未记录读数校验情况");
+        }
+        Some(_) => {}
+    }
+    if let Some(s) = &run.sample {
+        ui.label(format!(
+            "{} UTC · {} #{} · 节目 {:.2} 秒 · 模型 {} 次",
+            run.seen_utc.as_deref().unwrap_or(""),
+            if s.sealed {
+                "最终读数"
+            } else {
+                "最后检查点"
+            },
+            s.sequence,
+            s.programme_frames as f64 * 0.04,
+            s.model_calls
+        ));
+        if let Some(engine) = s.gpu_engine_ms {
+            ui.label(format!(
+                "GPU 引擎 {:.3} 秒 · 采样 {:.2} 秒",
+                engine as f64 / 1000.,
+                s.gpu_sample_ms as f64 / 1000.
+            ));
+        }
+        for (id, out) in &s.outputs {
+            ui.label(format!(
+                "{id} · {:.2} 秒 · {} 字节 · {} 次重试",
+                out.frames as f64 * 0.04,
+                out.bytes,
+                out.retries
+            ));
+        }
+    } else {
+        ui.label("未取得用量读数");
+    }
+}
+
 pub(super) struct Panel {
     month: String,
     room: Option<i64>,
@@ -29,7 +101,7 @@ pub(super) struct Panel {
     revision: Option<i64>,
     after: Vec<i64>,
     pub details: Option<(i64, Vec<Detail>)>,
-    export: Option<mpsc::Receiver<Result<(), String>>>,
+    export: Option<mpsc::Receiver<Result<String, String>>>,
     notice: String,
 }
 impl Default for Panel {
@@ -99,15 +171,33 @@ impl Panel {
             if ui.button("读取用量").clicked() {
                 op = Some(self.first_page());
             }
+            if ui.add_enabled(self.export.is_none(),egui::Button::new("核对本机 CSV")).clicked()
+                && let Some(file)=rfd::FileDialog::new().add_filter("原始用量账单",&["csv"]).pick_file(){
+                let (tx,rx)=mpsc::channel();
+                self.export=Some(rx);
+                self.notice="正在核对本机账单…".into();
+                let ctx=ui.ctx().clone();
+                std::thread::spawn(move||{
+                    let result=std::fs::File::open(file).map_err(|_|"无法打开本机账单".to_owned())
+                        .and_then(orange_program::usage::audit::verify).map(|s|if s.shows==0{
+                            "CSV 只有表头，无可核对的场次".to_owned()
+                        }else{format!(
+                            "本机 CSV 内部核对一致 · {} 场 / {} 代 / {} 路明细 · 已记录 {} 分 · 直播中 {} 场，观测不完整 {} 场，历史未计量 {} 场 · 拒绝 {} 条异常读数",
+                            s.shows,s.generations,s.outputs,s.cost_fen,s.live,s.partial,s.unmetered,s.rejected_checkpoints
+                        )});
+                    let _=tx.send(result);
+                    ctx.request_repaint();
+                });
+            }
         });
         if let Some(rx) = &self.export {
             match rx.try_recv() {
                 Ok(result) => {
-                    self.notice = result.map_or_else(|e| e, |_| "CSV 已保存".into());
+                    self.notice = result.unwrap_or_else(|e| format!("账单处理失败 · {e}"));
                     self.export = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    self.notice = "导出任务已中断".into();
+                    self.notice = "账单处理任务已中断".into();
                     self.export = None;
                 }
                 _ => {}
@@ -153,6 +243,9 @@ impl Panel {
                     },
                 );
             }
+        }
+        if r.totals.rejected > 0 {
+            ui.colored_label(ui.visuals().warn_fg_color,format!("当前范围内已拒绝 {} 条异常用量读数。费用只按已接收的累计读数计算，请展开对应场次核对。",r.totals.rejected));
         }
         if r.unknown > 0 {
             ui.label(format!(
@@ -219,7 +312,8 @@ impl Panel {
                     .enable_all()
                     .build()
                     .map_err(|e| e.to_string())
-                    .and_then(|rt| rt.block_on(download(&base, &token, &month, room, &file)));
+                    .and_then(|rt| rt.block_on(download(&base, &token, &month, room, &file)))
+                    .map(|_| "CSV 已保存".to_owned());
                 let _ = tx.send(res);
                 ctx.request_repaint();
             });
@@ -233,6 +327,12 @@ impl Panel {
                     super::calendar::state(&l.state),
                     coverage(&l.coverage)
                 ));
+                if l.rejected > 0 {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        format!("有 {} 条用量读数校验未通过", l.rejected),
+                    );
+                }
                 if l.coverage != "unmetered" {
                     if let Some(ms) = l.gpu_engine_ms {
                         ui.label(format!(
@@ -258,29 +358,8 @@ impl Panel {
                     && *show == l.show
                 {
                     for run in runs {
-                        if let Some(s) = &run.sample {
-                            ui.label(format!(
-                                "第 {} 代 · {} UTC · {}",
-                                run.generation,
-                                run.seen_utc.as_deref().unwrap_or(""),
-                                if s.sealed {
-                                    "最终读数"
-                                } else {
-                                    "最后检查点"
-                                }
-                            ));
-                            for (id, out) in &s.outputs {
-                                ui.label(format!(
-                                    "{} · {:.2} 秒 · {} 字节 · {} 次重试",
-                                    id,
-                                    out.frames as f64 * 0.04,
-                                    out.bytes,
-                                    out.retries
-                                ));
-                            }
-                        } else {
-                            ui.label(format!("第 {} 代 · 未取得读数", run.generation));
-                        }
+                        ui.separator();
+                        generation(ui, run);
                     }
                 }
             });
@@ -332,4 +411,49 @@ pub(super) async fn download(
     file.flush().map_err(|e| e.to_string())?;
     file.persist(path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn generation_warning_shows_node_and_keeps_unavailable_distinct_from_zero() {
+        let run:Detail=serde_json::from_value(serde_json::json!({
+            "generation":2,"node":13,"began_utc":"2026-01-02 01:02:03","ended_utc":"2026-01-02 01:03:03",
+            "rejected":4,"issue":"counter_regression","seen_utc":"2026-01-02 01:03:00",
+            "sample":{"sequence":81,"programme_frames":25,"model_calls":2,"sealed":false,
+            "outputs":{"one":{"frames":25,"bytes":1500,"retries":1}}}
+        })).unwrap();
+        let old: Detail = serde_json::from_value(
+            serde_json::json!({"generation":1,"sample":null,"seen_utc":null}),
+        )
+        .unwrap();
+        let ctx = egui::Context::default();
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                generation(ui, &old);
+                generation(ui, &run);
+            });
+        });
+        let text = output
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        for expected in [
+            "节点 #13",
+            "此代次未记录",
+            "4 条异常读数",
+            "累计计数回退",
+            "最后检查点 #81",
+            "1500 字节",
+            "1 次重试",
+        ] {
+            assert!(text.contains(expected), "{expected}");
+        }
+    }
 }

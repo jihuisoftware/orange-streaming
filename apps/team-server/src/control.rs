@@ -144,17 +144,56 @@ pub async fn enqueue(
     Ok(n)
 }
 pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
-    let r=tx.query_opt("SELECT s.attempts,CASE WHEN s.state='sending' THEN c.value::text END FROM os_schedules s
-        LEFT JOIN os_control_status c ON c.schedule=s.id AND c.generation=s.attempts WHERE s.team=$1 AND s.id=$2",&[&team,&id]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
+    let r = tx
+        .query_opt(
+            "SELECT s.attempts,CASE WHEN s.state='sending' THEN c.value::text END,
+        r.usage_rejected,r.usage_issue,u.outputs::text FROM os_schedules s
+        LEFT JOIN os_control_status c ON c.schedule=s.id AND c.generation=s.attempts
+        LEFT JOIN os_playout_runs r ON r.schedule=s.id AND r.generation=s.attempts
+        LEFT JOIN os_usage_generations u ON u.schedule=r.schedule AND u.generation=r.generation
+        WHERE s.team=$1 AND s.id=$2",
+            &[&team, &id],
+        )
+        .await
+        .map_err(|_| DB)?
+        .ok_or(StatusCode::NOT_FOUND)?;
     let generation = r.get(0);
     let status: Value = r
         .get::<_, Option<&str>>(1)
         .and_then(|v| serde_json::from_str(v).ok())
         .unwrap_or_default();
     let rows=tx.query("SELECT id,kind,state FROM os_live_cues WHERE schedule=$1 AND generation=$2 ORDER BY id DESC LIMIT 16",&[&id,&generation]).await.map_err(|_|DB)?;
+    // Use the persisted reading for the same generation. The status packet
+    // may carry a newer but rejected meter alongside valid connection data.
+    let meters = r
+        .get::<_, Option<&str>>(4)
+        .and_then(|raw| {
+            serde_json::from_str::<
+                    std::collections::BTreeMap<String, orange_program::usage::Output>,
+                >(raw)
+                .ok()
+        })
+        .unwrap_or_default();
+    let mut delivery = vec![];
+    if let Some(items) = status["delivery"].as_array() {
+        for item in items {
+            let mut entry = item.clone();
+            if let Some(fields) = entry.as_object_mut() {
+                fields.remove("meter");
+            }
+            if let Ok(mut target) =
+                serde_json::from_value::<orange_program::viewing::Delivery>(entry)
+            {
+                target.meter = meters.get(&target.destination).cloned();
+                delivery.push(target);
+            }
+        }
+    }
     Ok(Console {
+        usage_rejected: r.get("usage_rejected"),
+        usage_issue: r.get("usage_issue"),
         scene_control: serde_json::from_value(status["scene_control"].clone()).ok(),
-        delivery: serde_json::from_value(status["delivery"].clone()).unwrap_or_default(),
+        delivery,
         observations: crate::viewing::latest(tx, team, id, generation).await?,
         audience: crate::audience::feed(tx, id).await?,
         show: id,
