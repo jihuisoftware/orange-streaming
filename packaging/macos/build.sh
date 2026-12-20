@@ -55,6 +55,9 @@ for tool in orange-streaming orange-avatar-worker orange-media-worker; do
     install -m 755 "$bin/$tool" "$app/Contents/MacOS/$tool"
 done
 cp docs/scene-studio.md docs/native-capture.md docs/native-media.md docs/sound-desk.md docs/studio-output.md docs/team-scenes.md "$app/Contents/Resources/"
+cargo xtask notices "$target" "$app/Contents/Resources"
+test -s "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+test -s "$app/Contents/Resources/components.json"
 if [ "$distribute" = 1 ]; then
     sign_distribution
 else
@@ -63,6 +66,8 @@ else
     codesign --force --sign - "$app"
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
+
+"$app/Contents/MacOS/orange-streaming" --check-notices
 
 # Exercise both packaged processes and the shared Unix-domain PCM endpoint.
 # The probe never enumerates, prompts for or opens a user device.

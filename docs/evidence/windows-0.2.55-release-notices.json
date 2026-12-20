@@ -1,0 +1,187 @@
+{
+  "version": "0.2.55",
+  "host": "Windows x64 10.0.26300.0",
+  "native_macos": false,
+  "legal_review_complete": false,
+  "notice_checks": [
+    {
+      "profile": "windows",
+      "version": "0.2.55",
+      "components": 309,
+      "texts": 218,
+      "characters": 4,
+      "fonts": 4,
+      "bundled_sqlite": "3.50.2",
+      "review": [
+        "hexf-parse 0.2.1"
+      ],
+      "component_hash": "e709dab0ee2e034acfae4635308cb96348aa5276874e16d20c7f058bdf01e046",
+      "notice_hash": "1b27e1876cdf36c0ffb5ebd376cf9c23e0f5351d286fb1bafe1ed75eb7f77908"
+    },
+    {
+      "profile": "node",
+      "version": "0.2.55",
+      "components": 215,
+      "texts": 155,
+      "characters": 4,
+      "fonts": 0,
+      "bundled_sqlite": "3.50.2",
+      "review": [],
+      "component_hash": "a469fd6d0a6989f31975792eb2d81ba27555476a5bd26db5c1763b02e462f6f1",
+      "notice_hash": "d45bf708f779f312b86959ec654932d362e67e4f6cdbcd7c69d079d17a524a7f"
+    },
+    {
+      "profile": "aarch64-apple-darwin",
+      "version": "0.2.55",
+      "components": 287,
+      "texts": 202,
+      "characters": 4,
+      "fonts": 4,
+      "bundled_sqlite": null,
+      "review": [
+        "block 0.1.6",
+        "block2 0.6.2",
+        "dispatch 0.2.0",
+        "dispatch2 0.3.1",
+        "hexf-parse 0.2.1",
+        "objc2 0.6.5",
+        "objc2-app-kit 0.3.2",
+        "objc2-audio-toolbox 0.3.2",
+        "objc2-av-foundation 0.3.2",
+        "objc2-avf-audio 0.3.2",
+        "objc2-core-audio 0.3.2",
+        "objc2-core-audio-types 0.3.2",
+        "objc2-core-foundation 0.3.2",
+        "objc2-core-graphics 0.3.2",
+        "objc2-core-media 0.3.2",
+        "objc2-core-video 0.3.2",
+        "objc2-encode 4.1.0",
+        "objc2-foundation 0.3.2",
+        "objc2-metal 0.3.2",
+        "objc2-screen-capture-kit 0.3.2",
+        "objc2-speech 0.3.2",
+        "objc2-video-toolbox 0.3.2"
+      ],
+      "component_hash": "09a5eb147b78955cbefb38cb34dbb5996cdb03444319ca6d20e2a2c89b60bf85",
+      "notice_hash": "b70dc18d08b0cc4b9fbf8393dea044705bb3144c9eb06ffaab9439f56d13aeac"
+    },
+    {
+      "profile": "x86_64-apple-darwin",
+      "version": "0.2.55",
+      "components": 287,
+      "texts": 202,
+      "characters": 4,
+      "fonts": 4,
+      "bundled_sqlite": null,
+      "review": [
+        "block 0.1.6",
+        "block2 0.6.2",
+        "dispatch 0.2.0",
+        "dispatch2 0.3.1",
+        "hexf-parse 0.2.1",
+        "objc2 0.6.5",
+        "objc2-app-kit 0.3.2",
+        "objc2-audio-toolbox 0.3.2",
+        "objc2-av-foundation 0.3.2",
+        "objc2-avf-audio 0.3.2",
+        "objc2-core-audio 0.3.2",
+        "objc2-core-audio-types 0.3.2",
+        "objc2-core-foundation 0.3.2",
+        "objc2-core-graphics 0.3.2",
+        "objc2-core-media 0.3.2",
+        "objc2-core-video 0.3.2",
+        "objc2-encode 4.1.0",
+        "objc2-foundation 0.3.2",
+        "objc2-metal 0.3.2",
+        "objc2-screen-capture-kit 0.3.2",
+        "objc2-speech 0.3.2",
+        "objc2-video-toolbox 0.3.2"
+      ],
+      "component_hash": "096d220090895dfa9d13e0998ef6697df3d7a5df024e581902442b0e13a7fb63",
+      "notice_hash": "4dd488524c974219d6143fcb4b7d4fd9e7e564be0640089564f9cc6e4dc82c35"
+    }
+  ],
+  "installed_layout_filter_test": true,
+  "windows_msi": {
+    "version": "0.2.55",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "f5208f46e4107ff322fd78670de75b4a569554b653ad994b47405a3f13f58354",
+    "files_checked": 11,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.03,
+        "duration_ms": 10040,
+        "bytes": 352008,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 252,
+          "samples": 481280,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 30.01,
+        "duration_ms": 10033,
+        "bytes": 426283,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 302,
+          "samples": 480256,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.05,
+        "duration_ms": 10040,
+        "bytes": 352008,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  },
+  "node_archive": {
+    "files_checked": 9,
+    "sha256": "f3f62d02e18c1600040c9120e952379dcad86e434fea5dccf99b5bddcbf1b973"
+  }
+}

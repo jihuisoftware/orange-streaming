@@ -10,6 +10,8 @@ mod history;
 mod listening;
 #[cfg(windows)]
 mod microphone;
+#[cfg(any(windows, target_os = "macos"))]
+mod notices;
 mod presenter;
 mod programme;
 #[cfg(windows)]
@@ -65,6 +67,15 @@ fn main() -> eframe::Result {
 fn run_app() -> eframe::Result {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
+    #[cfg(any(windows, target_os = "macos"))]
+    if first.as_deref() == Some(std::ffi::OsStr::new("--check-notices")) {
+        if args.next().is_some() {
+            return Err(eframe::Error::AppCreation(
+                "usage: orange-streaming --check-notices".into(),
+            ));
+        }
+        return notices::check().map_err(|e| eframe::Error::AppCreation(e.into()));
+    }
     #[cfg(any(windows, target_os = "macos"))]
     if first.as_deref() == Some(std::ffi::OsStr::new("--check-programme")) {
         return production::worker::trial::check(args);

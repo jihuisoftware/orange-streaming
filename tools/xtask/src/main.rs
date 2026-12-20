@@ -41,6 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("{}",serde_json::to_string_pretty(&src.report)?);Ok(())
         }
         [a,b,dest] if a=="avatar" && b=="fox-source" => fox_source::generate(Path::new(dest)),
+        [cmd,profile,out] if cmd=="notices" =>notices::generate(profile.to_str().ok_or("invalid profile")?,Path::new(out)),
         [cmd] if cmd=="package-windows" => package::windows(),
         [cmd] if cmd=="package-windows-signed" => package::signing::package(),
         [cmd, dir] if cmd=="verify-windows-signed" => package::signing::verify(Path::new(dir)),
@@ -85,11 +86,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             character_samples::generate(Path::new(root))
         }
         [command, file] if command == "replay" => verify(Path::new(file)),
-        _ => Err("usage: cargo xtask package-windows | package-node | package-windows-signed | verify-windows-signed DIR | replay FILE | avatar check PACK | avatar inspect-glb MODEL.glb | avatar render PACK MOUTH IMAGE | avatar bench PACK SECONDS | avatar export-blender-kit PARENT | avatar verify-blender BLENDER EXPORT_DRIVER NEW_DIRECTORY | avatar fox-source OUTPUT.glb | avatar generate-samples DIRECTORY".into()),
+        _ => Err("usage: cargo xtask notices PROFILE OUTPUT_DIRECTORY | package-windows | package-node | package-windows-signed | verify-windows-signed DIR | replay FILE | avatar check PACK | avatar inspect-glb MODEL.glb | avatar render PACK MOUTH IMAGE | avatar bench PACK SECONDS | avatar export-blender-kit PARENT | avatar verify-blender BLENDER EXPORT_DRIVER NEW_DIRECTORY | avatar fox-source OUTPUT.glb | avatar generate-samples DIRECTORY".into()),
     }
 }
 mod blender;
 mod character_samples;
 mod fox_source;
 mod glb;
+mod notices;
 mod package;

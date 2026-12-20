@@ -100,6 +100,8 @@ struct Studio {
     handoff: transfer::Panel,
     #[cfg(any(windows, target_os = "macos"))]
     quick: crate::production::worker::trial::Panel,
+    #[cfg(any(windows, target_os = "macos"))]
+    notices: crate::notices::Panel,
     window_probe: crate::window_probe::Panel,
     sound_probe: crate::production::worker::audio_check::Panel,
     production: crate::production::Panel,
@@ -144,6 +146,8 @@ impl Studio {
             handoff: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
             quick: Default::default(),
+            #[cfg(any(windows, target_os = "macos"))]
+            notices: Default::default(),
             window_probe: Default::default(),
             sound_probe: Default::default(),
             production,
@@ -252,7 +256,11 @@ impl Studio {
 
     fn can_switch(&self) -> bool {
         #[cfg(any(windows, target_os = "macos"))]
-        if self.team.is_some() || self.handoff.visible() || self.quick.visible() {
+        if self.team.is_some()
+            || self.handoff.visible()
+            || self.quick.visible()
+            || self.notices.visible()
+        {
             return false;
         }
         !self.closing
@@ -290,6 +298,8 @@ impl Studio {
                 if ui.add_enabled(!self.handoff.visible() && !self.closing,egui::Button::new("房间移交")).clicked(){
                     self.handoff.open();
                 }
+                #[cfg(any(windows,target_os="macos"))]
+                self.notices.button(ui);
                 ui.weak("独立草稿 · 自动保存到本机");
             });
             #[cfg(target_os="macos")]
@@ -315,7 +325,8 @@ impl Studio {
                         && !self.rooms.visible()
                         && self.team.is_none()
                         && !self.handoff.visible()
-                        && !self.quick.visible();
+                        && !self.quick.visible()
+                        && !self.notices.visible();
                     #[cfg(not(any(windows, target_os = "macos")))]
                     let allow_take = !self.closing;
                     self.production.show(ui, &mut self.editor, allow_take);
@@ -329,6 +340,7 @@ impl Studio {
         #[cfg(any(windows, target_os = "macos"))]
         {
             self.quick.show(ctx);
+            self.notices.show(ctx);
             self.team_window(ctx);
             let mut panel = std::mem::take(&mut self.handoff);
             panel.show(ctx, Some(self));

@@ -36,6 +36,7 @@ pub struct Studio {
     new_title: String,
     room_error: String,
     quick: crate::production::worker::trial::Panel,
+    notices: crate::notices::Panel,
     handoff: crate::scene_studio::transfer::Panel,
     relay: Option<crate::relay::Relay>,
     relay_error: String,
@@ -93,6 +94,7 @@ impl Studio {
             new_title: String::new(),
             room_error: String::new(),
             quick: Default::default(),
+            notices: Default::default(),
             handoff: Default::default(),
             relay: None,
             relay_error: String::new(),
@@ -420,11 +422,13 @@ impl eframe::App for Studio {
                 {
                     self.open_studio();
                 }
+                self.notices.button(ui);
             });
             ui.add_space(8.0);
         });
         self.handoff.show_legacy(ctx);
         self.quick.show(ctx);
+        self.notices.show(ctx);
         let mut create = false;
         if self.creating {
             egui::Window::new("新建直播间")

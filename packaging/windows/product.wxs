@@ -13,6 +13,8 @@
         <Directory Id="INSTALLFOLDER" Name="Orange Streaming">
           <Component Id="DesktopProgram" Guid="4FB3C6A5-9D69-4201-A4EE-9C4497217982">
             <File Id="DesktopExe" Source="$(var.DesktopExe)" />
+            <File Id="NoticeText" Source="THIRD-PARTY-NOTICES.txt" />
+            <File Id="ComponentIndex" Source="components.json" />
             <File Id="StudioGuide" Source="packaging/windows/studio.md" />
             <File Id="CharacterGuide" Source="packaging/windows/character-formats.md" />
             <File Id="BlenderGuide" Source="packaging/windows/blender-authoring.md" />

@@ -2,6 +2,7 @@
 // installed file with the local build, then exercise the extracted desktop.
 // No MSI registration or shell shortcut is created.
 import assert from "node:assert/strict";
+import { verify as verifyNotices } from "./release-notices.mjs";
 import { spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, statSync, constants } from "node:fs";
@@ -25,14 +26,16 @@ const payload=join(root,"cab","File");
 const names={DesktopExe:"orange-streaming.exe",AvatarWorkerExe:"orange-avatar-worker.exe",
     MediaWorkerExe:"orange-media-worker.exe",TeamServerExe:"orange-team-server.exe",
     CharacterGuide:"character-formats.md",BlenderGuide:"blender-authoring.md",
-    StudioGuide:"studio.md",TeamGuide:"team-service.md",PlatformGuide:"platforms.md"};
+    StudioGuide:"studio.md",TeamGuide:"team-service.md",PlatformGuide:"platforms.md",
+    NoticeText:"THIRD-PARTY-NOTICES.txt",ComponentIndex:"components.json"};
 assert.deepEqual(readdirSync(payload).sort(),Object.keys(names).sort());
 for (const [id,name] of Object.entries(names)) {
     const expected=name.endsWith(".exe")?join(target,"release",name):resolve("packaging/windows",name);
-    assert.equal(digest(join(payload,id)),digest(expected),name);
+    if(!["NoticeText","ComponentIndex"].includes(id)) assert.equal(digest(join(payload,id)),digest(expected),name);
     copyFileSync(join(payload,id),join(packageDir,name),constants.COPYFILE_EXCL);
 }
 
+verifyNotices(packageDir,"windows");
 const data=join(root,"隔离 用户"), orange=join(data,"Orange Streaming");
 mkdirSync(join(orange,"SceneStudio"),{recursive:true});
 const marker=join(orange,"SceneStudio","draft.json");
@@ -49,6 +52,10 @@ function run(args,pass=true,exe=binary) {
     assert.deepEqual(readdirSync(join(orange,"SceneStudio")),["draft.json"]);
     assert.ok(!readdirSync(root).some(name=>name.startsWith("orange-trial-")),"leaked scratch files");
 }
+run(["--check-notices"]);
+const noNotices=join(root,"missing-notices.exe");
+copyFileSync(binary,noNotices,constants.COPYFILE_EXCL);
+run(["--check-notices"],false,noNotices);
 const ff=(exe,args)=>execFileSync(join(process.env.FFMPEG_BIN??"",exe+".exe"),args,{windowsHide:true,maxBuffer:16*1024*1024});
 function decode(file,r) {
     const {streams,packets}=JSON.parse(ff("ffprobe",["-v","error","-show_packets","-show_streams",

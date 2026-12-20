@@ -140,6 +140,7 @@ fn build_msi(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
     let inputs = tempfile::Builder::new()
         .prefix("wix-inputs-")
         .tempdir_in(dir)?;
+    crate::notices::generate("windows", inputs.path())?;
     let layout = Path::new("packaging/windows");
     fs::create_dir_all(inputs.path().join(layout))?;
     for file in [
@@ -196,6 +197,10 @@ fn build_node(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> 
     let stage = tempfile::tempdir_in(dir)?;
     let inputs = stage.path();
     let mut sums = BTreeMap::new();
+    crate::notices::generate("node", inputs)?;
+    for file in crate::notices::FILES {
+        sums.insert(file.to_owned(), hash(inputs.join(file))?);
+    }
     for &(_, bin) in &EXECUTABLES[1..] {
         let path = paths.get(bin).ok_or("missing release binary")?;
         let name = format!("{bin}.exe");

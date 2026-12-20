@@ -192,8 +192,18 @@ fn check_embedded(release: &Release, msi: &Path) -> Result<()> {
         return Err("unable to extract embedded cabinet".into());
     }
     let extracted = work.path().join("cab/File");
-    if fs::read_dir(&extracted)?.count() != 9 {
+    if fs::read_dir(&extracted)?.count() != 9 + crate::notices::FILES.len() {
         return Err("unexpected cabinet contents".into());
+    }
+    let expected = work.path().join("expected");
+    crate::notices::generate("windows", &expected)?;
+    for (id, name) in ["NoticeText", "ComponentIndex"]
+        .into_iter()
+        .zip(crate::notices::FILES)
+    {
+        if hash(extracted.join(id))? != hash(expected.join(name))? {
+            return Err(format!("installer changed {name}").into());
+        }
     }
     for (id, bin) in EXECUTABLES {
         if hash(extracted.join(id))?

@@ -112,6 +112,12 @@ impl Package {
                 ("AvatarWorkerExe", "orange-avatar-worker.exe"),
                 ("MediaWorkerExe", "orange-media-worker.exe"),
             ];
+            if parts.as_slice() >= [0, 2, 55].as_slice() {
+                expected.extend([
+                    ("NoticeText", "THIRD-PARTY-NOTICES.txt"),
+                    ("ComponentIndex", "components.json"),
+                ]);
+            }
             if parts.as_slice() >= [0, 2, 0].as_slice() {
                 expected.push(("StudioGuide", "studio.md"));
             }
@@ -396,9 +402,20 @@ fn verify_packaged_release_without_installing() -> Result<()> {
         .ok_or("missing target directory")?
         .join("release");
     let guides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/windows");
+    let generated = tempfile::tempdir()?;
+    if !std::process::Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["notices", "windows"])
+        .arg(generated.path())
+        .status()?
+        .success()
+    {
+        return Err("could not reproduce release attributions".into());
+    }
     for (name, expected) in &package.files {
         let path = if name.ends_with(".exe") {
             release.join(name)
+        } else if matches!(*name, "THIRD-PARTY-NOTICES.txt" | "components.json") {
+            generated.path().join(name)
         } else {
             guides.join(name)
         };
