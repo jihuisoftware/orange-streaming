@@ -290,7 +290,7 @@ impl Panel {
         {
             self.observations = Default::default();
         }
-        self.speaker = Default::default();
+        self.speaker.new_session();
         self.last_file = None;
         self.note.clear();
         self.ending = false;
@@ -514,6 +514,9 @@ impl Panel {
                 });
             }
             self.backup.show(ui, || Some(editor.saved_scenes()));
+            if self.host.enabled {
+                self.speaker.prepare_model(ui);
+            }
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button("选择录像目录…").clicked()

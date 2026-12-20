@@ -56,8 +56,11 @@
 
 ## 中文语音提问
 
+启用本场主持人后，可展开「本机问答模型 · 可选预热」读取本机已安装的 Ollama 模型或输入名称。预热只提交所选模型名称与运行选项，使用本机内存，服务仍可能卸载模型。进入输出时保留选择。取消或失败后可重新预热，普通节目不需要执行此步骤。
+
 在独立工作台启用本场主持人，切入角色所在的场景，打开「本机模型问答」。点击「读取提问麦克风」后选择设备，按住按钮或 F8，确认出现电平后说话。松开后先核对转写，点击填入或替换，确认文字后再发给本机模型。可随时丢弃草稿。提问音频使用内存缓冲，最长 30 秒。节目麦克风是另一条音轨，若已送出，它仍可能播出操作者的声音。
 
+- 主持正在讲解、生成或播报时，按住提问先暂停节目单并取消当前轮次。等待节目端确认当前轮次已打断且角色音轨已停声，继续按住才会打开提问设备。等待中松开、超过 3 秒、切换场景或主持变化均不收音。若取消提问，请按需手动继续节目单。待审回答要先由操作者处理。
 - Windows 使用本机简体中文识别引擎。若语言组件不可用，可直接打字。
 - macOS 开发包通过 Speech.framework 请求语音识别权限，并单独请求麦克风权限。仅在简体中文识别器可用、报告[支持本机识别](https://developer.apple.com/documentation/Speech/SFSpeechRecognizer/supportsOnDeviceRecognition)且请求要求本机识别时，才提交内存音频。缺少授权或本机能力时保留文字入口，不降级到联网听写。应用包内包含[语音识别用途说明](https://developer.apple.com/documentation/bundleresources/information-property-list/nsspeechrecognitionusagedescription)。
 - 语音任务绑定场次、场景版本、主持交接和当前问答代次。失焦、Esc、收起面板、进入备用、真人接管或切场会取消任务。用户已经明确填入提问框的文字仍可修改。输入中断或过期结果不会自动提交。
@@ -85,7 +88,31 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::tests
 node tools/test-support/studio-host-report.mjs $env:ORANGE_OUTPUT_TEST_HOME ai
 ```
 
-验证脚本逐包检查视频时间，解码录制文件中的 AAC，分别测量角色首次讲解、交还后的续播和插播。接管前后各留 200 ms 余量，检查两次接管、最后一次交还后原有暂停以及等待审核时的静音。本用例只有角色声音，实际使用时接管会保留其他音轨。脚本还核对六个节目采样点的商品标题与字幕区域。交接回执耗时指媒体进程接受请求到编码提交的间隔，平台侧声音延迟需要单独测量。
+验证脚本逐包检查视频时间，解码录制文件中的 AAC，分别测量角色首次讲解、交还后的续播和插播。接管前后各留 200 ms 余量，检查两次接管、最后一次交还后原有暂停以及等待审核时的静音。两组都在最后复验节目单和插播的语音打断，检查过期请求被拒绝、游标冻结和录音中的停声。测试直接发送按键对应命令，未打开麦克风。本用例只有角色声音，实际使用时接管会保留其他音轨。脚本还核对六个节目采样点的商品标题与字幕区域。交接回执耗时指媒体进程接受请求到编码提交的间隔，平台侧声音延迟需要单独测量。
+
+### 热机问答和打断延迟
+
+Windows 需本机模型、中文合成与离线识别、FFmpeg 和 release 版媒体及形象进程。以下命令使用本机回环收流，合成普通话模拟松键后的音频，跳过手动校对。模型回答按句播报。每次使用新的证据目录，模型和已安装的音色由测试机提供。
+
+```powershell
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/dialogue-$([guid]::NewGuid())").FullName
+$env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"
+foreach ($voice in "1","0") {
+    $env:ORANGE_TEST_VOICE_INPUT = $voice
+    foreach ($actor in "orange-duck","studio-fox") {
+        $env:ORANGE_TEST_CHARACTER = $actor
+        cargo test --locked -p orange-media-worker --test interop latency::measure_thirty_warm_turns_and_programme_interruptions -- --ignored --exact
+        if ($LASTEXITCODE) { throw "问答测试失败" }
+    }
+}
+$env:ORANGE_TEST_CHARACTER = "orange-duck"
+cargo test --locked -p orange-media-worker --test interop latency::cancel_before_first_speech_during_generation_and_synthesis -- --ignored --exact
+if ($LASTEXITCODE) { throw "取消测试失败" }
+node tools/test-support/dialogue-report.mjs $env:ORANGE_TEST_NATIVE_EVIDENCE
+```
+
+每组 30 轮，按从小到大第 15 和第 29 项分别计算 P50 和 P95。输出依次保留听写、提交问题到首句开始合成、合成到开始播放、开始播放到可闻事件、首音总时长、确认打断到节目停声的毫秒数。可闻事件取角色音轨首个超过能量阈值的 20 ms 窗口，计时包含编码与事件到达。阶段分位数不能直接相加。另在生成和首句合成中各取消 10 次，解码独立接收端的声音检查是否有迟到输出。完成采样不代表达标，请核对报告内的两项判定。[Windows 本机样本](evidence/windows-0.2.44-dialogue.json)
 
 ## 评论选答与观看核验
 

@@ -1,4 +1,5 @@
 mod dictation;
+mod model;
 use crate::production::{nonce, worker::Run};
 use eframe::egui;
 use serde_json::{Value, json};
@@ -20,7 +21,7 @@ pub(crate) struct Live {
     waiting: Option<Waiting>,
     review: Option<(u64, u64, String)>,
     line: String,
-    model: String,
+    model: model::Model,
     question: String,
     voice: dictation::Voice,
     voice_allowed: bool,
@@ -128,6 +129,23 @@ fn script_controls(ui: &mut egui::Ui, s: &Value) -> Option<Value> {
 }
 
 impl Live {
+    pub(crate) fn new_session(&mut self) {
+        let model = std::mem::take(&mut self.model);
+        *self = Self {
+            model,
+            ..Default::default()
+        };
+    }
+    pub(crate) fn prepare_model(&mut self, ui: &mut egui::Ui) {
+        ui.collapsing("本机问答模型 · 可选预热", |ui| {
+            ui.weak("仅连接本机 Ollama。预热会占用内存，不会提交问题或开启麦克风。");
+            self.model.show(ui);
+        });
+    }
+    #[cfg(test)]
+    pub(in crate::production) fn warm_test(&mut self, name: &str) -> Duration {
+        self.model.warm_test(name)
+    }
     #[cfg(all(windows, test))]
     pub(in crate::production) fn synthetic_question(&mut self) -> String {
         let pcm = orange_voice::programme_pcm("请问，这个杯子是什么颜色？", &|| false)
@@ -146,6 +164,7 @@ impl Live {
         self.question.clone()
     }
     pub(crate) fn guard_voice(&mut self, ctx: &egui::Context, snapshot: Option<&Value>) {
+        self.model.tick(ctx);
         self.voice_allowed = self.waiting.is_none() && snapshot.is_some();
         self.voice
             .guard(ctx, snapshot.filter(|_| self.voice_allowed));
@@ -403,11 +422,11 @@ impl Live {
         });
         let expanded=ui.collapsing("本机模型问答",|ui|{
                 ui.weak(if review_required{"只向本机 Ollama 提问，等待人工审核。"}else{"只向本机 Ollama 提问，回答将直接分句播出。"});
-                ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(256).hint_text("已安装的模型名称"));
-                if self.voice_allowed && self.waiting.is_none(){self.voice.show(ui,s,&mut self.question);}
+                self.model.show(ui);
+                if self.voice_allowed && self.waiting.is_none(){self.voice.show(ui,s,&mut self.question,Some(run));}
                 ui.add(egui::TextEdit::multiline(&mut self.question).desired_rows(2).desired_width(f32::INFINITY).char_limit(800).hint_text("输入观众问题"));
-                if ui.add_enabled(!self.model.trim().is_empty()&&self.model.trim().len()<=256&&!self.question.trim().is_empty(),egui::Button::new(if review_required{"生成待审回答"}else{"生成并播报"})).clicked(){
-                    self.dispatch(run,s,json!({"command":"ask","model":self.model.trim(),"question":self.question.trim()}));
+                if ui.add_enabled(self.model.can_ask()&&!self.question.trim().is_empty(),egui::Button::new(if review_required{"生成待审回答"}else{"生成并播报"})).clicked(){
+                    self.dispatch(run,s,json!({"command":"ask","model":self.model.name(),"question":self.question.trim()}));
                 }
             });
         if expanded.body_returned.is_none() {

@@ -127,6 +127,10 @@ enum Command {
         text: String,
     },
     Interrupt,
+    BeginQuestion {
+        scene_version: u64,
+        generation: u64,
+    },
     SetEnabled {
         id: String,
         enabled: bool,
@@ -193,6 +197,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
     ) {
         match room.standby.permit() {
@@ -209,6 +214,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::BeginQuestion { .. }
     ) {
         match room.handoff.role_command(host_revision) {
             Ok(permit) => Some(permit),
@@ -442,6 +448,30 @@ fn control(
             Ok(id) => serde_json::json!({"generation":id}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::BeginQuestion {
+            scene_version,
+            generation,
+        } => {
+            let Some(voice) = room.voice.as_ref().filter(|_| room.local_handoff) else {
+                return serde_json::json!({"error":"no live presenter"});
+            };
+            if !room
+                .scenes
+                .as_ref()
+                .is_some_and(|s| s.host_ready() && s.can_resume(Some(scene_version)))
+                || !monitor::accepts_native_cues()
+            {
+                return serde_json::json!({"error":"scene changed"});
+            }
+            match voice.interrupt_for_question(generation, || {
+                if let Some(script) = &room.script {
+                    script.hold();
+                }
+            }) {
+                Some(next) => serde_json::json!({"interrupted":true,"generation":next}),
+                None => serde_json::json!({"error":"cue changed"}),
+            }
+        }
         Command::Interrupt => {
             if let Some(v) = &room.voice {
                 if let Some(script) = &room.script {

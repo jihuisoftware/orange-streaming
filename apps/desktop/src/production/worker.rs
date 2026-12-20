@@ -218,11 +218,15 @@ impl State {
             .is_some_and(|received| received.elapsed() > Duration::from_secs(3))
     }
 }
+enum Request {
+    Command(Value),
+    AwaitSilence(u64),
+}
 pub(crate) struct Run {
     input_key: Option<String>,
     shared: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
-    commands: mpsc::SyncSender<Value>,
+    commands: mpsc::SyncSender<Request>,
     thread: Option<thread::JoinHandle<()>>,
 }
 impl Run {
@@ -347,8 +351,46 @@ impl Run {
             .map_err(|_| "无法启动主持交接")?;
         Ok(rx)
     }
+    /// Voice interruption bypasses the normal command queue and scene preload.
+    pub(in crate::production) fn begin_question(
+        &self,
+        revision: u64,
+        scene: u64,
+        generation: u64,
+    ) -> Result<mpsc::Receiver<Result<u64>>> {
+        if self.stopping() {
+            return Err(CLOSED);
+        }
+        let connection = self.shared.lock().unwrap().operator.clone().ok_or(BROKEN)?;
+        let (tx, rx) = mpsc::channel();
+        let wake = self.commands.clone();
+        thread::Builder::new()
+            .name("studio-voice-interrupt".into())
+            .spawn(move || {
+                let command = json!({
+                    "command": "begin_question",
+                    "scene_version": scene,
+                    "generation": generation,
+                    "host_revision": revision
+                });
+                let reply = connection.call(command).and_then(|reply| {
+                    reply["generation"]
+                        .as_u64()
+                        .filter(|&n| n > generation && reply["interrupted"] == true)
+                        .ok_or("主持状态已变化")
+                });
+                if let Ok(id) = reply {
+                    // Wake the snapshot reader. Keep a single writer to prevent
+                    // late snapshots from moving session state backwards.
+                    let _ = wake.try_send(Request::AwaitSilence(id));
+                }
+                let _ = tx.send(reply);
+            })
+            .map_err(|_| "无法发出语音打断请求")?;
+        Ok(rx)
+    }
     pub(super) fn try_command(&self, cmd: Value) -> bool {
-        !self.stopping() && self.commands.try_send(cmd).is_ok()
+        !self.stopping() && self.commands.try_send(Request::Command(cmd)).is_ok()
     }
     pub fn send(&self, cmd: Value) {
         if !self.try_command(cmd) {
@@ -370,7 +412,7 @@ fn manage(
     ctx: &egui::Context,
     state: &Mutex<State>,
     stop: &AtomicBool,
-    commands: mpsc::Receiver<Value>,
+    commands: mpsc::Receiver<Request>,
     probe: bool,
 ) -> Result<()> {
     if !probe && !inspect(exe, config)?.ready() {
@@ -392,6 +434,7 @@ fn manage(
     }
     let mut last_good = Instant::now();
     let mut command: Option<Value> = None;
+    let mut awaiting: Option<(u64, Instant)> = None;
     let mut taking = false;
     let (prepared, ready) = mpsc::channel();
     let mut result = Ok(());
@@ -440,6 +483,15 @@ fn manage(
                     && config["destinations"] == json!([]);
                 {
                     let mut guard = state.lock().unwrap();
+                    if let Some((id, _)) = awaiting
+                        && (snapshot["cue"]["generation"]
+                            .as_u64()
+                            .is_some_and(|n| n > id)
+                            || (snapshot["cue"]["generation"] == id
+                                && snapshot["cue"]["silenced"] == true))
+                    {
+                        awaiting = None;
+                    }
                     guard.snapshot = snapshot;
                     guard.received = Some(last_good);
                 }
@@ -459,7 +511,13 @@ fn manage(
             }
         }
         ctx.request_repaint();
-        command = commands.recv_timeout(Duration::from_millis(260)).ok();
+        let fast = awaiting.is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(1));
+        match commands.recv_timeout(Duration::from_millis(if fast { 25 } else { 260 })) {
+            Ok(Request::Command(cmd)) => command = Some(cmd),
+            Ok(Request::AwaitSilence(id)) => awaiting = Some((id, Instant::now())),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
     }
     // Closing stdin is also a stop request in independent mode. The recorder
     // drains and seals the current segment before this process can be reused.

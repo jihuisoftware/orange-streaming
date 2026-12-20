@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+orange-dialogue = { path = "../../crates/dialogue" }
 orange-youtube={path="../../crates/youtube"}
 orange-sessions={path="../../crates/sessions"}
 getrandom="0.4"
@@ -44,7 +45,6 @@ orange-credentials={path="../../crates/credentials"}
 chrono = {version="0.4",default-features=false,features=["clock","std"]}
 reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}
 rusqlite = { version = "0.37", features = ["bundled"] }
-orange-dialogue = { path = "../../crates/dialogue" }
 cpal = "0.16"
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util","fs"] }
 tokio-util={version="0.7",features=["io"]}

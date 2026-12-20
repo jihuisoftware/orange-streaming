@@ -71,6 +71,58 @@ fn binding(s: &Value) -> Option<Binding> {
         generation: s["cue"]["generation"].as_u64().unwrap_or(0),
     })
 }
+struct Pending {
+    before: Binding,
+    keyboard: bool,
+    response: mpsc::Receiver<Result<u64>>,
+    accepted: Option<u64>,
+    since: Instant,
+}
+fn held(ctx: &egui::Context, keyboard: bool) -> bool {
+    ctx.input(|i| {
+        if keyboard {
+            i.key_down(egui::Key::F8) && !i.key_released(egui::Key::F8)
+        } else {
+            i.pointer.primary_down() && !i.pointer.button_released(egui::PointerButton::Primary)
+        }
+    })
+}
+fn should_interrupt(s: &Value) -> bool {
+    matches!(
+        s["cue"]["state"].as_str(),
+        Some("thinking" | "synthesizing" | "speaking" | "approved")
+    ) || matches!(
+        s["rundown"]["state"].as_str(),
+        Some("playing" | "preparing" | "interrupted")
+    )
+}
+impl Pending {
+    fn ready(&mut self, now: &Binding, s: &Value) -> Result<bool> {
+        if self.before.session != now.session
+            || self.before.scene != now.scene
+            || self.before.handoff != now.handoff
+        {
+            return Err("场景或主持状态已变化，请再次按住提问");
+        }
+        if self.since.elapsed() >= Duration::from_secs(3) {
+            return Err("等待停声确认超时，未打开提问麦克风");
+        }
+        if self.accepted.is_none() {
+            match self.response.try_recv() {
+                Ok(ack) => self.accepted = Some(ack?),
+                Err(mpsc::TryRecvError::Disconnected) => return Err("打断请求未获确认"),
+                Err(mpsc::TryRecvError::Empty) => return Ok(false),
+            }
+        }
+        if now.generation == self.before.generation {
+            return Ok(false);
+        }
+        if self.accepted != Some(now.generation) || s["cue"]["state"] != "cancelled" {
+            return Err("角色已开始新一轮问答，未打开提问麦克风");
+        }
+        Ok(s["cue"]["silenced"] == true)
+    }
+}
 struct Job {
     binding: Binding,
     flags: Arc<Flags>,
@@ -89,13 +141,15 @@ pub(super) struct Voice {
     devices: Devices,
     selected: Option<usize>,
     scan: Option<mpsc::Receiver<Result<Devices>>>,
+    interrupt: Option<Pending>,
     job: Option<Job>,
     draft: Option<(Binding, String)>,
     note: Option<&'static str>,
 }
 impl Voice {
     pub fn cancel(&mut self) {
-        if self.job.take().is_some() || self.draft.is_some() {
+        let interrupted = self.interrupt.take().is_some();
+        if self.job.take().is_some() || self.draft.is_some() || interrupted {
             self.draft = None;
             self.note = Some("语音提问已取消");
         }
@@ -137,7 +191,7 @@ impl Voice {
     }
     /// Called even if the question editor is offscreen or the output panel closed.
     pub fn guard(&mut self, ctx: &egui::Context, s: Option<&Value>) {
-        if self.job.is_none() && self.draft.is_none() {
+        if self.job.is_none() && self.draft.is_none() && self.interrupt.is_none() {
             return;
         }
         let Some(bind) = s.and_then(binding) else {
@@ -151,17 +205,23 @@ impl Voice {
             self.cancel();
             return;
         }
+        if let Some(pending) = &self.interrupt {
+            if !held(ctx, pending.keyboard) {
+                self.interrupt = None;
+                self.note = Some("已松开，未开始收音。需要时请手动继续节目单。");
+            } else if pending.since.elapsed() >= Duration::from_secs(3)
+                || pending.before.session != bind.session
+                || pending.before.scene != bind.scene
+                || pending.before.handoff != bind.handoff
+            {
+                self.cancel();
+            }
+            return;
+        }
         let Some(job) = &self.job else {
             return;
         };
-        let down = ctx.input(|i| {
-            if job.keyboard {
-                i.key_down(egui::Key::F8) && !i.key_released(egui::Key::F8)
-            } else {
-                i.pointer.primary_down() && !i.pointer.button_released(egui::PointerButton::Primary)
-            }
-        });
-        if !down {
+        if !held(ctx, job.keyboard) {
             job.flags.held.store(false, Ordering::Release);
         }
         match job.result.try_recv() {
@@ -185,11 +245,36 @@ impl Voice {
         }
         self.job = None;
     }
-    pub fn show(&mut self, ui: &mut egui::Ui, s: &Value, target: &mut String) {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        target: &mut String,
+        run: Option<&super::Run>,
+    ) {
         let Some(bind) = binding(s) else {
             self.cancel();
             return;
         };
+        if let Some(mut pending) = self.interrupt.take() {
+            if !held(ui.ctx(), pending.keyboard) {
+                self.note = Some("已松开，未开始收音。需要时请手动继续节目单。");
+            } else {
+                match pending.ready(&bind, s) {
+                    Ok(true) => {
+                        self.start(ui.ctx().clone(), bind, pending.keyboard);
+                        return;
+                    }
+                    Ok(false) => {
+                        ui.strong("正在打断角色，请继续按住，看到收音电平后说话…");
+                        self.interrupt = Some(pending);
+                        ui.ctx().request_repaint_after(Duration::from_millis(20));
+                        return;
+                    }
+                    Err(e) => self.note = Some(e),
+                }
+            }
+        }
         if let Some(rx) = &self.scan {
             match rx.try_recv() {
                 Ok(Ok(list)) => {
@@ -209,6 +294,9 @@ impl Voice {
             }
         }
         ui.weak("提问只在本机转写，需校对并点击生成。不会打开节目麦克风。");
+        if should_interrupt(s) {
+            ui.weak("按下会先打断角色并暂停节目单，取消提问后请手动继续。");
+        }
         if !s["mix"]["microphone"].is_null() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -238,7 +326,18 @@ impl Voice {
             let key=!ui.ctx().wants_keyboard_input() && ui.input(|i|i.events.iter().any(|e|matches!(e,
                 egui::Event::Key{key:egui::Key::F8,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
             if enabled && ui.is_enabled() && ui.input(|i|i.focused) && (pointer||key){
-                self.start(ui.ctx().clone(),bind,key);
+                if should_interrupt(s){
+                    if let Some(run)=run {
+                        match run.begin_question(bind.handoff,bind.scene,bind.generation) {
+                            Ok(response)=>{
+                                self.interrupt=Some(Pending{before:bind,keyboard:key,response,accepted:None,since:Instant::now()});
+                                self.note=None;
+                                ui.ctx().request_repaint();
+                            }
+                            Err(e)=>self.note=Some(e),
+                        }
+                    }
+                }else{self.start(ui.ctx().clone(),bind,key);}
             }
         });
         if let Some(job) = &self.job {
@@ -326,6 +425,68 @@ mod tests {
         );
     }
     #[test]
+    fn microphone_waits_for_matching_interrupt_and_silence_in_either_order() {
+        for receipt_first in [true, false] {
+            let mut s = snapshot();
+            s["cue"]["state"] = "speaking".into();
+            assert!(should_interrupt(&s));
+            let (tx, response) = mpsc::channel();
+            let mut pending = Pending {
+                before: binding(&s).unwrap(),
+                keyboard: true,
+                response,
+                accepted: None,
+                since: Instant::now(),
+            };
+            let ready = |p: &mut Pending, s: &Value| p.ready(&binding(s).unwrap(), s);
+            if receipt_first {
+                tx.send(Ok(10)).unwrap();
+                assert_eq!(ready(&mut pending, &s), Ok(false));
+            }
+            s["cue"] = json!({"generation":10,"state":"cancelled"});
+            assert_eq!(ready(&mut pending, &s), Ok(false));
+            s["cue"]["silenced"] = true.into();
+            if !receipt_first {
+                assert_eq!(ready(&mut pending, &s), Ok(false));
+                tx.send(Ok(10)).unwrap();
+            }
+            assert_eq!(ready(&mut pending, &s), Ok(true));
+            s["cue"]["generation"] = 11.into();
+            assert!(ready(&mut pending, &s).is_err());
+            s["cue"]["generation"] = 10.into();
+            s["scene"]["version"] = 3.into();
+            assert!(ready(&mut pending, &s).is_err());
+            s["scene"]["version"] = 2.into();
+            pending.since -= Duration::from_secs(4);
+            assert!(ready(&mut pending, &s).is_err());
+        }
+    }
+    #[test]
+    fn early_release_disarms_pending_microphone_even_when_editor_is_hidden() {
+        let s = snapshot();
+        let (tx, response) = mpsc::channel();
+        let pending = Pending {
+            before: binding(&s).unwrap(),
+            keyboard: true,
+            response,
+            accepted: None,
+            since: Instant::now(),
+        };
+        let mut voice = Voice {
+            interrupt: Some(pending),
+            ..Default::default()
+        };
+        frame(
+            &mut voice,
+            &egui::Context::default(),
+            Some(&s),
+            true,
+            vec![],
+        );
+        assert!(voice.interrupt.is_none() && voice.job.is_none());
+        assert!(tx.send(Ok(10)).is_err());
+    }
+    #[test]
     fn release_and_focus_loss_cancel_the_right_gesture() {
         let s = snapshot();
         let ctx = egui::Context::default();
@@ -395,7 +556,8 @@ mod tests {
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| voice.show(ui, &s, &mut question));
+                    egui::CentralPanel::default()
+                        .show(ctx, |ui| voice.show(ui, &s, &mut question, None));
                 },
             )
         };

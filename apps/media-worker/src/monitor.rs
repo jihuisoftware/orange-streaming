@@ -153,6 +153,12 @@ pub fn report(mut event: Value) {
             }
         }
     }
+    if let Some(id) = event["programme_silence"]["generation"].as_u64()
+        && monitor.cue["generation"] == id
+        && monitor.cue["state"] == "cancelled"
+    {
+        monitor.cue["silenced"] = true.into();
+    }
     let idle = monitor.source == "idle";
     if let Some(id) = event["destination"].as_str()
         && event["state"] == "sending"
@@ -365,6 +371,14 @@ pub fn has_sending_target() -> bool {
         .any(|v| v["enabled"] == true && v["state"] == "sending")
 }
 
+pub fn cue_generation() -> u64 {
+    let m = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    m.cue["generation"].as_u64().unwrap_or(0)
+}
 pub fn accepts_native_cues() -> bool {
     let m = MONITOR
         .get()

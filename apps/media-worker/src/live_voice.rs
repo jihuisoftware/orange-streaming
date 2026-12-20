@@ -268,6 +268,19 @@ impl Voice {
             self.cancel_locked(&mut s);
         }
     }
+    /// A delayed key press must never cancel a newer answer or discard
+    /// an answer already waiting for editorial approval.
+    pub fn interrupt_for_question(&self, expected: u64, hold: impl FnOnce()) -> Option<u64> {
+        let mut s = self.state.lock().expect("live voice");
+        if s.turn.as_ref().is_some_and(|t| {
+            t.id != expected || (t.draft_ready && t.approved.is_none() && t.review_required)
+        }) || monitor::cue_generation() != expected
+        {
+            return None;
+        }
+        hold();
+        Some(self.cancel_locked(&mut s))
+    }
     pub fn cancel(&self) -> u64 {
         self.cancel_locked(&mut self.state.lock().expect("live voice"))
     }

@@ -49,6 +49,11 @@ for(const actor of actors){
         silence.push(peak(pausedAt+margin,r.insert-margin));
     }
     const speech=[peak(a-48000,a),peak(b,b+48000),peak(r.insert,c)];
+    for (const stop of [r.script_stop, r.insert_stop]) {
+        assert.ok(stop.observed_ms < 3000 && stop.sample % 1920 === 0);
+        silence.push(peak(stop.sample + margin, stop.sample + 28800));
+        speech.push(peak(stop.sample - 48000, stop.sample - margin));
+    }
     assert.ok(silence.every(n=>n<=2),JSON.stringify({actor,silence}));
     assert.ok(speech.every(n=>n>650),JSON.stringify({actor,speech}));
     // The fixed product segment paints a title over the yellow bar. In

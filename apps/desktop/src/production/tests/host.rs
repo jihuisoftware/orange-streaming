@@ -36,6 +36,46 @@ fn release(panel: &mut Panel, editor: &mut Editor, s: &Value) -> Value {
 fn stamp(s: &Value) -> u64 {
     s["handoff"]["sample_48k"].as_u64().unwrap()
 }
+fn press_question(
+    run: &worker::Run,
+    s: &Value,
+    revision: u64,
+    scene: u64,
+    generation: u64,
+) -> std::result::Result<u64, &'static str> {
+    run.begin_question(
+        s["handoff"]["revision"].as_u64().unwrap() + revision,
+        s["scene"]["version"].as_u64().unwrap() + scene,
+        s["cue"]["generation"].as_u64().unwrap_or(0) + generation,
+    )
+    .unwrap()
+    .recv_timeout(Duration::from_secs(3))
+    .unwrap()
+}
+fn interrupt(run: &worker::Run, active: &Value) -> Value {
+    for (rev, scene, generation) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
+        assert!(press_question(run, active, rev, scene, generation).is_err());
+    }
+    let started = Instant::now();
+    let id = press_question(run, active, 0, 0, 0).unwrap();
+    let stopped = wait(run, |s| {
+        s["cue"]["generation"] == id
+            && s["cue"]["state"] == "cancelled"
+            && s["cue"]["silenced"] == true
+            && s["rundown"]["state"] == "held"
+    });
+    let elapsed = started.elapsed().as_millis();
+    assert!(elapsed < 3000);
+    assert!(press_question(run, active, 0, 0, 0).is_err());
+    let sample = stopped["rundown"]["sample_48k"].as_u64().unwrap();
+    let after = wait(run, |s| {
+        s["rundown"]["sample_48k"].as_u64().unwrap_or(0) > sample + 38400
+    });
+    assert_eq!(cursor(&after), cursor(&stopped));
+    assert_eq!(after["cue"]["generation"], id);
+    assert_eq!(after["rundown"]["state"], "held");
+    json!({"sample":sample,"observed_ms":elapsed})
+}
 fn exercise(actor: &str, model: Option<&str>) {
     let (dir, _, mut panel) = prepare(&format!(
         "host-{}-{}",
@@ -55,6 +95,10 @@ fn exercise(actor: &str, model: Option<&str>) {
     fs::write(dir.join("presenter.json"), sheet.to_string()).unwrap();
     panel.host_profile(&dir);
     panel.host.enabled = true;
+    if let Some(model) = model {
+        let warmed = panel.speaker.warm_test(model);
+        eprintln!("Studio model warm-up {} ms", warmed.as_millis());
+    }
     begin(&mut panel, &editor);
     let initial = wait(current(&panel), |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 900
@@ -107,6 +151,7 @@ fn exercise(actor: &str, model: Option<&str>) {
         };
         #[cfg(not(windows))]
         let question = keyboard;
+        let requested = Instant::now();
         dispatch(
             &mut panel,
             &paused,
@@ -127,8 +172,10 @@ fn exercise(actor: &str, model: Option<&str>) {
             );
             thread::sleep(Duration::from_millis(60));
         };
+        eprintln!("Warm draft in {} ms", requested.elapsed().as_millis());
         assert!(draft["cue"]["draft"].as_str().unwrap().contains('橙'));
         assert!(!draft["cue"]["material_refs"].as_array().unwrap().is_empty());
+        assert!(press_question(current(&panel), &draft, 0, 0, 0).is_err());
         let held = cursor(&draft);
         thread::sleep(Duration::from_millis(600));
         assert_eq!(cursor(&current(&panel).state().snapshot), held);
@@ -159,10 +206,27 @@ fn exercise(actor: &str, model: Option<&str>) {
     assert_eq!(last["cue"]["generation"], c["cue"]["generation"]);
     assert_eq!(cursor(&last), cursor(&paused));
     assert_eq!(last["handoff"]["revision"], 4);
+    dispatch(
+        &mut panel,
+        &last,
+        json!({"command":"script","revision":last["rundown"]["revision"],"operation":{"action":"resume"}}),
+    );
+    let active = wait(current(&panel), |s| {
+        s["rundown"]["state"] == "playing" && cursor(s) > cursor(&last) + 57600
+    });
+    let script_stop = interrupt(current(&panel), &active);
+    let frozen = current(&panel).state().snapshot;
+    dispatch(&mut panel, &frozen, json!({"command":"speak","text":line}));
+    let insert = wait(current(&panel), |s| {
+        s["cue"]["state"] == "speaking"
+            && s["rundown"]["sample_48k"].as_u64().unwrap_or(0)
+                > s["cue"]["start_sample_48k"].as_u64().unwrap_or(0) + 57600
+    });
+    let insert_stop = interrupt(current(&panel), &insert);
     stop(&mut panel);
     assert_eq!(movies(&dir).len(), 1);
     let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"actor":actor,
-        "cursor":pos,"script_takeover":stamp(&a),"script_return":stamp(&b),"script_paused":cursor(&paused),
+        "script_stop":script_stop,"insert_stop":insert_stop,"cursor":pos,"script_takeover":stamp(&a),"script_return":stamp(&b),"script_paused":cursor(&paused),
         "insert":speaking["cue"]["start_sample_48k"],"insert_takeover":stamp(&c),"insert_return":stamp(&d),
         "first_ack_ms":a["handoff"]["elapsed_ms"],"second_ack_ms":c["handoff"]["elapsed_ms"],"reviewed":reviewed,"dictated":dictated});
     println!("{evidence}");
