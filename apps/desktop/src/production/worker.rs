@@ -84,6 +84,19 @@ impl Drop for Process {
         }
     }
 }
+pub(super) fn encoders(exe: &Path) -> Result<Vec<orange_program::video::Encoder>> {
+    let mut p = Process(command(exe).arg("--encoders").spawn().map_err(|_| CLOSED)?);
+    p.0.stdin.take();
+    let stdout = p.0.stdout.take().ok_or(CLOSED)?;
+    let read = thread::spawn(move || {
+        let mut bytes = vec![];
+        stdout.take(65536).read_to_end(&mut bytes).map(|_| bytes)
+    });
+    p.wait(Duration::from_secs(10))?;
+    let bytes = read.join().map_err(|_| BROKEN)?.map_err(|_| BROKEN)?;
+    serde_json::from_slice(&bytes).map_err(|_| "无法读取编码器列表")
+}
+
 pub(super) fn inspect(exe: &Path, config: &Value) -> Result<Report> {
     let mut p = Process(
         command(exe)

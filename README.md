@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.34 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.35 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 升级前先关闭工作台和所有播出，使用 `--backup-profile` 和 `--verify-backup` 保存并检查本机资料。还原时程序拒绝覆盖已有用户目录。[备份、还原与版本回退](packaging/windows/studio.md#备份还原与版本回退)
 
@@ -35,7 +35,7 @@ Windows 顶栏点击「独立场景制作」，可在独立草稿里编辑横竖
 
 在本机节目启动前展开「分辨率、帧率与编码器」。可选 540p、720p 或 1080p，25 或 30 fps，目标码率为 500–12000 kbps。横竖屏分别排版，竖屏自动交换宽高。每个本机房间独立保存设置。默认仍为 720p、25 fps、2500 kbps。开播后中控显示本场规格、实测帧率和各目标的发送速率。
 
-「读取编码器」列出系统注册的同步 H.264 编码器。列表不代表硬件加速能力。更改后先用「开播前检查」试编码，再用「仅录制」核对效果。视频目标码率不是带宽上限，复杂画面可能明显超过较低的目标值。[实测记录](docs/progress.md)
+房间和独立工作台均可「读取编码器」。Windows 设备支持时，可选择带「硬件 · 」前缀的 H.264 编码器。预检会用全部选定画幅同时试编码。更改后先用「开播前检查」试编码，再用「仅录制」核对效果。视频目标码率不是带宽上限，复杂画面可能明显超过较低的目标值。[实测记录](docs/progress.md)
 
 ## 开播前检查与直播质量
 
@@ -452,7 +452,7 @@ cargo test --locked -p xtask --test windows_msi -- --ignored --nocapture
 2. 中控显示实际节目编码前的缩略画面、节目时长及逐路状态。可输入插播词或打断当前回答；直播问答框可指定本机已有的 Ollama 模型。已完整送入节目编码的最近六轮问答供下一轮参考。模型、声音与推流都由后台任务执行，关闭工作台窗口后继续工作；重新打开中控可以查看并结束原场次。
 3. 本机媒体进程按 48 kHz 音频时钟向角色进程请求同一姿态的各个构图。每个画幅按本场规格编码一次 H.264，推流目标共用一条 48 kHz 单声道 AAC 音轨。整屏角色渲染器断开时停止当前语音、切换备用画面，并尝试重启渲染器。本机中控可按需开启节目监听，远端团队缩略预览保持静音。
 
-编码通过 Rust 调用 Windows Media Foundation 同步 H.264 和 AAC 系统组件。系统需具备相应媒体功能，安装包携带自研工作进程，中文语音使用系统已安装的声音。测试时 FFmpeg 作为独立收流与解码工具。[微软 H.264 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-encoder) · [微软 AAC 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder)
+编码通过 Rust 调用 Windows Media Foundation 的 H.264 和 AAC 组件，支持可选的异步硬件视频编码。系统需具备相应媒体功能，安装包携带自研工作进程，中文语音使用系统已安装的声音。测试时 FFmpeg 作为独立收流与解码工具。[微软 H.264 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-encoder) · [微软 AAC 编码器说明](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder)
 
 ## 外部节目转推
 

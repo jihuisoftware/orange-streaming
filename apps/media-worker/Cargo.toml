@@ -40,7 +40,9 @@ libc="0.2"
 orange-voice = { path = "../../crates/voice" }
 windows = { version = "0.62", features = ["Win32_Media_MediaFoundation","Win32_System_Com","Win32_System_Variant","Win32_System_Ole","Win32_System_Performance","Win32_Storage_FileSystem"] }
 
-[dev-dependencies]
+sha2="0.10"
+
+[target.'cfg(not(windows))'.dev-dependencies]
 sha2="0.10"
 
 [target.'cfg(windows)'.dev-dependencies]

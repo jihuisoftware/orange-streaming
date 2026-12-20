@@ -106,7 +106,7 @@ fn devices(cfg: &Config, r: &mut Report) {
     }
 }
 
-fn encoders(cfg: &Config) -> Result<(usize, bool), &'static str> {
+fn encoders(cfg: &Config) -> Result<(usize, bool, bool), &'static str> {
     let mut text = true;
     let mut video = vec![];
     for c in [Canvas::Landscape, Canvas::Portrait] {
@@ -133,7 +133,27 @@ fn encoders(cfg: &Config) -> Result<(usize, bool), &'static str> {
         if !idr {
             return Err("H.264 编码器没有输出关键帧");
         }
-        video.push(enc);
+        video.push((enc, image));
+    }
+    #[cfg(windows)]
+    let hardware = video.iter().any(|(enc, _)| enc.hardware());
+    #[cfg(not(windows))]
+    let hardware = false;
+    if hardware {
+        // Exercise all requested sessions concurrently. Some drivers accept
+        // a second activation and then stop producing on the first one.
+        for _ in 0..4 {
+            for (enc, image) in &mut video {
+                if enc
+                    .frame(image)
+                    .map_err(|_| "硬件试编码失败，请降低规格或选择系统默认")?
+                    .len()
+                    != 1
+                {
+                    return Err("硬件编码器无法在本场全部画幅持续输出");
+                }
+            }
+        }
     }
     let mut audio = AudioEncoder::new().map_err(|_| "无法初始化 AAC 编码器")?;
     audio.header().map_err(|_| "无法读取 AAC 配置")?;
@@ -142,7 +162,7 @@ fn encoders(cfg: &Config) -> Result<(usize, bool), &'static str> {
             .frame(&vec![0; cfg.video.rate.samples()])
             .map_err(|_| "AAC 试编码失败")?;
         if !packets.is_empty() {
-            return Ok((video.len(), text));
+            return Ok((video.len(), text, hardware));
         }
     }
     Err("AAC 编码器没有输出音频")
@@ -310,7 +330,7 @@ pub fn inspect(raw: &str) -> Report {
         }
     }
     match encoders(&cfg) {
-        Ok((count, text)) => {
+        Ok((count, text, hardware)) => {
             if !text {
                 r.add(
                     "备用画面",
@@ -322,8 +342,13 @@ pub fn inspect(raw: &str) -> Report {
                 "编码器",
                 Pass,
                 format!(
-                    "{} · {count} 种画幅已生成 H.264 关键帧，AAC 试编码成功",
-                    cfg.video.description()
+                    "{} · {count} 种画幅已生成 H.264 关键帧，AAC 试编码成功{}",
+                    cfg.video.description(),
+                    if hardware {
+                        " · 硬件编码已通过多帧检查"
+                    } else {
+                        ""
+                    }
                 ),
             )
         }

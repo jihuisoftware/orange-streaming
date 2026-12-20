@@ -1,4 +1,8 @@
-//! Synchronous Windows Media Foundation transforms, owned by one MTA programme thread.
+//! Media Foundation transforms, owned by one MTA programme thread.
+mod catalog;
+mod events;
+#[cfg(test)]
+mod tests;
 use crate::rtmp::Message;
 use ::windows::Win32::Media::MediaFoundation::*;
 use ::windows::Win32::System::Com::{
@@ -45,18 +49,32 @@ impl Drop for Runtime {
 struct Transform {
     mft: IMFTransform,
     info: MFT_OUTPUT_STREAM_INFO,
+    events: Option<events::Events>,
+    _active: Option<events::Active>,
 }
 impl Transform {
     fn configure(
         class: &GUID,
+        selected: Option<catalog::Device>,
         input: &IMFMediaType,
         output: &IMFMediaType,
         video_rate: Option<u32>,
     ) -> Result<Self> {
         unsafe {
-            let mft: IMFTransform = CoCreateInstance(class, None, CLSCTX_INPROC_SERVER)?;
+            let hardware = selected.as_ref().is_some_and(|d| d.hardware);
+            let active = selected.map(|d| events::Active(d.activation));
+            let mft: IMFTransform = match &active {
+                Some(d) => d.0.ActivateObject()?,
+                None => CoCreateInstance(class, None, CLSCTX_INPROC_SERVER)?,
+            };
+            let events = hardware.then(|| events::Events::unlock(&mft)).transpose()?;
             if let Some(fps) = video_rate {
                 let codec: ICodecAPI = mft.cast()?;
+                if hardware {
+                    let _ = codec.SetValue(&CODECAPI_AVLowLatencyMode, &VARIANT::from(true));
+                    let _ = codec
+                        .SetValue(&CODECAPI_AVEncMPVDefaultBPictureCount, &VARIANT::from(0u32));
+                }
                 codec.SetValue(&CODECAPI_AVEncMPVGOPSize, &VARIANT::from(fps))?;
                 let _ = mft.GetAttributes()?.SetUINT32(&MF_LOW_LATENCY, 1);
                 mft.SetOutputType(0, output, 0)?;
@@ -68,7 +86,12 @@ impl Transform {
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
             let info = mft.GetOutputStreamInfo(0)?;
-            Ok(Self { mft, info })
+            Ok(Self {
+                mft,
+                info,
+                events,
+                _active: active,
+            })
         }
     }
     fn header(&self, key: &GUID) -> Result<Vec<u8>> {
@@ -91,11 +114,16 @@ impl Transform {
             sample.AddBuffer(&buf)?;
             sample.SetSampleTime(hns(at))?;
             sample.SetSampleDuration(hns(at + samples) - hns(at))?;
+            if let Some(mut events) = self.events.take() {
+                let result = events.submit(self, &sample);
+                self.events = Some(events);
+                return result;
+            }
             self.mft.ProcessInput(0, &sample, 0)?;
         }
-        self.collect()
+        self.collect(false)
     }
-    fn collect(&mut self) -> Result<Vec<(u32, Vec<u8>)>> {
+    fn collect(&mut self, single: bool) -> Result<Vec<(u32, Vec<u8>)>> {
         let mut output = Vec::new();
         loop {
             unsafe {
@@ -128,6 +156,17 @@ impl Transform {
                 drop(ManuallyDrop::take(&mut desc.pEvents));
                 match result {
                     Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => break,
+                    Err(e) if single && e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
+                        let mt = self.mft.GetOutputAvailableType(0, 0)?;
+                        if mt.GetGUID(&MF_MT_SUBTYPE)? != MFVideoFormat_H264 {
+                            return Err("hardware encoder format changed".into());
+                        }
+                        self.mft.SetOutputType(0, &mt, 0)?;
+                        self.info = self.mft.GetOutputStreamInfo(0)?;
+                        // The notification covered the format change. Wait for
+                        // the next HaveOutput event before pulling its sample.
+                        break;
+                    }
                     Err(e) => return Err(e.into()),
                     Ok(()) => {}
                 }
@@ -145,6 +184,9 @@ impl Transform {
                 buf.Unlock()?;
                 if !bytes.is_empty() {
                     output.push((ts, bytes));
+                }
+                if single {
+                    break;
                 }
             }
         }
@@ -277,72 +319,15 @@ fn avc_frame(data: &[u8]) -> Result<Bytes> {
     Ok(flv.into())
 }
 
-fn registered() -> Result<Vec<(GUID, String)>> {
-    let mut entries = std::ptr::null_mut();
-    let mut count = 0;
-    let kind = |sub| MFT_REGISTER_TYPE_INFO {
-        guidMajorType: MFMediaType_Video,
-        guidSubtype: sub,
-    };
-    let mut result = vec![];
-    unsafe {
-        MFTEnumEx(
-            MFT_CATEGORY_VIDEO_ENCODER,
-            MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER,
-            Some(&kind(MFVideoFormat_NV12)),
-            Some(&kind(MFVideoFormat_H264)),
-            &mut entries,
-            &mut count,
-        )?;
-        // The array is CoTaskMem allocated. Each returned IMFActivate
-        // reference belongs to the caller and must also be released.
-        if !entries.is_null() {
-            for i in 0..count as usize {
-                let Some(entry) = entries.add(i).read() else {
-                    continue;
-                };
-                let Ok(id) = entry.GetGUID(&MFT_TRANSFORM_CLSID_Attribute) else {
-                    continue;
-                };
-                if result.iter().any(|(key, _)| *key == id) {
-                    continue;
-                }
-                let len = entry
-                    .GetStringLength(&MFT_FRIENDLY_NAME_Attribute)
-                    .unwrap_or(0)
-                    .min(200);
-                let mut name = vec![0; len as usize + 1];
-                if entry
-                    .GetString(&MFT_FRIENDLY_NAME_Attribute, &mut name, None)
-                    .is_ok()
-                {
-                    let text = String::from_utf16_lossy(&name[..len as usize])
-                        .replace(char::is_control, "");
-                    if !text.trim().is_empty() {
-                        result.push((id, text));
-                    }
-                }
-            }
-            ::windows::Win32::System::Com::CoTaskMemFree(Some(entries.cast()));
-        }
-    }
-    Ok(result)
-}
-
 pub fn encoders() -> Result<Vec<Encoder>> {
     let _runtime = Runtime::start()?;
-    Ok(registered()?
-        .into_iter()
-        .map(|(id, name)| Encoder {
-            id: format!("{:032x}", id.to_u128()),
-            name,
-        })
-        .collect())
+    Ok(catalog::list()?.into_iter().map(|e| e.choice).collect())
 }
 
 pub struct VideoEncoder {
     samples: u64,
     video: Transform,
+    header: Bytes,
     w: usize,
     h: usize,
     nv12: Vec<u8>,
@@ -362,38 +347,52 @@ impl VideoEncoder {
             return Err("unsupported video dimensions".into());
         }
         let runtime = Runtime::start()?;
-        // Only activate an installed synchronous NV12 -> H.264 MFT.
-        // A saved identifier cannot select an arbitrary COM class.
-        let class = match &profile.encoder {
-            None => CMSH264EncoderMFT,
-            Some(key) => registered()?
-                .into_iter()
-                .map(|(id, _)| id)
-                .find(|id| format!("{:032x}", id.to_u128()).eq_ignore_ascii_case(key))
-                .ok_or("所选视频编码器不可用，请重新读取编码器")?,
-        };
-        let video = Transform::configure(
-            &class,
+        let selected = profile.encoder.as_deref().map(catalog::find).transpose()?;
+        let mut video = Transform::configure(
+            &CMSH264EncoderMFT,
+            selected,
             &video_type(&MFVideoFormat_NV12, w, h, profile)?,
             &video_type(&MFVideoFormat_H264, w, h, profile)?,
             Some(profile.rate.fps()),
         )
         .map_err(|e| format!("H.264 encoder: {e}"))?;
+        let samples = profile.rate.samples() as u64;
+        let mut nv12 = vec![128; (w * h * 3 / 2) as usize];
+        nv12[..(w * h) as usize].fill(16);
+        // Some drivers only provide SPS/PPS with the first output sample.
+        // Flush all priming samples before allowing a programme frame through.
+        let header = if video.events.is_some() {
+            let packets = video.push(&nv12, 0, samples)?;
+            let (_, data) = packets
+                .first()
+                .ok_or("hardware encoder returned no headers")?;
+            let config = avc_header(data)
+                .or_else(|_| avc_header(&video.header(&MF_MT_MPEG_SEQUENCE_HEADER)?))?;
+            video
+                .events
+                .as_mut()
+                .ok_or("missing hardware event queue")?
+                .restart(&video.mft)?;
+            config
+        } else {
+            avc_header(&video.header(&MF_MT_MPEG_SEQUENCE_HEADER)?)?
+        };
         Ok(Self {
-            samples: profile.rate.samples() as u64,
+            samples,
+            header,
             video,
             w: w as usize,
             h: h as usize,
-            nv12: vec![0; (w * h * 3 / 2) as usize],
+            nv12,
             video_sample: 0,
             _runtime: runtime,
         })
     }
     pub fn header(&self) -> Result<Message> {
-        Ok(Message::Video(
-            0,
-            avc_header(&self.video.header(&MF_MT_MPEG_SEQUENCE_HEADER)?)?,
-        ))
+        Ok(Message::Video(0, self.header.clone()))
+    }
+    pub fn hardware(&self) -> bool {
+        self.video.events.is_some()
     }
     pub fn request_keyframe(&mut self) {
         // Optional per MFT. Always classify the output by its NALs and
@@ -407,13 +406,25 @@ impl VideoEncoder {
         if rgba.len() != 4 * self.w * self.h {
             return Err(io::Error::other("invalid programme frame size").into());
         }
+        if self.video_sample == 0 && self.video.events.is_some() {
+            self.request_keyframe();
+        }
         rgba_nv12(rgba, self.w, self.h, &mut self.nv12);
         let mut packets = vec![];
         for (ts, data) in self
             .video
             .push(&self.nv12, self.video_sample, self.samples)?
         {
-            packets.push(Message::Video(ts, avc_frame(&data)?));
+            let frame = avc_frame(&data)?;
+            if self.video.events.is_some() {
+                if ts != (hns(self.video_sample) / 10_000) as u32 {
+                    return Err("硬件视频时间戳偏离节目时钟".into());
+                }
+                if self.video_sample == 0 && !frame.starts_with(&[0x17, 1]) {
+                    return Err("硬件编码器没有从关键帧开始输出".into());
+                }
+            }
+            packets.push(Message::Video(ts, frame));
         }
         self.video_sample += self.samples;
         Ok(packets)
@@ -432,6 +443,7 @@ impl AudioEncoder {
         let runtime = Runtime::start()?;
         let audio = Transform::configure(
             &AACMFTEncoder,
+            None,
             &audio_type(&MFAudioFormat_PCM)?,
             &audio_type(&MFAudioFormat_AAC)?,
             None,

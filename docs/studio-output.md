@@ -4,7 +4,7 @@
 
 1. Windows 在工作台顶栏打开「独立场景制作」，再点击「录制与推流」。也可直接运行 `orange-streaming.exe --scene-studio --output`。Mac 开发包直接进入场景制作，仍需原生验收。
 2. 第一次可选「全屏测试」场景。需要校准声音时勾选同步提示音。普通场景不需要角色、AI、OBS 或外部服务。若选用了虚拟形象，请先匹配场景引用的角色版本。
-3. 选择分辨率、帧率和目标码率。选择录像目录后，设定画幅、MP4 或 FLV 及分段长度。默认按 30 分钟分段，预留 128 MiB，不自动删除旧段。没有推流目标时只写本地录像。
+3. 选择分辨率、帧率和目标码率。需要硬件编码时，在 Windows 点击「读取编码器」，选择带「硬件 · 」前缀的设备。按实际横竖屏组合试编码，失败时可手动选回系统默认。选择录像目录后，设定画幅、MP4 或 FLV 及分段长度。默认按 30 分钟分段，预留 128 MiB，不自动删除旧段。没有推流目标时只写本地录像。
 4. 在调音台核对推流和录制两列，停止试听和十秒试录，断开模拟测试音。确认是否需要麦克风与系统声音。连接的显示器和系统声音可能包含通知、其他软件或通话，请只选已获许可的来源。
 5. 点击「检查本场设置」。预检会核对素材、角色、设备、录像目录和编码器，不连接推流平台。更改场景、设备、画面或输出设置后需要重新检查。通过后再点「确认开始本地录像」。启动时会对确认时的配置再次检查。
 6. 「暂停录像」会结束当前段，点击「继续录像」后由关键帧另起新段。点击「结束本场」并确认，等待录像收尾后检查最近文件。独立窗口不接管原有房间的后台会话。
@@ -87,6 +87,27 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::chat:
 独立窗口使用 `SceneStudio` 目录内的素材与播出记录。原房间和独立窗口的历史分开存储。它们在相同本机用户目录使用共同的推流目标锁，防止同时发送相同服务器和推流码组合。锁按目标摘要命名，进程退出后释放。两台物理机器仍需独立验证排他和接管。
 
 Windows 使用 Media Foundation 编码。Mac 开发路径采用 [VideoToolbox 压缩会话](https://developer.apple.com/documentation/videotoolbox/vtcompressionsession-api-collection) 生成 H.264，用 AudioToolbox 做 AAC 编码。预编码一帧生成参数集，丢弃预热帧，正式首帧重新要求关键帧。两端复用 RTMP 发布、MP4 与 FLV 封装、场景合成与混音。Mac 的编码器支持、持续帧率、实际码率、音频起始延迟和语音合成均须原生验证。跨进程共享已接入 Mac Unix 套接字，设备权限、共享采集及断开重连仍需 Mac 实机检查。
+
+## Windows 硬件编码
+
+独立窗口和本机房间使用相同的编码器列表。Windows 默认编码器仍为系统 H.264 组件。选用硬件时，工作进程只激活本机当前枚举到的 NV12 转 H.264 设备。驱动需要支持逐帧低延迟输出和从关键帧开始编码。设备被移除或不支持所选组合时，检查失败。可减少画幅或切回系统默认后重试。
+
+下面的 PowerShell 片段在已构建发布程序的仓库根目录执行。测试机只有一个硬件编码器时可直接使用。若有多个，先核对列表，再选取需要验证的项。单元测试检查横竖屏各自的帧数、时间戳与关键帧。互通测试需要准备好下节的 FFmpeg 目录。
+
+```powershell
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$choices = & $env:ORANGE_TEST_PROGRAM_WORKER --encoders | ConvertFrom-Json
+$devices = @($choices | Where-Object { $_.name -like '硬件 · *' })
+if (!$devices.Count) { throw '没有发现硬件 H.264 编码器' }
+$devices | Format-Table name,id
+$env:ORANGE_TEST_HARDWARE_ENCODER = $devices[0].id
+cargo test --workspace --locked --bin orange-media-worker hardware_video_pair -- --ignored --nocapture
+cargo test --workspace --locked --test interop selectable_encoder_produces_native_sizes_and_rejects_missing_selection -- --ignored --nocapture
+```
+
+保持该环境变量并使用新目录，继续运行下节的独立工作台测试及[双路持续发送](endurance.md#持续发送)。工作台测试会要求预检明确返回硬件编码通过。用 `Remove-Item Env:ORANGE_TEST_HARDWARE_ENCODER` 清除测试选择后，可另起目录复验默认编码器。测试选择不影响日常工作台。
 
 ## 受控复验
 

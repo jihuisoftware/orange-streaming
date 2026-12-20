@@ -14,6 +14,16 @@ pub(super) fn worker() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_orange-media-worker")))
 }
+pub(super) fn hardware(choices: &[Encoder]) -> Option<&Encoder> {
+    std::env::var("ORANGE_TEST_HARDWARE_ENCODER")
+        .ok()
+        .map(|id| {
+            choices
+                .iter()
+                .find(|e| e.id == id && e.name.starts_with("硬件 · "))
+                .expect("selected hardware encoder missing")
+        })
+}
 fn proof() -> Option<PathBuf> {
     std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").map(|base| {
         let out = PathBuf::from(base).join(format!(
@@ -537,7 +547,9 @@ fn selectable_encoder_produces_native_sizes_and_rejects_missing_selection() {
             resolution: res,
             rate,
             bitrate_kbps: kbps,
-            encoder: choices.first().map(|e| e.id.clone()),
+            encoder: hardware(&choices)
+                .or_else(|| choices.first())
+                .map(|e| e.id.clone()),
         };
         let mut cfg = config(dir.path(), &profile);
         cfg["recording"]["canvas"] = json!(canvas);

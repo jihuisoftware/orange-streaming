@@ -35,6 +35,11 @@ fn output_review_is_bound_to_scene_profile_and_destinations() {
     let first = panel.config(&editor, &nonce().unwrap()).unwrap();
     assert!(first["destinations"].as_array().unwrap().is_empty());
     assert!(first["scene_host"].is_null());
+    panel.profile.encoder = Some("1".repeat(32));
+    let specified = panel.config(&editor, &nonce().unwrap()).unwrap();
+    assert_eq!(specified["video"]["encoder"], "1".repeat(32));
+    assert_ne!(first["video"], specified["video"]);
+    panel.profile.encoder = None;
     let (_, rx) = mpsc::channel();
     let mut report = Report::default();
     report.add("编码器", Status::Pass, "测试");
@@ -68,6 +73,15 @@ pub(super) fn prepare(case: &str) -> (PathBuf, Editor, Panel) {
     let mut editor = editor(&dir);
     let mut p = Panel::new(&mut editor).unwrap();
     p.exe = path("ORANGE_TEST_MEDIA_WORKER");
+    if let Ok(id) = std::env::var("ORANGE_TEST_HARDWARE_ENCODER") {
+        let selected = worker::encoders(&p.exe)
+            .unwrap()
+            .into_iter()
+            .find(|e| e.id == id && e.name.starts_with("硬件 · "))
+            .expect("selected hardware encoder missing");
+        println!("Testing {}", selected.name);
+        p.profile.encoder = Some(selected.id);
+    }
     p.recording = Some(default_recording(dir.clone()));
     (dir, editor, p)
 }
@@ -109,6 +123,14 @@ pub(super) fn begin(p: &mut Panel, editor: &Editor) {
         .unwrap()
         .unwrap();
     assert!(report.ready(), "{report:?}");
+    if std::env::var_os("ORANGE_TEST_HARDWARE_ENCODER").is_some() {
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.label == "编码器" && c.detail.contains("硬件编码已通过多帧检查"))
+        );
+    }
     assert!(
         !serde_json::to_string(&report)
             .unwrap()

@@ -2,6 +2,7 @@
 //! audio endpoint or capture binding ever enters the portable scene package.
 mod chat;
 pub(crate) mod dashboard;
+pub(crate) mod encoder;
 pub(crate) mod host;
 pub(crate) mod monitor;
 #[cfg(test)]
@@ -41,6 +42,7 @@ pub(crate) struct Panel {
     token: String,
     open: bool,
     profile: Profile,
+    encoder: encoder::Picker,
     recording: Option<Recording>,
     destinations: Vec<Destination>,
     review: Option<Review>,
@@ -95,6 +97,7 @@ impl Panel {
             token,
             open: std::env::args_os().any(|arg| arg == "--output"),
             profile: Default::default(),
+            encoder: Default::default(),
             recording: None,
             destinations: vec![],
             active: None,
@@ -370,6 +373,7 @@ impl Panel {
                     .suffix(" kbps"),
             );
         });
+        self.encoder.show(ui, &mut self.profile);
         ui.horizontal_wrapped(|ui| {
             if ui.button("选择录像目录…").clicked()
                 && let Some(path) = rfd::FileDialog::new().pick_folder()

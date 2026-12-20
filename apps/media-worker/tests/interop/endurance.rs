@@ -374,7 +374,18 @@ fn controlled_dual_output_soak() {
     drop(ports);
     let mut receivers =
         [0, 1].map(|i| receiver(&format!("{}/check", servers[i]), &root, &format!("out{i}")));
-    let mut cfg = config(tmp.path(), &Profile::default());
+    let mut profile = Profile::default();
+    let mut encoder = String::from("system default");
+    if std::env::var_os("ORANGE_TEST_HARDWARE_ENCODER").is_some() {
+        let out = Command::new(worker()).arg("--encoders").output().unwrap();
+        assert!(out.status.success());
+        let options: Vec<orange_program::video::Encoder> =
+            serde_json::from_slice(&out.stdout).unwrap();
+        let selected = super::profiles::hardware(&options).unwrap();
+        encoder = selected.name.clone();
+        profile.encoder = Some(selected.id.clone());
+    }
+    let mut cfg = config(tmp.path(), &profile);
     cfg.as_object_mut().unwrap().remove("recording");
     cfg["test_pattern"] = json!({"tone":true});
     cfg["mix"] = json!({});
@@ -397,7 +408,7 @@ fn controlled_dual_output_soak() {
     let mut warm = Vec::new();
     std::fs::write(root.join("run.json"),serde_json::to_vec_pretty(&json!({
         "duration_seconds":seconds,"scope":"one local room, two loopback receivers, colour bars and test tone",
-        "worker_version":env!("CARGO_PKG_VERSION"),"fps":25,"long_edge":1280,"gpu_memory_measured":false
+        "worker_version":env!("CARGO_PKG_VERSION"),"fps":25,"long_edge":1280,"gpu_memory_measured":false,"encoder":encoder
     })).unwrap()).unwrap();
     loop {
         let state = admin(&addr, json!({"command":"snapshot"}));
@@ -410,6 +421,7 @@ fn controlled_dual_output_soak() {
             .iter()
             .all(|n| route(&state, n)["state"] == "sending");
         if ready.is_none() && both {
+            assert_eq!(state["programme"]["profile"], json!(profile));
             ready = Some(Instant::now());
             first_frame = frame;
         }

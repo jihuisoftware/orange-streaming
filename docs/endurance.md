@@ -40,6 +40,8 @@ cargo test --workspace --locked --test interop -- endurance::timeline_observes -
 
 ## 持续发送
 
+默认使用系统视频编码器。需要验收 Windows 硬件编码时，先按[硬件编码复验](studio-output.md#windows-硬件编码)设置本机的 `ORANGE_TEST_HARDWARE_ENCODER`。选定设备必须仍在硬件列表里。测试记录包含编码器名称，并在两路建立后核对实际节目的视频设置。
+
 先用短时长试运行。再将 `ORANGE_LOCAL_SOAK_SECONDS` 设为 14400 运行 4 小时。允许 15–14400 秒。时长从两路都已发送后计算，额外等待至少一秒节目时钟余量，结束后还需解码检查。测试前要求证据盘空闲超过 3 GiB，运行中低于 1 GiB 时停止。此阈值不预留空间，请按实际速率预估磁盘开销。长测期间保持机器供电，避免睡眠。
 
 ```powershell
