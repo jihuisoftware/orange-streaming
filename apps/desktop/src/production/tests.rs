@@ -3,6 +3,7 @@
 use super::*;
 mod host;
 mod passthrough;
+mod rooms;
 use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};
 use std::{

@@ -1,5 +1,6 @@
 //! Room-independent scene production. The same Editor and .orange-scene codec
 //! serve both the live Windows desk and the offline desktop on macOS.
+pub(crate) mod rooms;
 #[cfg(test)]
 mod tests;
 use crate::relay::scenes::Editor;
@@ -83,6 +84,7 @@ impl Draft {
 }
 
 struct Studio {
+    rooms: rooms::Panel,
     draft: Draft,
     window_probe: crate::window_probe::Panel,
     sound_probe: crate::production::worker::audio_check::Panel,
@@ -106,12 +108,21 @@ const BUILTINS: [(&str, &str); 4] = [
 ];
 
 impl Studio {
+    #[cfg(test)]
     fn new(root: &Path) -> Result<Self> {
-        let (draft, deck) = Draft::open(root)?;
+        Self::in_room(root, 1)
+    }
+    fn in_room(root: &Path, id: i64) -> Result<Self> {
+        let (rooms, folder) = rooms::Panel::open(root, id)?;
+        for file in ["draft.lock", "draft.json", "presenter.json"] {
+            crate::profile::exists(&folder.join(file), false).map_err(|e| e.to_string())?;
+        }
+        let (draft, deck) = Draft::open(&folder)?;
         let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(root))).independent();
         let mut production = crate::production::Panel::new(&mut editor)?;
-        production.host_profile(root);
+        production.bind_room(id, &folder);
         Ok(Self {
+            rooms,
             draft,
             window_probe: Default::default(),
             sound_probe: Default::default(),
@@ -119,7 +130,7 @@ impl Studio {
             #[cfg(any(windows, target_os = "macos"))]
             calibration: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
-            archive: crate::history::Archive::new(root),
+            archive: crate::history::Archive::new(root, id),
             editor,
             actor: String::from("未选角色"),
             loading: None,
@@ -189,13 +200,33 @@ impl Studio {
         }
     }
 
+    fn can_switch(&self) -> bool {
+        !self.closing
+            && !self.production.busy()
+            && !self.editor.pending()
+            && !self.production.unsaved_host()
+            && self.loading.is_none()
+    }
+    fn switch_room(&mut self, id: i64) -> Result<()> {
+        if !self.can_switch() {
+            return Err("请先结束输出并处理未保存内容".into());
+        }
+        // Acquire the next lock and validate its data before releasing the old room.
+        let mut next = Self::in_room(&self.rooms.root, id)?;
+        // These synthetic diagnostics belong to the window, not a room.
+        std::mem::swap(&mut next.window_probe, &mut self.window_probe);
+        std::mem::swap(&mut next.sound_probe, &mut self.sound_probe);
+        *self = next;
+        Ok(())
+    }
     fn draw(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("heading").show(ctx,|ui|{
             ui.add_space(7.);
             ui.horizontal_wrapped(|ui|{
                 ui.label(egui::RichText::new("ORANGE").color(egui::Color32::from_rgb(255,157,82)).strong().size(18.));
                 ui.heading("场景制作");
-                ui.weak("独立草稿 · 自动保存到本机 · 导出场景包后可在直播间导入");
+                self.rooms.toolbar(ui);
+                ui.weak("独立草稿 · 自动保存到本机");
             });
             #[cfg(target_os="macos")]
             ui.label("Mac 场景制作 · 选择采集来源时才请求系统授权。关闭或移交场景后请在使用的电脑上重新绑定。");
@@ -211,19 +242,33 @@ impl Studio {
             ui.add_space(5.);
         });
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                #[cfg(any(windows, target_os = "macos"))]
-                let allow_take = !self.closing && !self.archive.visible();
-                #[cfg(not(any(windows, target_os = "macos")))]
-                let allow_take = !self.closing;
-                self.production.show(ui, &mut self.editor, allow_take);
-                self.editor.edit(ui, |deck| self.draft.save(deck));
-                #[cfg(any(windows, target_os = "macos"))]
-                ui.collapsing("检测 MP4 音画同步", |ui| self.calibration.tools(ui));
-            });
+            egui::ScrollArea::vertical()
+                .id_salt(("studio", self.rooms.id))
+                .show(ui, |ui| {
+                    #[cfg(any(windows, target_os = "macos"))]
+                    let allow_take =
+                        !self.closing && !self.archive.visible() && !self.rooms.visible();
+                    #[cfg(not(any(windows, target_os = "macos")))]
+                    let allow_take = !self.closing;
+                    self.production.show(ui, &mut self.editor, allow_take);
+                    self.editor.edit(ui, |deck| self.draft.save(deck));
+                    #[cfg(any(windows, target_os = "macos"))]
+                    ui.collapsing("检测 MP4 音画同步", |ui| self.calibration.tools(ui));
+                });
         });
         #[cfg(any(windows, target_os = "macos"))]
         self.archive.show(ctx, self.production.busy());
+        if !self.closing
+            && let Some(id) = self.rooms.show(ctx, self.can_switch())
+        {
+            if let Err(e) = self.switch_room(id) {
+                self.rooms.error(&e.to_string());
+            } else {
+                ctx.data_mut(|d| d.clear());
+                ctx.request_repaint();
+                return;
+            }
+        }
         if ctx.input(|i| i.viewport().close_requested())
             && !self.discard
             && (self.editor.pending()
@@ -319,7 +364,7 @@ pub fn open() -> eframe::Result {
                 s.spacing.interact_size.y = 24.;
                 s.spacing.window_margin = egui::Margin::same(12);
             });
-            match profile().and_then(|root| Studio::new(&root)) {
+            match profile().and_then(|root| Studio::in_room(&root, rooms::requested()?)) {
                 Ok(mut studio) => {
                     if std::env::args_os().any(|a| a == "--mix-demo") {
                         studio.editor.demo_audio();

@@ -66,13 +66,15 @@ pub fn summary(o: &orange_program::viewing::Observation) -> String {
 }
 
 pub(crate) struct Archive {
+    room: i64,
     history: History,
     visible: bool,
     active: bool,
 }
 impl Archive {
-    pub(crate) fn new(root: &Path) -> Self {
+    pub(crate) fn new(root: &Path, room: i64) -> Self {
         Self {
+            room,
             history: History {
                 library: Library::Studio(root.to_owned()),
                 ..Default::default()
@@ -86,12 +88,12 @@ impl Archive {
     }
     pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
         if ui.toggle_value(&mut self.visible, "场次与录像").clicked() && self.visible {
-            self.history.refresh(ui.ctx(), 1);
+            self.history.refresh(ui.ctx(), self.room);
         }
     }
     pub(crate) fn show(&mut self, ctx: &egui::Context, active: bool) {
         if self.active && !active && self.visible {
-            self.history.refresh(ctx, 1);
+            self.history.refresh(ctx, self.room);
         }
         self.active = active;
         if self.visible {
@@ -101,7 +103,7 @@ impl Archive {
                 .default_size([690., 510.])
                 .min_width(350.)
                 .vscroll(true)
-                .show(ctx, |ui| self.history.show(ui, 1));
+                .show(ctx, |ui| self.history.show(ui, self.room));
         }
     }
 }

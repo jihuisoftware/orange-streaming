@@ -220,7 +220,7 @@ fn exclusive_and_atomic_draft_never_replaces_bad_input() {
     assert_eq!(fs::read(&path).unwrap(), b"{");
 }
 
-fn interact(ctx: &egui::Context, desk: &mut Studio, labels: &[&str], expected: &str) {
+pub(super) fn interact(ctx: &egui::Context, desk: &mut Studio, labels: &[&str], expected: &str) {
     let mut draw = |events: Vec<Event>| {
         ctx.run(
             egui::RawInput {
@@ -632,4 +632,90 @@ fn native_scene_exchange() {
     )
     .unwrap();
     println!("Scene exchange evidence {}", out.display());
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "opens two release studio windows with an isolated synthetic profile"]
+fn release_two_studio_windows_hold_separate_drafts() {
+    use std::{
+        process::{Child, Command},
+        thread,
+        time::{Duration, Instant},
+    };
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{
+            FindWindowW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+        },
+        core::HSTRING,
+    };
+    struct Window(Child);
+    impl Drop for Window {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let base = tempfile::tempdir().unwrap();
+    let root = base.path().join("Orange Streaming/SceneStudio");
+    fs::create_dir_all(&root).unwrap();
+    let title = |id| format!("隔离自检 {}-{id}", std::process::id());
+    rooms::Catalog::edit(&root, Some((1, "默认直播间")), &title(1)).unwrap();
+    let (catalog, _) = rooms::Catalog::edit(&root, None, &title(2)).unwrap();
+    let exe = std::env::var_os("ORANGE_SCENE_DESKTOP").unwrap();
+    let open = |id| {
+        let mut process = Command::new(&exe);
+        process
+            .env("LOCALAPPDATA", base.path())
+            .arg("--scene-studio");
+        if id == 2 {
+            process.args(["--studio-room", "2"]);
+        }
+        let mut child = Window(process.spawn().unwrap());
+        let name = HSTRING::from(format!("Orange Streaming · 场景制作 · {}", title(id)));
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            assert!(
+                child.0.try_wait().unwrap().is_none() && Instant::now() < end,
+                "missing room {id}"
+            );
+            thread::sleep(Duration::from_millis(100));
+            unsafe {
+                if let Ok(hwnd) = FindWindowW(None, &name) {
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                    if pid == child.0.id() && IsWindowVisible(hwnd).as_bool() {
+                        return (child, hwnd);
+                    }
+                }
+            }
+        }
+    };
+    let close = |mut child: Window, hwnd| {
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            assert_eq!(pid, child.0.id());
+            PostMessageW(Some(hwnd), WM_CLOSE, Default::default(), Default::default()).unwrap();
+        }
+        let until = Instant::now() + Duration::from_secs(12);
+        loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                assert!(status.success());
+                break;
+            }
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(80));
+        }
+    };
+    let (a, wa) = open(1);
+    let (mut b, wb) = open(2);
+    let second = catalog.path(&root, 2).unwrap();
+    assert!(Draft::open(&root).is_err() && Draft::open(&second).is_err());
+    close(a, wa);
+    assert!(Draft::open(&root).is_ok());
+    assert!(b.0.try_wait().unwrap().is_none() && Draft::open(&second).is_err());
+    close(b, wb);
+    assert!(Draft::open(&second).is_ok());
+    println!("Both named windows opened, default exited first and each released its own draft");
 }

@@ -83,3 +83,47 @@ fn index_cannot_choose_paths_or_inject_unlisted_contents() -> Result<()> {
     assert!(!root.exists() && !temp.path().join("other").exists());
     Ok(())
 }
+
+#[test]
+fn studio_room_catalog_and_shared_media_restore_together() -> Result<()> {
+    use crate::scene_studio::rooms::Catalog;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("User");
+    let studio = root.join("SceneStudio");
+    fs::create_dir_all(&studio)?;
+    let (rooms, id) = Catalog::edit(&studio, None, "测试间")?;
+    let room = rooms.path(&studio, id)?;
+    fs::create_dir_all(&room)?;
+    let mut deck = Deck::default();
+    let store = ImageStore::new(&studio);
+    deck.append(store.import_scene_from(
+        &include_bytes!("../../../../assets/templates/OrangeLive.orange-scene")[..],
+    )?)?;
+    let plan = serde_json::to_vec(&serde_json::json!({
+        "version":1,"name":"测试","opening":"第二间开场白","sheet":orange_program::rundown::Rundown::default()
+    }))?;
+    let draft = serde_json::to_vec(&deck)?;
+    let settings = br#"{"bitrate_kbps":3400}"#;
+    fs::write(room.join("video.json"), settings)?;
+    fs::write(room.join("draft.json"), &draft)?;
+    fs::write(room.join("presenter.json"), &plan)?;
+    fs::write(room.join("notes.log"), b"private")?;
+    let backup = tmp.path().join("backup");
+    let lock = File::create(room.join("draft.lock"))?;
+    lock.try_lock()?;
+    assert!(run("--backup-profile", &root, &backup).is_err());
+    drop(lock);
+    run("--backup-profile", &root, &backup)?;
+    run("--verify-backup", &root, &backup)?;
+    fs::rename(&root, tmp.path().join("original"))?;
+    run("--restore-profile", &root, &backup)?;
+    assert_eq!(Catalog::read(&studio)?.path(&studio, id)?, room);
+    assert_eq!(fs::read(room.join("draft.json"))?, draft);
+    assert_eq!(fs::read(room.join("video.json"))?, settings);
+    assert_eq!(fs::read(room.join("presenter.json"))?, plan);
+    assert!(!studio.join("draft.json").exists() && !room.join("notes.log").exists());
+    check_scene(&studio, deck)?;
+    fs::write(backup.join("SceneStudio/rooms/2/presenter.json"), b"{}")?;
+    assert!(run("--verify-backup", &root, &backup).is_err());
+    Ok(())
+}

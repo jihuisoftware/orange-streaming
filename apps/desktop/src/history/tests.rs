@@ -64,7 +64,7 @@ fn studio_history_keeps_room_one_separate_and_redacts_reports() {
     );
     let mut studio = Journal::begin(&root, &spec, "scene", "private-opening", &[target]).unwrap();
     let ctx = egui::Context::default();
-    let mut archive = Archive::new(&root);
+    let mut archive = Archive::new(&root, 1);
     let h = &mut archive.history;
     h.refresh(&ctx, 1);
     draw_until(h, &ctx, |h| h.detail.is_some());
@@ -115,7 +115,7 @@ fn studio_history_keeps_room_one_separate_and_redacts_reports() {
 pub(crate) fn recover_interrupted(root: &Path, id: &str, source: &Path) {
     use orange_program::recording::recovery::inspect;
     let ctx = egui::Context::default();
-    let mut archive = Archive::new(root);
+    let mut archive = Archive::new(root, 1);
     let h = &mut archive.history;
     h.refresh(&ctx, 1);
     draw_until(h, &ctx, |h| h.detail.is_some());

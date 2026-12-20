@@ -27,7 +27,7 @@ struct Manifest {
     files: BTreeMap<String, String>,
 }
 
-fn exists(path: &Path, dir: bool) -> Result<bool> {
+pub(crate) fn exists(path: &Path, dir: bool) -> Result<bool> {
     let meta = match fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -186,19 +186,60 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMa
             })?;
         }
         if sub == "SceneStudio" {
-            let draft = dir.join("draft.json");
-            if exists(&draft, false)? {
-                files.file(base, output, &draft, false)?;
-                let file = File::open(check.join("draft.json"))?;
-                if file.metadata()?.len() > crate::scene_studio::MAX_DRAFT {
-                    return Err("草稿过大".into());
-                }
-                check_scene(&check, serde_json::from_reader(io::BufReader::new(file))?)?;
+            use crate::scene_studio::rooms::{Catalog, FILE};
+            let index = dir.join(FILE);
+            if exists(&index, false)? {
+                files.file(base, output, &index, false)?;
             }
-            let plan = dir.join("presenter.json");
-            if exists(&plan, false)? {
-                files.file(base, output, &plan, false)?;
-                crate::production::host::check_backup(&check.join("presenter.json"))?;
+            let rooms = Catalog::read(&check)?;
+            // Validate every numeric room directory; never adopt an orphan
+            // if the catalog was truncated or removed.
+            if exists(&dir.join("rooms"), true)? {
+                for entry in fs::read_dir(dir.join("rooms"))? {
+                    let entry = entry?;
+                    let name = entry
+                        .file_name()
+                        .into_string()
+                        .map_err(|_| "无效房间路径")?;
+                    if name.starts_with('.') && !entry.file_type()?.is_dir() {
+                        continue;
+                    }
+                    let id = name.parse::<i64>().map_err(|_| "无效房间编号")?;
+                    if id <= 1 || id.to_string() != name || !rooms.ids().contains(&id) {
+                        return Err("房间目录与清单不匹配，请先核对资料".into());
+                    }
+                }
+            }
+            for id in rooms.ids() {
+                let src = rooms.path(&dir, id)?;
+                let dst = rooms.path(&check, id)?;
+                if backup && id != 1 && exists(&src.join("draft.lock"), false)? {
+                    let lock = File::options()
+                        .read(true)
+                        .write(true)
+                        .open(src.join("draft.lock"))?;
+                    lock.try_lock().map_err(|_| "请先关闭所有独立房间")?;
+                    locks.push(lock);
+                }
+                let draft = src.join("draft.json");
+                if exists(&draft, false)? {
+                    files.file(base, output, &draft, false)?;
+                    let file = File::open(dst.join("draft.json"))?;
+                    if file.metadata()?.len() > crate::scene_studio::MAX_DRAFT {
+                        return Err("草稿过大".into());
+                    }
+                    check_scene(&check, serde_json::from_reader(io::BufReader::new(file))?)?;
+                }
+                let video = src.join("video.json");
+                if exists(&video, false)? {
+                    files.file(base, output, &video, false)?;
+                    crate::production::load_video(&dst.join("video.json"))?;
+                }
+                let plan = src.join("presenter.json");
+                if exists(&plan, false)? {
+                    files.file(base, output, &plan, false)?;
+                    crate::production::host::check_backup(&dst.join("presenter.json"))?;
+                }
             }
         }
     }

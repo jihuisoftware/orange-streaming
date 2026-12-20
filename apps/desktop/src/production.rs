@@ -43,6 +43,8 @@ struct Review {
 pub(crate) struct Panel {
     exe: PathBuf,
     token: String,
+    room_id: i64,
+    video_path: Option<PathBuf>,
     open: bool,
     external: bool,
     backup: backup::Picker,
@@ -81,6 +83,29 @@ fn default_recording(directory: PathBuf) -> Recording {
         reserve_mib: 128,
     }
 }
+pub(crate) fn load_video(path: &std::path::Path) -> orange_sessions::Result<Profile> {
+    if !crate::profile::exists(path, false)? {
+        return Ok(Profile::default());
+    }
+    let file = std::fs::File::open(path)?;
+    if file.metadata()?.len() > 4096 {
+        return Err("房间视频配置过大".into());
+    }
+    let profile: Profile = serde_json::from_reader(file)?;
+    profile.validate()?;
+    Ok(profile)
+}
+
+fn save_video(path: &std::path::Path, profile: &Profile) -> orange_sessions::Result<()> {
+    profile.validate()?;
+    crate::profile::exists(path, false)?;
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("无效配置目录")?)?;
+    serde_json::to_writer_pretty(file.as_file_mut(), profile)?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    Ok(())
+}
+
 fn cover_command(s: &Value) -> Option<Value> {
     let state = &s["standby"];
     if state["active"] != false || state["pending"] == true {
@@ -102,6 +127,8 @@ impl Panel {
         Ok(Self {
             exe,
             token,
+            room_id: 1,
+            video_path: None,
             open: std::env::args_os().any(|arg| arg == "--output"),
             external: false,
             backup: Default::default(),
@@ -125,6 +152,20 @@ impl Panel {
             ending: false,
             resume: None,
         })
+    }
+    pub fn bind_room(&mut self, id: i64, path: &std::path::Path) {
+        self.room_id = id;
+        self.host_profile(path);
+        let video = path.join("video.json");
+        match load_video(&video) {
+            Ok(profile) => self.profile = profile,
+            Err(_) => {
+                self.note = "本房间视频规格无法读取，已使用默认值。原文件未修改。".into();
+                self.profile = Profile::default();
+                return;
+            }
+        }
+        self.video_path = Some(video);
     }
     pub fn host_profile(&mut self, path: &std::path::Path) {
         self.host = host::Draft::open(path);
@@ -173,7 +214,7 @@ impl Panel {
                 return Err("请重新生成本场接流码");
             }
             return Ok(json!({
-                "session":{"id":session,"room_id":1,"revision":1,"title":"外部 RTMP 节目","actor_key":"external"},
+                "session":{"id":session,"room_id":self.room_id,"revision":1,"title":"外部 RTMP 节目","actor_key":"external"},
                 "listen":"127.0.0.1:0","app":"live","stream_key":key,
                 "control_listen":"127.0.0.1:0","control_token":self.token,
                 "destinations":outputs,"recording":recording
@@ -193,7 +234,7 @@ impl Panel {
             return Err("请检查音频设备与增益设置");
         }
         let mut config = json!({
-            "session":{"id":session,"room_id":1,"revision":1,"title":scene.name,"actor_key":actor_key},
+            "session":{"id":session,"room_id":self.room_id,"revision":1,"title":scene.name,"actor_key":actor_key},
             "listen":"127.0.0.1:0","app":"studio","stream_key":session,
             "control_listen":"127.0.0.1:0","control_token":self.token,
             "video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
@@ -446,6 +487,19 @@ impl Panel {
                 );
             });
             self.encoder.show(ui, &mut self.profile);
+            if let Some(path) = &self.video_path {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("保存本房间视频规格").clicked() {
+                        self.note = match save_video(path, &self.profile) {
+                            Ok(()) => "已保存分辨率、帧率、码率及编码器。".into(),
+                            Err(_) => "保存视频规格失败，请核对设置和目录权限。".into(),
+                        };
+                    }
+                    if ui.button("恢复默认规格").clicked() {
+                        self.profile = Profile::default();
+                    }
+                });
+            }
             self.backup.show(ui, || Some(editor.saved_scenes()));
         }
         ui.horizontal_wrapped(|ui| {

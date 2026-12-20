@@ -94,7 +94,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::chat:
 
 ## 平台和数据
 
-独立窗口使用 `SceneStudio` 目录内的素材与播出记录。原房间和独立窗口的历史分开存储。它们在相同本机用户目录使用共同的推流目标锁，防止同时发送相同服务器和推流码组合。锁按目标摘要命名，进程退出后释放。两台物理机器仍需独立验证排他和接管。
+独立窗口使用 `SceneStudio` 目录内的素材与播出记录。[本机多房间](scene-studio.md#本机多房间)分别保存场景与主持人节目单，按房间编号查询场次。原房间和独立窗口的历史分开存储。它们在相同本机用户目录使用共同的推流目标锁，防止同时发送相同服务器和推流码组合。锁按目标摘要命名，进程退出后释放。两台物理机器仍需独立验证排他和接管。
 
 Windows 使用 Media Foundation 编码。Mac 开发路径采用 [VideoToolbox 压缩会话](https://developer.apple.com/documentation/videotoolbox/vtcompressionsession-api-collection) 生成 H.264，用 AudioToolbox 做 AAC 编码。预编码一帧生成参数集，丢弃预热帧，正式首帧重新要求关键帧。两端复用 RTMP 发布、MP4 与 FLV 封装、场景合成与混音。Mac 的编码器支持、持续帧率、实际码率、音频起始延迟和语音合成均须原生验证。跨进程共享已接入 Mac Unix 套接字，设备权限、共享采集及断开重连仍需 Mac 实机检查。
 
