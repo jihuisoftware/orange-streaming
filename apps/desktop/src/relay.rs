@@ -1339,6 +1339,14 @@ impl Relay {
                         action = Some(Action::Toggle(target.destination.clone(), !target.enabled));
                     }
                 });
+                if target.enabled && target.progress_age_ms.is_none_or(|ms| ms <= 3000) {
+                    crate::production::dashboard::link(
+                        ui,
+                        &target.state,
+                        target.error_kind.as_deref(),
+                        serde_json::from_value(target.quality.clone()).ok(),
+                    );
+                }
                 if target.quality.is_object() {
                     let n = |key: &str| target.quality[key].as_u64().unwrap_or(0);
                     ui.weak(format!("重试 {} 次 · 本机漏发 {} 帧 · 发送队列峰值 {} 包 · 队列溢出 {} 包",

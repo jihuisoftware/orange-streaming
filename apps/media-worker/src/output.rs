@@ -1,6 +1,8 @@
+mod feedback;
 use crate::config::Destination;
 use crate::rtmp::{Feed, Headers, Message, Result, Socket, handshake};
 use bytes::Bytes;
+use feedback::{Feedback, LinkError};
 use rml_rtmp::handshake::PeerType;
 use rml_rtmp::sessions::{
     ClientSession, ClientSessionConfig, ClientSessionEvent as Event, ClientSessionResult as Item,
@@ -68,7 +70,9 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
             changed = enabled.changed() => if changed.is_err() {return;},
             result = forward(&dest, &feed,&mut quality) => {
                 // Peer errors can contain credentials. Expose only the error category.
-                let kind = result.err().map(|e|if e.get_ref().is_some_and(|inner|inner.is::<TlsHandshake>()){
+                let kind = result.err().map(|e|if let Some(reason)=e.get_ref().and_then(|v|v.downcast_ref::<LinkError>()){
+                    reason.code().into()
+                }else if e.get_ref().is_some_and(|inner|inner.is::<TlsHandshake>()){
                     "tls_handshake".into()
                 }else{format!("{:?}",e.kind())});
                 crate::meter::retry(&dest.id);
@@ -87,6 +91,7 @@ struct Publisher {
     socket: Box<dyn Socket>,
     session: ClientSession,
     published: bool,
+    feedback: Feedback,
 }
 
 impl Publisher {
@@ -118,6 +123,7 @@ impl Publisher {
             socket,
             session,
             published: false,
+            feedback: Default::default(),
         };
         for item in initial {
             publisher.write(item).await?;
@@ -146,6 +152,15 @@ impl Publisher {
         Ok(())
     }
 
+    async fn probe(&mut self) -> Result<()> {
+        if self.feedback.next_probe(Instant::now())? {
+            let (packet, stamp) = self.session.send_ping_request().map_err(io::Error::other)?;
+            let at = Instant::now();
+            self.write(Item::OutboundResponse(packet)).await?;
+            self.feedback.sent(stamp.value, at);
+        }
+        Ok(())
+    }
     async fn handle(&mut self, buf: &[u8], dest: &Destination) -> Result<()> {
         for item in self.session.handle_input(buf).map_err(io::Error::other)? {
             match item {
@@ -157,6 +172,12 @@ impl Publisher {
                     self.write(request).await?;
                 }
                 Item::RaisedEvent(Event::PublishRequestAccepted) => self.published = true,
+                Item::RaisedEvent(Event::PingResponseReceived { timestamp }) => {
+                    self.feedback.pong(timestamp.value, Instant::now())
+                }
+                Item::RaisedEvent(Event::AcknowledgementReceived { bytes_received }) => {
+                    self.feedback.ack(bytes_received, Instant::now())
+                }
                 Item::RaisedEvent(Event::ConnectionRequestRejected { .. }) => {
                     return Err(io::ErrorKind::PermissionDenied.into());
                 }
@@ -216,7 +237,15 @@ impl Drop for Attempt<'_> {
 }
 async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Result<()> {
     static CONNECTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+    let started = Instant::now();
     let mut publisher = timeout(Duration::from_secs(12), Publisher::connect(dest)).await??;
+    let connected = Instant::now();
+    let mut probes = tokio::time::interval_at(
+        tokio::time::Instant::now() + Duration::from_secs(1),
+        Duration::from_secs(2),
+    );
+    probes.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut key_wait_ms = 0;
     let connection = CONNECTION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (mut headers, mut rx) = feed.subscribe();
     let mut base = None;
@@ -232,6 +261,7 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
     status(&dest.id, "waiting_keyframe", 0);
     loop {
         tokio::select! {
+            _=probes.tick()=>publisher.probe().await?,
             read = publisher.socket.read(&mut buf) => {
                 let n = read?;
                 if n == 0 {return Err(io::ErrorKind::UnexpectedEof.into());}
@@ -241,9 +271,15 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
                 let packet=message.map_err(|error|{
                     if let tokio::sync::broadcast::error::RecvError::Lagged(n)=error {
                         quality.lagged_packets+=n;
+                        return LinkError::Overrun.error();
                     }
                     io::Error::other(error)
                 })?;
+                // Do not race through a stale burst after the transport
+                // unblocks. Drop this one socket, then rejoin on a fresh IDR.
+                if packet.enqueued.elapsed()>Duration::from_millis(1500){
+                    return Err(LinkError::Backlog.error());
+                }
                 let msg=packet.message;
                 let queued=rx.len();
                 quality.peak_queue=quality.peak_queue.max(queued);
@@ -252,7 +288,9 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
                     headers.update(&msg);
                     if let Message::Video(ts,data) = &msg
                         && data.starts_with(&[0x17,1]) && headers.video.is_some() {
+                            key_wait_ms=connected.elapsed().as_millis();
                             publisher.headers(&headers).await?;
+                            if packet.enqueued.elapsed()>Duration::from_millis(1500){return Err(LinkError::Backlog.error());}
                             base = Some(*ts);
                             crate::monitor::report(serde_json::json!({"destination":dest.id,"source_origin_ms":ts}));
                     }
@@ -283,6 +321,9 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
                     }
                     if first || last_report.elapsed() >= Duration::from_secs(1) {
                         let mut stats=quality.counters();
+                        stats["connect_ms"]=serde_json::json!(connected.duration_since(started).as_millis());
+                        stats["keyframe_wait_ms"]=serde_json::json!(key_wait_ms);
+                        publisher.feedback.report(&mut stats,Instant::now());
                         if !first {
                             let seconds=last_report.elapsed().as_secs_f64();
                             stats["media_kbps"]=serde_json::json!(((attempt.bytes-last_bytes) as f64*0.008/seconds).round() as u64);

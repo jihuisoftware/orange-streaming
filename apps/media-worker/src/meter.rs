@@ -88,6 +88,7 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             "transport":d["transport"].as_str().unwrap_or(""),"platform":d["platform"].as_str().unwrap_or("custom"),
             "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"],
             "source_origin_ms":d["source_origin_ms"],
+            "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
             "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
         let status = serde_json::json!({"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});

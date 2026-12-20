@@ -105,6 +105,7 @@ pub struct VideoEncoder {
     height: usize,
     header: Bytes,
     sample: u64,
+    refresh: bool,
     step: u64,
 }
 impl VideoEncoder {
@@ -174,6 +175,7 @@ impl VideoEncoder {
             height: h as usize,
             header: Bytes::new(),
             sample: 0,
+            refresh: false,
             step: profile.rate.samples() as u64,
         };
         // The SPS/PPS only exist after a real sample is encoded. Discard this
@@ -277,9 +279,13 @@ impl VideoEncoder {
     pub fn header(&self) -> Result<Message> {
         Ok(Message::Video(0, self.header.clone()))
     }
+    pub fn request_keyframe(&mut self) {
+        self.refresh = true;
+    }
     pub fn frame(&mut self, rgba: &[u8]) -> Result<Vec<Message>> {
         let key = self.sample.is_multiple_of(RATE as u64);
-        let unit = self.encode(rgba, self.sample + self.step, key)?;
+        let refresh = std::mem::take(&mut self.refresh);
+        let unit = self.encode(rgba, self.sample + self.step, key || refresh)?;
         if unit.header != self.header {
             return Err("H.264 参数在播出中发生变化".into());
         }

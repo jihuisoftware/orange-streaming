@@ -239,6 +239,7 @@ fn reconcile(tx: &Transaction<'_>, dir: &Path) -> Result<()> {
 }
 
 struct Quality {
+    link: Option<orange_program::viewing::Link>,
     interval_peak: Option<u64>,
     skipped: u64,
     peak: u64,
@@ -249,6 +250,7 @@ struct Quality {
 impl Quality {
     fn read(v: &Value) -> Option<Self> {
         Some(Self {
+            link: serde_json::from_value(v.clone()).ok(),
             interval_peak: v["interval_peak"].as_u64(),
             skipped: v["skipped_frames"].as_u64()?,
             peak: v["queue_peak"].as_u64()?,
@@ -261,7 +263,7 @@ impl Quality {
 struct Entry {
     answer: Option<answers::Update>,
     elapsed: u64,
-    quality: Option<Quality>,
+    quality: Option<Box<Quality>>,
     at: i64,
     target: Option<String>,
     state: Option<String>,
@@ -386,7 +388,7 @@ impl Entry {
             at,
             target,
             answer: answers::Update::read(&v["cue"]),
-            quality: Quality::read(&v["quality"]),
+            quality: Quality::read(&v["quality"]).map(Box::new),
             state,
             bytes,
             note,

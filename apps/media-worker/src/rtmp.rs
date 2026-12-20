@@ -2,7 +2,10 @@ use bytes::Bytes;
 use rml_rtmp::handshake::{Handshake, HandshakeProcessResult, PeerType};
 use rml_rtmp::sessions::StreamMetadata;
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::broadcast;
@@ -76,6 +79,7 @@ impl Headers {
 
 #[derive(Clone)]
 pub struct Routed {
+    pub enqueued: std::time::Instant,
     pub message: Message,
     pub video_number: Option<u64>,
 }
@@ -83,6 +87,7 @@ pub struct Routed {
 pub struct Feed {
     tx: broadcast::Sender<Routed>,
     video_number: Arc<std::sync::atomic::AtomicU64>,
+    want_key: Arc<AtomicBool>,
     headers: Arc<Mutex<Headers>>,
     recorder: Arc<crate::recording::Recorder>,
     canvas: Option<orange_program::canvas::Canvas>,
@@ -98,6 +103,7 @@ impl Feed {
             canvas,
             tx: broadcast::channel(128).0,
             video_number: Default::default(),
+            want_key: Default::default(),
             headers: Default::default(),
         }
     }
@@ -146,7 +152,13 @@ impl Feed {
             self.video_number
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         });
+        if matches!(&msg,Message::Video(_,p) if p.starts_with(&[0x17,1])) {
+            // Serialized with subscribe() by the header lock. An IDR already
+            // delivered to all subscribers satisfies every pending request.
+            self.want_key.store(false, Ordering::Release);
+        }
         let _ = self.tx.send(Routed {
+            enqueued: std::time::Instant::now(),
             message: msg,
             video_number,
         });
@@ -155,6 +167,36 @@ impl Feed {
 
     pub fn subscribe(&self) -> (Headers, broadcast::Receiver<Routed>) {
         let headers = self.headers.lock().expect("feed header lock");
-        (headers.clone(), self.tx.subscribe())
+        let receiver = self.tx.subscribe();
+        if self.canvas.is_some() && self.video_number.load(Ordering::Relaxed) > 0 {
+            self.want_key.store(true, Ordering::Release);
+        }
+        (headers.clone(), receiver)
+    }
+
+    pub fn take_refresh(&self) -> bool {
+        self.want_key.swap(false, Ordering::AcqRel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_native_feeds_combine_pending_joins_until_the_next_real_keyframe() {
+        for canvas in [None, Some(orange_program::canvas::Canvas::Landscape)] {
+            let feed = Feed::new(Arc::new(Default::default()), canvas);
+            let _initial = feed.subscribe();
+            assert!(!feed.take_refresh());
+            let idr = Message::Video(0, Bytes::from_static(&[0x17, 1, 0, 0, 0, 0]));
+            feed.send(idr.clone()).unwrap();
+            let _second = feed.subscribe();
+            let _third = feed.subscribe();
+            assert_eq!(feed.take_refresh(), canvas.is_some());
+            assert!(!feed.take_refresh());
+            let _fourth = feed.subscribe();
+            feed.send(idr).unwrap();
+            assert!(!feed.take_refresh());
+        }
     }
 }

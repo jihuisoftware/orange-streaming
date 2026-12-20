@@ -131,6 +131,7 @@ pub(super) fn start_executable(
 ) -> (Process, String) {
     let mut worker = Process(
         Command::new(executable)
+            .env("HOME", dir)
             .env("LOCALAPPDATA", dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

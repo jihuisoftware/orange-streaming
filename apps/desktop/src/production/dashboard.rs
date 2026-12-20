@@ -13,6 +13,56 @@ fn rate(d: &Value) -> Option<String> {
         q["video_fps"].as_f64()?
     ))
 }
+pub(crate) fn link(
+    ui: &mut egui::Ui,
+    state: &str,
+    code: Option<&str>,
+    link: Option<orange_program::viewing::Link>,
+) {
+    use orange_program::viewing::{LinkFault, PeerMode};
+    if state == "retrying" {
+        if let Some(code) = code {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                LinkFault::from_code(code).label(),
+            );
+        }
+        return;
+    }
+    if state != "sending" {
+        return;
+    }
+    let Some(link) = link else {
+        return;
+    };
+    let info = format!(
+        "建立连接 {} ms · 等待关键帧 {} ms",
+        link.connect_ms, link.keyframe_wait_ms
+    );
+    let feedback = match link.peer_mode {
+        PeerMode::Probing => "等待对端回复".into(),
+        PeerMode::Passive => "对端未确认探测".into(),
+        PeerMode::Ack => link.peer_age_ms.map_or_else(
+            || "收到数据确认".into(),
+            |ms| format!("最近数据确认 {:.1} 秒前", ms as f64 / 1000.),
+        ),
+        PeerMode::Ping if link.peer_age_ms.is_some_and(|v| v >= 4000) => {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!(
+                    "对端已 {:.1} 秒没有新反馈",
+                    link.peer_age_ms.unwrap_or(0) as f64 / 1000.
+                ),
+            );
+            return;
+        }
+        PeerMode::Ping => link
+            .ping_rtt_ms
+            .map_or_else(|| "已收到数据确认".into(), |v| format!("往返 {v} ms")),
+    };
+    ui.weak(format!("{feedback} · {info}"))
+        .on_hover_text("往返时间只表示 RTMP 控制消息的响应时间，平台播放需独立核验。");
+}
 pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &str) {
     let label = match d["state"].as_str() {
         _ if d["enabled"] == false => "已停用",
@@ -35,6 +85,14 @@ pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &
         }
     }
     let q = &d["quality"];
+    if d["enabled"] != false && d["progress_age_ms"].as_u64().is_none_or(|ms| ms <= 3000) {
+        link(
+            ui,
+            d["state"].as_str().unwrap_or_default(),
+            d["error_kind"].as_str(),
+            serde_json::from_value(q.clone()).ok(),
+        );
+    }
     if let Some(retries) = q["retries"].as_u64() {
         let skipped = q["skipped_frames"].as_u64().unwrap_or(0);
         let lag = q["lagged_packets"].as_u64().unwrap_or(0);

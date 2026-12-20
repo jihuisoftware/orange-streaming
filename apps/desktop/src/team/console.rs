@@ -109,6 +109,12 @@ impl Panel {
                         _ => "等待节目源",
                     }
                 ));
+                crate::production::dashboard::link(
+                    ui,
+                    &target.state,
+                    target.error_kind.as_deref(),
+                    target.link,
+                );
                 if target.error_kind.as_deref() == Some("tls_handshake") {
                     ui.label("TLS 握手失败，请检查证书、主机名及服务端配置");
                 }

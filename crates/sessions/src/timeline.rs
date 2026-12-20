@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS output_interruptions(
 
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 pub struct Minute {
+    #[serde(default)]
+    pub max_ping_rtt_ms: Option<u64>,
+    #[serde(default)]
+    pub max_peer_age_ms: Option<u64>,
     pub minute: u64,
     pub first_ms: u64,
     pub last_ms: u64,
@@ -38,6 +42,12 @@ pub enum Outcome {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Interruption {
+    #[serde(default)]
+    pub cause: Option<orange_program::viewing::LinkFault>,
+    #[serde(default)]
+    pub connect_ms: Option<u64>,
+    #[serde(default)]
+    pub keyframe_wait_ms: Option<u64>,
     pub start_ms: u64,
     pub end_ms: Option<u64>,
     pub retries: u64,
@@ -74,6 +84,12 @@ impl Timeline {
             m.retries += 1;
         }
         if let Some(q) = &e.quality {
+            if let Some(link) = q.link {
+                m.max_ping_rtt_ms = m.max_ping_rtt_ms.max(link.ping_rtt_ms);
+                if link.peer_mode == orange_program::viewing::PeerMode::Ping {
+                    m.max_peer_age_ms = m.max_peer_age_ms.max(link.peer_age_ms);
+                }
+            }
             m.skipped_frames += delta(&mut self.last_skipped, q.skipped);
             m.lagged_packets += delta(&mut self.last_lagged, q.lagged);
             m.queue_peak = m.queue_peak.max(q.interval_peak);
@@ -138,6 +154,13 @@ impl Timeline {
                 if self.outage.is_none() {
                     self.episode += 1;
                     self.outage = Some(Interruption {
+                        cause: e
+                            .note
+                            .as_ref()
+                            .filter(|(kind, _)| kind == "output_error")
+                            .map(|(_, code)| orange_program::viewing::LinkFault::from_code(code)),
+                        connect_ms: None,
+                        keyframe_wait_ms: None,
                         start_ms: e.elapsed,
                         end_ms: None,
                         retries: 0,
@@ -149,6 +172,12 @@ impl Timeline {
                 self.persist(tx, session, id)?;
             }
             Some("sending") if e.bytes.is_some_and(|b| b > 0) => {
+                if let Some(gap) = &mut self.outage
+                    && let Some(link) = e.quality.as_ref().and_then(|q| q.link)
+                {
+                    gap.connect_ms = Some(link.connect_ms);
+                    gap.keyframe_wait_ms = Some(link.keyframe_wait_ms);
+                }
                 self.stop(tx, session, id, e.elapsed, Outcome::Resumed)?
             }
             Some("stopped") => self.stop(tx, session, id, e.elapsed, Outcome::Disabled)?,
@@ -292,18 +321,34 @@ mod tests {
         assert_eq!(minutes[1].media_bytes, 50);
     }
     #[test]
+    fn historical_reports_without_peer_metrics_remain_loadable() {
+        let previous:Interruption=serde_json::from_value(json!({"start_ms":400,"end_ms":null,"retries":2,"was_sending":true,"outcome":"unconfirmed"})).unwrap();
+        assert!(
+            previous.cause.is_none()
+                && previous.connect_ms.is_none()
+                && previous.keyframe_wait_ms.is_none()
+        );
+        let minute: Minute = serde_json::from_value(
+            json!({"minute":2,"first_ms":120000,"last_ms":170000,"samples":17,
+            "skipped_frames":0,"lagged_packets":0,"retries":0,"media_bytes":34000}),
+        )
+        .unwrap();
+        assert!(minute.max_ping_rtt_ms.is_none() && minute.max_peer_age_ms.is_none());
+    }
+    #[test]
     fn cumulative_gaps_and_interval_peaks_are_not_repeated_in_later_minutes() {
         let mut timeline = Timeline::default();
         for n in 0..86400 {
             let mut event = signal(n * 1000, "sending", n * 250);
-            event.quality = Some(super::super::Quality {
+            event.quality = Some(Box::new(super::super::Quality {
+                link: None,
                 skipped: if n < 120 { 0 } else { 4 },
                 lagged: if n < 120 { 0 } else { 3 },
                 peak: 50,
                 interval_peak: Some(if n == 123 { 50 } else { 2 }),
                 kbps: Some(if n % 2 == 0 { 100 } else { 300 }),
                 fps: Some(if n % 2 == 0 { 20. } else { 30. }),
-            });
+            }));
             let m = timeline.add(&event, 250);
             if n % 60 == 59 {
                 assert_eq!(m.minute, n / 60);

@@ -55,8 +55,69 @@ pub struct Observation {
     pub member: Option<i64>,
     pub generation: i32,
 }
+/// Transport replies and local timing only. None of these fields can
+/// establish that a platform player is showing the programme.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PeerMode {
+    Probing,
+    Passive,
+    Ping,
+    Ack,
+}
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct Link {
+    pub connect_ms: u64,
+    pub keyframe_wait_ms: u64,
+    pub peer_mode: PeerMode,
+    pub ping_rtt_ms: Option<u64>,
+    pub peer_age_ms: Option<u64>,
+}
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkFault {
+    PeerTimeout,
+    StaleQueue,
+    TlsHandshake,
+    Timeout,
+    Closed,
+    Refused,
+    Overrun,
+    Other,
+}
+impl LinkFault {
+    pub fn from_code(code: &str) -> Self {
+        match code {
+            "peer_timeout" => Self::PeerTimeout,
+            "stale_queue" => Self::StaleQueue,
+            "queue_overrun" => Self::Overrun,
+            "tls_handshake" => Self::TlsHandshake,
+            "TimedOut" => Self::Timeout,
+            "ConnectionRefused" => Self::Refused,
+            "ConnectionReset" | "ConnectionAborted" | "UnexpectedEof" | "BrokenPipe" => {
+                Self::Closed
+            }
+            _ => Self::Other,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PeerTimeout => "对端反馈超时",
+            Self::StaleQueue => "发送队列过旧",
+            Self::Overrun => "发送队列溢出",
+            Self::TlsHandshake => "TLS 握手失败",
+            Self::Timeout => "连接或写入超时",
+            Self::Refused => "目标拒绝连接",
+            Self::Closed => "连接中断",
+            Self::Other => "其他发送错误",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Delivery {
+    #[serde(default)]
+    pub link: Option<Link>,
     #[serde(default)]
     pub source_origin_ms: Option<i64>,
     #[serde(default)]

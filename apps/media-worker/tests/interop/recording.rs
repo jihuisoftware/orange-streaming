@@ -3,6 +3,8 @@ use super::*;
 const ID: &str = "aaaabbbbccccdddd1111222233334444";
 #[path = "mp4.rs"]
 mod mp4;
+#[path = "silent_link.rs"]
+mod silent_link;
 
 fn session() -> Value {
     json!({"id":ID,"room_id":1,"revision":1,"actor_key":"test_pattern","title":"本机录像测试"})

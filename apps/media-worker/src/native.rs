@@ -25,6 +25,7 @@ struct Variant {
     slate: Vec<u8>,
     covered: bool,
     refresh: bool,
+    next_refresh: u64,
     monitor_clock: orange_program::video::MonitorClock,
     captions: Option<crate::captions::Overlay>,
     canvas: Canvas,
@@ -61,6 +62,12 @@ impl Variant {
             room.listen
                 .publish(self.canvas, at, block, &self.rgba, size);
         });
+        // Coalesce joins for this canvas without restarting the encoder,
+        // interrupting a healthy publisher or advancing the programme clock.
+        if tick >= self.next_refresh && self.feed.take_refresh() {
+            self.encoder.request_keyframe();
+            self.next_refresh = tick + u64::from(video.rate.fps()).div_ceil(2);
+        }
         for packet in self.encoder.frame(&self.rgba)? {
             self.feed.send(packet)?;
         }
@@ -276,6 +283,7 @@ async fn produce<const N: usize>(
                 .0,
             covered: false,
             refresh: false,
+            next_refresh: 0,
             monitor_clock: Default::default(),
             captions: font.as_ref().map(|f| {
                 crate::captions::Overlay::new(f.clone(), canvas, room.config.video.resolution)

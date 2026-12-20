@@ -395,6 +395,14 @@ impl VideoEncoder {
             avc_header(&self.video.header(&MF_MT_MPEG_SEQUENCE_HEADER)?)?,
         ))
     }
+    pub fn request_keyframe(&mut self) {
+        // Optional per MFT. Always classify the output by its NALs and
+        // fall back to the periodic GOP if this encoder rejects a request.
+        if let Ok(codec) = self.video.mft.cast::<ICodecAPI>() {
+            let _ =
+                unsafe { codec.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &VARIANT::from(1u32)) };
+        }
+    }
     pub fn frame(&mut self, rgba: &[u8]) -> Result<Vec<Message>> {
         if rgba.len() != 4 * self.w * self.h {
             return Err(io::Error::other("invalid programme frame size").into());

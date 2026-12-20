@@ -13,6 +13,21 @@ $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/i
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
 
+## 连接未断开但不再传输
+
+使用一个临时的 720p25 测试节目，同时向本机 FFmpeg 接收端和另一个本机媒体进程推送同一横屏画面并独立录像。第二路通过仅监听回环地址的测试转发器。先收到匹配的 RTMP 探测响应，再让转发器双向丢弃数据，保持 TCP 连接打开。观察发送端因反馈超时而单独重连这一路。测试程序在观察到重试后立即恢复转发。
+
+```powershell
+cargo test --workspace --locked --test interop recording::silent_link -- --ignored --nocapture --test-threads=1
+```
+
+每次运行模拟两轮故障。测试核对健康目标连接号、录像分段数、两类输出的逐帧时间、故障端三份收流文件的首个关键帧和解码音频。另核对历史中的故障类型、连接和关键帧等待时间，以及 JSONL 中的脱敏结果。场次详情按最新故障优先显示，测试按发生时间配对。
+
+- `detected_ms` 计量从开始丢弃数据至本机控制端观察到反馈超时的间隔。
+- `send_ms` 与 `decoded_ms` 都从测试程序恢复转发时开始。前者止于本机上报新连接正在发送，后者止于 FFmpeg 从新接收文件解出非纯色画面，包含轮询和解码器启动时间。
+- `connect_ms` 与 `keyframe_wait_ms` 分别计量本次发布连接协商时间，以及协商完成后取得首个可用关键帧的等待时间。常规关键帧间隔及上游信号也会影响结果。
+- 结果位于本轮 `recording-silent-link-*/result.json`。未明确支持探测回复的接收端不会仅因缺少回复而触发超时。对这类接收端仍应核对观看端音画。
+
 ## 单路中断与恢复
 
 ```powershell
