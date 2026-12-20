@@ -19,7 +19,7 @@ mod preflight;
 mod recording;
 pub(crate) mod scenes;
 mod standby;
-mod transitions;
+pub(crate) mod transitions;
 mod video;
 use orange_program::mix::{Levels, Mix};
 use orange_program::recording::Recording;

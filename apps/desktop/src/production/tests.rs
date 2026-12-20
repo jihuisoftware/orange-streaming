@@ -1,6 +1,7 @@
 //! Exercise the same independent studio manager used by the UI. Use only
 //! explicitly configured disposable roots and loopback test receivers.
 use super::*;
+use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};
 use std::{
     fs,
@@ -238,10 +239,46 @@ fn monitor_frame(
     img.save(dir.join(format!("monitor-{name}.png"))).unwrap();
     sample
 }
+fn press(panel: &mut Panel, editor: &mut Editor, key: egui::Key, allow_take: bool) {
+    let ctx = egui::Context::default();
+    let _ = ctx.run(
+        egui::RawInput {
+            focused: true,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280., 1100.),
+            )),
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| panel.show(ui, editor, allow_take));
+        },
+    );
+}
+#[test]
+fn emergency_cover_never_resumes_output_or_toggles_a_pending_request() {
+    let mut s = json!({"standby":{"active":false,"pending":false,"revision":6}});
+    assert_eq!(
+        cover_command(&s),
+        Some(json!({"command":"set_standby","expected":6,"active":true}))
+    );
+    s["standby"]["pending"] = json!(true);
+    assert!(cover_command(&s).is_none());
+    s["standby"] = json!({"active":true,"pending":false,"revision":7});
+    assert!(cover_command(&s).is_none());
+    assert!(cover_command(&Value::Null).is_none());
+}
 #[test]
 #[ignore = "two controlled RTMP loopback listeners, no platform or device"]
 fn independent_dual_output() {
-    let (dir, editor, mut panel) = prepare("dual");
+    let (dir, mut editor, mut panel) = prepare("dual");
     let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     let [a, b] = ports
         .each_ref()
@@ -265,9 +302,10 @@ fn independent_dual_output() {
     let wide_at = monitor_frame(&dir, run, Canvas::Landscape, "wide", true);
     let tall_at = monitor_frame(&dir, run, Canvas::Portrait, "tall", true);
     assert!(tall_at >= wide_at);
-    run.send(
-        json!({"command":"set_standby","active":true,"expected":initial["standby"]["revision"]}),
-    );
+    panel.open = false;
+    press(&mut panel, &mut editor, egui::Key::F6, true);
+    assert!(panel.open);
+    let run = panel.active.as_ref().unwrap();
     let covered = wait(run, |s| {
         s["standby"]["active"] == true && s["standby"]["pending"] == false
     });
@@ -281,11 +319,17 @@ fn independent_dual_output() {
     let restored_at = monitor_frame(&dir, run, Canvas::Landscape, "restored", true);
     assert!(restored_at >= restored["standby"]["sample_48k"].as_u64().unwrap());
     thread::sleep(Duration::from_millis(900));
-    let next = Deck::default().scenes[1].clone();
-    run.send(
-        json!({"command":"take_scene","expected":restored["scene"]["version"],"scene":next,
-        "captures":{},"transition":Transition{effect:Effect::Dissolve,duration_ms:600}}),
-    );
+    let mut deck = Deck::default();
+    deck.selected = 2;
+    let mut next = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
+    panel.transition = crate::relay::transitions::Panel::configured(Effect::Dissolve, 600);
+    press(&mut panel, &mut next, egui::Key::F9, false);
+    thread::sleep(Duration::from_millis(450));
+    let held = panel.active.as_ref().unwrap().state().snapshot;
+    assert_eq!(held["scene"]["id"], 1);
+    assert_eq!(held["scene"]["pending"], false);
+    press(&mut panel, &mut next, egui::Key::F9, true);
+    let run = panel.active.as_ref().unwrap();
     let cut = wait(run, |s| {
         s["scene"]["id"] == 2 && s["scene"]["pending"] == false
     });
@@ -343,6 +387,25 @@ fn independent_dual_output() {
     )
     .unwrap();
 }
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "force-stop one isolated test-pattern recorder and recover its file"]
+fn interrupted_studio_history_and_copy() {
+    let (dir, editor, panel) = prepare("interrupted");
+    let id = nonce().unwrap();
+    let cfg = panel.config(&editor, &id).unwrap();
+    worker::lose_process(&panel.exe, &cfg, true).unwrap();
+    let mut files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let home = path("ORANGE_OUTPUT_TEST_HOME");
+    let profile = if cfg!(windows) {
+        home.join("Orange Streaming/SceneStudio")
+    } else {
+        home.join("Library/Application Support/Orange Streaming/SceneStudio")
+    };
+    crate::history::tests::recover_interrupted(&profile, &id, &files.remove(0));
+}
+
 #[test]
 #[ignore = "isolated local worker and owner-loss test"]
 fn independent_owner_loss() {

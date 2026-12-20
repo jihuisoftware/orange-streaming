@@ -4,7 +4,7 @@
 mod characters;
 #[cfg(windows)]
 mod dialogue;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod history;
 #[cfg(windows)]
 mod listening;
@@ -32,10 +32,7 @@ mod viewing;
 #[cfg(not(windows))]
 mod relay {
     pub(crate) mod scenes;
-}
-#[cfg(target_os = "macos")]
-mod history {
-    pub(crate) mod calibration;
+    pub(crate) mod transitions;
 }
 mod production;
 mod scene_studio;

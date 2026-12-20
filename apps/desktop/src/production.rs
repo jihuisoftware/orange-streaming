@@ -1,5 +1,6 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
+pub(crate) mod dashboard;
 pub(crate) mod monitor;
 #[cfg(test)]
 mod tests;
@@ -10,7 +11,6 @@ use orange_program::{
     canvas::Canvas,
     preflight::{Report, Status},
     recording::{Container, Recording},
-    scene::transition::{Effect, Transition},
     video::{Profile, Rate, Resolution},
 };
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ pub(crate) struct Panel {
     review: Option<Review>,
     active: Option<worker::Run>,
     viewer: monitor::View,
-    effect: Effect,
+    transition: crate::relay::transitions::Panel,
     note: String,
     last_file: Option<String>,
     ending: bool,
@@ -62,6 +62,13 @@ fn default_recording(directory: PathBuf) -> Recording {
         keep_recent: None,
         reserve_mib: 128,
     }
+}
+fn cover_command(s: &Value) -> Option<Value> {
+    let state = &s["standby"];
+    if state["active"] != false || state["pending"] == true {
+        return None;
+    }
+    Some(json!({"command":"set_standby","expected":state["revision"].as_u64()?,"active":true}))
 }
 impl Panel {
     pub fn new(editor: &mut Editor) -> Result<Self, Box<dyn std::error::Error>> {
@@ -84,7 +91,7 @@ impl Panel {
             active: None,
             review: None,
             viewer: Default::default(),
-            effect: Effect::Cut,
+            transition: Default::default(),
             note: String::new(),
             last_file: None,
             ending: false,
@@ -187,7 +194,9 @@ impl Panel {
             } else {
                 ui.colored_label(
                     egui::Color32::from_rgb(255, 170, 99),
-                    if status.snapshot["standby"]["active"] == true {
+                    if status.stale() {
+                        "状态更新超时"
+                    } else if status.snapshot["standby"]["active"] == true {
                         "静音备用中"
                     } else if source == Some("publishing") {
                         "节目运行中"
@@ -202,7 +211,7 @@ impl Panel {
             }
         }
     }
-    pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
+    pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, allow_take: bool) {
         let state = self.active.as_ref().map(worker::Run::state);
         if let Some(s) = &state {
             if let Some(path) = s.snapshot["recording"]["path"].as_str() {
@@ -223,6 +232,21 @@ impl Panel {
             }
         }
         editor.live_output(self.busy());
+        // The emergency key can only request a cover. Restoring audio
+        // always needs the explicit confirmation bound to this revision.
+        let cover=ui.input(|i|i.focused && i.events.iter().any(|e|matches!(e,
+            egui::Event::Key{key:egui::Key::F6,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
+        if cover
+            && let (Some(run), Some(status)) = (&self.active, &state)
+            && !run.stopping()
+            && status.snapshot["source"] == "publishing"
+        {
+            self.resume = None;
+            self.open = true;
+            if let Some(command) = cover_command(&status.snapshot) {
+                run.send(command);
+            }
+        }
         if !self.open {
             if let Some(run) = &self.active {
                 run.preview(None);
@@ -249,7 +273,13 @@ impl Panel {
                     ui.colored_label(ui.visuals().warn_fg_color, msg);
                 }
                 if !run.stopping() {
-                    self.live(ui, s, editor);
+                    if status.stale(){
+                        self.viewer=Default::default();
+                        self.resume=None;
+                        ui.colored_label(ui.visuals().warn_fg_color,"超过 3 秒未收到媒体状态，暂停显示旧读数。可用 F6 请求遮挡，请核对实际输出。");
+                    }else{
+                        self.live(ui,s,editor,allow_take && !cover && !self.ending);
+                    }
                 }
             } else {
                 self.setup(ui, editor);
@@ -430,7 +460,7 @@ impl Panel {
             }
         }
     }
-    fn live(&mut self, ui: &mut egui::Ui, s: &Value, editor: &Editor) {
+    fn live(&mut self, ui: &mut egui::Ui, s: &Value, editor: &Editor, allow_take: bool) {
         let Some(run) = &self.active else { return };
         if s["source"] != "publishing" {
             ui.label("正在检查并准备节目…");
@@ -450,8 +480,8 @@ impl Panel {
                         }
                         if ui.button("取消恢复").clicked(){self.resume=None;}
                     }else if ui.button("退出静音备用…").clicked(){self.resume=Some((rev,version.unwrap_or(0)));}
-                }else if ui.button("紧急遮挡并静音").clicked(){
-                    run.send(json!({"command":"set_standby","expected":rev,"active":true}));
+                }else if ui.button("紧急遮挡并静音  F6").clicked() && let Some(cmd)=cover_command(s){
+                    run.send(cmd);
                 }
             }
             if let Some(v)=s["mix"]["version"].as_u64(){
@@ -466,6 +496,7 @@ impl Panel {
                 || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
         });
         self.viewer.show(ui, s, run, editor, available);
+        dashboard::sound(ui, s);
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
             ui.horizontal_wrapped(|ui|{
@@ -479,8 +510,14 @@ impl Panel {
                 }
                 if let Some(e)=rec["error"].as_str(){ui.colored_label(ui.visuals().error_fg_color,e);}
             });
+            dashboard::storage(ui, rec, status);
+            if rec["can_redirect"] == true {
+                ui.weak("原录像正在收尾。请选其他目录重新录制。");
+            }
         }
-        if !self.destinations.is_empty() && (rec.is_null() || rec["can_restart"] == true) {
+        if !self.destinations.is_empty()
+            && (rec.is_null() || rec["can_restart"] == true || rec["can_redirect"] == true)
+        {
             ui.horizontal_wrapped(|ui|{
                 for c in [Canvas::Landscape,Canvas::Portrait]{
                     if !self.destinations.iter().any(|d|d.canvas==c) && self.recording.as_ref().and_then(|r|r.canvas)!=Some(c){continue}
@@ -509,31 +546,30 @@ impl Panel {
                 .get(number.saturating_sub(1))
                 .map(|v| v.canvas.label())
                 .unwrap_or("");
-            let label = match d["state"].as_str() {
-                Some("sending") => "正在发送",
-                Some("retrying") => "正在重连",
-                Some("stopped") => "已停止",
-                _ => "等待画面",
-            };
             ui.horizontal_wrapped(|ui|{
-                ui.label(format!("目标 {number} · {orientation} · {label} · {} kbps · 重试 {} 次",d["quality"]["media_kbps"].as_u64().unwrap_or(0),d["quality"]["retries"].as_u64().unwrap_or(0)));
+                dashboard::target(ui,d,number,orientation);
                 if ui.button(if d["enabled"]==false{"重新连接"}else{"停止此路"}).clicked(){
                     run.send(json!({"command":"set_enabled","id":d["destination"],"enabled":d["enabled"]==false}));
                 }
             });
         }
-        ui.horizontal_wrapped(|ui|{
-            egui::ComboBox::from_id_salt("studio-transition").selected_text(self.effect.label()).show_ui(ui,|ui|{
-                for e in Effect::ALL{ui.selectable_value(&mut self.effect,e,e.label());}
-            });
-            if let (Some(ready),Some(expected))=(editor.ready(),version){
-                if ready.host().is_some_and(|key|s["host"]["digest"].as_str()!=Some(key)){ui.label("当前节目未预载此形象");}
-                else if ui.add_enabled(scene["pending"]!=true,egui::Button::new(format!("切到预览 · {}",ready.name))).clicked(){
-                    let transition=Transition{effect:self.effect,duration_ms:if self.effect==Effect::Cut{0}else{600}};
-                    run.send(json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition}));
-                }
+        crate::relay::transitions::progress(ui, &scene["transition"]);
+        if let (Some(ready), Some(expected)) = (editor.ready(), version) {
+            if ready
+                .host()
+                .is_some_and(|key| s["host"]["digest"].as_str() != Some(key))
+            {
+                ui.label("当前节目未预载此形象");
+            } else {
+                let enabled =
+                    scene["pending"] != true && s["standby"]["pending"] != true && !self.ending;
+                ui.horizontal_wrapped(|ui|{
+                    if let Some(transition)=self.transition.controls(ui,&ready.name,enabled,true,"切到预览",allow_take){
+                        run.send(json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition}));
+                    }
+                });
             }
-        });
+        }
         ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。参数只修改现有音轨，换设备需重新开播。平台观看状态需另行核对。");
     }
 }

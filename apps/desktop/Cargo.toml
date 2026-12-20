@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+orange-sessions={path="../../crates/sessions"}
 getrandom="0.4"
 base64 = "0.22"
 orange-capture = {path="../../crates/capture"}
@@ -31,7 +32,6 @@ objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","blo
 orange-credentials={path="../../crates/credentials"}
 chrono = {version="0.4",default-features=false,features=["clock","std"]}
 reqwest = {version="0.12",default-features=false,features=["native-tls","json","stream"]}
-orange-sessions={path="../../crates/sessions"}
 rusqlite = { version = "0.37", features = ["bundled"] }
 orange-dialogue = { path = "../../crates/dialogue" }
 cpal = "0.16"

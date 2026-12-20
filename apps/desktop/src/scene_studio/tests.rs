@@ -271,6 +271,19 @@ fn interact(ctx: &egui::Context, desk: &mut Studio, labels: &[&str], expected: &
 
     find(&[], expected);
 }
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn opens_independent_recording_archive_without_starting_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(dir.path()).unwrap();
+    let ctx = egui::Context::default();
+    assert!(!studio.archive.visible());
+    interact(&ctx, &mut studio, &["场次与录像"], "场次记录");
+    assert!(studio.archive.visible());
+    assert!(!studio.production.busy());
+    assert!(!studio.editor.pending());
+}
+
 #[test]
 fn independent_mixer_keeps_an_unsaved_take_but_detaches_sources_on_scene_change() {
     let dir = tempfile::tempdir().unwrap();

@@ -50,6 +50,9 @@ fn open(path: &Path) -> io::Result<File> {
     if !file.metadata()?.is_file() {
         return Err(invalid());
     }
+    #[cfg(unix)]
+    file.try_lock_shared()
+        .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "录像正在写入或无法锁定"))?;
     Ok(file)
 }
 fn number(p: &[u8]) -> u32 {

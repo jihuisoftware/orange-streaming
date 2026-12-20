@@ -1,0 +1,174 @@
+use super::*;
+use orange_sessions::{Journal, Launch, Target};
+use serde_json::{Value, json};
+use std::{
+    fs, thread,
+    time::{Duration, Instant},
+};
+
+fn draw_until(panel: &mut History, ctx: &egui::Context, ready: impl Fn(&History) -> bool) {
+    let start = Instant::now();
+    loop {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900., 1300.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| panel.show(ui, 1));
+            },
+        );
+        assert!(panel.error.is_empty(), "{}", panel.error);
+        if ready(panel) {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "history did not update"
+        );
+        thread::sleep(Duration::from_millis(15));
+    }
+}
+
+#[test]
+fn studio_history_keeps_room_one_separate_and_redacts_reports() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("SceneStudio");
+    let spec = Launch {
+        id: "a".repeat(32),
+        room_id: 1,
+        revision: 1,
+        title: "private-show-title".into(),
+        actor_key: "scene".into(),
+    };
+    let mut room = Journal::begin(
+        t.path(),
+        &Launch {
+            title: "other-room".into(),
+            ..spec.clone()
+        },
+        "scene",
+        "private-opening",
+        &[],
+    )
+    .unwrap();
+    room.close("operator_stop").unwrap();
+    let target = Target::new(
+        "target-sensitive".into(),
+        "private.server.invalid".into(),
+        "rtmps://private.server.invalid/live",
+        "private_stream_key",
+    );
+    let mut studio = Journal::begin(&root, &spec, "scene", "private-opening", &[target]).unwrap();
+    let ctx = egui::Context::default();
+    let mut archive = Archive::new(&root);
+    let h = &mut archive.history;
+    h.refresh(&ctx, 1);
+    draw_until(h, &ctx, |h| h.detail.is_some());
+    assert_eq!(h.rows.len(), 1);
+    assert_eq!(h.rows[0].title, "private-show-title");
+    assert!(h.rows[0].end.is_none());
+    studio.close("operator_stop").unwrap();
+    h.refresh(&ctx, 1);
+    draw_until(h, &ctx, |h| h.detail.is_some());
+    assert!(h.rows[0].end.is_some());
+    assert_eq!(h.detail.as_ref().unwrap().1.outputs.len(), 1);
+    assert_eq!(
+        orange_sessions::sessions(t.path(), 1).unwrap()[0].title,
+        "other-room"
+    );
+    let path = t.path().join("diagnostics.jsonl");
+    h.export(&ctx, 1, spec.id.clone(), path.clone());
+    draw_until(h, &ctx, |h| h.exporting.is_none());
+    let raw = fs::read_to_string(&path).unwrap();
+    assert!(
+        !raw.contains("private")
+            && !raw.contains("target-sensitive")
+            && !raw.contains("other-room")
+    );
+    let rows = raw
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(rows[0]["session"], spec.id);
+    assert!(
+        rows.iter()
+            .any(|r| r["type"] == "destination" && r["id"] == "output-1")
+    );
+    fs::write(&path, "existing-content").unwrap();
+    assert!(h.library.write_report(1, &spec.id, &path).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "existing-content");
+    let wrong = t.path().join("diagnostics.json");
+    assert!(h.library.write_report(1, &spec.id, &wrong).is_err());
+    assert!(!wrong.exists());
+    assert!(
+        h.library
+            .write_report(2, &spec.id, &t.path().join("wrong-room.jsonl"))
+            .is_err()
+    );
+    assert!(!t.path().join("wrong-room.jsonl").exists());
+}
+
+pub(crate) fn recover_interrupted(root: &Path, id: &str, source: &Path) {
+    use orange_program::recording::recovery::inspect;
+    let ctx = egui::Context::default();
+    let mut archive = Archive::new(root);
+    let h = &mut archive.history;
+    h.refresh(&ctx, 1);
+    draw_until(h, &ctx, |h| h.detail.is_some());
+    let row = h
+        .rows
+        .iter()
+        .find(|s| s.id == id)
+        .expect("missing interrupted programme");
+    assert_eq!(row.reason, "worker_lost");
+    assert!(row.end.is_some());
+    let (key, r) = h.detail.as_ref().unwrap();
+    assert_eq!(key, id);
+    assert_eq!(r.recordings.len(), 1);
+    assert!(!r.recordings[0].complete);
+    assert_eq!(Path::new(&r.recordings[0].path), source);
+    let before = fs::read(source).unwrap();
+    let prior = inspect(source).unwrap();
+    assert!(!prior.indexed && prior.frames > 0 && prior.audio_packets > 0);
+    let folder = source.parent().unwrap();
+    h.recovery.run(
+        ctx.clone(),
+        source.to_owned(),
+        Some(folder.to_owned()),
+        Some((h.library.clone(), 1, id.into())),
+    );
+    draw_until(h, &ctx, |h| {
+        h.detail.as_ref().is_some_and(|(_, r)| r.copies.len() == 1)
+    });
+    let copy = &h.detail.as_ref().unwrap().1.copies[0];
+    let info = inspect(Path::new(&copy.path)).unwrap();
+    assert_eq!(copy.frames, prior.frames);
+    assert!(
+        info.indexed && info.frames == prior.frames && info.audio_packets == prior.audio_packets
+    );
+    assert_eq!(fs::read(source).unwrap(), before);
+    let path = folder.join("interrupted.jsonl");
+    h.library.write_report(1, id, &path).unwrap();
+    let raw = fs::read_to_string(&path).unwrap();
+    assert!(
+        !raw.contains(source.file_name().unwrap().to_str().unwrap()) && !raw.contains("recovered-")
+    );
+    assert!(
+        raw.lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .any(|r| r["type"] == "recording" && r["complete"] == false)
+    );
+    let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"reason":"worker_lost",
+        "original_preserved":true,"indexed":info.indexed,"frames":info.frames,"audio_packets":info.audio_packets,
+        "discarded_bytes":prior.discarded(),"copy_registered":true,"active_recovery_refused":true});
+    fs::write(
+        folder.join("result.json"),
+        serde_json::to_vec_pretty(&evidence).unwrap(),
+    )
+    .unwrap();
+    println!("{evidence}");
+}

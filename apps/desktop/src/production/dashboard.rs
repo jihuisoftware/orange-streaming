@@ -1,0 +1,185 @@
+//! Live independent output data. Local transmission is not playback confirmation.
+use eframe::egui;
+use serde_json::Value;
+
+fn rate(d: &Value) -> Option<String> {
+    if d["state"] != "sending" || d["enabled"] == false || d["progress_age_ms"].as_u64()? > 3000 {
+        return None;
+    }
+    let q = &d["quality"];
+    Some(format!(
+        "{} kbps · {:.1} fps",
+        q["media_kbps"].as_u64()?,
+        q["video_fps"].as_f64()?
+    ))
+}
+pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &str) {
+    let label = match d["state"].as_str() {
+        _ if d["enabled"] == false => "已停用",
+        Some("sending") => "正在发送",
+        Some("connecting") => "正在连接",
+        Some("retrying") => "正在重连",
+        Some("stopped") => "已停止",
+        Some("waiting_keyframe") => "等待关键帧",
+        Some("failed") => "发送失败",
+        _ => "等待画面",
+    };
+    ui.label(format!("目标 {number} · {orientation} · {label}"));
+    if let Some(rate) = rate(d) {
+        ui.label(rate);
+    } else if d["enabled"] != false && d["state"] == "sending" {
+        if d["progress_age_ms"].as_u64().is_some_and(|ms| ms > 3000) {
+            ui.colored_label(ui.visuals().warn_fg_color, "超过 3 秒未收到发送进度");
+        } else {
+            ui.weak("等待速率统计");
+        }
+    }
+    let q = &d["quality"];
+    if let Some(retries) = q["retries"].as_u64() {
+        let skipped = q["skipped_frames"].as_u64().unwrap_or(0);
+        let lag = q["lagged_packets"].as_u64().unwrap_or(0);
+        let details = format!("重试 {retries} · 漏帧 {skipped} · 滞后 {lag} 包");
+        if skipped > 0 || lag > 0 || d["state"] == "retrying" {
+            ui.colored_label(ui.visuals().warn_fg_color, details);
+        } else {
+            ui.weak(details);
+        }
+    }
+}
+pub(super) fn sound(ui: &mut egui::Ui, s: &Value) {
+    let outputs = &s["mix"]["outputs"];
+    ui.horizontal_wrapped(|ui| {
+        for (k, title) in [
+            ("stream", "推流"),
+            ("recording", "录制"),
+            ("monitor", "监听"),
+        ] {
+            if let Some(n) = outputs[k]["output"].as_u64() {
+                let db = 20. * (n.max(1) as f32 / 32768.).log10();
+                let label = if n == 0 {
+                    format!("{title} · 静音")
+                } else {
+                    format!("{title} · {db:.1} dBFS")
+                };
+                let color = if outputs[k]["clipped"] == true || db >= -0.1 {
+                    egui::Color32::from_rgb(201, 68, 44)
+                } else {
+                    egui::Color32::from_rgb(24, 130, 99)
+                };
+                ui.add(
+                    egui::ProgressBar::new(((db + 60.) / 60.).clamp(0., 1.))
+                        .fill(color)
+                        .desired_width(154.)
+                        .text(label),
+                )
+                .on_hover_text(
+                    "媒体进程最近一个混音块的峰值。推流、录制与监听列的电平不代表已连接输出。",
+                );
+            }
+        }
+    });
+    if s["history"]["online"] == false {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            "本场历史记录写入中断，请核对录像文件。",
+        );
+    } else if let Some(lost) = s["history"]["lost"].as_u64()
+        && lost > 0
+    {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!("本场有 {lost} 条历史观测未能保留。"),
+        );
+    }
+}
+pub(crate) fn storage(ui: &mut egui::Ui, r: &Value, state: &str) {
+    let reserve = r["reserve_mib"].as_u64().unwrap_or(32);
+    if let Some(bytes) = r["free_bytes"].as_u64() {
+        let mut free = format!(
+            "录像目录剩余 {:.2} GiB · 预留 {reserve} MiB",
+            bytes as f64 / 1073741824.
+        );
+        let seconds = r["remaining_seconds"].as_u64();
+        if let Some(n) = seconds
+            && state == "recording"
+            && r["keep_recent"].is_null()
+        {
+            free.push_str(&format!(
+                " · 按当前平均写入量估计可录 {} 小时 {} 分钟",
+                n / 3600,
+                n / 60 % 60
+            ));
+        }
+        if bytes.saturating_sub(reserve * 1024 * 1024) < 512 * 1024 * 1024
+            || seconds.is_some_and(|n| n < 300)
+        {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!("{free}，请留意剩余空间。"),
+            );
+        } else {
+            ui.weak(free);
+        }
+    }
+    if let Some(n) = r["keep_recent"].as_u64() {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!("滚动保留最近 {n} 段 · 已清理 {} 段", r["expired"]),
+        );
+    }
+    if r["retention_failed"] == true {
+        ui.colored_label(
+            ui.visuals().error_fg_color,
+            "部分旧分段清理失败，已保留文件。请检查剩余空间。",
+        );
+    }
+    if let Some(peak) = r["peak_queued_bytes"].as_u64() {
+        let now = r["queued_bytes"].as_u64().unwrap_or(0);
+        ui.weak(format!(
+            "录像待写 {:.1} KiB · 峰值 {:.1} KiB",
+            now as f64 / 1024.,
+            peak as f64 / 1024.
+        ));
+        let packets = r["queued_packets"].as_u64().unwrap_or(0);
+        let capacity = r["packet_limit"].as_u64().unwrap_or(192);
+        let age = r["write_busy_ms"].as_u64().unwrap_or(0);
+        if let Some(count) = r["peak_queued_packets"].as_u64() {
+            ui.weak(format!(
+                "待写 {packets}/{capacity} 包 · 峰值 {count} 包 · 最慢写入 {} ms",
+                r["max_write_ms"]
+            ));
+        }
+        if now >= 12 * 1024 * 1024 || packets * 4 >= capacity * 3 || age >= 750 {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "录像写入积压，请检查磁盘速度与可用空间。",
+            );
+        }
+    }
+    if let Some(run) = r["draining_run"].as_u64() {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!("第 {run} 次录制仍在后台收尾，暂时无法使用该目录。"),
+        );
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn disconnected_targets_never_show_the_previous_connections_rates() {
+        let mut d = json!({"enabled":true,"state":"sending","progress_age_ms":50,"quality":{"video_fps":29.96,"media_kbps":3200}});
+        assert_eq!(rate(&d).unwrap(), "3200 kbps · 30.0 fps");
+        d["progress_age_ms"] = json!(3001);
+        assert!(rate(&d).is_none());
+        d["progress_age_ms"] = json!(120);
+        for state in ["retrying", "stopped", "waiting_source", "connecting"] {
+            d["state"] = json!(state);
+            assert!(rate(&d).is_none());
+        }
+        d["state"] = json!("sending");
+        d["enabled"] = json!(false);
+        assert!(rate(&d).is_none());
+    }
+}

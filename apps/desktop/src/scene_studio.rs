@@ -86,6 +86,8 @@ struct Studio {
     production: crate::production::Panel,
     #[cfg(any(windows, target_os = "macos"))]
     calibration: crate::history::calibration::Panel,
+    #[cfg(any(windows, target_os = "macos"))]
+    archive: crate::history::Archive,
     editor: Editor,
     actor: String,
     loading: Option<mpsc::Receiver<std::result::Result<Asset, String>>>,
@@ -112,6 +114,8 @@ impl Studio {
             production,
             #[cfg(any(windows, target_os = "macos"))]
             calibration: Default::default(),
+            #[cfg(any(windows, target_os = "macos"))]
+            archive: crate::history::Archive::new(root),
             editor,
             actor: String::from("未选角色"),
             loading: None,
@@ -194,6 +198,8 @@ impl Studio {
             self.actor_picker(ui);
             ui.horizontal_wrapped(|ui|{
                 self.production.toolbar(ui);
+                #[cfg(any(windows,target_os="macos"))]
+                self.archive.toolbar(ui);
                 self.editor.sound_toolbar(ui);
                 self.window_probe.show(ui);
                 self.sound_probe.show(ui);
@@ -202,12 +208,18 @@ impl Studio {
         });
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                self.production.show(ui, &mut self.editor);
+                #[cfg(any(windows, target_os = "macos"))]
+                let allow_take = !self.closing && !self.archive.visible();
+                #[cfg(not(any(windows, target_os = "macos")))]
+                let allow_take = !self.closing;
+                self.production.show(ui, &mut self.editor, allow_take);
                 self.editor.edit(ui, |deck| self.draft.save(deck));
                 #[cfg(any(windows, target_os = "macos"))]
                 ui.collapsing("检测 MP4 音画同步", |ui| self.calibration.tools(ui));
             });
         });
+        #[cfg(any(windows, target_os = "macos"))]
+        self.archive.show(ctx, self.production.busy());
         if ctx.input(|i| i.viewport().close_requested())
             && !self.discard
             && (self.editor.pending() || self.loading.is_some() || self.production.busy())

@@ -2,7 +2,7 @@ use eframe::egui;
 use orange_program::scene::transition::{Effect, Transition};
 use serde_json::Value;
 
-pub(super) struct Panel {
+pub(crate) struct Panel {
     effect: Effect,
     duration_ms: u16,
 }
@@ -31,12 +31,31 @@ pub fn progress(ui: &mut egui::Ui, status: &Value) {
     }
 }
 impl Panel {
+    #[cfg(test)]
+    pub(crate) fn configured(effect: Effect, duration_ms: u16) -> Self {
+        Self {
+            effect,
+            duration_ms,
+        }
+    }
+    #[cfg(any(windows, test))]
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         name: &str,
         enabled: bool,
         supported: bool,
+    ) -> Option<Transition> {
+        self.controls(ui, name, enabled, supported, "切到直播", true)
+    }
+    pub(crate) fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        name: &str,
+        enabled: bool,
+        supported: bool,
+        action: &str,
+        allow_key: bool,
     ) -> Option<Transition> {
         if supported {
             ui.add_enabled_ui(enabled, |ui| {
@@ -61,10 +80,11 @@ impl Panel {
             });
         }
         let clicked = ui
-            .add_enabled(enabled, egui::Button::new(format!("切到直播 · {name}  F9")))
+            .add_enabled(enabled, egui::Button::new(format!("{action} · {name}  F9")))
             .on_hover_text("将已准备好的预览场景切到节目。转场结束前不能再次切换。")
             .clicked();
-        let shortcut = enabled
+        let shortcut = allow_key
+            && enabled
             && !ui.ctx().wants_keyboard_input()
             && !ui.ctx().is_using_pointer()
             && ui.input(|i| {

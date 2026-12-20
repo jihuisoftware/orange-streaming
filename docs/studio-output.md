@@ -14,13 +14,21 @@
 每次点击「添加推流目标」新增一个目的地，最多 16 个。分开填写 RTMP 或 RTMPS 服务器地址和推流码，各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。关闭窗口后重新填写。
 
 - 推流使用与本地录像相同的节目时钟。相同画幅共享视频编码，录像和推流的混音可分离。若同时启用两者，确认按钮会明确提示「确认开始录像与推流」。
-- 在「录制与推流」中核对每路的发送状态、码率和重试次数。可停用某一路并重新连接。连接状态只反映媒体进程，需另在平台观看端核验。
+- 在「录制与推流」中核对每路的发送状态、帧率、码率、漏帧、滞后包和重试次数。超过 3 秒未收到发送进度时，不显示上一次的速率。可停用某一路并重新连接。连接状态只反映媒体进程，需另在平台观看端核验。
 - 「节目监看」提供当前节目的静音缩略图，可选本场已启用的画幅。它来自媒体进程，和未切入的场景草稿分开。切场、遮挡或切换方向后，先等待匹配的新画面。关闭输出面板会停止请求节目缩略图，录像和网络发送继续。显示的共享数量只统计预览与播出都能取得画面且实例相同的来源。
 - 可以停止本地录像并继续推流，再对本场已启用的画幅选择目录另录 MP4。停止录制不结束其他目标。
-- 预览中修改场景后，选择直接切换、交叉淡化、淡出到黑场或双向擦除，再点「切到预览」。独立窗口的非直接切换使用 600 毫秒。切入角色层时需要开场已预载相同形象。
-- 急需遮挡时点击「紧急遮挡并静音」。确认来源和声音后点「退出静音备用…」并再次确认。大素材的切场准备不占用操作员的控制请求线程。
+- 预览中修改场景后，选择直接切换、交叉淡化、淡出到黑场或双向擦除，再点「切到预览」或按 F9。转场时长默认 600 毫秒，范围 120–2,000 毫秒，步长 40 毫秒。F9 要求工作台有焦点，输出面板展开，场景就绪，未打开场次窗口、编辑文字或拖动控件。切入角色层时需要开场已预载相同形象。
+- 急需遮挡时点击「紧急遮挡并静音」或按 F6。工作台有焦点时，收起输出面板仍可按 F6 请求遮挡，重复按键不会取消遮挡。确认来源和声音后点「退出静音备用…」并再次确认。大素材的切场准备不占用操作员的控制请求线程。
 - 预览调整不会自动改动在播的场景和声音。「应用调音台参数」只调整原有音轨，不更换实体设备。换设备需重新开播。停止预览不等于停止播出，使用「断开播出音频输入」可解除本次输出的设备输入。
 - 关闭独立窗口时会请求确认并结束其所有输出。若控制端异常断开，独立会话收到管道结束后会尝试停止并完成本地文件。强制终止媒体进程或断电仍可能留下未收尾的片段。原 Windows 直播房间仍允许退出后重新接入。
+
+## 查看场次、检查录像与恢复
+
+在独立窗口打开「场次与录像」。按标题、日期或编号查找最近 100 场。场次按本机时间显示。可核对每次录制和各分段的状态、大小、画幅与路径，查看目标的分钟级发送质量与中断记录。刷新时重新核对媒体进程是否仍持有场次锁。进程异常退出时，历史记录的结束时间取最近上报时间。
+
+- 输出期间，三列电平来自最近的节目混音块，不能证明平台已收流。录像空间估算按平均写入速率计算。留意剩余容量、待写包数和最慢写入时间。磁盘出现故障时，若推流仍在继续且面板允许改录，可选择其他目录。
+- 已结束场次可「检查结构」和「另存恢复副本」。副本只含完整媒体片段，分片 MP4 将重建索引。原件保持不变，副本登记到对应的场次和分段。手动选择其他录像检查时，副本不关联场次。请另用播放器核对。只有含同步闪光和提示音的 MP4 可以用于音画同步检测。
+- 「导出脱敏诊断」写入新的 JSONL 文件，包含场次编号、时间、质量与故障统计，省略服务器地址、推流码、录制路径和播报内容。已有文件不会被覆盖。
 
 ## 平台和数据
 
@@ -37,10 +45,13 @@ cargo build --locked --release -p orange-media-worker -p orange-avatar-worker
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path ("target/interop/studio-" + [guid]::NewGuid().ToString("N"))).FullName
 $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-cargo test --locked -p orange-streaming --bin orange-streaming production::tests::independent_ -- --ignored --nocapture --test-threads=1
+cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::independent_ production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 node tools/test-support/studio-output-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
+node tools/test-support/recovery-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 node tools/test-support/monitor-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 ```
+
+中断测试只会强制结束本次启动的测试媒体进程，检查意外退出标记和原文件字节，重建索引、登记恢复副本，并用 FFmpeg 独立解码。`interrupted/verified.json` 保存摘要和帧数。
 
 输出测试目录内的 `output.html` 包含 9 份录像和收流回放。脚本逐包检查视频时间、独立解码音视频，再核对备用段的遮挡、恢复、静音和淡化。FLV 仅为网页播放作重封装，`verified.json` 记录原文件摘要。浏览器定位不作为逐帧测量依据。
 

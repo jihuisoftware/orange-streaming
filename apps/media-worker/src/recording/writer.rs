@@ -78,6 +78,10 @@ impl Part {
             }
             match create.open(&path) {
                 Ok(file) => {
+                    // Windows recovery uses file sharing flags. On Unix an
+                    // advisory lock prevents our recovery tool reading a live file.
+                    #[cfg(unix)]
+                    file.try_lock().map_err(|_| Fault::Directory)?;
                     available = Some((file, path));
                     break;
                 }

@@ -177,8 +177,15 @@ fn connect(p: &mut Process, config: &Value) -> Result<Connection> {
 pub(crate) struct State {
     preview: Option<Canvas>,
     pub snapshot: Value,
+    received: Option<Instant>,
     pub note: Option<&'static str>,
     pub result: Option<Result<()>>,
+}
+impl State {
+    pub fn stale(&self) -> bool {
+        self.received
+            .is_some_and(|received| received.elapsed() > Duration::from_secs(3))
+    }
 }
 pub(crate) struct Run {
     shared: Arc<Mutex<State>>,
@@ -349,7 +356,11 @@ fn manage(
                 let failed = snapshot["source"] == "failed";
                 let recording_failed = snapshot["recording"]["state"] == "failed"
                     && config["destinations"] == json!([]);
-                state.lock().unwrap().snapshot = snapshot;
+                {
+                    let mut guard = state.lock().unwrap();
+                    guard.snapshot = snapshot;
+                    guard.received = Some(last_good);
+                }
                 if failed || recording_failed {
                     result = Err(if failed {
                         "节目画面或编码器中断"
@@ -379,6 +390,10 @@ fn manage(
 }
 #[cfg(test)]
 pub(super) fn release_owner(exe: &Path, config: &Value) -> Result<()> {
+    lose_process(exe, config, false)
+}
+#[cfg(test)]
+pub(super) fn lose_process(exe: &Path, config: &Value, interrupt: bool) -> Result<()> {
     let mut p = Process(
         command(exe)
             .arg("--studio-output")
@@ -390,6 +405,20 @@ pub(super) fn release_owner(exe: &Path, config: &Value) -> Result<()> {
     loop {
         let state = api.call(json!({"command":"snapshot"}))?;
         if state["recording"]["duration_ms"].as_u64().unwrap_or(0) > 2100 {
+            if interrupt {
+                let path = Path::new(state["recording"]["path"].as_str().ok_or("no path")?);
+                let inspect = orange_program::recording::recovery::inspect(path);
+                assert!(inspect.is_err(), "live recording accessible for recovery");
+                assert!(state["recording"]["free_bytes"].as_u64().is_some());
+                assert_eq!(config["destinations"], json!([]));
+                assert!(path.starts_with(Path::new(
+                    &std::env::var_os("ORANGE_OUTPUT_TEST_HOME").unwrap()
+                )));
+                p.0.kill()
+                    .map_err(|_| "unable to interrupt isolated recorder")?;
+                assert!(!p.0.wait().map_err(|_| CLOSED)?.success());
+                return Ok(());
+            }
             break;
         }
         if start.elapsed() > Duration::from_secs(20) {

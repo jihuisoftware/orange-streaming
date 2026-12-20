@@ -110,21 +110,7 @@ fn digest_file(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
     }
     Ok(format!("{:x}", hash.finalize()))
 }
-pub fn summary(o: &Observation) -> String {
-    let member = o
-        .member
-        .map(|id| format!("成员 #{id}"))
-        .unwrap_or_else(|| "本机运营".into());
-    format!(
-        "{} UTC · {} · {} #{} · {} · {}",
-        o.at_utc,
-        member,
-        o.check.destination,
-        o.check.connection,
-        o.check.receiver.label(),
-        o.check.result()
-    )
-}
+pub use crate::history::summary;
 #[cfg(test)]
 mod tests;
 impl Editor {

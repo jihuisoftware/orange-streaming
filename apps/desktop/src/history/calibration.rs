@@ -54,7 +54,6 @@ impl Panel {
             ctx.request_repaint();
         });
     }
-    #[cfg(windows)]
     pub fn control(&mut self, ui: &mut egui::Ui, path: &str) {
         if ui
             .add_enabled(self.job.is_none(), egui::Button::new("检测音画同步"))
@@ -63,7 +62,6 @@ impl Panel {
             self.start(ui.ctx(), PathBuf::from(path), false);
         }
     }
-    #[cfg(any(windows, test))]
     pub fn detail(&mut self, ui: &mut egui::Ui, path: &str) {
         if !self.manual && self.selected.as_deref() == Some(std::path::Path::new(path)) {
             self.show(ui);

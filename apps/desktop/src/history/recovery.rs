@@ -9,24 +9,26 @@ use std::{
 };
 
 struct Summary {
-    session: Option<(i64, String)>,
+    session: Option<(super::Library, i64, String)>,
     source: PathBuf,
     info: Inspection,
     copy: Option<PathBuf>,
     message: Option<String>,
+    registered: Option<String>,
 }
 #[derive(Default)]
 pub(super) struct Panel {
+    pub(super) registered: Option<String>,
     pending: Option<mpsc::Receiver<std::io::Result<Summary>>>,
     last: Option<std::io::Result<Summary>>,
 }
 impl Panel {
-    fn run(
+    pub(super) fn run(
         &mut self,
         ctx: egui::Context,
         source: PathBuf,
         folder: Option<PathBuf>,
-        session: Option<(i64, String)>,
+        session: Option<(super::Library, i64, String)>,
     ) {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
@@ -35,10 +37,14 @@ impl Panel {
             let result = (|| {
                 if let Some(dir) = folder {
                     let copy = save_copy(&source, &dir)?;
-                    let message = session.and_then(|(room, id)| {
-                        orange_sessions::user_data()
+                    let mut registered = None;
+                    let message = session.and_then(|(library, room, id)| {
+                        library
+                            .root()
                             .and_then(|root| {
-                                orange_sessions::register_copy(&root, room, &id, &source, &copy)
+                                orange_sessions::register_copy(&root, room, &id, &source, &copy)?;
+                                registered = Some(id);
+                                Ok(())
                             })
                             .err()
                             .map(|_| "副本已保存，但未能关联到场次，请复制保存路径。".into())
@@ -49,6 +55,7 @@ impl Panel {
                         info: copy.source,
                         copy: Some(copy.path),
                         message,
+                        registered,
                     })
                 } else {
                     let info = inspect(&source)?;
@@ -58,6 +65,7 @@ impl Panel {
                         info,
                         copy: None,
                         message: None,
+                        registered: None,
                     })
                 }
             })();
@@ -69,6 +77,7 @@ impl Panel {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(result) => {
+                    self.registered = result.as_ref().ok().and_then(|out| out.registered.clone());
                     self.last = Some(result);
                     self.pending = None;
                 }
@@ -133,7 +142,15 @@ impl Panel {
             self.run(ui.ctx().clone(), source, Some(dir), session);
         }
     }
-    pub fn controls(&mut self, ui: &mut egui::Ui, path: &str, room: i64, id: &str, ended: bool) {
+    pub fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &str,
+        library: &super::Library,
+        room: i64,
+        id: &str,
+        ended: bool,
+    ) {
         let source = Path::new(path);
         ui.add_enabled_ui(self.pending.is_none() && ended, |ui| {
             if ui.small_button("检查结构").clicked() {
@@ -141,7 +158,7 @@ impl Panel {
                     ui.ctx().clone(),
                     source.into(),
                     None,
-                    Some((room, id.to_owned())),
+                    Some((library.clone(), room, id.to_owned())),
                 );
             }
             if ui
@@ -154,7 +171,7 @@ impl Panel {
                     ui.ctx().clone(),
                     source.into(),
                     Some(folder),
-                    Some((room, id.to_owned())),
+                    Some((library.clone(), room, id.to_owned())),
                 );
             }
         });

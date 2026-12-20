@@ -3,10 +3,113 @@ use orange_sessions::{Record, Summary};
 use std::sync::mpsc;
 pub(crate) mod calibration;
 mod recovery;
+#[cfg(test)]
+pub(crate) mod tests;
 mod timeline;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Default)]
+enum Library {
+    #[default]
+    Rooms,
+    Studio(PathBuf),
+}
+impl Library {
+    fn root(&self) -> orange_sessions::Result<PathBuf> {
+        match self {
+            Self::Rooms => orange_sessions::user_data(),
+            Self::Studio(dir) => Ok(dir.clone()),
+        }
+    }
+    fn studio(&self) -> bool {
+        matches!(self, Self::Studio(_))
+    }
+    fn write_report(&self, room: i64, id: &str, path: &Path) -> orange_sessions::Result<()> {
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("jsonl"))
+        {
+            return Err("请选择 .jsonl 诊断文件".into());
+        }
+        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("缺少导出目录")?)?;
+        {
+            use std::io::Write;
+            let mut writer = std::io::BufWriter::new(tmp.as_file_mut());
+            orange_sessions::export(&self.root()?, room, id, &mut writer)?;
+            writer.flush()?;
+        }
+        tmp.as_file().sync_all()?;
+        tmp.persist_noclobber(path)
+            .map_err(|e| match e.error.kind() {
+                std::io::ErrorKind::AlreadyExists => {
+                    std::io::Error::new(std::io::ErrorKind::AlreadyExists, "请使用新的诊断文件名")
+                }
+                _ => e.error,
+            })?;
+        Ok(())
+    }
+}
+pub fn summary(o: &orange_program::viewing::Observation) -> String {
+    let member = o
+        .member
+        .map(|id| format!("成员 #{id}"))
+        .unwrap_or_else(|| "本机运营".into());
+    format!(
+        "{} UTC · {} · {} #{} · {} · {}",
+        o.at_utc,
+        member,
+        o.check.destination,
+        o.check.connection,
+        o.check.receiver.label(),
+        o.check.result()
+    )
+}
+
+pub(crate) struct Archive {
+    history: History,
+    visible: bool,
+    active: bool,
+}
+impl Archive {
+    pub(crate) fn new(root: &Path) -> Self {
+        Self {
+            history: History {
+                library: Library::Studio(root.to_owned()),
+                ..Default::default()
+            },
+            visible: false,
+            active: false,
+        }
+    }
+    pub(crate) fn visible(&self) -> bool {
+        self.visible
+    }
+    pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
+        if ui.toggle_value(&mut self.visible, "场次与录像").clicked() && self.visible {
+            self.history.refresh(ui.ctx(), 1);
+        }
+    }
+    pub(crate) fn show(&mut self, ctx: &egui::Context, active: bool) {
+        if self.active && !active && self.visible {
+            self.history.refresh(ctx, 1);
+        }
+        self.active = active;
+        if self.visible {
+            egui::Window::new("场次与录像")
+                .id(egui::Id::new("studio-history"))
+                .open(&mut self.visible)
+                .default_size([690., 510.])
+                .min_width(350.)
+                .vscroll(true)
+                .show(ctx, |ui| self.history.show(ui, 1));
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct History {
+    library: Library,
+    search: String,
     recovery: recovery::Panel,
     calibration: calibration::Panel,
     pub template: Option<(String, orange_program::rundown::Rundown, String)>,
@@ -27,26 +130,9 @@ impl History {
         self.exporting = Some(rx);
         self.export_status = "正在导出本场记录…".into();
         let ctx = ctx.clone();
+        let library = self.library.clone();
         std::thread::spawn(move || {
-            let r = (|| -> orange_sessions::Result<_> {
-                if !path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("jsonl"))
-                {
-                    return Err("请选择 .jsonl 诊断文件".into());
-                }
-                let mut tmp =
-                    tempfile::NamedTempFile::new_in(path.parent().ok_or("缺少导出目录")?)?;
-                orange_sessions::export(
-                    &orange_sessions::user_data()?,
-                    room,
-                    &id,
-                    &mut std::io::BufWriter::new(tmp.as_file_mut()),
-                )?;
-                tmp.as_file().sync_all()?;
-                tmp.persist(&path)?;
-                Ok(path)
-            })();
+            let r = library.write_report(room, &id, &path).map(|_| path);
             let _ = tx.send(r);
             ctx.request_repaint();
         });
@@ -55,9 +141,11 @@ impl History {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         self.error.clear();
+        self.detail = None;
+        let library = self.library.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = orange_sessions::user_data().and_then(|dir| match id {
+            let result = library.root().and_then(|dir| match id {
                 Some(id) => orange_sessions::record(&dir, room, &id)
                     .map(|r| Loaded::Detail(id, Box::new(r))),
                 None => orange_sessions::sessions(&dir, room).map(Loaded::List),
@@ -68,24 +156,40 @@ impl History {
     }
     pub fn refresh(&mut self, ctx: &egui::Context, room: i64) {
         self.detail = None;
+        self.rows.clear();
         self.load(ctx, room, None);
     }
     pub fn show(&mut self, ui: &mut egui::Ui, room: i64) {
-        if let Some(rx) = &self.exporting
-            && let Ok(result) = rx.try_recv()
-        {
-            self.exporting = None;
-            self.export_status = match result {
-                Ok(path) => format!("已导出：{}", path.display()),
-                Err(e) => format!("导出失败：{e}"),
-            };
+        if let Some(rx) = &self.exporting {
+            match rx.try_recv() {
+                Ok(result) => {
+                    self.exporting = None;
+                    self.export_status = match result {
+                        Ok(path) => format!("已导出 {}", path.display()),
+                        Err(e) => format!("导出失败 {e}"),
+                    };
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.exporting = None;
+                    self.export_status = "导出任务中断".into();
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
         }
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(result) => {
                     self.pending = None;
                     match result {
-                        Ok(Loaded::List(rows)) => self.rows = rows,
+                        Ok(Loaded::List(rows)) => {
+                            self.rows = rows;
+                            if self.library.studio()
+                                && self.search.is_empty()
+                                && let Some(row) = self.rows.first()
+                            {
+                                self.load(ui.ctx(), room, Some(row.id.clone()));
+                            }
+                        }
                         Ok(Loaded::Detail(id, r)) => self.detail = Some((id, r)),
                         Err(e) => self.error = e.to_string(),
                     }
@@ -112,33 +216,75 @@ impl History {
         if self.pending.is_some() {
             ui.spinner();
         }
+        if !self.export_status.is_empty() {
+            ui.label(&self.export_status);
+        }
+        if self.library.studio() {
+            ui.weak("独立工作台最近 100 场 · 本机时间 · 不含原直播间记录");
+        }
         self.recovery.tools(ui);
+        if let Some(id) = self.recovery.registered.take()
+            && self.pending.is_none()
+            && self
+                .detail
+                .as_ref()
+                .is_some_and(|(active, _)| *active == id)
+        {
+            self.load(ui.ctx(), room, Some(id));
+        }
         self.calibration.tools(ui);
         let mut pick = None;
-        for row in &self.rows {
-            let state = if row.end.is_none() {
-                "进行中"
-            } else {
-                label(&row.reason)
-            };
-            if ui
-                .selectable_label(
-                    self.detail.as_ref().is_some_and(|(id, _)| *id == row.id),
-                    format!(
-                        "{}   {}   ·   {}   ·   {} 秒",
-                        row.start,
-                        row.title,
-                        state,
-                        row.duration_ms / 1000
-                    ),
-                )
-                .clicked()
-            {
-                pick = Some(row.id.clone());
-            }
+        if !self.rows.is_empty() {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.search).hint_text("搜索名称、日期或场次编号"),
+            );
         }
-        if self.rows.is_empty() && self.pending.is_none() {
-            ui.label("这个房间还没有开播记录。");
+        let query = self.search.trim().to_lowercase();
+        egui::ScrollArea::vertical()
+            .id_salt("sessions")
+            .max_height(142.)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                let mut found = false;
+                for row in &self.rows {
+                    if !row.title.to_lowercase().contains(&query)
+                        && !row.start.contains(&query)
+                        && !row.id.to_lowercase().contains(&query)
+                    {
+                        continue;
+                    }
+                    found = true;
+                    let state = if row.end.is_none() {
+                        "进行中"
+                    } else {
+                        label(&row.reason)
+                    };
+                    if ui
+                        .selectable_label(
+                            self.detail.as_ref().is_some_and(|(id, _)| *id == row.id),
+                            format!(
+                                "{}   {}   ·   {}   ·   {} 秒",
+                                row.start,
+                                row.title,
+                                state,
+                                row.duration_ms / 1000
+                            ),
+                        )
+                        .clicked()
+                    {
+                        pick = Some(row.id.clone());
+                    }
+                }
+                if !found && !self.rows.is_empty() {
+                    ui.label("没有匹配的场次");
+                }
+            });
+        if self.rows.is_empty() && self.pending.is_none() && self.error.is_empty() {
+            ui.label(if self.library.studio() {
+                "尚无录制或推流记录。"
+            } else {
+                "这个房间还没有开播记录。"
+            });
         }
         if let Some(id) = pick {
             self.load(ui.ctx(), room, Some(id));
@@ -146,6 +292,15 @@ impl History {
         let mut export_to = None;
         if let Some((id, r)) = &self.detail {
             ui.separator();
+            if let Some(row) = self.rows.iter().find(|row| row.id == *id) {
+                ui.heading(&row.title);
+                ui.label(format!(
+                    "{} 至 {} · {}",
+                    row.start,
+                    row.end.as_deref().unwrap_or("尚未结束"),
+                    label(&row.reason)
+                ));
+            }
             ui.label(format!("场次 {id}"));
             ui.label(format!(
                 "开播草稿版本 {}　节目源 {}",
@@ -209,10 +364,11 @@ impl History {
                         }
                     },
                 );
-                if ui
-                    .button("用本场节目新建房间")
-                    .on_hover_text("复制角色、开场词与冻结节目单，目的地留空。")
-                    .clicked()
+                if !self.library.studio()
+                    && ui
+                        .button("用本场节目新建房间")
+                        .on_hover_text("复制角色、开场词与冻结节目单，目的地留空。")
+                        .clicked()
                 {
                     self.template = Some((r.opening.clone(), r.rundown.clone(), r.actor.clone()));
                 }
@@ -282,10 +438,11 @@ impl History {
                             if ui.small_button("复制录像路径").clicked() {
                                 ui.ctx().copy_text(part.path.clone());
                             }
-                            self.recovery.controls(ui, &part.path, room, id, ended);
+                            self.recovery
+                                .controls(ui, &part.path, &self.library, room, id, ended);
                             if part.complete
                                 && part.path.ends_with(".mp4")
-                                && r.mode == "test_pattern"
+                                && (r.mode == "test_pattern" || self.library.studio())
                             {
                                 self.calibration.control(ui, &part.path);
                             }
@@ -347,7 +504,7 @@ impl History {
             } else {
                 ui.collapsing("观看端人工记录（按连接）", |ui| {
                     for o in &r.viewing {
-                        ui.label(crate::viewing::summary(o));
+                        ui.label(summary(o));
                         if let Some(hash) = &o.check.evidence_sha256 {
                             ui.monospace(hash);
                         }
@@ -365,9 +522,6 @@ impl History {
                 export_to = Some((id.clone(), path));
             }
             ui.weak("诊断含场次编号、每分钟发送质量、断线与恢复、录像写入故障及分段统计和观看核验结果。目标使用代号，省略服务器地址、密钥、录制路径与播报内容。");
-            if !self.export_status.is_empty() {
-                ui.label(&self.export_status);
-            }
             if r.lost > 0 {
                 ui.label(format!("历史写入队列有 {} 条观测未能保留。", r.lost));
             }
@@ -436,6 +590,7 @@ fn label(value: &str) -> &str {
     }
 }
 
+#[cfg(windows)]
 #[derive(Default)]
 pub struct Overview {
     live: Vec<orange_sessions::RunningRoom>,
@@ -443,6 +598,7 @@ pub struct Overview {
     last: Option<std::time::Instant>,
     error: String,
 }
+#[cfg(windows)]
 impl Overview {
     pub fn show(&mut self, ui: &mut egui::Ui, rooms: &[(i64, String)]) -> Option<(i64, bool)> {
         let mut refresh = false;

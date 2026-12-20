@@ -221,75 +221,7 @@ impl Panel {
                     }
                 }
             });
-            let reserve = r["reserve_mib"].as_u64().unwrap_or(32);
-            if let Some(bytes) = r["free_bytes"].as_u64() {
-                let mut free = format!(
-                    "录像目录剩余 {:.2} GiB · 预留 {reserve} MiB",
-                    bytes as f64 / 1073741824.
-                );
-                let seconds = r["remaining_seconds"].as_u64();
-                if let Some(n) = seconds
-                    && state == "recording"
-                    && r["keep_recent"].is_null()
-                {
-                    free.push_str(&format!(
-                        " · 按当前平均写入量估计可录 {} 小时 {} 分钟",
-                        n / 3600,
-                        n / 60 % 60
-                    ));
-                }
-                if bytes.saturating_sub(reserve * 1024 * 1024) < 512 * 1024 * 1024
-                    || seconds.is_some_and(|n| n < 300)
-                {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        format!("{free}，请留意剩余空间。"),
-                    );
-                } else {
-                    ui.weak(free);
-                }
-            }
-            if let Some(n) = r["keep_recent"].as_u64() {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    format!("滚动保留最近 {n} 段 · 已清理 {} 段", r["expired"]),
-                );
-            }
-            if r["retention_failed"] == true {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
-                    "部分旧分段清理失败，已保留文件。请检查剩余空间。",
-                );
-            }
-            if let Some(peak) = r["peak_queued_bytes"].as_u64() {
-                let now = r["queued_bytes"].as_u64().unwrap_or(0);
-                ui.weak(format!(
-                    "录像待写 {:.1} KiB · 峰值 {:.1} KiB",
-                    now as f64 / 1024.,
-                    peak as f64 / 1024.
-                ));
-                let packets = r["queued_packets"].as_u64().unwrap_or(0);
-                let capacity = r["packet_limit"].as_u64().unwrap_or(192);
-                let age = r["write_busy_ms"].as_u64().unwrap_or(0);
-                if let Some(count) = r["peak_queued_packets"].as_u64() {
-                    ui.weak(format!(
-                        "待写 {packets}/{capacity} 包 · 峰值 {count} 包 · 最慢写入 {} ms",
-                        r["max_write_ms"]
-                    ));
-                }
-                if now >= 12 * 1024 * 1024 || packets * 4 >= capacity * 3 || age >= 750 {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "录像写入积压，请检查磁盘速度与可用空间。",
-                    );
-                }
-            }
-            if let Some(run) = r["draining_run"].as_u64() {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    format!("第 {run} 次录制仍在后台收尾，暂时无法使用该目录。"),
-                );
-            }
+            crate::production::dashboard::storage(ui, r, state);
             if let Some(e) = r["error"].as_str() {
                 ui.colored_label(ui.visuals().error_fg_color, e);
                 if r["can_restart"] == false {
