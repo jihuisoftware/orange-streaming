@@ -50,3 +50,54 @@ pub struct InstalledVoice {
     pub name: String,
     pub language: String,
 }
+
+/// Conditions at the end of a push-to-talk gesture. Private audio never
+/// crosses this boundary. The worker checks the revisions at admission.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dictation {
+    pub scene_version: u64,
+    pub renderer_pid: u32,
+    pub generation: u64,
+    pub memory_revision: u64,
+    pub standby_revision: u64,
+    pub review: bool,
+    pub transcribed_ms: u64,
+    pub sent_ms: u64,
+}
+
+impl Dictation {
+    pub fn now_ms() -> Option<u64> {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_millis()
+            .try_into()
+            .ok()
+    }
+    pub const MAX_TRANSCRIPTION_MS: u64 = 15_000;
+    pub fn elapsed_before_admission(&self, now_ms: u64) -> Option<u64> {
+        let delivery = now_ms.checked_sub(self.sent_ms)?;
+        (delivery <= 2000 && self.transcribed_ms <= Self::MAX_TRANSCRIPTION_MS)
+            .then(|| self.transcribed_ms + delivery)
+    }
+}
+
+#[test]
+fn late_or_clock_reversed_dictation_is_never_dispatched() {
+    let mut d = Dictation {
+        scene_version: 1,
+        renderer_pid: 10,
+        generation: 0,
+        memory_revision: 1,
+        standby_revision: 0,
+        review: true,
+        transcribed_ms: 320,
+        sent_ms: 100,
+    };
+    assert_eq!(d.elapsed_before_admission(117), Some(337));
+    assert_eq!(d.elapsed_before_admission(99), None);
+    assert_eq!(d.elapsed_before_admission(2101), None);
+    d.transcribed_ms = u64::MAX;
+    assert_eq!(d.elapsed_before_admission(105), None);
+}

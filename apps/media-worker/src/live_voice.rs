@@ -1,7 +1,9 @@
 #[cfg(target_os = "macos")]
 use crate::apple_speech as orange_voice;
+mod timing;
 use crate::monitor;
 use orange_dialogue::{Dialogue, Exchange, Reply};
+use orange_program::presenter::Dictation;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
@@ -88,6 +90,7 @@ struct Turn {
 #[derive(Default)]
 struct State {
     last_selection: u64,
+    timings: timing::Timings,
     turn: Option<Turn>,
     pending_stop: Option<u64>,
     history: Vec<Exchange>,
@@ -107,10 +110,12 @@ impl State {
             return Err("conversation changed");
         }
         self.history.clear();
+        self.timings = Default::default();
         self.memory_revision += 1;
         Ok(())
     }
     fn abandon(&mut self) {
+        self.timings.running = None;
         if let Some(turn) = self.turn.take()
             && !turn.spoken.trim().is_empty()
             && let Some(question) = turn.question
@@ -181,6 +186,9 @@ impl Voice {
             state,
         })
     }
+    pub fn dictation_timing(&self) -> serde_json::Value {
+        self.state.lock().expect("live voice").timings.last.clone()
+    }
     pub fn memory(&self) -> serde_json::Value {
         let s = self.state.lock().expect("live voice");
         json!({"revision":s.memory_revision,"turns":s.history.len(),"busy":s.turn.is_some()})
@@ -192,6 +200,15 @@ impl Voice {
         Ok(())
     }
     pub fn submit(&self, key: String, prompt: Prompt, opening: bool) -> Result<u64, &'static str> {
+        self.submit_checked(key, prompt, opening, None)
+    }
+    pub fn submit_checked(
+        &self,
+        key: String,
+        prompt: Prompt,
+        opening: bool,
+        dictation: Option<Dictation>,
+    ) -> Result<u64, &'static str> {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
             return Err("invalid cue");
         }
@@ -212,6 +229,25 @@ impl Voice {
             Prompt::Say(_) => Origin::Operator,
         };
         let audience = origin != Origin::Operator;
+        let clock = if let Some(d) = dictation {
+            let Prompt::Ask { model, .. } = &prompt else {
+                return Err("invalid cue");
+            };
+            if s.turn.is_some()
+                || s.pending_stop.is_some()
+                || s.memory_revision != d.memory_revision
+                || monitor::cue_generation() != d.generation
+                || d.review != (self.review_answers || audience)
+            {
+                return Err("dictation changed");
+            }
+            let elapsed = Dictation::now_ms()
+                .and_then(|now| d.elapsed_before_admission(now))
+                .ok_or("dictation expired")?;
+            Some((d, elapsed, model))
+        } else {
+            None
+        };
         if audience && s.turn.is_some() {
             return Err("voice busy");
         }
@@ -234,6 +270,9 @@ impl Voice {
         s.abandon();
         s.pending_stop = None;
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+        if let Some((d, elapsed, model)) = clock {
+            s.timings.running = Some(timing::Clock::start(id, model, d, elapsed));
+        }
         if s.accepted.len() >= 128 {
             s.accepted.pop_front();
         }
@@ -522,7 +561,7 @@ impl Timing {
 pub struct Track {
     timing: Option<Timing>,
     pub caption: Option<crate::captions::Cue>,
-    silence_id: Option<u64>,
+    silence: Option<(u64, u64)>,
     onset: Option<u64>,
     id: u64,
     clip: Option<Clip>,
@@ -553,7 +592,7 @@ impl Track {
         }
         let Some(turn) = &mut s.turn else {
             *self = Self::default();
-            self.silence_id = s.pending_stop;
+            self.silence = s.pending_stop.map(|id| (id, sample));
             return (block, 0, None);
         };
         if turn.review_required && turn.approved.is_none() {
@@ -648,12 +687,18 @@ impl Track {
     }
     pub fn encoded(&mut self, voice: &Voice, audible: bool, silent: bool) {
         let mut s = voice.state.lock().expect("live voice");
-        if let Some(id) = self.silence_id.take()
+        if let Some((id, sample)) = self.silence.take()
             && s.pending_stop == Some(id)
             && silent
         {
             s.pending_stop = None;
-            monitor::report(json!({"programme_silence":{"generation":id}}));
+            monitor::report(json!({"programme_silence":{"generation":id,"sample_48k":sample}}));
+        }
+        if let Some(sample) = self.onset
+            && audible
+            && s.turn.as_ref().is_some_and(|t| t.id == self.id)
+        {
+            s.timings.audible(self.id, sample);
         }
         let Some(turn) = s.turn.as_mut().filter(|t| t.id == self.id) else {
             self.completed.clear();

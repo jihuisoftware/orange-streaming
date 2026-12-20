@@ -120,6 +120,8 @@ enum Command {
         comment: Option<live_voice::Selection>,
         #[serde(default)]
         audience: bool,
+        #[serde(default)]
+        dictation: Option<orange_program::presenter::Dictation>,
         request_id: String,
         model: String,
         question: String,
@@ -195,7 +197,7 @@ fn control(
     stop: &watch::Sender<bool>,
     host_revision: u64,
 ) -> serde_json::Value {
-    let _standby_permit = if matches!(
+    let standby_permit = if matches!(
         cmd,
         Command::Ask { .. }
             | Command::Speak { .. }
@@ -406,6 +408,7 @@ fn control(
         Command::Ask {
             comment,
             audience,
+            dictation,
             request_id,
             model,
             question,
@@ -428,21 +431,33 @@ fn control(
                         return Err("comment destination changed");
                     }
                 }
-                let id = v.submit(
-                    request_id,
-                    live_voice::Prompt::Ask {
-                        model,
-                        question,
-                        origin: if let Some(tag) = comment {
-                            live_voice::Origin::Studio(tag)
-                        } else if audience {
-                            live_voice::Origin::Audience
-                        } else {
-                            live_voice::Origin::Operator
-                        },
+                let prompt = live_voice::Prompt::Ask {
+                    model,
+                    question,
+                    origin: if let Some(tag) = comment {
+                        live_voice::Origin::Studio(tag)
+                    } else if audience {
+                        live_voice::Origin::Audience
+                    } else {
+                        live_voice::Origin::Operator
                     },
-                    false,
-                )?;
+                };
+                let id = if let Some(d) = dictation {
+                    if !room.local_handoff
+                        || comment.is_some()
+                        || standby_permit.as_deref().map(|s| s.revision())
+                            != Some(d.standby_revision)
+                    {
+                        return Err("dictation changed");
+                    }
+                    room.scenes.as_ref().ok_or("scene changed")?.with_host(
+                        d.scene_version,
+                        d.renderer_pid,
+                        || v.submit_checked(request_id, prompt, false, Some(d)),
+                    )?
+                } else {
+                    v.submit(request_id, prompt, false)?
+                };
                 if v.waiting_for_approval(id)
                     && let Some(p) = &room.script
                 {
@@ -525,6 +540,7 @@ fn control(
                 s["handoff"] = status;
                 if let Some(voice) = &room.voice {
                     s["dialogue_memory"] = voice.memory();
+                    s["dictation_timing"] = voice.dictation_timing();
                 }
             }
             if room.config.mix.is_some() {

@@ -158,6 +158,7 @@ pub fn report(mut event: Value) {
         && monitor.cue["state"] == "cancelled"
     {
         monitor.cue["silenced"] = true.into();
+        monitor.cue["silenced_sample_48k"] = event["programme_silence"]["sample_48k"].clone();
     }
     let idle = monitor.source == "idle";
     if let Some(id) = event["destination"].as_str()

@@ -404,6 +404,24 @@ impl Switcher {
         *slot = Arc::downgrade(&feed);
         Ok(feed)
     }
+    pub fn with_host<T>(
+        &self,
+        version: u64,
+        pid: u32,
+        submit: impl FnOnce() -> Result<T, &'static str>,
+    ) -> Result<T, &'static str> {
+        let s = self.state.lock().unwrap();
+        if s.version != version
+            || !s.host_present
+            || s.host_pid != Some(pid)
+            || s.pending.is_some()
+            || s.applying.is_some()
+            || s.active.is_none()
+        {
+            return Err("scene changed");
+        }
+        submit()
+    }
     pub fn host_ready(&self) -> bool {
         let s = self.state.lock().unwrap();
         s.host_pid.is_some() && s.pending.is_none() && s.applying.is_none() && s.active.is_some()

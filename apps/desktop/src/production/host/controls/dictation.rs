@@ -1,10 +1,12 @@
-//! Private push-to-talk. A transcript is a local draft, never a dispatch.
+//! Private push-to-talk. A local draft is the default. Only an explicitly
+//! enabled, matching gesture with a real release may initiate an answer.
 #[cfg(target_os = "macos")]
 mod apple;
 use super::{gate, present};
 use eframe::egui;
 use orange_capture::audio::{self, Devices, Kind};
-use serde_json::Value;
+use orange_program::presenter::Dictation;
+use serde_json::{Value, json};
 use std::{
     sync::{
         Arc,
@@ -58,6 +60,9 @@ struct Binding {
     session: String,
     scene: u64,
     handoff: u64,
+    renderer: u32,
+    memory: u64,
+    standby: u64,
     generation: u64,
 }
 fn binding(s: &Value) -> Option<Binding> {
@@ -68,6 +73,9 @@ fn binding(s: &Value) -> Option<Binding> {
         session: s["session_id"].as_str()?.to_owned(),
         scene: s["scene"]["version"].as_u64()?,
         handoff: gate(s)?,
+        renderer: s["scene"]["renderer_pid"].as_u64()?.try_into().ok()?,
+        memory: s["dialogue_memory"]["revision"].as_u64()?,
+        standby: s["standby"]["revision"].as_u64()?,
         generation: s["cue"]["generation"].as_u64().unwrap_or(0),
     })
 }
@@ -101,6 +109,8 @@ impl Pending {
         if self.before.session != now.session
             || self.before.scene != now.scene
             || self.before.handoff != now.handoff
+            || self.before.renderer != now.renderer
+            || self.before.standby != now.standby
         {
             return Err("场景或主持状态已变化，请再次按住提问");
         }
@@ -136,8 +146,19 @@ impl Drop for Job {
         self.flags.held.store(false, Ordering::Release);
     }
 }
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Route {
+    pub model: String,
+    pub audience: bool,
+    pub review: bool,
+}
 #[derive(Default)]
 pub(super) struct Voice {
+    consent: Option<Route>,
+    #[cfg(all(test, windows))]
+    fixture: Option<Vec<i16>>,
+    automatic_press: bool,
+    released: Option<Instant>,
     devices: Devices,
     selected: Option<usize>,
     scan: Option<mpsc::Receiver<Result<Devices>>>,
@@ -147,7 +168,115 @@ pub(super) struct Voice {
     note: Option<&'static str>,
 }
 impl Voice {
+    #[cfg(all(test, windows))]
+    pub fn fixture(&mut self, text: &str) {
+        self.devices = vec![(String::new(), "Synthetic only".into())];
+        self.selected = Some(0);
+        self.fixture = Some(
+            orange_voice::programme_pcm(text, &|| false)
+                .unwrap()
+                .unwrap(),
+        );
+    }
+    #[cfg(all(test, windows))]
+    pub fn fixture_ready(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| {
+            job.flags.ready.load(Ordering::Acquire) && job.flags.held.load(Ordering::Acquire)
+        })
+    }
+    fn manual(&mut self) {
+        self.consent = None;
+        self.automatic_press = false;
+        self.released = None;
+    }
+    pub fn close(&mut self) {
+        self.manual();
+        self.cancel();
+    }
+    pub fn mode(&mut self, ui: &mut egui::Ui, route: Option<Route>) {
+        if self.consent != route {
+            self.manual();
+        }
+        let mut automatic = self.consent.is_some();
+        let can_enable = route.is_some()
+            && self.selected.is_some()
+            && self.interrupt.is_none()
+            && self.draft.is_none()
+            && self.job.is_none();
+        if ui
+            .add_enabled(
+                automatic || can_enable,
+                egui::Checkbox::new(&mut automatic, "松开后自动向本机模型提问"),
+            )
+            .on_hover_text(
+                "先选择模型和提问麦克风，清空文字问题。失焦、收起问答或更改模式后需重新开启。",
+            )
+            .changed()
+        {
+            self.manual();
+            if automatic && can_enable {
+                self.consent = route;
+            }
+        }
+        if let Some(consent) = &self.consent {
+            let notice = if consent.review {
+                "跳过转写校对，回答仍需批准。"
+            } else {
+                "跳过转写校对，模型回答将直接播出。"
+            };
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!("松开即提问 · {notice} Esc 取消。"),
+            );
+        }
+    }
+    fn press(&mut self) {
+        self.automatic_press = self.consent.is_some();
+        self.released = None;
+    }
+    // Consume the intention before sending. A hidden editor, busy model or
+    // changed text can never turn an old draft into a later automatic request.
+    pub fn submission(&mut self, s: &Value, route: Option<Route>) -> Option<Value> {
+        if self.consent != route {
+            self.manual();
+        }
+        let (bind, text) = self.draft.as_ref()?;
+        if !std::mem::take(&mut self.automatic_press) {
+            return None;
+        }
+        let route = self.consent.as_ref()?;
+        let Some(release) = self.released.take() else {
+            self.note = Some("未检测到有效松键，保留转写供校对");
+            return None;
+        };
+        let elapsed = release.elapsed().as_millis() as u64;
+        if elapsed > Dictation::MAX_TRANSCRIPTION_MS
+            || binding(s).as_ref() != Some(bind)
+            || s["dialogue_memory"]["busy"] != false
+            || !text.chars().any(char::is_alphanumeric)
+        {
+            self.note = Some("未自动提问，请先核对转写和主持状态");
+            return None;
+        }
+        let stamp = Dictation {
+            scene_version: bind.scene,
+            renderer_pid: bind.renderer,
+            generation: bind.generation,
+            memory_revision: bind.memory,
+            standby_revision: bind.standby,
+            review: route.review,
+            transcribed_ms: elapsed,
+            sent_ms: Dictation::now_ms()?,
+        };
+        let cmd = json!({"command":"ask","question":text,"model":route.model,"audience":route.audience,
+            "dictation":stamp});
+        self.draft = None;
+        self.note = None;
+        Some(cmd)
+    }
     pub fn cancel(&mut self) {
+        self.automatic_press = false;
+        self.released = None;
         let interrupted = self.interrupt.take().is_some();
         if self.job.take().is_some() || self.draft.is_some() || interrupted {
             self.draft = None;
@@ -165,15 +294,31 @@ impl Voice {
         let (tx, result) = mpsc::channel();
         self.note = None;
         self.draft = None;
+        #[cfg(all(test, windows))]
+        let fixture = self.fixture.take();
         std::thread::spawn(move || {
-            let samples = audio::question(
-                device,
-                || current.held.load(Ordering::Acquire),
-                |peak| {
-                    current.peak.store(peak, Ordering::Relaxed);
-                    current.ready.store(true, Ordering::Release);
-                },
-            );
+            let capture = || {
+                audio::question(
+                    device,
+                    || current.held.load(Ordering::Acquire),
+                    |peak| {
+                        current.peak.store(peak, Ordering::Relaxed);
+                        current.ready.store(true, Ordering::Release);
+                    },
+                )
+            };
+            #[cfg(all(test, windows))]
+            let samples = if let Some(pcm) = fixture {
+                current.ready.store(true, Ordering::Release);
+                while current.held.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Ok(pcm)
+            } else {
+                capture()
+            };
+            #[cfg(not(all(test, windows)))]
+            let samples = capture();
             current.held.store(false, Ordering::Release);
             ctx.request_repaint();
             let text = samples
@@ -191,18 +336,22 @@ impl Voice {
     }
     /// Called even if the question editor is offscreen or the output panel closed.
     pub fn guard(&mut self, ctx: &egui::Context, s: Option<&Value>) {
-        if self.job.is_none() && self.draft.is_none() && self.interrupt.is_none() {
+        if self.consent.is_none()
+            && self.job.is_none()
+            && self.draft.is_none()
+            && self.interrupt.is_none()
+        {
             return;
         }
         let Some(bind) = s.and_then(binding) else {
-            self.cancel();
+            self.close();
             return;
         };
         if ctx.input(|i| !i.focused || i.key_pressed(egui::Key::Escape))
             || self.job.as_ref().is_some_and(|job| job.binding != bind)
             || self.draft.as_ref().is_some_and(|(key, _)| *key != bind)
         {
-            self.cancel();
+            self.close();
             return;
         }
         if let Some(pending) = &self.interrupt {
@@ -213,6 +362,8 @@ impl Voice {
                 || pending.before.session != bind.session
                 || pending.before.scene != bind.scene
                 || pending.before.handoff != bind.handoff
+                || pending.before.renderer != bind.renderer
+                || pending.before.standby != bind.standby
             {
                 self.cancel();
             }
@@ -221,8 +372,21 @@ impl Voice {
         let Some(job) = &self.job else {
             return;
         };
-        if !held(ctx, job.keyboard) {
-            job.flags.held.store(false, Ordering::Release);
+        if !held(ctx, job.keyboard) && job.flags.held.swap(false, Ordering::AcqRel) {
+            let explicit = ctx.input(|i| {
+                if job.keyboard {
+                    i.key_released(egui::Key::F8)
+                } else {
+                    i.pointer.button_released(egui::PointerButton::Primary)
+                }
+            });
+            if self.automatic_press
+                && explicit
+                && job.flags.ready.load(Ordering::Acquire)
+                && job.started.elapsed() < Duration::from_secs(30)
+            {
+                self.released = Some(Instant::now());
+            }
         }
         match job.result.try_recv() {
             Err(mpsc::TryRecvError::Empty) => {
@@ -244,6 +408,66 @@ impl Voice {
             _ => self.note = Some("转写已停止"),
         }
         self.job = None;
+    }
+    // Some(true) is a fresh F8 press, Some(false) a primary-button press.
+    fn gesture(&mut self, ui: &mut egui::Ui) -> Option<bool> {
+        let previous = self.selected;
+        if ui
+            .add_enabled(
+                self.scan.is_none() && self.job.is_none(),
+                egui::Button::new("读取提问麦克风"),
+            )
+            .clicked()
+        {
+            self.selected = None;
+            self.devices.clear();
+            let (tx, rx) = mpsc::channel();
+            self.scan = Some(rx);
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(devices());
+                ctx.request_repaint();
+            });
+        }
+        if self.scan.is_some() {
+            ui.spinner();
+        }
+        ui.add_enabled_ui(self.job.is_none(), |ui| {
+            egui::ComboBox::from_id_salt("dictation-device")
+                .selected_text(
+                    self.selected
+                        .and_then(|i| self.devices.get(i))
+                        .map_or("选择麦克风", |(_, n)| n),
+                )
+                .show_ui(ui, |ui| {
+                    for (i, (_, name)) in self.devices.iter().enumerate() {
+                        ui.selectable_value(
+                            &mut self.selected,
+                            Some(i),
+                            format!("{}. {name}", i + 1),
+                        );
+                    }
+                });
+        });
+        if previous != self.selected {
+            self.manual();
+        }
+        let enabled = self.job.is_none() && self.selected.is_some() && self.draft.is_none();
+        let button = ui.add_enabled(
+            enabled,
+            egui::Button::new("按住提问 · F8").sense(egui::Sense::click_and_drag()),
+        );
+        if !enabled
+            || !ui.is_enabled()
+            || ui.input(|i| !i.focused || i.key_pressed(egui::Key::Escape))
+        {
+            return None;
+        }
+        let pointer = button.is_pointer_button_down_on()
+            && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
+        let key=!ui.ctx().wants_keyboard_input() && ui.input(|i| i.events.iter().any(|e|matches!(e,
+            egui::Event::Key{key:egui::Key::F8,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
+        (pointer || key).then_some(key)
     }
     pub fn show(
         &mut self,
@@ -293,7 +517,9 @@ impl Voice {
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
-        ui.weak("提问只在本机转写，需校对并点击生成。不会打开节目麦克风。");
+        if self.consent.is_none() {
+            ui.weak("提问只在本机转写，需校对并点击生成。不会打开节目麦克风。");
+        }
         if should_interrupt(s) {
             ui.weak("按下会先打断角色并暂停节目单，取消提问后请手动继续。");
         }
@@ -303,43 +529,30 @@ impl Voice {
                 "节目麦克风已连接，可能同时播出你的声音。私下提问前请确认节目已静音。",
             );
         }
-        ui.horizontal_wrapped(|ui|{
-            if ui.add_enabled(self.scan.is_none()&& self.job.is_none(),egui::Button::new("读取提问麦克风")).clicked(){
-                self.selected=None;
-                self.devices.clear();
-                let (tx,rx)=mpsc::channel();
-                self.scan=Some(rx);
-                let ctx=ui.ctx().clone();
-                std::thread::spawn(move||{let _=tx.send(devices());ctx.request_repaint();});
-            }
-            if self.scan.is_some(){ui.spinner();}
-            ui.add_enabled_ui(self.job.is_none(),|ui|{
-                egui::ComboBox::from_id_salt("dictation-device")
-                    .selected_text(self.selected.and_then(|i|self.devices.get(i)).map_or("选择麦克风",|(_,n)|n))
-                    .show_ui(ui,|ui|{
-                        for (i,(_,name)) in self.devices.iter().enumerate(){ui.selectable_value(&mut self.selected,Some(i),format!("{}. {name}",i+1));}
-                    });
-            });
-            let enabled=self.job.is_none()&& self.selected.is_some() && self.draft.is_none();
-            let button=ui.add_enabled(enabled,egui::Button::new("按住提问 · F8").sense(egui::Sense::click_and_drag()));
-            let pointer=button.is_pointer_button_down_on() && ui.input(|i|i.pointer.button_pressed(egui::PointerButton::Primary));
-            let key=!ui.ctx().wants_keyboard_input() && ui.input(|i|i.events.iter().any(|e|matches!(e,
-                egui::Event::Key{key:egui::Key::F8,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
-            if enabled && ui.is_enabled() && ui.input(|i|i.focused) && (pointer||key){
-                if should_interrupt(s){
-                    if let Some(run)=run {
-                        match run.begin_question(bind.handoff,bind.scene,bind.generation) {
-                            Ok(response)=>{
-                                self.interrupt=Some(Pending{before:bind,keyboard:key,response,accepted:None,since:Instant::now()});
-                                self.note=None;
-                                ui.ctx().request_repaint();
-                            }
-                            Err(e)=>self.note=Some(e),
+        let trigger = ui.horizontal_wrapped(|ui| self.gesture(ui)).inner;
+        if let Some(keyboard) = trigger {
+            self.press();
+            if should_interrupt(s) {
+                if let Some(run) = run {
+                    match run.begin_question(bind.handoff, bind.scene, bind.generation) {
+                        Ok(response) => {
+                            self.interrupt = Some(Pending {
+                                before: bind,
+                                keyboard,
+                                response,
+                                accepted: None,
+                                since: Instant::now(),
+                            });
+                            self.note = None;
+                            ui.ctx().request_repaint();
                         }
+                        Err(e) => self.note = Some(e),
                     }
-                }else{self.start(ui.ctx().clone(),bind,key);}
+                }
+            } else {
+                self.start(ui.ctx().clone(), bind, keyboard);
             }
-        });
+        }
         if let Some(job) = &self.job {
             if job.flags.held.load(Ordering::Acquire) {
                 if job.flags.ready.load(Ordering::Acquire) {
@@ -386,7 +599,7 @@ mod tests {
     use serde_json::json;
     fn snapshot() -> Value {
         json!({"source":"publishing","session_id":"synthetic","scene":{"renderer_pid":41,"host_present":true,"pending":false,"version":2},
-        "standby":{"active":false,"pending":false},"handoff":{"revision":4,"pending":false,"human":false},"cue":{"generation":9}})
+        "standby":{"active":false,"pending":false,"revision":0},"dialogue_memory":{"revision":1,"busy":false},"handoff":{"revision":4,"pending":false,"human":false},"cue":{"generation":9}})
     }
     fn simulated(s: &Value) -> (Voice, Arc<Flags>, mpsc::Sender<Result<Option<String>>>) {
         let flags = Arc::new(Flags::default());
@@ -423,6 +636,104 @@ mod tests {
             },
             |ctx| voice.guard(ctx, s),
         );
+    }
+    #[test]
+    fn automatic_submission_requires_permission_and_a_real_release_for_this_gesture() {
+        for case in 0..12 {
+            let s = snapshot();
+            let route = Route {
+                model: "local".into(),
+                audience: true,
+                review: true,
+            };
+            let (mut voice, flags, tx) = simulated(&s);
+            let ctx = egui::Context::default();
+            let key = |pressed| egui::Event::Key {
+                key: egui::Key::F8,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Default::default(),
+            };
+            if case != 1 {
+                voice.consent = Some(route.clone());
+            }
+            voice.press();
+            frame(&mut voice, &ctx, Some(&s), true, vec![key(true)]);
+            flags.ready.store(case != 2, Ordering::Release);
+            if case == 3 {
+                flags.held.store(false, Ordering::Release);
+            }
+            if case == 4 {
+                voice.job.as_mut().unwrap().started -= Duration::from_secs(31);
+            }
+            let text = match case {
+                8 => "   ",
+                9 => "。。。",
+                _ => "今天的节目是什么",
+            };
+            tx.send(Ok(Some(text.into()))).unwrap();
+            frame(&mut voice, &ctx, Some(&s), case != 10, vec![key(false)]);
+            if case == 5 {
+                voice.released = Some(Instant::now() - Duration::from_secs(16));
+            }
+            let mut other = route.clone();
+            if case == 6 {
+                other.model = "changed".into();
+            }
+            if case == 7 {
+                other.audience = false;
+                other.review = false;
+            }
+            let cmd = voice.submission(&s, (case != 11).then_some(other));
+            if case == 0 {
+                let cmd = cmd.expect("matching explicit release");
+                assert_eq!(cmd["dictation"]["generation"], 9);
+                assert_eq!(cmd["dictation"]["review"], true);
+                assert_eq!(cmd["audience"], true);
+                assert_eq!(cmd["question"], text);
+                assert_eq!(cmd["dictation"]["renderer_pid"], 41);
+                assert!(voice.draft.is_none());
+            } else {
+                assert!(cmd.is_none(), "case {case}");
+            }
+            assert!(voice.submission(&s, Some(route)).is_none());
+        }
+    }
+    #[test]
+    fn pointer_release_and_explicit_disarm_have_distinct_effects() {
+        let ctx = egui::Context::default();
+        let s = snapshot();
+        let route = Route {
+            model: "device".into(),
+            audience: false,
+            review: false,
+        };
+        for disarm in [false, true] {
+            let (mut voice, flags, tx) = simulated(&s);
+            voice.job.as_mut().unwrap().keyboard = false;
+            voice.consent = Some(route.clone());
+            voice.press();
+            let pointer = |pressed| egui::Event::PointerButton {
+                pos: egui::pos2(20., 20.),
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            };
+            frame(&mut voice, &ctx, Some(&s), true, vec![pointer(true)]);
+            flags.ready.store(true, Ordering::Release);
+            frame(&mut voice, &ctx, Some(&s), true, vec![pointer(false)]);
+            if disarm {
+                voice.manual();
+                voice.consent = Some(route.clone());
+            }
+            tx.send(Ok(Some("介绍一下你自己".into()))).unwrap();
+            frame(&mut voice, &ctx, Some(&s), true, vec![]);
+            assert_eq!(voice.submission(&s, Some(route.clone())).is_none(), disarm);
+            assert_eq!(voice.draft.is_some(), disarm);
+            voice.close();
+            assert!(voice.consent.is_none() && voice.draft.is_none());
+        }
     }
     #[test]
     fn microphone_waits_for_matching_interrupt_and_silence_in_either_order() {
@@ -511,7 +822,7 @@ mod tests {
     #[test]
     fn late_text_is_dropped_on_revisions_cover_or_handoff() {
         let s = snapshot();
-        for case in 0..9 {
+        for case in 0..12 {
             let (mut voice, flags, tx) = simulated(&s);
             let mut next = s.clone();
             match case {
@@ -523,6 +834,9 @@ mod tests {
                 5 => next["cue"]["generation"] = 10.into(),
                 6 => next["scene"]["pending"] = true.into(),
                 7 => next["scene"]["renderer_pid"] = Value::Null,
+                9 => next["scene"]["renderer_pid"] = 42.into(),
+                10 => next["dialogue_memory"]["revision"] = 2.into(),
+                11 => next["standby"]["revision"] = 2.into(),
                 _ => {}
             }
             tx.send(Ok(Some("不能填入问题".into()))).unwrap();

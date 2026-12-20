@@ -156,6 +156,8 @@ impl Connection {
                 Some("invalid standby scene") => "备用素材不可用，原备用画面保持不变",
                 Some("standby pending" | "standby changed") => "备用画面状态已变化，请核对本场输出",
                 Some("conversation changed") => "对话状态已变化，未清空记忆。请在本轮结束后重试",
+                Some("dictation expired") => "转写或请求已超时，未发给模型，请重新提问",
+                Some("dictation changed" | "scene changed") => "场景或问答状态已变化，请核对后再试",
                 Some("voice busy") => "正在处理另一轮问答，请等待或先打断角色",
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
                 _ => "操作未生效，请核对当前场景、来源和节目状态后重试",
@@ -390,6 +392,11 @@ impl Run {
             })
             .map_err(|_| "无法发出语音打断请求")?;
         Ok(rx)
+    }
+    #[cfg(all(windows, test))]
+    pub(super) fn fixture_command(&self, cmd: Value) -> Result<Value> {
+        let connection = self.shared.lock().unwrap().operator.clone().ok_or(BROKEN)?;
+        connection.call(cmd)
     }
     pub(super) fn try_command(&self, cmd: Value) -> bool {
         !self.stopping() && self.commands.try_send(Request::Command(cmd)).is_ok()

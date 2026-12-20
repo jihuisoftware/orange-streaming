@@ -1,5 +1,7 @@
 //! The independent desk controls a real local recorder with no device bindings.
 use super::*;
+#[cfg(windows)]
+mod push_to_talk;
 use orange_program::scene::{Input, Scene};
 
 fn current(panel: &Panel) -> &worker::Run {

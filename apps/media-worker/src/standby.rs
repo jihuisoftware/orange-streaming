@@ -53,6 +53,11 @@ pub struct Frame {
     revision: u64,
     pub active: bool,
 }
+impl State {
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+}
 impl Standby {
     pub fn reserve_backup(&self, expected: u64) -> Result<Loading, &'static str> {
         let s = self.0.lock().unwrap();

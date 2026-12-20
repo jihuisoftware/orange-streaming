@@ -149,6 +149,14 @@ impl Live {
         self.model.warm_test(name)
     }
     #[cfg(all(windows, test))]
+    pub(in crate::production) fn microphone_fixture(&mut self, text: &str) {
+        self.voice.fixture(text);
+    }
+    #[cfg(all(windows, test))]
+    pub(in crate::production) fn collecting_fixture(&self) -> bool {
+        self.voice.fixture_ready()
+    }
+    #[cfg(all(windows, test))]
     pub(in crate::production) fn synthetic_question(&mut self) -> String {
         let pcm = orange_voice::programme_pcm("请问，这个杯子是什么颜色？", &|| false)
             .unwrap()
@@ -293,6 +301,23 @@ impl Live {
         self.error = None;
         run.send(command);
     }
+    fn voice_route(&self, review_required: bool) -> Option<dictation::Route> {
+        (self.voice_allowed
+            && self.waiting.is_none()
+            && self.question.is_empty()
+            && self.model.can_ask())
+        .then(|| dictation::Route {
+            model: self.model.name().to_owned(),
+            audience: self.independent_question,
+            review: review_required || self.independent_question,
+        })
+    }
+    fn deliver_transcript(&mut self, run: &Run, s: &Value, review_required: bool) {
+        let route = self.voice_route(review_required);
+        if let Some(cmd) = self.voice.submission(s, route) {
+            self.dispatch(run, s, cmd);
+        }
+    }
     fn answer_request(&self) -> Value {
         json!({"command":"ask","model":self.model.name(),"question":self.question.trim(),
             "audience":self.independent_question})
@@ -397,6 +422,31 @@ impl Live {
         if let Some(command) = script_controls(ui, s) {
             self.dispatch(run, s, command);
         }
+        let timing = &s["dictation_timing"];
+        if let (Some(gen_id), Some(asr), Some(onset)) = (
+            timing["generation"].as_u64(),
+            timing["transcription_ms"].as_u64(),
+            timing["onset_ms"].as_u64(),
+        ) {
+            let reviewed = timing["reviewed"] == true;
+            ui.weak(format!(
+                "松键提问 #{gen_id} · 转写 {asr} ms · 节目首音 {onset} ms{}",
+                if reviewed {
+                    "（含人工审核）"
+                } else {
+                    ""
+                }
+            ));
+            if let (Some(n), Some(p50), Some(p95)) = (
+                timing["direct_turns"].as_u64(),
+                timing["p50_ms"].as_u64(),
+                timing["p95_ms"].as_u64(),
+            ) {
+                let sample_note = if n < 30 { " · 不足 30 轮" } else { "" };
+                ui.weak(format!("最近 {n} 次直接播出 · 首音 P50 {p50} ms · P95 {p95} ms{sample_note}"))
+                    .on_hover_text("本场同一模型最近最多 30 次松键提问到本地角色首音，不含人工审批、未出声的轮次或平台播放延迟。");
+            }
+        }
         let cue = &s["cue"];
         if let Some(phase) = cue["state"].as_str() {
             if let Some(number) = cue["comment"]["number"].as_u64() {
@@ -477,6 +527,7 @@ impl Live {
             });
             self.model.show(ui);
             if self.voice_allowed && self.waiting.is_none() {
+                self.voice.mode(ui, self.voice_route(review_required));
                 self.voice.show(ui, s, &mut self.question, Some(run));
             }
             ui.add(
@@ -502,9 +553,17 @@ impl Live {
                 self.dispatch(run, s, self.answer_request());
             }
         });
-        if expanded.body_returned.is_none() {
+        // egui still returns a body while animating a collapse. A release
+        // arriving in the same frame as the close must not send a question.
+        if expanded.fully_open()
+            && !expanded.header_response.clicked()
+            && ui.is_enabled()
+            && ui.input(|i| i.focused)
+        {
+            self.deliver_transcript(run, s, review_required);
+        } else {
             self.clear_memory = None;
-            self.voice.cancel();
+            self.voice.close();
         }
     }
 }
