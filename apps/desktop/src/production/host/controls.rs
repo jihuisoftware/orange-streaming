@@ -1,3 +1,4 @@
+mod dictation;
 use crate::production::{nonce, worker::Run};
 use eframe::egui;
 use serde_json::{Value, json};
@@ -21,6 +22,8 @@ pub(crate) struct Live {
     line: String,
     model: String,
     question: String,
+    voice: dictation::Voice,
+    voice_allowed: bool,
     error: Option<&'static str>,
 }
 
@@ -125,6 +128,28 @@ fn script_controls(ui: &mut egui::Ui, s: &Value) -> Option<Value> {
 }
 
 impl Live {
+    #[cfg(all(windows, test))]
+    pub(in crate::production) fn synthetic_question(&mut self) -> String {
+        let pcm = orange_voice::programme_pcm("请问，这个杯子是什么颜色？", &|| false)
+            .unwrap()
+            .unwrap();
+        let start = Instant::now();
+        let text = dictation::transcribe(&pcm, || false).unwrap().unwrap();
+        eprintln!(
+            "Synthetic question transcription {} ms: {text}",
+            start.elapsed().as_millis()
+        );
+        assert!(text.contains("颜色") || text.contains("杯"));
+        self.question = text;
+        // Test operator supplies the exact catalogue name before submission.
+        self.question.insert_str(0, "试播杯，");
+        self.question.clone()
+    }
+    pub(crate) fn guard_voice(&mut self, ctx: &egui::Context, snapshot: Option<&Value>) {
+        self.voice_allowed = self.waiting.is_none() && snapshot.is_some();
+        self.voice
+            .guard(ctx, snapshot.filter(|_| self.voice_allowed));
+    }
     pub(in crate::production) fn selection_revision(&self, s: &Value) -> Option<u64> {
         if self.waiting.is_some()
             || !present(s)
@@ -152,6 +177,7 @@ impl Live {
         };
         self.review = None;
         self.error = None;
+        self.voice.cancel();
         match run.handoff(revision, human) {
             Ok(ack) => {
                 self.waiting = Some(Waiting {
@@ -240,6 +266,7 @@ impl Live {
             };
             command["request_id"] = json!(key);
         }
+        self.voice.cancel();
         command["host_revision"] = json!(rev);
         self.error = None;
         run.send(command);
@@ -374,14 +401,18 @@ impl Live {
                 self.dispatch(run, s, json!({"command":"speak","text":self.line.trim()}));
             }
         });
-        ui.collapsing("本机模型问答",|ui|{
+        let expanded=ui.collapsing("本机模型问答",|ui|{
                 ui.weak(if review_required{"只向本机 Ollama 提问，等待人工审核。"}else{"只向本机 Ollama 提问，回答将直接分句播出。"});
                 ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(256).hint_text("已安装的模型名称"));
+                if self.voice_allowed && self.waiting.is_none(){self.voice.show(ui,s,&mut self.question);}
                 ui.add(egui::TextEdit::multiline(&mut self.question).desired_rows(2).desired_width(f32::INFINITY).char_limit(800).hint_text("输入观众问题"));
                 if ui.add_enabled(!self.model.trim().is_empty()&&self.model.trim().len()<=256&&!self.question.trim().is_empty(),egui::Button::new(if review_required{"生成待审回答"}else{"生成并播报"})).clicked(){
                     self.dispatch(run,s,json!({"command":"ask","model":self.model.trim(),"question":self.question.trim()}));
                 }
             });
+        if expanded.body_returned.is_none() {
+            self.voice.cancel();
+        }
     }
 }
 #[cfg(test)]

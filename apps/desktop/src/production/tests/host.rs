@@ -95,11 +95,22 @@ fn exercise(actor: &str, model: Option<&str>) {
     let line =
         "这是一段人工确认的现场解说。我们现在正在演示真人接管功能。接管后本轮台词不会重新播放。";
     let mut reviewed = false;
+    let dictated =
+        cfg!(windows) && model.is_some() && std::env::var_os("ORANGE_TEST_DICTATION").is_some();
     if let Some(model) = model {
+        let keyboard = String::from("试播杯是什么颜色？请用一句中文回答。");
+        #[cfg(windows)]
+        let question = if dictated {
+            panel.speaker.synthetic_question()
+        } else {
+            keyboard
+        };
+        #[cfg(not(windows))]
+        let question = keyboard;
         dispatch(
             &mut panel,
             &paused,
-            json!({"command":"ask","model":model,"question":"试播杯是什么颜色？请用一句中文回答。"}),
+            json!({"command":"ask","model":model,"question":question}),
         );
         let until = Instant::now() + Duration::from_secs(185);
         let draft = loop {
@@ -153,7 +164,7 @@ fn exercise(actor: &str, model: Option<&str>) {
     let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"actor":actor,
         "cursor":pos,"script_takeover":stamp(&a),"script_return":stamp(&b),"script_paused":cursor(&paused),
         "insert":speaking["cue"]["start_sample_48k"],"insert_takeover":stamp(&c),"insert_return":stamp(&d),
-        "first_ack_ms":a["handoff"]["elapsed_ms"],"second_ack_ms":c["handoff"]["elapsed_ms"],"reviewed":reviewed});
+        "first_ack_ms":a["handoff"]["elapsed_ms"],"second_ack_ms":c["handoff"]["elapsed_ms"],"reviewed":reviewed,"dictated":dictated});
     println!("{evidence}");
     fs::write(
         dir.join("result.json"),

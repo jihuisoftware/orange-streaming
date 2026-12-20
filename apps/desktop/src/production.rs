@@ -399,6 +399,19 @@ impl Panel {
             self.open = true;
             self.speaker.change(run, &status.snapshot, true);
         }
+        let voice = state.as_ref().filter(|status| {
+            allow_take
+                && self.open
+                && !self.external
+                && self.host.enabled
+                && !self.ending
+                && !cover
+                && !takeover
+                && !status.stale()
+                && self.active.as_ref().is_some_and(|run| !run.stopping())
+        });
+        self.speaker
+            .guard_voice(ui.ctx(), voice.map(|status| &status.snapshot));
         if !self.open {
             if let Some(run) = &self.active {
                 run.preview(None);

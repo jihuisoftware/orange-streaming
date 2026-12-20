@@ -203,6 +203,66 @@ impl Resampler {
     }
 }
 
+/// A private finite microphone gesture. Acquire only the explicitly selected
+/// endpoint and drain its native 48 kHz mono packets without a playback clock.
+/// The audio is never published to the shared preview or programme readers.
+pub fn question(
+    device: String,
+    held: impl Fn() -> bool,
+    peak: impl FnMut(u16),
+) -> Result<Vec<i16>, &'static str> {
+    if device.is_empty() || !held() {
+        return Err("请选好麦克风并按住说话");
+    }
+    let track = Track::start(Kind::Microphone, device)?;
+    collect_question(track, held, peak)
+}
+fn collect_question(
+    track: Track,
+    held: impl Fn() -> bool,
+    mut peak: impl FnMut(u16),
+) -> Result<Vec<i16>, &'static str> {
+    let start = Instant::now();
+    let mut pcm = Vec::new();
+    let mut epoch = None;
+    let limit = RATE as usize * 30;
+    while held() && start.elapsed() < Duration::from_secs(30) && pcm.len() < limit {
+        let level = {
+            let mut b = track.0.lock().unwrap();
+            if b.error.is_some()
+                || b.dropped > 0
+                || b.reconnects > 0
+                || epoch.is_some_and(|old| old != b.epoch)
+            {
+                return Err("提问麦克风中断，本次录音已丢弃");
+            }
+            if !held() {
+                break;
+            }
+            let count = b.data.len().min(limit - pcm.len());
+            if count == 0 {
+                if b.last.unwrap_or(start).elapsed() > Duration::from_secs(3) {
+                    return Err("没有收到麦克风音频，请检查设备和权限");
+                }
+                None
+            } else {
+                epoch = Some(b.epoch);
+                let before = pcm.len();
+                pcm.extend(b.data.drain(..count));
+                pcm[before..].iter().map(|v| v.unsigned_abs()).max()
+            }
+        };
+        if let Some(level) = level {
+            peak(level);
+        }
+        std::thread::sleep(Duration::from_millis(6));
+    }
+    if pcm.len() < RATE as usize / 5 {
+        return Err("请等到开始收音后再说话，至少说 0.2 秒");
+    }
+    Ok(pcm)
+}
+
 pub struct Track(Arc<Mutex<Buffer>>);
 pub struct Health {
     /// Random lifetime identifier. Never the device ID or room secret.
@@ -343,6 +403,48 @@ impl Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn private_utterance_stops_on_release_and_rejects_an_incomplete_gesture() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        for lost in [false, true] {
+            let mut b = Buffer::default();
+            b.opened();
+            b.submit(&[140; 6000], Instant::now(), false);
+            let track = Track(Arc::new(Mutex::new(b)));
+            let shared = track.0.clone();
+            let held = AtomicBool::new(true);
+            let mut peaks = vec![];
+            let pcm = collect_question(
+                track,
+                || held.load(Ordering::Acquire),
+                |peak| {
+                    peaks.push(peak);
+                    if peaks.len() == 1 {
+                        shared
+                            .lock()
+                            .unwrap()
+                            .submit(&[-220; 6000], Instant::now(), lost);
+                    } else {
+                        held.store(false, Ordering::Release);
+                        shared
+                            .lock()
+                            .unwrap()
+                            .submit(&[1800; 2000], Instant::now(), false);
+                    }
+                },
+            );
+            if lost {
+                assert!(pcm.is_err());
+                assert_eq!(peaks, [140]);
+            } else {
+                let pcm = pcm.unwrap();
+                assert_eq!(peaks, [140, 220]);
+                assert_eq!(pcm.len(), 12000);
+                assert_eq!(&pcm[..6000], &[140; 6000]);
+                assert_eq!(&pcm[6000..], &[-220; 6000]);
+            }
+        }
+    }
     #[test]
     fn replacement_requires_fresh_reserve_and_no_partial_reads() {
         let track = Track(Default::default());

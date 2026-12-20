@@ -1,0 +1,450 @@
+//! Private push-to-talk. A transcript is a local draft, never a dispatch.
+#[cfg(target_os = "macos")]
+mod apple;
+use super::{gate, present};
+use eframe::egui;
+use orange_capture::audio::{self, Devices, Kind};
+use serde_json::Value;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU16, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+type Result<T> = std::result::Result<T, &'static str>;
+
+fn devices() -> Result<Devices> {
+    #[cfg(target_os = "macos")]
+    apple::authorize()?;
+    audio::devices(Kind::Microphone)
+}
+pub(super) fn transcribe(samples: &[i16], cancelled: impl Fn() -> bool) -> Result<Option<String>> {
+    if cancelled() {
+        return Ok(None);
+    }
+    if !(9600..=1440000).contains(&samples.len()) {
+        return Err("请按住说话 0.2–30 秒");
+    }
+    #[cfg(windows)]
+    {
+        let raw: Vec<f32> = samples.iter().map(|&n| f32::from(n) / 32768.).collect();
+        let pcm =
+            orange_voice::recognition::resample(&raw, 48000).map_err(|_| "无法转换提问音频")?;
+        orange_voice::recognition::transcribe(&pcm, cancelled)
+            .map_err(|_| "转写失败，请检查 Windows 简体中文离线识别引擎或重新提问")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        apple::transcribe(samples, cancelled)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Err("本机未提供语音识别")
+    }
+}
+
+#[derive(Default)]
+struct Flags {
+    held: AtomicBool,
+    cancelled: AtomicBool,
+    peak: AtomicU16,
+    ready: AtomicBool,
+}
+#[derive(PartialEq, Eq)]
+struct Binding {
+    session: String,
+    scene: u64,
+    handoff: u64,
+    generation: u64,
+}
+fn binding(s: &Value) -> Option<Binding> {
+    if !present(s) {
+        return None;
+    }
+    Some(Binding {
+        session: s["session_id"].as_str()?.to_owned(),
+        scene: s["scene"]["version"].as_u64()?,
+        handoff: gate(s)?,
+        generation: s["cue"]["generation"].as_u64().unwrap_or(0),
+    })
+}
+struct Job {
+    binding: Binding,
+    flags: Arc<Flags>,
+    keyboard: bool,
+    started: Instant,
+    result: mpsc::Receiver<Result<Option<String>>>,
+}
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.flags.cancelled.store(true, Ordering::Release);
+        self.flags.held.store(false, Ordering::Release);
+    }
+}
+#[derive(Default)]
+pub(super) struct Voice {
+    devices: Devices,
+    selected: Option<usize>,
+    scan: Option<mpsc::Receiver<Result<Devices>>>,
+    job: Option<Job>,
+    draft: Option<(Binding, String)>,
+    note: Option<&'static str>,
+}
+impl Voice {
+    pub fn cancel(&mut self) {
+        if self.job.take().is_some() || self.draft.is_some() {
+            self.draft = None;
+            self.note = Some("语音提问已取消");
+        }
+    }
+    fn start(&mut self, ctx: egui::Context, bind: Binding, keyboard: bool) {
+        let Some((device, _)) = self.selected.and_then(|i| self.devices.get(i)) else {
+            return;
+        };
+        let device = device.clone();
+        let flags = Arc::new(Flags::default());
+        flags.held.store(true, Ordering::Release);
+        let current = flags.clone();
+        let (tx, result) = mpsc::channel();
+        self.note = None;
+        self.draft = None;
+        std::thread::spawn(move || {
+            let samples = audio::question(
+                device,
+                || current.held.load(Ordering::Acquire),
+                |peak| {
+                    current.peak.store(peak, Ordering::Relaxed);
+                    current.ready.store(true, Ordering::Release);
+                },
+            );
+            current.held.store(false, Ordering::Release);
+            ctx.request_repaint();
+            let text = samples
+                .and_then(|pcm| transcribe(&pcm, || current.cancelled.load(Ordering::Acquire)));
+            let _ = tx.send(text);
+            ctx.request_repaint();
+        });
+        self.job = Some(Job {
+            binding: bind,
+            flags,
+            keyboard,
+            started: Instant::now(),
+            result,
+        });
+    }
+    /// Called even if the question editor is offscreen or the output panel closed.
+    pub fn guard(&mut self, ctx: &egui::Context, s: Option<&Value>) {
+        if self.job.is_none() && self.draft.is_none() {
+            return;
+        }
+        let Some(bind) = s.and_then(binding) else {
+            self.cancel();
+            return;
+        };
+        if ctx.input(|i| !i.focused || i.key_pressed(egui::Key::Escape))
+            || self.job.as_ref().is_some_and(|job| job.binding != bind)
+            || self.draft.as_ref().is_some_and(|(key, _)| *key != bind)
+        {
+            self.cancel();
+            return;
+        }
+        let Some(job) = &self.job else {
+            return;
+        };
+        let down = ctx.input(|i| {
+            if job.keyboard {
+                i.key_down(egui::Key::F8) && !i.key_released(egui::Key::F8)
+            } else {
+                i.pointer.primary_down() && !i.pointer.button_released(egui::PointerButton::Primary)
+            }
+        });
+        if !down {
+            job.flags.held.store(false, Ordering::Release);
+        }
+        match job.result.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(Duration::from_millis(30));
+                return;
+            }
+            Ok(Ok(Some(text))) => {
+                let text = text.trim();
+                if text.is_empty()
+                    || text.chars().count() > 800
+                    || text.chars().any(char::is_control)
+                {
+                    self.note = Some("转写为空、过长或含有无效字符，请重试");
+                } else {
+                    self.draft = Some((bind, text.into()));
+                }
+            }
+            Ok(Err(error)) => self.note = Some(error),
+            _ => self.note = Some("转写已停止"),
+        }
+        self.job = None;
+    }
+    pub fn show(&mut self, ui: &mut egui::Ui, s: &Value, target: &mut String) {
+        let Some(bind) = binding(s) else {
+            self.cancel();
+            return;
+        };
+        if let Some(rx) = &self.scan {
+            match rx.try_recv() {
+                Ok(Ok(list)) => {
+                    self.note = list.is_empty().then_some("未找到录音设备");
+                    self.devices = list;
+                    self.scan = None;
+                }
+                Ok(Err(e)) => {
+                    self.note = Some(e);
+                    self.scan = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.note = Some("读取设备中断");
+                    self.scan = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        ui.weak("提问只在本机转写，需校对并点击生成。不会打开节目麦克风。");
+        if !s["mix"]["microphone"].is_null() {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "节目麦克风已连接，可能同时播出你的声音。私下提问前请确认节目已静音。",
+            );
+        }
+        ui.horizontal_wrapped(|ui|{
+            if ui.add_enabled(self.scan.is_none()&& self.job.is_none(),egui::Button::new("读取提问麦克风")).clicked(){
+                self.selected=None;
+                self.devices.clear();
+                let (tx,rx)=mpsc::channel();
+                self.scan=Some(rx);
+                let ctx=ui.ctx().clone();
+                std::thread::spawn(move||{let _=tx.send(devices());ctx.request_repaint();});
+            }
+            if self.scan.is_some(){ui.spinner();}
+            ui.add_enabled_ui(self.job.is_none(),|ui|{
+                egui::ComboBox::from_id_salt("dictation-device")
+                    .selected_text(self.selected.and_then(|i|self.devices.get(i)).map_or("选择麦克风",|(_,n)|n))
+                    .show_ui(ui,|ui|{
+                        for (i,(_,name)) in self.devices.iter().enumerate(){ui.selectable_value(&mut self.selected,Some(i),format!("{}. {name}",i+1));}
+                    });
+            });
+            let enabled=self.job.is_none()&& self.selected.is_some() && self.draft.is_none();
+            let button=ui.add_enabled(enabled,egui::Button::new("按住提问 · F8").sense(egui::Sense::click_and_drag()));
+            let pointer=button.is_pointer_button_down_on() && ui.input(|i|i.pointer.button_pressed(egui::PointerButton::Primary));
+            let key=!ui.ctx().wants_keyboard_input() && ui.input(|i|i.events.iter().any(|e|matches!(e,
+                egui::Event::Key{key:egui::Key::F8,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
+            if enabled && ui.is_enabled() && ui.input(|i|i.focused) && (pointer||key){
+                self.start(ui.ctx().clone(),bind,key);
+            }
+        });
+        if let Some(job) = &self.job {
+            if job.flags.held.load(Ordering::Acquire) {
+                if job.flags.ready.load(Ordering::Acquire) {
+                    let peak = f32::from(job.flags.peak.load(Ordering::Relaxed)) / 32768.;
+                    ui.add(egui::ProgressBar::new(peak.sqrt()).text(format!(
+                        "提问收音中 · {:.1} 秒",
+                        job.started.elapsed().as_secs_f32()
+                    )));
+                } else {
+                    ui.label("正在打开提问麦克风…");
+                }
+            } else {
+                ui.label("正在本机转写…");
+            }
+            if ui.button("取消语音提问").clicked() {
+                self.cancel();
+            }
+        }
+        if let Some((_, text)) = &self.draft {
+            ui.label(format!("转写草稿 · {text}"));
+            if ui
+                .button(if target.is_empty() {
+                    "填入问题"
+                } else {
+                    "替换现有问题"
+                })
+                .clicked()
+            {
+                target.clone_from(text);
+                self.draft = None;
+            } else if ui.button("丢弃转写").clicked() {
+                self.draft = None;
+            }
+        }
+        if let Some(note) = self.note {
+            ui.weak(note);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn snapshot() -> Value {
+        json!({"source":"publishing","session_id":"synthetic","scene":{"renderer_pid":41,"host_present":true,"pending":false,"version":2},
+        "standby":{"active":false,"pending":false},"handoff":{"revision":4,"pending":false,"human":false},"cue":{"generation":9}})
+    }
+    fn simulated(s: &Value) -> (Voice, Arc<Flags>, mpsc::Sender<Result<Option<String>>>) {
+        let flags = Arc::new(Flags::default());
+        flags.held.store(true, Ordering::Release);
+        let (tx, result) = mpsc::channel();
+        let job = Job {
+            flags: flags.clone(),
+            keyboard: true,
+            binding: binding(s).unwrap(),
+            started: Instant::now(),
+            result,
+        };
+        (
+            Voice {
+                job: Some(job),
+                ..Default::default()
+            },
+            flags,
+            tx,
+        )
+    }
+    fn frame(
+        voice: &mut Voice,
+        ctx: &egui::Context,
+        s: Option<&Value>,
+        focus: bool,
+        events: Vec<egui::Event>,
+    ) {
+        let _ = ctx.run(
+            egui::RawInput {
+                events,
+                focused: focus,
+                ..Default::default()
+            },
+            |ctx| voice.guard(ctx, s),
+        );
+    }
+    #[test]
+    fn release_and_focus_loss_cancel_the_right_gesture() {
+        let s = snapshot();
+        let ctx = egui::Context::default();
+        let (mut voice, flags, tx) = simulated(&s);
+        let event = |pressed| egui::Event::Key {
+            key: egui::Key::F8,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        frame(&mut voice, &ctx, Some(&s), true, vec![event(true)]);
+        assert!(flags.held.load(Ordering::Acquire));
+        frame(&mut voice, &ctx, Some(&s), true, vec![event(false)]);
+        assert!(!flags.held.load(Ordering::Acquire));
+        assert!(!flags.cancelled.load(Ordering::Acquire));
+        frame(&mut voice, &ctx, Some(&s), false, vec![]);
+        assert!(flags.cancelled.load(Ordering::Acquire));
+        assert!(tx.send(Ok(Some("late".into()))).is_err());
+        assert!(voice.draft.is_none());
+    }
+    #[test]
+    fn late_text_is_dropped_on_revisions_cover_or_handoff() {
+        let s = snapshot();
+        for case in 0..9 {
+            let (mut voice, flags, tx) = simulated(&s);
+            let mut next = s.clone();
+            match case {
+                0 => next["session_id"] = "other".into(),
+                1 => next["scene"]["version"] = 3.into(),
+                2 => next["handoff"]["revision"] = 5.into(),
+                3 => next["handoff"]["human"] = true.into(),
+                4 => next["standby"]["active"] = true.into(),
+                5 => next["cue"]["generation"] = 10.into(),
+                6 => next["scene"]["pending"] = true.into(),
+                7 => next["scene"]["renderer_pid"] = Value::Null,
+                _ => {}
+            }
+            tx.send(Ok(Some("不能填入问题".into()))).unwrap();
+            frame(
+                &mut voice,
+                &egui::Context::default(),
+                (case != 8).then_some(&next),
+                true,
+                vec![],
+            );
+            assert!(
+                voice.job.is_none()
+                    && voice.draft.is_none()
+                    && flags.cancelled.load(Ordering::Acquire)
+            );
+        }
+    }
+    #[test]
+    fn only_explicit_confirmation_copies_the_transcript_to_the_editor() {
+        let s = snapshot();
+        let (mut voice, _, tx) = simulated(&s);
+        tx.send(Ok(Some("  今天天气很好  ".into()))).unwrap();
+        let ctx = egui::Context::default();
+        frame(&mut voice, &ctx, Some(&s), true, vec![]);
+        let mut question = "原有问题".to_owned();
+        assert_eq!(voice.draft.as_ref().unwrap().1, "今天天气很好");
+        let mut draw = |events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| voice.show(ui, &s, &mut question));
+                },
+            )
+        };
+        draw(vec![]);
+        let pos = draw(vec![])
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) if t.galley.job.text == "替换现有问题" => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap();
+        let event = |pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: Default::default(),
+        };
+        draw(vec![egui::Event::PointerMoved(pos), event(true)]);
+        draw(vec![event(false)]);
+        assert_eq!(question, "今天天气很好");
+        assert!(voice.draft.is_none());
+    }
+    #[test]
+    fn invalid_voice_never_opens_a_device_or_recognizer() {
+        assert!(audio::question("".into(), || true, |_| panic!()).is_err());
+        assert!(audio::question("missing".into(), || false, |_| panic!()).is_err());
+        assert!(transcribe(&[0; 9599], || false).is_err());
+        assert!(transcribe(&vec![0; 1440001], || false).is_err());
+        assert!(transcribe(&[0; 9600], || true).unwrap().is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "installed Chinese Windows voice and offline recognizer, no hardware capture"]
+    fn independent_recognition_from_synthesized_mandarin() {
+        let pcm = orange_voice::programme_pcm("今天天气很好。", &|| false)
+            .unwrap()
+            .unwrap();
+        let started = Instant::now();
+        let text = transcribe(&pcm, || false).unwrap().unwrap();
+        eprintln!(
+            "{} synthetic samples recognized in {} ms: {}",
+            pcm.len(),
+            started.elapsed().as_millis(),
+            text
+        );
+        assert!(text.contains("天气"));
+    }
+}

@@ -11,7 +11,8 @@
     <key>CFBundleShortVersionString</key><string>VERSION_TO_REPLACE</string>
     <key>CFBundleVersion</key><string>VERSION_TO_REPLACE</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>NSMicrophoneUsageDescription</key><string>为你选择的麦克风显示电平、调节节目混音并按需试录。只有在确认连接后才开始采集。</string>
+    <key>NSMicrophoneUsageDescription</key><string>连接你选择的麦克风以预览、混音、试录或按住说话提问。语音提问与节目采集分别控制。</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>将按住说话期间的中文语音在本机转成文字，供你校对后提问。未提供本机识别时请用键盘输入。</string>
     <key>NSAudioCaptureUsageDescription</key><string>按你的选择采集其他应用的声音，用于节目混音预览和试录。</string>
     <key>NSCameraUsageDescription</key><string>在场景中预览你选择的摄像头画面，用于直播构图。此操作不会打开麦克风。</string>
     <key>NSCameraUseContinuityCameraDeviceType</key><true/>

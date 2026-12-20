@@ -54,6 +54,20 @@
 
 现场交接以本场编号及主持版本校验。F7 从单独的控制连接请求接管，媒体进程确认对应的节目块已经提交给所有编码输出后显示交接时间。切场期间、备用状态或真人接管期间不能发起新的角色问答。点击暂停时，如果上一块音频仍在写入，先显示「正在暂停」，再显示最终停留位置。
 
+## 中文语音提问
+
+在独立工作台启用本场主持人，切入角色所在的场景，打开「本机模型问答」。点击「读取提问麦克风」后选择设备，按住按钮或 F8，确认出现电平后说话。松开后先核对转写，点击填入或替换，确认文字后再发给本机模型。可随时丢弃草稿。提问音频使用内存缓冲，最长 30 秒。节目麦克风是另一条音轨，若已送出，它仍可能播出操作者的声音。
+
+- Windows 使用本机简体中文识别引擎。若语言组件不可用，可直接打字。
+- macOS 开发包通过 Speech.framework 请求语音识别权限，并单独请求麦克风权限。仅在简体中文识别器可用、报告[支持本机识别](https://developer.apple.com/documentation/Speech/SFSpeechRecognizer/supportsOnDeviceRecognition)且请求要求本机识别时，才提交内存音频。缺少授权或本机能力时保留文字入口，不降级到联网听写。应用包内包含[语音识别用途说明](https://developer.apple.com/documentation/bundleresources/information-property-list/nsspeechrecognitionusagedescription)。
+- 语音任务绑定场次、场景版本、主持交接和当前问答代次。失焦、Esc、收起面板、进入备用、真人接管或切场会取消任务。用户已经明确填入提问框的文字仍可修改。输入中断或过期结果不会自动提交。
+
+Windows 离线测试使用系统生成的「今天天气很好」验证听写，不启用麦克风。在下面的模型复验命令前设置 `$env:ORANGE_TEST_DICTATION = '1'`，还可使用合成问题测试经校对后的本机模型回答和接管。
+
+```powershell
+cargo test --workspace --locked --bin orange-streaming independent_recognition_from_synthesized_mandarin -- --ignored --nocapture
+```
+
 ### 主持与真人接管复验
 
 使用内置角色和测试图，不打开麦克风、摄像头或扬声器。先按下方「受控复验」准备程序、FFmpeg 与空白测试目录，确认本机有简体中文合成音色。两组测试使用不同子目录，可在同一根目录各执行一次。重复时改用新目录。
