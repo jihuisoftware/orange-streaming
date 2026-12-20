@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+orange-youtube={path="../../crates/youtube"}
 orange-sessions={path="../../crates/sessions"}
 getrandom="0.4"
 base64 = "0.22"
@@ -22,6 +23,14 @@ image = { version="0.25",default-features=false,features=["jpeg"] }
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 eframe = { version = "0.33", default-features = false, features = ["wgpu"] }
 wgpu = { version = "27", default-features = false, features = ["dx12", "metal", "wgsl", "std"] }
+
+[dev-dependencies]
+chrono={version="0.4",default-features=false,features=["clock","std"]}
+orange-youtube={path="../../crates/youtube",features=["fixtures"]}
+axum="0.8"
+
+[target.'cfg(not(windows))'.dependencies]
+tokio={version="1",features=["rt","time","macros","net","sync"]}
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

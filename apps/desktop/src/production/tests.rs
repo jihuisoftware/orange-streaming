@@ -17,8 +17,9 @@ fn editor(root: &std::path::Path) -> Editor {
     deck.scenes[0].tone = true;
     Editor::with_assets(deck, Ok(ImageStore::new(root))).independent()
 }
-fn destination(addr: &str, canvas: Canvas) -> Destination {
+pub(super) fn destination(addr: &str, canvas: Canvas) -> Destination {
     Destination {
+        platform: Platform::Custom,
         server: format!("rtmp://{addr}/live"),
         key: "studio-check".into(),
         canvas,
@@ -56,12 +57,12 @@ fn output_review_is_bound_to_scene_profile_and_destinations() {
     assert!(panel.config(&editor, &nonce().unwrap()).is_err());
 }
 
-fn path(name: &str) -> PathBuf {
+pub(super) fn path(name: &str) -> PathBuf {
     std::env::var_os(name)
         .expect("isolated native test environment")
         .into()
 }
-fn prepare(case: &str) -> (PathBuf, Editor, Panel) {
+pub(super) fn prepare(case: &str) -> (PathBuf, Editor, Panel) {
     let dir = path("ORANGE_OUTPUT_TEST_HOME").join(case);
     fs::create_dir(&dir).unwrap();
     let mut editor = editor(&dir);
@@ -70,7 +71,7 @@ fn prepare(case: &str) -> (PathBuf, Editor, Panel) {
     p.recording = Some(default_recording(dir.clone()));
     (dir, editor, p)
 }
-fn wait(run: &worker::Run, test: impl Fn(&Value) -> bool) -> Value {
+pub(super) fn wait(run: &worker::Run, test: impl Fn(&Value) -> bool) -> Value {
     let end = Instant::now() + Duration::from_secs(30);
     loop {
         let state = run.state();
@@ -88,7 +89,7 @@ fn wait(run: &worker::Run, test: impl Fn(&Value) -> bool) -> Value {
         thread::sleep(Duration::from_millis(50));
     }
 }
-fn stop(p: &mut Panel) {
+pub(super) fn stop(p: &mut Panel) {
     let run = p.active.take().unwrap();
     run.stop();
     let end = Instant::now() + Duration::from_secs(30);
@@ -98,7 +99,7 @@ fn stop(p: &mut Panel) {
     }
     assert_eq!(run.state().result, Some(Ok(())));
 }
-fn begin(p: &mut Panel, editor: &Editor) {
+pub(super) fn begin(p: &mut Panel, editor: &Editor) {
     let ctx = egui::Context::default();
     p.check(editor, &ctx).unwrap();
     let review = p.review.as_mut().unwrap();
@@ -116,7 +117,7 @@ fn begin(p: &mut Panel, editor: &Editor) {
     review.report = Some(report);
     p.confirm(editor, &ctx).unwrap();
 }
-fn movies(dir: &std::path::Path) -> Vec<PathBuf> {
+pub(super) fn movies(dir: &std::path::Path) -> Vec<PathBuf> {
     let mut files: Vec<_> = fs::read_dir(dir)
         .unwrap()
         .map(|f| f.unwrap().path())
@@ -163,14 +164,14 @@ fn independent_local_recording() {
     );
 }
 
-struct Receiver(Child);
+pub(super) struct Receiver(Child);
 impl Drop for Receiver {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
 }
-fn listen(dir: &std::path::Path, addr: &str, name: &str) -> Receiver {
+pub(super) fn listen(dir: &std::path::Path, addr: &str, name: &str) -> Receiver {
     let tool = path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
     Receiver(
         Command::new(tool)
@@ -207,7 +208,7 @@ fn listen(dir: &std::path::Path, addr: &str, name: &str) -> Receiver {
             .unwrap(),
     )
 }
-fn finish(r: &mut Receiver) {
+pub(super) fn finish(r: &mut Receiver) {
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(s) = r.0.try_wait().unwrap() {

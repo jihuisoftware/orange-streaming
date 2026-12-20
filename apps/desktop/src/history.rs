@@ -505,6 +505,22 @@ impl History {
                     ui.push_id((&o.id, id), |ui| timeline::show(ui, o));
                 });
             }
+            if !r.answers.is_empty() {
+                ui.collapsing(format!("评论选答 · 最近 {} 条",r.answers.len()), |ui|{
+                    ui.weak("按本场选答编号倒序，仅记录本机处理进度。画面和声音是否到达请另查观看记录。");
+                    egui::ScrollArea::vertical().id_salt("comment-history").max_height(240.).show(ui,|ui|{
+                        for answer in &r.answers{
+                            let status=match answer.state.as_str(){
+                                "cancelled"=>"已取消","expired"=>"超时","rejected"=>"已丢弃","failed"=>"失败",
+                                "finished"=>"本机播报完成","speaking"=>"最近记录为播报中","awaiting_review"=>"等待审核",
+                                "approved"=>"已批准","synthesizing"=>"最近记录为合成中",_=>"等待模型回答"
+                            };
+                            let audit=if answer.approved_ms.is_some(){"已记录批准"}else{"未记录批准"};
+                            ui.label(format!("选答 #{} · {} · 连接 #{} · 问答 #{} · {} · {}",answer.number,answer.destination,answer.connection,answer.generation,audit,status));
+                        }
+                    });
+                });
+            }
             if r.outputs.is_empty() {
                 ui.label("本场仅录制，未推流。");
             } else if r.viewing.is_empty() {
@@ -590,6 +606,7 @@ fn label(value: &str) -> &str {
         "idle" => "待机",
         "failed" => "失败",
         "preparing" => "准备中",
+        "comment_selected" => "观众选答",
         "cue" => "播报",
         "script" => "节目单",
         "renderer" => "渲染器",

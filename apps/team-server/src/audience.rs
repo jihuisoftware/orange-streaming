@@ -3,9 +3,9 @@ use crate::{
     store::{Api, audit},
 };
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
 use deadpool_postgres::Pool;
 use orange_program::team::{AudienceFeed, AudienceOp, Comment, LiveCue, Selection};
+pub use orange_youtube::{Event, Failure, Lease, Page};
 use sha2::{Digest, Sha256};
 use tokio_postgres::Transaction;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -180,55 +180,13 @@ pub struct Source {
     pub show: i64,
     pub video: String,
 }
-pub struct Lease {
-    pub epoch: i64,
-    pub chat: Option<String>,
-    pub page: Option<String>,
-    pub channel: Option<String>,
-    pub failures: i32,
-    pub start: i64,
-}
 pub enum Poll {
     Ready(Lease),
     Wait,
     Done,
 }
-pub enum Event {
-    Text {
-        id: String,
-        author_id: String,
-        author: String,
-        text: String,
-        at: DateTime<Utc>,
-    },
-    Remove(String),
-    Ban {
-        author_id: String,
-        at: DateTime<Utc>,
-        seconds: Option<u32>,
-    },
-}
-pub struct Page {
-    pub channel: String,
-    pub chat: String,
-    pub next: Option<String>,
-    pub wait_ms: i64,
-    pub ended: bool,
-    pub events: Vec<Event>,
-}
-pub struct Failure {
-    pub state: &'static str,
-    pub reason: &'static str,
-    pub wait_ms: i64,
-    pub reset: bool,
-}
 pub async fn bind(pool: &Pool, source: &Source) -> Result<(), Error> {
-    if source.video.len() != 11
-        || !source
-            .video
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    {
+    if !orange_youtube::valid_video(&source.video) {
         return Err("expected a YouTube video ID".into());
     }
     let mut db = pool.get().await?;

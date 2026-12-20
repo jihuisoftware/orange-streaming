@@ -10,16 +10,31 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
 
+/// Local sequence only. Never send a provider message ID or nickname to
+/// the media worker, the diagnostics journal or the model.
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    pub number: u64,
+    pub target: u8,
+    pub connection: i64,
+}
 #[derive(Clone, PartialEq, Eq)]
 pub enum Prompt {
     Say(String),
-    Ask { model: String, question: String },
+    Ask {
+        model: String,
+        question: String,
+        comment: Option<Selection>,
+    },
 }
 impl Prompt {
     fn valid(&self) -> bool {
         match self {
             Self::Say(text) => !text.trim().is_empty() && text.chars().count() <= 2000,
-            Self::Ask { model, question } => {
+            Self::Ask {
+                model, question, ..
+            } => {
                 !model.trim().is_empty()
                     && model.len() <= 256
                     && !question.trim().is_empty()
@@ -33,6 +48,7 @@ struct Clip {
     pcm: Vec<i16>,
 }
 struct Turn {
+    comment: Option<Selection>,
     review_required: bool,
     draft_ready: bool,
     approved: Option<String>,
@@ -49,6 +65,7 @@ struct Turn {
 }
 #[derive(Default)]
 struct State {
+    last_selection: u64,
     turn: Option<Turn>,
     pending_stop: Option<u64>,
     history: Vec<Exchange>,
@@ -148,6 +165,21 @@ impl Voice {
         if opening && self.generation.load(Ordering::Acquire) != 0 {
             return Ok(0);
         }
+        let comment = match &prompt {
+            Prompt::Ask { comment, .. } => *comment,
+            _ => None,
+        };
+        if let Some(tag) = comment {
+            if tag.number <= s.last_selection || s.turn.is_some() {
+                return Err("selection is stale or voice busy");
+            }
+            s.last_selection = tag.number;
+        }
+        if let Some(old) = &s.turn
+            && old.comment.is_some()
+        {
+            monitor::report(json!({"cue":{"generation":old.id,"state":"cancelled"}}));
+        }
         s.abandon();
         s.pending_stop = None;
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
@@ -160,7 +192,8 @@ impl Voice {
             Prompt::Say(_) => (None, "synthesizing"),
         };
         s.turn = Some(Turn {
-            review_required: self.review_answers && question.is_some(),
+            comment,
+            review_required: comment.is_some() || (self.review_answers && question.is_some()),
             draft_ready: false,
             approved: None,
             deadline: std::time::Instant::now() + self.wait_limit,
@@ -174,7 +207,7 @@ impl Voice {
             end_sample: 0,
             clauses: 0,
         });
-        monitor::report(json!({"cue":{"generation":id,"state":status}}));
+        monitor::report(json!({"cue":{"generation":id,"state":status,"comment":comment}}));
         self.jobs.send_replace(Some((id, prompt)));
         Ok(id)
     }
@@ -225,8 +258,25 @@ impl Voice {
             .as_ref()
             .is_some_and(|t| t.id == id && t.review_required && t.approved.is_none())
     }
-    pub fn cancel(&self) -> u64 {
+    pub fn withdraw(&self, number: u64) {
         let mut s = self.state.lock().expect("live voice");
+        if s.turn
+            .as_ref()
+            .and_then(|t| t.comment)
+            .is_some_and(|c| c.number == number)
+        {
+            self.cancel_locked(&mut s);
+        }
+    }
+    pub fn cancel(&self) -> u64 {
+        self.cancel_locked(&mut self.state.lock().expect("live voice"))
+    }
+    fn cancel_locked(&self, s: &mut State) -> u64 {
+        if let Some(old) = &s.turn
+            && old.comment.is_some()
+        {
+            monitor::report(json!({"cue":{"generation":old.id,"state":"cancelled"}}));
+        }
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         s.abandon();
         s.pending_stop = Some(id);
@@ -293,7 +343,12 @@ fn prepare(
             synthesize(text.clone())?;
             text
         }
-        Prompt::Ask { model, question } => {
+        Prompt::Ask {
+            model,
+            question,
+            comment,
+        } => {
+            let review = comment.is_some() || host.review;
             let history = state.lock().expect("live voice").history.clone();
             let references = dialogue.ask_presenter(
                 &model,
@@ -304,7 +359,7 @@ fn prepare(
                 &history,
                 &question,
                 &host.materials,
-                !host.review,
+                !review,
             );
             monitor::report(json!({"cue":{"generation":id,"material_refs":references}}));
             loop {
@@ -313,9 +368,9 @@ fn prepare(
                     return Ok(());
                 }
                 match dialogue.poll() {
-                    Some(Reply::Clause(text)) if !host.review => synthesize(text)?,
+                    Some(Reply::Clause(text)) if !review => synthesize(text)?,
                     Some(Reply::Clause(_)) => return Err("unexpected unreviewed stream".into()),
-                    Some(Reply::Answer(full)) if host.review => {
+                    Some(Reply::Answer(full)) if review => {
                         {
                             let mut s = state.lock().expect("live voice");
                             let Some(t) = s.turn.as_mut().filter(|t| t.id == id) else {
@@ -573,6 +628,7 @@ mod tests {
     fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
         let mut state = State {
             turn: Some(Turn {
+                comment: None,
                 review_required: false,
                 draft_ready: false,
                 approved: None,

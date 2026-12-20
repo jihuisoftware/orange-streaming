@@ -125,6 +125,18 @@ fn script_controls(ui: &mut egui::Ui, s: &Value) -> Option<Value> {
 }
 
 impl Live {
+    pub(in crate::production) fn selection_revision(&self, s: &Value) -> Option<u64> {
+        if self.waiting.is_some()
+            || !present(s)
+            || matches!(
+                s["cue"]["state"].as_str(),
+                Some("thinking" | "synthesizing" | "speaking" | "approved" | "awaiting_review")
+            )
+        {
+            return None;
+        }
+        gate(s)
+    }
     pub(crate) fn change(&mut self, run: &Run, s: &Value, human: bool) {
         if self.waiting.is_some()
             || s["source"] != "publishing"
@@ -297,7 +309,11 @@ impl Live {
         }
         let cue = &s["cue"];
         if let Some(phase) = cue["state"].as_str() {
-            ui.label(cue_state(phase));
+            if let Some(number) = cue["comment"]["number"].as_u64() {
+                ui.strong(format!("观众选答 #{number} · {}", cue_state(phase)));
+            } else {
+                ui.label(cue_state(phase));
+            }
             if let Some(e) = cue["error"].as_str() {
                 ui.colored_label(ui.visuals().warn_fg_color, e);
             }

@@ -1,4 +1,6 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
+mod answers;
+pub use answers::Answer;
 pub mod timeline;
 use orange_program::{recording::Run as RecordingRun, rundown::Rundown};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -182,6 +184,7 @@ fn db(dir: &Path) -> Result<Connection> {
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);")?;
     db.execute_batch(timeline::SCHEMA)?;
+    db.execute_batch(answers::SCHEMA)?;
     Ok(db)
 }
 fn lease(dir: &Path, id: &str) -> Result<File> {
@@ -256,6 +259,7 @@ impl Quality {
     }
 }
 struct Entry {
+    answer: Option<answers::Update>,
     elapsed: u64,
     quality: Option<Quality>,
     at: i64,
@@ -285,6 +289,18 @@ impl Entry {
                     "target_disabled"
                 }
                 .into(),
+            ))
+        } else if v["cue"]["state"] == "thinking" && v["cue"]["comment"].is_object() {
+            let tag = &v["cue"]["comment"];
+            Some((
+                "comment_selected".into(),
+                format!(
+                    "选答 #{} · 目标 {} · 连接 #{} · 问答 #{}",
+                    tag["number"].as_u64()?,
+                    tag["target"].as_u64()?,
+                    tag["connection"].as_i64()?,
+                    v["cue"]["generation"].as_u64()?
+                ),
             ))
         } else if let Some(cue) = v["cue"]["state"].as_str() {
             Some((
@@ -369,6 +385,7 @@ impl Entry {
             elapsed,
             at,
             target,
+            answer: answers::Update::read(&v["cue"]),
             quality: Quality::read(&v["quality"]),
             state,
             bytes,
@@ -667,6 +684,7 @@ pub fn register_copy(
     Ok(())
 }
 pub struct Record {
+    pub answers: Vec<Answer>,
     pub recording_runs: Vec<RecordingRun>,
     pub recordings: Vec<RecordingFile>,
     pub copies: Vec<Recovered>,
@@ -789,6 +807,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                answers: vec![],
                 recording_runs: vec![],
                 recordings: vec![],
                 copies: vec![],
@@ -814,6 +833,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
     if let Some(contents) = contents {
         record.rundown = serde_json::from_str(&contents)?;
     }
+    record.answers = answers::recent(&tx, id)?;
     record.viewing = tx
         .prepare(&format!("{CHECKS} ORDER BY seq DESC LIMIT 200"))?
         .query_map([id], observation)?
@@ -915,6 +935,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         )?;
         timeline::export(&tx, id, &target, &alias, out)?;
     }
+    answers::export(&tx, id, &aliases, out)?;
     each_recording_run(&tx, id, |run| {
         writeln!(
             out,
@@ -1013,6 +1034,9 @@ fn write_events(
                     params![id,target,q.skipped,q.peak,q.lagged,q.kbps,q.fps])?;
                 }
                 o.save(&tx, id, target)?;
+            }
+            if let Some(answer) = e.answer {
+                answer.save(&tx, id, e.at)?;
             }
             if let Some((kind, detail)) = e.note {
                 event(&tx, id, e.at, target, &kind, &detail)?;

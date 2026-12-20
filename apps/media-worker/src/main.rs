@@ -91,7 +91,12 @@ enum Command {
         revision: u64,
         operation: playout::Control,
     },
+    WithdrawComment {
+        number: u64,
+    },
     Ask {
+        #[serde(default)]
+        comment: Option<live_voice::Selection>,
         request_id: String,
         model: String,
         question: String,
@@ -339,7 +344,14 @@ fn control(
             Ok(ack) => serde_json::json!({"revision":ack}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::WithdrawComment { number } => {
+            if let Some(v) = &room.voice {
+                v.withdraw(number);
+            }
+            serde_json::json!({"withdrawn":number})
+        }
         Command::Ask {
+            comment,
             request_id,
             model,
             question,
@@ -348,9 +360,27 @@ fn control(
             .as_ref()
             .ok_or("not a character programme")
             .and_then(|v| {
+                if let Some(tag) = comment {
+                    let target = format!("target-{}", tag.target);
+                    if !room.local_handoff
+                        || tag.number == 0
+                        || tag.connection <= 0
+                        || !room.config.destinations.iter().any(|d| {
+                            d.id == target
+                                && d.platform == orange_program::output::Platform::Youtube
+                        })
+                        || !monitor::connection_is_sending(&target, tag.connection)
+                    {
+                        return Err("comment destination changed");
+                    }
+                }
                 let id = v.submit(
                     request_id,
-                    live_voice::Prompt::Ask { model, question },
+                    live_voice::Prompt::Ask {
+                        model,
+                        question,
+                        comment,
+                    },
                     false,
                 )?;
                 if v.waiting_for_approval(id)

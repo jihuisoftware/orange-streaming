@@ -1,3 +1,4 @@
+#[cfg(any(windows, test))]
 use base64::Engine as _;
 use eframe::egui;
 use orange_program::viewing::{Check, Observation, Receiver};
@@ -14,6 +15,7 @@ use std::{
 
 /// Earlier controls in a scroll area may claim more width than the visible
 /// viewport. Fit the programme itself within the visible horizontal bounds.
+#[cfg(any(windows, test))]
 pub fn programme_texture(ui: &mut egui::Ui, tex: &egui::TextureHandle) -> egui::Response {
     let size = tex.size_vec2();
     let left = ui.next_widget_position().x;
@@ -21,6 +23,7 @@ pub fn programme_texture(ui: &mut egui::Ui, tex: &egui::TextureHandle) -> egui::
     let w = ui.available_width().min(right - left).clamp(1., size.x);
     ui.add(egui::Image::from_texture((tex.id(), size)).fit_to_exact_size(size * (w / size.x)))
 }
+#[cfg(any(windows, test))]
 pub fn thumbnail(
     encoded: &str,
     canvas: orange_program::canvas::Canvas,
@@ -33,6 +36,7 @@ pub fn thumbnail(
         .ok()?;
     thumbnail_bytes(&bytes, canvas)
 }
+#[cfg(any(windows, test))]
 pub fn thumbnail_bytes(
     bytes: &[u8],
     canvas: orange_program::canvas::Canvas,
@@ -242,7 +246,7 @@ impl Editor {
             .add_enabled(ready, egui::Button::new("保存本次观察"))
             .clicked()
         {
-            match crate::secrets::token() {
+            match crate::production::nonce() {
                 Ok(request_id) => {
                     let check = Check {
                         request_id,

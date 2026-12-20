@@ -300,8 +300,11 @@ impl Run {
             .map_err(|_| "无法启动主持交接")?;
         Ok(rx)
     }
+    pub(super) fn try_command(&self, cmd: Value) -> bool {
+        !self.stopping() && self.commands.try_send(cmd).is_ok()
+    }
     pub fn send(&self, cmd: Value) {
-        if self.commands.try_send(cmd).is_err() {
+        if !self.try_command(cmd) {
             self.shared.lock().unwrap().note = Some("控制请求繁忙，请稍后再试");
         }
     }

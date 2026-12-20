@@ -1,25 +1,11 @@
-use super::{Error, Keys};
+use super::Error;
+#[cfg(windows)]
+use orange_youtube::Keys;
+#[cfg(windows)]
+use orange_youtube::PREFIX;
+#[cfg(all(windows, test))]
+use orange_youtube::load;
 use std::path::Path;
-#[cfg(windows)]
-const PREFIX: &[u8] = b"Orange-YouTube-1\0";
-#[cfg(windows)]
-pub(super) fn load(path: &Path) -> Result<Keys, Error> {
-    use std::io::Read;
-    let mut bytes = vec![];
-    std::fs::File::open(path)?
-        .take(131073)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > 131072 {
-        return Err("invalid YouTube credential file".into());
-    }
-    let encrypted = bytes
-        .strip_prefix(PREFIX)
-        .filter(|v| !v.is_empty())
-        .ok_or("invalid YouTube credential file")?;
-    let plain = orange_credentials::transform(encrypted, false)
-        .map_err(|_| "cannot decrypt YouTube credential as this Windows user")?;
-    Ok(serde_json::from_slice(&plain).map_err(|_| "invalid sealed YouTube credential")?)
-}
 #[cfg(windows)]
 pub(super) fn save(path: &Path, keys: &Keys) -> Result<(), Error> {
     use std::io::Write;
@@ -34,10 +20,6 @@ pub(super) fn save(path: &Path, keys: &Keys) -> Result<(), Error> {
     out.flush()?;
     out.persist_noclobber(path)?;
     Ok(())
-}
-#[cfg(not(windows))]
-pub(super) fn load(_: &Path) -> Result<Keys, Error> {
-    Err("use secret-manager environment credentials on non-Windows hosts".into())
 }
 #[cfg(not(windows))]
 pub async fn authorize(_: &Path) -> Result<(), Error> {

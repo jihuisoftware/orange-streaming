@@ -169,9 +169,9 @@ pub fn connection_is_sending(id: &str, connection: i64) -> bool {
         .expect("initialized monitor")
         .lock()
         .expect("monitor lock");
-    m.outputs
-        .get(id)
-        .is_some_and(|o| o["state"] == "sending" && o["connection"] == connection)
+    m.outputs.get(id).is_some_and(|o| {
+        o["enabled"] == true && o["state"] == "sending" && o["connection"] == connection
+    })
 }
 pub fn viewed(observation: &orange_program::viewing::Observation) {
     let mut m = MONITOR

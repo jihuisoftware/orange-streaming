@@ -19,6 +19,51 @@ fn target(key: &str) -> Target {
 }
 
 #[test]
+fn comment_log_is_scoped_terminal_and_contains_no_viewer_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = spec(1, 32);
+    let mut out = target("private-key");
+    out.id = "target-1".into();
+    out.platform = orange_program::output::Platform::Youtube;
+    let mut journal = Journal::begin(dir.path(), &session, "scene", "", &[out]).unwrap();
+    let reporter = journal.reporter();
+    for item in [
+        json!({"generation":4,"state":"thinking","comment":{"target":1,"connection":9,"number":1},"question":"private-comment"}),
+        json!({"generation":4,"state":"awaiting_review","draft":"private-draft"}),
+        json!({"generation":4,"state":"cancelled"}),
+        json!({"generation":4,"state":"finished","utterance":"private-stale"}),
+        json!({"generation":6,"state":"thinking","comment":{"target":1,"connection":11,"number":2}}),
+        json!({"generation":6,"state":"approved","draft":"private-edits"}),
+        json!({"generation":6,"state":"finished"}),
+        json!({"generation":7,"state":"thinking","comment":{"target":2,"connection":13,"number":3}}),
+        json!({"generation":8,"state":"speaking"}),
+    ] {
+        reporter.observe(&json!({"cue":item}));
+    }
+    journal.close("operator_stop").unwrap();
+    let r = record(dir.path(), 1, &session.id).unwrap();
+    assert_eq!(r.answers.len(), 2);
+    assert_eq!((r.answers[0].generation, r.answers[0].connection), (6, 11));
+    assert!(r.answers[0].approved_ms.is_some());
+    assert_eq!(r.answers[1].state, "cancelled");
+    assert!(r.answers[1].approved_ms.is_none());
+    assert!(record(dir.path(), 2, &session.id).is_err());
+    let mut bytes = vec![];
+    export(dir.path(), 1, &session.id, &mut bytes).unwrap();
+    let raw = String::from_utf8(bytes).unwrap();
+    for value in ["private-", "test.invalid", "target-1"] {
+        assert!(!raw.contains(value));
+    }
+    let audience = raw
+        .lines()
+        .map(|r| serde_json::from_str::<serde_json::Value>(r).unwrap())
+        .filter(|r| r["type"] == "studio_answer")
+        .collect::<Vec<_>>();
+    assert_eq!(audience.len(), 2);
+    assert!(audience.iter().all(|r| r["destination"] == "output-1"));
+}
+
+#[test]
 fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();

@@ -1,0 +1,126 @@
+//! A per-session question log keyed by local generation. Neither provider
+//! identifiers, chat text, answer drafts nor model prompts are stored here.
+use rusqlite::{Transaction, params};
+use serde_json::Value;
+use std::{collections::HashMap, io::Write};
+
+pub(super) const SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS studio_answers(
+        session TEXT NOT NULL, generation INTEGER NOT NULL, number INTEGER NOT NULL,
+        destination TEXT NOT NULL, connection INTEGER NOT NULL, state TEXT NOT NULL,
+        selected INTEGER NOT NULL, approved INTEGER, last_update INTEGER NOT NULL,
+        PRIMARY KEY(session,generation), UNIQUE(session,number),
+        FOREIGN KEY(session,destination) REFERENCES broadcast_targets(session,id)
+    );";
+
+pub(super) struct Update {
+    generation: i64,
+    state: &'static str,
+    origin: Option<(i64, String, i64)>,
+}
+impl Update {
+    pub(super) fn read(cue: &Value) -> Option<Self> {
+        let state = [
+            "thinking",
+            "awaiting_review",
+            "approved",
+            "synthesizing",
+            "speaking",
+            "finished",
+            "rejected",
+            "failed",
+            "expired",
+            "cancelled",
+        ]
+        .into_iter()
+        .find(|s| cue["state"] == *s)?;
+        let generation = cue["generation"].as_i64().filter(|n| *n > 0)?;
+        let tag = &cue["comment"];
+        let origin = if state == "thinking" {
+            let n = tag["number"].as_i64().filter(|n| *n > 0)?;
+            let target = tag["target"].as_u64().filter(|n| (1..=16).contains(n))?;
+            let connection = tag["connection"].as_i64().filter(|n| *n > 0)?;
+            Some((n, format!("target-{target}"), connection))
+        } else {
+            None
+        };
+        Some(Self {
+            generation,
+            state,
+            origin,
+        })
+    }
+    pub(super) fn save(self, tx: &Transaction<'_>, session: &str, at: i64) -> rusqlite::Result<()> {
+        if let Some((number, destination, connection)) = self.origin {
+            tx.execute("INSERT INTO studio_answers(session,generation,number,destination,connection,state,selected,last_update)
+                SELECT ?1,?2,?3,id,?5,'thinking',?6,?6 FROM broadcast_platforms
+                WHERE session=?1 AND id=?4 AND platform='youtube' ON CONFLICT DO NOTHING",
+                params![session,self.generation,number,destination,connection,at])?;
+        } else {
+            tx.execute("UPDATE studio_answers SET state=?3,last_update=?4,approved=CASE WHEN ?3='approved' THEN COALESCE(approved,?4) ELSE approved END
+                WHERE session=?1 AND generation=?2 AND state NOT IN ('finished','rejected','expired','failed','cancelled')",
+                params![session,self.generation,self.state,at])?;
+        }
+        Ok(())
+    }
+}
+pub struct Answer {
+    pub number: i64,
+    pub destination: String,
+    pub connection: i64,
+    pub generation: i64,
+    pub state: String,
+    pub selected_ms: i64,
+    pub approved_ms: Option<i64>,
+    pub updated_ms: i64,
+}
+fn each(
+    tx: &Transaction<'_>,
+    session: &str,
+    limit: i64,
+    mut visit: impl FnMut(Answer) -> super::Result<()>,
+) -> super::Result<()> {
+    let mut query = tx.prepare(
+        "SELECT number,destination,connection,generation,state,selected,approved,last_update
+        FROM studio_answers WHERE session=?1 ORDER BY number DESC LIMIT ?2",
+    )?;
+    let mut rows = query.query(params![session, limit])?;
+    while let Some(r) = rows.next()? {
+        visit(Answer {
+            number: r.get(0)?,
+            destination: r.get(1)?,
+            connection: r.get(2)?,
+            generation: r.get(3)?,
+            state: r.get(4)?,
+            selected_ms: r.get(5)?,
+            approved_ms: r.get(6)?,
+            updated_ms: r.get(7)?,
+        })?;
+    }
+    Ok(())
+}
+pub(super) fn recent(tx: &Transaction<'_>, session: &str) -> super::Result<Vec<Answer>> {
+    let mut rows = vec![];
+    each(tx, session, 200, |r| {
+        rows.push(r);
+        Ok(())
+    })?;
+    Ok(rows)
+}
+pub(super) fn export(
+    tx: &Transaction<'_>,
+    id: &str,
+    aliases: &HashMap<String, String>,
+    out: &mut impl Write,
+) -> super::Result<()> {
+    each(tx, id, -1, |r| {
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({"type":"studio_answer","number":r.number,
+            "destination":aliases.get(&r.destination),"connection":r.connection,"generation":r.generation,"state":r.state,
+            "selected_ms":r.selected_ms,"approved_ms":r.approved_ms,"last_update_ms":r.updated_ms})
+        )?;
+        Ok(())
+    })
+}

@@ -6,6 +6,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use chrono::Utc;
+use orange_youtube::{Failure, Lease, Page, parse};
+use reqwest::StatusCode;
+use serde_json::Value;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -13,6 +17,7 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Instant,
 };
 
 const VIDEO: &str = "fixture_123";
@@ -119,30 +124,19 @@ async fn mock(phase: &str) -> (Google, Arc<Fixture>) {
         .route("/liveChat/messages", get(messages))
         .with_state(f.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
+    let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    let mut g = Google::new(Keys {
-        client: "test-client".into(),
-        secret: if phase == "first" {
-            "test-secret".into()
-        } else {
-            String::new()
-        },
-        refresh: "fixture-refresh".into(),
-    })
-    .unwrap();
-    g.http = Client::builder()
-        .no_proxy()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(5))
-        .build()
-        .unwrap();
-    g.api = base.clone();
-    g.oauth = format!("{base}/token");
-    (g, f)
+    (Google::fixture(port, phase == "first"), f)
 }
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "local Windows DPAPI user and a synthetic OAuth server on loopback"]
+async fn authorization_file_round_trip_without_a_channel_or_database() {
+    oauth::verify_loopback_consent().await;
+}
+
 #[tokio::test]
 async fn foreign_broadcast_never_calls_chat_and_missing_cursor_is_an_error() {
     let (mut g, f) = mock("first").await;
@@ -160,7 +154,7 @@ async fn foreign_broadcast_never_calls_chat_and_missing_cursor_is_an_error() {
         start: 0,
     };
     assert!(matches!(
-        g.page(&source, &lease).await,
+        g.page(&source.video, &lease).await,
         Err(Failure {
             reason: "not_owned_video",
             ..

@@ -24,7 +24,7 @@ mod speech;
 mod studio;
 #[cfg(windows)]
 mod team;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod viewing;
 
 #[cfg(not(windows))]

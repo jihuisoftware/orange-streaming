@@ -1,5 +1,6 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
+mod chat;
 pub(crate) mod dashboard;
 pub(crate) mod host;
 pub(crate) mod monitor;
@@ -8,6 +9,7 @@ mod tests;
 pub(crate) mod worker;
 use crate::relay::scenes::Editor;
 use eframe::egui;
+use orange_program::output::Platform;
 use orange_program::{
     canvas::Canvas,
     preflight::{Report, Status},
@@ -24,6 +26,7 @@ pub(crate) fn nonce() -> Result<String, &'static str> {
 }
 #[derive(Default)]
 struct Destination {
+    platform: Platform,
     server: String,
     key: String,
     canvas: Canvas,
@@ -42,7 +45,10 @@ pub(crate) struct Panel {
     destinations: Vec<Destination>,
     review: Option<Review>,
     active: Option<worker::Run>,
+    chat: chat::Desk,
     viewer: monitor::View,
+    #[cfg(any(windows, target_os = "macos"))]
+    observations: crate::viewing::Editor,
     host: host::Draft,
     speaker: host::Live,
     transition: crate::relay::transitions::Panel,
@@ -93,7 +99,10 @@ impl Panel {
             destinations: vec![],
             active: None,
             review: None,
+            chat: Default::default(),
             viewer: Default::default(),
+            #[cfg(any(windows, target_os = "macos"))]
+            observations: Default::default(),
             host: Default::default(),
             speaker: Default::default(),
             transition: Default::default(),
@@ -140,7 +149,7 @@ impl Panel {
             if !unique.insert((url.clone(), &d.key)) {
                 return Err("同一个推流目标不能发送两次");
             }
-            outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":d.canvas}));
+            outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":d.canvas,"platform":d.platform}));
         }
         Ok(json!({
             "session":{"id":session,"room_id":1,"revision":1,"title":scene.name,"actor_key":actor_key},
@@ -184,7 +193,12 @@ impl Panel {
             return Err("场景、输出或设备已更改，请重新检查");
         }
         self.active = Some(worker::Run::start(self.exe.clone(), r.frozen, ctx.clone())?);
+        self.chat = Default::default();
         self.viewer = Default::default();
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            self.observations = Default::default();
+        }
         self.speaker = Default::default();
         self.last_file = None;
         self.note.clear();
@@ -251,11 +265,15 @@ impl Panel {
                 };
                 self.active = None;
                 self.speaker = Default::default();
+                self.chat = Default::default();
                 self.host.enabled = false;
                 self.open = true;
             } else {
                 ui.ctx().request_repaint_after(Duration::from_millis(300));
             }
+        }
+        if let (Some(run), Some(status)) = (&self.active, &state) {
+            self.chat.tick(&status.snapshot, run);
         }
         editor.live_output(self.busy());
         if !self.busy() {
@@ -386,6 +404,15 @@ impl Panel {
             ui.push_id(("dest", i), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("目标 {}", i + 1));
+                    egui::ComboBox::from_id_salt("platform")
+                        .selected_text(d.platform.name())
+                        .show_ui(ui, |ui| {
+                            for p in Platform::ALL {
+                                ui.selectable_value(&mut d.platform, p, p.name());
+                            }
+                        })
+                        .response
+                        .on_hover_text(d.platform.instructions());
                     ui.add(
                         egui::TextEdit::singleline(&mut d.server)
                             .desired_width(225.)
@@ -541,6 +568,13 @@ impl Panel {
         if self.host.enabled && s["handoff"].is_object() {
             self.speaker.show(ui, run, s, self.host.review_required());
         }
+        self.chat.show(
+            ui,
+            s,
+            run,
+            &self.destinations,
+            self.host.enabled.then_some(&self.speaker),
+        );
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
             ui.horizontal_wrapped(|ui|{
@@ -590,11 +624,25 @@ impl Panel {
                 .get(number.saturating_sub(1))
                 .map(|v| v.canvas.label())
                 .unwrap_or("");
+            let id = d["destination"].as_str().unwrap_or_default();
+            ui.push_id(("target",id),|ui|{
             ui.horizontal_wrapped(|ui|{
+                if let Some(dest)=self.destinations.get(number.saturating_sub(1)){ui.strong(dest.platform.name());}
                 dashboard::target(ui,d,number,orientation);
                 if ui.button(if d["enabled"]==false{"重新连接"}else{"停止此路"}).clicked(){
                     run.send(json!({"command":"set_enabled","id":d["destination"],"enabled":d["enabled"]==false}));
                 }
+            });
+            #[cfg(any(windows,target_os="macos"))]
+            if let Some(session)=s["session_id"].as_str(){
+                let connection=if d["state"]=="sending" && d["enabled"]!=false && d["progress_age_ms"].as_u64().is_some_and(|n|n<=3000){
+                    d["connection"].as_i64().unwrap_or_default()
+                }else{0};
+                let current=serde_json::from_value::<Vec<orange_program::viewing::Observation>>(d["viewing"].clone()).unwrap_or_default();
+                if let Some(check)=self.observations.show(ui,session,id,connection,current.iter().filter(|row|row.check.connection==connection && row.check.destination==id)){
+                    run.send(json!({"command":"viewer_check","check":check}));
+                }
+            }
             });
         }
         crate::relay::transitions::progress(ui, &scene["transition"]);
