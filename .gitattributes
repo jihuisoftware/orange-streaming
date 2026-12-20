@@ -1,0 +1,9 @@
+# Character manifests participate in the frozen asset identity. Keep their
+# bytes identical on native Windows and macOS checkouts.
+assets/characters/**/character.json text eol=lf
+*.orange-scene -text
+*.orange-room -text
+*.glb -text
+*.vrm -text
+*.blend -text
+*.sh text eol=lf
