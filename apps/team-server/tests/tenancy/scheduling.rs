@@ -8,6 +8,8 @@ use tokio::time::sleep;
 mod billing;
 #[path = "../../../../tools/test-support/rtmps.rs"]
 mod gateway;
+#[path = "links.rs"]
+mod links;
 #[path = "nodes.rs"]
 mod nodes;
 #[path = "preview.rs"]
@@ -365,7 +367,14 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     let backends: Vec<_> = ports.iter().map(|p| p.local_addr().unwrap()).collect();
     drop(ports);
     let mut sinks = receivers(tools, dir, &servers, "out");
-    let mut publish = servers.clone();
+    let mut meters = vec![];
+    for addr in backends {
+        meters.push(links::Link::new(addr).await);
+    }
+    let mut publish = meters
+        .iter()
+        .map(|m| format!("rtmp://{}/live", m.addr))
+        .collect::<Vec<_>>();
     let mut gateways = vec![];
     if std::env::var_os("ORANGE_TEST_OPENSSL").is_some() {
         let private = tempfile::tempdir().unwrap();
@@ -379,7 +388,7 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         )
         .unwrap();
         for i in [0, 2] {
-            let proxy = gateway::Listener::open(&certs, backends[i]).await;
+            let proxy = gateway::Listener::open(&certs, meters[i].addr).await;
             publish[i] = proxy.server.clone();
             gateways.push(proxy);
         }
@@ -511,6 +520,9 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     }
     assert_ne!(a.team, b.team);
     billing::normal(&client, &url, &a, &s["id"], &metrics[..2]).await;
+    for meter in &meters {
+        meter.reset();
+    }
     let mut primary = receivers(tools, dir, &servers, "primary");
     let copy = json!({"title":"备用切换测试","opening":"这条开场消息只播一次。","rundown":{}});
     ok(
@@ -777,18 +789,6 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         StatusCode::CONFLICT
     );
     let standby_previews = preview::frames(&client, &url, viewer, &first["id"], 2).await;
-    // Team B has stayed on air, but nobody has watched its programme for >30s.
-    let idle = ok(
-        &client,
-        &url,
-        &b.token,
-        preview::ask(&other["id"], 1, "portrait", None),
-    )
-    .await;
-    assert!(
-        idle["sample_48k"].is_null() && idle["jpeg"].is_null(),
-        "unwatched room kept producing thumbnails"
-    );
     if let Some(mut p) = desktop {
         let end = Instant::now() + Duration::from_secs(8);
         loop {
@@ -843,6 +843,23 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .unwrap();
     for (f, id) in [(&a, &first["id"]), (&b, &other["id"])] {
+        if f.team == b.team {
+            // Keep the unaffected show under observation for at least
+            // 31 seconds even when replacement takes much less time.
+            sleep(Duration::from_secs(31).saturating_sub(lost.elapsed())).await;
+            // Team B has stayed on air, but nobody has watched its programme for >30s.
+            let idle = ok(
+                &client,
+                &url,
+                &b.token,
+                preview::ask(&other["id"], 1, "portrait", None),
+            )
+            .await;
+            assert!(
+                idle["sample_48k"].is_null() && idle["jpeg"].is_null(),
+                "unwatched room kept producing thumbnails"
+            );
+        }
         ok(
             &client,
             &url,
@@ -920,6 +937,22 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     assert_eq!(runs[1]["node_name"], "shared-host");
     assert_eq!(runs[0]["node_name"], "spare-1");
     assert_eq!(runs[1]["reason"], "lease_expired");
+    let expiry = runs[1]["lease_wait_ms"].as_u64().unwrap();
+    let startup = runs[0]["restart_ms"].as_u64().unwrap();
+    assert!(
+        (9000..20000).contains(&expiry),
+        "unexpected lease expiry {expiry} ms"
+    );
+    assert!(startup < 20000, "unexpected startup {startup} ms");
+    let links = meters
+        .iter()
+        .enumerate()
+        .map(|(i, m)| m.summary(i))
+        .collect::<Vec<_>>();
+    eprintln!(
+        "Lease wait {expiry} ms, restart report {startup} ms, links {}",
+        json!(links)
+    );
     assert_eq!(runs[0]["reason"], "ended");
     for i in 0..2 {
         let audio = Command::new(tools.join("ffmpeg"))
@@ -970,7 +1003,7 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
             stamps.len()
         );
     }
-    std::fs::write(dir.join("result.json"),serde_json::to_vec_pretty(&json!({"scheduled_outputs":metrics,
+    std::fs::write(dir.join("result.json"),serde_json::to_vec_pretty(&json!({"publisher_links":links,"scheduled_outputs":metrics,
         "takeover_decode_secs":first_decode.unwrap().as_secs_f64(),"generations":runs,"topology":"two teams, two rooms, four loopback RTMP receivers, one Windows host"})).unwrap()).unwrap();
     eprintln!(
         "supervisor loss to first decoded standby frame: {:.2}s",

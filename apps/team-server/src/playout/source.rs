@@ -39,8 +39,10 @@ fn command(installed: Option<&crate::scenes::Installed>) -> Result<Command> {
     }
     Ok(cmd)
 }
-pub(super) async fn protocol() -> i32 {
-    let Ok(mut cmd) = command(None) else { return 0 };
+pub(super) async fn protocol() -> (i32, bool) {
+    let Ok(mut cmd) = command(None) else {
+        return (0, false);
+    };
     let Ok(Ok(output)) = timeout(
         Duration::from_secs(5),
         cmd.arg("--scene-protocol")
@@ -51,16 +53,18 @@ pub(super) async fn protocol() -> i32 {
     )
     .await
     else {
-        return 0;
+        return (0, false);
     };
     if !output.status.success() {
-        return 0;
+        return (0, false);
     }
     match serde_json::from_slice::<Value>(&output.stdout) {
-        Ok(v) if v["protocol"] == 1 && v["version"] == env!("CARGO_PKG_VERSION") => {
-            if v["node_capture"] == 1 { 2 } else { 1 }
-        }
-        _ => 0,
+        Ok(v) if v["protocol"] == 1 && v["version"] == env!("CARGO_PKG_VERSION") => (
+            if v["node_capture"] == 1 { 2 } else { 1 },
+            v["lease_protocol"] == 1
+                && v["publish_lease_ms"] == orange_program::team::PUBLISH_LEASE_MS,
+        ),
+        _ => (0, false),
     }
 }
 impl Source {

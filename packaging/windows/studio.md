@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.31 内测操作指南
+# Orange Streaming · Windows 0.2.32 内测操作指南
 
 ## 独立场景制作
 

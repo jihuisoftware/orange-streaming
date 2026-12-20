@@ -95,7 +95,8 @@ async fn fixture_worker() {
             .iter()
             .all(|v| v.server.starts_with("rtmp://127.0.0.1:"))
     );
-    out.scene_protocol = source::protocol().await;
+    (out.scene_protocol, out.short_lease) = source::protocol().await;
+    assert!(out.short_lease);
     assert_eq!(out.scene_protocol, 2);
     let pack = crate::scenes::install(
         &pool,

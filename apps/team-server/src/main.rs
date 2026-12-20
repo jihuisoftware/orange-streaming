@@ -73,6 +73,15 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             println!("{}", serde_json::to_string(&issued)?);
         }
         [op] if op == "serve" => {
+            let leases = pool.clone();
+            tokio::spawn(async move {
+                loop {
+                    if playout::leases::sweep(&leases).await.is_err() {
+                        eprintln!("publisher lease cleanup unavailable");
+                    }
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            });
             let maintenance = pool.clone();
             tokio::spawn(async move {
                 loop {

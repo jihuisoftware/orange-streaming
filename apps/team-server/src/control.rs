@@ -51,7 +51,7 @@ pub async fn enqueue(
     }
     let snap = tx
         .query_opt(
-            "SELECT attempts,state,heartbeat>=floor(extract(epoch from clock_timestamp()))-10
+            "SELECT attempts,state,heartbeat>=floor(extract(epoch from clock_timestamp()))-10 AND os_publisher_live(heartbeat,granted_at)
                 AND ends>floor(extract(epoch from clock_timestamp())),
                 scene_digest IS NULL OR EXISTS(SELECT 1 FROM os_scenes p JOIN os_playout_runs x ON x.schedule=os_schedules.id
                  AND x.generation=os_schedules.attempts WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest

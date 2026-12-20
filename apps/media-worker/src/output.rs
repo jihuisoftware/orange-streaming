@@ -97,6 +97,7 @@ impl Publisher {
         let tcp =
             TcpStream::connect((host, url.port().unwrap_or(if tls { 443 } else { 1935 }))).await?;
         tcp.set_nodelay(true)?;
+        let tcp = crate::supervisor::Guarded::wrap(tcp);
         let mut socket: Box<dyn Socket> = if tls {
             let connector = orange_credentials::rtmps::connector(&url, dest.trust_anchor.as_ref())
                 .map_err(io::Error::other)?;

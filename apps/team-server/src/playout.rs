@@ -1,23 +1,18 @@
 //! Trusted playout host. The HTTP service can restart independently of this process.
 mod binding;
+pub(crate) mod leases;
 mod source;
 use deadpool_postgres::Pool;
 use orange_program::{canvas::Canvas, team::Draft};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{
-    collections::HashSet,
-    error::Error,
-    io::Write,
-    process::Stdio,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{collections::HashSet, error::Error, io::Write, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::Command,
     sync::watch,
-    time::{Instant, timeout},
+    time::timeout,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -45,6 +40,7 @@ struct Target {
     canvas: Canvas,
 }
 struct Output {
+    short_lease: bool,
     local: Option<binding::Local>,
     actor_digest: Option<String>,
     scene_protocol: i32,
@@ -130,6 +126,7 @@ impl Output {
                 )
             },
             scene_protocol: 0,
+            short_lease: false,
             local: None,
             profile,
             destinations,
@@ -182,26 +179,13 @@ async fn claim(
     )
     .await?;
     tx.execute(
-        "UPDATE os_schedules SET state='missed' WHERE team=$1 AND state='queued' AND ends<=$2",
+        "UPDATE os_schedules SET state=CASE WHEN attempts>0 THEN 'interrupted' ELSE 'missed' END WHERE team=$1 AND state='queued' AND ends<=$2",
         &[&team, &now],
     )
     .await?;
     let grant = out.local.as_ref().map(|p| p.digest.as_str());
     crate::nodes::pulse(&tx, route, node, runner, now, out.scene_protocol, grant).await?;
-    // The media watchdog expires after six seconds without a fresh supervisor message.
-    // Allow a longer grace before handing the same frozen slot to another process.
-    tx.execute(
-        "WITH stale AS (UPDATE os_schedules SET state=CASE WHEN state='stopping' OR ends<=$2 THEN 'interrupted' ELSE 'queued' END
-        WHERE team=$1 AND state IN ('starting','sending','stopping') AND heartbeat < $2::bigint-30 RETURNING id,attempts),
-        closed AS (UPDATE os_playout_runs x SET ended=$2,reason='lease_expired' FROM stale
-                    WHERE x.schedule=stale.id AND x.generation=stale.attempts),
-        cleared AS (DELETE FROM os_control_status c USING stale WHERE c.schedule=stale.id AND c.generation=stale.attempts),
-        abandoned AS (UPDATE os_live_cues q SET state=CASE WHEN q.state='claimed' THEN 'unconfirmed' ELSE 'cancelled' END,payload=NULL FROM stale
-            WHERE q.schedule=stale.id AND q.generation=stale.attempts AND q.state IN ('queued','claimed'))
-        DELETE FROM os_live_outputs WHERE schedule IN (SELECT id FROM stale)",
-        &[&team, &now],
-    )
-    .await?;
+    leases::reap(&tx, team, now).await?;
     let row = tx
         .query_opt(
             "SELECT id,draft::text,asset_digest,(SELECT a.name FROM os_assets a
@@ -246,8 +230,8 @@ async fn claim(
             return Ok(None);
         }
         let generation=tx.query_one(
-            "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3,node=$4 WHERE id=$1 RETURNING attempts",
-            &[&id,&now,&runner,&node]).await?.get(0);
+            "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3,node=$4,granted_at=CASE WHEN $5 THEN clock_timestamp() END WHERE id=$1 RETURNING attempts",
+            &[&id,&now,&runner,&node,&out.short_lease]).await?.get(0);
         tx.execute(
             "INSERT INTO os_playout_runs(schedule,generation,runner,began,node) VALUES($1,$2,$3,$4,$5)",
             &[&id, &generation, &runner, &now,&node],
@@ -290,27 +274,29 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
     let changed = tx
         .execute(
             "UPDATE os_schedules SET heartbeat=$2,sent=sent OR $3,
+        granted_at=CASE WHEN granted_at IS NOT NULL THEN clock_timestamp() END,
         state=CASE WHEN $3 THEN 'sending' ELSE state END
-        WHERE id=$1 AND attempts=$4 AND state IN ('starting','sending') AND ends>$2 AND heartbeat >= $2::bigint-15",
-            &[&job.id, &now, &media.sent,&job.generation],
+        WHERE id=$1 AND attempts=$4 AND route=$5 AND node=$6 AND runner=$7 AND state IN ('starting','sending')
+        AND ends>$2 AND heartbeat >= $2::bigint-15 AND os_publisher_live(heartbeat,granted_at)",
+            &[&job.id, &now, &media.sent,&job.generation,&route,&job.node,&job.runner],
         )
         .await?;
-    tx.execute(
-        "UPDATE os_routes SET seen_at=$2 WHERE id=$1",
-        &[&route, &now],
-    )
-    .await?;
-    crate::nodes::pulse(
-        &tx,
-        route,
-        job.node,
-        &job.runner,
-        now,
-        job.scene_protocol,
-        job.bound_scene.as_deref(),
-    )
-    .await?;
     let grant = if changed == 1 {
+        tx.execute(
+            "UPDATE os_routes SET seen_at=$2 WHERE id=$1",
+            &[&route, &now],
+        )
+        .await?;
+        crate::nodes::pulse(
+            &tx,
+            route,
+            job.node,
+            &job.runner,
+            now,
+            job.scene_protocol,
+            job.bound_scene.as_deref(),
+        )
+        .await?;
         if let Some(s) = media.sample.as_deref() {
             crate::billing::record(&tx, job.id, job.generation, s).await?;
         }
@@ -340,8 +326,9 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
         "UPDATE os_schedules SET state=CASE WHEN $2='asset_unavailable' THEN 'failed' WHEN $2='ended' AND NOT sent AND state='stopping' THEN 'cancelled'
           WHEN $2='ended' AND NOT sent THEN 'failed'
           WHEN $2='interrupted' AND state!='stopping' AND ends>floor(extract(epoch from clock_timestamp())) THEN 'queued'
-          ELSE $2 END WHERE id=$1 AND attempts=$3 AND state IN ('starting','sending','stopping')",
-        &[&job.id, &state,&job.generation],
+          ELSE $2 END,granted_at=NULL WHERE id=$1 AND attempts=$3 AND node=$4 AND runner=$5 AND state IN ('starting','sending','stopping')
+          AND os_publisher_live(heartbeat,granted_at)",
+        &[&job.id, &state,&job.generation,&job.node,&job.runner],
     )
     .await?;
     if changed == 1 {
@@ -472,8 +459,7 @@ async fn play(
     let mut config = source.config.clone();
     config["destinations"] = json!(out.destinations);
     // Reconfirm the grant immediately before handing any destination credential to the worker.
-    let initial_until =
-        (SystemTime::now().duration_since(UNIX_EPOCH)? + Duration::from_secs(6)).as_millis() as u64;
+    let initial_until = leases::deadline()?;
     match timeout(
         Duration::from_secs(3),
         heartbeat(pool, job, route, &Media::default()),
@@ -484,7 +470,11 @@ async fn play(
         Grant::Stop => return Ok(("ended", Media::default())),
         Grant::Lost => return Ok(("interrupted", Media::default())),
     }
-    let initial = json!({"config":config,"lease_until_ms":initial_until});
+    let mut initial = json!({"config":config,"lease_until_ms":initial_until});
+    // A swapped-in incompatible worker must reject the new launch envelope.
+    if out.short_lease {
+        initial["lease_protocol"] = json!(1);
+    }
     let payload = format!("{initial}\n");
     if payload.len() > 256 * 1024 {
         return Ok(("failed", Media::default()));
@@ -505,15 +495,13 @@ async fn play(
                 "failed"
             };
         }
-        let began = Instant::now();
+        let deadline = leases::deadline()?;
         let pulse = timeout(Duration::from_secs(3), heartbeat(pool, job, route, &status)).await;
         let cue = match pulse {
             Ok(Ok(Grant::Stop)) => break "ended",
             Ok(Ok(Grant::Continue(cue))) => cue,
             _ => break "interrupted",
         };
-        let valid = Duration::from_secs(6).saturating_sub(began.elapsed());
-        let deadline = (SystemTime::now().duration_since(UNIX_EPOCH)? + valid).as_millis() as u64;
         let mut renew = json!({"lease_until_ms":deadline});
         if let Some((at, canvases)) = &*requests.borrow()
             && at.elapsed() < Duration::from_secs(2)
@@ -539,7 +527,7 @@ async fn play(
 }
 pub async fn run(pool: &Pool, file: &str, digest: Option<&str>) -> Result<()> {
     let mut out = Output::load(file)?;
-    out.scene_protocol = source::protocol().await;
+    (out.scene_protocol, out.short_lease) = source::protocol().await;
     if let Some(key) = digest {
         out.local = Some(binding::authorize(pool, &out, key).await?);
     }

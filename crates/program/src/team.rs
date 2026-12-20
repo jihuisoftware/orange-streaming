@@ -1,6 +1,10 @@
 use crate::rundown::Rundown;
 use serde::{Deserialize, Serialize};
 
+/// Maximum validity of one media child grant, measured from the start
+/// of its supervisor's database round trip, never from the pipe delivery.
+pub const PUBLISH_LEASE_MS: u64 = 6000;
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -439,6 +443,12 @@ pub struct SceneChange {
 }
 #[derive(Deserialize, Serialize)]
 pub struct Run {
+    /// Last grant to the database's expiry decision, for expired generations.
+    #[serde(default)]
+    pub lease_wait_ms: Option<i64>,
+    /// Prior lease expiry to the new generation's first send report.
+    #[serde(default)]
+    pub restart_ms: Option<i64>,
     #[serde(default)]
     pub scene_changes: Vec<SceneChange>,
     #[serde(default)]

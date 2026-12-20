@@ -665,7 +665,7 @@ fn run_app() -> io::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--scene-protocol") {
         println!(
             "{}",
-            serde_json::json!({"protocol":1,"node_capture":1,"version":env!("CARGO_PKG_VERSION")})
+            serde_json::json!({"protocol":1,"node_capture":1,"lease_protocol":1,"publish_lease_ms":orange_program::team::PUBLISH_LEASE_MS,"version":env!("CARGO_PKG_VERSION")})
         );
         return Ok(());
     }
@@ -707,6 +707,9 @@ async fn worker() -> io::Result<()> {
     }
     let (mut config, lease) = if supervised {
         let first: supervisor::Initial = serde_json::from_str(raw).map_err(invalid)?;
+        if first.lease_protocol.is_some_and(|n| n != 1) {
+            return Err(io::Error::other("incompatible publishing lease"));
+        }
         (
             first.config,
             Some(supervisor::watchdog(first.lease_until_ms)?),

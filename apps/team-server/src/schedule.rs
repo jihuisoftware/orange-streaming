@@ -8,7 +8,11 @@ const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 const CONFLICT: StatusCode = StatusCode::CONFLICT;
 pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_program::team::Reply> {
     one(tx, team, id).await?;
-    let rows=tx.query("SELECT x.generation,x.runner,x.began,x.ended,x.reason,n.name FROM os_playout_runs x
+    let rows=tx.query("SELECT x.generation,x.runner,x.began,x.ended,x.reason,n.name,
+          floor(extract(epoch FROM x.lost_at-x.last_grant_at)*1000)::bigint,
+          floor(extract(epoch FROM x.first_sent_at-prior.lost_at)*1000)::bigint
+        FROM os_playout_runs x
+        LEFT JOIN os_playout_runs prior ON prior.schedule=x.schedule AND prior.generation=x.generation-1
         LEFT JOIN os_nodes n ON n.id=x.node
         JOIN os_schedules s ON s.id=x.schedule WHERE s.team=$1 AND s.id=$2 ORDER BY x.generation DESC LIMIT 100",&[&team,&id]).await.map_err(|_|DB)?;
     let mut attempts: Vec<_> = rows
@@ -21,6 +25,8 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
             ended: r.get(3),
             reason: r.get(4),
             node_name: r.get(5),
+            lease_wait_ms: r.get::<_, Option<i64>>(6).filter(|n| *n >= 0),
+            restart_ms: r.get::<_, Option<i64>>(7).filter(|n| *n >= 0),
         })
         .collect();
     let changes=tx.query("SELECT generation,revision,receipt,output,sample_48k,elapsed_ms FROM os_scene_changes WHERE schedule=$1 ORDER BY generation DESC,revision DESC LIMIT 200",&[&id]).await.map_err(|_|DB)?;
@@ -47,8 +53,9 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
 const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,ends,
     to_char(to_timestamp(starts) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
     to_char(to_timestamp(ends) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
-    CASE WHEN state='queued' AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'missed'
-         WHEN state IN ('starting','sending','stopping') AND heartbeat<floor(extract(epoch from clock_timestamp()))-30 THEN 'unreachable'
+    CASE WHEN state='queued' AND attempts>0 AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'interrupted'
+         WHEN state='queued' AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'missed'
+         WHEN state IN ('starting','sending','stopping') AND NOT os_publisher_live(heartbeat,granted_at) THEN 'unreachable'
          ELSE state END, attempts,sent,runner,asset_digest,(SELECT v.required_voice FROM os_show_voices v
            WHERE v.id=os_schedules.id),scene_digest,backup_digest,
            (SELECT x.scene_output FROM os_playout_runs x WHERE x.schedule=os_schedules.id AND x.generation=os_schedules.attempts),
@@ -274,6 +281,7 @@ pub async fn stop(tx: &Transaction<'_>, team: i64, user: i64, id: i64) -> Api<Sh
     let affected = tx
         .execute(
             "UPDATE os_schedules SET state=CASE
+        WHEN state='queued' AND attempts>0 THEN 'interrupted'
         WHEN state='queued' AND ends<=floor(extract(epoch from clock_timestamp())) THEN 'missed'
         WHEN state='queued' THEN 'cancelled' ELSE 'stopping' END
         WHERE team=$1 AND id=$2 AND state IN ('queued','starting','sending')",

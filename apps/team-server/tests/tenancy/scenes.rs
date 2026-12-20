@@ -2,6 +2,8 @@ use super::*;
 #[cfg(windows)]
 #[path = "device.rs"]
 mod device;
+#[path = "orphan.rs"]
+mod orphan;
 use orange_program::{
     scene::{ImageStore, Input, Scene, capture::Kind, media::Clip},
     team::SCENE_MIME,
@@ -306,6 +308,7 @@ pub(crate) async fn verify(dsn: &str, c: &Client, url: &str, tmp: &Path, tools: 
         .unwrap_or_else(|| tmp.join("proof"));
     std::fs::create_dir_all(&root).unwrap();
     eprintln!("Team scenes evidence: {}", root.display());
+    orphan::verify(dsn, c, url, tmp, tools, &root).await;
     #[cfg(windows)]
     if let Some(binary) = std::env::var_os("ORANGE_TEST_CAPTURE_NODE") {
         device::check(dsn, c, url, tmp, tools, &root, &binary).await;

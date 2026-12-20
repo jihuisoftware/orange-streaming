@@ -393,6 +393,15 @@ impl Editor {
                             local_time(r.began),
                             r.reason.as_deref().unwrap_or("执行中")
                         ));
+                        if let Some(ms) = r.lease_wait_ms {
+                            ui.weak(format!("最后续约至确认失联 {:.2} 秒", ms as f64 / 1000.));
+                        }
+                        if let Some(ms) = r.restart_ms {
+                            ui.weak(format!(
+                                "上一代确认失联至本代首次上报发送 {:.2} 秒 · 观看端需另行核验",
+                                ms as f64 / 1000.
+                            ));
+                        }
                         for event in &r.scene_changes {
                             let mode = match event.output.as_str() {
                                 "primary" => "主场景",
