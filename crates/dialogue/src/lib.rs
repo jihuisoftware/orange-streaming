@@ -8,7 +8,6 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 const URL: &str = "http://127.0.0.1:11434";
-const PERSONA: &str = "你是动物主播工作室的虚拟主持人。用自然简体中文回答观众，每次一到两句，适合直接朗读。记住本场对话中已说的信息。";
 
 #[derive(Clone)]
 pub struct Exchange {
@@ -292,7 +291,13 @@ impl Sentences {
         for c in text.chars() {
             self.pending.push(c);
             let end = matches!(c, '。' | '！' | '？' | '!' | '?' | '\n' | '；' | ';');
-            let pause = matches!(c, '，' | ',') && self.pending.chars().count() >= 8;
+            // Let a short Chinese lead-in reach speech without splitting
+            // numbers with thousands separators or interrupting each word.
+            let pause = (c == '，' && self.pending.chars().count() >= 4)
+                || (c == ','
+                    && self.pending.chars().count() >= 8
+                    && !self.pending[..self.pending.len() - 1]
+                        .ends_with(|ch: char| ch.is_ascii_digit()));
             if end || pause {
                 self.flush(emit);
             }
@@ -414,7 +419,7 @@ async fn run(
             ensure_local_model(client, &model).await?;
             let mut messages = vec![Message::new(
                 "system",
-                &format!("{PERSONA} 当前所选角色的显示名为 {character:?}。"),
+                &format!("你是主播{character:?}。用简体中文口语答一两句，首句简短直答。"),
             )];
             if !persona.is_empty() || !background.is_empty() {
                 messages.push(Message::new("system",&format!(
@@ -452,6 +457,18 @@ async fn run(
 #[cfg(test)]
 mod sentence_tests {
     use super::*;
+    #[test]
+    fn short_spoken_lead_in_does_not_split_prices() {
+        let clauses = std::cell::RefCell::new(Vec::new());
+        let emit = |s| clauses.borrow_mut().push(s);
+        let mut s = Sentences::default();
+        s.push("欢迎你，", &emit).unwrap();
+        assert_eq!(clauses.borrow().as_slice(), ["欢迎你，"]);
+        s.push("今天的价格为12,", &emit).unwrap();
+        assert_eq!(clauses.borrow().len(), 1);
+        s.push("000元。", &emit).unwrap();
+        assert_eq!(clauses.borrow()[1], "今天的价格为12,000元。");
+    }
     #[test]
     fn fragments_emit_only_finished_clauses_then_flush_the_tail() {
         let clauses = std::cell::RefCell::new(Vec::new());

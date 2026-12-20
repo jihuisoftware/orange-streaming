@@ -207,7 +207,9 @@ pub async fn next(
     tx.execute("UPDATE os_live_cues SET state='expired',payload=NULL WHERE schedule=$1 AND state='queued' AND expires<=clock_timestamp()",&[&id]).await?;
     tx.execute("UPDATE os_live_cues SET state='unconfirmed' WHERE schedule=$1 AND state='claimed' AND expires+interval '2 seconds'<=clock_timestamp()",&[&id]).await?;
     let pending=tx.query_opt(
-        "SELECT q.id,q.payload::text,m.active AND m.role IN ('admin','operator') FROM os_live_cues q JOIN os_members m ON m.id=q.creator
+        "SELECT q.id,q.payload::text,m.active AND m.role IN ('admin','operator'),
+            EXISTS(SELECT 1 FROM os_chat_messages c WHERE c.schedule=q.schedule AND c.cue=q.id)
+         FROM os_live_cues q JOIN os_members m ON m.id=q.creator
         WHERE q.schedule=$1 AND q.generation=$2 AND q.state='queued' AND (q.kind IN ('interrupt','scene_switch') OR NOT EXISTS(
           SELECT 1 FROM os_live_cues p WHERE p.schedule=q.schedule AND p.generation=q.generation AND p.state='claimed'))
         ORDER BY q.id LIMIT 1 FOR UPDATE OF q FOR SHARE OF m",
@@ -231,7 +233,14 @@ pub async fn next(
             json!({"command":"set_standby","expected":expected,"active":backup})
         }
         LiveCue::Ask { model, question } => {
-            json!({"command":"ask","model":model,"question":question,"request_id":key})
+            let mut cmd =
+                json!({"command":"ask","model":model,"question":question,"request_id":key});
+            // Resolve the selection in the claim transaction. Never pass the
+            // platform, comment or author identity to the media worker.
+            if r.get::<_, bool>(3) {
+                cmd["audience"] = true.into();
+            }
+            cmd
         }
         LiveCue::Speak { text } => json!({"command":"speak","text":text,"request_id":key}),
         LiveCue::Interrupt => json!({"command":"interrupt"}),

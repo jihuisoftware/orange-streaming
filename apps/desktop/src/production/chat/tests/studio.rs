@@ -164,6 +164,8 @@ fn selected_comment_to_approved_voice_and_history() {
     );
     let done = pump(&mut panel, |_, s| s["cue"]["state"] == "finished");
     assert_eq!(done["cue"]["utterance"], approved);
+    assert_eq!(done["dialogue_memory"]["turns"], 0);
+    assert_eq!(done["dialogue_memory"]["revision"], 0);
     let at = done["cue"]["start_sample_48k"].as_u64().unwrap() as usize;
     assert_eq!(connection(&done, 1), Some(stream));
     assert!(panel.chat.inbox.pending.is_empty());

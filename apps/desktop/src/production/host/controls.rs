@@ -23,6 +23,8 @@ pub(crate) struct Live {
     line: String,
     model: model::Model,
     question: String,
+    independent_question: bool,
+    clear_memory: Option<(u64, u64)>,
     voice: dictation::Voice,
     voice_allowed: bool,
     error: Option<&'static str>,
@@ -286,9 +288,51 @@ impl Live {
             command["request_id"] = json!(key);
         }
         self.voice.cancel();
+        self.clear_memory = None;
         command["host_revision"] = json!(rev);
         self.error = None;
         run.send(command);
+    }
+    fn answer_request(&self) -> Value {
+        json!({"command":"ask","model":self.model.name(),"question":self.question.trim(),
+            "audience":self.independent_question})
+    }
+    fn memory_controls(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value) {
+        let memory = &s["dialogue_memory"];
+        let (Some(revision), Some(turns), Some(handoff)) = (
+            memory["revision"].as_u64(),
+            memory["turns"].as_u64(),
+            gate(s),
+        ) else {
+            self.clear_memory = None;
+            return;
+        };
+        let key = (handoff, revision);
+        let enabled = turns > 0 && memory["busy"] == false;
+        if !enabled || self.clear_memory != Some(key) {
+            self.clear_memory = None;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(format!("连续问答记忆 · {turns}/6 轮"));
+            if self.clear_memory.is_some() {
+                ui.label("后续问题将不再引用之前的对话。录像和场次记录保留。");
+                if ui.button("确认清空").clicked() {
+                    self.dispatch(
+                        run,
+                        s,
+                        json!({"command":"clear_dialogue","expected":revision}),
+                    );
+                }
+                if ui.button("取消清空").clicked() {
+                    self.clear_memory = None;
+                }
+            } else if ui
+                .add_enabled(enabled, egui::Button::new("清空对话记忆"))
+                .clicked()
+            {
+                self.clear_memory = Some(key);
+            }
+        });
     }
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, review_required: bool) {
         self.poll(s);
@@ -420,16 +464,46 @@ impl Live {
                 self.dispatch(run, s, json!({"command":"speak","text":self.line.trim()}));
             }
         });
-        let expanded=ui.collapsing("本机模型问答",|ui|{
-                ui.weak(if review_required{"只向本机 Ollama 提问，等待人工审核。"}else{"只向本机 Ollama 提问，回答将直接分句播出。"});
-                self.model.show(ui);
-                if self.voice_allowed && self.waiting.is_none(){self.voice.show(ui,s,&mut self.question,Some(run));}
-                ui.add(egui::TextEdit::multiline(&mut self.question).desired_rows(2).desired_width(f32::INFINITY).char_limit(800).hint_text("输入观众问题"));
-                if ui.add_enabled(self.model.can_ask()&&!self.question.trim().is_empty(),egui::Button::new(if review_required{"生成待审回答"}else{"生成并播报"})).clicked(){
-                    self.dispatch(run,s,json!({"command":"ask","model":self.model.name(),"question":self.question.trim()}));
-                }
+        let expanded = ui.collapsing("本机模型问答", |ui| {
+            self.memory_controls(ui, run, s);
+            ui.checkbox(&mut self.independent_question, "单独回答观众问题");
+            let review = review_required || self.independent_question;
+            ui.weak(if self.independent_question {
+                "本次提问单独处理，不读取或写入连续问答记忆。回答须经人工审核。"
+            } else if review {
+                "本机模型会参考本场最近的连续问答，回答须经人工审核。"
+            } else {
+                "本机模型会参考本场最近的连续问答，回答将直接分句播出。"
             });
+            self.model.show(ui);
+            if self.voice_allowed && self.waiting.is_none() {
+                self.voice.show(ui, s, &mut self.question, Some(run));
+            }
+            ui.add(
+                egui::TextEdit::multiline(&mut self.question)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .char_limit(800)
+                    .hint_text("输入问题"),
+            );
+            let available = !self.independent_question || s["dialogue_memory"]["busy"] == false;
+            let send = available && self.model.can_ask() && !self.question.trim().is_empty();
+            if ui
+                .add_enabled(
+                    send,
+                    egui::Button::new(if review {
+                        "生成待审回答"
+                    } else {
+                        "生成并播报"
+                    }),
+                )
+                .clicked()
+            {
+                self.dispatch(run, s, self.answer_request());
+            }
+        });
         if expanded.body_returned.is_none() {
+            self.clear_memory = None;
             self.voice.cancel();
         }
     }
@@ -437,6 +511,21 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn independent_question_mode_and_confirmation_do_not_leak_to_another_show() {
+        let mut live = Live {
+            independent_question: true,
+            clear_memory: Some((4, 8)),
+            question: " 问题 ".into(),
+            ..Default::default()
+        };
+        let cmd = live.answer_request();
+        assert_eq!(cmd["audience"], true);
+        assert_eq!(cmd["question"], "问题");
+        live.new_session();
+        assert_eq!(live.answer_request()["audience"], false);
+        assert!(live.question.is_empty() && live.clear_memory.is_none());
+    }
     #[test]
     fn human_control_standby_and_a_new_turn_invalidate_the_previous_approval() {
         let mut live = Live::default();

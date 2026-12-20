@@ -249,3 +249,106 @@ fn studio_review_handoff() {
     let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
     exercise("orange-duck", Some(&model));
 }
+
+#[test]
+#[ignore = "requires local Ollama, Mandarin speech and release workers"]
+fn studio_isolates_viewer_questions_and_clears_operator_memory() {
+    let (dir, _, mut panel) = prepare("conversation");
+    let asset = orange_avatar::Asset::Builtin {
+        id: "orange-duck".into(),
+    };
+    let mut editor = Editor::with_assets(Deck::default(), Ok(ImageStore::new(&dir))).independent();
+    editor.select_actor(&asset, "主持人");
+    let sheet = json!({"version":1,"name":"讲解员","opening":"","sheet":{
+        "review_answers":false,"insert_wait_secs":180,
+        "materials":{"cards":[{"code":"cup","title":"试播杯","kind":"product","facts":"试播杯的封签词是蓝桃七号。","approved":true}]}
+    }});
+    fs::write(dir.join("presenter.json"), sheet.to_string()).unwrap();
+    panel.host_profile(&dir);
+    panel.host.enabled = true;
+    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
+    panel.speaker.warm_test(&model);
+    begin(&mut panel, &editor);
+    let run = current(&panel);
+    let initial = wait(run, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 500
+    });
+    let mut scene = Scene::new(3, "透明形象".into());
+    scene.add(Input::Pattern).unwrap();
+    scene
+        .add(Input::Avatar {
+            digest: asset.content_digest().unwrap().into(),
+        })
+        .unwrap();
+    run.send(json!({"command":"take_scene","scene":scene,"expected":initial["scene"]["version"],"captures":{}}));
+    let ready = wait(run, |s| {
+        s["scene"]["host_present"] == true && s["scene"]["renderer_pid"].is_number()
+    });
+    let revision = ready["handoff"]["revision"].clone();
+    let ask = |id: &str, text: &str, audience: bool| {
+        json!({"command":"ask","request_id":id,
+        "question":text,"model":model,"audience":audience,"host_revision":revision})
+    };
+    let finished = |generation: u64, turns: u64| {
+        wait(run, |s| {
+            s["cue"]["generation"] == generation
+                && s["cue"]["state"] == "finished"
+                && s["dialogue_memory"]["turns"] == turns
+        })
+    };
+    let first = ask(
+        "operator-first",
+        "试播杯的封签词是什么？请只说封签词。",
+        false,
+    );
+    run.send(first.clone());
+    let a = finished(1, 1);
+    assert_eq!(a["cue"]["material_refs"], json!(["cup"]));
+    assert!(a["cue"]["utterance"].as_str().unwrap().contains("蓝桃七号"));
+    let query = "它的封签词是什么？只说封签词，资料不足请说需要核实。";
+    run.send(ask("isolated", query, true));
+    let b = wait(run, |s| s["cue"]["state"] == "awaiting_review");
+    assert_eq!(b["cue"]["generation"], 2);
+    assert_eq!(b["cue"]["material_refs"], json!([]));
+    assert!(!b["cue"]["draft"].as_str().unwrap().contains("蓝桃七号"));
+    assert_eq!(b["dialogue_memory"]["turns"], 1);
+    let clear = |expected: u64| json!({"command":"clear_dialogue","expected":expected,"host_revision":revision});
+    // This clear must be rejected while approval is pending.
+    run.send(clear(1));
+    run.send(json!({"command":"review","generation":2,"host_revision":revision,"text":"请提供具体商品名称。"}));
+    let c = finished(2, 1);
+    assert_eq!(c["dialogue_memory"], a["dialogue_memory"]);
+    run.send(ask("operator-followup", query, false));
+    let d = finished(3, 2);
+    assert_eq!(d["cue"]["material_refs"], json!(["cup"]));
+    assert!(d["cue"]["utterance"].as_str().unwrap().contains("蓝桃七号"));
+    run.send(clear(1));
+    let wait_until = Instant::now() + Duration::from_secs(4);
+    while run.state().note.is_none() {
+        assert!(Instant::now() < wait_until);
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(run.state().snapshot["dialogue_memory"]["turns"], 2);
+    run.send(clear(2));
+    let reset = wait(run, |s| s["dialogue_memory"]["turns"] == 0);
+    assert_eq!(reset["dialogue_memory"]["revision"], 3);
+    run.send(first);
+    // A duplicate request remains idempotent after the clear.
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(run.state().snapshot["cue"]["generation"], 3);
+    run.send(ask("fresh", query, false));
+    let e = finished(4, 1);
+    assert_eq!(e["cue"]["material_refs"], json!([]));
+    assert!(!e["cue"]["utterance"].as_str().unwrap().contains("蓝桃七号"));
+    let memory = [a, b, c, d, reset, e].map(|s| s["dialogue_memory"].clone());
+    let proof = json!({"version":env!("CARGO_PKG_VERSION"),"memory":memory,
+        "isolated_review":true,"prior_fact_recalled":true,"fact_absent_after_clear":true});
+    eprintln!("{proof}");
+    stop(&mut panel);
+    assert_eq!(movies(&dir).len(), 1);
+    fs::write(
+        dir.join("verified.json"),
+        serde_json::to_vec_pretty(&proof).unwrap(),
+    )
+    .unwrap();
+}

@@ -3,6 +3,7 @@ use crate::apple_speech as orange_voice;
 use crate::monitor;
 use orange_dialogue::{Dialogue, Exchange, Reply};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,16 +20,37 @@ pub struct Selection {
     pub target: u8,
     pub connection: i64,
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub enum Origin {
+    Operator,
+    Studio(Selection),
+    Audience,
+}
+impl Origin {
+    fn context(self, state: &State) -> Vec<Exchange> {
+        // No stable viewer identity is sent to the renderer. Treat each
+        // selection as independent, including for catalogue follow-ups.
+        match self {
+            Self::Operator => state.history.clone(),
+            Self::Studio(_) | Self::Audience => Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Prompt {
     Say(String),
     Ask {
         model: String,
         question: String,
-        comment: Option<Selection>,
+        origin: Origin,
     },
 }
 impl Prompt {
+    fn fingerprint(&self) -> [u8; 32] {
+        // The bounded replay cache must not keep old questions or lines.
+        Sha256::digest(serde_json::to_vec(self).expect("serializable prompt")).into()
+    }
     fn valid(&self) -> bool {
         match self {
             Self::Say(text) => !text.trim().is_empty() && text.chars().count() <= 2000,
@@ -69,7 +91,8 @@ struct State {
     turn: Option<Turn>,
     pending_stop: Option<u64>,
     history: Vec<Exchange>,
-    accepted: VecDeque<(String, u64, Prompt)>,
+    memory_revision: u64,
+    accepted: VecDeque<(String, u64, [u8; 32])>,
 }
 impl State {
     fn remember(&mut self, question: String, answer: String) {
@@ -77,6 +100,15 @@ impl State {
             self.history.remove(0);
         }
         self.history.push(Exchange { question, answer });
+        self.memory_revision += 1;
+    }
+    fn clear_memory(&mut self, expected: u64) -> Result<(), &'static str> {
+        if self.turn.is_some() || self.memory_revision != expected {
+            return Err("conversation changed");
+        }
+        self.history.clear();
+        self.memory_revision += 1;
+        Ok(())
     }
     fn abandon(&mut self) {
         if let Some(turn) = self.turn.take()
@@ -99,7 +131,6 @@ struct Host {
     profile: orange_program::presenter::Presenter,
     character: String,
     materials: orange_program::materials::Catalog,
-    review: bool,
 }
 impl Voice {
     pub fn start(
@@ -122,7 +153,6 @@ impl Voice {
             profile,
             character,
             materials,
-            review: review_answers,
         };
         std::thread::spawn(move || {
             while rt.block_on(changes.changed()).is_ok() {
@@ -131,6 +161,7 @@ impl Voice {
                 };
                 let cancelled = || active.load(Ordering::Acquire) != id;
                 let result = prepare(id, prompt, &host, &pipeline, &mut dialogue, &cancelled);
+                dialogue.cancel();
                 if let Err(error) = result {
                     let mut state = pipeline.lock().expect("live voice");
                     if state.turn.as_ref().is_some_and(|turn| turn.id == id) {
@@ -150,13 +181,24 @@ impl Voice {
             state,
         })
     }
+    pub fn memory(&self) -> serde_json::Value {
+        let s = self.state.lock().expect("live voice");
+        json!({"revision":s.memory_revision,"turns":s.history.len(),"busy":s.turn.is_some()})
+    }
+    pub fn clear_memory(&self, expected: u64) -> Result<(), &'static str> {
+        let mut s = self.state.lock().expect("live voice");
+        s.clear_memory(expected)?;
+        self.jobs.send_replace(None);
+        Ok(())
+    }
     pub fn submit(&self, key: String, prompt: Prompt, opening: bool) -> Result<u64, &'static str> {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
             return Err("invalid cue");
         }
         let mut s = self.state.lock().expect("live voice");
+        let fingerprint = prompt.fingerprint();
         if let Some((_, id, previous)) = s.accepted.iter().find(|(k, _, _)| k == &key) {
-            return if previous == &prompt {
+            return if previous == &fingerprint {
                 Ok(*id)
             } else {
                 Err("cue ID reused with different content")
@@ -165,12 +207,21 @@ impl Voice {
         if opening && self.generation.load(Ordering::Acquire) != 0 {
             return Ok(0);
         }
-        let comment = match &prompt {
-            Prompt::Ask { comment, .. } => *comment,
-            _ => None,
+        let origin = match &prompt {
+            Prompt::Ask { origin, .. } => *origin,
+            Prompt::Say(_) => Origin::Operator,
+        };
+        let audience = origin != Origin::Operator;
+        if audience && s.turn.is_some() {
+            return Err("voice busy");
+        }
+        let comment = if let Origin::Studio(tag) = origin {
+            Some(tag)
+        } else {
+            None
         };
         if let Some(tag) = comment {
-            if tag.number <= s.last_selection || s.turn.is_some() {
+            if tag.number <= s.last_selection {
                 return Err("selection is stale or voice busy");
             }
             s.last_selection = tag.number;
@@ -186,14 +237,14 @@ impl Voice {
         if s.accepted.len() >= 128 {
             s.accepted.pop_front();
         }
-        s.accepted.push_back((key, id, prompt.clone()));
+        s.accepted.push_back((key, id, fingerprint));
         let (question, status) = match &prompt {
-            Prompt::Ask { question, .. } => (Some(question.clone()), "thinking"),
+            Prompt::Ask { question, .. } => ((!audience).then(|| question.clone()), "thinking"),
             Prompt::Say(_) => (None, "synthesizing"),
         };
         s.turn = Some(Turn {
             comment,
-            review_required: comment.is_some() || (self.review_answers && question.is_some()),
+            review_required: audience || (self.review_answers && question.is_some()),
             draft_ready: false,
             approved: None,
             deadline: std::time::Instant::now() + self.wait_limit,
@@ -359,10 +410,15 @@ fn prepare(
         Prompt::Ask {
             model,
             question,
-            comment,
+            origin,
         } => {
-            let review = comment.is_some() || host.review;
-            let history = state.lock().expect("live voice").history.clone();
+            let (review, history) = {
+                let s = state.lock().expect("live voice");
+                let Some(turn) = s.turn.as_ref().filter(|turn| turn.id == id) else {
+                    return Ok(());
+                };
+                (turn.review_required, origin.context(&s))
+            };
             let references = dialogue.ask_presenter(
                 &model,
                 orange_dialogue::Host {
@@ -638,6 +694,42 @@ impl Track {
 mod tests {
     use super::*;
     #[test]
+    fn selections_never_inherit_operator_context_even_for_catalogue_followups() {
+        let mut s = State::default();
+        for i in 0..8 {
+            s.remember(format!("提问{i}"), format!("回答{i}"));
+        }
+        assert_eq!(s.history.len(), 6);
+        assert_eq!(Origin::Operator.context(&s)[0].question, "提问2");
+        let selection = Origin::Studio(Selection {
+            number: 1,
+            target: 1,
+            connection: 4,
+        });
+        let question = |origin| Prompt::Ask {
+            origin,
+            model: "local".into(),
+            question: "它呢？".into(),
+        };
+        for origin in [Origin::Audience, selection] {
+            assert!(origin.context(&s).is_empty());
+            assert_ne!(
+                question(origin).fingerprint(),
+                question(Origin::Operator).fingerprint()
+            );
+        }
+        assert_ne!(
+            question(selection).fingerprint(),
+            question(Origin::Audience).fingerprint()
+        );
+        assert!(s.clear_memory(7).is_err());
+        assert_eq!(s.history.len(), 6);
+        s.clear_memory(8).unwrap();
+        assert!(s.history.is_empty());
+        assert!(s.clear_memory(8).is_err());
+        assert_eq!(s.memory_revision, 9);
+    }
+    #[test]
     fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
         let mut state = State {
             turn: Some(Turn {
@@ -658,6 +750,7 @@ mod tests {
             }),
             ..Default::default()
         };
+        assert!(state.clear_memory(0).is_err());
         state.abandon();
         assert_eq!(state.history.len(), 1);
         assert_eq!(state.history[0].answer, "已经播完。（播报被打断）");

@@ -118,6 +118,8 @@ enum Command {
     Ask {
         #[serde(default)]
         comment: Option<live_voice::Selection>,
+        #[serde(default)]
+        audience: bool,
         request_id: String,
         model: String,
         question: String,
@@ -127,6 +129,9 @@ enum Command {
         text: String,
     },
     Interrupt,
+    ClearDialogue {
+        expected: u64,
+    },
     BeginQuestion {
         scene_version: u64,
         generation: u64,
@@ -197,6 +202,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
     ) {
@@ -214,6 +220,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
     ) {
         match room.handoff.role_command(host_revision) {
@@ -398,6 +405,7 @@ fn control(
         }
         Command::Ask {
             comment,
+            audience,
             request_id,
             model,
             question,
@@ -425,7 +433,13 @@ fn control(
                     live_voice::Prompt::Ask {
                         model,
                         question,
-                        comment,
+                        origin: if let Some(tag) = comment {
+                            live_voice::Origin::Studio(tag)
+                        } else if audience {
+                            live_voice::Origin::Audience
+                        } else {
+                            live_voice::Origin::Operator
+                        },
                     },
                     false,
                 )?;
@@ -446,6 +460,16 @@ fn control(
             .and_then(|v| v.submit(request_id, live_voice::Prompt::Say(text), false))
         {
             Ok(id) => serde_json::json!({"generation":id}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::ClearDialogue { expected } => match room
+            .voice
+            .as_ref()
+            .filter(|_| room.local_handoff)
+            .ok_or("no live presenter")
+            .and_then(|v| v.clear_memory(expected))
+        {
+            Ok(()) => serde_json::json!({"cleared":true}),
             Err(e) => serde_json::json!({"error":e}),
         },
         Command::BeginQuestion {
@@ -499,6 +523,9 @@ fn control(
             }
             if let Some(status) = handoff {
                 s["handoff"] = status;
+                if let Some(voice) = &room.voice {
+                    s["dialogue_memory"] = voice.memory();
+                }
             }
             if room.config.mix.is_some() {
                 s["mix"] = room.mixer.snapshot();

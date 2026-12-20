@@ -88,3 +88,26 @@ node tools/test-support/team-switch-report.mjs target/interop/team-scenes-179771
 ```
 
 [测试源码](../apps/team-server/tests/tenancy/scenes.rs) · [节点操作指南](../packaging/windows/node-quickstart.md) · [开发进度](progress.md)
+
+## 团队评论隔离与审核复验
+
+Windows 需要临时 PostgreSQL 测试工具、FFmpeg、中文音色和已启动的本机 Ollama。使用运行者提供的本地模型。测试通过本机模拟服务接收虚构评论，不读取真实频道。程序会生成临时数据库及账号，接收器只监听本机回环。请使用空白的证据目录。以下路径示例与上方的测试工具相同。
+
+```powershell
+cargo xtask package-node
+if ($LASTEXITCODE) { throw "节点构建失败" }
+$build = cargo test --workspace --locked --bin orange-team-server --no-run --message-format json
+if ($LASTEXITCODE) { throw "评论采集测试构建失败" }
+$env:ORANGE_TEST_CHAT_COLLECTOR = $build | ForEach-Object { ConvertFrom-Json $_ } |
+    Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable } |
+    Select-Object -ExpandProperty executable -First 1
+if (!$env:ORANGE_TEST_CHAT_COLLECTOR) { throw "未找到评论采集测试程序" }
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/release/orange-team-server.exe).Path
+$env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_TEAM_MODEL = "gemma4:26b"
+$env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/audience-$([guid]::NewGuid())").FullName
+cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --nocapture --test-threads=1
+```
+
+该场次关闭运营人员连续问答的审核开关。点选评论后，中控仍须收到待审草稿。测试分别核对另一团队、只读成员与过期代次的拒绝结果，验证同一问题重复提交只占一次额度。检查收流文件在批准前静音，批准后符合冻结的合成音色和语速，再将实际视频包与已记账帧数核对。这里的节点身份均运行在同一台测试机上。真实授权、物理故障域与长播仍需单独验收。

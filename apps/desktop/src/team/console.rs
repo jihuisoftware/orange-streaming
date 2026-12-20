@@ -366,6 +366,7 @@ fn audience(
     let mut action = None;
     ui.group(|ui| {
         ui.strong("YouTube 观众评论");
+        ui.weak("选答逐条独立处理，不引用连续问答。请在待审回答区核对后再播出。");
         let state = match feed.state.as_str() {
             "waiting" => "等待直播",
             "live" => "正在接收",

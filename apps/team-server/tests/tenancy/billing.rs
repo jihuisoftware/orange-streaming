@@ -159,7 +159,10 @@ pub(super) async fn reconcile(
     assert_eq!(partial["programme_ms"], measured);
     assert!(measured < 25_000, "lease wait was billed as a programme");
     let mut sinks = receivers(tools, dir, servers, "billing");
-    let mut draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":true,"materials":{"cards":[{
+    // A selected viewer must still require approval if continuous operator
+    // questions would normally stream straight to speech.
+    let review_operator = std::env::var_os("ORANGE_TEST_CHAT_COLLECTOR").is_none();
+    let mut draft = json!({"title":"月账单验证","opening":"","rundown":{"review_answers":review_operator,"materials":{"cards":[{
         "code":"LIVE-CUP","kind":"product","title":"试播杯","facts":"试播杯的封签词是苹果。","approved":true
     }]}}});
     let current = ok(c, url, &a.token, json!({"operation":"room","id":a.room})).await;

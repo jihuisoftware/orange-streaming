@@ -155,6 +155,8 @@ impl Connection {
                 }
                 Some("invalid standby scene") => "备用素材不可用，原备用画面保持不变",
                 Some("standby pending" | "standby changed") => "备用画面状态已变化，请核对本场输出",
+                Some("conversation changed") => "对话状态已变化，未清空记忆。请在本轮结束后重试",
+                Some("voice busy") => "正在处理另一轮问答，请等待或先打断角色",
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
                 _ => "操作未生效，请核对当前场景、来源和节目状态后重试",
             });
