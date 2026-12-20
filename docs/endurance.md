@@ -1,6 +1,6 @@
 # 本机双路持续发送与故障复验
 
-两项用例都使用单个临时房间、720p25 横竖屏色条、每秒一次的提示音和两个本机 FFmpeg 接收器。只监听和连接 127.0.0.1，不读取已保存的直播账号，不打开麦克风、摄像头或屏幕。完成测试后可在证据目录独立复核两路收流。
+这里使用临时房间、横竖屏色条、每秒一次的提示音和两个本机 FFmpeg 接收器。只监听和连接 127.0.0.1，不读取已保存的直播账号，不打开麦克风、摄像头或屏幕。完成测试后可在证据目录独立复核两路收流。
 
 ## 准备
 
@@ -12,6 +12,19 @@ $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-work
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
+
+## 单个画幅编码中断
+
+先按[硬件编码复验](studio-output.md#windows-硬件编码)设置 `FFMPEG_BIN` 与 `ORANGE_TEST_HARDWARE_ENCODER`。本项使用 Windows 测试程序中的硬件编码线程和实际接收端。测试程序在调用编码器之前模拟一次暂停、一次返回错误和另一次暂停。发布程序没有注入入口。单独运行本项以独占本次测试进程的监看和场次记录。
+
+```powershell
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+cargo test --workspace --locked --bin orange-media-worker hardware_stall_and_reopen -- --ignored --test-threads=1
+```
+
+使用 540p25，竖屏第一次暂停 480 ms，期间切换紧急备用。检查备用在所有画幅完成编码前保持待确认，接收器恢复后的前十帧没有旧色条。退出备用后让竖屏报错，核对程序能在原设备上重新建立编码。再改录横屏，第二次让竖屏停顿。验证横屏录制没有被切成多段，横屏收流音视频时间戳连续，竖屏的三处间隔后都从关键帧起播。逐个解码收流文件与录像，检查诊断没有本机设备标识与原始错误。
+
+`encoder-*/result.json` 中 `boundaries` 是接收文件中恢复帧的零起始序号，`parts` 是各分段解码帧数。`diagnostics.jsonl` 记录从节目线程发现中断到重新提交关键帧的时间，不含发现前的等待、网络和播放缓存。超过等待时间的帧直接舍弃。同一线程尚未返回时不会再开一个编码实例。驱动永久挂起、物理拔除、显卡重置及多个画幅同时失效仍需实测。
 
 ## 连接未断开但不再传输
 

@@ -568,6 +568,7 @@ impl Panel {
                 || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
         });
         self.viewer.show(ui, s, run, editor, available);
+        dashboard::encoders(ui, &s["programme"]);
         dashboard::sound(ui, s);
         if self.host.enabled && s["handoff"].is_object() {
             self.speaker.show(ui, run, s, self.host.review_required());

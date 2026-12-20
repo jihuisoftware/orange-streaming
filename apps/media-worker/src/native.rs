@@ -1,3 +1,5 @@
+#[cfg(windows)]
+pub(crate) mod hardware;
 use crate::config::NativeSource;
 use crate::encode::{AudioOutputs, AudioPackets, FRAME_SAMPLES, RATE, VideoEncoder};
 use crate::ingest::Room;
@@ -21,6 +23,37 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+enum Encoder {
+    Direct(VideoEncoder),
+    #[cfg(windows)]
+    Hardware(Box<hardware::Lane>),
+}
+impl Encoder {
+    fn open(profile: &orange_program::video::Profile, canvas: Canvas) -> Result<(Self, Message)> {
+        #[cfg(windows)]
+        if VideoEncoder::hardware_selected(profile)? {
+            let lane = hardware::Lane::open(profile, canvas)?;
+            let header = lane.header();
+            return Ok((Self::Hardware(Box::new(lane)), header));
+        }
+        let (w, h) = profile.resolution.size(canvas);
+        let enc = VideoEncoder::new(w, h, profile)?;
+        let header = enc.header()?;
+        Ok((Self::Direct(enc), header))
+    }
+}
+
+fn encoder_health(variants: &[Variant]) -> Vec<serde_json::Value> {
+    variants
+        .iter()
+        .filter_map(|variant| match &variant.encoder {
+            #[cfg(windows)]
+            Encoder::Hardware(lane) => Some(lane.status()),
+            Encoder::Direct(_) => None,
+        })
+        .collect()
+}
+
 struct Variant {
     slate: Vec<u8>,
     covered: bool,
@@ -29,7 +62,7 @@ struct Variant {
     monitor_clock: orange_program::video::MonitorClock,
     captions: Option<crate::captions::Overlay>,
     canvas: Canvas,
-    encoder: VideoEncoder,
+    encoder: Encoder,
     feed: Feed,
     rgba: Vec<u8>,
 }
@@ -45,14 +78,7 @@ impl Variant {
         }
         self.covered = active;
     }
-    fn publish(
-        &mut self,
-        room: &Room,
-        tick: u64,
-        sample: u64,
-        pcm: &[i16],
-        sound: &AudioPackets,
-    ) -> Result<()> {
+    fn prepare(&mut self, room: &Room, tick: u64, sample: u64, pcm: &[i16]) {
         let video = &room.config.video;
         let size = video.resolution.size(self.canvas);
         if self.refresh || tick.is_multiple_of(u64::from(video.rate.fps() / 5)) {
@@ -64,16 +90,53 @@ impl Variant {
         });
         // Coalesce joins for this canvas without restarting the encoder,
         // interrupting a healthy publisher or advancing the programme clock.
-        if tick >= self.next_refresh && self.feed.take_refresh() {
-            self.encoder.request_keyframe();
+        let key = tick >= self.next_refresh && self.feed.take_refresh();
+        if key {
             self.next_refresh = tick + u64::from(video.rate.fps()).div_ceil(2);
         }
-        for packet in self.encoder.frame(&self.rgba)? {
-            self.feed.send(packet)?;
+        match &mut self.encoder {
+            Encoder::Direct(enc) => {
+                if key {
+                    enc.request_keyframe();
+                }
+            }
+            #[cfg(windows)]
+            Encoder::Hardware(lane) => lane.begin(&self.rgba, sample, key),
         }
-        self.feed.audio(&sound.stream, sound.recording.as_deref())?;
-        Ok(())
     }
+}
+
+struct Delivery {
+    any: bool,
+    all: bool,
+}
+fn publish(variants: &mut [Variant], sound: &AudioPackets) -> Result<Delivery> {
+    // Both hardware encoders are already running. Share a single wait budget
+    // and skip further waits on an outstanding late result.
+    #[cfg(windows)]
+    let until = std::time::Instant::now() + Duration::from_millis(55);
+    let mut sent = 0;
+    for v in &mut *variants {
+        match &mut v.encoder {
+            Encoder::Direct(enc) => {
+                for packet in enc.frame(&v.rgba)? {
+                    v.feed.send(packet)?;
+                }
+            }
+            #[cfg(windows)]
+            Encoder::Hardware(lane) => {
+                if !lane.finish(until, &v.feed)? {
+                    continue;
+                }
+            }
+        }
+        v.feed.audio(&sound.stream, sound.recording.as_deref())?;
+        sent += 1;
+    }
+    Ok(Delivery {
+        any: sent > 0,
+        all: sent == variants.len(),
+    })
 }
 
 struct Renderer {
@@ -260,8 +323,8 @@ async fn produce<const N: usize>(
         .transpose()?;
     for (canvas, feed) in feeds {
         let (w, h) = room.config.video.resolution.size(canvas);
-        let encoder = VideoEncoder::new(w, h, &room.config.video)?;
-        feed.send(encoder.header()?)?;
+        let (encoder, header) = Encoder::open(&room.config.video, canvas)?;
+        feed.send(header)?;
         feed.send(audio.header()?)?;
         let mut metadata = rml_rtmp::sessions::StreamMetadata::new();
         metadata.video_width = Some(w);
@@ -402,11 +465,12 @@ async fn produce<const N: usize>(
                 overlay.paint(cue, &mut v.rgba);
             }
             v.cover(covered);
-            v.publish(&room, tick, pose.sample_48k, &mixed.monitor.pcm, &sound)?;
+            v.prepare(&room, tick, pose.sample_48k, &mixed.monitor.pcm);
         }
+        let delivery = publish(&mut variants, &sound)?;
         track.encoded(
             voice,
-            renderer.is_some() && audible,
+            delivery.any && renderer.is_some() && audible,
             !audible || role_pcm.iter().all(|&v| v == 0),
         );
         if renderer.is_some()
@@ -414,9 +478,11 @@ async fn produce<const N: usize>(
         {
             player.encoded(block);
         }
-        room.standby
-            .encoded(standby, pose.sample_48k, renderer.is_none());
-        room.handoff.encoded(revision, pose.sample_48k);
+        if delivery.all {
+            room.standby
+                .encoded(standby, pose.sample_48k, renderer.is_none());
+            room.handoff.encoded(revision, pose.sample_48k);
+        }
         measured_frames += 1;
         let window = measured_since.elapsed();
         if (tick == 0 || window >= Duration::from_secs(1))
@@ -425,7 +491,7 @@ async fn produce<const N: usize>(
             let fps = (window >= Duration::from_secs(1))
                 .then(|| f64::from(measured_frames) / window.as_secs_f64());
             monitor::report(
-                json!({"programme":{"frame":tick,"sample_48k":pose.sample_48k,"rendering":true,"mouth":mouth,"renderer_pid":r._child.id(),"actual_fps":fps,"profile":room.config.video,"video_encoders":variants.len(),"audio_encoders":audio.count()}}),
+                json!({"programme":{"frame":tick,"sample_48k":pose.sample_48k,"rendering":true,"mouth":mouth,"renderer_pid":r._child.id(),"actual_fps":fps,"profile":room.config.video,"encoder_health":encoder_health(&variants),"video_encoders":variants.len(),"audio_encoders":audio.count()}}),
             );
             measured_since = Instant::now();
             measured_frames = 0;
@@ -622,12 +688,13 @@ async fn broadcast_scene<const N: usize>(
             {
                 standin.paint(variant.canvas, backup_sample, &mut variant.rgba);
             }
-            variant.publish(room, tick, sample, &mixed.monitor.pcm, &sound)?;
+            variant.prepare(room, tick, sample, &mixed.monitor.pcm);
         }
+        let delivery = publish(&mut variants, &sound)?;
         if let Some(voice) = &room.voice {
             track.encoded(
                 voice,
-                ready && audible,
+                delivery.any && ready && audible,
                 !audible || role_pcm.iter().all(|&v| v == 0),
             );
         }
@@ -637,11 +704,14 @@ async fn broadcast_scene<const N: usize>(
         if standby.active {
             backup_sample += N as u64;
         }
-        room.standby.encoded(standby, sample, false);
-        if room.local_handoff {
-            room.handoff.encoded(revision, sample);
+        if delivery.all {
+            room.standby.encoded(standby, sample, false);
+            if room.local_handoff {
+                room.handoff.encoded(revision, sample);
+            }
         }
-        if let Some(s) = &room.scenes
+        if delivery.all
+            && let Some(s) = &room.scenes
             && let Some(version) = s.published(&programme.current.scene, sample)
         {
             monitor::report(
@@ -656,7 +726,7 @@ async fn broadcast_scene<const N: usize>(
             monitor::report(json!({"programme":{
                 "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps,
                 "renderer_pid":pid,"mouth":mouth,"host_available":ready,
-                "profile":room.config.video,"video_encoders":variants.len(), "audio_encoders":audio.count()
+                "profile":room.config.video,"encoder_health":encoder_health(&variants),"video_encoders":variants.len(), "audio_encoders":audio.count()
             }}));
             measured_since = Instant::now();
             measured_frames = 0;

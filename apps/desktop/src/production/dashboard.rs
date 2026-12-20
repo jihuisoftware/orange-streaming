@@ -2,6 +2,40 @@
 use eframe::egui;
 use serde_json::Value;
 
+pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
+    let Some(items) = programme["encoder_health"].as_array() else {
+        return;
+    };
+    for item in items {
+        let Ok(canvas) =
+            serde_json::from_value::<orange_program::canvas::Canvas>(item["canvas"].clone())
+        else {
+            continue;
+        };
+        let Some(gaps) = item["gaps"].as_u64().filter(|n| *n > 0) else {
+            continue;
+        };
+        let skipped = item["skipped"].as_u64().unwrap_or(0);
+        let ms = item["duration_ms"].as_u64().unwrap_or(0);
+        let state = if item["closed"] == true {
+            "编码线程已退出，请停播后重新检查设备".to_owned()
+        } else if item["recovering"] == true {
+            format!("已中断 {ms} ms，等待原设备输出关键帧")
+        } else {
+            format!("已恢复，上次中断 {ms} ms")
+        };
+        let text = format!(
+            "{} 硬件编码 · {state} · 本场中断 {gaps} 次，跳过 {skipped} 帧",
+            canvas.label()
+        );
+        if item["recovering"] == true {
+            ui.colored_label(ui.visuals().warn_fg_color, text);
+        } else {
+            ui.label(text);
+        }
+    }
+}
+
 fn rate(d: &Value) -> Option<String> {
     if d["state"] != "sending" || d["enabled"] == false || d["progress_age_ms"].as_u64()? > 3000 {
         return None;

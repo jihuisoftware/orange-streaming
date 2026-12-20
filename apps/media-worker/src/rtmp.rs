@@ -174,6 +174,14 @@ impl Feed {
         (headers.clone(), receiver)
     }
 
+    #[cfg(windows)]
+    pub fn encoder_gap(&self, first: bool) {
+        self.video_number.fetch_add(1, Ordering::Relaxed);
+        if first {
+            self.recorder.encoder_gap(self.canvas);
+        }
+    }
+
     pub fn take_refresh(&self) -> bool {
         self.want_key.swap(false, Ordering::AcqRel)
     }

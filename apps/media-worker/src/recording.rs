@@ -384,6 +384,15 @@ impl Recorder {
             job.enqueue(Item::Media(msg.clone(), snapshot));
         }
     }
+    #[cfg(windows)]
+    pub fn encoder_gap(&self, canvas: Option<Canvas>) {
+        if let Some(job) = self.job.lock().unwrap().as_mut()
+            && job.spec.canvas == canvas
+            && !job.paused
+        {
+            job.enqueue(Item::Boundary);
+        }
+    }
     pub fn disconnected(&self) {
         if let Some(job) = self.job.lock().unwrap().as_mut() {
             job.enqueue(Item::Boundary);

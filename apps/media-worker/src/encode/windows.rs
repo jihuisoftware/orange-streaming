@@ -391,6 +391,36 @@ impl VideoEncoder {
     pub fn header(&self) -> Result<Message> {
         Ok(Message::Video(0, self.header.clone()))
     }
+    pub fn hardware_selected(profile: &Profile) -> Result<bool> {
+        let Some(id) = profile.encoder.as_deref() else {
+            return Ok(false);
+        };
+        let _runtime = Runtime::start()?;
+        Ok(catalog::find(id)?.hardware)
+    }
+    // After a gap, the next frame belongs to the current programme time, even
+    // if this is a fresh hardware instance. Never replay the missed interval.
+    pub fn hardware_frame(
+        &mut self,
+        rgba: &[u8],
+        sample: u64,
+        refresh: bool,
+    ) -> Result<Vec<Message>> {
+        let first = self.video_sample == 0;
+        if !self.hardware() || sample < self.video_sample {
+            return Err("invalid hardware clock".into());
+        }
+        if (first || refresh) && sample != 0 {
+            self.request_keyframe();
+        }
+        self.video_sample = sample;
+        let packets = self.frame(rgba)?;
+        if first && !matches!(packets.first(),Some(Message::Video(_,p)) if p.starts_with(&[0x17,1]))
+        {
+            return Err("硬件重启后没有输出关键帧".into());
+        }
+        Ok(packets)
+    }
     pub fn hardware(&self) -> bool {
         self.video.events.is_some()
     }

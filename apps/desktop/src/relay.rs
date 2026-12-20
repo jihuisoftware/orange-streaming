@@ -1122,6 +1122,7 @@ impl Relay {
                 if !listening && let Some((_, tex)) = &self.preview {
                     crate::viewing::programme_texture(ui, tex);
                 }
+                crate::production::dashboard::encoders(ui, &snapshot.programme);
                 if snapshot.programme["rendering"] == false {
                     ui.label("角色渲染暂时中断，正在发送备用画面。");
                 }

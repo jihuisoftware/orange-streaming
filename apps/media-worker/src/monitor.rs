@@ -107,6 +107,16 @@ pub fn report(mut event: Value) {
     if let Some(programme) = event.get("programme") {
         monitor.programme = programme.clone();
     }
+    // Surface short failures even when both transitions fall between fps samples.
+    if let Some(update) = event.get("encoder_event")
+        && let Some(items) = monitor
+            .programme
+            .get_mut("encoder_health")
+            .and_then(Value::as_array_mut)
+        && let Some(item) = items.iter_mut().find(|x| x["canvas"] == update["canvas"])
+    {
+        *item = update.clone();
+    }
     if let Some(cue) = event.get("cue")
         && cue["generation"].as_u64() >= monitor.cue["generation"].as_u64()
     {

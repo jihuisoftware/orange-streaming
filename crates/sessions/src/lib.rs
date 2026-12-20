@@ -310,6 +310,30 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(info) = v.get("encoder_event") {
+            let canvas: orange_program::canvas::Canvas =
+                serde_json::from_value(info["canvas"].clone()).ok()?;
+            let state = if info["recovering"].as_bool()? {
+                match info["cause"].as_str() {
+                    Some("timeout") => "中断，等待编码超时",
+                    Some("encoder_error") => "中断，重新打开编码器",
+                    Some("closed") => "中断，编码线程已退出",
+                    _ => "中断",
+                }
+            } else {
+                "关键帧恢复"
+            };
+            Some((
+                "encoder".into(),
+                format!(
+                    "{} · 第 {} 次{} · {} ms · 累计跳过 {} 帧",
+                    canvas.label(),
+                    info["gaps"].as_u64()?,
+                    state,
+                    info["duration_ms"].as_u64()?,
+                    info["skipped"].as_u64()?
+                ),
+            ))
         } else if let Some(profile) = v.get("video_profile") {
             let profile =
                 serde_json::from_value::<orange_program::video::Profile>(profile.clone()).ok()?;
