@@ -55,6 +55,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("preview.sql"),
         include_str!("scenes.sql"),
         include_str!("scene_switch.sql"),
+        include_str!("capture.sql"),
     ];
     let installed = if exists {
         let rows = tx

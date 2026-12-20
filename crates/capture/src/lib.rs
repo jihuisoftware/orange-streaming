@@ -31,6 +31,11 @@ pub struct Choice {
     pub target: Target,
     pub label: String,
 }
+/// Check only the previously selected handle, class, process and thread.
+#[cfg(windows)]
+pub fn selected_window_available(target: &Target) -> bool {
+    matches!(target, Target::Window { .. }) && win::visible(target).unwrap_or(false)
+}
 pub fn choices(kind: Kind) -> Result<Vec<Choice>, &'static str> {
     #[cfg(windows)]
     {

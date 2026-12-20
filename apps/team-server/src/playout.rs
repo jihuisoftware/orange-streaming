@@ -1,4 +1,5 @@
 //! Trusted playout host. The HTTP service can restart independently of this process.
+mod binding;
 mod source;
 use deadpool_postgres::Pool;
 use orange_program::{canvas::Canvas, team::Draft};
@@ -44,6 +45,7 @@ struct Target {
     canvas: Canvas,
 }
 struct Output {
+    local: Option<binding::Local>,
     actor_digest: Option<String>,
     scene_protocol: i32,
     profile: Profile,
@@ -128,6 +130,7 @@ impl Output {
                 )
             },
             scene_protocol: 0,
+            local: None,
             profile,
             destinations,
             hashes,
@@ -136,6 +139,7 @@ impl Output {
     }
 }
 struct Job {
+    bound_scene: Option<String>,
     scene_protocol: i32,
     scene: Option<String>,
     backup: Option<String>,
@@ -182,7 +186,8 @@ async fn claim(
         &[&team, &now],
     )
     .await?;
-    crate::nodes::pulse(&tx, route, node, runner, now, out.scene_protocol).await?;
+    let grant = out.local.as_ref().map(|p| p.digest.as_str());
+    crate::nodes::pulse(&tx, route, node, runner, now, out.scene_protocol, grant).await?;
     // The media watchdog expires after six seconds without a fresh supervisor message.
     // Allow a longer grace before handing the same frozen slot to another process.
     tx.execute(
@@ -202,12 +207,18 @@ async fn claim(
             "SELECT id,draft::text,asset_digest,(SELECT a.name FROM os_assets a
             WHERE a.team=s.team AND a.digest=s.asset_digest),s.scene_digest,s.backup_digest FROM os_schedules s WHERE route=$1 AND state='queued'
         AND (s.scene_digest IS NULL OR $6::integer>=1)
+        AND (NOT EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=s.team AND p.digest=s.scene_digest AND p.needs_capture)
+          OR ($6::integer>=2 AND (s.scene_digest IS NOT DISTINCT FROM $7::text OR
+             NOT EXISTS(SELECT 1 FROM os_capture_workers w WHERE w.route=$1 AND w.bound_scene=s.scene_digest
+                 AND w.slot_available IS DISTINCT FROM false AND (s.attempts>0 OR
+                     NOT EXISTS(SELECT 1 FROM os_show_voices v WHERE v.id=s.id AND v.required_voice IS NOT NULL
+                       AND NOT coalesce(w.voices @> jsonb_build_array(jsonb_build_object('id',v.required_voice)),false)))))))
         AND (s.asset_digest IS NOT NULL OR s.default_actor_digest IS NULL OR s.default_actor_digest=$5 OR (s.scene_digest IS NOT NULL AND s.attempts>0))
         AND NOT EXISTS(SELECT 1 FROM os_show_voices v WHERE v.id=s.id AND v.required_voice IS NOT NULL AND (s.scene_digest IS NULL OR s.attempts=0)
           AND NOT EXISTS(SELECT 1 FROM os_node_workers w WHERE w.route=$1 AND w.node=$3 AND w.runner=$4
              AND w.voices @> jsonb_build_array(jsonb_build_object('id',v.required_voice))))
         AND starts<=$2 AND ends>$2 ORDER BY starts,id LIMIT 1 FOR UPDATE",
-            &[&route, &now,&node,&runner,&out.actor_digest,&out.scene_protocol],
+            &[&route, &now,&node,&runner,&out.actor_digest,&out.scene_protocol,&grant],
         )
         .await?;
     let count:i64=tx.query_one("SELECT count(*) FROM os_schedules WHERE team=$1 AND state IN ('starting','sending','stopping')",&[&team]).await?.get(0);
@@ -244,6 +255,7 @@ async fn claim(
         .await?;
         tx.commit().await?;
         return Ok(Some(Job {
+            bound_scene: grant.map(str::to_owned),
             scene_protocol: out.scene_protocol,
             scene: row.get(4),
             backup: row.get(5),
@@ -288,7 +300,16 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
         &[&route, &now],
     )
     .await?;
-    crate::nodes::pulse(&tx, route, job.node, &job.runner, now, job.scene_protocol).await?;
+    crate::nodes::pulse(
+        &tx,
+        route,
+        job.node,
+        &job.runner,
+        now,
+        job.scene_protocol,
+        job.bound_scene.as_deref(),
+    )
+    .await?;
     let grant = if changed == 1 {
         if let Some(s) = media.sample.as_deref() {
             crate::billing::record(&tx, job.id, job.generation, s).await?;
@@ -383,6 +404,9 @@ async fn play(
     }
     let mut cmd = source.worker()?;
     cmd.arg("--supervised");
+    if source.config["captures"].is_object() {
+        cmd.arg("--node-capture");
+    }
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -513,9 +537,15 @@ async fn play(
     let _ = timeout(Duration::from_secs(2), reader).await;
     Ok((outcome, observed.borrow().clone()))
 }
-pub async fn run(pool: &Pool, file: &str) -> Result<()> {
+pub async fn run(pool: &Pool, file: &str, digest: Option<&str>) -> Result<()> {
     let mut out = Output::load(file)?;
     out.scene_protocol = source::protocol().await;
+    if let Some(key) = digest {
+        out.local = Some(binding::authorize(pool, &out, key).await?);
+    }
+    run_profile(pool, out).await
+}
+async fn run_profile(pool: &Pool, out: Output) -> Result<()> {
     let runner = format!(
         "{}-{}-{:08x}",
         std::env::var("COMPUTERNAME").unwrap_or_else(|_| "playout".into()),
@@ -530,6 +560,7 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
             name: &out.profile.name,
             actor_digest: out.actor_digest.as_deref(),
             scene_protocol: out.scene_protocol,
+            bound_scene: out.local.as_ref().map(|g| g.digest.as_str()),
             fingerprint: &out.fingerprint,
             targets: &out.hashes,
             canvases: out.profile.destinations.iter().map(|d| d.canvas).collect(),
@@ -549,7 +580,7 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
     });
     loop {
         if *drain.borrow() {
-            return Ok(());
+            break;
         }
         match claim(pool, &out, route, node, &runner).await {
             Ok(Some(job)) => match play(pool, &out, route, &job, &drain).await {
@@ -566,6 +597,15 @@ pub async fn run(pool: &Pool, file: &str) -> Result<()> {
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
         }
-        tokio::select! {_=drain.changed()=>return Ok(()),_=tokio::time::sleep(Duration::from_millis(500))=>{}}
+        tokio::select! {_=drain.changed()=>break,_=tokio::time::sleep(Duration::from_millis(500))=>{}}
     }
+    // Do not leave an apparently available grant until the stale threshold
+    // on an orderly stop. A dead process is still covered by the heartbeat.
+    if out.local.is_some() {
+        let _=timeout(Duration::from_secs(2),async{
+            let db=pool.get().await.ok()?;
+            db.execute("UPDATE os_node_workers SET bound_scene=NULL WHERE route=$1 AND node=$2 AND runner=$3",&[&route,&node,&runner]).await.ok()
+        }).await;
+    }
+    Ok(())
 }

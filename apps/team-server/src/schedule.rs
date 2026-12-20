@@ -210,9 +210,6 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         return Err(BAD);
     }
     if let Some(selected) = &room.scene {
-        if selected.needs_capture {
-            return Err(BAD);
-        }
         if let Some(host) = selected.host.as_deref() {
             if asset.or(default_digest) != Some(host) {
                 return Err(BAD);
@@ -224,6 +221,18 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
             // model or an unrelated host's voice from the room draft.
             room.draft.opening.clear();
             room.draft.rundown = Default::default();
+        }
+        if selected.needs_capture {
+            let voice = asset
+                .or(default_digest)
+                .and_then(|key| room.draft.rundown.presenters.get(key))
+                .map(|p| p.voice.id.as_str())
+                .filter(|id| !id.is_empty());
+            let granted:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_capture_workers WHERE team=$1 AND room=$2 AND route=$3 AND bound_scene=$4 AND
+             ($5::text IS NULL OR voices @> jsonb_build_array(jsonb_build_object('id',$5::text))))",&[&team,&b.room,&b.route,&selected.digest,&voice]).await.map_err(|_|DB)?.get(0);
+            if !granted {
+                return Err(StatusCode::PRECONDITION_FAILED);
+            }
         }
         let supported:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_node_workers w JOIN os_node_routes r ON r.node=w.node AND r.route=w.route
              WHERE w.route=$1 AND w.scene_protocol>=1 AND w.seen_at >= $2::bigint-15)",&[&b.route,&now]).await.map_err(|_|DB)?.get(0);

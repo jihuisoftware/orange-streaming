@@ -132,6 +132,32 @@ impl Config {
             {
                 return Err("invalid supervised scene control");
             }
+            if !self.captures.is_empty()
+                || self
+                    .scene
+                    .as_ref()
+                    .is_some_and(|s| s.layers.iter().any(|l| l.needs_capture()))
+            {
+                let mut scene = self.scene.clone().ok_or("missing team scene")?;
+                if !team.start_covered
+                    || self.control_listen.is_some()
+                    || self.recording.is_some()
+                    || self.mix.is_some()
+                    || scene.layers.iter().any(|l| {
+                        l.needs_capture()
+                            && !matches!(
+                                l.input,
+                                orange_program::scene::Input::Capture {
+                                    standby_on_loss: true,
+                                    ..
+                                }
+                            )
+                    })
+                {
+                    return Err("team capture requires protected layers and covered start");
+                }
+                scene.bind(self.captures.clone())?;
+            }
             if let Some(backup) = &team.backup {
                 backup.validate()?;
                 if backup.host().is_some()
@@ -174,6 +200,7 @@ impl Config {
         if let Some(scene) = &self.scene {
             scene.validate()?;
             if scene.guards_capture()
+                && self.team_switch.is_none()
                 && !self.preview_only()
                 && (self.session.is_none() || self.control_token.is_none())
             {
@@ -279,6 +306,56 @@ impl Destination {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn supervised_capture_rejects_uncovered_partial_or_unprotected_launch() {
+        use orange_program::scene::{
+            Input, Scene,
+            capture::{Kind, Target},
+        };
+        let mut scene = Scene::new(1, "fixture".into());
+        let target = Target::Window {
+            handle: 1,
+            process: 2,
+            thread: 3,
+            class: "controlled".into(),
+        };
+        scene
+            .add(Input::Capture {
+                source: Kind::Window,
+                target: Some(target),
+                stretch: true,
+                standby_on_loss: true,
+            })
+            .unwrap();
+        let mut doc = serde_json::json!({"listen":"127.0.0.1:0","app":"live","stream_key":"fixture",
+             "scene":scene,"team_switch":{"start_covered":true},"captures":scene.bindings(),
+             "destinations":[{"id":"a","server":"rtmp://127.0.0.1/live","stream_key":"fixture"}]});
+        let check = |v: &serde_json::Value| {
+            serde_json::from_value::<Config>(v.clone())
+                .unwrap()
+                .validate()
+        };
+        assert_eq!(check(&doc), Ok(()));
+        let mut missing = doc.clone();
+        missing["captures"] = serde_json::json!({});
+        assert!(check(&missing).is_err());
+        doc["team_switch"]["start_covered"] = false.into();
+        assert!(check(&doc).is_err());
+        doc["team_switch"]["start_covered"] = true.into();
+        doc["team_switch"]["backup"] = serde_json::json!(scene);
+        assert!(check(&doc).is_err());
+        doc["team_switch"]["backup"] = serde_json::Value::Null;
+        if let Input::Capture {
+            standby_on_loss, ..
+        } = &mut scene.layers[0].input
+        {
+            *standby_on_loss = false;
+        }
+        doc["scene"] = serde_json::json!(scene);
+        assert!(check(&doc).is_err());
+        doc["team_switch"] = serde_json::Value::Null;
+        assert!(check(&doc).is_ok());
+    }
     #[test]
     fn a_visible_presenter_requires_its_bound_asset_in_scene_mode() {
         use orange_program::scene::{Input, Scene};

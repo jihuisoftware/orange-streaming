@@ -317,7 +317,7 @@ impl Library {
                 }
             }
         }
-        ui.weak("选择只影响新的排期。备用场景会静音循环。启用本机采集的场景只能下载后重新绑定。");
+        ui.weak("选择只影响新的排期。备用场景会静音循环。使用本机来源的主场景须先在播出节点授权。");
         let mut download = None;
         for v in &self.page {
             ui.push_id(&v.digest, |ui| {
@@ -330,7 +330,7 @@ impl Library {
                     ));
                     ui.monospace(&v.digest);
                     if v.needs_capture {
-                        ui.weak("需要本机来源，仅可用作模板");
+                        ui.weak("请在对应线路的节点运行 playout 并用 --bind-scene 绑定上述摘要。首帧将从静音备用开始。");
                     }
                     if let Some(host) = &v.host {
                         ui.weak(format!("排期需匹配角色版本 {host}"));
@@ -346,7 +346,6 @@ impl Library {
                         }
                         if let Some(r) = room
                             && edit
-                            && !v.needs_capture
                         {
                             let primary = r.scene.as_ref().map(|s| s.digest.clone());
                             if ui.button("设为主场景").clicked() {
@@ -361,7 +360,7 @@ impl Library {
                                         .map(|b| b.digest.clone()),
                                 });
                             }
-                            if v.host.is_none()
+                            if !v.needs_capture && v.host.is_none()
                                 && primary.as_ref().is_some_and(|d| *d != v.digest)
                                 && ui.button("设为静音备用").clicked()
                             {

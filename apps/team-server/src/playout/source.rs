@@ -10,7 +10,12 @@ pub(super) struct Source {
     _asset: Option<crate::assets::Cached>,
 }
 fn command(installed: Option<&crate::scenes::Installed>) -> Result<Command> {
-    let path = std::env::current_exe()?.with_file_name(if cfg!(windows) {
+    let executable = std::env::current_exe()?;
+    #[cfg(test)]
+    let executable = std::env::var_os("ORANGE_TEST_TEAM_SERVER")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(executable);
+    let path = executable.with_file_name(if cfg!(windows) {
         "orange-media-worker.exe"
     } else {
         "orange-media-worker"
@@ -25,7 +30,12 @@ fn command(installed: Option<&crate::scenes::Installed>) -> Result<Command> {
         }
     }
     if let Some(pack) = installed {
-        cmd.env("LOCALAPPDATA", pack.root.path());
+        let home = if cfg!(target_os = "macos") {
+            "HOME"
+        } else {
+            "LOCALAPPDATA"
+        };
+        cmd.env(home, pack.root.path());
     }
     Ok(cmd)
 }
@@ -43,13 +53,14 @@ pub(super) async fn protocol() -> i32 {
     else {
         return 0;
     };
-    if output.status.success()
-        && serde_json::from_slice::<Value>(&output.stdout)
-            .is_ok_and(|v| v["protocol"] == 1 && v["version"] == env!("CARGO_PKG_VERSION"))
-    {
-        1
-    } else {
-        0
+    if !output.status.success() {
+        return 0;
+    }
+    match serde_json::from_slice::<Value>(&output.stdout) {
+        Ok(v) if v["protocol"] == 1 && v["version"] == env!("CARGO_PKG_VERSION") => {
+            if v["node_capture"] == 1 { 2 } else { 1 }
+        }
+        _ => 0,
     }
 }
 impl Source {
@@ -136,6 +147,16 @@ async fn installed(
     let mut pack = crate::scenes::install(pool, out.profile.team, digest, root).await?;
     let mut data = config();
     let mut cached = None;
+    if pack.scene.layers.iter().any(|layer| layer.needs_capture()) {
+        if backup || out.scene_protocol < 2 {
+            return Err("local capture unavailable".into());
+        }
+        let grant = out.local.as_ref().ok_or("no local grant")?;
+        let bindings = grant.apply(digest, &mut pack.scene)?;
+        data["captures"] = json!(bindings);
+        // The worker validates the same protected startup in preflight.
+        data["team_switch"] = json!({"start_covered":true,"backup":null});
+    }
     if backup {
         if pack.scene.host().is_some() {
             return Err("backup requires a host".into());
@@ -200,7 +221,7 @@ pub(super) async fn prepare(pool: &Pool, out: &Output, job: &Job) -> Result<Sour
     };
     let (primary, backup) = tokio::join!(primary, safety);
     if let Some(mut ready) = primary {
-        let covered = job.generation > 1;
+        let covered = job.generation > 1 || ready.config["captures"].is_object();
         if covered {
             ready.mode = Some(if backup.is_some() { "backup" } else { "slate" });
         }

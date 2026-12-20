@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+orange-capture={path="../../crates/capture"}
 orange-youtube={path="../../crates/youtube"}
 orange-avatar={path="../../crates/avatar"}
 orange-credentials={path="../../crates/credentials"}

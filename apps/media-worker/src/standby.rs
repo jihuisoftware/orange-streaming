@@ -39,6 +39,7 @@ impl Standby {
             revision: s.revision,
             backup: s.active,
             custom_backup: s.team?,
+            blocked_by: s.blocked_by,
             pending: s.requested.is_some(),
             sample_48k: s.applied.map(|a| a.0),
             elapsed_ms: s.applied.map(|a| a.1),
@@ -57,6 +58,7 @@ impl Standby {
             || receipt <= 0
             || s.requested.is_some()
             || expected != s.revision
+            || (!active && s.blocked_by.is_some())
             || active == s.active
         {
             return false;
@@ -118,6 +120,8 @@ impl Standby {
             s.active = true;
             s.applied = None;
             s.trigger = loss;
+            // An automatic cover must never acknowledge an older return.
+            s.receipt = None;
             suspend();
         }
         // An explicit return during sampling takes effect on the next frame,
@@ -208,6 +212,33 @@ mod tests {
         assert!(!gate.team_change(0, true, 4, || panic!()));
         assert!(gate.team_change(1, true, 5, || true));
         assert!(gate.permit().is_err());
+    }
+    #[test]
+    fn team_loss_retires_return_receipt_and_blocks_even_an_authenticated_restore() {
+        let gate = Standby::default();
+        let missing = Some(Loss {
+            scene: 1,
+            layer: 2,
+            source: orange_program::scene::capture::Kind::Window,
+        });
+        gate.begin_team(true, true);
+        let start = gate.capture_frame(gate.frame(), missing, || panic!());
+        gate.acknowledge(start, 0, false).unwrap();
+        assert!(!gate.team_change(0, false, 1, || panic!()));
+        assert!(gate.capture_frame(start, None, || panic!()).active);
+        assert!(gate.team_change(0, false, 2, || true));
+        let old = gate.frame();
+        let covered = gate.capture_frame(old, missing, || {});
+        assert!(covered.active);
+        assert!(gate.acknowledge(old, 1920, false).is_none());
+        gate.acknowledge(covered, 3840, false).unwrap();
+        let control = gate.team_control().unwrap();
+        assert_eq!(control.receipt, None);
+        assert_eq!(control.blocked_by, missing);
+        assert_eq!(control.revision, 2);
+        assert!(!gate.team_change(2, false, 3, || panic!()));
+        assert!(gate.capture_frame(covered, None, || panic!()).active);
+        assert!(gate.team_change(2, false, 4, || true));
     }
     #[test]
     fn protected_source_intercepts_return_and_waits_for_operator() {

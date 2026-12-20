@@ -146,7 +146,7 @@ pub fn choices(kind: Kind) -> Result<Vec<Choice>> {
     Ok(out)
 }
 
-fn visible(target: &Target) -> Result<bool> {
+pub(super) fn visible(target: &Target) -> Result<bool> {
     match target {
         Target::Camera { .. } => Err("来源不是窗口或显示器"),
         Target::Window { handle, .. } => {

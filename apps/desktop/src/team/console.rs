@@ -180,7 +180,16 @@ impl Panel {
             }
             let mut change = false;
             ui.horizontal_wrapped(|ui| {
-                if control.backup {
+                if let Some(loss) = control.blocked_by {
+                    self.restore = None;
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        format!(
+                            "{} 暂不可用。保持静音备用，请在节点本机核对来源。",
+                            loss.description()
+                        ),
+                    );
+                } else if control.backup {
                     if self.restore == Some(key) {
                         ui.label("主场景在后台继续播放，恢复后将按当前进度播出画面和声音。");
                         if ui.button("确认恢复主场景").clicked() {

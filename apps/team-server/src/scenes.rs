@@ -76,7 +76,16 @@ pub async fn choose(
             .await
             .map_err(|_| DB)?
             .ok_or(StatusCode::NOT_FOUND)?;
-        if row.get::<_, bool>(0) || (secondary && row.get::<_, bool>(1)) {
+        if row.get::<_, bool>(0) {
+            if secondary {
+                return Err(BAD);
+            }
+            let bound:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_capture_workers WHERE team=$1 AND room=$2 AND bound_scene=$3)",&[&team,&id,&key]).await.map_err(|_|DB)?.get(0);
+            if !bound {
+                return Err(BAD);
+            }
+        }
+        if secondary && row.get::<_, bool>(1) {
             return Err(BAD);
         }
     }
@@ -338,11 +347,13 @@ pub async fn install(
         return Err("scene verification failed".into());
     }
     tokio::task::spawn_blocking(move || {
-        let store = ImageStore::new(&root.path().join("Orange Streaming"));
+        let library = if cfg!(target_os = "macos") {
+            "Library/Application Support/Orange Streaming"
+        } else {
+            "Orange Streaming"
+        };
+        let store = ImageStore::new(&root.path().join(library));
         let scene = store.import_scene(&path)?;
-        if scene.layers.iter().any(|l| l.needs_capture()) {
-            return Err("missing node binding".into());
-        }
         Ok(Installed { root, scene })
     })
     .await?

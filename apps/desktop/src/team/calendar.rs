@@ -199,6 +199,30 @@ impl Editor {
                         ui.weak("普通场景只播素材与画面，房间开场词与角色节目单不播出。");
                     }
                     if let Some(route) = cal.routes.iter().find(|r| Some(r.id) == self.route) {
+                        if v.needs_capture {
+                            let online = cal
+                                .nodes
+                                .iter()
+                                .filter(|n| {
+                                    n.route == route.id
+                                        && !n.draining
+                                        && n.bound_scenes.contains(&v.digest)
+                                })
+                                .map(|n| n.name.as_str())
+                                .collect::<Vec<_>>();
+                            if online.is_empty() {
+                                valid_scene = false;
+                                ui.colored_label(
+                                    ui.visuals().warn_fg_color,
+                                    "这条线路没有为本场景授权采集的在线节点。请在节点绑定后刷新。",
+                                );
+                            } else {
+                                ui.label(format!(
+                                    "已绑定节点 {} · 开播先送静音备用，在中控确认恢复主场景",
+                                    online.join("、")
+                                ));
+                            }
+                        }
                         if !route.scene_ready {
                             valid_scene = false;
                             ui.colored_label(

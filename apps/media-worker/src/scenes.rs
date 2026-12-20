@@ -87,9 +87,13 @@ impl Prepared {
             tall,
             scene,
         };
-        prepared
-            .inputs
-            .wait_ready(std::time::Duration::from_secs(5))?;
+        // Supervised device scenes start covered. Keep the backup clock
+        // running even if the device vanished after preflight.
+        if !switcher.is_some_and(|s| s.protected_start) {
+            prepared
+                .inputs
+                .wait_ready(std::time::Duration::from_secs(5))?;
+        }
         let mut prepared = prepared;
         if let Some(key) = prepared.scene.host() {
             let s = switcher.ok_or("本场未绑定虚拟形象")?;
@@ -348,6 +352,7 @@ struct State {
 /// variants, and retries of the same revision never advance the sequence twice.
 #[derive(Default)]
 pub struct Switcher {
+    protected_start: bool,
     scope: Option<orange_capture::Scope>,
     profile: Profile,
     asset: Option<orange_avatar::Asset>,
@@ -359,6 +364,8 @@ pub struct Switcher {
 impl Switcher {
     pub fn new(config: &crate::config::Config) -> Self {
         Self {
+            protected_start: config.team_switch.as_ref().is_some_and(|s| s.start_covered)
+                && config.scene.as_ref().is_some_and(Scene::guards_capture),
             #[cfg(not(any(windows, unix)))]
             scope: None,
             #[cfg(any(windows, unix))]

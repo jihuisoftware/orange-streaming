@@ -48,6 +48,7 @@ pub struct RouteSpec<'a> {
     pub name: &'a str,
     pub actor_digest: Option<&'a str>,
     pub scene_protocol: i32,
+    pub bound_scene: Option<&'a str>,
     pub fingerprint: &'a str,
     pub targets: &'a [String],
     pub canvases: std::collections::BTreeSet<orange_program::canvas::Canvas>,
@@ -59,6 +60,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         name: route_name,
         actor_digest,
         scene_protocol,
+        bound_scene,
         fingerprint,
         targets,
         canvases,
@@ -152,7 +154,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         &[&route, &node, &now],
     )
     .await?;
-    pulse(&tx, route, node, runner, now, scene_protocol).await?;
+    pulse(&tx, route, node, runner, now, scene_protocol, bound_scene).await?;
     tx.commit().await?;
     Ok((route, node))
 }
@@ -164,6 +166,7 @@ pub async fn pulse(
     runner: &str,
     now: i64,
     scene_protocol: i32,
+    bound_scene: Option<&str>,
 ) -> Result<()> {
     if tx
         .execute(
@@ -180,8 +183,8 @@ pub async fn pulse(
             .transpose()?;
         #[cfg(not(windows))]
         let voices: Option<String> = None;
-        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol) VALUES($1,$2,$3,$4,$5::text::jsonb,$6)",
-            &[&route,&node,&runner,&now,&voices,&scene_protocol]).await?;
+        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol,bound_scene) VALUES($1,$2,$3,$4,$5::text::jsonb,$6,$7)",
+            &[&route,&node,&runner,&now,&voices,&scene_protocol,&bound_scene]).await?;
     }
     Ok(())
 }
@@ -224,7 +227,8 @@ pub async fn list(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Vec<NodeRou
         cap.slot_available,
         (SELECT CASE WHEN count(w.voices)>0 THEN coalesce(jsonb_agg(DISTINCT v) FILTER(WHERE v IS NOT NULL),'[]') END
            FROM os_node_workers w LEFT JOIN LATERAL jsonb_array_elements(w.voices) v ON true
-           WHERE w.route=r.route AND w.node=n.id AND w.seen_at>=floor(extract(epoch from clock_timestamp()))-15)::text
+           WHERE w.route=r.route AND w.node=n.id AND w.seen_at>=floor(extract(epoch from clock_timestamp()))-15)::text,
+        ARRAY(SELECT DISTINCT w.bound_scene FROM os_capture_workers w WHERE w.route=r.route AND w.node=n.id ORDER BY w.bound_scene)
         FROM os_node_routes r JOIN os_nodes n ON n.id=r.node
         JOIN os_node_capacity cap ON cap.id=n.id
         JOIN os_team_nodes t ON t.team=r.team AND t.node=r.node
@@ -253,6 +257,7 @@ pub async fn list(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Vec<NodeRou
                 last_seen: r.get::<_, Option<i64>>(8).unwrap_or_default(),
                 active_show: r.get(9),
                 slot_available: r.get(10),
+                bound_scenes: r.get(12),
             })
         })
         .collect()

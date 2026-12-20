@@ -55,6 +55,15 @@ fn devices(cfg: &Config, r: &mut Report) {
                 Kind::Camera => "摄像头",
             };
             selected += 1;
+            #[cfg(windows)]
+            if kind == Kind::Window {
+                if targets.all(orange_capture::selected_window_available) {
+                    r.add(label, Pass, "已核对原窗口身份，实时画面请核对预览");
+                } else {
+                    r.add(label, Failed, "原窗口已失效或不可见，请重新选择");
+                }
+                continue;
+            }
             if orange_capture::choices(kind).is_ok_and(|list| {
                 targets.all(|t| list.iter().any(|item| matches_target(&item.target, t)))
             }) {

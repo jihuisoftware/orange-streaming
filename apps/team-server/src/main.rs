@@ -47,7 +47,7 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    const USAGE: &str = "orange-team-server create-team TEAM ADMIN | serve | playout PROFILE.json | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
+    const USAGE: &str = "orange-team-server create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
     if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
         println!("{USAGE}");
         return Ok(());
@@ -64,7 +64,10 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         [op, team, show, video] if op == "youtube-chat" => {
             youtube::run(&pool, team.parse()?, show.parse()?, video).await?
         }
-        [op, profile] if op == "playout" => playout::run(&pool, profile).await?,
+        [op, profile] if op == "playout" => playout::run(&pool, profile, None).await?,
+        [op, profile, flag, digest] if op == "playout" && flag == "--bind-scene" => {
+            playout::run(&pool, profile, Some(digest)).await?
+        }
         [op, team, admin] if op == "create-team" => {
             let issued = store::create_team(&pool, team, admin).await?;
             println!("{}", serde_json::to_string(&issued)?);

@@ -334,6 +334,8 @@ pub enum LiveCue {
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SceneControl {
+    #[serde(default)]
+    pub blocked_by: Option<crate::scene::capture::Loss>,
     pub revision: u64,
     pub backup: bool,
     pub custom_backup: bool,
@@ -516,6 +518,8 @@ pub struct NodeHardware {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NodeRoute {
+    #[serde(default)]
+    pub bound_scenes: Vec<String>,
     pub node: i64,
     pub name: String,
     pub route: i64,

@@ -665,7 +665,7 @@ fn run_app() -> io::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--scene-protocol") {
         println!(
             "{}",
-            serde_json::json!({"protocol":1,"version":env!("CARGO_PKG_VERSION")})
+            serde_json::json!({"protocol":1,"node_capture":1,"version":env!("CARGO_PKG_VERSION")})
         );
         return Ok(());
     }
@@ -718,7 +718,10 @@ async fn worker() -> io::Result<()> {
     if !supervised && config.team_switch.is_some() {
         return Err(io::Error::other("scene control requires supervisor"));
     }
-    if !config.captures.is_empty() && (supervised || config.scene.is_none()) {
+    let granted = supervised
+        && std::env::args().nth(2).as_deref() == Some("--node-capture")
+        && config.team_switch.as_ref().is_some_and(|s| s.start_covered);
+    if !config.captures.is_empty() && ((supervised && !granted) || config.scene.is_none()) {
         return Err(io::Error::other("capture requires a local scene"));
     }
     if let Some(scene) = config.scene.as_mut() {

@@ -96,6 +96,7 @@ pub async fn enqueue(
         if current.revision != *expected
             || current.backup == *backup
             || current.sample_48k.is_none()
+            || (!*backup && current.blocked_by.is_some())
         {
             return Err(StatusCode::CONFLICT);
         }

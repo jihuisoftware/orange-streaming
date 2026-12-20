@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.30 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.31 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 ## 从独立窗口录制和推流
 
@@ -184,7 +184,7 @@ cargo test --locked -p orange-media-worker --test interop frozen_loop_pauses_ins
 
 场景排期开播后，在团队直播中控点击「切到静音备用场景」。没有备用素材时可切到内置暂停画面。主场景在后台继续播放，恢复前请核对进度和声音，再点击「恢复主场景…」并确认。节点故障接管时也会先静音，主场景准备就绪后由运营确认恢复。
 
-Windows 节点可使用 `cargo xtask package-node` 独立打包。ZIP 包含服务、媒体进程、角色进程、部署说明、示例配置和校验清单。首次升级前请备份数据库，统一更新服务与播出节点。需要实时采集的场景只能作为模板下载，重新选择本机来源后在工作台使用。[部署说明](packaging/windows/team-service.md) · [团队场景测试](docs/team-scenes.md)
+Windows 节点可使用 `cargo xtask package-node` 独立打包。ZIP 包含服务、媒体进程、角色进程、部署说明、示例配置和校验清单。首次升级前请备份数据库，统一更新服务与播出节点。需要实时采集的团队场景须由每个播出节点在本机独立绑定。默认从静音备用开始，失去来源时自动保护。[节点授权与复验](docs/team-scenes.md)[部署说明](packaging/windows/team-service.md) · [团队场景测试](docs/team-scenes.md)
 
 ## 管理播出节点
 
