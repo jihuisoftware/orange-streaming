@@ -1027,6 +1027,7 @@ impl Relay {
                             "{}　{:.1} / {:.1} 秒",
                             match state {
                                 "playing" => "正在播报",
+                                "pausing" => "正在暂停",
                                 "paused" => "已暂停",
                                 "held" => "等待恢复",
                                 "interrupted" => "人工插播中",

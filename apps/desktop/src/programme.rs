@@ -1,3 +1,4 @@
+#[cfg(windows)]
 use crate::room::{Room, RoomStore};
 use eframe::egui;
 mod materials;
@@ -9,13 +10,16 @@ pub struct Editor {
     show_materials: bool,
     index: usize,
     undo: Option<(usize, Segment)>,
+    #[cfg(windows)]
     status: String,
 }
+#[cfg(windows)]
 pub enum Audition {
     Speak(String),
     Stop,
 }
 impl Editor {
+    #[cfg(windows)]
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -23,19 +27,42 @@ impl Editor {
         room: &mut Room,
         playing: bool,
     ) -> Option<Audition> {
-        let mut changed = false;
         let mut audition = None;
+        if self.edit(ui, &mut room.rundown, Some(playing), &mut |text| {
+            audition = Some(match text {
+                Some(line) => Audition::Speak(line),
+                None => Audition::Stop,
+            })
+        }) {
+            self.status = match store.save(room) {
+                Ok(()) => format!("已保存 · 草稿版本 {}", room.revision),
+                Err(e) => format!("草稿未保存：{e}"),
+            };
+        }
+        if !self.status.is_empty() {
+            ui.label(&self.status);
+        }
+        audition
+    }
+    pub fn edit(
+        &mut self,
+        ui: &mut egui::Ui,
+        sheet: &mut Rundown,
+        playing: Option<bool>,
+        audition: &mut impl FnMut(Option<String>),
+    ) -> bool {
+        let mut changed = false;
         ui.heading("节目编排");
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.show_materials, false, "播报顺序");
             ui.selectable_value(&mut self.show_materials, true, "商品与知识");
         });
         if self.show_materials {
-            self.materials.show(ui, store, room);
-            return None;
+            return self.materials.show(ui, sheet);
         }
-        ui.label("房间开场词先播一次，随后按列表顺序播出。开播后编辑的是下一场草稿。");
-        let sheet = &mut room.rundown;
+        if playing.is_some() {
+            ui.label("房间开场词先播一次，随后按列表顺序播出。开播后编辑的是下一场草稿。");
+        }
         changed |= ui
             .checkbox(&mut sheet.show_captions, "画面显示播报字幕和商品段标题")
             .changed();
@@ -157,20 +184,25 @@ impl Editor {
                             .char_limit(2000),
                     )
                     .changed();
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(!item.text.trim().is_empty(), egui::Button::new("试听本段"))
-                        .clicked()
-                    {
-                        audition = Some(Audition::Speak(item.text.clone()));
-                    }
-                    if ui
-                        .add_enabled(playing, egui::Button::new("停止试听"))
-                        .clicked()
-                    {
-                        audition = Some(Audition::Stop);
-                    }
-                });
+                if let Some(playing) = playing {
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                !item.text.trim().is_empty(),
+                                egui::Button::new("试听本段"),
+                            )
+                            .clicked()
+                        {
+                            audition(Some(item.text.clone()));
+                        }
+                        if ui
+                            .add_enabled(playing, egui::Button::new("停止试听"))
+                            .clicked()
+                        {
+                            audition(None);
+                        }
+                    });
+                }
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(self.index > 0, egui::Button::new("上移"))
@@ -200,18 +232,9 @@ impl Editor {
                 columns[0].label("尚未编排段落，可添加一段讲解词。");
             }
         });
-        if changed {
-            self.status = match store.save(room) {
-                Ok(()) => format!("已保存 · 草稿版本 {}", room.revision),
-                Err(e) => format!("草稿未保存：{e}"),
-            };
-        }
-        if let Err(e) = room.rundown.validate(true) {
+        if let Err(e) = sheet.validate(true) {
             ui.label(e);
         }
-        if !self.status.is_empty() {
-            ui.label(&self.status);
-        }
-        audition
+        changed
     }
 }

@@ -11,8 +11,32 @@ pub struct Editor {
     loading: Option<mpsc::Receiver<Result<Vec<InstalledVoice>, String>>>,
     status: String,
 }
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
+fn installed() -> Result<Vec<InstalledVoice>, String> {
+    #[cfg(windows)]
+    {
+        orange_voice::installed().map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let exe = std::env::current_exe()
+            .map_err(|_| "无法定位程序")?
+            .with_file_name("orange-media-worker");
+        let out = std::process::Command::new(exe)
+            .arg("--voices")
+            .output()
+            .map_err(|_| "无法读取音色")?;
+        if !out.status.success() {
+            return Err("无法读取中文音色".into());
+        }
+        serde_json::from_slice(&out.stdout).map_err(|_| "中文音色列表无效".into())
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Err("当前平台不支持中文音色".into())
+    }
+}
 impl Editor {
     pub fn show<'a>(
         &'a mut self,
@@ -51,7 +75,7 @@ impl Editor {
                 self.loading = Some(rx);
                 let ctx = ui.ctx().clone();
                 std::thread::spawn(move || {
-                    let _ = tx.send(orange_voice::installed().map_err(|e| e.to_string()));
+                    let _ = tx.send(installed());
                     ctx.request_repaint();
                 });
             }

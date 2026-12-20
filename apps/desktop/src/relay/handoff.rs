@@ -3,7 +3,9 @@
 use super::{Snapshot, request};
 use eframe::egui;
 use serde::Deserialize;
-use serde_json::{Value, json};
+#[cfg(test)]
+use serde_json::Value;
+use serde_json::json;
 use std::{
     io,
     net::SocketAddr,
@@ -58,29 +60,7 @@ fn set(
     }
 }
 
-fn microphone(mix: &Value) -> &'static str {
-    if mix["levels"]["mute_all"] == true {
-        "全场静音中，观众听不到节目声音。"
-    } else if mix["microphone"].is_null() {
-        "本场未采集节目麦克风，接管不会打开麦克风。"
-    } else if mix["levels"]["microphone"]["muted"] == true
-        || mix["levels"]["microphone"]["percent"] == 0
-    {
-        "节目麦克风已静音，请在节目混音中检查。"
-    } else if mix["levels"]["routes"]["stream"]["microphone"] == false
-        && mix["levels"]["routes"]["recording"]["microphone"] == false
-    {
-        "节目麦克风未送入推流或录像，请检查音频路由。"
-    } else if mix["levels"]["routes"]["stream"]["microphone"] == false {
-        "麦克风未送入推流，请检查录像与监听电平。"
-    } else if mix["levels"]["routes"]["recording"]["microphone"] == false {
-        "麦克风未送入录像，请检查推流与监听电平。"
-    } else if mix["microphone"]["state"] != "正在采集" {
-        "麦克风尚未正常采集，请检查设备和输入电平。"
-    } else {
-        "正在采集节目麦克风，请核对输出电平。"
-    }
-}
+use crate::production::host::microphone;
 impl Panel {
     pub fn new(address: SocketAddr, token: String) -> Self {
         Self {

@@ -178,6 +178,7 @@ pub(crate) struct State {
     preview: Option<Canvas>,
     pub snapshot: Value,
     received: Option<Instant>,
+    operator: Option<Connection>,
     pub note: Option<&'static str>,
     pub result: Option<Result<()>>,
 }
@@ -272,6 +273,33 @@ impl Run {
     pub fn stopping(&self) -> bool {
         self.stop.load(Ordering::Acquire)
     }
+    // A takeover never waits behind a scene load, a normal command or a
+    // full queue. The same session token is bound inside Connection::call.
+    pub(super) fn handoff(&self, expected: u64, human: bool) -> Result<mpsc::Receiver<Result<()>>> {
+        if self.stopping() {
+            return Err(CLOSED);
+        }
+        let connection = self.shared.lock().unwrap().operator.clone().ok_or(BROKEN)?;
+        let (tx, rx) = mpsc::channel();
+        thread::Builder::new()
+            .name("studio-handoff".into())
+            .spawn(move || {
+                let result = connection
+                    .call(json!({"command":"set_handoff","expected":expected,"human":human}))
+                    .and_then(|ack| {
+                        if ack["human"] == human
+                            && ack["revision"].as_u64() == expected.checked_add(1)
+                        {
+                            Ok(())
+                        } else {
+                            Err("主持权已改变，请核对节目状态")
+                        }
+                    });
+                let _ = tx.send(result);
+            })
+            .map_err(|_| "无法启动主持交接")?;
+        Ok(rx)
+    }
     pub fn send(&self, cmd: Value) {
         if self.commands.try_send(cmd).is_err() {
             self.shared.lock().unwrap().note = Some("控制请求繁忙，请稍后再试");
@@ -308,6 +336,9 @@ fn manage(
             .map_err(|_| CLOSED)?,
     );
     let connection = connect(&mut p, config)?;
+    if !probe && config["scene_host"].is_object() {
+        state.lock().unwrap().operator = Some(connection.clone());
+    }
     let mut last_good = Instant::now();
     let mut command: Option<Value> = None;
     let mut taking = false;

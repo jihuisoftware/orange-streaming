@@ -307,7 +307,9 @@ impl History {
                 r.revision,
                 label(&r.mode)
             ));
-            if r.mode == "native" || (r.mode == "scene" && r.actor != "scene") {
+            if r.mode == "native"
+                || (r.mode == "scene" && r.actor != "scene" && !r.actor.is_empty())
+            {
                 ui.label(format!("角色 {}", r.actor));
             }
             if !r.opening.is_empty() {
@@ -315,7 +317,12 @@ impl History {
                     ui.label(&r.opening);
                 });
             }
-            if r.mode == "native" {
+            if r.mode == "native"
+                || (r.mode == "scene"
+                    && (!r.rundown.items.is_empty()
+                        || !r.rundown.presenters.is_empty()
+                        || !r.rundown.materials.cards.is_empty()))
+            {
                 let builtin = orange_avatar::Asset::Builtin {
                     id: r.actor.clone(),
                 };
@@ -364,7 +371,8 @@ impl History {
                         }
                     },
                 );
-                if !self.library.studio()
+                if r.mode == "native"
+                    && !self.library.studio()
                     && ui
                         .button("用本场节目新建房间")
                         .on_hover_text("复制角色、开场词与冻结节目单，目的地留空。")

@@ -1,6 +1,7 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
 pub(crate) mod dashboard;
+pub(crate) mod host;
 pub(crate) mod monitor;
 #[cfg(test)]
 mod tests;
@@ -42,6 +43,8 @@ pub(crate) struct Panel {
     review: Option<Review>,
     active: Option<worker::Run>,
     viewer: monitor::View,
+    host: host::Draft,
+    speaker: host::Live,
     transition: crate::relay::transitions::Panel,
     note: String,
     last_file: Option<String>,
@@ -91,12 +94,20 @@ impl Panel {
             active: None,
             review: None,
             viewer: Default::default(),
+            host: Default::default(),
+            speaker: Default::default(),
             transition: Default::default(),
             note: String::new(),
             last_file: None,
             ending: false,
             resume: None,
         })
+    }
+    pub fn host_profile(&mut self, path: &std::path::Path) {
+        self.host = host::Draft::open(path);
+    }
+    pub fn unsaved_host(&self) -> bool {
+        self.host.dirty()
     }
     pub fn busy(&self) -> bool {
         self.active.is_some()
@@ -112,15 +123,11 @@ impl Panel {
         let scene = editor
             .ready()
             .ok_or("请等待草稿保存及预览就绪，核对画面、设备和素材")?;
-        let host = if let Some(key) = scene.host() {
-            let asset = editor
-                .programme_host()
-                .filter(|a| a.content_digest().ok() == Some(key))
-                .ok_or("虚拟形象尚未就绪")?;
-            Some(json!({"asset":asset,"name":"场景形象"}))
-        } else {
-            None
-        };
+        let host = self.host.freeze(editor, scene.host())?;
+        let actor_key = host
+            .as_ref()
+            .and_then(|_| editor.programme_host()?.content_digest().ok())
+            .unwrap_or("scene");
         let mix = editor.studio_mix()?;
         if !mix.valid() {
             return Err("请检查音频设备与增益设置");
@@ -136,7 +143,7 @@ impl Panel {
             outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":d.canvas}));
         }
         Ok(json!({
-            "session":{"id":session,"room_id":1,"revision":1,"title":scene.name,"actor_key":scene.host().unwrap_or_default()},
+            "session":{"id":session,"room_id":1,"revision":1,"title":scene.name,"actor_key":actor_key},
             "listen":"127.0.0.1:0","app":"studio","stream_key":session,
             "control_listen":"127.0.0.1:0","control_token":self.token,
             "video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
@@ -178,6 +185,7 @@ impl Panel {
         }
         self.active = Some(worker::Run::start(self.exe.clone(), r.frozen, ctx.clone())?);
         self.viewer = Default::default();
+        self.speaker = Default::default();
         self.last_file = None;
         self.note.clear();
         self.ending = false;
@@ -185,6 +193,12 @@ impl Panel {
         Ok(())
     }
     pub fn toolbar(&mut self, ui: &mut egui::Ui) {
+        if !self.busy() {
+            ui.toggle_value(&mut self.host.visible, "虚拟主持");
+            if self.host.enabled {
+                ui.weak("本场启用主持");
+            }
+        }
         ui.toggle_value(&mut self.open, "录制与推流");
         if let Some(run) = &self.active {
             let status = run.state();
@@ -204,6 +218,16 @@ impl Panel {
                         "正在启动输出…"
                     },
                 );
+                if self.host.enabled && !status.stale() {
+                    let hand = &status.snapshot["handoff"];
+                    if hand["pending"] == true {
+                        ui.label("交接中…");
+                    } else if hand["human"] == true {
+                        ui.strong("真人接管中");
+                    } else if hand["human"] == false {
+                        ui.label("真人接管 F7");
+                    }
+                }
                 if ui.button("结束本场").clicked() {
                     self.ending = true;
                     self.open = true;
@@ -226,12 +250,17 @@ impl Panel {
                     Ok(()) => "本场输出已结束，媒体进程已退出".into(),
                 };
                 self.active = None;
+                self.speaker = Default::default();
+                self.host.enabled = false;
                 self.open = true;
             } else {
                 ui.ctx().request_repaint_after(Duration::from_millis(300));
             }
         }
         editor.live_output(self.busy());
+        if !self.busy() {
+            self.host.show(ui, editor);
+        }
         // The emergency key can only request a cover. Restoring audio
         // always needs the explicit confirmation bound to this revision.
         let cover=ui.input(|i|i.focused && i.events.iter().any(|e|matches!(e,
@@ -246,6 +275,17 @@ impl Panel {
             if let Some(command) = cover_command(&status.snapshot) {
                 run.send(command);
             }
+        }
+        let takeover=!cover && self.host.enabled && !ui.ctx().wants_keyboard_input()
+            && ui.input(|i|i.focused && i.events.iter().any(|e|matches!(e,
+                egui::Event::Key{key:egui::Key::F7,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
+        if takeover
+            && let (Some(run), Some(status)) = (&self.active, &state)
+            && !run.stopping()
+            && !status.stale()
+        {
+            self.open = true;
+            self.speaker.change(run, &status.snapshot, true);
         }
         if !self.open {
             if let Some(run) = &self.active {
@@ -278,7 +318,7 @@ impl Panel {
                         self.resume=None;
                         ui.colored_label(ui.visuals().warn_fg_color,"超过 3 秒未收到媒体状态，暂停显示旧读数。可用 F6 请求遮挡，请核对实际输出。");
                     }else{
-                        self.live(ui,s,editor,allow_take && !cover && !self.ending);
+                        self.live(ui,s,editor,allow_take && !cover && !takeover && !self.ending);
                     }
                 }
             } else {
@@ -436,6 +476,7 @@ impl Panel {
                     r.frozen["captures"].as_object().map_or(0, |o| o.len()),
                     self.destinations.len()
                 ));
+                self.host.confirmation(ui, &r.frozen);
                 if !r.frozen["mix"]["microphone"].is_null() {
                     ui.colored_label(ui.visuals().warn_fg_color, "含本机麦克风");
                 }
@@ -497,6 +538,9 @@ impl Panel {
         });
         self.viewer.show(ui, s, run, editor, available);
         dashboard::sound(ui, s);
+        if self.host.enabled && s["handoff"].is_object() {
+            self.speaker.show(ui, run, s, self.host.review_required());
+        }
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
             ui.horizontal_wrapped(|ui|{

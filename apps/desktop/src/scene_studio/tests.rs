@@ -285,6 +285,35 @@ fn opens_independent_recording_archive_without_starting_output() {
 }
 
 #[test]
+fn presenter_workshop_edits_are_local_and_do_not_auto_start_on_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(dir.path()).unwrap();
+    let ctx = egui::Context::default();
+    interact(
+        &ctx,
+        &mut studio,
+        &["虚拟主持", "本场启用主持", "使用示例节目"],
+        "播报台词",
+    );
+    assert!(!studio.production.busy());
+    let saved = fs::read(dir.path().join("presenter.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert!(plan["sheet"]["items"].as_array().unwrap().len() >= 2);
+    assert_eq!(plan["sheet"]["review_answers"], true);
+    assert!(plan.get("enabled").is_none());
+    interact(&ctx, &mut studio, &["商品与知识"], "新建资料");
+    drop(studio);
+    let mut reopened = Studio::new(dir.path()).unwrap();
+    assert!(!reopened.production.busy());
+    interact(
+        &egui::Context::default(),
+        &mut reopened,
+        &["虚拟主持"],
+        "播报台词",
+    );
+    assert_eq!(fs::read(dir.path().join("presenter.json")).unwrap(), saved);
+}
+#[test]
 fn independent_mixer_keeps_an_unsaved_take_but_detaches_sources_on_scene_change() {
     let dir = tempfile::tempdir().unwrap();
     let mut studio = Studio::new(dir.path()).unwrap();

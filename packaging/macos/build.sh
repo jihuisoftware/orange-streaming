@@ -76,6 +76,16 @@ cargo test --release --locked --target "$target" -p orange-media-worker --bin or
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 test -s "$out/output/local/sync.json"
 test -s "$out/output/interrupted/result.json"
+if [ "${ORANGE_TEST_STUDIO_SPEECH:-0}" = 1 ]; then
+    cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::host::studio_script_handoff -- --ignored --exact --nocapture
+    for actor in orange-duck studio-fox seed-san; do
+        test -s "$out/output/host-script-$actor/result.json"
+    done
+    if [ -n "${ORANGE_TEST_NATIVE_MODEL:-}" ]; then
+        cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::host::studio_review_handoff -- --ignored --exact --nocapture
+        test -s "$out/output/host-ai-orange-duck/result.json"
+    fi
+fi
 if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     test -x "$FFMPEG_BIN/ffmpeg"
     cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::independent_dual_output -- --exact --ignored --nocapture --test-threads=1

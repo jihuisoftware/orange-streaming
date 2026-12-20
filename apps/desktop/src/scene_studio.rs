@@ -106,7 +106,8 @@ impl Studio {
     fn new(root: &Path) -> Result<Self> {
         let (draft, deck) = Draft::open(root)?;
         let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(root))).independent();
-        let production = crate::production::Panel::new(&mut editor)?;
+        let mut production = crate::production::Panel::new(&mut editor)?;
+        production.host_profile(root);
         Ok(Self {
             draft,
             window_probe: Default::default(),
@@ -222,7 +223,10 @@ impl Studio {
         self.archive.show(ctx, self.production.busy());
         if ctx.input(|i| i.viewport().close_requested())
             && !self.discard
-            && (self.editor.pending() || self.loading.is_some() || self.production.busy())
+            && (self.editor.pending()
+                || self.production.unsaved_host()
+                || self.loading.is_some()
+                || self.production.busy())
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.closing = true;
@@ -236,7 +240,11 @@ impl Studio {
                         "关闭将结束本窗口的录制和所有推流，等待录像收尾。",
                     );
                 }
-                if self.editor.pending() || self.loading.is_some() || self.production.busy() {
+                if self.editor.pending()
+                    || self.production.unsaved_host()
+                    || self.loading.is_some()
+                    || self.production.busy()
+                {
                     ui.label(
                         "仍有未保存的修改、混音试录或正在处理的文件。退出后未保存的内容将丢失。",
                     );

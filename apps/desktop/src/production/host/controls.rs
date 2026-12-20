@@ -1,0 +1,406 @@
+use crate::production::{nonce, worker::Run};
+use eframe::egui;
+use serde_json::{Value, json};
+use std::{
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+struct Waiting {
+    revision: u64,
+    human: bool,
+    started: Instant,
+    ack: mpsc::Receiver<Result<(), &'static str>>,
+    accepted: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Live {
+    waiting: Option<Waiting>,
+    review: Option<(u64, u64, String)>,
+    line: String,
+    model: String,
+    question: String,
+    error: Option<&'static str>,
+}
+
+fn gate(s: &Value) -> Option<u64> {
+    if s["source"] != "publishing"
+        || s["standby"]["active"] != false
+        || s["standby"]["pending"] != false
+        || s["handoff"]["pending"] != false
+        || s["handoff"]["human"] != false
+    {
+        return None;
+    }
+    s["handoff"]["revision"].as_u64()
+}
+fn present(s: &Value) -> bool {
+    s["scene"]["pending"] == false
+        && s["scene"]["renderer_pid"].is_number()
+        && s["scene"]["host_present"] == true
+}
+fn cue_state(state: &str) -> &'static str {
+    match state {
+        "thinking" => "本机模型正在回答",
+        "synthesizing" => "正在合成语音",
+        "speaking" => "正在播报",
+        "awaiting_review" => "等待审核",
+        "approved" => "已批准",
+        "rejected" => "已丢弃",
+        "expired" => "已超时",
+        "cancelled" => "已打断",
+        "failed" => "播报失败",
+        "finished" => "已播完",
+        _ => "待机",
+    }
+}
+fn script_controls(ui: &mut egui::Ui, s: &Value) -> Option<Value> {
+    let sheet = &s["rundown"];
+    let segments = sheet["segments"].as_array()?;
+    let rev = sheet["revision"].as_u64()?;
+    let state = sheet["state"].as_str()?;
+    let title = sheet["index"]
+        .as_u64()
+        .and_then(|n| segments.get(n as usize))
+        .and_then(|v| v["title"].as_str())
+        .unwrap_or("节目单");
+    let status = match state {
+        "completed" => "已播完",
+        "pausing" => "正在暂停",
+        "paused" => "已暂停",
+        "held" => "等待继续",
+        "interrupted" => "插播中",
+        "playing" => "播报中",
+        "failed" => "合成失败",
+        "waiting_output" => "等待输出",
+        _ => "准备中",
+    };
+    let mut op = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!(
+            "{title} · {status} · {:.1} 秒",
+            sheet["position_ms"].as_u64().unwrap_or(0) as f64 / 1000.
+        ));
+        let resume = matches!(state, "completed" | "paused" | "held" | "failed");
+        let label = if state == "completed" {
+            "从头播报"
+        } else if resume {
+            "继续节目"
+        } else {
+            "暂停节目"
+        };
+        if ui
+            .add_enabled(state != "pausing", egui::Button::new(label))
+            .clicked()
+        {
+            op = Some(json!({"action":if resume{"resume"}else{"pause"}}));
+        }
+        if ui
+            .add_enabled(state != "completed", egui::Button::new("跳过本段"))
+            .clicked()
+        {
+            op = Some(json!({"action":"skip"}));
+        }
+        egui::ComboBox::from_id_salt("studio-queue")
+            .selected_text("跳到指定段落")
+            .show_ui(ui, |ui| {
+                for (i, seg) in segments.iter().enumerate() {
+                    if ui
+                        .selectable_label(
+                            false,
+                            format!("{} · {}", i + 1, seg["title"].as_str().unwrap_or_default()),
+                        )
+                        .clicked()
+                    {
+                        op = Some(json!({"action":"jump","index":i}));
+                    }
+                }
+            });
+    });
+    if let Some(error) = sheet["error"].as_str() {
+        ui.colored_label(ui.visuals().error_fg_color, error);
+    }
+    op.map(|operation| json!({"command":"script","revision":rev,"operation":operation}))
+}
+
+impl Live {
+    pub(crate) fn change(&mut self, run: &Run, s: &Value, human: bool) {
+        if self.waiting.is_some()
+            || s["source"] != "publishing"
+            || s["standby"]["active"] != false
+            || s["standby"]["pending"] != false
+            || s["handoff"]["pending"] != false
+            || s["handoff"]["human"] != !human
+        {
+            return;
+        }
+        let Some(revision) = s["handoff"]["revision"].as_u64() else {
+            return;
+        };
+        self.review = None;
+        self.error = None;
+        match run.handoff(revision, human) {
+            Ok(ack) => {
+                self.waiting = Some(Waiting {
+                    revision,
+                    human,
+                    started: Instant::now(),
+                    ack,
+                    accepted: false,
+                })
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+    fn poll(&mut self, s: &Value) {
+        let Some(w) = &mut self.waiting else {
+            return;
+        };
+        if !w.accepted {
+            match w.ack.try_recv() {
+                Ok(Ok(())) => w.accepted = true,
+                Ok(Err(e)) => {
+                    self.error = Some(e);
+                    self.waiting = None;
+                    return;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.error = Some("交接请求中断，请核对节目状态");
+                    self.waiting = None;
+                    return;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        let state = &s["handoff"];
+        if w.accepted
+            && state["revision"]
+                .as_u64()
+                .is_some_and(|rev| rev > w.revision)
+            && state["pending"] == false
+        {
+            if state["human"] != w.human || !state["sample_48k"].is_number() {
+                self.error = Some("主持状态已变化，请核对画面及声音");
+            }
+            self.waiting = None;
+        } else if w.started.elapsed() > Duration::from_secs(5) {
+            self.waiting = None;
+            self.error = Some("交接确认超时，请检查节目输出");
+        }
+    }
+    fn sync_review(&mut self, s: &Value) {
+        let cue = &s["cue"];
+        if let (Some(rev), Some(generation), Some(draft)) =
+            (gate(s), cue["generation"].as_u64(), cue["draft"].as_str())
+            && self.waiting.is_none()
+            && present(s)
+            && cue["state"] == "awaiting_review"
+        {
+            if !matches!(&self.review,Some((r,g,_)) if *r==rev && *g==generation) {
+                self.review = Some((rev, generation, draft.into()));
+            }
+        } else {
+            self.review = None;
+        }
+    }
+    pub(in crate::production) fn dispatch(&mut self, run: &Run, s: &Value, mut command: Value) {
+        let Some(rev) = gate(s) else {
+            return;
+        };
+        if self.waiting.is_some() {
+            return;
+        }
+        if matches!(
+            command["command"].as_str(),
+            Some("ask" | "speak" | "review")
+        ) && !present(s)
+        {
+            return;
+        }
+        if matches!(
+            command["command"].as_str(),
+            Some("ask" | "speak" | "script")
+        ) {
+            let Ok(key) = nonce() else {
+                self.error = Some("未生成请求编号，请重试");
+                return;
+            };
+            command["request_id"] = json!(key);
+        }
+        command["host_revision"] = json!(rev);
+        self.error = None;
+        run.send(command);
+    }
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, review_required: bool) {
+        self.poll(s);
+        self.sync_review(s);
+        ui.group(|ui| self.controls(ui, run, s, review_required));
+    }
+    fn controls(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, review_required: bool) {
+        let state = &s["handoff"];
+        let human = state["human"] == true;
+        let waiting = self.waiting.is_some() || state["pending"] == true;
+        let covered = s["standby"]["active"] != false || s["standby"]["pending"] != false;
+        let name = s["host"]["name"].as_str().unwrap_or("主持人");
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(name);
+            if waiting {
+                ui.spinner();
+                ui.label("等待节目确认交接…");
+            } else if covered {
+                ui.label("静音备用中，主持控制已暂停");
+            } else {
+                let label = if human {
+                    "交还角色"
+                } else {
+                    "真人接管  F7"
+                };
+                if ui
+                    .button(label)
+                    .on_hover_text(
+                        "接管会取消临时播报与模型回答并暂停节目单。不会启用麦克风或改变路由。",
+                    )
+                    .clicked()
+                {
+                    self.change(run, s, !human);
+                }
+                if human {
+                    ui.strong("真人已接管");
+                } else if ui.button("打断并暂停").clicked() {
+                    self.dispatch(run, s, json!({"command":"interrupt"}));
+                }
+                if let Some(n) = state["sample_48k"].as_u64() {
+                    ui.weak(format!("最近交接 {:.2} 秒", n as f64 / 48000.));
+                }
+            }
+        });
+        if let Some(e) = self.error {
+            ui.colored_label(ui.visuals().warn_fg_color, e);
+        }
+        if human || waiting || self.waiting.is_some() {
+            ui.label(super::microphone(&s["mix"]));
+            if let Some(ms) = s["rundown"]["position_ms"].as_u64() {
+                ui.weak(format!("节目单暂停于本段 {:.1} 秒", ms as f64 / 1000.));
+            }
+            return;
+        }
+        if gate(s).is_none() {
+            return;
+        }
+        if !present(s) {
+            ui.weak("等待主持形象进入播出画面。角色不可见或渲染中断时暂停播报。");
+            return;
+        }
+        if let Some(command) = script_controls(ui, s) {
+            self.dispatch(run, s, command);
+        }
+        let cue = &s["cue"];
+        if let Some(phase) = cue["state"].as_str() {
+            ui.label(cue_state(phase));
+            if let Some(e) = cue["error"].as_str() {
+                ui.colored_label(ui.visuals().warn_fg_color, e);
+            }
+            if phase == "speaking"
+                && let Some(t) = cue["utterance"].as_str()
+            {
+                ui.label(t);
+            }
+            if let Some(refs) = cue["material_refs"].as_array()
+                && !refs.is_empty()
+            {
+                ui.weak(format!(
+                    "引用资料 {}",
+                    refs.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("、")
+                ));
+            }
+        }
+        if let Some((_, generation, text)) = &mut self.review {
+            ui.label("回答草稿 · 核对后再播");
+            ui.add(
+                egui::TextEdit::multiline(text)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(3)
+                    .char_limit(2000),
+            );
+            let mut action = None;
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!text.trim().is_empty(), egui::Button::new("批准并播报"))
+                    .clicked()
+                {
+                    action = Some(
+                        json!({"command":"review","generation":generation,"text":text.trim()}),
+                    );
+                }
+                if ui.button("丢弃回答").clicked() {
+                    action = Some(json!({"command":"review","generation":generation,"text":null}));
+                }
+            });
+            if let Some(cmd) = action {
+                self.dispatch(run, s, cmd);
+            }
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.line)
+                    .char_limit(2000)
+                    .hint_text("手动插播内容"),
+            );
+            if ui
+                .add_enabled(!self.line.trim().is_empty(), egui::Button::new("直接播报"))
+                .clicked()
+            {
+                self.dispatch(run, s, json!({"command":"speak","text":self.line.trim()}));
+            }
+        });
+        ui.collapsing("本机模型问答",|ui|{
+                ui.weak(if review_required{"只向本机 Ollama 提问，等待人工审核。"}else{"只向本机 Ollama 提问，回答将直接分句播出。"});
+                ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(256).hint_text("已安装的模型名称"));
+                ui.add(egui::TextEdit::multiline(&mut self.question).desired_rows(2).desired_width(f32::INFINITY).char_limit(800).hint_text("输入观众问题"));
+                if ui.add_enabled(!self.model.trim().is_empty()&&self.model.trim().len()<=256&&!self.question.trim().is_empty(),egui::Button::new(if review_required{"生成待审回答"}else{"生成并播报"})).clicked(){
+                    self.dispatch(run,s,json!({"command":"ask","model":self.model.trim(),"question":self.question.trim()}));
+                }
+            });
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn human_control_standby_and_a_new_turn_invalidate_the_previous_approval() {
+        let mut live = Live::default();
+        let mut s = json!({"source":"publishing","scene":{"renderer_pid":15,"host_present":true,"pending":false},
+            "handoff":{"human":false,"pending":false,"revision":2},"standby":{"active":false,"pending":false},
+            "cue":{"generation":11,"state":"awaiting_review","draft":"甲"}});
+        live.sync_review(&s);
+        live.review.as_mut().unwrap().2 = "本地修改".into();
+        live.sync_review(&s);
+        assert_eq!(live.review.as_ref().unwrap().2, "本地修改");
+        s["cue"]["generation"] = json!(12);
+        s["cue"]["draft"] = json!("乙");
+        live.sync_review(&s);
+        assert_eq!(live.review.as_ref().unwrap().2, "乙");
+        for (group, field) in [
+            ("handoff", "human"),
+            ("handoff", "pending"),
+            ("standby", "active"),
+            ("standby", "pending"),
+            ("scene", "pending"),
+        ] {
+            live.sync_review(&s);
+            assert!(live.review.is_some());
+            s[group][field] = json!(true);
+            live.sync_review(&s);
+            assert!(live.review.is_none());
+            s[group][field] = json!(false);
+        }
+        s["cue"]["state"] = json!("cancelled");
+        live.sync_review(&s);
+        assert!(live.review.is_none());
+    }
+}

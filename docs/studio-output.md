@@ -30,6 +30,31 @@
 - 已结束场次可「检查结构」和「另存恢复副本」。副本只含完整媒体片段，分片 MP4 将重建索引。原件保持不变，副本登记到对应的场次和分段。手动选择其他录像检查时，副本不关联场次。请另用播放器核对。只有含同步闪光和提示音的 MP4 可以用于音画同步检测。
 - 「导出脱敏诊断」写入新的 JSONL 文件，包含场次编号、时间、质量与故障统计，省略服务器地址、推流码、录制路径和播报内容。已有文件不会被覆盖。
 
+## 预载主持人
+
+按[主持操作步骤](../packaging/windows/studio.md#独立窗口中的虚拟主持)准备本场。选中角色后可以单独预载，开场场景无需包含该角色。角色图层实际出现在输出画幅后才开始讲解。普通场景未启用主持时不读取主持内容作为播出配置。主持草稿不保存现场问题、回答审核文本或模型名称。结束后可以从「场次与录像」查看本场使用的角色版本、开场词、节目单和已审核资料。
+
+现场交接以本场编号及主持版本校验。F7 从单独的控制连接请求接管，媒体进程确认对应的节目块已经提交给所有编码输出后显示交接时间。切场期间、备用状态或真人接管期间不能发起新的角色问答。点击暂停时，如果上一块音频仍在写入，先显示「正在暂停」，再显示最终停留位置。
+
+### 主持与真人接管复验
+
+使用内置角色和测试图，不打开麦克风、摄像头或扬声器。先按下方「受控复验」准备程序、FFmpeg 与空白测试目录，确认本机有简体中文合成音色。两组测试使用不同子目录，可在同一根目录各执行一次。重复时改用新目录。
+
+```powershell
+cargo test --locked -p orange-streaming --bin orange-streaming production::tests::host::studio_script_handoff -- --ignored --exact --nocapture
+node tools/test-support/studio-host-report.mjs $env:ORANGE_OUTPUT_TEST_HOME script
+```
+
+第二组需本机 Ollama 服务已运行，并有可用的本地模型。模型要能根据审核资料回答「试播杯」的颜色。以下示例使用本轮已安装的模型。测试程序不下载模型，人工修改与批准动作由测试模拟。
+
+```powershell
+$env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"
+cargo test --locked -p orange-streaming --bin orange-streaming production::tests::host::studio_review_handoff -- --ignored --exact --nocapture
+node tools/test-support/studio-host-report.mjs $env:ORANGE_OUTPUT_TEST_HOME ai
+```
+
+验证脚本逐包检查视频时间，解码录制文件中的 AAC，分别测量角色首次讲解、交还后的续播和插播。接管前后各留 200 ms 余量，检查两次接管、最后一次交还后原有暂停以及等待审核时的静音。本用例只有角色声音，实际使用时接管会保留其他音轨。脚本还核对六个节目采样点的商品标题与字幕区域。交接回执耗时指媒体进程接受请求到编码提交的间隔，平台侧声音延迟需要单独测量。
+
 ## 平台和数据
 
 独立窗口使用 `SceneStudio` 目录内的素材与播出记录。原房间和独立窗口的历史分开存储。它们在相同本机用户目录使用共同的推流目标锁，防止同时发送相同服务器和推流码组合。锁按目标摘要命名，进程退出后释放。两台物理机器仍需独立验证排他和接管。
@@ -57,4 +82,4 @@ node tools/test-support/monitor-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 `monitor.html` 按同一个节目采样点并排显示编码前缩略图和收流解码帧。报告脚本用 48 kHz 节目时间与实际帧率确定帧序号，计算同尺寸 RGB 平均绝对差。该数值用于发现取错画面，不代表网络延迟或平台画质。可给 `monitor-report.mjs` 追加第二个参数，指向保存同版本、同平台 `final-1.json` 等自检记录的目录。
 
-Mac 上执行 [原生构建](scene-studio.md) 时默认运行本地编码器、录像、控制端断开和角色素材测试。需要双路回环时，先将 `FFMPEG_BIN` 设为包含 ffmpeg 和 ffprobe 的本机绝对目录，并设置 `ORANGE_TEST_STUDIO_LOOPBACK=1`。在构建输出的 `output` 目录运行同一报告脚本。请区分 Windows 测试、跨目标编译和 Mac 原生证据。
+Mac 上执行 [原生构建](scene-studio.md) 时默认运行本地编码器、录像、控制端断开和角色素材测试。需要测试本机中文合成时设置 `ORANGE_TEST_STUDIO_SPEECH=1`，另设 `ORANGE_TEST_NATIVE_MODEL` 会同时测试指定本地模型。需要双路回环时，先将 `FFMPEG_BIN` 设为包含 ffmpeg 和 ffprobe 的本机绝对目录，并设置 `ORANGE_TEST_STUDIO_LOOPBACK=1`。在构建输出的 `output` 目录运行同一报告脚本。请区分 Windows 测试、跨目标编译和 Mac 原生证据。

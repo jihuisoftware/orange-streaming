@@ -10,9 +10,7 @@ mod history;
 mod listening;
 #[cfg(windows)]
 mod microphone;
-#[cfg(windows)]
 mod presenter;
-#[cfg(windows)]
 mod programme;
 #[cfg(windows)]
 mod relay;

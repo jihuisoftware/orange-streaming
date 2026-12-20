@@ -1,4 +1,3 @@
-use crate::room::{Room, RoomStore};
 use eframe::egui;
 use orange_program::{
     materials::{Card, Catalog, Type},
@@ -14,11 +13,11 @@ pub struct Materials {
     undo: Option<(usize, Card)>,
 }
 impl Materials {
-    pub fn show(&mut self, ui: &mut egui::Ui, store: &mut RoomStore, room: &mut Room) {
-        let catalog = &mut room.rundown.materials;
+    pub fn show(&mut self, ui: &mut egui::Ui, sheet: &mut Rundown) -> bool {
+        let catalog = &mut sheet.materials;
         let mut changed = false;
         let mut add_segment = None;
-        ui.label("审核后，资料可供本房间的角色问答引用。修改已审核内容会将该条资料转回草稿。");
+        ui.label("审核后，资料可供本场的角色问答引用。修改已审核内容会将该条资料转回草稿。");
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -189,7 +188,7 @@ impl Materials {
                         .add_enabled(
                             c.approved
                                 && !c.script.trim().is_empty()
-                                && room.rundown.items.len() < Rundown::MAX,
+                                && sheet.items.len() < Rundown::MAX,
                             egui::Button::new("将话术加入节目单"),
                         )
                         .clicked()
@@ -214,17 +213,12 @@ impl Materials {
             }
         });
         if let Some(segment) = add_segment {
-            room.rundown.items.push(segment);
+            sheet.items.push(segment);
             changed = true;
-        }
-        if changed {
-            self.status = match store.save(room) {
-                Ok(()) => format!("已保存 · 草稿版本 {}", room.revision),
-                Err(e) => format!("未保存：{e}"),
-            };
         }
         if !self.status.is_empty() {
             ui.label(&self.status);
         }
+        changed
     }
 }

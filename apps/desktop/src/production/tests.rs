@@ -1,6 +1,7 @@
 //! Exercise the same independent studio manager used by the UI. Use only
 //! explicitly configured disposable roots and loopback test receivers.
 use super::*;
+mod host;
 use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};
 use std::{

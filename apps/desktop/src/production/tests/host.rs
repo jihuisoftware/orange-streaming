@@ -1,0 +1,176 @@
+//! The independent desk controls a real local recorder with no device bindings.
+use super::*;
+use orange_program::scene::{Input, Scene};
+
+fn current(panel: &Panel) -> &worker::Run {
+    panel.active.as_ref().unwrap()
+}
+fn cursor(s: &Value) -> u64 {
+    s["rundown"]["cursor_samples"].as_u64().unwrap()
+}
+fn held(panel: &Panel, human: bool) -> Value {
+    wait(current(panel), |s| {
+        s["handoff"]["human"] == human
+            && s["handoff"]["pending"] == false
+            && s["handoff"]["sample_48k"].is_number()
+    })
+}
+fn dispatch(panel: &mut Panel, status: &Value, cmd: Value) {
+    panel
+        .speaker
+        .dispatch(panel.active.as_ref().unwrap(), status, cmd);
+}
+fn release(panel: &mut Panel, editor: &mut Editor, s: &Value) -> Value {
+    // Repeated F7 is never a return instruction. Rendering this frame
+    // also consumes the takeover receipt returned by the programme.
+    press(panel, editor, egui::Key::F7, true);
+    thread::sleep(Duration::from_millis(380));
+    assert_eq!(current(panel).state().snapshot["handoff"]["human"], true);
+    panel
+        .speaker
+        .change(panel.active.as_ref().unwrap(), s, false);
+    let back = held(panel, false);
+    press(panel, editor, egui::Key::F5, true);
+    back
+}
+fn stamp(s: &Value) -> u64 {
+    s["handoff"]["sample_48k"].as_u64().unwrap()
+}
+fn exercise(actor: &str, model: Option<&str>) {
+    let (dir, _, mut panel) = prepare(&format!(
+        "host-{}-{}",
+        if model.is_some() { "ai" } else { "script" },
+        actor
+    ));
+    let asset = orange_avatar::Asset::Builtin {
+        id: actor.to_owned(),
+    };
+    let mut editor = Editor::with_assets(Deck::default(), Ok(ImageStore::new(&dir))).independent();
+    editor.select_actor(&asset, "主持人");
+    let sheet = json!({"version":1,"name":"橙子","opening":"","sheet":{
+        "show_captions":true,"review_answers":true,"insert_wait_secs":180,
+        "items":[{"title":"产品讲解","kind":"product","text":"欢迎来到橙子直播间。现在我们来看看今天的试播商品。请大家注意杯子上的图案和封签。接下来我们将介绍杯子的颜色、容量、材质以及使用方法。"}],
+        "materials":{"cards":[{"code":"cup","title":"试播杯","facts":"试播杯的杯身是橙色的，容量三百毫升。","kind":"product","approved":true}]}
+    }});
+    fs::write(dir.join("presenter.json"), sheet.to_string()).unwrap();
+    panel.host_profile(&dir);
+    panel.host.enabled = true;
+    begin(&mut panel, &editor);
+    let initial = wait(current(&panel), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 900
+    });
+    assert_eq!(cursor(&initial), 0);
+    assert_eq!(initial["scene"]["host_present"], false);
+    let mut scene = Scene::new(3, "透明形象".into());
+    scene.add(Input::Pattern).unwrap();
+    scene
+        .add(Input::Avatar {
+            digest: asset.content_digest().unwrap().into(),
+        })
+        .unwrap();
+    current(&panel).send(json!({"command":"take_scene","scene":scene,"expected":initial["scene"]["version"],"captures":{}}));
+    let first = wait(current(&panel), |s| {
+        s["rundown"]["state"] == "playing" && cursor(s) > 72000
+    });
+    assert!(first["scene"]["renderer_pid"].is_number());
+    panel.open = false;
+    press(&mut panel, &mut editor, egui::Key::F7, true);
+    assert!(panel.open);
+    let a = held(&panel, true);
+    let pos = cursor(&a);
+    assert!(pos >= cursor(&first));
+    thread::sleep(Duration::from_millis(820));
+    assert_eq!(cursor(&current(&panel).state().snapshot), pos);
+    let b = release(&mut panel, &mut editor, &a);
+    let resumed = wait(current(&panel), |s| {
+        s["rundown"]["state"] == "playing" && cursor(s) > pos + 48000
+    });
+    assert!(cursor(&b) >= pos && cursor(&b) < pos + 48000);
+    dispatch(
+        &mut panel,
+        &resumed,
+        json!({"command":"script","revision":resumed["rundown"]["revision"],"operation":{"action":"pause"}}),
+    );
+    let paused = wait(current(&panel), |s| s["rundown"]["state"] == "paused");
+    let line =
+        "这是一段人工确认的现场解说。我们现在正在演示真人接管功能。接管后本轮台词不会重新播放。";
+    let mut reviewed = false;
+    if let Some(model) = model {
+        dispatch(
+            &mut panel,
+            &paused,
+            json!({"command":"ask","model":model,"question":"试播杯是什么颜色？请用一句中文回答。"}),
+        );
+        let until = Instant::now() + Duration::from_secs(185);
+        let draft = loop {
+            let s = current(&panel).state().snapshot;
+            if s["cue"]["state"] == "awaiting_review" {
+                break s;
+            }
+            assert!(
+                Instant::now() < until
+                    && s["cue"]["state"] != "failed"
+                    && s["cue"]["state"] != "expired",
+                "model status {}",
+                s["cue"]["state"]
+            );
+            thread::sleep(Duration::from_millis(60));
+        };
+        assert!(draft["cue"]["draft"].as_str().unwrap().contains('橙'));
+        assert!(!draft["cue"]["material_refs"].as_array().unwrap().is_empty());
+        let held = cursor(&draft);
+        thread::sleep(Duration::from_millis(600));
+        assert_eq!(cursor(&current(&panel).state().snapshot), held);
+        dispatch(
+            &mut panel,
+            &draft,
+            json!({"command":"review","generation":draft["cue"]["generation"],"text":line}),
+        );
+        reviewed = true;
+    } else {
+        dispatch(&mut panel, &paused, json!({"command":"speak","text":line}));
+    }
+    let speaking = wait(current(&panel), |s| {
+        s["cue"]["state"] == "speaking"
+            && s["rundown"]["sample_48k"].as_u64().unwrap_or(0)
+                > s["cue"]["start_sample_48k"].as_u64().unwrap_or(0) + 48000
+    });
+    press(&mut panel, &mut editor, egui::Key::F7, true);
+    let c = held(&panel, true);
+    assert_eq!(c["cue"]["state"], "cancelled");
+    thread::sleep(Duration::from_millis(800));
+    let d = release(&mut panel, &mut editor, &c);
+    assert_eq!(d["rundown"]["state"], "paused");
+    let last = wait(current(&panel), |s| {
+        s["rundown"]["sample_48k"].as_u64().unwrap_or(0) > stamp(&d) + 38400
+    });
+    assert_eq!(last["cue"]["state"], "cancelled");
+    assert_eq!(last["cue"]["generation"], c["cue"]["generation"]);
+    assert_eq!(cursor(&last), cursor(&paused));
+    assert_eq!(last["handoff"]["revision"], 4);
+    stop(&mut panel);
+    assert_eq!(movies(&dir).len(), 1);
+    let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"actor":actor,
+        "cursor":pos,"script_takeover":stamp(&a),"script_return":stamp(&b),"script_paused":cursor(&paused),
+        "insert":speaking["cue"]["start_sample_48k"],"insert_takeover":stamp(&c),"insert_return":stamp(&d),
+        "first_ack_ms":a["handoff"]["elapsed_ms"],"second_ack_ms":c["handoff"]["elapsed_ms"],"reviewed":reviewed});
+    println!("{evidence}");
+    fs::write(
+        dir.join("result.json"),
+        serde_json::to_vec_pretty(&evidence).unwrap(),
+    )
+    .unwrap();
+}
+#[test]
+#[ignore = "requires an installed Mandarin voice and release workers"]
+fn studio_script_handoff() {
+    for id in ["orange-duck", "studio-fox", "seed-san"] {
+        exercise(id, None);
+    }
+}
+#[test]
+#[ignore = "requires a running local Ollama model, Mandarin speech and release workers"]
+fn studio_review_handoff() {
+    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
+    exercise("orange-duck", Some(&model));
+}

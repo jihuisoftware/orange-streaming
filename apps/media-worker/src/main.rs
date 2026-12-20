@@ -626,6 +626,12 @@ fn main() -> io::Result<()> {
 }
 
 fn run_app() -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--voices") {
+        let voices = apple_speech::installed().map_err(io::Error::other)?;
+        println!("{}", serde_json::to_string(&voices)?);
+        return Ok(());
+    }
     if std::env::args().nth(1).as_deref() == Some("--scene-protocol") {
         println!(
             "{}",

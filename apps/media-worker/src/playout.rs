@@ -34,6 +34,9 @@ struct Run {
     cycle: u64,
     armed: bool,
     paused: bool,
+    // A block already submitted to the encoders can still advance the
+    // cursor. Do not advertise a stable paused position before its receipt.
+    in_flight: bool,
     human: bool,
     hold: bool,
     override_active: Option<u64>,
@@ -69,6 +72,7 @@ impl Run {
             cycle: 1,
             armed: false,
             paused: false,
+            in_flight: false,
             human: false,
             hold: false,
             override_active: None,
@@ -95,6 +99,7 @@ impl Run {
         self.timing = None;
         self.index = index;
         self.position = 0;
+        self.in_flight = false;
         self.mouth = 0.;
         self.epoch += 1;
         self.revision += 1;
@@ -172,7 +177,7 @@ impl Run {
             return "failed";
         }
         if self.paused {
-            return "paused";
+            return if self.in_flight { "pausing" } else { "paused" };
         }
         if self.hold {
             return "held";
@@ -358,6 +363,7 @@ impl Player {
             / N as f32)
             .sqrt();
         s.mouth = s.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
+        s.in_flight = true;
         Some(Block {
             timing,
             caption,
@@ -370,9 +376,10 @@ impl Player {
     }
     pub fn encoded<const N: usize>(&self, b: &Block<N>) {
         let mut s = self.shared.state.lock().expect("programme");
-        if b.epoch != s.epoch || b.offset != s.position {
+        if !s.in_flight || b.epoch != s.epoch || b.offset != s.position {
             return;
         }
+        s.in_flight = false;
         let Some(i) = s.index else {
             return;
         };
@@ -486,6 +493,38 @@ mod tests {
         assert_eq!(start.count, 1104);
     }
 
+    #[test]
+    fn pause_waits_for_the_outstanding_encoded_block_before_reporting_a_stable_cursor() {
+        let mut run = Run::new("", &sheet());
+        run.armed = true;
+        run.position = 400;
+        run.cache.insert(0, Prepared::Audio(vec![500; 10000]));
+        let player = Player {
+            shared: Arc::new(Shared {
+                state: Mutex::new(run),
+                changed: Condvar::new(),
+            }),
+        };
+        let in_flight = player.block::<1920>(None, true, 4800, false, 0).unwrap();
+        player
+            .shared
+            .state
+            .lock()
+            .unwrap()
+            .apply(Control::Pause)
+            .unwrap();
+        assert_eq!(player.snapshot()["state"], "pausing");
+        player.encoded(&in_flight);
+        let paused = player.snapshot();
+        assert_eq!(paused["state"], "paused");
+        assert_eq!(paused["cursor_samples"], 2320);
+        player.encoded(&in_flight);
+        assert!(player.block::<1920>(None, true, 6720, false, 0).is_none());
+        assert_eq!(
+            player.snapshot()["cursor_samples"],
+            paused["cursor_samples"]
+        );
+    }
     #[test]
     fn human_handoff_preserves_pause_hold_and_last_submitted_pcm() {
         for (paused, held) in [(false, false), (true, false), (false, true)] {
