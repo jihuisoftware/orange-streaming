@@ -54,6 +54,8 @@ pub(crate) fn now() -> u64 {
 #[derive(Default)]
 pub(super) struct View {
     canvas: Canvas,
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) player: crate::listening::studio::Player,
     frame: Option<(Canvas, u64, egui::TextureHandle)>,
 }
 impl View {
@@ -82,19 +84,30 @@ impl View {
                     ui.selectable_value(&mut self.canvas, c, c.label());
                 }
             }
-            ui.weak("媒体进程返回的编码前画面 · 静音");
+            ui.weak("媒体进程返回的编码前画面");
         });
-        run.preview(Some(self.canvas));
-        let sample = valid_sample(s, self.canvas, now());
+        #[cfg(any(windows, target_os = "macos"))]
+        let clocked = self.player.show(ui, run, s, self.canvas);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let clocked: Option<(u64, std::sync::Arc<egui::ColorImage>)> = None;
+        run.preview(clocked.is_none().then_some(self.canvas));
+        let sample = clocked
+            .as_ref()
+            .map(|(at, _)| *at)
+            .or_else(|| valid_sample(s, self.canvas, now()));
         if self
             .frame
             .as_ref()
             .is_none_or(|(canvas, at, _)| *canvas != self.canvas || Some(*at) != sample)
         {
             self.frame = sample.and_then(|at| {
-                let pixels = image(s, self.canvas)?;
-                let size = [pixels.width() as usize, pixels.height() as usize];
-                let frame = egui::ColorImage::from_rgba_unmultiplied(size, pixels.as_raw());
+                let frame = if let Some((_, img)) = clocked {
+                    (*img).clone()
+                } else {
+                    let pixels = image(s, self.canvas)?;
+                    let size = [pixels.width() as usize, pixels.height() as usize];
+                    egui::ColorImage::from_rgba_unmultiplied(size, pixels.as_raw())
+                };
                 let texture = ui.ctx().load_texture(
                     "independent-programme",
                     frame,

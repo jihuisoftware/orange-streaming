@@ -184,6 +184,14 @@ impl Voice {
             job.flags.ready.load(Ordering::Acquire) && job.flags.held.load(Ordering::Acquire)
         })
     }
+    #[cfg(any(windows, target_os = "macos", test))]
+    pub fn monitoring_pause(&self) -> bool {
+        self.interrupt.is_some()
+            || self
+                .job
+                .as_ref()
+                .is_some_and(|j| j.flags.held.load(Ordering::Acquire))
+    }
     fn manual(&mut self) {
         self.consent = None;
         self.automatic_press = false;
@@ -811,7 +819,9 @@ mod tests {
         };
         frame(&mut voice, &ctx, Some(&s), true, vec![event(true)]);
         assert!(flags.held.load(Ordering::Acquire));
+        assert!(voice.monitoring_pause());
         frame(&mut voice, &ctx, Some(&s), true, vec![event(false)]);
+        assert!(!voice.monitoring_pause());
         assert!(!flags.held.load(Ordering::Acquire));
         assert!(!flags.cancelled.load(Ordering::Acquire));
         frame(&mut voice, &ctx, Some(&s), false, vec![]);

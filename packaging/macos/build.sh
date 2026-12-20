@@ -110,6 +110,21 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     ORANGE_OUTPUT_TEST_HOME="$out/rooms" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::studio_rooms_keep_outputs_and_history_separate -- --exact --ignored --nocapture
     test -s "$out/rooms/rooms-verified.json"
 fi
+# Programme monitoring uses the packaged worker. The local renderer is
+# simulated unless the silent hardware check is requested separately.
+if [ "${ORANGE_TEST_STUDIO_LISTENING:-0}" = 1 ]; then
+    test -x "$FFMPEG_BIN/ffmpeg"
+    test -x "$FFMPEG_BIN/ffprobe"
+    mkdir "$out/listening"
+    ORANGE_OUTPUT_TEST_HOME="$out/listening" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::listening::session_bound_monitor_playback -- --exact --ignored --nocapture --test-threads=1
+    if [ "${ORANGE_TEST_SILENT_CLOCK:-0}" = 1 ]; then
+        ORANGE_OUTPUT_TEST_HOME="$out/listening" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::listening::muted_default_endpoint_clock -- --exact --ignored --nocapture --test-threads=1
+        node tools/test-support/studio-listening-report.mjs "$out/listening" "$out/listening" > "$out/listening.json"
+    else
+        node tools/test-support/studio-listening-report.mjs "$out/listening" > "$out/listening.json"
+    fi
+    test -s "$out/listening.json"
+fi
 # Optional loopback team service with disposable accounts and database.
 if [ "${ORANGE_TEST_STUDIO_TEAM:-0}" = 1 ]; then
     node tools/test-support/team-studio.mjs "$out/team.json" "$target"

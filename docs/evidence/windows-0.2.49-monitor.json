@@ -1,0 +1,189 @@
+{
+  "sample_rate": 48000,
+  "stages": [
+    "initial",
+    "question",
+    "reduced",
+    "unrouted",
+    "restored"
+  ],
+  "trials": [
+    {
+      "detached": true,
+      "fps": 25,
+      "native_silent": false,
+      "os": "windows",
+      "stages": [
+        {
+          "count": 120,
+          "estimated_lag_p95_ms": 50,
+          "first": 59903,
+          "gain": 40,
+          "last": 135392,
+          "output_peak": 1638,
+          "picture_clock_p95_samples": 3341,
+          "source_peak": 4096
+        },
+        {
+          "count": 119,
+          "estimated_lag_p95_ms": 52,
+          "first": 146932,
+          "gain": 0,
+          "last": 222013,
+          "output_peak": 0,
+          "picture_clock_p95_samples": 3161,
+          "source_peak": 4096
+        },
+        {
+          "count": 119,
+          "estimated_lag_p95_ms": 51,
+          "first": 232834,
+          "gain": 17,
+          "last": 309431,
+          "output_peak": 696,
+          "picture_clock_p95_samples": 3221,
+          "source_peak": 4096
+        },
+        {
+          "count": 120,
+          "estimated_lag_p95_ms": 50,
+          "first": 335233,
+          "gain": 17,
+          "last": 410265,
+          "output_peak": 0,
+          "picture_clock_p95_samples": 3517,
+          "source_peak": 0
+        },
+        {
+          "count": 115,
+          "estimated_lag_p95_ms": 52,
+          "first": 436166,
+          "gain": 17,
+          "last": 511943,
+          "output_peak": 696,
+          "picture_clock_p95_samples": 3379,
+          "source_peak": 4096
+        }
+      ],
+      "version": "0.2.49",
+      "recording": {
+        "frames": 289,
+        "pcm_samples": 551936,
+        "programme_peaks": [
+          4163,
+          4136,
+          4133,
+          4119,
+          4160
+        ]
+      }
+    },
+    {
+      "detached": true,
+      "fps": 30,
+      "native_silent": false,
+      "os": "windows",
+      "stages": [
+        {
+          "count": 119,
+          "estimated_lag_p95_ms": 51,
+          "first": 59547,
+          "gain": 40,
+          "last": 134887,
+          "output_peak": 1638,
+          "picture_clock_p95_samples": 3266,
+          "source_peak": 4096
+        },
+        {
+          "count": 121,
+          "estimated_lag_p95_ms": 50,
+          "first": 146705,
+          "gain": 0,
+          "last": 221486,
+          "output_peak": 0,
+          "picture_clock_p95_samples": 3348,
+          "source_peak": 4096
+        },
+        {
+          "count": 122,
+          "estimated_lag_p95_ms": 48,
+          "first": 233205,
+          "gain": 17,
+          "last": 308255,
+          "output_peak": 696,
+          "picture_clock_p95_samples": 3232,
+          "source_peak": 4096
+        },
+        {
+          "count": 122,
+          "estimated_lag_p95_ms": 49,
+          "first": 334501,
+          "gain": 17,
+          "last": 409944,
+          "output_peak": 0,
+          "picture_clock_p95_samples": 3051,
+          "source_peak": 0
+        },
+        {
+          "count": 123,
+          "estimated_lag_p95_ms": 50,
+          "first": 435545,
+          "gain": 17,
+          "last": 511224,
+          "output_peak": 696,
+          "picture_clock_p95_samples": 3347,
+          "source_peak": 4096
+        }
+      ],
+      "version": "0.2.49",
+      "recording": {
+        "frames": 356,
+        "pcm_samples": 567296,
+        "programme_peaks": [
+          4163,
+          4136,
+          4133,
+          4119,
+          4160
+        ]
+      },
+      "loopback": {
+        "frames": 356,
+        "pcm_samples": 567296,
+        "programme_peaks": [
+          4163,
+          4136,
+          4133,
+          4119,
+          4160
+        ]
+      }
+    },
+    {
+      "detached": true,
+      "fps": 25,
+      "native_silent": true,
+      "os": "windows",
+      "stages": [
+        {
+          "count": 122,
+          "estimated_lag_p95_ms": 58,
+          "first": 59277,
+          "gain": 0,
+          "last": 134853,
+          "output_peak": 0,
+          "picture_clock_p95_samples": 3602,
+          "source_peak": 4096
+        }
+      ],
+      "version": "0.2.49",
+      "recording": {
+        "frames": 80,
+        "pcm_samples": 151552,
+        "programme_peaks": [
+          4163
+        ]
+      }
+    }
+  ]
+}

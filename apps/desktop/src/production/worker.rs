@@ -305,6 +305,21 @@ impl Run {
         }
         Some((state.input?, key))
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn listener(&self, session: &str) -> Option<(SocketAddr, String)> {
+        let state = self.shared.lock().ok()?;
+        let endpoint = state.operator.as_ref()?;
+        if self.stopping()
+            || state.stale()
+            || state.result.is_some()
+            || endpoint.session.as_deref() != Some(session)
+            || state.snapshot["session_id"] != session
+            || state.snapshot["source"] != "publishing"
+        {
+            return None;
+        }
+        Some((endpoint.addr, endpoint.token.clone()))
+    }
     pub fn preview(&self, canvas: Option<Canvas>) {
         self.shared.lock().unwrap().preview = canvas;
     }
@@ -438,7 +453,7 @@ fn manage(
     );
     let connection = connect(&mut p, config)?;
     state.lock().unwrap().input = Some(connection.input);
-    if !probe && config["scene_host"].is_object() {
+    if !probe && config["app"] == "studio" && config["scene"].is_object() {
         state.lock().unwrap().operator = Some(connection.clone());
     }
     let mut last_good = Instant::now();

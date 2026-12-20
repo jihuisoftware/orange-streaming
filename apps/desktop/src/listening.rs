@@ -1,7 +1,13 @@
 //! Playback of the authenticated, session-bound programme on the operator's output device.
+#[cfg(windows)]
 pub(crate) mod device;
-#[cfg(test)]
+#[cfg(target_os = "macos")]
+#[path = "listening/apple.rs"]
+pub(crate) mod device;
+pub(crate) mod studio;
+#[cfg(all(test, windows))]
 mod tests;
+#[cfg(windows)]
 use crate::room::RoomStore;
 use eframe::egui;
 use orange_program::{
@@ -9,6 +15,8 @@ use orange_program::{
     monitor_feed::{Block, RATE, SAMPLES, VERSION},
 };
 use serde_json::{Value, json};
+#[cfg(windows)]
+use std::sync::mpsc;
 use std::{
     collections::VecDeque,
     error::Error,
@@ -16,8 +24,7 @@ use std::{
     net::{Shutdown, SocketAddr, TcpStream},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU8, Ordering},
-        mpsc,
+        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -56,10 +63,12 @@ struct Playback {
     input_peak: u16,
     output_peak: u16,
     resets: u64,
+    lag_ms: Option<u64>,
 }
 impl Playback {
     fn clear(&mut self) {
         self.clock = None;
+        self.lag_ms = None;
         self.pictures.clear();
         self.input_peak = 0;
         self.output_peak = 0;
@@ -71,7 +80,8 @@ impl Playback {
             return None;
         }
         Some(
-            (sample + (age.as_micros() * u128::from(RATE) / 1_000_000) as u64)
+            sample
+                .saturating_add((age.as_micros() * u128::from(RATE) / 1_000_000) as u64)
                 .min(end.saturating_sub(1)),
         )
     }
@@ -84,11 +94,79 @@ impl Playback {
             .cloned()
     }
 }
+trait Output {
+    fn id(&self) -> &str;
+    fn label(&self) -> &str;
+    fn still_default(&self) -> Result<bool>;
+    fn reset(&mut self) -> Result<()>;
+    fn write(
+        &mut self,
+        sample: u64,
+        pcm: &[i16; SAMPLES],
+        gain: u8,
+    ) -> Result<(bool, u16, Option<u64>)>;
+}
+impl Output for device::Sink {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn label(&self) -> &str {
+        &self.label
+    }
+    fn still_default(&self) -> Result<bool> {
+        self.still_default()
+    }
+    fn reset(&mut self) -> Result<()> {
+        self.reset()
+    }
+    fn write(
+        &mut self,
+        sample: u64,
+        pcm: &[i16; SAMPLES],
+        gain: u8,
+    ) -> Result<(bool, u16, Option<u64>)> {
+        let (reset, peak) = self.write(sample, pcm, gain)?;
+        Ok((reset, peak, self.playing_sample()?))
+    }
+}
+type OpenOutput = fn(&str) -> Result<Box<dyn Output>>;
+fn native_output(id: &str) -> Result<Box<dyn Output>> {
+    Ok(Box::new(device::Sink::open(id)?))
+}
+struct Policy {
+    reconnect: bool,
+    open: OpenOutput,
+}
 struct Control {
+    policy: Policy,
     running: AtomicBool,
     gain: AtomicU8,
+    resume_after_ms: AtomicU64,
     socket: Mutex<Option<TcpStream>>,
     state: Mutex<Playback>,
+}
+impl Control {
+    // The UI is the only writer. After unmuting, skip anything captured
+    // while local playback was muted, including queued network blocks.
+    fn volume(&self, percent: u8) {
+        let percent = percent.min(100);
+        if self.gain.load(Ordering::Acquire) == 0 && percent != 0 {
+            let boundary = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+            self.resume_after_ms.store(boundary, Ordering::Release);
+        }
+        self.gain.store(percent, Ordering::Release);
+    }
+    fn gain_for(&self, captured_ms: u64) -> u8 {
+        let gain = self.gain.load(Ordering::Acquire);
+        if captured_ms <= self.resume_after_ms.load(Ordering::Acquire) {
+            0
+        } else {
+            gain
+        }
+    }
 }
 struct Live {
     session: String,
@@ -103,10 +181,13 @@ impl Live {
         canvas: Canvas,
         prefs: Prefs,
         ctx: egui::Context,
+        policy: Policy,
     ) -> Self {
         let control = Arc::new(Control {
+            policy,
             running: true.into(),
             gain: prefs.gain().into(),
+            resume_after_ms: 0.into(),
             socket: Default::default(),
             state: Default::default(),
         });
@@ -119,9 +200,18 @@ impl Live {
                 {
                     let mut view = inner.state.lock().unwrap();
                     view.clear();
-                    view.status = result
-                        .err()
-                        .map_or_else(String::new, |e| format!("监听中断，正在重连：{e}"));
+                    view.status = result.err().map_or_else(String::new, |e| {
+                        if inner.policy.reconnect {
+                            format!("监听中断，正在重连：{e}")
+                        } else {
+                            format!("节目监听已停止，请检查设备后重新开启。{e}")
+                        }
+                    });
+                }
+                if !inner.policy.reconnect {
+                    inner.running.store(false, Ordering::Release);
+                    ctx.request_repaint();
+                    return;
                 }
                 ctx.request_repaint();
                 for _ in 0..20 {
@@ -192,15 +282,22 @@ fn play(
         || h["canvas"] != canvas.key()
         || h["rate"] != RATE
         || h["block_samples"] != SAMPLES
+        || h.get("loopback")
+            .is_none_or(|value| !value.is_null() && !value.is_string())
     {
         return Err("媒体进程未提供本场监听".into());
     }
-    let mut sink = device::Sink::open(device)?;
-    if conflicts_with_loopback(&h, &sink.id) {
+    if !c.running.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let mut sink = (c.policy.open)(device)?;
+    if conflicts_with_loopback(&h, sink.id()) {
         return Err("该设备正在采集系统声音，请选择其他监听设备以免回声".into());
     }
     c.state.lock().unwrap().connections += 1;
     let mut check = Instant::now();
+    let mut muted = c.gain.load(Ordering::Acquire) == 0;
+    let mut resumed = c.resume_after_ms.load(Ordering::Acquire);
     while c.running.load(Ordering::Acquire) {
         let block = Block::read(&mut input)?;
         if !c.running.load(Ordering::Acquire) {
@@ -214,7 +311,9 @@ fn play(
             // Reconnect at the live edge after a stall; do not replay buffered speech.
             return Err("监听数据已过期".into());
         }
-        if device.is_empty() && check.elapsed() > Duration::from_secs(1) {
+        if device.is_empty()
+            && (!c.policy.reconnect || check.elapsed() > Duration::from_millis(400))
+        {
             if !sink.still_default()? {
                 return Err("默认播放设备已切换".into());
             }
@@ -233,12 +332,21 @@ fn play(
             .map(|s| s.unsigned_abs())
             .max()
             .unwrap_or(0);
-        let (reset, output_peak) =
-            sink.write(block.sample, &block.pcm, c.gain.load(Ordering::Acquire))?;
-        let sample = sink.playing_sample()?;
+        let gain = c.gain_for(block.captured_ms);
+        let boundary = c.resume_after_ms.load(Ordering::Acquire);
+        let flush = muted != (gain == 0) || resumed != boundary;
+        resumed = boundary;
+        if flush {
+            sink.reset()?;
+            muted = gain == 0;
+        }
+        if !c.running.load(Ordering::Acquire) {
+            break;
+        }
+        let (reset, output_peak, sample) = sink.write(block.sample, &block.pcm, gain)?;
         {
             let mut view = c.state.lock().unwrap();
-            if reset {
+            if reset || flush {
                 view.clear();
                 view.resets += 1;
             }
@@ -248,9 +356,15 @@ fn play(
                 }
                 view.pictures.push_back((block.sample, img));
             }
-            view.clock = sample.map(|s| (Instant::now(), s, sink.next));
+            view.clock = sample.map(|s| (Instant::now(), s, block.sample + SAMPLES as u64));
+            let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
+            view.lag_ms = sample.map(|s| {
+                now.saturating_sub(block.captured_ms)
+                    + block.sample.saturating_sub(s) * 1000 / u64::from(RATE)
+            });
             view.status.clear();
-            view.label.clone_from(&sink.label);
+            view.label.clear();
+            view.label.push_str(sink.label());
             view.input_peak = input_peak;
             view.output_peak = output_peak;
         }
@@ -258,11 +372,15 @@ fn play(
     }
     Ok(())
 }
+#[cfg(windows)]
 type Devices = Vec<(String, String)>;
 pub struct Settings {
     pub prefs: Prefs,
+    #[cfg(windows)]
     devices: Devices,
+    #[cfg(windows)]
     reading: Option<mpsc::Receiver<std::result::Result<Devices, String>>>,
+    #[cfg(windows)]
     scanned: bool,
     error: String,
 }
@@ -270,12 +388,16 @@ impl Settings {
     pub fn new(prefs: Prefs) -> Self {
         Self {
             prefs,
+            #[cfg(windows)]
             devices: vec![],
+            #[cfg(windows)]
             reading: None,
+            #[cfg(windows)]
             scanned: false,
             error: String::new(),
         }
     }
+    #[cfg(windows)]
     fn scan(&mut self, ctx: egui::Context) {
         let (tx, rx) = mpsc::channel();
         self.reading = Some(rx);
@@ -285,23 +407,27 @@ impl Settings {
             ctx.request_repaint();
         });
     }
-    pub fn show(&mut self, ui: &mut egui::Ui, store: &RoomStore) -> bool {
-        if let Some(rx) = &self.reading
-            && let Ok(result) = rx.try_recv()
-        {
-            self.reading = None;
-            match result {
-                Ok(devices) => {
+    #[cfg(windows)]
+    fn choose_output(&mut self, ui: &mut egui::Ui) {
+        if let Some(rx) = &self.reading {
+            match rx.try_recv() {
+                Ok(Ok(devices)) => {
                     self.devices = devices;
                     self.error.clear();
+                    self.reading = None;
                 }
-                Err(e) => self.error = e,
+                Ok(Err(e)) => {
+                    self.error = e;
+                    self.reading = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.error = "读取播放设备的任务中断，请重试".into();
+                    self.reading = None;
+                }
             }
         }
-        if !self.scanned {
-            self.scan(ui.ctx().clone());
-        }
-        let old = self.prefs.clone();
+
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_label("监听设备")
                 .selected_text(if self.prefs.device.is_empty() {
@@ -334,10 +460,24 @@ impl Settings {
                 self.scan(ui.ctx().clone());
             }
         });
+    }
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        #[cfg(windows)]
+        self.choose_output(ui);
+        #[cfg(target_os = "macos")]
+        ui.weak("节目监听使用 Mac 系统默认播放设备");
         ui.horizontal_wrapped(|ui| {
             ui.add(egui::Slider::new(&mut self.prefs.volume, 0..=100).text("监听音量 %"));
             ui.checkbox(&mut self.prefs.muted, "监听静音");
         });
+    }
+    #[cfg(windows)]
+    pub fn show(&mut self, ui: &mut egui::Ui, store: &RoomStore) -> bool {
+        if !self.scanned {
+            self.scan(ui.ctx().clone());
+        }
+        let old = self.prefs.clone();
+        self.controls(ui);
         if old != self.prefs
             && let Err(e) = store.save_monitor(&self.prefs)
         {
@@ -349,12 +489,14 @@ impl Settings {
         self.prefs != old
     }
 }
+#[cfg(windows)]
 pub struct Panel {
     addr: SocketAddr,
     token: String,
     live: Option<Live>,
     texture: Option<(u64, egui::TextureHandle)>,
 }
+#[cfg(windows)]
 impl Panel {
     pub fn new(addr: SocketAddr, token: String) -> Self {
         Self {
@@ -394,9 +536,7 @@ impl Panel {
                 restart = true;
                 self.stop();
             } else {
-                live.control
-                    .gain
-                    .store(settings.prefs.gain(), Ordering::Release);
+                live.control.volume(settings.prefs.gain());
             }
         }
         if self.active() {
@@ -411,6 +551,10 @@ impl Panel {
                 canvas,
                 settings.prefs.clone(),
                 ui.ctx().clone(),
+                Policy {
+                    reconnect: true,
+                    open: native_output,
+                },
             ));
         }
         let Some(live) = &self.live else {

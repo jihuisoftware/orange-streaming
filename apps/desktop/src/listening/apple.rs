@@ -1,4 +1,5 @@
-//! Default-output AVAudioEngine. This graph never attaches an input node.
+//! Shared default-output AVAudioEngine for audition and live listening.
+//! This graph never attaches an input node.
 use super::{Result, SAMPLES};
 use block2::RcBlock;
 use objc2::{
@@ -8,7 +9,42 @@ use objc2::{
 use objc2_avf_audio::{AVAudioEngine, AVAudioFormat, AVAudioPCMBuffer, AVAudioPlayerNode};
 use std::sync::Arc;
 
-pub(super) struct Sink {
+fn output_id() -> Result<u32> {
+    use objc2_core_audio::{
+        AudioObjectGetPropertyData, AudioObjectPropertyAddress,
+        kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
+        kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    };
+    use std::ptr::NonNull;
+    let mut address = AudioObjectPropertyAddress {
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let mut id = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // The default output property is exactly one AudioDeviceID.
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            kAudioObjectSystemObject as u32,
+            NonNull::from(&mut address),
+            0,
+            std::ptr::null(),
+            NonNull::from(&mut size),
+            NonNull::from(&mut id).cast(),
+        )
+    };
+    if status != 0 || size != 4 || id == 0 {
+        return Err("无法确认 Mac 默认播放设备".into());
+    }
+    Ok(id)
+}
+
+pub(crate) struct Sink {
+    pub id: String,
+    pub label: String,
+    output: u32,
+    origin: Option<u64>,
     engine: Retained<AVAudioEngine>,
     node: Retained<AVAudioPlayerNode>,
     format: Retained<AVAudioFormat>,
@@ -16,7 +52,11 @@ pub(super) struct Sink {
     next: Option<u64>,
 }
 impl Sink {
-    pub(super) fn open(_: &str) -> Result<Self> {
+    pub fn open(wanted: &str) -> Result<Self> {
+        if !wanted.is_empty() {
+            return Err("请使用 Mac 系统默认输出".into());
+        }
+        let output = output_id()?;
         autoreleasepool(|_| unsafe {
             let engine = AVAudioEngine::new();
             let hardware = engine.outputNode().outputFormatForBus(0);
@@ -36,7 +76,15 @@ impl Sink {
             engine
                 .startAndReturnError()
                 .map_err(|_| "无法启动 Mac 试听输出")?;
+            if output != output_id()? {
+                engine.stop();
+                return Err("播放设备已变化".into());
+            }
             Ok(Self {
+                id: format!("mac-output-{output}"),
+                label: "Mac 系统默认输出".into(),
+                output,
+                origin: None,
                 engine,
                 node,
                 format,
@@ -45,21 +93,38 @@ impl Sink {
             })
         })
     }
-    pub(super) fn still_default(&self) -> Result<bool> {
-        Ok(unsafe { self.engine.isRunning() })
+    pub fn still_default(&self) -> Result<bool> {
+        Ok(unsafe { self.engine.isRunning() } && output_id()? == self.output)
     }
-    pub(super) fn reset(&mut self) -> Result<()> {
+    pub fn reset(&mut self) -> Result<()> {
         unsafe {
             self.node.stop();
         }
         self.next = None;
+        self.origin = None;
         self.queued = Arc::new(());
         Ok(())
     }
-    pub(super) fn write(&mut self, sample: u64, pcm: &[i16; SAMPLES], gain: u8) -> Result<()> {
+    pub fn playing_sample(&self) -> Result<Option<u64>> {
+        let (Some(origin), Some(next)) = (self.origin, self.next) else {
+            return Ok(None);
+        };
+        Ok(autoreleasepool(|_| unsafe {
+            let render = self.node.lastRenderTime()?;
+            let time = self.node.playerTimeForNodeTime(&render)?;
+            if !time.isSampleTimeValid() || time.sampleRate() != 48000. {
+                return None;
+            }
+            let offset = u64::try_from(time.sampleTime()).ok()?;
+            Some(origin.saturating_add(offset).min(next))
+        }))
+    }
+    pub fn write(&mut self, sample: u64, pcm: &[i16; SAMPLES], gain: u8) -> Result<(bool, u16)> {
         // Each completion block retains one token. No application state or
         // pointers into Rust sample storage are shared with the render callback.
-        if self.next.is_some_and(|next| next != sample) || Arc::strong_count(&self.queued) > 4 {
+        let reset =
+            self.next.is_some_and(|next| next != sample) || Arc::strong_count(&self.queued) > 4;
+        if reset {
             self.reset()?;
         }
         autoreleasepool(|_| unsafe {
@@ -80,7 +145,9 @@ impl Sink {
                 .as_ref()
                 .ok_or("无效的试听缓冲区")?;
             let out = std::slice::from_raw_parts_mut(plane.as_ptr(), SAMPLES);
+            let mut peak = 0;
             for (dst, &src) in out.iter_mut().zip(pcm) {
+                peak = peak.max((u32::from(src.unsigned_abs()) * u32::from(gain) / 100) as u16);
                 *dst = f32::from(src) * f32::from(gain) / 3276800.;
             }
             let token = self.queued.clone();
@@ -92,8 +159,9 @@ impl Sink {
             if self.next.is_some() && !self.node.isPlaying() {
                 self.node.play();
             }
+            self.origin.get_or_insert(sample);
             self.next = Some(sample + SAMPLES as u64);
-            Ok(())
+            Ok((reset, peak))
         })
     }
 }

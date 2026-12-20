@@ -12,6 +12,43 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 4. 试录使用 25 fps 的预览时钟，每个声音块为 40 毫秒。重复重绘不会重复写入声音。编辑器卡顿或暂停刷新造成时钟跳变时，超出追赶上限的空档补静音，并显示补入的块数。正式长录请使用「录制与推流」或 Windows 直播中控。
 5. 增减输入或切换场景会停止本次试录，已取得的部分可继续另存。切换场景还会断开预览输入。收起调音台不会断开设备。点击「断开预览音频」结束预览设备输入和试听。音频设备选择、演练设置与试录均不写入场景包或房间。
 
+### 独立工作台节目监听
+
+录制或推流开始后，打开「录制与推流 → 节目监看」。默认只看画面。请先戴上耳机，核对「本机监听设置」中的音量和播放设备，再点击「开启节目监听」。初始音量为 40%。Windows 可点「刷新播放设备」另选输出，Mac 开发版使用系统默认播放设备。
+
+- 监听只播放本场混音的「监听」列。修改调音台路由后，点「应用调音台参数」。节目画面在取得设备时钟后跟随播放位置，界面显示本机估计延迟。该数值不包含耳机的声学传输或第三方平台缓冲。
+- 监听音量和「监听静音」只影响本机播放。默认按住提问时暂停本机监听，松开后恢复之前的音量和静音状态。已送入节目的麦克风仍可能播出你的声音。
+- 为避免回声，Windows 不能在同一设备上同时采集系统声和播放节目。更换系统声来源前先「关闭节目监听」。多房间同时使用时，也要核对其他应用和房间的系统声来源。
+- 关闭输出面板、切换监看画幅、进入备用、设备中断或切换默认播放设备后，请核对状态并手动重新开启。关闭监听不会中断录像和推流。外部 RTMP 直接转推不提供本机解码监听。
+
+关闭输出面板时，独立工作台会丢弃本次监听的设备选择和音量设置。再次打开前请核对输出设备。仅收起「本机监听设置」会保留当前播放。要更改系统声音来源，需等到原来的监听订阅断开。Windows 原有房间仍使用自己保存的排练与直播监听偏好。
+
+### 节目监听复验
+
+Windows 测试需要可用的 FFmpeg 和 Node.js，使用当前发布版媒体进程。先运行内存播放时钟测试，用固定测试图和脉冲检查音量、提问静音和监听路由。25 fps 只录制，30 fps 同时发送竖屏到本机回环接收器。此步骤不打开真实播放设备。
+
+```powershell
+cargo build --release --locked -p orange-media-worker -p orange-avatar-worker
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/listen-$([guid]::NewGuid())").FullName
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+cargo test --workspace --locked --bin orange-streaming production::tests::listening::session_bound_monitor_playback -- --ignored --exact --nocapture
+if ($LASTEXITCODE) { throw "监听回环测试失败" }
+node tools/test-support/studio-listening-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
+```
+
+如需核对真实默认播放设备时钟，在同一终端另跑以下测试。测试只向设备写入全零采样，不修改系统音量，不采集麦克风或系统声。报告同时核对上一组回环结果。
+
+```powershell
+cargo test --workspace --locked --bin orange-streaming production::tests::listening::muted_default_endpoint_clock -- --ignored --exact --nocapture
+if ($LASTEXITCODE) { throw "设备静音时钟测试失败" }
+node tools/test-support/studio-listening-report.mjs $env:ORANGE_OUTPUT_TEST_HOME $env:ORANGE_OUTPUT_TEST_HOME
+```
+
+Mac 原生开发包可在构建时传入 `ORANGE_TEST_STUDIO_LISTENING=1` 和指向 FFmpeg 工具目录的 `FFMPEG_BIN`。需要真实时钟静音检查时再设 `ORANGE_TEST_SILENT_CLOCK=1`。执行 `sh packaging/macos/build.sh` 后核对输出目录的 `listening.json`。
+
+报告中 `picture_clock_p95_samples` 是观测到的监看缩略图与设备播放位置之差的 P95，以 48 kHz 采样计数。除以 48 可换算成毫秒。`estimated_lag_p95_ms` 从监听出块时标和实际提交的采样位置估算。内存时钟固定模拟一块缓冲，真实设备全零写入只验证设备时钟和画面对时。两者均不能验证耳机发声、漏音、物理拔插或回声。[Windows 复验结果](evidence/windows-0.2.49-monitor.json)
+
 ## 检查共享通路
 
 在「独立场景制作」点击「音频共享自检」。测试工作台和媒体进程通过同一个独立采集进程接收递增的 48 kHz 合成采样值。不会访问音频设备、播放声音、连接推流平台或生成录音。完成后可点「保存音频报告」。也可使用 `orange-streaming.exe --check-audio 新文件.json`，Mac 本机可运行 `"Orange Streaming.app/Contents/MacOS/orange-streaming" --check-audio 新文件.json`。请检查退出码和报告，已有文件不会被覆盖。

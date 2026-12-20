@@ -173,6 +173,10 @@ impl Live {
         self.question.insert_str(0, "试播杯，");
         self.question.clone()
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn monitoring_pause(&self) -> bool {
+        self.voice.monitoring_pause()
+    }
     pub(crate) fn guard_voice(&mut self, ctx: &egui::Context, snapshot: Option<&Value>) {
         self.model.tick(ctx);
         self.voice_allowed = self.waiting.is_none() && snapshot.is_some();

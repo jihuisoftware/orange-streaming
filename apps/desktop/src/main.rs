@@ -6,7 +6,7 @@ mod characters;
 mod dialogue;
 #[cfg(any(windows, target_os = "macos"))]
 mod history;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod listening;
 #[cfg(windows)]
 mod microphone;

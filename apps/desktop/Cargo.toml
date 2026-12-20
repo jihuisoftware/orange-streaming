@@ -41,7 +41,8 @@ objc2 = "0.6"
 objc2-foundation={version="0.3.2",default-features=false,features=["std","NSBundle","NSString","NSLocale","NSError","NSOperation"]}
 objc2-speech={version="0.3.2",default-features=false,features=["std","block2","objc2-avf-audio","SFSpeechRecognitionRequest","SFSpeechRecognitionResult","SFSpeechRecognitionTask","SFSpeechRecognizer","SFTranscription"]}
 block2="0.6"
-objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","block2","AVAudioEngine","AVAudioPlayerNode","AVAudioMixerNode","AVAudioBuffer","AVAudioFormat","AVAudioNode","AVAudioTypes","AVAudioIONode"]}
+objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","block2","AVAudioEngine","AVAudioPlayerNode","AVAudioMixerNode","AVAudioBuffer","AVAudioFormat","AVAudioNode","AVAudioTypes","AVAudioIONode","AVAudioTime"]}
+objc2-core-audio = {version="0.3.2",default-features=false,features=["std","AudioHardware"]}
 
 [target.'cfg(windows)'.dependencies]
 orange-credentials={path="../../crates/credentials"}

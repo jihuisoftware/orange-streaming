@@ -421,6 +421,10 @@ impl Panel {
         });
         self.speaker
             .guard_voice(ui.ctx(), voice.map(|status| &status.snapshot));
+        #[cfg(any(windows, target_os = "macos"))]
+        if cover || self.active.as_ref().is_none_or(|run| run.stopping()) {
+            self.viewer.player.stop();
+        }
         if !self.open {
             if let Some(run) = &self.active {
                 run.preview(None);
@@ -436,6 +440,7 @@ impl Panel {
                         ui.strong("结束录像和所有推流？");
                         if ui.button("确认结束本场").clicked() {
                             run.stop();
+                            self.viewer=Default::default();
                             self.ending = false;
                         }
                         if ui.button("继续播出").clicked() {
@@ -797,6 +802,7 @@ impl Panel {
             return;
         }
         if s["source"] != "publishing" {
+            self.viewer = Default::default();
             ui.label("正在检查并准备节目…");
             return;
         }
@@ -837,6 +843,8 @@ impl Panel {
                     }else if ui.button("退出静音备用…").clicked(){self.resume=Some(key);}
                     }else{ui.add_enabled(false,egui::Button::new("退出静音备用…"));}
                 }else if ui.button("紧急遮挡并静音  F6").clicked() && let Some(cmd)=cover_command(s){
+                    #[cfg(any(windows,target_os="macos"))]
+                    self.viewer.player.stop();
                     run.send(cmd);
                 }
             }
@@ -864,6 +872,8 @@ impl Panel {
         if self.host.enabled && s["handoff"].is_object() {
             self.speaker.show(ui, run, s, self.host.review_required());
         }
+        #[cfg(any(windows, target_os = "macos"))]
+        self.viewer.player.question(self.speaker.monitoring_pause());
         self.chat.show(
             ui,
             s,

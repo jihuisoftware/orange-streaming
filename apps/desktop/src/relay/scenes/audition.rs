@@ -2,6 +2,8 @@
 //! on startup, or in the live desk. The renderer never waits on a device call.
 mod desk;
 mod trial;
+#[cfg(any(windows, target_os = "macos"))]
+use crate::listening::device::Sink;
 use eframe::egui;
 use orange_capture::player::Players;
 use orange_program::{
@@ -16,12 +18,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-#[cfg(target_os = "macos")]
-mod apple;
-#[cfg(windows)]
-use crate::listening::device::Sink;
-#[cfg(target_os = "macos")]
-use apple::Sink;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const STEP: u64 = SAMPLES as u64;

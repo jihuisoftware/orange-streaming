@@ -2,6 +2,8 @@
 //! explicitly configured disposable roots and loopback test receivers.
 use super::*;
 mod host;
+#[cfg(any(windows, target_os = "macos"))]
+mod listening;
 mod passthrough;
 mod rooms;
 use orange_program::scene::transition::Effect;
