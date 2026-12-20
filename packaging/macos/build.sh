@@ -67,6 +67,15 @@ else
     export ORANGE_EXCHANGE_IN="$1"
 fi
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming scene_studio::tests::native_scene_exchange -- --exact --ignored --nocapture
+# Optional edit of a Windows room fixture. Only the fixed test room is accepted.
+if [ -n "${ORANGE_TEST_ROOM_IN:-}" ]; then
+    test -f "$ORANGE_TEST_ROOM_IN"
+    ORANGE_ROOM_STAGE=edit ORANGE_ROOM_IN="$ORANGE_TEST_ROOM_IN" ORANGE_ROOM_OUT="$out/edit" \
+        cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming scene_studio::transfer::tests::native_room_handoff -- --exact --ignored --nocapture
+    test -s "$out/edit/room.orange-room"
+    test -s "$out/edit/room.json"
+fi
+
 # Verify the packaged native codecs and worker without opening real devices
 # or contacting platforms. The optional RTMP listeners use loopback only.
 export ORANGE_OUTPUT_TEST_HOME="$out/output"
@@ -77,6 +86,11 @@ cargo test --locked --target "$target" -p orange-streaming --bin orange-streamin
 test -s "$out/output/local/sync.json"
 test -s "$out/output/interrupted/result.json"
 if [ "${ORANGE_TEST_STUDIO_SPEECH:-0}" = 1 ]; then
+    if [ -n "${ORANGE_TEST_ROOM_IN:-}" ]; then
+        mkdir "$out/room-playback"
+        ORANGE_OUTPUT_TEST_HOME="$out/room-playback" ORANGE_ROOM_IN="$out/edit/room.orange-room" ORANGE_ROOM_EDITED=1 \
+            cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::host::migrated_room_plays_only_after_explicit_binding -- --exact --ignored --nocapture
+    fi
     cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::host::studio_script_handoff -- --ignored --exact --nocapture
     for actor in orange-duck studio-fox seed-san; do
         test -s "$out/output/host-script-$actor/result.json"

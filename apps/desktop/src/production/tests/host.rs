@@ -352,3 +352,109 @@ fn studio_isolates_viewer_questions_and_clears_operator_memory() {
     )
     .unwrap();
 }
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "native room handoff recording with the installed local Mandarin voice, no capture devices"]
+fn migrated_room_plays_only_after_explicit_binding() {
+    let (dir, _, mut panel) = prepare("transferred");
+    let root = path("ORANGE_OUTPUT_TEST_HOME").join(if cfg!(windows) {
+        "Orange Streaming/SceneStudio"
+    } else {
+        "Library/Application Support/Orange Streaming/SceneStudio"
+    });
+    let deck = crate::scene_studio::transfer::tests::install_playback_fixture(&root);
+    let mut scene = deck.current().clone();
+    let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(&root))).independent();
+    panel.bind_room(2, &root.join("rooms/2"));
+    assert_eq!(panel.profile.bitrate_kbps, 5400);
+    assert!(panel.profile.encoder.is_none());
+    assert!(scene.bindings().is_empty() && scene.layers.iter().any(|l| l.needs_capture()));
+    assert!(editor.ready().is_none() && !panel.host.enabled && !panel.busy());
+    panel.host.enabled = true;
+    let key = scene.host().unwrap().to_owned();
+    assert!(panel.host.freeze(&editor, Some(&key)).is_err());
+    let actor = orange_avatar::Asset::Builtin {
+        id: "orange-duck".into(),
+    };
+    assert_eq!(actor.content_digest().unwrap(), key);
+    // The operator explicitly removes the unbound camera for this recording.
+    // Start on test bars, then cut to the imported actor scene.
+    scene
+        .layers
+        .retain(|l| !matches!(l.input, Input::Capture { .. }));
+    editor = Editor::with_assets(Deck::default(), Ok(ImageStore::new(&root))).independent();
+    editor.select_actor(&actor, "小橘");
+    assert!(
+        panel
+            .host
+            .freeze(&editor, Some(&key))
+            .unwrap_err()
+            .contains("音色")
+    );
+    let ctx = egui::Context::default();
+    panel.host.visible = true;
+    let mut frame = |events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200., 1500.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| panel.host.show(ui, &editor));
+            },
+        )
+    };
+    frame(vec![]);
+    let pos = frame(vec![])
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == "确认使用本机默认音色" => {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .expect("local voice requires confirmation");
+    let click = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(vec![egui::Event::PointerMoved(pos), click(true)]);
+    frame(vec![click(false)]);
+    let config = panel.config(&editor, &nonce().unwrap()).unwrap();
+    assert_eq!(config["standby"]["message"], "马上回来");
+    assert_eq!(
+        config["scene_host"]["rundown"]["materials"]["cards"][0]["code"],
+        "cup"
+    );
+    assert_eq!(
+        config["scene_host"]["rundown"]["presenters"][&key]["voice"]["rate_percent"],
+        105
+    );
+    begin(&mut panel, &editor);
+    let run = current(&panel);
+    let before = wait(run, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 850
+    });
+    assert_eq!(cursor(&before), 0);
+    run.send(json!({"command":"take_scene","scene":scene,"expected":before["scene"]["version"],"captures":{}}));
+    let played = wait(run, |s| {
+        s["scene"]["host_present"] == true
+            && s["rundown"]["state"] == "playing"
+            && cursor(s) > 57600
+    });
+    assert!(played["scene"]["renderer_pid"].is_number());
+    stop(&mut panel);
+    assert_eq!(movies(&dir).len(), 1);
+    println!(
+        "Imported studio room: voice confirmed, {} script samples, no capture bindings",
+        cursor(&played)
+    );
+}

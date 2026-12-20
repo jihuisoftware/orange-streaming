@@ -5,6 +5,8 @@ pub(crate) mod rooms;
 pub(crate) mod team;
 #[cfg(test)]
 mod tests;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod transfer;
 use crate::relay::scenes::Editor;
 use eframe::egui;
 use orange_avatar::{Asset, Pack};
@@ -58,7 +60,11 @@ impl Draft {
             format!("无法独占场景草稿，请关闭另一个场景制作窗口并检查目录权限。{e}")
         })?;
         let path = root.join("draft.json");
-        let deck: Deck = match File::open(&path) {
+        let deck = Self::read(&path)?;
+        Ok((Self { path, _lock: lock }, deck))
+    }
+    fn read(path: &Path) -> Result<Deck> {
+        let deck: Deck = match File::open(path) {
             Ok(file) => {
                 if file.metadata()?.len() > MAX_DRAFT {
                     return Err("草稿超出大小限制，未修改原文件".into());
@@ -69,7 +75,7 @@ impl Draft {
             Err(e) => return Err(e.into()),
         };
         deck.validate()?;
-        Ok((Self { path, _lock: lock }, deck))
+        Ok(deck)
     }
     fn save(&self, deck: &Deck) -> Result<()> {
         deck.validate()?;
@@ -90,6 +96,8 @@ struct Studio {
     draft: Draft,
     #[cfg(any(windows, target_os = "macos"))]
     team: Option<Box<team::Window>>,
+    #[cfg(any(windows, target_os = "macos"))]
+    handoff: transfer::Panel,
     window_probe: crate::window_probe::Panel,
     sound_probe: crate::production::worker::audio_check::Panel,
     production: crate::production::Panel,
@@ -130,6 +138,8 @@ impl Studio {
             draft,
             #[cfg(any(windows, target_os = "macos"))]
             team: None,
+            #[cfg(any(windows, target_os = "macos"))]
+            handoff: Default::default(),
             window_probe: Default::default(),
             sound_probe: Default::default(),
             production,
@@ -189,7 +199,10 @@ impl Studio {
                     }
                 });
             #[cfg(any(windows, target_os = "macos"))]
-            if let Some(digest) = self.editor.scene_actor_digest()
+            if let Some(digest) = self
+                .editor
+                .scene_actor_digest()
+                .or_else(|| self.production.preferred_actor())
                 && self
                     .editor
                     .programme_host()
@@ -235,7 +248,7 @@ impl Studio {
 
     fn can_switch(&self) -> bool {
         #[cfg(any(windows, target_os = "macos"))]
-        if self.team.is_some() {
+        if self.team.is_some() || self.handoff.visible() {
             return false;
         }
         !self.closing
@@ -267,6 +280,10 @@ impl Studio {
                 if ui.add_enabled(self.team.is_none() && !self.closing,egui::Button::new("团队工作台")).clicked(){
                     self.team=Some(Box::default());
                 }
+                #[cfg(any(windows,target_os="macos"))]
+                if ui.add_enabled(!self.handoff.visible() && !self.closing,egui::Button::new("房间移交")).clicked(){
+                    self.handoff.open();
+                }
                 ui.weak("独立草稿 · 自动保存到本机");
             });
             #[cfg(target_os="macos")]
@@ -290,7 +307,8 @@ impl Studio {
                     let allow_take = !self.closing
                         && !self.archive.visible()
                         && !self.rooms.visible()
-                        && self.team.is_none();
+                        && self.team.is_none()
+                        && !self.handoff.visible();
                     #[cfg(not(any(windows, target_os = "macos")))]
                     let allow_take = !self.closing;
                     self.production.show(ui, &mut self.editor, allow_take);
@@ -304,6 +322,12 @@ impl Studio {
         #[cfg(any(windows, target_os = "macos"))]
         {
             self.team_window(ctx);
+            let mut panel = std::mem::take(&mut self.handoff);
+            panel.show(ctx, Some(self));
+            self.handoff = panel;
+            if self.handoff.busy() && ctx.input(|i| i.viewport().close_requested()) {
+                return;
+            }
             if self.team.as_ref().is_some_and(|t| t.busy())
                 && ctx.input(|i| i.viewport().close_requested())
             {

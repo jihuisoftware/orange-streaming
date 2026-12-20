@@ -23,7 +23,7 @@ pub(super) struct Window {
     message: String,
 }
 
-fn library(root: &Path) -> Result<PathBuf, String> {
+pub(super) fn library(root: &Path) -> Result<PathBuf, String> {
     let path = root
         .parent()
         .ok_or("无法定位本机角色库")?
@@ -139,7 +139,7 @@ impl Rehearsal {
             draft.save(&deck).map_err(|e| e.to_string())?;
         }
         crate::production::host::write_rehearsal(staged.path(), &self.script)?;
-        rooms::Catalog::add_rehearsal(root, &self.name, staged)
+        rooms::Catalog::add_prepared(root, &self.name, staged)
     }
 }
 

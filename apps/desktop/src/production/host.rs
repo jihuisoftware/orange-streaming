@@ -15,19 +15,43 @@ use std::{
 };
 
 const LIMIT: u64 = 1024 * 1024;
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Plan {
-    version: u8,
-    name: String,
-    opening: String,
-    sheet: Rundown,
+pub(crate) struct Plan {
+    pub(crate) version: u8,
+    pub(crate) name: String,
+    pub(crate) opening: String,
+    pub(crate) sheet: Rundown,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) preferred_actor: Option<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub(crate) confirm_voice: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "default_slate")]
+    pub(crate) standby: orange_program::standby::Slate,
 }
+fn default_slate(slate: &orange_program::standby::Slate) -> bool {
+    slate == &orange_program::standby::Slate::default()
+}
+
+#[test]
+fn ordinary_notebooks_keep_the_legacy_field_set() {
+    let value = serde_json::to_value(Plan::default()).unwrap();
+    let obj = value.as_object().unwrap();
+    assert_eq!(obj.len(), 4);
+    for key in ["version", "name", "opening", "sheet"] {
+        assert!(obj.contains_key(key));
+    }
+    assert!(serde_json::from_value::<Plan>(value).unwrap().valid());
+}
+
 impl Default for Plan {
     fn default() -> Self {
         Self {
             version: 1,
             name: "场景主持人".into(),
+            standby: Default::default(),
+            preferred_actor: None,
+            confirm_voice: Default::default(),
             opening: String::new(),
             sheet: Rundown {
                 review_answers: true,
@@ -42,13 +66,24 @@ pub(crate) fn check_backup(path: &Path) -> io::Result<()> {
 }
 
 impl Plan {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         self.version == 1
             && self.name.chars().count() <= 128
             && self.opening.chars().count() <= 2000
             && self.sheet.validate(false).is_ok()
+            && self.standby.validate().is_ok()
+            && self.preferred_actor.as_ref().is_none_or(|id| {
+                id.len() == 64
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+            })
+            && self
+                .confirm_voice
+                .iter()
+                .all(|id| self.sheet.presenters.contains_key(id))
     }
-    fn load(path: &Path) -> io::Result<Self> {
+    pub(crate) fn load(path: &Path) -> io::Result<Self> {
         let file = match fs::File::open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
@@ -63,7 +98,7 @@ impl Plan {
         }
         Ok(plan)
     }
-    fn save(&self, path: &Path) -> io::Result<()> {
+    pub(crate) fn save(&self, path: &Path) -> io::Result<()> {
         if !self.valid() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -89,6 +124,7 @@ pub(crate) fn write_rehearsal(dir: &Path, draft: &orange_program::team::Draft) -
         name: draft.title.clone(),
         opening: draft.opening.clone(),
         sheet: draft.rundown.clone(),
+        ..Default::default()
     }
     .save(&dir.join("presenter.json"))
 }
@@ -126,6 +162,41 @@ impl Draft {
             rundown: &self.plan.sheet,
         })
     }
+    pub(super) fn standby_settings(&mut self, ui: &mut egui::Ui) {
+        if self.damaged {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("内置暂停画面");
+            let mut message = self.plan.standby.message.clone();
+            if ui
+                .add(egui::TextEdit::singleline(&mut message).char_limit(24))
+                .changed()
+            {
+                self.plan.standby.message = message;
+                self.save();
+            }
+            if ui.button("恢复默认提示").clicked() {
+                self.plan.standby = Default::default();
+                self.save();
+            }
+        });
+        if self.plan.standby.validate().is_err() {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "请输入 1–24 个可见字符，或恢复默认提示。",
+            );
+        } else if self.dirty {
+            ui.colored_label(ui.visuals().warn_fg_color, "暂停提示或主持设置尚未保存。");
+        }
+    }
+    pub(super) fn standby(&self) -> &orange_program::standby::Slate {
+        &self.plan.standby
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn preferred_actor(&self) -> Option<&str> {
+        self.plan.preferred_actor.as_deref()
+    }
     pub fn dirty(&self) -> bool {
         self.dirty
     }
@@ -150,6 +221,9 @@ impl Draft {
         }
         if self.dirty || self.damaged || !self.plan.valid() {
             return Err("请先保存有效的主持草稿");
+        }
+        if self.plan.confirm_voice.contains(digest) {
+            return Err("请先为移交的主持人选择或确认本机音色");
         }
         let name = self.plan.name.trim();
         if name.is_empty() {
@@ -210,6 +284,25 @@ impl Draft {
             changed |= self
                 .presenter
                 .show(ui, &mut p.sheet, id, std::iter::empty());
+            if p.confirm_voice.contains(id) {
+                if p.sheet
+                    .presenters
+                    .get(id)
+                    .is_some_and(|v| !v.voice.id.is_empty())
+                {
+                    p.confirm_voice.remove(id);
+                    changed = true;
+                } else {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "来源电脑的音色不会移交。请重新选择本机音色，或确认使用默认音色。",
+                    );
+                    if ui.button("确认使用本机默认音色").clicked() {
+                        p.confirm_voice.remove(id);
+                        changed = true;
+                    }
+                }
+            }
         }
         ui.label("开场词 · 仅首次出场播一次，可留空");
         changed |= ui
@@ -222,6 +315,8 @@ impl Draft {
             .changed();
         changed |= self.programme.edit(ui, &mut p.sheet, None, &mut |_| {});
         if changed {
+            p.confirm_voice
+                .retain(|key| p.sheet.presenters.contains_key(key));
             self.save();
         }
         if self.dirty {

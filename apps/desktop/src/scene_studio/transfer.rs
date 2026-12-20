@@ -1,0 +1,605 @@
+//! Explicit room handoff. The wire format is an allow-list, not a database dump.
+use super::{
+    Asset, BUILTINS, Deck, Draft, ImageStore, Pack, Path, PathBuf, Studio, egui, fs, mpsc, rooms,
+    team,
+};
+#[cfg(test)]
+pub(crate) mod tests;
+use crate::production::{self, host::Plan};
+use orange_program::{scene::Input, video::Profile};
+use orange_sessions::Result;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    io::{self, BufReader, BufWriter, Read, Write},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+const MAGIC: &[u8; 8] = b"ORROOM01";
+const MAX_HEADER: usize = 3 * 1024 * 1024;
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Header {
+    title: String,
+    deck: Deck,
+    presenter: Plan,
+    video: Profile,
+    actors: BTreeSet<String>,
+}
+fn builtin(digest: &str) -> bool {
+    BUILTINS
+        .iter()
+        .any(|(id, _)| Asset::Builtin { id: (*id).into() }.content_digest().ok() == Some(digest))
+}
+impl Header {
+    fn custom_roles(&self) -> BTreeSet<String> {
+        self.deck
+            .scenes
+            .iter()
+            .flat_map(|s| &s.layers)
+            .filter_map(|layer| match &layer.input {
+                Input::Avatar { digest } => Some(digest),
+                _ => None,
+            })
+            .chain(self.presenter.preferred_actor.iter())
+            .filter(|d| !builtin(d))
+            .cloned()
+            .collect()
+    }
+    fn portable(&mut self, embed: bool) {
+        self.video.encoder = None;
+        for (id, settings) in &mut self.presenter.sheet.presenters {
+            if !settings.voice.id.is_empty() {
+                settings.voice.id.clear();
+                self.presenter.confirm_voice.insert(id.clone());
+            }
+        }
+        self.actors = if embed {
+            self.custom_roles()
+        } else {
+            Default::default()
+        };
+    }
+    fn validate(&self) -> Result<()> {
+        if self.title.trim().is_empty()
+            || self.title.chars().count() > 120
+            || self.title.chars().any(char::is_control)
+        {
+            return Err("房间名称无效，请先修改名称".into());
+        }
+        self.deck.validate()?;
+        self.video.validate()?;
+        if self.video.encoder.is_some()
+            || !self.presenter.valid()
+            || self
+                .presenter
+                .sheet
+                .presenters
+                .values()
+                .any(|v| !v.voice.id.is_empty())
+        {
+            return Err("房间包含无效的主持或本机设备设置".into());
+        }
+        if !self.actors.is_empty() && self.actors != self.custom_roles() {
+            return Err("角色清单与房间引用不一致".into());
+        }
+        Ok(())
+    }
+    fn read(input: &mut impl Read) -> Result<Self> {
+        let mut magic = [0; 8];
+        input.read_exact(&mut magic)?;
+        if &magic != MAGIC {
+            return Err("房间包格式或版本不支持".into());
+        }
+        let data = field(input, MAX_HEADER)?;
+        let mut expected = [0; 32];
+        input.read_exact(&mut expected)?;
+        if <[u8; 32]>::from(Sha256::digest(&data)) != expected {
+            return Err("房间清单校验失败".into());
+        }
+        let header: Self = serde_json::from_slice(&data)?;
+        header.validate()?;
+        Ok(header)
+    }
+    fn write(&self, out: &mut impl Write) -> Result<()> {
+        self.validate()?;
+        let data = serde_json::to_vec(self)?;
+        out.write_all(MAGIC)?;
+        put(out, &data, MAX_HEADER)?;
+        out.write_all(&Sha256::digest(&data))?;
+        Ok(())
+    }
+    fn describe(&self, ui: &mut egui::Ui) {
+        let layers = self.deck.scenes.iter().flat_map(|s| &s.layers);
+        let devices = layers
+            .filter(|l| matches!(l.input, Input::Capture { .. }))
+            .count();
+        ui.strong(&self.title);
+        ui.label(format!(
+            "{} 个场景 · {} 段节目 · {} 条资料 · {} 个自定义角色版本",
+            self.deck.scenes.len(),
+            self.presenter.sheet.items.len(),
+            self.presenter.sheet.materials.cards.len(),
+            self.custom_roles().len()
+        ));
+        ui.label(format!(
+            "{}p · {} fps · {} kbps · 待绑定采集 {} 层",
+            self.video.resolution.short_edge(),
+            self.video.rate.fps(),
+            self.video.bitrate_kbps,
+            devices
+        ));
+        ui.collapsing("核对场景与素材", |ui| {
+            for scene in &self.deck.scenes {
+                ui.label(format!(
+                    "{} · {} 层 · {} 个媒体文件",
+                    scene.name,
+                    scene.layers.len(),
+                    scene.media_files().len()
+                ));
+            }
+        });
+    }
+}
+fn field(input: &mut impl Read, limit: usize) -> Result<Vec<u8>> {
+    let mut count = [0; 4];
+    input.read_exact(&mut count)?;
+    let n = u32::from_le_bytes(count) as usize;
+    if n == 0 || n > limit {
+        return Err("房间包字段长度无效".into());
+    }
+    let mut data = vec![0; n];
+    input.read_exact(&mut data)?;
+    Ok(data)
+}
+fn put(out: &mut impl Write, bytes: &[u8], limit: usize) -> Result<()> {
+    if bytes.is_empty() || bytes.len() > limit {
+        return Err("房间包内容过大".into());
+    }
+    out.write_all(&u32::try_from(bytes.len())?.to_le_bytes())?;
+    out.write_all(bytes)?;
+    Ok(())
+}
+
+struct Stream<'a, T>(T, &'a AtomicBool);
+impl<T> Stream<'_, T> {
+    fn check(&self) -> io::Result<()> {
+        if self.1.load(Ordering::Acquire) {
+            Err(io::Error::other("操作已取消"))
+        } else {
+            Ok(())
+        }
+    }
+}
+impl<T: Read> Read for Stream<'_, T> {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        self.check()?;
+        self.0.read(b)
+    }
+}
+impl<T: Write> Write for Stream<'_, T> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.check()?;
+        self.0.write(b)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.check()?;
+        self.0.flush()
+    }
+}
+
+pub(crate) struct Outgoing {
+    header: Header,
+    store: ImageStore,
+    profile: PathBuf,
+    selected: Option<Asset>,
+}
+impl Outgoing {
+    fn export(mut self, path: &Path, embed: bool, cancel: &AtomicBool) -> Result<()> {
+        if path.exists() {
+            return Err("请选择一个新的房间包文件名".into());
+        }
+        self.header.portable(embed);
+        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("导出路径无效")?)?;
+        {
+            let mut out = Stream(BufWriter::new(tmp.as_file_mut()), cancel);
+            self.header.write(&mut out)?;
+            for key in &self.header.actors {
+                out.check()?;
+                let actor = match &self.selected {
+                    Some(a) if a.content_digest()? == key => a.clone(),
+                    _ => team::matched(&self.profile.join("SceneStudio"), key)?,
+                };
+                let pack = actor.read()?;
+                let mut bytes = Vec::new();
+                pack.write_bundle(&mut bytes)?;
+                drop(pack);
+                let checked = Pack::from_bundle(&bytes)?;
+                if &checked.digest() != key {
+                    return Err("角色版本已变化".into());
+                }
+                checked.load()?;
+                put(&mut out, &bytes, orange_avatar::BUNDLE_LIMIT)?;
+            }
+            self.store.write_deck_assets(&self.header.deck, &mut out)?;
+            out.flush()?;
+        }
+        tmp.as_file().sync_all()?;
+        if cancel.load(Ordering::Acquire) {
+            return Err("操作已取消".into());
+        }
+        tmp.persist_noclobber(path)?;
+        Ok(())
+    }
+}
+struct Incoming {
+    path: PathBuf,
+    size: u64,
+    header: Header,
+    name: String,
+}
+impl Incoming {
+    fn preview(path: PathBuf) -> Result<Self> {
+        if !crate::profile::exists(&path, false)? {
+            return Err("房间包不存在".into());
+        }
+        let file = fs::File::open(&path)?;
+        let size = file.metadata()?.len();
+        let header = Header::read(&mut BufReader::new(file))?;
+        let name = header.title.chars().take(48).collect();
+        Ok(Self {
+            path,
+            header,
+            name,
+            size,
+        })
+    }
+    fn install(self, root: &Path, cancel: &AtomicBool) -> Result<i64> {
+        if !crate::profile::exists(&self.path, false)? {
+            return Err("房间包不存在".into());
+        }
+        rooms::Catalog::read(root)?.check_new(&self.name)?;
+        let file = fs::File::open(&self.path)?;
+        if file.metadata()?.len() != self.size {
+            return Err("确认后房间包大小已变化，请重新选择".into());
+        }
+        let mut input = Stream(BufReader::new(file), cancel);
+        let header = Header::read(&mut input)?;
+        if self.header != header {
+            return Err("确认后房间清单已变化，请重新选择".into());
+        }
+        let staging = tempfile::Builder::new()
+            .prefix("room-import-")
+            .tempdir_in(root)?;
+        let packaged = tempfile::Builder::new()
+            .prefix("role-import-")
+            .tempdir_in(root)?;
+        for key in &header.actors {
+            let bytes = field(&mut input, orange_avatar::BUNDLE_LIMIT)?;
+            let pack = Pack::from_bundle(&bytes)?;
+            drop(bytes);
+            if &pack.digest() != key {
+                return Err("角色原件与房间清单不符".into());
+            }
+            pack.load()?;
+            pack.install(packaged.path())?;
+        }
+        // Validate the local representations before publishing shared originals.
+        {
+            let (draft, _) = Draft::open(staging.path()).map_err(|e| e.to_string())?;
+            draft.save(&header.deck).map_err(|e| e.to_string())?;
+        }
+        header
+            .presenter
+            .save(&staging.path().join("presenter.json"))?;
+        production::save_video(&staging.path().join("video.json"), &header.video)?;
+        let images = root.join("scene-images");
+        if crate::profile::exists(&images, true)? {
+            crate::profile::exists(&images.join("media"), true)?;
+        }
+        ImageStore::new(root).read_deck_assets(&header.deck, &mut input)?;
+        if !header.actors.is_empty() {
+            let library = team::library(root)?;
+            fs::create_dir_all(&library)?;
+            for key in &header.actors {
+                input.check()?;
+                let dest = library.join(key);
+                if !crate::profile::exists(&dest, true)?
+                    && fs::rename(packaged.path().join(key), &dest).is_ok()
+                {
+                    continue;
+                }
+                if !crate::profile::exists(&dest, true)?
+                    || Pack::from_directory(&dest)?.digest() != *key
+                {
+                    return Err("无法安装角色版本，已保留原角色库".into());
+                }
+            }
+        }
+        input.check()?;
+        rooms::Catalog::add_prepared(root, &self.name, staging)
+    }
+}
+
+impl Outgoing {
+    #[cfg(windows)]
+    pub(crate) fn legacy(
+        profile: &Path,
+        room: crate::room::Room,
+        deck: Deck,
+        video: Profile,
+        standby: orange_program::standby::Slate,
+        actor: crate::characters::Entry,
+    ) -> Result<Self> {
+        let presenter = Plan {
+            name: actor.name,
+            opening: room.opening,
+            sheet: room.rundown,
+            standby,
+            preferred_actor: Some(actor.asset.content_digest()?.to_owned()),
+            ..Default::default()
+        };
+        let title = if room.title.trim().is_empty() {
+            "未命名房间".to_owned()
+        } else {
+            room.title
+        };
+        Ok(Self {
+            header: Header {
+                title,
+                deck,
+                presenter,
+                video,
+                actors: Default::default(),
+            },
+            store: ImageStore::new(profile),
+            profile: profile.into(),
+            selected: Some(actor.asset),
+        })
+    }
+    fn studio(studio: &Studio) -> Result<Self> {
+        if studio.editor.pending() || studio.production.unsaved_host() || studio.loading.is_some() {
+            return Err("请先保存场景和主持草稿，等待素材准备完毕".into());
+        }
+        let root = &studio.rooms.root;
+        let catalog = rooms::Catalog::read(root)?;
+        let folder = catalog.path(root, studio.rooms.id)?;
+        for name in ["draft.json", "presenter.json", "video.json"] {
+            crate::profile::exists(&folder.join(name), false)?;
+        }
+        let mut presenter = Plan::load(&folder.join("presenter.json"))?;
+        let selected = studio.editor.programme_host().cloned();
+        if let Some(actor) = &selected {
+            presenter.preferred_actor = Some(actor.content_digest()?.to_owned());
+        }
+        Ok(Self {
+            header: Header {
+                title: catalog.name(studio.rooms.id)?.to_owned(),
+                deck: Draft::read(&studio.draft.path).map_err(|e| e.to_string())?,
+                video: production::load_video(&folder.join("video.json"))?,
+                presenter,
+                actors: Default::default(),
+            },
+            store: ImageStore::new(root),
+            profile: root.parent().ok_or("房间资料路径无效")?.into(),
+            selected,
+        })
+    }
+}
+enum Done {
+    Read(Box<Incoming>),
+    Exported,
+    Installed(i64),
+}
+struct Work {
+    stop: Arc<AtomicBool>,
+    response: mpsc::Receiver<std::result::Result<Done, String>>,
+}
+#[derive(Default)]
+pub(crate) struct Panel {
+    visible: bool,
+    busy: Option<Work>,
+    outgoing: Option<Box<Outgoing>>,
+    incoming: Option<Box<Incoming>>,
+    embed: bool,
+    note: String,
+}
+impl Panel {
+    pub(super) fn open(&mut self) {
+        self.note.clear();
+        self.visible = true;
+    }
+    pub(crate) fn visible(&self) -> bool {
+        self.visible
+    }
+    pub(super) fn busy(&self) -> bool {
+        self.busy.is_some()
+    }
+    fn export_selection(&mut self, source: Result<Outgoing>) {
+        self.visible = true;
+        self.embed = false;
+        self.outgoing = None;
+        self.note.clear();
+        match source {
+            Ok(room) => self.outgoing = Some(Box::new(room)),
+            Err(e) => self.note = e.to_string(),
+        }
+    }
+    #[cfg(windows)]
+    pub(crate) fn legacy(&mut self, store: &crate::room::RoomStore, room: &crate::room::Room) {
+        self.export_selection(
+            orange_sessions::user_data().and_then(|profile| store.portable_room(room, &profile)),
+        );
+    }
+    fn run(
+        &mut self,
+        ctx: &egui::Context,
+        work: impl FnOnce(&AtomicBool) -> Result<Done> + Send + 'static,
+    ) {
+        let (tx, response) = mpsc::channel();
+        let flag = Arc::new(AtomicBool::new(false));
+        let stop = flag.clone();
+        let ctx = ctx.clone();
+        self.busy = Some(Work { stop, response });
+        self.note.clear();
+        std::thread::spawn(move || {
+            let result = work(&flag).map_err(|e| {
+                if flag.load(Ordering::Acquire) {
+                    "房间移交已取消".to_owned()
+                } else {
+                    e.to_string()
+                }
+            });
+            let _ = tx.send(result);
+            ctx.request_repaint();
+        });
+    }
+    fn poll(&mut self, studio: Option<&mut Studio>) {
+        let Some(job) = &self.busy else {
+            return;
+        };
+        let reply = match job.response.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => Err("文件任务中断，请核对本机资料".to_owned()),
+            Ok(r) => r,
+        };
+        self.busy = None;
+        self.note = match reply {
+            Ok(Done::Read(package)) => {
+                self.incoming = Some(package);
+                String::new()
+            }
+            Ok(Done::Exported) => {
+                "已导出房间包。请在接收电脑的独立场景制作中打开「房间移交」。".to_owned()
+            }
+            Ok(Done::Installed(id)) => {
+                if let Some(studio) = studio {
+                    studio.rooms.refresh();
+                }
+                format!(
+                    "已新建本机房间 #{id}。请关闭此窗口，在「房间管理」中打开。核对角色、采集设备和本机音色后再输出。"
+                )
+            }
+            Err(e) => e,
+        };
+    }
+    #[cfg(windows)]
+    pub(crate) fn show_legacy(&mut self, ctx: &egui::Context) {
+        self.show(ctx, None);
+    }
+    pub(super) fn show(&mut self, ctx: &egui::Context, mut studio: Option<&mut Studio>) {
+        if !self.visible {
+            return;
+        }
+        self.poll(studio.as_deref_mut());
+        let mut open = true;
+        egui::Window::new("房间移交 · Windows 与 Mac")
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(490.)
+            .vscroll(true)
+            .show(ctx, |ui| self.content(ui, studio));
+        if self.busy() {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+            if !open && let Some(work) = &self.busy {
+                work.stop.store(true, Ordering::Release);
+            }
+        } else if !open {
+            *self = Self::default();
+        }
+    }
+    fn content(&mut self, ui: &mut egui::Ui, studio: Option<&mut Studio>) {
+        if !self.note.is_empty() {
+            ui.label(&self.note);
+        }
+        if let Some(work) = &self.busy {
+            ui.spinner();
+            if work.stop.load(Ordering::Acquire) {
+                ui.label("正在停止…");
+            } else if ui.button("取消文件操作").clicked() {
+                work.stop.store(true, Ordering::Release);
+            }
+            return;
+        }
+        if let Some(source) = &self.outgoing {
+            source.header.describe(ui);
+            ui.label("使用打开移交窗口时已保存的草稿。包括隐藏图层原件、开场词、节目单、未审核资料与角色设定，请先确认有权移交。");
+            if !source.header.custom_roles().is_empty() {
+                ui.checkbox(&mut self.embed, "同时打包引用的自定义角色原件");
+                if !self.embed {
+                    ui.weak("只保留角色版本。接收端需另行提供相同版本的角色包。");
+                }
+            }
+            ui.weak("不导出平台目标、口令、设备绑定、录制路径、历史记录和本机编码器。");
+            if ui.button("另存房间包").clicked()
+                && let Some(mut path) = rfd::FileDialog::new()
+                    .add_filter("Orange 房间包", &["orange-room"])
+                    .set_file_name("studio.orange-room")
+                    .save_file()
+            {
+                if path.extension().is_none() {
+                    path.set_extension("orange-room");
+                }
+                let source = self.outgoing.take().unwrap();
+                let embed = self.embed;
+                self.run(ui.ctx(), move |stop| {
+                    source.export(&path, embed, stop)?;
+                    Ok(Done::Exported)
+                });
+            }
+            return;
+        }
+        let Some(desk) = studio else {
+            return;
+        };
+        if let Some(import) = &mut self.incoming {
+            import.header.describe(ui);
+            ui.label(format!(
+                "文件大小 {:.2} MiB · 包内自定义角色 {} 个 · 需确认本机音色 {} 个",
+                import.size as f64 / 1048576.,
+                import.header.actors.len(),
+                import.header.presenter.confirm_voice.len()
+            ));
+            ui.weak("仅预读了清单。请只导入可信来源。校验通过后会新建房间，不改动当前房间，不启动采集和输出。");
+            ui.label("新房间名称");
+            ui.add(egui::TextEdit::singleline(&mut import.name).char_limit(48));
+            if ui
+                .add_enabled(
+                    !import.name.trim().is_empty(),
+                    egui::Button::new("校验并创建新房间"),
+                )
+                .clicked()
+            {
+                let package = self.incoming.take().unwrap();
+                let root = desk.rooms.root.clone();
+                self.run(ui.ctx(), move |stop| {
+                    Ok(Done::Installed(package.install(&root, stop)?))
+                });
+            } else if ui.button("放弃导入").clicked() {
+                self.incoming = None;
+            }
+            return;
+        }
+        ui.label("可接收旧 Windows 房间或独立工作台的房间包。导入后要重新绑定采集和音色。");
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("导出当前房间").clicked() {
+                self.export_selection(Outgoing::studio(desk));
+            }
+            if ui.button("选择房间包").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Orange 房间包", &["orange-room"])
+                    .pick_file()
+            {
+                self.run(ui.ctx(), move |_| {
+                    Ok(Done::Read(Box::new(Incoming::preview(path)?)))
+                });
+            }
+        });
+    }
+}

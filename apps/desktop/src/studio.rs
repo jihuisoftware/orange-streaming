@@ -35,6 +35,7 @@ pub struct Studio {
     creating: bool,
     new_title: String,
     room_error: String,
+    handoff: crate::scene_studio::transfer::Panel,
     relay: Option<crate::relay::Relay>,
     relay_error: String,
     store: RoomStore,
@@ -90,6 +91,7 @@ impl Studio {
             creating: false,
             new_title: String::new(),
             room_error: String::new(),
+            handoff: Default::default(),
             relay: None,
             relay_error: String::new(),
             store,
@@ -369,6 +371,12 @@ impl eframe::App for Studio {
                     self.creating = true;
                     self.room_error.clear();
                 }
+                if ui
+                    .add_enabled(!self.handoff.visible(), egui::Button::new("导出房间包"))
+                    .clicked()
+                {
+                    self.handoff.legacy(&self.store, &self.room);
+                }
                 ui.selectable_value(&mut self.view, View::Rooms, "总览");
                 ui.selectable_value(&mut self.view, View::Live, "直播中控");
                 ui.selectable_value(&mut self.view, View::Rehearsal, "角色排练");
@@ -390,6 +398,7 @@ impl eframe::App for Studio {
             });
             ui.add_space(8.0);
         });
+        self.handoff.show_legacy(ctx);
         let mut create = false;
         if self.creating {
             egui::Window::new("新建直播间")

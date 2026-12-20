@@ -1,0 +1,43 @@
+{
+  "version": "0.2.47",
+  "stages": [
+    {
+      "os": "windows",
+      "arch": "x86_64"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64"
+    }
+  ],
+  "mac_native_edit": false,
+  "sha256": [
+    "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+    "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+  ],
+  "sizes": [
+    620085,
+    620079
+  ],
+  "scenes": 4,
+  "distinct_images": 2,
+  "distinct_media": 1,
+  "bundled_actors": 1,
+  "changed": [
+    "opening",
+    "text",
+    "portrait_camera_crop",
+    "landscape_avatar_x"
+  ],
+  "recording": {
+    "format": "1080p30 H.264/AAC",
+    "frames": 89,
+    "samples_48k": 140288,
+    "initial_peak": 0,
+    "peak": 27296
+  }
+}

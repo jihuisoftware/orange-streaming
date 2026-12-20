@@ -13,6 +13,18 @@ Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-str
 - 缺少采集绑定、角色或媒体预览时，选择「导出场景模板」。所有引用的原始图片和音视频仍要通过内容校验，隐藏图层也会打包。保存到新文件名，不覆盖原包。包内保留角色摘要，另行移交有权分发的角色包。
 - 导入后，设备位置显示占位。没有授权时不会自动采集其他来源。请在播出电脑重新选择摄像头、显示器、窗口和角色，核对音轨、字体、素材播放和两个画幅，再用直播中控开播。导入独立草稿不改变正在播出的场景。
 
+## 房间移交
+
+房间包 `.orange-room` 适合将旧 Windows 房间带到独立工作台，也可用于 Windows 和 Mac 之间的整房间移交。只需交换一个场景时，继续使用 `.orange-scene`。
+
+1. **从旧 Windows 房间导出**　选择房间并保存修改，点顶栏「导出房间包」。在独立工作台，点「房间移交 → 导出当前房间」。核对房间名、场景、节目和视频规格。导出使用打开移交面板时已保存的内容。
+2. **核对分享范围**　包内有全部场景、横竖屏布局、隐藏图层的原始素材、开场词、节目单、已审核与未审核资料、角色设定、内置暂停提示和已保存的视频规格。请检查文字及原件中可能含有的私人信息。默认仅传递角色版本。勾选「同时打包引用的自定义角色原件」前须确认有权分享。内置角色由接收端按版本匹配。
+3. **另存并移交**　选择一个尚不存在的文件名。推流目标、接流码、团队口令、设备绑定、音色标识、硬件编码器标识、录制路径、录像和场次历史不作为房间设置转移。房间包未经加密，校验只能检查内容是否一致。请使用可信传输渠道。
+4. **导入到独立工作台**　点「房间移交 → 选择房间包」。检查清单和包大小，填写不重复的新房间名，点击「校验并创建新房间」。导入会先校验，再登记新房间。取消和失败不会替换原房间。若在登记前中断，已入库的共享原件可能保留。
+5. **核对后再播**　关闭移交面板，打开「房间管理」选择副本。重新选择摄像头、窗口或显示器。含角色的场景可点「匹配场景角色」。没有安装同版角色时需另行选择同版角色包。在没有角色图层的场景也可匹配旧房间的首选角色，再点「+ 虚拟形象」。打开「虚拟主持」后，若原来指定了音色，请选择本机音色或明确确认默认音色。原语速和音高保留。每场需重新确认主持、混音、备用画面、录像和推流目标。
+
+原 Windows 房间和独立工作台副本互不覆盖。后续修改需再次移交到新房间。回到原电脑时仍在独立工作台导入。原有账号和历史记录请用同系统的资料备份保存。
+
 ## 本机多房间
 
 从顶栏「房间管理」新建房间或重命名当前房间。新房间从默认场景开始。默认仍打开 1 号房间。指定已有房间时使用 `--scene-studio --studio-room 2`，将数字改为列表中的房间编号。目录中的显示名称不会成为文件路径。
@@ -57,7 +69,59 @@ Mac 本机构建选择回环复验时另建独立的 `rooms` 目录。结果文�
 
 独立编辑器的「调音台」可以连接麦克风与系统声音，预演三路混音，试录并保存 WAV。若使用「解除全部预览绑定」，请留意它只影响画面来源。音频输入及试听需使用「断开预览音频」。[声音设置、回声防护和试录](sound-desk.md)
 
-Mac 开发包暂以 macOS 14.0 为最低构建目标。独立工作台、媒体进程和角色进程均有 Mac 构建路径，已接入媒体输入、H.264、AAC、录像、RTMP 输出和[本机外部接流](studio-output.md#外部-rtmp-接流)。两端共用独立工作台的本机多房间管理。已接入[本机按键语音提问](studio-output.md#中文语音提问)的权限和离线识别路径。两端共用团队工作台，旧 Windows 房间数据迁移仍需补齐。Mac 端启动、权限、编码、实际画面与声音仍需原生验证。
+Mac 开发包暂以 macOS 14.0 为最低构建目标。独立工作台、媒体进程和角色进程均有 Mac 构建路径，已接入媒体输入、H.264、AAC、录像、RTMP 输出和[本机外部接流](studio-output.md#外部-rtmp-接流)。两端共用独立工作台的本机多房间管理。已接入[本机按键语音提问](studio-output.md#中文语音提问)的权限和离线识别路径。两端共用团队工作台，已接入 Windows 旧房间的内容移交。Mac 端启动、权限、编码、实际画面与声音仍需原生验证。
+
+## 旧房间移交复验
+
+以下步骤只处理自动生成的测试房间。真实房间请用[房间移交](#房间移交)面板。测试在新目录创建旧版 SQLite 样本，放入图片、隐藏视频、摄像头占位、2D 和自定义 GLB、主持设置与商品资料。旧库包含模拟敏感字段，用于检查未导出这些字段。请使用同版本代码和新的空目录，在项目根目录执行。
+
+### 从 Windows 导出
+
+```powershell
+$work = (New-Item -ItemType Directory -Path "target/interop/rooms-$([guid]::NewGuid())").FullName
+$env:ORANGE_ROOM_STAGE = 'send'
+$env:ORANGE_ROOM_OUT = Join-Path $work 'send'
+cargo test --workspace --locked --bin orange-streaming scene_studio::transfer::tests::native_room_handoff -- --ignored --exact --nocapture
+```
+
+### 从 Mac 返回
+
+将 `send/room.orange-room` 传给 Mac，提供文件绝对路径。在 Mac 源码根目录运行原生开发构建。
+
+```sh
+ORANGE_TEST_ROOM_IN=/absolute/path/room.orange-room sh packaging/macos/build.sh
+```
+
+脚本导入到临时资料目录，核对画面布局、素材、商品、音色待确认状态和无设备绑定，修改开场词、字幕、竖屏裁剪和横屏角色位置，再打开保存的副本导出。将构建输出的 `edit` 目录整个复制到 Windows 的 `$work` 下。若另设 `ORANGE_TEST_STUDIO_SPEECH=1`，还会用本机中文音色测试迁移后录像。
+
+只有 Windows 时可在同一台机器运行中间编辑步骤。报告会记录实际执行系统，这种结果不能算 Mac 迁移验收。
+
+```powershell
+$env:ORANGE_ROOM_STAGE = 'edit'
+$env:ORANGE_ROOM_IN = Join-Path $work 'send/room.orange-room'
+$env:ORANGE_ROOM_OUT = Join-Path $work 'edit'
+cargo test --workspace --locked --bin orange-streaming scene_studio::transfer::tests::native_room_handoff -- --ignored --exact --nocapture
+```
+
+### 回读和播出
+
+在 Windows 原 PowerShell 窗口继续，或将 `$work` 设为已有 `send` 和 `edit` 两个目录的绝对父路径。需已安装中文音色、Node.js 和 FFmpeg。测试先验证未绑定的摄像头不能直接开播，再移除采集层，确认默认音色并切入角色。只录制到临时目录。
+
+```powershell
+$env:ORANGE_ROOM_STAGE = 'verify'
+$env:ORANGE_ROOM_IN = Join-Path $work 'edit/room.orange-room'
+$env:ORANGE_ROOM_OUT = Join-Path $work 'verify'
+cargo test --workspace --locked --bin orange-streaming scene_studio::transfer::tests::native_room_handoff -- --ignored --exact --nocapture
+cargo build --release --locked -p orange-media-worker -p orange-avatar-worker
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $work 'playback')).FullName
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_ROOM_EDITED = '1'
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+cargo test --workspace --locked --bin orange-streaming production::tests::host::migrated_room_plays_only_after_explicit_binding -- --ignored --exact --nocapture
+node tools/test-support/room-handoff-report.mjs $work $env:ORANGE_OUTPUT_TEST_HOME
+```
+
+独立核对工具校验包头、素材去重、每个原件摘要和回传前后的清单差异。对录像检查编码规格、首段静音、切场后的画面变化和声音。报告的 `mac_native_edit` 仅标明中间步骤是否记录为 macOS，不能证明签名安装、真实设备或平台播放效果。[Windows 本机样本](evidence/windows-0.2.47-room.json)
 
 ## Windows 与 Mac 往返复验
 

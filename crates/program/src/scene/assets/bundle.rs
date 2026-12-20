@@ -1,8 +1,9 @@
-//! A portable single scene, never an export of the room database.
+//! Portable scene bundles and the shared original files of a room deck.
 //! Magic, length-prefixed UTF-8 scene JSON, then one length-prefixed original
 //! per distinct image digest in sorted order. All lengths are little-endian u32.
 use super::*;
-use std::collections::BTreeSet;
+use crate::scene::{Deck, media::MediaFile};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufReader, BufWriter};
 
 const MAGIC: &[u8; 8] = b"ORSCENE1";
@@ -43,7 +44,79 @@ fn verify(data: &[u8], key: &str, budget: &mut u64) -> Result<()> {
     Ok(())
 }
 
+// A room may reference the same original in several scenes. Write it
+// once but charge every scene its own full decoded or media budget.
+#[derive(Default)]
+struct References<'a> {
+    images: BTreeMap<&'a str, Vec<usize>>,
+    media: BTreeMap<&'a MediaFile, Vec<usize>>,
+}
+impl<'a> References<'a> {
+    fn of(scenes: &'a [Scene]) -> Self {
+        let mut set = Self::default();
+        for (i, scene) in scenes.iter().enumerate() {
+            for key in digests(scene) {
+                set.images.entry(key).or_default().push(i);
+            }
+            for key in scene.media_files() {
+                set.media.entry(key).or_default().push(i);
+            }
+        }
+        set
+    }
+}
+fn charge(left: &mut [u64], owners: &[usize], amount: u64, error: &'static str) -> Result<()> {
+    for &i in owners {
+        left[i] = left[i].checked_sub(amount).ok_or(error)?;
+    }
+    Ok(())
+}
+fn verify_image(data: &[u8], key: &str, owners: &[usize], left: &mut [u64]) -> Result<()> {
+    let mut budget = TOTAL_PIXELS;
+    verify(data, key, &mut budget)?;
+    charge(
+        left,
+        owners,
+        TOTAL_PIXELS - budget,
+        "场景图片像素总量超过限制",
+    )
+}
 impl ImageStore {
+    pub fn write_deck_assets(&self, deck: &Deck, out: &mut impl Write) -> Result<()> {
+        deck.validate()?;
+        self.write_assets(&deck.scenes, out)
+    }
+    /// Reads the final section of a room. No files are published before EOF.
+    pub fn read_deck_assets(&self, deck: &Deck, input: impl Read) -> Result<()> {
+        deck.validate()?;
+        self.read_assets(&deck.scenes, input)
+    }
+    fn write_assets(&self, scenes: &[Scene], out: &mut impl Write) -> Result<()> {
+        let refs = References::of(scenes);
+        let mut pixels = vec![TOTAL_PIXELS; scenes.len()];
+        for (key, owners) in refs.images {
+            let data = read_file(&self.0.join(key))?;
+            verify_image(&data, key, &owners, &mut pixels)?;
+            write_field(out, &data).map_err(|_| "写入场景图片失败")?;
+        }
+        let mut left = vec![clips::MAX_PACKAGE_MEDIA; scenes.len()];
+        for (key, owners) in refs.media {
+            let mut source = File::open(self.media_path(key)?).map_err(|_| "找不到场景媒体文件")?;
+            let size = source.metadata().map_err(|_| "无法读取媒体文件大小")?.len();
+            if size > clips::MAX_FILE {
+                return Err("媒体文件超出场景包限制");
+            }
+            charge(&mut left, &owners, size, "场景媒体总量超限")?;
+            out.write_all(&(size as u32).to_le_bytes())
+                .map_err(|_| "场景包写入失败")?;
+            if clips::transfer(&mut source, out, size, key.format)? != *key
+                || !matches!(source.read(&mut [0]), Ok(0))
+            {
+                return Err("媒体文件与清单不一致");
+            }
+        }
+        Ok(())
+    }
     pub fn export_scene(&self, scene: &Scene, path: &Path) -> Result<()> {
         scene.validate()?;
         let json = serde_json::to_vec(scene).map_err(|_| "场景序列化失败")?;
@@ -52,33 +125,16 @@ impl ImageStore {
         }
         let dir = path.parent().ok_or("请选择导出目录")?;
         let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|_| "无法创建场景包")?;
-        let mut remaining = TOTAL_PIXELS;
         {
             let mut out = BufWriter::new(tmp.as_file_mut());
-            let files = scene.media_files();
-            out.write_all(if files.is_empty() { MAGIC } else { MEDIA_MAGIC })
-                .and_then(|()| write_field(&mut out, &json))
-                .map_err(|_| "写入场景清单失败")?;
-            for key in digests(scene) {
-                let data = read_file(&self.0.join(key))?;
-                verify(&data, key, &mut remaining)?;
-                write_field(&mut out, &data).map_err(|_| "写入场景图片失败")?;
-            }
-            let mut left = clips::MAX_PACKAGE_MEDIA;
-            for key in files {
-                let mut source =
-                    File::open(self.media_path(key)?).map_err(|_| "找不到场景媒体文件")?;
-                let size = source.metadata().map_err(|_| "无法读取媒体文件大小")?.len();
-                if size > clips::MAX_FILE || size > left {
-                    return Err("媒体文件超出场景包限制");
-                }
-                left -= size;
-                out.write_all(&(size as u32).to_le_bytes())
-                    .map_err(|_| "场景包写入失败")?;
-                if clips::transfer(&mut source, &mut out, size, key.format)? != *key {
-                    return Err("媒体文件与清单不一致");
-                }
-            }
+            out.write_all(if scene.media_files().is_empty() {
+                MAGIC
+            } else {
+                MEDIA_MAGIC
+            })
+            .and_then(|()| write_field(&mut out, &json))
+            .map_err(|_| "写入场景清单失败")?;
+            self.write_assets(std::slice::from_ref(scene), &mut out)?;
             out.flush().map_err(|_| "场景包写入未完成")?;
         }
         tmp.as_file().sync_all().map_err(|_| "场景包写入未完成")?;
@@ -106,26 +162,27 @@ impl ImageStore {
         if files.is_empty() != (&header == MAGIC) {
             return Err("媒体清单与场景包版本不符");
         }
+        self.read_assets(std::slice::from_ref(&scene), input)?;
+        Ok(scene)
+    }
+    fn read_assets(&self, scenes: &[Scene], mut input: impl Read) -> Result<()> {
+        let refs = References::of(scenes);
         // Validate every field before publishing to the profile. Staging keeps
         // peak memory independent of how many compressed images are included.
         let dir = tempfile::tempdir().map_err(|_| "无法创建临时目录")?;
-        let mut remaining = TOTAL_PIXELS;
-        let keys = digests(&scene);
-        for key in &keys {
+        let mut pixels = vec![TOTAL_PIXELS; scenes.len()];
+        for (key, owners) in &refs.images {
             let data = field(&mut input, MAX_BYTES as usize)?;
-            verify(&data, key, &mut remaining)?;
+            verify_image(&data, key, owners, &mut pixels)?;
             fs::write(dir.path().join(key), data).map_err(|_| "暂存场景图片失败")?;
         }
         let mut staged = Vec::new();
-        let mut left = clips::MAX_PACKAGE_MEDIA;
-        for key in files {
+        let mut left = vec![clips::MAX_PACKAGE_MEDIA; scenes.len()];
+        for (key, owners) in refs.media {
             let mut raw = [0; 4];
             input.read_exact(&mut raw).map_err(|_| "缺少媒体文件长度")?;
             let size = u64::from(u32::from_le_bytes(raw));
-            if size > left {
-                return Err("场景媒体总量超限");
-            }
-            left -= size;
+            charge(&mut left, &owners, size, "场景媒体总量超限")?;
             let mut file = self.staging()?;
             if clips::transfer(&mut input, &mut file, size, key.format)? != *key {
                 return Err("场景包媒体与清单不符");
@@ -138,17 +195,69 @@ impl ImageStore {
         for (key, file) in staged {
             self.publish_clip(key, file)?;
         }
-        for key in keys {
+        for key in refs.images.into_keys() {
             let data = read_file(&dir.path().join(key))?;
             self.publish(key, &data).map_err(|_| "无法保存场景图片")?;
         }
-        Ok(scene)
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_images_and_hidden_media_are_written_only_once_across_scenes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = ImageStore::new(dir.path());
+        let image = dir.path().join("title.png");
+        let audio = dir.path().join("music.wav");
+        image::RgbaImage::new(24, 18).save(&image).unwrap();
+        let mut samples = b"RIFF\0\0\0\0WAVE".to_vec();
+        samples.resize(12000, 42);
+        fs::write(&audio, &samples).unwrap();
+        let mut deck = Deck::default();
+        let picture = source.import_file(&image).unwrap();
+        let key = source.import_clip(&audio).unwrap();
+        for scene in &mut deck.scenes {
+            scene
+                .add(Input::Image {
+                    digest: picture.clone(),
+                    stretch: false,
+                })
+                .unwrap();
+            scene
+                .add(Input::Media {
+                    clip: crate::scene::media::Clip::new(key.clone()),
+                })
+                .unwrap();
+            let clip = scene.layers.last_mut().unwrap();
+            clip.landscape.visible = false;
+            clip.portrait.visible = false;
+        }
+        let mut bytes = vec![];
+        source.write_deck_assets(&deck, &mut bytes).unwrap();
+        assert_eq!(
+            bytes.len(),
+            8 + fs::read(image).unwrap().len() + samples.len()
+        );
+        let restored = ImageStore::new(&dir.path().join("restored"));
+        assert!(
+            restored
+                .read_deck_assets(&deck, &bytes[..bytes.len() - 1])
+                .is_err()
+        );
+        assert!(!restored.0.join(&picture).exists());
+        assert!(!restored.media_path(&key).unwrap().exists());
+        restored.read_deck_assets(&deck, &bytes[..]).unwrap();
+        assert_eq!(
+            fs::read(restored.media_path(&key).unwrap()).unwrap(),
+            samples
+        );
+        for scene in &deck.scenes {
+            restored.load(scene).unwrap();
+        }
+    }
     #[test]
     fn media_bundle_pins_originals_and_rejects_corruption_without_installing() {
         use crate::scene::media::Clip;

@@ -292,6 +292,38 @@ impl RoomStore {
         Ok(Self { db, active })
     }
 
+    /// One SQLite read snapshot. No endpoint or encrypted value is queried.
+    pub(crate) fn portable_room(
+        &self,
+        current: &Room,
+        profile: &std::path::Path,
+    ) -> orange_avatar::Result<crate::scene_studio::transfer::Outgoing> {
+        let tx = self.db.unchecked_transaction()?;
+        let room = self.load()?;
+        if room.id != current.id
+            || room.revision != current.revision
+            || room.title != current.title
+            || room.opening != current.opening
+            || room.rundown != current.rundown
+        {
+            return Err("房间已变化或尚未保存，请刷新房间后再导出".into());
+        }
+        let (entries, selected) = self.characters()?;
+        let actor = entries
+            .into_iter()
+            .find(|e| e.key == selected)
+            .ok_or("找不到房间所选角色")?;
+        let snapshot = crate::scene_studio::transfer::Outgoing::legacy(
+            profile,
+            room,
+            self.scenes()?,
+            self.video()?,
+            self.standby()?,
+            actor,
+        )?;
+        tx.commit()?;
+        Ok(snapshot)
+    }
     pub fn rooms(&self) -> rusqlite::Result<Vec<(i64, String)>> {
         self.db
             .prepare("SELECT id,title FROM rooms ORDER BY id")?

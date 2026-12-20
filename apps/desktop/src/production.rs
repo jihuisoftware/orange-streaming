@@ -96,7 +96,7 @@ pub(crate) fn load_video(path: &std::path::Path) -> orange_sessions::Result<Prof
     Ok(profile)
 }
 
-fn save_video(path: &std::path::Path, profile: &Profile) -> orange_sessions::Result<()> {
+pub(crate) fn save_video(path: &std::path::Path, profile: &Profile) -> orange_sessions::Result<()> {
     profile.validate()?;
     crate::profile::exists(path, false)?;
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("无效配置目录")?)?;
@@ -174,6 +174,10 @@ impl Panel {
     pub(crate) fn team_source<'a>(&'a self, title: &'a str) -> Option<crate::team::Local<'a>> {
         self.host.team_source(title)
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn preferred_actor(&self) -> Option<&str> {
+        self.host.preferred_actor()
+    }
     pub fn unsaved_host(&self) -> bool {
         self.host.dirty()
     }
@@ -225,6 +229,7 @@ impl Panel {
             }));
         }
         self.profile.validate()?;
+        self.host.standby().validate()?;
         let scene = editor
             .ready()
             .ok_or("请等待草稿保存及预览就绪，核对画面、设备和素材")?;
@@ -241,7 +246,7 @@ impl Panel {
             "session":{"id":session,"room_id":self.room_id,"revision":1,"title":scene.name,"actor_key":actor_key},
             "listen":"127.0.0.1:0","app":"studio","stream_key":session,
             "control_listen":"127.0.0.1:0","control_token":self.token,
-            "video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
+            "standby":self.host.standby(),"video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
             "destinations":outputs,"recording":recording,"mix":mix
         });
         if let Some(backup) = &self.backup.selected {
@@ -517,6 +522,7 @@ impl Panel {
                     }
                 });
             }
+            self.host.standby_settings(ui);
             self.backup.show(ui, || Some(editor.saved_scenes()));
             if self.host.enabled {
                 self.speaker.prepare_model(ui);

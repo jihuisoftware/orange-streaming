@@ -378,7 +378,7 @@ fn independent_window_edits_unbound_camera_and_reopens_as_template() {
     ));
 }
 
-fn fixture(store: &ImageStore) -> Scene {
+pub(super) fn fixture(store: &ImageStore) -> Scene {
     let data = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/templates/OrangeLive.orange-scene"
@@ -438,12 +438,12 @@ fn fixture(store: &ImageStore) -> Scene {
     scene.validate().unwrap();
     scene
 }
-fn duck() -> Asset {
+pub(super) fn duck() -> Asset {
     Asset::Builtin {
         id: "orange-duck".into(),
     }
 }
-fn edit(scene: &mut Scene) {
+pub(super) fn edit(scene: &mut Scene) {
     let Input::Text { text, .. } = &mut scene.layers[6].input else {
         panic!("missing title")
     };
@@ -456,7 +456,7 @@ fn edit(scene: &mut Scene) {
     };
     scene.layers[8].landscape.bounds.x = 540;
 }
-fn local_camera(scene: &mut Scene) {
+pub(super) fn local_camera(scene: &mut Scene) {
     let Input::Capture { target, .. } = &mut scene.layers[7].input else {
         panic!("missing camera")
     };
@@ -468,7 +468,7 @@ fn local_camera(scene: &mut Scene) {
     });
     assert_eq!(scene.bindings().len(), 1);
 }
-fn no_native_data(bytes: &[u8]) {
+pub(super) fn no_native_data(bytes: &[u8]) {
     for id in [
         "test-device-never-transfer",
         "test-stream-never-transfer",

@@ -59,7 +59,7 @@ impl Catalog {
     pub(crate) fn ids(&self) -> std::ops::RangeInclusive<i64> {
         1..=self.names.len() as i64
     }
-    fn name(&self, id: i64) -> Checked<&str> {
+    pub(super) fn name(&self, id: i64) -> Checked<&str> {
         if !self.ids().contains(&id) {
             return Err("找不到该直播间".into());
         }
@@ -85,7 +85,12 @@ impl Catalog {
         Self::commit(root, rename, name, None)
     }
     #[cfg(any(windows, target_os = "macos"))]
-    pub(super) fn add_rehearsal(
+    pub(super) fn check_new(mut self, name: &str) -> Checked<()> {
+        self.names.push(name.trim().to_owned());
+        self.validate()
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn add_prepared(
         root: &Path,
         name: &str,
         prepared: tempfile::TempDir,
