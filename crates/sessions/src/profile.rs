@@ -1,0 +1,79 @@
+//! A shared lifetime lock permits multiple programmes, but no concurrent profile transfer.
+use super::Result;
+use rusqlite::{Connection, OpenFlags};
+use std::{
+    fs::{self, File},
+    path::Path,
+};
+
+pub fn access(root: &Path, exclusive: bool) -> Result<File> {
+    let parent = root.parent().ok_or("无法定位用户资料目录")?;
+    fs::create_dir_all(parent)?;
+    // Keep the lock outside the profile so it also guards first launch during restore.
+    let lock = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(parent.join(".orange-streaming-profile.lock"))?;
+    if exclusive {
+        lock.try_lock()
+    } else {
+        lock.try_lock_shared()
+    }
+    .map_err(|_| "用户资料正在使用，请先关闭工作台、结束所有播出或等待备份还原完成")?;
+    Ok(lock)
+}
+
+pub fn snapshot(source: &Path, target: &Path) -> Result<()> {
+    let db = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.backup("main", target, None)?;
+    // A snapshot is one self-contained file, including commits still in the source WAL.
+    let copy = Connection::open_with_flags(target, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    copy.pragma_update(None, "journal_mode", "DELETE")?;
+    Ok(())
+}
+
+pub fn check_database(
+    path: &Path,
+    mut check_scene: impl FnMut(orange_program::scene::Deck) -> Result<()>,
+) -> Result<()> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.pragma_update(None, "trusted_schema", false)?;
+    if db.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))? != "ok"
+        || db.prepare("PRAGMA foreign_key_check")?.exists([])?
+    {
+        return Err("资料库完整性检查未通过".into());
+    }
+    if !db.table_exists(None, "rooms")? && !db.table_exists(None, "broadcasts")? {
+        return Err("未找到房间或场次记录表".into());
+    }
+    if db.table_exists(None, "room_scenes")? {
+        let mut stmt = db.prepare("SELECT contents FROM room_scenes")?;
+        for row in stmt.query_map([], |r| r.get::<_, String>(0))? {
+            check_scene(serde_json::from_str(&row?)?)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn snapshot_includes_wal_commits_but_not_uncommitted_edits() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let src = temp.path().join("profile");
+    let dest = temp.path().join("copy");
+    let db = Connection::open(&src)?;
+    db.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE rooms(title TEXT); INSERT INTO rooms VALUES ('原房间'); BEGIN; UPDATE rooms SET title='编辑中';")?;
+    snapshot(&src, &dest)?;
+    check_database(&dest, |_| Ok(()))?;
+    let copy = Connection::open(dest)?;
+    assert_eq!(
+        copy.query_row("SELECT title FROM rooms", [], |r| r.get::<_, String>(0))?,
+        "原房间"
+    );
+    assert_eq!(
+        copy.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))?,
+        "delete"
+    );
+    Ok(())
+}

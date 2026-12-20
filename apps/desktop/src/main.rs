@@ -33,6 +33,7 @@ mod relay {
     pub(crate) mod transitions;
 }
 mod production;
+mod profile;
 mod scene_studio;
 mod window_probe;
 use eframe::egui;
@@ -100,6 +101,20 @@ fn run_app() -> eframe::Result {
         println!("{}", folder.display());
         return Ok(());
     }
+    let root = scene_studio::profile_root()
+        .map_err(|e| eframe::Error::AppCreation(e.to_string().into()))?;
+    if let Some(action @ ("--backup-profile" | "--verify-backup" | "--restore-profile")) =
+        first.as_deref().and_then(std::ffi::OsStr::to_str)
+    {
+        let path = args
+            .next()
+            .filter(|p| !p.is_empty() && args.next().is_none())
+            .ok_or_else(|| eframe::Error::AppCreation("请指定一个资料备份目录".into()))?;
+        return profile::run(action, &root, std::path::Path::new(&path))
+            .map_err(eframe::Error::AppCreation);
+    }
+    let _profile =
+        orange_sessions::profile::access(&root, false).map_err(eframe::Error::AppCreation)?;
     #[cfg(windows)]
     if first.as_deref() != Some(std::ffi::OsStr::new("--scene-studio")) {
         return open_rooms();

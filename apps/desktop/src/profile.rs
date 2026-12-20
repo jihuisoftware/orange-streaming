@@ -1,0 +1,299 @@
+//! Offline same-user recovery. Never construct a path from a manifest entry.
+use orange_program::scene::{Deck, ImageStore, Input};
+use orange_sessions::{
+    Result,
+    profile::{access, check_database, snapshot},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io::{self, Write},
+    path::Path,
+};
+
+#[cfg(test)]
+mod tests;
+
+const INDEX: &str = "orange-profile.json";
+const LIMIT: u64 = 16 * 1024 * 1024;
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    version: u32,
+    os: String,
+    release: String,
+    files: BTreeMap<String, String>,
+}
+
+fn exists(path: &Path, dir: bool) -> Result<bool> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err("用户资料不能包含重解析点".into());
+        }
+    }
+    if meta.is_symlink() || !(if dir { meta.is_dir() } else { meta.is_file() }) {
+        return Err("资料文件类型不正确或包含符号链接".into());
+    }
+    Ok(true)
+}
+fn digest(name: &str) -> bool {
+    name.len() == 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn check_scene(base: &Path, deck: Deck) -> Result<()> {
+    deck.validate()?;
+    let store = ImageStore::new(base);
+    for scene in &deck.scenes {
+        for layer in &scene.layers {
+            if let Input::Image { digest, .. } = &layer.input
+                && !exists(&base.join("scene-images").join(digest), false)?
+            {
+                return Err("场景图片缺失".into());
+            }
+        }
+        store.load(scene)?;
+        for clip in scene.media_files() {
+            store.open_clip(clip)?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct Inventory(BTreeMap<String, String>);
+impl Inventory {
+    fn add(&mut self, base: &Path, path: &Path, hash: String) -> Result<()> {
+        let key = path
+            .strip_prefix(base)?
+            .to_str()
+            .ok_or("资料路径无效")?
+            .replace('\\', "/");
+        self.0.insert(key, hash);
+        Ok(())
+    }
+    // A missing output means verification only. Restoration hashes the staged bytes.
+    fn file(
+        &mut self,
+        base: &Path,
+        output: Option<&Path>,
+        path: &Path,
+        db_snapshot: bool,
+    ) -> Result<String> {
+        let dest = output.map(|out| out.join(path.strip_prefix(base).unwrap()));
+        if let Some(to) = &dest {
+            fs::create_dir_all(to.parent().unwrap())?;
+            if db_snapshot {
+                snapshot(path, to)?;
+            } else {
+                let mut target = File::create_new(to)?;
+                io::copy(&mut File::open(path)?, &mut target)?;
+                target.sync_all()?;
+            }
+        }
+        let mut hash = Sha256::new();
+        io::copy(&mut File::open(dest.as_deref().unwrap_or(path))?, &mut hash)?;
+        let hash = format!("{:x}", hash.finalize());
+        self.add(base, path, hash.clone())?;
+        Ok(hash)
+    }
+}
+
+fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMap<String, String>> {
+    if !exists(base, true)? {
+        return Err("资料目录不存在".into());
+    }
+    let mut files = Inventory::default();
+    let mut locks = Vec::new();
+    for sub in ["", "SceneStudio"] {
+        let dir = base.join(sub);
+        let check = output.unwrap_or(base).join(sub);
+        if !exists(&dir, true)? {
+            continue;
+        }
+        if backup {
+            // Older workers and scene editors do not hold the shared profile lock.
+            let mut legacy = vec![dir.join("draft.lock")];
+            let leases = dir.join("session-leases");
+            if exists(&leases, true)? {
+                for item in fs::read_dir(leases)? {
+                    legacy.push(item?.path());
+                }
+            }
+            for path in legacy {
+                if exists(&path, false)? {
+                    let lock = File::options().read(true).write(true).open(path)?;
+                    lock.try_lock()
+                        .map_err(|_| "请关闭场景编辑器并结束所有播出")?;
+                    locks.push(lock);
+                }
+            }
+        }
+        let images = dir.join("scene-images");
+        if exists(&images, true)? {
+            for media in [false, true] {
+                let folder = if media {
+                    images.join("media")
+                } else {
+                    images.clone()
+                };
+                if !exists(&folder, true)? {
+                    continue;
+                }
+                for entry in fs::read_dir(folder)? {
+                    let path = entry?.path();
+                    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                        continue;
+                    };
+                    let key = if media {
+                        let Some((key, "mp4" | "m4a" | "mp3" | "wav")) = name.split_once('.')
+                        else {
+                            continue;
+                        };
+                        key
+                    } else {
+                        name
+                    };
+                    if !digest(key) {
+                        continue;
+                    }
+                    if !exists(&path, false)? || files.file(base, output, &path, false)? != key {
+                        return Err("场景素材内容已变化".into());
+                    }
+                }
+            }
+        }
+        let db = dir.join("studio.sqlite3");
+        if exists(&db, false)? {
+            for suffix in ["-wal", "-shm", "-journal"] {
+                if exists(&dir.join(format!("studio.sqlite3{suffix}")), false)? && !backup {
+                    return Err("备份资料库含有额外日志文件".into());
+                }
+            }
+            files.file(base, output, &db, backup)?;
+            check_database(&check.join("studio.sqlite3"), |deck| {
+                check_scene(&check, deck)
+            })?;
+        }
+        if sub == "SceneStudio" {
+            let draft = dir.join("draft.json");
+            if exists(&draft, false)? {
+                files.file(base, output, &draft, false)?;
+                let file = File::open(check.join("draft.json"))?;
+                if file.metadata()?.len() > crate::scene_studio::MAX_DRAFT {
+                    return Err("草稿过大".into());
+                }
+                check_scene(&check, serde_json::from_reader(io::BufReader::new(file))?)?;
+            }
+            let plan = dir.join("presenter.json");
+            if exists(&plan, false)? {
+                files.file(base, output, &plan, false)?;
+                crate::production::host::check_backup(&check.join("presenter.json"))?;
+            }
+        }
+    }
+    let library = base.join("characters");
+    if exists(&library, true)? {
+        for entry in fs::read_dir(library)? {
+            let path = entry?.path();
+            let Some(name) = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| digest(n))
+            else {
+                continue;
+            };
+            if !exists(&path, true)? {
+                return Err("角色包缺失".into());
+            }
+            let pack = orange_avatar::Pack::from_directory(&path)?;
+            if pack.digest() != name {
+                return Err("角色包校验失败".into());
+            }
+            if let Some(out) = output {
+                pack.install(&out.join("characters"))?;
+            }
+            files.add(base, &path, name.to_owned())?;
+        }
+    }
+    if files.0.is_empty() {
+        return Err("没有可备份的资料".into());
+    }
+    Ok(files.0)
+}
+
+fn stage(target: &Path) -> Result<tempfile::TempDir> {
+    if exists(target, true)? {
+        return Err("目标已存在，请保留原资料并改用新目录".into());
+    }
+    Ok(tempfile::Builder::new()
+        .prefix(".orange-")
+        .tempdir_in(target.parent().ok_or("目录无效")?)?)
+}
+
+pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
+    let folder = std::path::absolute(folder)?;
+    let _guard = if action == "--verify-backup" {
+        None
+    } else {
+        Some(access(root, true)?)
+    };
+    let os = std::env::consts::OS;
+    if action == "--backup-profile" {
+        if folder
+            .parent()
+            .ok_or("目录无效")?
+            .canonicalize()?
+            .starts_with(root.canonicalize()?)
+        {
+            return Err("请选择用户资料之外的备份目录".into());
+        }
+        let tmp = stage(&folder)?;
+        let files = inventory(root, Some(tmp.path()), true)?;
+        let bytes = serde_json::to_vec_pretty(&Manifest {
+            version: 1,
+            os: os.into(),
+            release: env!("CARGO_PKG_VERSION").into(),
+            files,
+        })?;
+        if bytes.len() as u64 > LIMIT {
+            return Err("备份清单过大".into());
+        }
+        let mut index = File::create_new(tmp.path().join(INDEX))?;
+        index.write_all(&bytes)?;
+        index.sync_all()?;
+        drop(index);
+        fs::rename(tmp.path(), folder)?;
+        return Ok(());
+    }
+    let index = folder.join(INDEX);
+    if !exists(&folder, true)? || !exists(&index, false)? || index.metadata()?.len() > LIMIT {
+        return Err("未找到有效备份清单".into());
+    }
+    let manifest: Manifest = serde_json::from_reader(io::BufReader::new(File::open(index)?))?;
+    if manifest.version != 1 || manifest.os != os {
+        return Err("备份格式或系统不匹配".into());
+    }
+    let tmp = match action {
+        "--restore-profile" => Some(stage(root)?),
+        "--verify-backup" => None,
+        _ => return Err("未知的资料操作".into()),
+    };
+    if inventory(&folder, tmp.as_ref().map(|t| t.path()), false)? != manifest.files {
+        return Err("备份不完整或内容已变化".into());
+    }
+    if let Some(tmp) = tmp {
+        fs::rename(tmp.path(), root)?;
+    }
+    Ok(())
+}

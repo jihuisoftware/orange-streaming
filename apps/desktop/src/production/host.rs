@@ -37,6 +37,10 @@ impl Default for Plan {
         }
     }
 }
+pub(crate) fn check_backup(path: &Path) -> io::Result<()> {
+    Plan::load(path).map(drop)
+}
+
 impl Plan {
     fn valid(&self) -> bool {
         self.version == 1

@@ -1,5 +1,7 @@
 //! Opt-in, real per-user Windows Installer smoke. Refuses any existing Orange Streaming install.
 #![cfg(windows)]
+#[path = "windows_msi/profile.rs"]
+mod profile;
 use sha2::{Digest, Sha256};
 use std::error::Error;
 use std::ffi::OsStr;
@@ -253,7 +255,7 @@ impl Drop for App {
     }
 }
 
-fn launch(exe: &Path, data: &Path) -> Result<()> {
+fn launch(exe: &Path, data: &Path, studio: bool) -> Result<()> {
     let mut variables: Vec<_> = std::env::vars_os()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("LOCALAPPDATA"))
         .collect();
@@ -274,10 +276,14 @@ fn launch(exe: &Path, data: &Path) -> Result<()> {
         wShowWindow: SW_HIDE.0 as u16,
         ..Default::default()
     };
+    let mut command: Vec<_> = OsStr::new(&format!("\"{}\" --scene-studio", exe.display()))
+        .encode_wide()
+        .chain([0])
+        .collect();
     unsafe {
         CreateProcessW(
             &HSTRING::from(exe.as_os_str()),
-            None,
+            studio.then_some(PWSTR(command.as_mut_ptr())),
             None,
             None,
             false,
@@ -303,7 +309,13 @@ fn launch(exe: &Path, data: &Path) -> Result<()> {
             EnumWindows(Some(find_window), LPARAM(&mut window as *mut Find as isize))?;
         }
         if let Some(hwnd) = window.hwnd
-            && data.join("Orange Streaming/studio.sqlite3").is_file()
+            && data
+                .join(if studio {
+                    "Orange Streaming/SceneStudio/draft.lock"
+                } else {
+                    "Orange Streaming/studio.sqlite3"
+                })
+                .is_file()
         {
             unsafe {
                 PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
@@ -336,7 +348,7 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
             .into());
         }
     }
-    launch(&trial.folder.join("orange-streaming.exe"), data)?;
+    launch(&trial.folder.join("orange-streaming.exe"), data, false)?;
     eprintln!(
         "Installed desktop {} started and closed under an isolated data profile",
         package.version
@@ -434,6 +446,16 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
                 &previous_server,
             )?;
         }
+        let fixture = if numbers(&old.version)? >= vec![0, 2, 33]
+            && numbers(&new.version)? >= vec![0, 2, 34]
+        {
+            let fixture = profile::Fixture::seed(&data)?;
+            launch(&trial.folder.join("orange-streaming.exe"), &data, true)?;
+            fixture.check(&data)?;
+            Some(fixture)
+        } else {
+            None
+        };
         let db = data.join("Orange Streaming/studio.sqlite3");
         let marker = "升级验收：保留用户的中文开场词";
         rusqlite::Connection::open(&db)?.execute(
@@ -447,6 +469,12 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("upgrade.log"),
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
+        if let Some(fixture) = &fixture {
+            fixture.check(&data)?;
+            profile::recover(&trial, &data)?;
+            fixture.check(&data)?;
+            launch(&trial.folder.join("orange-streaming.exe"), &data, true)?;
+        }
         let mut artist_pack = None;
         if let Some(blender) = std::env::var_os("ORANGE_TEST_BLENDER") {
             let evidence = trial.root.join("blender");
@@ -593,6 +621,9 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
                 [],
                 |r| r.get(0),
             )?;
+            if let Some(fixture) = &fixture {
+                fixture.check(&data)?;
+            }
             if actual != marker {
                 return Err("user room was not retained".into());
             }
@@ -612,6 +643,29 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
         retained()?;
+        if fixture.is_some() {
+            trial.cleanup()?;
+            install(
+                "/i",
+                old.path.as_os_str(),
+                &trial.folder,
+                &trial.root.join("rollback.log"),
+            )?;
+            verify_installed(&old, &trial, &shortcut, &data)?;
+            launch(&trial.folder.join("orange-streaming.exe"), &data, true)?;
+            retained()?;
+            install(
+                "/i",
+                new.path.as_os_str(),
+                &trial.folder,
+                &trial.root.join("reupgrade.log"),
+            )?;
+            verify_installed(&new, &trial, &shortcut, &data)?;
+            retained()?;
+            eprintln!(
+                "Rollback and second upgrade retained room, DPAPI identity, scene libraries, actor and independent presenter"
+            );
+        }
         Ok(())
     })();
     let cleanup = trial.cleanup();

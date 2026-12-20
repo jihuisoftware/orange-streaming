@@ -15,9 +15,9 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const MAX_DRAFT: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_DRAFT: u64 = 2 * 1024 * 1024;
 
-fn profile() -> Result<PathBuf> {
+pub(crate) fn profile_root() -> Result<PathBuf> {
     #[cfg(windows)]
     let root = orange_sessions::user_data().map_err(|e| e.to_string())?;
     #[cfg(not(windows))]
@@ -32,7 +32,10 @@ fn profile() -> Result<PathBuf> {
             home.join(".local/share/orange-streaming")
         }
     };
-    Ok(root.join("SceneStudio"))
+    Ok(root)
+}
+fn profile() -> Result<PathBuf> {
+    Ok(profile_root()?.join("SceneStudio"))
 }
 
 struct Draft {

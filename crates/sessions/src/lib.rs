@@ -1,5 +1,6 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
 mod answers;
+pub mod profile;
 pub use answers::Answer;
 pub mod timeline;
 use orange_program::{recording::Run as RecordingRun, rundown::Rundown};

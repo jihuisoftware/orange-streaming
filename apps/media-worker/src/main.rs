@@ -751,8 +751,13 @@ async fn worker() -> io::Result<()> {
         None
     };
     let control_addr = admin.as_ref().map(TcpListener::local_addr).transpose()?;
-    let _publishers;
+    let (_publishers, _profile);
     let mut history = if let Some(spec) = &config.session {
+        _profile = orange_sessions::profile::access(
+            &orange_sessions::user_data().map_err(io::Error::other)?,
+            false,
+        )
+        .map_err(io::Error::other)?;
         let mut targets = Vec::new();
         for d in &config.destinations {
             let url = d.url().map_err(io::Error::other)?;

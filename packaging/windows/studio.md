@@ -1,4 +1,25 @@
-# Orange Streaming · Windows 0.2.33 内测操作指南
+# Orange Streaming · Windows 0.2.34 内测操作指南
+
+## 备份、还原与版本回退
+
+从 0.2.34 起，可在升级前创建一份本机私有备份。先保存草稿，结束所有播出，关闭所有版本的桌面窗口。确认备份盘有足够空间，保留旧版 MSI 和校验文件。在程序安装目录打开 PowerShell，选择一个还不存在的备份目录，父目录须已存在。
+
+```powershell
+$exe = (Resolve-Path .\orange-streaming.exe).Path
+$backup = Join-Path $env:USERPROFILE 'Orange-before-upgrade'
+function Invoke-OrangeProfile([string]$Action) {
+    $job = Start-Process -FilePath $exe -ArgumentList @($Action, ('"' + $backup + '"')) -Wait -PassThru
+    if ($job.ExitCode -ne 0) { throw "资料操作失败，请检查窗口、目录占用、素材完整性和空间" }
+}
+Invoke-OrangeProfile --backup-profile
+Invoke-OrangeProfile --verify-backup
+```
+
+备份包括房间和独立工作台各自的数据库、已导入的图片和媒体、已安装的房间角色包、独立场景草稿与主持人节目单。资料库保留原有 Windows 用户加密的推流凭据，其他资料没有额外加密。请妥善保管整个目录，仅在本机原用户下还原。校验用于发现文件缺失与损坏，无法证明来源可信。不要上传备份用于诊断。外部录像、独立窗口引用的原始角色目录和团队 PostgreSQL 库需另行备份。跨系统交换场景请导出场景包。
+
+需要还原时，先执行校验，结束播出并退出桌面。用资源管理器将 `%LOCALAPPDATA%\Orange Streaming` 改为一个未使用的名字，保留原件。保持目标目录不存在，在上面的 PowerShell 会话中执行 `Invoke-OrangeProfile --restore-profile`。程序会先在临时目录校验完整资料，再一次性移入目标位置。失败后可把保留的原件改回原名。
+
+需要回退时，先使用支持还原命令的版本恢复升级前的资料。不要打开新版工作台。卸载新版，再用已核对的旧版 MSI 安装。打开旧版后检查房间、场次历史、节目单、角色、场景、推流目标及设备绑定，先本地试录。旧版不一定能读取新版修改过的数据。
 
 ## 独立场景制作
 
