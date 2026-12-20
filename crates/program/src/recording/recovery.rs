@@ -1,5 +1,7 @@
 //! Read-only inspection and recovery into a separate, newly created file.
+mod remux;
 use super::{Container, mp4};
+pub use remux::flv_to_mp4;
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
@@ -328,6 +330,37 @@ fn plan(file: &mut File) -> io::Result<Plan> {
     }
     Ok(plan)
 }
+/// Pin an Orange recording and check the header and completed seek index
+/// without scanning a multi-hour file. Full structural checks use inspect().
+pub fn open_review(path: &Path) -> io::Result<File> {
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+    {
+        return Err(invalid());
+    }
+    let mut file = open(path)?;
+    let size = file.metadata()?.len();
+    if size < 64 {
+        return Err(invalid());
+    }
+    let header = read_at::<40>(&mut file, 0)?;
+    let tail = read_at::<16>(&mut file, size - 16)?;
+    let index = u64::from(number(&tail[12..]));
+    if number(&header) != 32
+        || &header[4..12] != b"ftypiso6"
+        || &header[36..] != b"moov"
+        || &tail[4..8] != b"mfro"
+        || index < 24
+        || index > size - 40
+        || &read_at::<8>(&mut file, size - index)?[4..] != b"mfra"
+    {
+        return Err(invalid());
+    }
+    Ok(file)
+}
+
 pub fn inspect(source: &Path) -> io::Result<Inspection> {
     Ok(plan(&mut open(source)?)?.report)
 }
@@ -388,6 +421,34 @@ mod tests {
     ];
     const AAC: &[u8] = &[0xaf, 0, 0x11, 0x88];
     const IDR: &[u8] = &[0x17, 1, 0, 0, 0, 0, 0, 0, 2, 0x65, 1];
+
+    #[test]
+    fn flv_review_preserves_original_and_only_publishes_complete_copies() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("横屏.flv");
+        let prior = tmp.path().join("横屏-review-1.mp4");
+        std::fs::write(&prior, b"original").unwrap();
+        let mut flv = b"FLV\x01\x05\0\0\0\x09\0\0\0\0".to_vec();
+        for (kind, payload) in [(9, AVC), (8, AAC), (9, IDR), (8, &[0xaf, 1, 1])] {
+            flv.extend([kind, 0, 0, payload.len() as u8, 0, 0, 0, 0, 0, 0, 0]);
+            flv.extend(payload);
+            flv.extend(((payload.len() + 11) as u32).to_be_bytes());
+        }
+        for n in [10, flv.len() - 1] {
+            std::fs::write(&source, &flv[..n]).unwrap();
+            assert!(flv_to_mp4(&source, tmp.path()).is_err());
+            assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 2);
+        }
+        std::fs::write(&source, &flv).unwrap();
+        let copy = flv_to_mp4(&source, tmp.path()).unwrap();
+        let report = inspect(&copy.path).unwrap();
+        assert!(report.indexed);
+        assert_eq!((report.frames, report.audio_packets), (1, 1));
+        assert!(open_review(&copy.path).is_ok());
+        assert!(open_review(&source).is_err());
+        assert_eq!(std::fs::read(prior).unwrap(), b"original");
+        assert_eq!(std::fs::read(source).unwrap(), flv);
+    }
 
     #[test]
     fn truncated_media_or_index_does_not_promote_any_partial_box() {

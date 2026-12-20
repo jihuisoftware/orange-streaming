@@ -498,6 +498,7 @@ impl eframe::App for Studio {
             }
         }
         if previous_view != self.view || changed_room {
+            self.past.stop_playback();
             self.speech.set_output(&self.output.prefs);
             self.mic.cancel();
             if let Some(relay) = &mut self.relay {
@@ -576,6 +577,12 @@ impl eframe::App for Studio {
             egui::CentralPanel::default().show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.past.show(ui, self.room.id));
             });
+            self.past.playback(
+                ctx,
+                self.relay
+                    .as_ref()
+                    .is_some_and(crate::relay::Relay::has_session),
+            );
             if let Some(template) = self.past.template.take() {
                 self.template = Some(template);
                 self.creating = true;

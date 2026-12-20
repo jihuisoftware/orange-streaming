@@ -527,6 +527,13 @@ pub struct Relay {
 }
 
 impl Relay {
+    pub(crate) fn has_session(&self) -> bool {
+        self.starting
+            || self
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.session_id.is_some())
+    }
     pub fn cancel_input(&mut self) {
         if let Some(editor) = &mut self.scenes {
             editor.stop_preview();

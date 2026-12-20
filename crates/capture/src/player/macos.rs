@@ -106,6 +106,9 @@ impl Drop for Reader {
 }
 impl Reader {
     pub(super) fn open(path: &Path, video: bool) -> Result<Option<Self>> {
+        Self::open_at(path, video, 0)
+    }
+    pub(super) fn open_at(path: &Path, video: bool, at: u64) -> Result<Option<Self>> {
         let path = path.canonicalize().map_err(|_| "找不到本地媒体文件")?;
         if !path.is_file() {
             return Err("请选择本地媒体文件");
@@ -156,6 +159,22 @@ impl Reader {
                 return Err("无法读取指定媒体轨道");
             }
             reader.addOutput(&output);
+            if at > 0 {
+                let start = i64::try_from(at).map_err(|_| BAD_TIME)?;
+                if start >= duration {
+                    return Err("定位超出录像时长");
+                }
+                let ticks = |value| CMTime {
+                    value,
+                    timescale: 48000,
+                    flags: CMTimeFlags::Valid,
+                    epoch: 0,
+                };
+                reader.setTimeRange(objc2_core_media::CMTimeRange {
+                    start: ticks(start),
+                    duration: ticks(duration - start),
+                });
+            }
             if !reader.startReading() {
                 return Err(FAILED);
             }

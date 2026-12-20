@@ -1,0 +1,166 @@
+use super::*;
+use serde_json::json;
+use std::fs;
+
+#[test]
+fn timeline_does_not_wrap_after_a_day() {
+    assert_eq!(clock(48 * 3_723_456), "01:02:03.456");
+    assert_eq!(clock(48 * 90_000_000), "25:00:00.000");
+}
+#[test]
+fn invalid_selection_does_not_create_an_output_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.mp4");
+    fs::write(&path, b"not an MP4").unwrap();
+    let player = Player::new(path.clone(), Default::default()).unwrap();
+    assert!(!player.request.sound);
+    let start = Instant::now();
+    while player.state.lock().unwrap().error.is_none() {
+        assert!(start.elapsed() < Duration::from_secs(4));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(fs::read(path).unwrap(), b"not an MP4");
+}
+
+fn reach(p: &Player, ready: impl Fn(&Screen) -> bool) -> Screen {
+    let start = Instant::now();
+    loop {
+        let view = p.state.lock().unwrap().clone();
+        assert!(
+            view.error.is_none(),
+            "review at {}: {:?}",
+            p.request.at,
+            view.error
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "stalled at {} of {}",
+            view.at,
+            view.duration
+        );
+        if ready(&view) {
+            return view;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+pub(crate) fn playback(path: &Path) -> serde_json::Value {
+    let ctx = egui::Context::default();
+    let mut player = Player::new(path.to_owned(), ctx.clone()).unwrap();
+    let first = reach(&player, |s| s.at >= SECOND / 2 && s.image.is_some());
+    let duration = first.duration;
+    assert!(duration > 6 * SECOND);
+    let image = first.image.unwrap();
+    assert!(image.width().max(image.height()) <= 720 && image.width().min(image.height()) >= 180);
+    assert!(
+        image
+            .pixels()
+            .any(|p| p[0] > 150 || p[1] > 150 || p[2] > 150)
+    );
+    let render = |p: &mut Player| {
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| p.show(ui, true));
+        });
+        assert!(p.texture.is_some());
+    };
+    render(&mut player);
+    player.change(first.at, true, false);
+    let held = reach(&player, |s| s.image.is_some());
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(player.state.lock().unwrap().at, held.at);
+    let seek = 5 * SECOND + SECOND / 2;
+    player.change(3 * SECOND, true, false);
+    player.change(seek, true, false);
+    let paused = reach(&player, |s| s.image.is_some());
+    assert_eq!(paused.at, seek);
+    assert_eq!(paused.generation, player.request.generation);
+    render(&mut player);
+    // Compare the seek with actual sequential decoding, not just the UI
+    // time label. The test source is a moving 25 fps pattern.
+    let mut sequential = Review::open(path, 0).unwrap();
+    let mut reference = None;
+    while let Some(block) = sequential.read().unwrap() {
+        if block.start > seek {
+            break;
+        }
+        reference = block.image;
+    }
+    let reference = reference.unwrap();
+    let shown = paused.image.unwrap();
+    assert_eq!(shown.dimensions(), reference.dimensions());
+    let error = reference
+        .as_raw()
+        .iter()
+        .zip(shown.as_raw())
+        .map(|(a, b)| u64::from(a.abs_diff(*b)))
+        .sum::<u64>() as f64
+        / reference.as_raw().len() as f64;
+    assert!(error < 3.0, "seeked picture differs by {error}");
+    drop(sequential);
+    let native = std::env::var("ORANGE_TEST_SILENT_CLOCK").as_deref() == Ok("1");
+    player.gain.store(0, Ordering::Release);
+    player.change(SECOND, false, native);
+    let sample = reach(&player, |s| s.at > SECOND + STEP && s.peak > 100);
+    assert!(sample.at < 5 * SECOND);
+    let end = reach(&player, |s| s.ended);
+    assert_eq!(end.at, duration);
+    player.change(0, false, false);
+    let replay = reach(&player, |s| s.at >= STEP && s.image.is_some());
+    assert!(!replay.ended && replay.at < SECOND);
+    let state = player.state.clone();
+    drop(player);
+    let start = Instant::now();
+    while Arc::strong_count(&state) > 1 {
+        assert!(start.elapsed() < Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    json!({"width":image.width(),"height":image.height(),"duration_48k":duration,"paused_48k":held.at,
+        "seek_48k":paused.at,"seek_mean_absolute_error":error,"restarted_48k":replay.at,"decoded_peak":sample.peak,"output_gain":0,
+        "native_device_clock":native,"released":true})
+}
+
+#[test]
+#[ignore = "local MP4 test recording supplied via ORANGE_TEST_REVIEW_FILE"]
+fn review_existing_test_clip() {
+    let path = PathBuf::from(std::env::var_os("ORANGE_TEST_REVIEW_FILE").unwrap());
+    println!("{}", playback(&path));
+}
+
+#[test]
+fn live_output_pauses_sound_and_closing_archive_cancels_review() {
+    let (commands, rx) = mpsc::channel();
+    let state = Arc::new(Mutex::new(Screen {
+        generation: 1,
+        at: SECOND,
+        duration: 5 * SECOND,
+        ..Default::default()
+    }));
+    let player = Player {
+        path: "sample.mp4".into(),
+        commands,
+        state: state.clone(),
+        gain: Arc::new(AtomicU8::new(20)),
+        request: Request {
+            at: 0,
+            paused: false,
+            sound: true,
+            generation: 1,
+        },
+        texture: None,
+        drag: None,
+    };
+    let ctx = egui::Context::default();
+    let mut archive = super::super::Archive::new(Path::new("unused"), 1);
+    archive.history.review.player = Some(player);
+    let _ = ctx.run(Default::default(), |ctx| {
+        archive.history.playback(ctx, true)
+    });
+    let next = rx.try_recv().unwrap();
+    assert!(next.paused && !next.sound);
+    assert_eq!(next.at, SECOND);
+    assert_eq!(next.generation, 2);
+    archive.show(&ctx, false);
+    assert!(archive.history.review.player.is_none());
+    assert_eq!(state.lock().unwrap().generation, u64::MAX);
+    assert!(rx.try_recv().is_err());
+}

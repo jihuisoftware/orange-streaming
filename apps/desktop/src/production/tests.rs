@@ -604,3 +604,49 @@ fn local_backup_image_is_checked_frozen_and_recorded() {
         frames.len()
     );
 }
+
+#[test]
+#[ignore = "uses disposable independent studio recording directory and native workers"]
+fn local_recording_review() {
+    use crate::history::review::tests::playback;
+    use orange_program::recording::recovery::inspect;
+    let (dir, editor, mut panel) = prepare("review");
+    let recording = panel.recording.as_mut().unwrap();
+    recording.container = Container::Flv;
+    recording.segment_seconds = 60;
+    begin(&mut panel, &editor);
+    let state = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 7200
+    });
+    stop(&mut panel);
+    let path = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .find(|p| p.extension().is_some_and(|ext| ext == "flv"))
+        .unwrap();
+    let before = fs::read(&path).unwrap();
+    let input = inspect(&path).unwrap();
+    let profile = dir.parent().unwrap().join(if cfg!(windows) {
+        "Orange Streaming/SceneStudio"
+    } else {
+        "Library/Application Support/Orange Streaming/SceneStudio"
+    });
+    let copy = crate::history::tests::convert_recording(
+        &profile,
+        state["session_id"].as_str().unwrap(),
+        &path,
+    );
+    let result = inspect(&copy).unwrap();
+    assert_eq!(input.frames, result.frames);
+    assert_eq!(input.audio_packets, result.audio_packets);
+    let report = playback(&copy);
+    assert_eq!(before, fs::read(&path).unwrap());
+    let playback = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"original_preserved":true,
+        "frames":input.frames,"audio_packets":input.audio_packets,"copy_registered":true,"playback":report});
+    fs::write(
+        dir.join("verified.json"),
+        serde_json::to_vec_pretty(&playback).unwrap(),
+    )
+    .unwrap();
+    println!("{playback}");
+}

@@ -103,6 +103,8 @@ cargo test --release --locked --target "$target" -p orange-media-worker --bin or
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 test -s "$out/output/local/sync.json"
 test -s "$out/output/interrupted/result.json"
+cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::local_recording_review -- --exact --ignored --nocapture
+test -s "$out/output/review/verified.json"
 if [ "${ORANGE_TEST_STUDIO_SPEECH:-0}" = 1 ]; then
     if [ -n "${ORANGE_TEST_ROOM_IN:-}" ]; then
         mkdir "$out/room-playback"
@@ -133,6 +135,7 @@ fi
 if [ "${ORANGE_TEST_STUDIO_LISTENING:-0}" = 1 ]; then
     test -x "$FFMPEG_BIN/ffmpeg"
     test -x "$FFMPEG_BIN/ffprobe"
+    node tools/test-support/recording-review.mjs "$out/output/review" > "$out/recording-review.json"
     mkdir "$out/listening"
     ORANGE_OUTPUT_TEST_HOME="$out/listening" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::listening::session_bound_monitor_playback -- --exact --ignored --nocapture --test-threads=1
     if [ "${ORANGE_TEST_SILENT_CLOCK:-0}" = 1 ]; then

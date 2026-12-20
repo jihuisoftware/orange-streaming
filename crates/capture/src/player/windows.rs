@@ -55,6 +55,9 @@ pub(super) struct Reader {
 }
 impl Reader {
     pub(super) fn open(path: &Path, index: u32) -> Result<Option<Self>> {
+        Self::open_at(path, index, 0)
+    }
+    pub(super) fn open_at(path: &Path, index: u32, at: u64) -> Result<Option<Self>> {
         unsafe {
             let mut attrs = None;
             MFCreateAttributes(&mut attrs, 2).map_err(|_| FAILED)?;
@@ -95,6 +98,17 @@ impl Reader {
             source
                 .SetCurrentMediaType(index, None, &ty)
                 .map_err(|_| FAILED)?;
+            if at > 0 {
+                // The source may start at an earlier keyframe. The shared
+                // decoder advances both streams by their original PTS.
+                let ticks =
+                    i64::try_from(u128::from(at) * 10_000_000 / 48000).map_err(|_| FAILED)?;
+                let position =
+                    ::windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from(ticks);
+                source
+                    .SetCurrentPosition(&::windows::core::GUID::zeroed(), &position)
+                    .map_err(|_| "Windows 无法定位到指定录像时间")?;
+            }
             Ok(Some(Self {
                 source,
                 original,

@@ -1,7 +1,7 @@
 use eframe::egui;
 use orange_program::recording::{
     Container,
-    recovery::{Inspection, inspect, save_copy},
+    recovery::{Inspection, flv_to_mp4, inspect, save_copy},
 };
 use std::{
     path::{Path, PathBuf},
@@ -30,13 +30,27 @@ impl Panel {
         folder: Option<PathBuf>,
         session: Option<(super::Library, i64, String)>,
     ) {
+        self.start(ctx, source, folder, session, false);
+    }
+    pub(super) fn start(
+        &mut self,
+        ctx: egui::Context,
+        source: PathBuf,
+        folder: Option<PathBuf>,
+        session: Option<(super::Library, i64, String)>,
+        convert: bool,
+    ) {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         self.last = None;
         std::thread::spawn(move || {
             let result = (|| {
                 if let Some(dir) = folder {
-                    let copy = save_copy(&source, &dir)?;
+                    let copy = if convert {
+                        flv_to_mp4(&source, &dir)?
+                    } else {
+                        save_copy(&source, &dir)?
+                    };
                     let mut registered = None;
                     let message = session.and_then(|(library, room, id)| {
                         library
@@ -73,7 +87,7 @@ impl Panel {
             ctx.request_repaint();
         });
     }
-    pub fn tools(&mut self, ui: &mut egui::Ui) {
+    pub fn tools(&mut self, ui: &mut egui::Ui, review: &mut super::review::Panel) {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(result) => {
@@ -107,6 +121,7 @@ impl Panel {
             }
         });
         let mut recover = None;
+        let mut convert = None;
         if let Some(result) = &self.last {
             match result {
                 Err(e) => {
@@ -124,17 +139,32 @@ impl Panel {
                         if info.container==Container::Mp4 && !info.indexed{
                             ui.label("缺少完整的 MP4 索引，保存副本时将重新生成。");
                         }
-                        ui.weak("这里只检查文件结构，无法修复已损坏的画面或补回未写入的数据。请用播放器复核。");
+                        ui.weak("这里只检查文件结构，无法修复已损坏的画面或补回未写入的数据。请回放核对音画。");
                         if let Some(copy)=&out.copy{
-                            ui.label(format!("恢复副本 · {}",copy.display()));
+                            ui.label(format!("录像副本 · {}",copy.display()));
+                            review.control(ui,copy);
                             if ui.button("复制副本路径").clicked(){ui.ctx().copy_text(copy.to_string_lossy().into_owned());}
                             if let Some(message)=&out.message{ui.label(message);}
                         }else if ui.button("选择目录并另存副本").clicked() {
                             recover=Some((out.source.clone(),out.session.clone()));
                         }
+                        if info.container==Container::Mp4 && info.indexed && out.copy.is_none(){
+                            review.control(ui,&out.source);
+                        }
+                        let flv=out.copy.as_ref().unwrap_or(&out.source);
+                        if info.container==Container::Flv
+                            && flv.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("flv"))
+                            && ui.button("转存 MP4 回放副本").clicked(){
+                                convert=Some((flv.clone(),out.session.clone()));
+                            }
                     });
                 }
             }
+        }
+        if let Some((source, session)) = convert
+            && let Some(dir) = rfd::FileDialog::new().pick_folder()
+        {
+            self.start(ui.ctx().clone(), source, Some(dir), session, true);
         }
         if let Some((source, session)) = recover
             && let Some(dir) = rfd::FileDialog::new().pick_folder()
@@ -153,6 +183,25 @@ impl Panel {
     ) {
         let source = Path::new(path);
         ui.add_enabled_ui(self.pending.is_none() && ended, |ui| {
+            if source
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("flv"))
+                && ui
+                    .small_button("转存 MP4 回放副本")
+                    .on_hover_text(
+                        "另存完整 FLV 中的 H.264 和 AAC，不重新编码。中断的录像请先另存恢复副本。",
+                    )
+                    .clicked()
+                && let Some(dir) = rfd::FileDialog::new().pick_folder()
+            {
+                self.start(
+                    ui.ctx().clone(),
+                    source.into(),
+                    Some(dir),
+                    Some((library.clone(), room, id.to_owned())),
+                    true,
+                );
+            }
             if ui.small_button("检查结构").clicked() {
                 self.run(
                     ui.ctx().clone(),

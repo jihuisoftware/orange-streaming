@@ -172,3 +172,37 @@ pub(crate) fn recover_interrupted(root: &Path, id: &str, source: &Path) {
     .unwrap();
     println!("{evidence}");
 }
+
+pub(crate) fn convert_recording(root: &Path, id: &str, source: &Path) -> PathBuf {
+    let ctx = egui::Context::default();
+    let mut archive = Archive::new(root, 1);
+    let h = &mut archive.history;
+    h.refresh(&ctx, 1);
+    draw_until(h, &ctx, |h| h.detail.is_some());
+    let (key, detail) = h.detail.as_ref().unwrap();
+    assert_eq!(key, id);
+    assert!(
+        detail
+            .recordings
+            .iter()
+            .any(|r| r.complete && Path::new(&r.path) == source)
+    );
+    h.recovery.start(
+        ctx.clone(),
+        source.into(),
+        Some(source.parent().unwrap().into()),
+        Some((h.library.clone(), 1, id.into())),
+        true,
+    );
+    draw_until(h, &ctx, |h| {
+        h.detail
+            .as_ref()
+            .is_some_and(|(_, detail)| detail.copies.len() == 1)
+    });
+    let copy = &h.detail.as_ref().unwrap().1.copies[0];
+    assert_eq!(Path::new(&copy.original), source);
+    let mut log = vec![];
+    orange_sessions::export(root, 1, id, &mut log).unwrap();
+    assert!(!String::from_utf8(log).unwrap().contains("-review-"));
+    PathBuf::from(&copy.path)
+}

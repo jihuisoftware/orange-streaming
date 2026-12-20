@@ -1,0 +1,444 @@
+//! Local review has no connection to a room, media worker or programme bus.
+//! Keep native codecs and the optional playback device on one dedicated thread.
+#[cfg(test)]
+pub(crate) mod tests;
+use crate::listening::device::Sink;
+use eframe::egui;
+use orange_capture::player::Review;
+use orange_program::monitor_feed::{RATE, SAMPLES};
+use std::{
+    collections::VecDeque,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+const STEP: u64 = SAMPLES as u64;
+const SECOND: u64 = RATE as u64;
+type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Clone, Copy, Default)]
+struct Request {
+    at: u64,
+    paused: bool,
+    sound: bool,
+    generation: u64,
+}
+
+#[derive(Clone, Default)]
+struct Screen {
+    at: u64,
+    duration: u64,
+    image: Option<Arc<image::RgbaImage>>,
+    peak: u16,
+    ended: bool,
+    error: Option<&'static str>,
+    generation: u64,
+}
+
+struct Job {
+    path: PathBuf,
+    ctx: egui::Context,
+    state: Arc<Mutex<Screen>>,
+    gain: Arc<AtomicU8>,
+    commands: mpsc::Receiver<Request>,
+}
+
+impl Job {
+    fn publish(&self, frame: &Screen) {
+        let mut state = self.state.lock().unwrap();
+        if state.generation == frame.generation {
+            *state = frame.clone();
+            self.ctx.request_repaint();
+        }
+    }
+
+    fn run(self) {
+        while let Ok(mut request) = self.commands.recv() {
+            // Coalesce scrubs that arrived while opening a native reader.
+            while let Ok(new) = self.commands.try_recv() {
+                request = new;
+            }
+            if !self.current(request) {
+                continue;
+            }
+            if let Err(reason) = self.play(request) {
+                self.publish(&Screen {
+                    at: request.at,
+                    generation: request.generation,
+                    error: Some(reason),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+    fn current(&self, request: Request) -> bool {
+        self.state.lock().unwrap().generation == request.generation
+    }
+
+    fn play(&self, request: Request) -> Result<()> {
+        let mut source = Review::open(&self.path, request.at)?;
+        let mut frame = Screen {
+            at: request.at,
+            duration: source.duration_samples(),
+            generation: request.generation,
+            ..Default::default()
+        };
+        if !self.current(request) {
+            return Ok(());
+        }
+        if request.paused {
+            for _ in 0..25 {
+                if !self.current(request) {
+                    return Ok(());
+                }
+                let Some(block) = source.read()? else { break };
+                frame.image = block.image;
+                if frame.image.is_some() {
+                    break;
+                }
+            }
+            self.publish(&frame);
+            return Ok(());
+        }
+        let mut sink = if request.sound {
+            Some(Sink::open("").map_err(|_| "无法打开默认播放设备，请检查耳机或改用静音回放")?)
+        } else {
+            None
+        };
+        let mut pictures = VecDeque::with_capacity(4);
+        let mut next = request.at;
+        let mut last_progress = Instant::now();
+        let mut last_default = last_progress;
+        let mut anchor = None;
+        let mut audio_origin = request.at;
+        let mut last_published = None;
+        let mut reset_at = None;
+        loop {
+            if !self.current(request) {
+                return Ok(());
+            }
+            let now = Instant::now();
+            let played = if let Some(sink) = &sink {
+                if now.duration_since(last_default) >= Duration::from_millis(300) {
+                    if !sink.still_default().unwrap_or(false) {
+                        return Err("默认播放设备已变化，请检查后再播放");
+                    }
+                    last_default = now;
+                }
+                sink.playing_sample()
+                    .map_err(|_| "无法读取播放设备时钟")?
+                    .unwrap_or(audio_origin)
+            } else {
+                let elapsed = anchor.map_or(Duration::ZERO, |start| now.duration_since(start));
+                request.at + (elapsed.as_micros() * u128::from(RATE) / 1_000_000) as u64
+            }
+            .min(next)
+            .min(frame.duration);
+            if played > frame.at {
+                last_progress = now;
+            }
+            if now.duration_since(last_progress) > Duration::from_secs(3) {
+                return Err("播放设备长时间没有进度，请重试或静音回放");
+            }
+            while pictures.front().is_some_and(|(at, _, _)| *at <= played) {
+                let (_, image, peak) = pictures.pop_front().unwrap();
+                frame.image = image;
+                frame.peak = peak;
+            }
+            frame.at = played;
+            frame.ended = played >= frame.duration;
+            if frame.ended
+                || last_published.is_none_or(|prev| played.saturating_sub(prev) >= STEP / 2)
+            {
+                self.publish(&frame);
+                last_published = Some(played);
+            }
+            if frame.ended {
+                return Ok(());
+            }
+            // Both native sinks start after two blocks. Pad a sub-40ms
+            // last range with silence, never with the start of the file.
+            if next <= played + STEP
+                && (next < frame.duration || (sink.is_some() && next < audio_origin + 2 * STEP))
+            {
+                let (image, pcm) = match source.read()? {
+                    Some(block) => (block.image, block.pcm),
+                    None => (frame.image.clone(), [0; SAMPLES]),
+                };
+                if !self.current(request) {
+                    return Ok(());
+                }
+                let peak = pcm.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+                if let Some(sink) = &mut sink {
+                    let gain = self.gain.load(Ordering::Acquire).min(100);
+                    let (reset, _) = sink
+                        .write(next, &pcm, gain)
+                        .map_err(|_| "播放设备写入失败，请改用静音回放")?;
+                    if reset {
+                        // A device underrun invalidates queued pictures and its
+                        // previous clock origin. Prime the new queue twice.
+                        if reset_at
+                            .is_some_and(|prev| now.duration_since(prev) < Duration::from_secs(1))
+                        {
+                            return Err("回放声音多次中断，请检查负载或改用静音回放");
+                        }
+                        reset_at = Some(now);
+                        audio_origin = next;
+                        pictures.clear();
+                    }
+                }
+                anchor.get_or_insert_with(Instant::now);
+                pictures.push_back((next, image, peak));
+                next += STEP;
+            } else {
+                std::thread::sleep(Duration::from_millis(8));
+            }
+        }
+    }
+}
+
+struct Player {
+    path: PathBuf,
+    commands: mpsc::Sender<Request>,
+    state: Arc<Mutex<Screen>>,
+    gain: Arc<AtomicU8>,
+    request: Request,
+    texture: Option<(Arc<image::RgbaImage>, egui::TextureHandle)>,
+    drag: Option<u64>,
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.state.lock().unwrap().generation = u64::MAX;
+    }
+}
+impl Player {
+    fn new(path: PathBuf, ctx: egui::Context) -> Result<Self> {
+        let (tx, rx) = mpsc::channel();
+        let state = Arc::<Mutex<Screen>>::default();
+        let gain = Arc::new(AtomicU8::new(35));
+        let job = Job {
+            ctx,
+            path: path.clone(),
+            commands: rx,
+            state: state.clone(),
+            gain: gain.clone(),
+        };
+        std::thread::Builder::new()
+            .name("recording-review".into())
+            .spawn(move || job.run())
+            .map_err(|_| "无法启动录像回放")?;
+        let mut player = Self {
+            path,
+            commands: tx,
+            state,
+            gain,
+            request: Request::default(),
+            texture: None,
+            drag: None,
+        };
+        player.change(0, false, false);
+        Ok(player)
+    }
+
+    fn change(&mut self, at: u64, paused: bool, sound: bool) {
+        self.request = Request {
+            at,
+            paused,
+            sound,
+            generation: self.request.generation + 1,
+        };
+        self.drag = None;
+        self.texture = None;
+        *self.state.lock().unwrap() = Screen {
+            at,
+            generation: self.request.generation,
+            ..Default::default()
+        };
+        if self.commands.send(self.request).is_err() {
+            self.state.lock().unwrap().error = Some("回放线程已停止，请关闭后重试");
+        }
+    }
+    fn show(&mut self, ui: &mut egui::Ui, allow_sound: bool) {
+        let frame = self.state.lock().unwrap().clone();
+        if !allow_sound && self.request.sound {
+            self.change(frame.at.min(frame.duration.saturating_sub(1)), true, false);
+            return;
+        }
+        if let Some(reason) = frame.error {
+            ui.colored_label(ui.visuals().error_fg_color, reason);
+            if ui.button("从头静音重试").clicked() {
+                self.change(0, false, false);
+            }
+            return;
+        }
+        if frame.duration == 0 {
+            ui.spinner();
+            ui.label("正在读取录像…");
+            return;
+        }
+        let last = frame.duration.saturating_sub(1);
+        let paused = self.request.paused || frame.ended;
+        let mut sound = self.request.sound;
+        let mut change = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button(if frame.ended {
+                    "重新播放"
+                } else if paused {
+                    "继续"
+                } else {
+                    "暂停"
+                })
+                .clicked()
+            {
+                change = Some((if frame.ended { 0 } else { frame.at }, !paused));
+            }
+            if ui.button("回退 5 秒").clicked() {
+                change = Some((frame.at.saturating_sub(5 * SECOND), paused));
+            }
+            if ui.button("前进 5 秒").clicked() {
+                change = Some(((frame.at + 5 * SECOND).min(last), paused));
+            }
+            ui.label(format!(
+                "{} / {}",
+                clock(self.drag.unwrap_or(frame.at)),
+                clock(frame.duration)
+            ));
+        });
+        let mut position = self.drag.unwrap_or(frame.at).min(last);
+        ui.spacing_mut().slider_width = ui.available_width().max(100.);
+        let slider = ui.add(egui::Slider::new(&mut position, 0..=last).show_value(false));
+        if slider.dragged() {
+            self.drag = Some(position);
+        } else if slider.drag_stopped() || slider.changed() {
+            change = Some((position, paused));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(allow_sound, egui::Checkbox::new(&mut sound, "播放声音"))
+                .changed()
+            {
+                change = Some((frame.at.min(last), paused));
+            }
+            if sound {
+                let mut gain = self.gain.load(Ordering::Relaxed);
+                ui.spacing_mut().slider_width = 100.;
+                if ui
+                    .add(egui::Slider::new(&mut gain, 0..=100).suffix("%"))
+                    .changed()
+                {
+                    self.gain.store(gain, Ordering::Release);
+                }
+            }
+            ui.weak(format!("原声峰值 {:.0}%", f32::from(frame.peak) / 327.68));
+        });
+        if allow_sound {
+            ui.weak("只在本机默认设备播放。其他房间如正采集系统声音，请保持静音。");
+        } else {
+            ui.weak("本房间正在输出，仅可静音回放。");
+        }
+        if let Some((at, paused)) = change {
+            self.change(at, paused, sound);
+            return;
+        }
+        if let Some(image) = frame.image {
+            if self
+                .texture
+                .as_ref()
+                .is_none_or(|(src, _)| !Arc::ptr_eq(src, &image))
+            {
+                let color = egui::ColorImage::from_rgba_unmultiplied(
+                    [image.width() as usize, image.height() as usize],
+                    image.as_raw(),
+                );
+                if let Some((src, texture)) = &mut self.texture {
+                    texture.set(color, egui::TextureOptions::LINEAR);
+                    *src = image;
+                } else {
+                    self.texture = Some((
+                        image,
+                        ui.ctx().load_texture(
+                            "recording-review",
+                            color,
+                            egui::TextureOptions::LINEAR,
+                        ),
+                    ));
+                }
+            }
+            let texture = &self.texture.as_ref().unwrap().1;
+            let size = texture.size_vec2();
+            let scale = (ui.available_width() / size.x)
+                .min(320. / size.y)
+                .clamp(0.01, 1.);
+            ui.vertical_centered(|ui| {
+                ui.image((texture.id(), size * scale));
+            });
+        } else {
+            ui.weak("当前时间没有可显示的画面");
+        }
+    }
+}
+
+fn clock(at: u64) -> String {
+    let ms = at / 48;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3600000,
+        ms / 60000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
+}
+
+#[derive(Default)]
+pub(super) struct Panel {
+    player: Option<Player>,
+    error: Option<&'static str>,
+}
+
+impl Panel {
+    pub(super) fn control(&mut self, ui: &mut egui::Ui, path: &Path) {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+            && ui.small_button("回放录像").clicked()
+        {
+            self.player = None;
+            self.error = None;
+            match Player::new(path.into(), ui.ctx().clone()) {
+                Ok(p) => self.player = Some(p),
+                Err(e) => self.error = Some(e),
+            }
+        }
+    }
+    pub(super) fn window(&mut self, ctx: &egui::Context, allow_sound: bool) {
+        if self.player.is_none() && self.error.is_none() {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new("录像回放")
+            .id(egui::Id::new("recording-review"))
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(550.)
+            .vscroll(true)
+            .show(ctx, |ui| {
+                if let Some(p) = &mut self.player {
+                    ui.label(p.path.file_name().unwrap_or_default().to_string_lossy());
+                    p.show(ui, allow_sound);
+                } else if let Some(e) = self.error {
+                    ui.label(e);
+                }
+            });
+        if !open {
+            *self = Self::default();
+        }
+    }
+}

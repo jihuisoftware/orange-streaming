@@ -113,8 +113,11 @@ pub struct Decoder {
 }
 impl Decoder {
     pub fn open(path: &Path, video: bool, max_edge: u32, samples: usize) -> Result<Self> {
+        Self::open_at(path, video, max_edge, samples, 0)
+    }
+    fn open_at(path: &Path, video: bool, max_edge: u32, samples: usize, at: u64) -> Result<Self> {
         let mut video = if video {
-            let mut reader = Reader::open(path, VIDEO)?.ok_or("MP4 中没有可用视频轨道")?;
+            let mut reader = Reader::open_at(path, VIDEO, at)?.ok_or("MP4 中没有可用视频轨道")?;
             let next = reader.next()?.ok_or("没有可解码的视频帧")?;
             Some(Video {
                 origin: 0,
@@ -126,7 +129,7 @@ impl Decoder {
         } else {
             None
         };
-        let audio = Reader::open(path, AUDIO)?.map(|reader| Audio {
+        let audio = Reader::open_at(path, AUDIO, at)?.map(|reader| Audio {
             reader,
             packet: vec![],
             pts: 0,
@@ -179,6 +182,62 @@ impl Decoder {
             duration: self.duration,
             run,
         })
+    }
+}
+
+/// A local recording review owns both native readers on its opening thread.
+/// The guard keeps the source file read-only until the decoders close.
+pub struct Review {
+    decoder: Decoder,
+    position: u64,
+    #[cfg(windows)]
+    _runtime: native::Runtime,
+    _pin: std::fs::File,
+    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+pub struct ReviewFrame {
+    pub image: Option<Arc<RgbaImage>>,
+    pub pcm: [i16; SAMPLES],
+    pub start: u64,
+}
+
+impl Review {
+    pub fn open(path: &Path, position: u64) -> Result<Self> {
+        let pin = orange_program::recording::recovery::open_review(path)
+            .map_err(|_| "请选择本机已完成的 MP4 录像。中断的文件请先另存恢复副本。")?;
+        #[cfg(windows)]
+        let runtime = native::Runtime::start()?;
+        let decoder = Decoder::open_at(path, true, 720, SAMPLES, position.saturating_sub(9600))?;
+        if decoder.audio.is_none() {
+            return Err("录像没有可用音轨");
+        }
+        if position >= decoder.duration || decoder.duration > i64::MAX as u64 - 48000 {
+            return Err("定位超出录像时长");
+        }
+        Ok(Self {
+            decoder,
+            position,
+            #[cfg(windows)]
+            _runtime: runtime,
+            _pin: pin,
+            _thread: std::marker::PhantomData,
+        })
+    }
+    pub fn duration_samples(&self) -> u64 {
+        self.decoder.duration
+    }
+    pub fn read(&mut self) -> Result<Option<ReviewFrame>> {
+        if self.position >= self.decoder.duration {
+            return Ok(None);
+        }
+        let block = self.decoder.block(self.position, 0, SAMPLES)?;
+        self.position += SAMPLES as u64;
+        Ok(Some(ReviewFrame {
+            image: block.frame,
+            pcm: block.pcm,
+            start: block.start,
+        }))
     }
 }
 

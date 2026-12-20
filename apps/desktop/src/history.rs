@@ -3,6 +3,7 @@ use orange_sessions::{Record, Summary};
 use std::sync::mpsc;
 pub(crate) mod calibration;
 mod recovery;
+pub(crate) mod review;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timeline;
@@ -97,14 +98,19 @@ impl Archive {
         }
         self.active = active;
         if self.visible {
-            egui::Window::new("场次与录像")
+            let shown = egui::Window::new("场次与录像")
                 .id(egui::Id::new("studio-history"))
                 .open(&mut self.visible)
                 .default_size([690., 510.])
                 .min_width(350.)
                 .vscroll(true)
                 .show(ctx, |ui| self.history.show(ui, self.room));
+            if self.visible && shown.is_some_and(|s| s.inner.is_some()) {
+                self.history.playback(ctx, active);
+                return;
+            }
         }
+        self.history.stop_playback();
     }
 }
 
@@ -113,6 +119,7 @@ pub struct History {
     library: Library,
     search: String,
     recovery: recovery::Panel,
+    review: review::Panel,
     calibration: calibration::Panel,
     pub template: Option<(String, orange_program::rundown::Rundown, String)>,
     export_status: String,
@@ -127,6 +134,15 @@ enum Loaded {
     Detail(String, Box<Record>),
 }
 impl History {
+    pub(crate) fn stop_playback(&mut self) {
+        self.review = Default::default();
+    }
+    pub(crate) fn playback(&mut self, ctx: &egui::Context, active: bool) {
+        self.review.window(
+            ctx,
+            !active && self.pending.is_none() && !self.rows.iter().any(|r| r.end.is_none()),
+        );
+    }
     fn export(&mut self, ctx: &egui::Context, room: i64, id: String, path: std::path::PathBuf) {
         let (tx, rx) = mpsc::channel();
         self.exporting = Some(rx);
@@ -141,6 +157,7 @@ impl History {
     }
     fn load(&mut self, ctx: &egui::Context, room: i64, id: Option<String>) {
         let (tx, rx) = mpsc::channel();
+        self.stop_playback();
         self.pending = Some(rx);
         self.error.clear();
         self.detail = None;
@@ -224,7 +241,7 @@ impl History {
         if self.library.studio() {
             ui.weak("独立工作台最近 100 场 · 本机时间 · 不含原直播间记录");
         }
-        self.recovery.tools(ui);
+        self.recovery.tools(ui, &mut self.review);
         if let Some(id) = self.recovery.registered.take()
             && self.pending.is_none()
             && self
@@ -448,6 +465,9 @@ impl History {
                             if ui.small_button("复制录像路径").clicked() {
                                 ui.ctx().copy_text(part.path.clone());
                             }
+                            if ended && part.complete {
+                                self.review.control(ui, Path::new(&part.path));
+                            }
                             self.recovery
                                 .controls(ui, &part.path, &self.library, room, id, ended);
                             if part.complete
@@ -463,10 +483,11 @@ impl History {
                             ui.push_id(&copy.path, |ui| {
                                 ui.horizontal_wrapped(|ui| {
                                     ui.label(format!(
-                                        "恢复副本 · {} 帧 · {:.2} MiB",
+                                        "录像副本 · {} 帧 · {:.2} MiB",
                                         copy.frames,
                                         copy.bytes as f64 / 1048576.
                                     ));
+                                    self.review.control(ui, Path::new(&copy.path));
                                     if ui.small_button("复制副本路径").clicked() {
                                         ui.ctx().copy_text(copy.path.clone());
                                     }

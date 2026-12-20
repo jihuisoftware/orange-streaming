@@ -1,0 +1,137 @@
+{
+  "audio_packets": 359,
+  "copy_registered": true,
+  "frames": 193,
+  "original_preserved": true,
+  "os": "windows",
+  "playback": {
+    "decoded_peak": 156,
+    "duration_48k": 370560,
+    "height": 405,
+    "native_device_clock": false,
+    "output_gain": 0,
+    "paused_48k": 24602,
+    "released": true,
+    "restarted_48k": 2196,
+    "seek_48k": 264000,
+    "seek_mean_absolute_error": 0,
+    "width": 720
+  },
+  "version": "0.2.54",
+  "decoded_both": true,
+  "tracks": {
+    "video": {
+      "matched_packets": 193,
+      "max_delta_us": 0
+    },
+    "audio": {
+      "matched_packets": 359,
+      "max_delta_us": 667
+    }
+  },
+  "source": "synthetic bars and tone, local FLV",
+  "native_mp4_silent": {
+    "decoded_peak": 156,
+    "duration_48k": 320640,
+    "height": 405,
+    "native_device_clock": true,
+    "output_gain": 0,
+    "paused_48k": 24032,
+    "released": true,
+    "restarted_48k": 2377,
+    "seek_48k": 264000,
+    "seek_mean_absolute_error": 0,
+    "width": 720
+  },
+  "portrait_mp4": {
+    "decoded_peak": 156,
+    "duration_48k": 483216,
+    "height": 720,
+    "native_device_clock": false,
+    "output_gain": 0,
+    "paused_48k": 25189,
+    "released": true,
+    "restarted_48k": 2502,
+    "seek_48k": 264000,
+    "seek_mean_absolute_error": 0.6431764403292181,
+    "width": 405
+  },
+  "extracted_msi": {
+    "version": "0.2.54",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "27552a5f8f62185af5daaefb3ae6ce994a3fd2b225e21685d8b76e72678a2678",
+    "files_checked": 9,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.04,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 251,
+          "samples": 479232,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 30.03,
+        "duration_ms": 10033,
+        "bytes": 426283,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 302,
+          "samples": 480256,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.02,
+        "duration_ms": 10040,
+        "bytes": 352008,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  }
+}

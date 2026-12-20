@@ -1,0 +1,51 @@
+// Verify only the short, local test recording produced by local_recording_review.
+// Do not transcode or export any recording data into the report.
+import { strict as assert } from "node:assert";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+const folder = process.argv[2];
+const report = JSON.parse(readFileSync(join(folder, "verified.json"), "utf8"));
+const files = readdirSync(folder);
+const [original] = files.filter(f => f.endsWith(".flv"));
+assert.equal(files.filter(f => f.endsWith(".flv")).length, 1);
+const copy = original.slice(0, -4) + "-review-1.mp4";
+const binary = name => join(process.env.FFMPEG_BIN ?? "", name + (process.platform === "win32" ? ".exe" : ""));
+function packets(file) {
+    const path = join(folder, file);
+    assert.ok(statSync(path).size < 64 * 1024 * 1024);
+    execFileSync(binary("ffmpeg"), ["-v", "error", "-xerror", "-i", path,
+        "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"], { windowsHide: true });
+    const text = execFileSync(binary("ffprobe"), ["-v", "error", "-show_packets",
+        "-show_entries", "packet=codec_type,pts_time,dts_time,data_hash", "-show_data_hash", "sha256",
+        "-of", "json", path], { encoding: "utf8", windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+    return JSON.parse(text).packets;
+}
+const left = packets(original);
+const right = packets(copy);
+assert.equal(left.length, right.length);
+const tracks = {};
+for (const kind of ["video", "audio"]) {
+    const source = left.filter(p => p.codec_type === kind);
+    const result = right.filter(p => p.codec_type === kind);
+    assert.ok(source.length > 100);
+    assert.equal(source.length, result.length);
+    assert.equal(source.length, kind === "video" ? report.frames : report.audio_packets);
+    let maxUs = 0;
+    for (let i = 0; i < source.length; i++) {
+        assert.match(source[i].data_hash, /^SHA256:[a-f0-9]{64}$/);
+        assert.equal(source[i].data_hash, result[i].data_hash);
+        for (const field of ["pts_time", "dts_time"]) {
+            const us = Math.round(Math.abs(Number(source[i][field]) - Number(result[i][field])) * 1e6);
+            assert.ok(us <= 2000, kind + " packet timestamp changed");
+            maxUs = Math.max(maxUs, us);
+        }
+    }
+    tracks[kind] = { matched_packets: source.length, max_delta_us: maxUs };
+}
+assert.ok(report.original_preserved && report.playback.released);
+assert.equal(report.playback.output_gain, 0);
+assert.equal(report.playback.seek_48k, 264000);
+assert.ok(report.playback.decoded_peak > 100);
+console.log(JSON.stringify({ ...report, decoded_both: true, tracks }));
