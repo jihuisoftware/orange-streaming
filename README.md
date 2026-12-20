@@ -1,6 +1,8 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.57 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.58 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+
+独立工作台的「录制与推流」现在位于[可调宽度的右栏](docs/studio-output.md#工作台布局)，可同时核对左侧草稿和右侧节目。顶栏显示录像时长和近期有发送进度的目标数。
 
 团队服务升级到数据库版本 14。直播中控会提示异常计量，场次账单可按执行节点和代次追溯。可在「用量与账单」或用 `orange-team-server verify-usage` [核对本机 CSV](packaging/windows/team-service.md#核对本机账单)。
 

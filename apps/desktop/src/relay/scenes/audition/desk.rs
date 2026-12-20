@@ -375,150 +375,162 @@ impl Desk {
             return false;
         }
         let mut changed = false;
-        ui.group(|ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.strong("混音预检");
-                ui.weak("推流与录制列只预演路由，不会开播。试听前请戴耳机。");
-                if ui.small_button("收起").clicked() {
-                    self.open = false;
-                }
-            });
-            #[cfg(target_os = "macos")]
-            ui.weak("读取来源可能请求麦克风或录屏授权。系统声音包含其他应用和通知。");
-            let mic_change = self.mic.show(ui, Kind::Microphone, scope);
-            let sys_change = self.system.show(ui, Kind::System, scope);
-            changed = mic_change || sys_change;
-            if changed {
-                if mic_change {
-                    self.levels.routes.monitor.microphone = false;
-                }
-                if sys_change {
-                    self.levels.routes.monitor.system = false;
-                }
-                self.flush();
-                self.trial.running = false;
-            }
-            ui.separator();
-            let l = &mut self.levels;
-            let r = &mut l.routes;
-            let mut raw = self.meters[0];
-            for m in &self.meters[1..] {
-                raw.programme = raw.programme.max(m.programme);
-            }
-            if self.mic.live() {
-                channel(
-                    ui,
-                    "麦克风",
-                    raw.microphone,
-                    &mut l.microphone,
-                    &mut l.effects.mic_ms,
-                    [
-                        &mut r.stream.microphone,
-                        &mut r.recording.microphone,
-                        &mut r.monitor.microphone,
-                    ],
-                );
-            }
-            if self.system.live() {
-                channel(
-                    ui,
-                    "系统声",
-                    raw.system,
-                    &mut l.system,
-                    &mut l.effects.system_ms,
-                    [
-                        &mut r.stream.system,
-                        &mut r.recording.system,
-                        &mut r.monitor.system,
-                    ],
-                );
-            }
-            if media {
-                channel(
-                    ui,
-                    "素材声",
-                    raw.programme,
-                    &mut l.programme,
-                    &mut l.effects.media_ms,
-                    [
-                        &mut r.stream.programme,
-                        &mut r.recording.programme,
-                        &mut r.monitor.programme,
-                    ],
-                );
-            }
-            if self.active() || media {
+        let mut visible = true;
+        let screen = ui.ctx().content_rect();
+        egui::Window::new("调音台")
+            .default_pos(egui::pos2(
+                (screen.right() - 665.).max(8.),
+                (screen.bottom() - 365.).max(110.),
+            ))
+            .id(egui::Id::new("studio-audio-desk"))
+            .open(&mut visible)
+            .default_size([610., 290.])
+            .vscroll(true)
+            .show(ui.ctx(), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let l = &mut self.levels;
-                    ui.checkbox(&mut l.mute_all, "全场静音");
-                    if self.mic.live() {
-                        ui.checkbox(&mut l.duck_background, "说话压低背景");
-                        let mut noise = l.effects.noise_floor_db.is_some();
-                        if ui.checkbox(&mut noise, "麦克风降噪").changed() {
-                            l.effects.noise_floor_db = noise.then_some(-48)
-                        }
-                        if let Some(db) = &mut l.effects.noise_floor_db {
-                            ui.add(egui::DragValue::new(db).range(-65..=-25).suffix(" dB"));
-                        }
-                    }
-                    let mut limited = l.effects.ceiling_db.is_some();
-                    if ui.checkbox(&mut limited, "限幅").changed() {
-                        l.effects.ceiling_db = limited.then_some(-3)
-                    }
-                    if let Some(db) = &mut l.effects.ceiling_db {
-                        ui.add(egui::DragValue::new(db).range(-18..=-1).suffix(" dB"));
+                    ui.strong("混音预检");
+                    ui.weak("推流与录制列只预演路由，不会开播。试听前请戴耳机。");
+                    if ui.small_button("收起").clicked() {
+                        self.open = false;
                     }
                 });
-                ui.horizontal_wrapped(|ui| {
-                    for (label, meter) in ["推流", "录制", "监听"].into_iter().zip(self.meters)
-                    {
-                        ui.label(label);
-                        level(ui, meter.output);
-                        if meter.clipped {
-                            ui.colored_label(ui.visuals().warn_fg_color, "过载");
-                        }
+                #[cfg(target_os = "macos")]
+                ui.weak("读取来源可能请求麦克风或录屏授权。系统声音包含其他应用和通知。");
+                let mic_change = self.mic.show(ui, Kind::Microphone, scope);
+                let sys_change = self.system.show(ui, Kind::System, scope);
+                changed = mic_change || sys_change;
+                if changed {
+                    if mic_change {
+                        self.levels.routes.monitor.microphone = false;
                     }
-                });
-            }
-            ui.horizontal_wrapped(|ui| {
-                if self.trial.running {
-                    if ui.button("结束并保留试录").clicked() {
-                        self.trial.running = false;
+                    if sys_change {
+                        self.levels.routes.monitor.system = false;
                     }
-                } else if !self.trial.pcm.is_empty() {
-                    ui.label(format!(
-                        "已试录 {:.2} 秒 · {} 个补静音块",
-                        self.trial.seconds(),
-                        self.trial.gaps
-                    ));
-                    if ui.button("保存 WAV…").clicked()
-                        && let Some(path) = rfd::FileDialog::new()
-                            .add_filter("音频", &["wav"])
-                            .set_file_name("试听.wav")
-                            .save_file()
-                    {
-                        self.notice = match self.trial.save(&path) {
-                            Ok(()) => format!("已保存 · {}", path.display()),
-                            Err(_) => "未写入，请选择未使用的文件名并检查权限".into(),
-                        };
-                    }
-                    if ui.button("丢弃试录").clicked() {
-                        self.trial = Trial::default();
-                        self.notice.clear();
-                    }
-                } else if ui
-                    .add_enabled(self.active() || media, egui::Button::new("试录 10 秒"))
-                    .clicked()
-                {
                     self.flush();
-                    self.trial.start(clock);
+                    self.trial.running = false;
                 }
-                ui.weak("只取录制列，保存前仅保存在内存中。");
+                ui.separator();
+                let l = &mut self.levels;
+                let r = &mut l.routes;
+                let mut raw = self.meters[0];
+                for m in &self.meters[1..] {
+                    raw.programme = raw.programme.max(m.programme);
+                }
+                if self.mic.live() {
+                    channel(
+                        ui,
+                        "麦克风",
+                        raw.microphone,
+                        &mut l.microphone,
+                        &mut l.effects.mic_ms,
+                        [
+                            &mut r.stream.microphone,
+                            &mut r.recording.microphone,
+                            &mut r.monitor.microphone,
+                        ],
+                    );
+                }
+                if self.system.live() {
+                    channel(
+                        ui,
+                        "系统声",
+                        raw.system,
+                        &mut l.system,
+                        &mut l.effects.system_ms,
+                        [
+                            &mut r.stream.system,
+                            &mut r.recording.system,
+                            &mut r.monitor.system,
+                        ],
+                    );
+                }
+                if media {
+                    channel(
+                        ui,
+                        "素材声",
+                        raw.programme,
+                        &mut l.programme,
+                        &mut l.effects.media_ms,
+                        [
+                            &mut r.stream.programme,
+                            &mut r.recording.programme,
+                            &mut r.monitor.programme,
+                        ],
+                    );
+                }
+                if self.active() || media {
+                    ui.horizontal_wrapped(|ui| {
+                        let l = &mut self.levels;
+                        ui.checkbox(&mut l.mute_all, "全场静音");
+                        if self.mic.live() {
+                            ui.checkbox(&mut l.duck_background, "说话压低背景");
+                            let mut noise = l.effects.noise_floor_db.is_some();
+                            if ui.checkbox(&mut noise, "麦克风降噪").changed() {
+                                l.effects.noise_floor_db = noise.then_some(-48)
+                            }
+                            if let Some(db) = &mut l.effects.noise_floor_db {
+                                ui.add(egui::DragValue::new(db).range(-65..=-25).suffix(" dB"));
+                            }
+                        }
+                        let mut limited = l.effects.ceiling_db.is_some();
+                        if ui.checkbox(&mut limited, "限幅").changed() {
+                            l.effects.ceiling_db = limited.then_some(-3)
+                        }
+                        if let Some(db) = &mut l.effects.ceiling_db {
+                            ui.add(egui::DragValue::new(db).range(-18..=-1).suffix(" dB"));
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for (label, meter) in ["推流", "录制", "监听"].into_iter().zip(self.meters)
+                        {
+                            ui.label(label);
+                            level(ui, meter.output);
+                            if meter.clipped {
+                                ui.colored_label(ui.visuals().warn_fg_color, "过载");
+                            }
+                        }
+                    });
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if self.trial.running {
+                        if ui.button("结束并保留试录").clicked() {
+                            self.trial.running = false;
+                        }
+                    } else if !self.trial.pcm.is_empty() {
+                        ui.label(format!(
+                            "已试录 {:.2} 秒 · {} 个补静音块",
+                            self.trial.seconds(),
+                            self.trial.gaps
+                        ));
+                        if ui.button("保存 WAV…").clicked()
+                            && let Some(path) = rfd::FileDialog::new()
+                                .add_filter("音频", &["wav"])
+                                .set_file_name("试听.wav")
+                                .save_file()
+                        {
+                            self.notice = match self.trial.save(&path) {
+                                Ok(()) => format!("已保存 · {}", path.display()),
+                                Err(_) => "未写入，请选择未使用的文件名并检查权限".into(),
+                            };
+                        }
+                        if ui.button("丢弃试录").clicked() {
+                            self.trial = Trial::default();
+                            self.notice.clear();
+                        }
+                    } else if ui
+                        .add_enabled(self.active() || media, egui::Button::new("试录 10 秒"))
+                        .clicked()
+                    {
+                        self.flush();
+                        self.trial.start(clock);
+                    }
+                    ui.weak("只取录制列，保存前仅保存在内存中。");
+                });
+                if !self.notice.is_empty() {
+                    ui.weak(&self.notice);
+                }
             });
-            if !self.notice.is_empty() {
-                ui.weak(&self.notice);
-            }
-        });
+        self.open &= visible;
         changed
     }
 }

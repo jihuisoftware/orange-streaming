@@ -318,21 +318,24 @@ impl Studio {
             });
             ui.add_space(5.);
         });
+        #[cfg(any(windows, target_os = "macos"))]
+        let allow_take = !self.closing
+            && !self.archive.visible()
+            && !self.rooms.visible()
+            && self.team.is_none()
+            && !self.handoff.visible()
+            && !self.quick.visible()
+            && !self.notices.visible();
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let allow_take = !self.closing;
+        let docked = self.production.dock(ctx, &mut self.editor, allow_take);
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical()
-                .id_salt(("studio", self.rooms.id))
+                .id_salt(("studio", self.rooms.id, docked))
                 .show(ui, |ui| {
-                    #[cfg(any(windows, target_os = "macos"))]
-                    let allow_take = !self.closing
-                        && !self.archive.visible()
-                        && !self.rooms.visible()
-                        && self.team.is_none()
-                        && !self.handoff.visible()
-                        && !self.quick.visible()
-                        && !self.notices.visible();
-                    #[cfg(not(any(windows, target_os = "macos")))]
-                    let allow_take = !self.closing;
-                    self.production.show(ui, &mut self.editor, allow_take);
+                    if !docked {
+                        self.production.show(ui, &mut self.editor, allow_take);
+                    }
                     self.editor.edit(ui, |deck| self.draft.save(deck));
                     #[cfg(any(windows, target_os = "macos"))]
                     ui.collapsing("检测 MP4 音画同步", |ui| self.calibration.tools(ui));

@@ -2,6 +2,64 @@
 use eframe::egui;
 use serde_json::Value;
 
+/// A sender-side summary, also visible when the full output panel is hidden.
+pub(super) fn headline(snapshot: &Value) -> (String, bool) {
+    let mut parts = Vec::new();
+    let mut warning = false;
+    let rec = &snapshot["recording"];
+    if let Some(state) = rec["state"].as_str() {
+        match state {
+            "recording" | "paused" => {
+                let secs = rec["duration_ms"].as_u64().unwrap_or(0) / 1000;
+                let label = if state == "paused" {
+                    "录像暂停"
+                } else {
+                    "录像中"
+                };
+                parts.push(format!(
+                    "{label} {:02}:{:02}:{:02}",
+                    secs / 3600,
+                    secs / 60 % 60,
+                    secs % 60
+                ));
+            }
+            "failed" => {
+                parts.push("录像失败".to_owned());
+                warning = true;
+            }
+            "finishing" => parts.push("录像收尾".to_owned()),
+            "waiting_keyframe" => parts.push("录像等待关键帧".to_owned()),
+            _ => {}
+        }
+    }
+    if let Some(destinations) = snapshot["destinations"]
+        .as_array()
+        .filter(|d| !d.is_empty())
+    {
+        let active = destinations
+            .iter()
+            .filter(|d| d["enabled"] != false)
+            .count();
+        let sending = destinations
+            .iter()
+            .filter(|d| {
+                d["enabled"] != false
+                    && d["state"] == "sending"
+                    && d["progress_age_ms"].as_u64().is_some_and(|v| v <= 3000)
+            })
+            .count();
+        let stopped = destinations.len() - active;
+        if active > 0 {
+            parts.push(format!("发送 {sending}/{active} 路"));
+            warning |= sending < active;
+        }
+        if stopped > 0 {
+            parts.push(format!("已停用 {stopped} 路"));
+        }
+    }
+    (parts.join(" · "), warning)
+}
+
 pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
     let Some(items) = programme["encoder_health"].as_array() else {
         return;
@@ -284,6 +342,25 @@ pub(crate) fn storage(ui: &mut egui::Ui, r: &Value, state: &str) {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn toolbar_distinguishes_recording_progress_inactive_and_stalled_links() {
+        let mut s =
+            json!({"recording":{"state":"recording","duration_ms":90061000},"destinations":[]});
+        assert_eq!(headline(&s), ("录像中 25:01:01".into(), false));
+        s["destinations"] = json!([{"enabled":true,"state":"sending","progress_age_ms":3000},
+            {"state":"sending","progress_age_ms":3001},{"state":"sending"},
+            {"enabled":false,"state":"sending","progress_age_ms":2}]);
+        assert_eq!(
+            headline(&s),
+            ("录像中 25:01:01 · 发送 1/3 路 · 已停用 1 路".into(), true)
+        );
+        s["recording"]["state"] = json!("failed");
+        assert!(headline(&s).0.starts_with("录像失败"));
+        s["destinations"] = json!([{"enabled":false}]);
+        s["recording"] = Value::Null;
+        assert_eq!(headline(&s), ("已停用 1 路".into(), false));
+        assert_eq!(headline(&Value::Null), ("".into(), false));
+    }
     #[test]
     fn disconnected_targets_never_show_the_previous_connections_rates() {
         let mut d = json!({"enabled":true,"state":"sending","progress_age_ms":50,"quality":{"video_fps":29.96,"media_kbps":3200}});

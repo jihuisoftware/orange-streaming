@@ -328,6 +328,9 @@ impl Run {
     pub fn preview(&self, canvas: Option<Canvas>) {
         self.shared.lock().unwrap().preview = canvas;
     }
+    pub(super) fn covered(&self) -> bool {
+        self.shared.lock().unwrap().snapshot["standby"]["active"] == true
+    }
     pub fn state(&self) -> State {
         let mut view = self.shared.lock().unwrap().clone();
         if view.result.is_none() && self.thread.as_ref().is_some_and(|t| t.is_finished()) {

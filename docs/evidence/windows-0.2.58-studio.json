@@ -1,0 +1,257 @@
+{
+  "control": {
+    "arch": "x86_64",
+    "cover": 166400,
+    "cut": 384000,
+    "fps": 30,
+    "loopback": true,
+    "monitor": {
+      "covered": 182400,
+      "cut": 384000,
+      "restored": 278400,
+      "tall": 163200,
+      "wide": 144000
+    },
+    "os": "windows",
+    "restore": 262400,
+    "resumed": 3,
+    "second_recording": "portrait",
+    "tall": 2,
+    "version": "0.2.58",
+    "wide": 1
+  },
+  "verified": [
+    {
+      "name": "横屏收流",
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "frames": 405,
+      "audioSamples": 645120,
+      "check": {
+        "transitions": [
+          0,
+          104,
+          164,
+          227
+        ],
+        "before": 4163,
+        "quiet": 0
+      }
+    },
+    {
+      "name": "竖屏收流",
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "frames": 290,
+      "audioSamples": 461824,
+      "check": {
+        "transitions": [
+          0,
+          104,
+          164,
+          227
+        ],
+        "before": 4163,
+        "quiet": 0
+      }
+    },
+    {
+      "name": "竖屏重连",
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "frames": 98,
+      "audioSamples": 153600,
+      "check": null
+    },
+    {
+      "name": "本机横屏",
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "frames": 316,
+      "audioSamples": 502784,
+      "check": {
+        "transitions": [
+          0,
+          104,
+          164,
+          227
+        ],
+        "before": 4163,
+        "quiet": 0
+      }
+    },
+    {
+      "name": "另录竖屏",
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "frames": 68,
+      "audioSamples": 105472,
+      "check": null
+    },
+    {
+      "name": "暂停前",
+      "width": 1280,
+      "height": 720,
+      "fps": 25,
+      "frames": 166,
+      "audioSamples": 316416,
+      "check": null
+    },
+    {
+      "name": "继续录像",
+      "width": 1280,
+      "height": 720,
+      "fps": 25,
+      "frames": 70,
+      "audioSamples": 132096,
+      "check": null
+    },
+    {
+      "name": "控制端断开",
+      "width": 1280,
+      "height": 720,
+      "fps": 25,
+      "frames": 56,
+      "audioSamples": 105472,
+      "check": null
+    },
+    {
+      "name": "角色与素材",
+      "width": 1280,
+      "height": 720,
+      "fps": 25,
+      "frames": 84,
+      "audioSamples": 158720,
+      "check": null
+    }
+  ],
+  "native_windows": [
+    {
+      "setup": "output",
+      "width": 1402,
+      "height": 964,
+      "yellow_pixels": 34744
+    },
+    {
+      "setup": "compact",
+      "width": 1134,
+      "height": 905,
+      "yellow_pixels": 15776
+    },
+    {
+      "setup": "movie",
+      "width": 1402,
+      "height": 964,
+      "yellow_pixels": 25026
+    },
+    {
+      "setup": "mix",
+      "width": 1402,
+      "height": 964,
+      "yellow_pixels": 35496
+    }
+  ],
+  "movie_marker_x": [
+    322,
+    602
+  ],
+  "retention": {
+    "configured_segments": 2,
+    "reserve_mib": 1024,
+    "expired": 2,
+    "unrelated_file_preserved": true,
+    "decoded": [
+      {
+        "video_packets": 50,
+        "audio_packets": 94
+      },
+      {
+        "video_packets": 29,
+        "audio_packets": 51
+      }
+    ]
+  },
+  "extracted_msi": {
+    "version": "0.2.58",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "6e60d276ae35625488a597696c1d2dc72a1ee1c0dd2c477192d27791e85f2bc3",
+    "files_checked": 11,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 24.99,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 251,
+          "samples": 479232,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 30.02,
+        "duration_ms": 10000,
+        "bytes": 424040,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 301,
+          "samples": 479232,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  }
+}

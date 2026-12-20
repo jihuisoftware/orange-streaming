@@ -286,7 +286,12 @@ fn press(panel: &mut Panel, editor: &mut Editor, key: egui::Key, allow_take: boo
             ..Default::default()
         },
         |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| panel.show(ui, editor, allow_take));
+            let docked = panel.dock(ctx, editor, allow_take);
+            egui::CentralPanel::default().show(ctx, |ui| {
+                if !docked {
+                    panel.show(ui, editor, allow_take);
+                }
+            });
         },
     );
 }
@@ -649,4 +654,134 @@ fn local_recording_review() {
     )
     .unwrap();
     println!("{playback}");
+}
+
+#[test]
+fn storage_policy_changes_invalidate_preflight_for_native_and_relay() {
+    for external in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut editor = editor(tmp.path());
+        let mut panel = Panel::new(&mut editor).unwrap();
+        panel.external = external;
+        panel.recording = Some(default_recording(tmp.path().into()));
+        let frozen = panel.config(&editor, &nonce().unwrap()).unwrap();
+        assert!(frozen["recording"]["keep_recent"].is_null());
+        assert_eq!(frozen["recording"]["reserve_mib"], 128);
+        let (_, rx) = mpsc::channel();
+        let mut report = Report::default();
+        report.add("录像目录", Status::Pass, "测试");
+        panel.review = Some(Review {
+            rx,
+            frozen,
+            report: Some(report),
+        });
+        panel.recording.as_mut().unwrap().reserve_mib = 1024;
+        assert!(panel.confirm(&editor, &Default::default()).is_err());
+        assert!(!panel.busy());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "isolated native worker with generated recordings in an empty test folder"]
+fn docked_recording_and_rolling_retention() {
+    let (dir, mut editor, mut panel) = prepare("retention");
+    let sentinel = dir.join("unrelated.mp4");
+    fs::write(&sentinel, b"unrelated").unwrap();
+    let rec = panel.recording.as_mut().unwrap();
+    rec.segment_seconds = 2;
+    rec.reserve_mib = 1024;
+    rec.keep_recent = Some(2);
+    panel.open = true;
+    begin(&mut panel, &editor);
+    assert_eq!(panel.recording.as_ref().unwrap().keep_recent, None);
+    let run = panel.active.as_ref().unwrap();
+    let initial = wait(run, |s| {
+        s["recording"]["duration_ms"]
+            .as_u64()
+            .is_some_and(|ms| ms > 900)
+    });
+    assert_eq!(initial["recording"]["reserve_mib"], 1024);
+    assert_eq!(initial["recording"]["keep_recent"], 2);
+    let id = initial["session_id"].as_str().unwrap().to_owned();
+    let ctx = egui::Context::default();
+    let mut draw = |events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1120., 740.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::TopBottomPanel::top("live-toolbar").show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| panel.toolbar(ui));
+                });
+                assert!(panel.dock(ctx, &mut editor, true));
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| editor.edit(ui, |_| Ok(())));
+                });
+            },
+        )
+        .shapes
+        .into_iter()
+        .filter_map(|shape| match shape.shape {
+            egui::Shape::Text(t) => {
+                let r = t.visual_bounding_rect().intersect(shape.clip_rect);
+                r.is_positive().then(|| (t.galley.job.text.clone(), r))
+            }
+            _ => None,
+        })
+        .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    draw(vec![]);
+    std::thread::sleep(Duration::from_millis(350));
+    let labels = draw(vec![]);
+    assert!(labels["节目监看"].left() > labels["场景预览"].right());
+    assert!(labels.keys().any(|s| s.starts_with("切到预览")));
+    assert!(labels.keys().any(|s| s.starts_with("录像中 00:")));
+    let mut click = |name: &str| {
+        let pos = draw(vec![])[name].center();
+        for pressed in [true, false] {
+            draw(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]);
+        }
+    };
+    click("结束本场");
+    click("继续播出");
+    assert!(!panel.ending);
+    assert!(!panel.active.as_ref().unwrap().stopping());
+    let state = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["expired"].as_u64().unwrap_or(0) >= 1
+    });
+    assert_eq!(state["recording"]["retention_failed"], false);
+    thread::sleep(Duration::from_millis(850));
+    stop(&mut panel);
+    assert_eq!(fs::read(&sentinel).unwrap(), b"unrelated");
+    let home = path("ORANGE_OUTPUT_TEST_HOME").join("Orange Streaming/SceneStudio");
+    let history = orange_sessions::record(&home, 1, &id).unwrap();
+    let expired = history.recordings.iter().filter(|r| r.expired).count();
+    assert!(expired >= 1);
+    assert_eq!(history.recordings.len() - expired, 2);
+    for r in &history.recordings {
+        let file = std::path::Path::new(&r.path);
+        assert_eq!(file.exists(), !r.expired);
+        if !r.expired {
+            let info = orange_program::recording::recovery::inspect(file).unwrap();
+            assert!(info.indexed && info.frames > 0 && info.audio_packets > 0);
+        }
+    }
+    assert_eq!(movies(&dir).len(), 3);
+    println!(
+        "Docked monitor, preview and take visible, end cancelled, {expired} expired, 2 retained, unrelated file unchanged"
+    );
 }

@@ -231,6 +231,7 @@ impl Editor {
         ui: &mut egui::Ui,
         save: impl FnOnce(&Deck) -> Result<(), Box<dyn std::error::Error>>,
     ) {
+        let origin = ui.next_widget_position();
         let before = self.deck.clone();
         if self.host.independent {
             self.media.audition.desk_controls(
@@ -349,130 +350,148 @@ impl Editor {
             }
             ui.label("背景");
             ui.color_edit_button_srgb(&mut scene.background);
-            ui.add_enabled_ui(scene.layers.len() < MAX_LAYERS, |ui| {
-                if let Some(id) = self.host.add(ui, scene) {
-                    self.layer = Some(id);
-                }
-                if ui
-                    .add_enabled(!self.media.busy(), egui::Button::new("+ 视频 / 音乐"))
-                    .clicked()
-                {
-                    self.media.pick_clip(ui.ctx(), scene.id, None);
-                }
-                if ui
-                    .add_enabled(!self.media.busy(), egui::Button::new("+ 图片"))
-                    .clicked()
-                {
-                    self.media.pick(ui.ctx(), scene.id, None);
-                }
-                if ui.button("+ 文字").clicked() {
-                    self.layer = scene
-                        .add(Input::Text {
-                            text: "直播标题".into(),
-                            rgb: [255, 255, 255],
-                            size: 64,
-                        })
-                        .ok();
-                    if let Some(l) = scene.layers.last_mut()
-                        && self.layer.is_some()
-                    {
-                        l.landscape.bounds = Rect {
-                            x: 50,
-                            y: 60,
-                            w: 900,
-                            h: 170,
-                        };
-                        l.portrait.bounds = Rect {
-                            x: 60,
-                            y: 70,
-                            w: 880,
-                            h: 140,
-                        };
+            let compact = self.host.independent && ui.max_rect().width() < 865.;
+            let mut add = |ui: &mut egui::Ui| {
+                ui.add_enabled_ui(scene.layers.len() < MAX_LAYERS, |ui| {
+                    if let Some(id) = self.host.add(ui, scene) {
+                        self.layer = Some(id);
                     }
-                }
-                for source in [Kind::Window, Kind::Display, Kind::Camera] {
-                    if ui.button(format!("+ {}", capture::label(source))).clicked() {
+                    if ui
+                        .add_enabled(!self.media.busy(), egui::Button::new("+ 视频 / 音乐"))
+                        .clicked()
+                    {
+                        self.media.pick_clip(ui.ctx(), scene.id, None);
+                    }
+                    if ui
+                        .add_enabled(!self.media.busy(), egui::Button::new("+ 图片"))
+                        .clicked()
+                    {
+                        self.media.pick(ui.ctx(), scene.id, None);
+                    }
+                    if ui.button("+ 文字").clicked() {
                         self.layer = scene
-                            .add(Input::Capture {
-                                standby_on_loss: false,
-                                source,
-                                stretch: false,
-                                target: None,
+                            .add(Input::Text {
+                                text: "直播标题".into(),
+                                rgb: [255, 255, 255],
+                                size: 64,
                             })
                             .ok();
-                    }
-                }
-                if ui.button("+ 测试信号").clicked() {
-                    self.layer = scene.add(Input::Pattern).ok();
-                }
-                if ui.button("+ 色块").clicked() {
-                    self.layer = scene
-                        .add(Input::Solid {
-                            rgb: [235, 103, 35],
-                        })
-                        .ok();
-                    if self.layer.is_some()
-                        && let Some(l) = scene.layers.last_mut()
-                    {
-                        for view in [&mut l.landscape, &mut l.portrait] {
-                            view.bounds = Rect {
-                                x: 100,
-                                y: 760,
-                                w: 800,
-                                h: 120,
+                        if let Some(l) = scene.layers.last_mut()
+                            && self.layer.is_some()
+                        {
+                            l.landscape.bounds = Rect {
+                                x: 50,
+                                y: 60,
+                                w: 900,
+                                h: 170,
+                            };
+                            l.portrait.bounds = Rect {
+                                x: 60,
+                                y: 70,
+                                w: 880,
+                                h: 140,
                             };
                         }
                     }
-                }
-            });
-        });
-        if self.host.independent && ui.available_width() >= 910. {
-            ui.add_space(6.);
-            let area = ui.available_rect_before_wrap();
-            let mut right = area;
-            right.min.x = right.max.x - 399.;
-            let mut left = area;
-            left.max.x = right.min.x - 14.;
-            let panel = |ui: &mut egui::Ui, rect| {
-                ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(rect)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                )
+                    for source in [Kind::Window, Kind::Display, Kind::Camera] {
+                        if ui.button(format!("+ {}", capture::label(source))).clicked() {
+                            self.layer = scene
+                                .add(Input::Capture {
+                                    standby_on_loss: false,
+                                    source,
+                                    stretch: false,
+                                    target: None,
+                                })
+                                .ok();
+                        }
+                    }
+                    if ui.button("+ 测试信号").clicked() {
+                        self.layer = scene.add(Input::Pattern).ok();
+                    }
+                    if ui.button("+ 色块").clicked() {
+                        self.layer = scene
+                            .add(Input::Solid {
+                                rgb: [235, 103, 35],
+                            })
+                            .ok();
+                        if self.layer.is_some()
+                            && let Some(l) = scene.layers.last_mut()
+                        {
+                            for view in [&mut l.landscape, &mut l.portrait] {
+                                view.bounds = Rect {
+                                    x: 100,
+                                    y: 760,
+                                    w: 800,
+                                    h: 120,
+                                };
+                            }
+                        }
+                    }
+                });
             };
-            let mut details = panel(ui, right);
-            let mut monitor = panel(ui, left);
+            if compact {
+                ui.menu_button("+ 添加图层", |ui| {
+                    ui.set_min_width(145.);
+                    add(ui);
+                });
+            } else {
+                add(ui);
+            }
+        });
+        if self.host.independent {
+            ui.add_space(6.);
             let card = egui::Frame::group(ui.style())
-                .inner_margin(14)
-                .corner_radius(10)
+                .inner_margin(12)
+                .corner_radius(9)
                 .fill(if ui.visuals().dark_mode {
                     egui::Color32::from_rgb(32, 40, 53)
                 } else {
                     ui.visuals().faint_bg_color
                 });
-            card.show(&mut details, |ui| {
-                ui.set_width(ui.available_width());
-                ui.heading("图层属性");
-                ui.separator();
-                self.inspector(ui);
-            });
-            card.show(&mut monitor, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.heading("场景预览");
-                    ui.weak(self.canvas.label());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(if self.media.audition.enabled() {
-                            "试听中"
-                        } else {
-                            "静音"
-                        });
-                    });
+            if ui.available_width() >= 910. {
+                let area = ui.available_rect_before_wrap();
+                let mut right = area;
+                right.min.x = right.max.x - 399.;
+                let mut left = area;
+                left.max.x = right.min.x - 14.;
+                let panel = |ui: &mut egui::Ui, rect| {
+                    ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(rect)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    )
+                };
+                let mut details = panel(ui, right);
+                let mut monitor = panel(ui, left);
+                card.show(&mut details, |ui| self.details_card(ui, false));
+                card.show(&mut monitor, |ui| {
+                    self.canvas_card(ui, &before, canvas_before, false)
                 });
+                ui.advance_cursor_after_rect(details.min_rect().union(monitor.min_rect()));
+            } else {
+                // The output dock can narrow the edit area. Keep the draft
+                // canvas above the expandable inspector even for tall forms.
+                let jump = card
+                    .show(ui, |ui| self.canvas_card(ui, &before, canvas_before, true))
+                    .inner;
                 ui.add_space(4.);
-                self.preview_scene(ui, &before, canvas_before);
-            });
-            ui.advance_cursor_after_rect(details.min_rect().union(monitor.min_rect()));
+                let rendered = self.deck.current().clone();
+                let details = card.show(ui, |ui| self.details_card(ui, true));
+                if jump {
+                    ui.scroll_to_rect(details.response.rect, Some(egui::Align::TOP));
+                }
+                if details.inner {
+                    ui.scroll_to_rect(
+                        egui::Rect::from_min_size(origin, egui::Vec2::ZERO),
+                        Some(egui::Align::TOP),
+                    );
+                }
+                if self.deck.current() != &rendered {
+                    self.preview = None;
+                    self.render_error = None;
+                    ui.ctx().request_repaint();
+                }
+            }
         } else {
             self.inspector(ui);
             self.preview_scene(ui, &before, canvas_before);
@@ -516,6 +535,46 @@ impl Editor {
         }
     }
 
+    fn details_card(&mut self, ui: &mut egui::Ui, stacked: bool) -> bool {
+        ui.set_width(ui.available_width());
+        let mut jump = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("图层属性");
+            if stacked {
+                jump = ui.small_button("返回画布").clicked();
+            }
+            ui.weak(format!("{} 个图层", self.deck.current().layers.len()));
+        });
+        ui.separator();
+        self.inspector(ui);
+        jump
+    }
+
+    fn canvas_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        before: &Deck,
+        canvas_before: Canvas,
+        stacked: bool,
+    ) -> bool {
+        let mut jump = false;
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("场景预览");
+            ui.weak(self.canvas.label());
+            if self.media.audition.enabled() {
+                ui.colored_label(egui::Color32::from_rgb(255, 184, 110), "试听中");
+            } else {
+                ui.weak("静音");
+            }
+            if stacked {
+                jump = ui.small_button("转到图层属性").clicked();
+            }
+        });
+        ui.add_space(4.);
+        self.preview_scene(ui, before, canvas_before);
+        jump
+    }
     fn inspector(&mut self, ui: &mut egui::Ui) {
         let index = self.deck.selected_index();
         let scene = &mut self.deck.scenes[index];
@@ -699,7 +758,8 @@ impl Editor {
             } else {
                 455.
             };
-            height / size.y
+            let viewport_limit = (ui.ctx().content_rect().height() - 355.).clamp(160., 455.);
+            viewport_limit.min(height) / size.y
         } else {
             1.5
         };

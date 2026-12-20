@@ -23,6 +23,10 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 第二项只适用于 Windows。可另将 `ORANGE_TEST_OLD_PROFILE_EXE` 指向旧版解包的桌面程序，验证旧版创建的备份。测试只查找并关闭自己启动的应用窗口，不安装 MSI。实际安装、快捷方式、回退和断电恢复需在隔离机器上另行复验。
 
+## 制作与监看
+
+顶栏的「录制与推流」可以展开或收起右侧控制栏。实际输出和预览分别操作。窗口较窄时，图层按钮合并在「+ 添加图层」菜单，属性区在画布下方。展开调音台和主持设置后可拖动窗口。详见[工作台布局](studio-output.md#工作台布局)及[磁盘空间与保留](studio-output.md#磁盘空间与保留)。
+
 ## 第一次试录
 
 1. 打开 Orange Streaming。在 Windows 的「直播间总览」或独立场景制作顶栏点「本机试录 10 秒」。Mac 开发版直接在场景制作顶栏操作。

@@ -83,6 +83,43 @@ fn default_recording(directory: PathBuf) -> Recording {
         reserve_mib: 128,
     }
 }
+fn recording_limits(ui: &mut egui::Ui, rec: &mut Recording) {
+    use orange_program::recording::{MAX_RESERVE_MIB, MIN_RESERVE_MIB};
+    ui.collapsing("磁盘空间与保留", |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("预留");
+            ui.add(
+                egui::DragValue::new(&mut rec.reserve_mib)
+                    .range(MIN_RESERVE_MIB..=MAX_RESERVE_MIB)
+                    .suffix(" MiB"),
+            );
+            for (amount, label) in [(128, "128 MiB"), (1024, "1 GiB"), (5120, "5 GiB")] {
+                ui.selectable_value(&mut rec.reserve_mib, amount, label);
+            }
+        });
+        ui.weak("低于预留值时停止录像，推流继续。不会提前占用空间。");
+        #[cfg(windows)]
+        {
+            let mut rolling = rec.keep_recent.is_some();
+            if ui
+                .checkbox(&mut rolling, "本次录制只保留最近的完整分段")
+                .changed()
+            {
+                rec.keep_recent = rolling.then_some(5);
+            }
+            if let Some(keep) = rec.keep_recent.as_mut() {
+                ui.add(egui::DragValue::new(keep).range(1..=100).suffix(" 段"));
+            }
+        }
+    });
+    if let Some(keep) = rec.keep_recent {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!("本次录制只保留最近 {keep} 个完整分段。更早的完整分段将永久删除，不进回收站。"),
+        );
+    }
+}
+
 pub(crate) fn load_video(path: &std::path::Path) -> orange_sessions::Result<Profile> {
     if !crate::profile::exists(path, false)? {
         return Ok(Profile::default());
@@ -298,6 +335,11 @@ impl Panel {
             return Err("场景、输出或设备已更改，请重新检查");
         }
         self.active = Some(worker::Run::start(self.exe.clone(), r.frozen, ctx.clone())?);
+        // The active worker owns its frozen choice. Never carry a deletion
+        // policy forward to a subsequent recording or session.
+        if let Some(rec) = &mut self.recording {
+            rec.keep_recent = None;
+        }
         self.chat = Default::default();
         self.viewer = Default::default();
         #[cfg(any(windows, target_os = "macos"))]
@@ -339,6 +381,13 @@ impl Panel {
                         "正在启动输出…"
                     },
                 );
+                if !status.stale() {
+                    let (label, warn) = dashboard::headline(&status.snapshot);
+                    if !label.is_empty() {
+                        ui.colored_label(if warn{ui.visuals().warn_fg_color}else{ui.visuals().strong_text_color()},label)
+                            .on_hover_text("分母是已启用的目标。仅统计最近 3 秒有发送进度的线路，实际播放请到观看端核验。");
+                    }
+                }
                 if self.host.enabled && !status.stale() {
                     let hand = &status.snapshot["handoff"];
                     if hand["pending"] == true {
@@ -349,12 +398,69 @@ impl Panel {
                         ui.label("真人接管 F7");
                     }
                 }
-                if ui.button("结束本场").clicked() {
+                if self.ending {
+                    ui.strong("结束录像和所有推流？");
+                    if ui.button("确认结束本场").clicked() {
+                        run.stop();
+                        self.viewer = Default::default();
+                        self.ending = false;
+                    }
+                    if ui.button("继续播出").clicked() {
+                        self.ending = false;
+                    }
+                } else if ui.button("结束本场").clicked() {
                     self.ending = true;
                     self.open = true;
                 }
             }
         }
+    }
+    /// Keep the output controls independent of the scroll position in the
+    /// editor. Return false when the caller should handle the panel inline.
+    pub(crate) fn dock(
+        &mut self,
+        ctx: &egui::Context,
+        editor: &mut Editor,
+        allow_take: bool,
+    ) -> bool {
+        let width = ctx.available_rect().width();
+        if !self.open || width < 700. {
+            return false;
+        }
+        let max_width = (width - 360.).clamp(318., 640.);
+        let preferred = (width * 0.375).clamp(338., 480.).min(max_width);
+        egui::SidePanel::right("studio-output-dock")
+            .default_width(preferred)
+            .width_range(318. ..=max_width)
+            .resizable(true)
+            .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(10))
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.heading(if self.busy() {
+                        "播出中控"
+                    } else {
+                        "录制与推流"
+                    });
+                    if !self.busy() {
+                        let configured = match (self.recording.is_some(), self.destinations.len()) {
+                            (false, 0) => "未选择输出".to_owned(),
+                            (true, 0) => "仅录制".to_owned(),
+                            (true, n) => format!("录制 + {n} 路推流"),
+                            (false, n) => format!("{n} 路推流"),
+                        };
+                        ui.weak(configured);
+                    }
+                });
+                ui.separator();
+                // Switching to live controls, or opening a cover, should never
+                // inherit a scroll offset from the destination configuration.
+                let live = self.active.as_ref().map(worker::Run::covered);
+                egui::ScrollArea::both()
+                    .id_salt(("outputs", self.room_id, live))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.show(ui, editor, allow_take));
+            });
+        true
     }
     pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, allow_take: bool) {
         let state = self.active.as_ref().map(worker::Run::state);
@@ -383,8 +489,15 @@ impl Panel {
             self.chat.tick(&status.snapshot, run);
         }
         editor.live_output(self.busy());
-        if !self.busy() && !self.external {
-            self.host.show(ui, editor);
+        if !self.busy() && !self.external && self.host.visible {
+            let mut visible = true;
+            egui::Window::new("虚拟主持设置")
+                .id(egui::Id::new(("host-sheet", self.room_id)))
+                .open(&mut visible)
+                .default_size([720., 500.])
+                .vscroll(true)
+                .show(ui.ctx(), |ui| self.host.show(ui, editor));
+            self.host.visible &= visible;
         }
         // The emergency key can only request a cover. Restoring audio
         // always needs the explicit confirmation bound to this revision.
@@ -437,22 +550,10 @@ impl Panel {
             self.viewer = Default::default();
             return;
         }
-        ui.group(|ui| {
+        ui.scope(|ui| {
+            ui.set_min_width(ui.available_width());
             if let (Some(run), Some(status)) = (&self.active, &state) {
                 let s = &status.snapshot;
-                if self.ending {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.strong("结束录像和所有推流？");
-                        if ui.button("确认结束本场").clicked() {
-                            run.stop();
-                            self.viewer=Default::default();
-                            self.ending = false;
-                        }
-                        if ui.button("继续播出").clicked() {
-                            self.ending = false;
-                        }
-                    });
-                }
                 if let Some(msg) = status.note {
                     ui.colored_label(ui.visuals().warn_fg_color, msg);
                 }
@@ -538,6 +639,9 @@ impl Panel {
                 self.speaker.prepare_model(ui);
             }
         }
+        ui.add_space(6.);
+        ui.separator();
+        ui.strong("本地录像");
         ui.horizontal_wrapped(|ui| {
             if ui.button("选择录像目录…").clicked()
                 && let Some(path) = rfd::FileDialog::new().pick_folder()
@@ -562,13 +666,17 @@ impl Panel {
                 ui.weak("不录像");
             }
         });
-        if let Some(rec) = &self.recording {
+        if let Some(rec) = &mut self.recording {
+            recording_limits(ui, rec);
             ui.label(format!(
                 "本机录像 · {} · 预留 {} MiB",
                 rec.directory.display(),
                 rec.reserve_mib
             ));
         }
+        ui.add_space(6.);
+        ui.separator();
+        ui.strong("推流目标");
         let mut remove = None;
         for (i, d) in self.destinations.iter_mut().enumerate() {
             ui.push_id(("dest", i), |ui| {
@@ -617,10 +725,21 @@ impl Panel {
                 self.destinations.push(Default::default());
             }
             ui.weak("推流码只在本次窗口中使用。检查不会连接目标。");
+        });
+        ui.add_space(5.);
+        ui.separator();
+        ui.vertical_centered(|ui| {
+            let primary = egui::Button::new(
+                egui::RichText::new("检查本场设置")
+                    .color(egui::Color32::WHITE)
+                    .strong(),
+            )
+            .min_size(egui::vec2(ui.available_width(), 34.))
+            .fill(egui::Color32::from_rgb(16, 105, 125));
             if ui
                 .add_enabled(
                     self.review.as_ref().is_none_or(|r| r.report.is_some()),
-                    egui::Button::new("检查本场设置"),
+                    primary,
                 )
                 .clicked()
                 && let Err(e) = self.check(editor, ui.ctx())
@@ -702,6 +821,12 @@ impl Panel {
                 } else {
                     "确认开始推流"
                 };
+                if let Some(keep) = self.recording.as_ref().and_then(|r| r.keep_recent) {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        format!("确认后自动删除本次录制超出 {keep} 段的旧完整分段。"),
+                    );
+                }
                 if ui.button(title).clicked()
                     && let Err(e) = self.confirm(editor, ui.ctx())
                 {
@@ -865,6 +990,24 @@ impl Panel {
                 || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
         });
         self.viewer.show(ui, s, run, editor, available);
+        crate::relay::transitions::progress(ui, &scene["transition"]);
+        if let (Some(ready), Some(expected)) = (editor.ready(), version) {
+            if ready
+                .host()
+                .is_some_and(|key| s["host"]["digest"].as_str() != Some(key))
+            {
+                ui.label("当前节目未预载此形象");
+            } else {
+                let enabled =
+                    scene["pending"] != true && s["standby"]["pending"] != true && !self.ending;
+                ui.horizontal_wrapped(|ui|{
+                    if let Some(transition)=self.transition.controls(ui,&ready.name,enabled,true,"切到预览",allow_take){
+                        run.send(json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition}));
+                    }
+                });
+            }
+        }
+        ui.separator();
         dashboard::encoders(ui, &s["programme"]);
         dashboard::sound(ui, s);
         if let Some(id) = s["session_id"].as_str()
@@ -886,23 +1029,6 @@ impl Panel {
             &self.destinations,
             self.host.enabled.then_some(&self.speaker),
         );
-        crate::relay::transitions::progress(ui, &scene["transition"]);
-        if let (Some(ready), Some(expected)) = (editor.ready(), version) {
-            if ready
-                .host()
-                .is_some_and(|key| s["host"]["digest"].as_str() != Some(key))
-            {
-                ui.label("当前节目未预载此形象");
-            } else {
-                let enabled =
-                    scene["pending"] != true && s["standby"]["pending"] != true && !self.ending;
-                ui.horizontal_wrapped(|ui|{
-                    if let Some(transition)=self.transition.controls(ui,&ready.name,enabled,true,"切到预览",allow_take){
-                        run.send(json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition}));
-                    }
-                });
-            }
-        }
         self.outputs(ui, s);
         ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。更换音频设备请先在调音台预览，再确认接入本场。平台观看状态需另行核对。");
     }

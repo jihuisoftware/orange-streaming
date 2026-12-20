@@ -83,6 +83,23 @@ fn release_scene_studio_window() {
                 if n == 0 {
                     continue;
                 }
+                if std::env::var_os("ORANGE_TEST_STUDIO_COMPACT").as_deref()
+                    == Some(std::ffi::OsStr::new("1"))
+                {
+                    use windows::Win32::UI::WindowsAndMessaging::{
+                        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+                    };
+                    SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        920,
+                        730,
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    )
+                    .unwrap();
+                }
                 break (
                     window,
                     Target::Window {
@@ -718,4 +735,108 @@ fn release_two_studio_windows_hold_separate_drafts() {
     close(b, wb);
     assert!(Draft::open(&second).is_ok());
     println!("Both named windows opened, default exited first and each released its own draft");
+}
+
+#[test]
+fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(dir.path()).unwrap();
+    let ctx = egui::Context::default();
+    interact(&ctx, &mut studio, &["录制与推流"], "检查本场设置");
+    let mut frame = |w: f32, h: f32, events: Vec<Event>| {
+        let output = ctx.run(
+            egui::RawInput {
+                focused: true,
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h))),
+                events,
+                ..Default::default()
+            },
+            |ctx| studio.draw(ctx),
+        );
+        let mut labels = std::collections::BTreeMap::new();
+        let mut images = Vec::new();
+        for item in output.shapes {
+            match item.shape {
+                egui::Shape::Text(t) => {
+                    let rect = t.visual_bounding_rect().intersect(item.clip_rect);
+                    if rect.is_positive() {
+                        labels.insert(t.galley.job.text.clone(), rect);
+                    }
+                }
+                shape if shape.texture_id() != egui::TextureId::default() => {
+                    images.push((shape.visual_bounding_rect(), item.clip_rect));
+                }
+                _ => {}
+            }
+        }
+        (labels, images)
+    };
+    for (w, h) in [
+        (1120., 740.),
+        (720., 530.),
+        (920., 630.),
+        (1600., 900.),
+        (1120., 740.),
+    ] {
+        for _ in 0..3 {
+            frame(w, h, vec![]);
+        }
+        let (text, images) = frame(w, h, vec![]);
+        let (canvas, clip) = images
+            .iter()
+            .find(|(area, _)| area.width() > 150.)
+            .unwrap_or_else(|| panic!("missing draft texture at {w}x{h}: {images:?}"));
+        let setup = text["节目源"];
+        assert!(
+            canvas.right() < setup.left() && setup.right() < w,
+            "{canvas:?} {setup:?} at {w}"
+        );
+        assert!(
+            clip.intersect(*canvas).height() >= canvas.height() * 0.9,
+            "{canvas:?} clipped by {clip:?} at {w}"
+        );
+        assert!((canvas.aspect_ratio() - 16. / 9.).abs() < 0.02);
+        assert!(text.contains_key("场景预览"));
+        assert!(text.contains_key("添加推流目标"), "{w}: {text:?}");
+    }
+    let mut click = |label: &str| {
+        frame(1120., 740., vec![]);
+        let (labels, _) = frame(1120., 740., vec![]);
+        let pos = labels
+            .get(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        for pressed in [true, false] {
+            frame(
+                1120.,
+                740.,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    click("+ 添加图层");
+    click("+ 色块");
+    click("添加推流目标");
+    for _ in 0..3 {
+        frame(1120., 740., vec![]);
+    }
+    let (labels, _) = frame(1120., 740., vec![]);
+    assert!(labels.contains_key("1 路推流"));
+    assert!(labels.contains_key("转到图层属性"));
+    assert!(
+        studio.editor.saved_scenes()[0]
+            .layers
+            .iter()
+            .any(|l| matches!(l.input, Input::Solid { .. }))
+    );
+    assert!(!studio.production.busy());
+    assert!(!studio.editor.pending());
 }

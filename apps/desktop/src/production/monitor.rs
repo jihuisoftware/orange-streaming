@@ -126,11 +126,13 @@ impl View {
             .filter(|id| editor.uses_capture(*id))
             .collect::<std::collections::HashSet<_>>()
             .len();
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             if let Some((_, _, tex)) = &self.frame {
                 let size = tex.size_vec2();
-                let scale = (ui.available_width() / size.x).min(180. / size.y).min(1.);
-                ui.image((tex.id(), size * scale));
+                let scale = (ui.available_width() / size.x).min(205. / size.y).min(1.25);
+                ui.vertical_centered(|ui| {
+                    ui.image((tex.id(), size * scale));
+                });
             } else {
                 ui.label("等待新的节目画面…");
             }
