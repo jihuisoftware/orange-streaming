@@ -54,7 +54,7 @@ impl Update {
         if let Some((number, destination, connection)) = self.origin {
             tx.execute("INSERT INTO studio_answers(session,generation,number,destination,connection,state,selected,last_update)
                 SELECT ?1,?2,?3,id,?5,'thinking',?6,?6 FROM broadcast_platforms
-                WHERE session=?1 AND id=?4 AND platform='youtube' ON CONFLICT DO NOTHING",
+                WHERE session=?1 AND id=?4 AND platform IN ('youtube','twitch') ON CONFLICT DO NOTHING",
                 params![session,self.generation,number,destination,connection,at])?;
         } else {
             tx.execute("UPDATE studio_answers SET state=?3,last_update=?4,approved=CASE WHEN ?3='approved' THEN COALESCE(approved,?4) ELSE approved END

@@ -878,6 +878,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
+name = "data-encoding"
+version = "2.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
+
+[[package]]
 name = "deadpool"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2920,7 +2926,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "ab_glyph",
  "glam",
@@ -2935,7 +2941,7 @@ dependencies = [
 
 [[package]]
 name = "orange-avatar-worker"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "orange-avatar",
  "serde_json",
@@ -2943,7 +2949,7 @@ dependencies = [
 
 [[package]]
 name = "orange-capture"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -2973,7 +2979,7 @@ dependencies = [
 
 [[package]]
 name = "orange-credentials"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "base64 0.22.1",
  "native-tls",
@@ -2985,7 +2991,7 @@ dependencies = [
 
 [[package]]
 name = "orange-dialogue"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "orange-program",
  "reqwest",
@@ -2996,7 +3002,7 @@ dependencies = [
 
 [[package]]
 name = "orange-media-worker"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -3033,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "orange-program"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "ab_glyph",
  "csv",
@@ -3047,7 +3053,7 @@ dependencies = [
 
 [[package]]
 name = "orange-sessions"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "orange-program",
  "rusqlite",
@@ -3059,7 +3065,7 @@ dependencies = [
 
 [[package]]
 name = "orange-streaming"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3067,6 +3073,7 @@ dependencies = [
  "chrono",
  "cpal",
  "eframe",
+ "futures-util",
  "getrandom 0.4.3",
  "image",
  "objc2 0.6.5",
@@ -3090,6 +3097,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
  "wgpu",
  "windows 0.62.2",
@@ -3097,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "orange-team-server"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3128,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "orange-voice"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "hound",
  "orange-program",
@@ -3139,7 +3147,7 @@ dependencies = [
 
 [[package]]
 name = "orange-youtube"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "chrono",
  "orange-credentials",
@@ -3916,6 +3924,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "sha2"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4322,6 +4341,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-tungstenite"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d25a406cddcc431a75d3d9afc6a7c0f7428d4891dd973e4d54c56b46127bf857"
+dependencies = [
+ "futures-util",
+ "log",
+ "native-tls",
+ "tokio",
+ "tokio-native-tls",
+ "tungstenite",
+]
+
+[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4456,6 +4489,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
+name = "tungstenite"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8628dcc84e5a09eb3d8423d6cb682965dea9133204e8fb3efee74c2a0c259442"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "native-tls",
+ "rand 0.9.5",
+ "sha1",
+ "thiserror 2.0.21",
+ "utf-8",
+]
+
+[[package]]
 name = "type-map"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4538,6 +4589,12 @@ name = "urlencoding"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
+
+[[package]]
+name = "utf-8"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9"
 
 [[package]]
 name = "utf8_iter"
@@ -5496,7 +5553,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.2.52"
+version = "0.2.53"
 dependencies = [
  "glam",
  "image",

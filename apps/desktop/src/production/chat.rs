@@ -2,6 +2,8 @@
 //! and never include message text in a draft, scene bundle or journal.
 mod collector;
 mod inbox;
+mod twitch;
+use twitch::Notice;
 #[cfg(test)]
 mod tests;
 use super::{Destination, Platform, host::Live, nonce, worker::Run};
@@ -20,6 +22,10 @@ fn now() -> i64 {
 pub(super) struct Desk {
     start: i64,
     video: String,
+    client: String,
+    login: String,
+    code: Option<(String, tokio::time::Instant)>,
+    cleared: i64,
     target: usize,
     feed: Option<Feed>,
     inbox: Inbox,
@@ -36,6 +42,10 @@ impl Default for Desk {
         Self {
             start: now(),
             video: String::new(),
+            client: String::new(),
+            login: String::new(),
+            code: None,
+            cleared: 0,
             target: 0,
             feed: None,
             inbox: Inbox::default(),
@@ -66,6 +76,7 @@ fn connection(snapshot: &Value, number: usize) -> Option<i64> {
 impl Desk {
     fn stop(&mut self, message: &'static str) {
         self.feed = None;
+        self.code = None;
         self.status = message;
         self.inbox.clear();
         self.last = None;
@@ -74,6 +85,41 @@ impl Desk {
     }
     fn apply(&mut self, update: Update) {
         match update {
+            Update::Twitch(notice) => match notice {
+                Notice::Code(code, expires) => {
+                    self.code = Some((code, expires));
+                    self.status = "等待 Twitch 授权";
+                }
+                Notice::Authorized => {
+                    self.code = None;
+                    self.status = "正在订阅 Twitch 评论";
+                }
+                Notice::Ready => {
+                    self.status = "正在读取";
+                    self.last = Some(Instant::now());
+                }
+                Notice::Event(event) => {
+                    self.last = Some(Instant::now());
+                    self.inbox
+                        .apply(vec![event], self.start.max(self.cleared + 1), now());
+                    if self.inbox.full {
+                        self.stop("本场评论索引已满，已停止读取");
+                    }
+                }
+                Notice::Clear(at) => {
+                    if at > self.cleared {
+                        self.cleared = at;
+                        self.inbox.clear_through(at);
+                        self.note = "Twitch 聊天室已清空".into();
+                    }
+                }
+                Notice::Gap(seconds) => {
+                    self.status = "Twitch 连接中断";
+                    self.inbox.clear();
+                    self.inbox.gaps += 1;
+                    self.note = format!("已清空队列，{seconds} 秒后重连。断线期间评论无法补读。");
+                }
+            },
             Update::Page(page) => {
                 self.inbox.apply(page.events, self.start, now());
                 self.last = Some(Instant::now());
@@ -100,7 +146,7 @@ impl Desk {
             self.stop("对应推流已停用");
         }
         self.inbox.expire(now());
-        for _ in 0..2 {
+        for _ in 0..64 {
             let Some(feed) = &mut self.feed else {
                 break;
             };
@@ -175,20 +221,23 @@ impl Desk {
         let targets = destinations
             .iter()
             .enumerate()
-            .filter_map(|(i, d)| (d.platform == Platform::Youtube).then_some(i + 1))
+            .filter_map(|(i, d)| d.platform.studio_comments().then_some(i + 1))
             .collect::<Vec<_>>();
         if targets.is_empty() {
             return;
         }
-        if self.target == 0 {
+        if !targets.contains(&self.target) {
+            if self.feed.is_some() {
+                self.stop("原评论目标已停用");
+            }
             self.target = targets[0];
         }
         let n = self.inbox.pending.len();
-        let label = format!("YouTube 评论 · {n} 条待选 · {}", self.status);
+        let label = format!("观众评论 · {n} 条待选 · {}", self.status);
         egui::CollapsingHeader::new(label)
             .id_salt("studio-chat")
             .show(ui, |ui| {
-                self.source(ui, s, &targets);
+                self.source(ui, s, &targets, destinations);
                 if !self.note.is_empty() {
                     ui.label(&self.note);
                 }
@@ -197,10 +246,10 @@ impl Desk {
                 }
                 let age = self
                     .last
-                    .map(|t| format!("{} 秒前收到一页", t.elapsed().as_secs()))
+                    .map(|t| format!("{} 秒前更新", t.elapsed().as_secs()))
                     .unwrap_or_else(|| "等待首批评论".into());
                 ui.weak(format!(
-                    "{age} · 收到 {} 条 · 过滤或移除 {} 条 · 分页中断 {} 次",
+                    "{age} · 收到 {} 条 · 过滤或移除 {} 条 · 读取中断 {} 次",
                     self.inbox.accepted, self.inbox.discarded, self.inbox.gaps
                 ));
                 if speaker.is_some() {
@@ -265,39 +314,80 @@ impl Desk {
                 }
             });
     }
-    fn source(&mut self, ui: &mut egui::Ui, s: &Value, targets: &[usize]) {
+    fn source(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        targets: &[usize],
+        destinations: &[Destination],
+    ) {
+        let name = |n: usize| format!("目标 {n} · {}", destinations[n - 1].platform.name());
         ui.horizontal_wrapped(|ui| {
             if self.feed.is_some() {
-                ui.label(format!("目标 {} · 视频 {}", self.target, self.video));
+                let label = if destinations[self.target - 1].platform == Platform::Twitch {
+                    &self.login
+                } else {
+                    &self.video
+                };
+                ui.label(format!("{} · {label}", name(self.target)));
                 if ui.button("断开并清空评论").clicked() {
                     self.stop("已断开");
                 }
                 return;
             }
-            egui::ComboBox::from_id_salt("youtube-target")
-                .selected_text(format!("目标 {}", self.target))
+            egui::ComboBox::from_id_salt("studio-comments-target")
+                .selected_text(name(self.target))
                 .show_ui(ui, |ui| {
                     for &n in targets {
-                        ui.selectable_value(&mut self.target, n, format!("目标 {n}"));
+                        ui.selectable_value(&mut self.target, n, name(n));
                     }
                 });
-            ui.add(
-                egui::TextEdit::singleline(&mut self.video)
-                    .hint_text("11 位视频编号")
-                    .char_limit(11)
-                    .desired_width(155.),
-            );
-            let title = if cfg!(windows) {
-                "选择授权文件并连接"
+            let twitch = destinations[self.target - 1].platform == Platform::Twitch;
+            let (valid, title) = if twitch {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.client)
+                        .hint_text("公开应用 Client ID")
+                        .char_limit(64)
+                        .desired_width(225.),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.login)
+                        .hint_text("本人频道登录名")
+                        .char_limit(25)
+                        .desired_width(145.),
+                );
+                (
+                    twitch::valid(&self.client, &self.login),
+                    "获取 Twitch 授权码",
+                )
             } else {
-                "使用环境授权连接"
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.video)
+                        .hint_text("11 位视频编号")
+                        .char_limit(11)
+                        .desired_width(155.),
+                );
+                (
+                    orange_youtube::valid_video(&self.video),
+                    if cfg!(windows) {
+                        "选择授权文件并连接"
+                    } else {
+                        "使用环境授权连接"
+                    },
+                )
             };
-            let valid = orange_youtube::valid_video(&self.video)
+            let enabled = valid
                 && connection(s, self.target).is_some()
-                && !self.inbox.full;
-            if ui.add_enabled(valid, egui::Button::new(title)).clicked() {
+                && !self.inbox.full
+                && !self.inbox.withdraw;
+            if ui.add_enabled(enabled, egui::Button::new(title)).clicked() {
                 self.note.clear();
-                match collector::connect(self.video.clone(), ui.ctx().clone()) {
+                let result = if twitch {
+                    twitch::start(self.client.clone(), self.login.clone(), ui.ctx().clone())
+                } else {
+                    collector::connect(self.video.clone(), ui.ctx().clone())
+                };
+                match result {
                     Ok(feed) => {
                         self.feed = Some(feed);
                         self.status = "正在核对频道";
@@ -306,8 +396,26 @@ impl Desk {
                 }
             }
         });
-        if self.feed.is_none() {
-            ui.weak("请先确认目标正在发送，再填写本场视频编号。仅连接已授权频道，视频与推流目标的对应关系需人工核对。");
+        if let Some((code, expires)) = &self.code {
+            let left = expires
+                .saturating_duration_since(tokio::time::Instant::now())
+                .as_secs();
+            ui.label("请用本人频道登录 Twitch，仅授权读取聊天。授权码只在官方网页输入，直播中请勿共享此窗口。");
+            ui.horizontal_wrapped(|ui| {
+                ui.hyperlink_to("打开 Twitch 激活页", "https://www.twitch.tv/activate");
+                let reveal = ui.button("按住查看授权码");
+                if left > 0 && reveal.is_pointer_button_down_on() {
+                    ui.strong(code);
+                }
+                ui.label(format!("剩余 {left} 秒"));
+            });
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        } else if self.feed.is_none() {
+            if destinations[self.target - 1].platform == Platform::Twitch {
+                ui.weak("填写 Twitch 公开客户端的 Client ID 和本人频道登录名。请勿输入密钥。只读本频道新评论，不补读断线消息。");
+            }
+            ui.weak("请先确认目标正在发送，人工核对频道与推流目标。一次连接一个评论源。");
         }
     }
 }

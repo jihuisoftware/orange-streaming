@@ -1,0 +1,65 @@
+{
+  "environment": "Windows x64 10.0.26300.0",
+  "model": "gemma4:26b",
+  "channel_authorization": "simulated",
+  "public_broadcast": false,
+  "simultaneous": false,
+  "measurements": [
+    {
+      "approvals": 1,
+      "contract": "loopback",
+      "live_decode": {
+        "approved_peak": 14220,
+        "frames": 723,
+        "preapproval_peak": 0
+      },
+      "os": "windows",
+      "output": {
+        "approved_peak": 14220,
+        "frames": 734,
+        "preapproval_peak": 0
+      },
+      "platform": "youtube",
+      "private_fields_excluded": true,
+      "recording": {
+        "approved_peak": 14220,
+        "frames": 734,
+        "preapproval_peak": 0
+      },
+      "selections": 2,
+      "speech_at": 1150080,
+      "stream_connection": 1,
+      "version": "0.2.53",
+      "viewer": "controlled_receiver",
+      "withdrawn": 1
+    },
+    {
+      "approvals": 1,
+      "contract": "loopback",
+      "live_decode": {
+        "approved_peak": 14220,
+        "frames": 324,
+        "preapproval_peak": 0
+      },
+      "os": "windows",
+      "output": {
+        "approved_peak": 14220,
+        "frames": 334,
+        "preapproval_peak": 0
+      },
+      "platform": "twitch",
+      "private_fields_excluded": true,
+      "recording": {
+        "approved_peak": 14220,
+        "frames": 334,
+        "preapproval_peak": 0
+      },
+      "selections": 2,
+      "speech_at": 382080,
+      "stream_connection": 1,
+      "version": "0.2.53",
+      "viewer": "controlled_receiver",
+      "withdrawn": 1
+    }
+  ]
+}

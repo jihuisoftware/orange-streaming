@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.52 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.53 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 默认内测安装包与播出节点包未签名。签名构建和整包验证见[发行签名说明](docs/release-signing.md)。
 
@@ -253,7 +253,7 @@ cargo test --locked -p orange-media-worker --test interop scoped_tls_rejects -- 
 
 ## 观众评论与推流平台
 
-桌面中控提供 YouTube Live、Twitch、哔哩哔哩、抖音和自定义目标配置。YouTube 另有频道所有者 OAuth 只读采集器，可把观众问题送入团队场次的待选队列。运营选答沿用本场商品资料、模型额度和人工审核。采集器用分页游标恢复读取，处理重复、删除标记、禁言、限流和授权失效。安装包中附有各平台能力矩阵与授权步骤。[平台配置及 YouTube 授权指南](packaging/windows/platforms.md)
+桌面中控提供 YouTube Live、Twitch、哔哩哔哩、抖音和自定义目标配置。独立工作台可连接本人授权的 Twitch 或 YouTube 聊天室，筛选评论并生成待审回答。两者都已通过本机模拟接口验证，仍待真实频道试播。YouTube 另有频道所有者 OAuth 只读采集器，可把观众问题送入团队场次的待选队列。运营选答沿用本场商品资料、模型额度和人工审核。采集器用分页游标恢复读取，处理重复、删除标记、禁言、限流和授权失效。安装包中附有各平台能力矩阵与授权步骤。[平台配置与频道授权指南](packaging/windows/platforms.md)
 
 复验本机评论回路时，准备下文的 `ORANGE_TEST_PG_BIN`、`FFMPEG_BIN`，启动已有指定中文模型的本机 Ollama，然后运行以下 PowerShell 命令。测试采集器的 HTTP 对端使用合成事件，无需 Google 凭据。正式采集器固定使用 Google HTTPS 接口。
 

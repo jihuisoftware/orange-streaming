@@ -7,6 +7,8 @@ publish.workspace = true
 [dependencies]
 orange-dialogue = { path = "../../crates/dialogue" }
 orange-youtube={path="../../crates/youtube"}
+tokio-tungstenite = { version = "0.28", features = ["native-tls"] }
+futures-util = { version = "0.3", features = ["sink"] }
 orange-sessions={path="../../crates/sessions"}
 getrandom="0.4"
 base64 = "0.22"

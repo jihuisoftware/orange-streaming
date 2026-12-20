@@ -84,6 +84,8 @@
 
 **0.2.52 开发进展**　Windows 可显式构建签名 MSI 和配套节点发行目录，支持独立验包。Mac 增加 Developer ID、强化运行时、上传公证和装订流程。已做 Windows 未签名演练与 Mac 脚本模拟。正式签名、真实公证和干净系统仍待验。[发行操作](release-signing.md) · [本次实测](progress.md)
 
+**0.2.53 开发进展**　独立工作台增加 Twitch 本人频道只读评论，可在 YouTube 与 Twitch 之间选择一个来源。两种接口分别用本机模拟服务完成评论撤回、人工审核、真实模型与中文合成、录像、回环收流及场次追溯。真实频道和双平台同时试播仍待验。[频道授权](../packaging/windows/platforms.md) · [本机测量](evidence/windows-0.2.53-studio-chat.json)
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

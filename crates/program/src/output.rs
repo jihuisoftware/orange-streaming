@@ -36,6 +36,9 @@ impl Platform {
             Self::Douyin => "抖音",
         }
     }
+    pub fn studio_comments(self) -> bool {
+        matches!(self, Self::Youtube | Self::Twitch)
+    }
     pub fn instructions(self) -> &'static str {
         match self {
             Self::Youtube => "使用直播控制室为本场给出的 RTMPS 服务器与直播码。",

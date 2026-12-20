@@ -86,7 +86,17 @@ fn verify(file: &std::path::Path, at: usize) -> Value {
 #[test]
 #[ignore = "requires local Ollama, Mandarin synthesis, media workers and an isolated loopback receiver"]
 fn selected_comment_to_approved_voice_and_history() {
-    let (dir, _, mut panel) = prepare("audience");
+    exercise(Platform::Youtube, "audience");
+}
+
+#[test]
+#[ignore = "requires local Ollama, Mandarin synthesis, media workers and an isolated loopback receiver"]
+fn twitch_selected_comment_to_approved_voice_and_history() {
+    exercise(Platform::Twitch, "audience-twitch");
+}
+
+fn exercise(platform: Platform, case: &str) {
+    let (dir, _, mut panel) = prepare(case);
     let mut editor = Editor::with_assets(Deck::default(), Ok(ImageStore::new(&dir))).independent();
     let asset = orange_avatar::Asset::Builtin {
         id: "orange-duck".into(),
@@ -104,7 +114,7 @@ fn selected_comment_to_approved_voice_and_history() {
         .to_string();
     let mut receiver = listen(&dir, &addr, "audience");
     let mut dest = destination(&addr, Canvas::Landscape);
-    dest.platform = Platform::Youtube;
+    dest.platform = platform;
     panel.destinations.push(dest);
     begin(&mut panel, &editor);
     let run = panel.active.as_ref().unwrap();
@@ -119,12 +129,29 @@ fn selected_comment_to_approved_voice_and_history() {
         })
         .unwrap();
     run.send(json!({"command":"take_scene","scene":scene,"expected":live["scene"]["version"],"captures":{}}));
-    let fixture = Service::new(false);
+    let youtube;
+    let twitch;
+    let (feed, deleted, revoked) = if platform == Platform::Twitch {
+        twitch = super::twitch::tests::Service::new(false);
+        (
+            twitch.subscribe(),
+            &twitch.flags.deleted,
+            &twitch.flags.revoked,
+        )
+    } else {
+        youtube = Service::new(false);
+        (
+            youtube.subscribe(),
+            &youtube.flags.deleted,
+            &youtube.flags.revoked,
+        )
+    };
     panel.chat.target = 1;
-    panel.chat.feed = Some(fixture.subscribe());
+    panel.chat.feed = Some(feed);
     panel.chat.model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
     let first = pump(&mut panel, |desk, s| {
         desk.inbox.pending.len() == 2
+            && (platform != Platform::Twitch || desk.inbox.accepted == 3)
             && s["scene"]["renderer_pid"].is_number()
             && s["scene"]["pending"] == false
     });
@@ -141,7 +168,7 @@ fn selected_comment_to_approved_voice_and_history() {
             .pick(0, &initial, panel.active.as_ref().unwrap(), &panel.speaker)
             .is_err()
     );
-    fixture.flags.deleted.store(true, Ordering::SeqCst);
+    deleted.store(true, Ordering::SeqCst);
     let removed = pump(&mut panel, |_, s| s["cue"]["state"] == "cancelled");
     assert_eq!(panel.chat.inbox.pending.len(), 1);
     panel
@@ -169,7 +196,7 @@ fn selected_comment_to_approved_voice_and_history() {
     let at = done["cue"]["start_sample_48k"].as_u64().unwrap() as usize;
     assert_eq!(connection(&done, 1), Some(stream));
     assert!(panel.chat.inbox.pending.is_empty());
-    fixture.flags.revoked.store(true, Ordering::SeqCst);
+    revoked.store(true, Ordering::SeqCst);
     let after = pump(&mut panel, |desk, _| desk.feed.is_none());
     assert_eq!(connection(&after, 1), Some(stream));
     let file = dir.join("audience.flv");
@@ -203,7 +230,7 @@ fn selected_comment_to_approved_voice_and_history() {
     };
     let home = path("ORANGE_OUTPUT_TEST_HOME").join(profile);
     let record = orange_sessions::record(&home, 1, &id).unwrap();
-    assert_eq!(record.outputs[0].platform, "youtube");
+    assert_eq!(record.outputs[0].platform, platform.key());
     assert_eq!(record.viewing.len(), 1);
     assert_eq!(record.answers.len(), 2);
     assert_eq!(record.answers[0].number, 2);
@@ -245,12 +272,16 @@ fn selected_comment_to_approved_voice_and_history() {
         "fixture-chat",
         "example_123",
         "test-access",
+        "private-device",
+        "private-refresh",
+        "ACTIVATE",
+        "sampleapp",
         "studio-check",
         "127.0.0.1",
     ] {
         assert!(!diag.contains(marker), "private value in export");
     }
-    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"contract":"loopback","selections":2,"withdrawn":1,"approvals":1,
+    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"platform":platform.key(),"contract":"loopback","selections":2,"withdrawn":1,"approvals":1,
         "viewer":"controlled_receiver","stream_connection":stream,"speech_at":at,"live_decode":observed,"output":output,"recording":recording,"private_fields_excluded":true});
     fs::write(
         dir.join("verified.json"),

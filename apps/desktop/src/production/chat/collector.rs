@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 pub(super) enum Update {
     Page(Page),
+    Twitch(super::twitch::Notice),
     Retry(&'static str, u64, bool),
     Stop(&'static str),
 }

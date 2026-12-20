@@ -12,6 +12,7 @@ const MAX_AGE: i64 = 600;
 struct Identity {
     message: Key,
     author: Key,
+    at: i64,
 }
 pub(super) struct Row {
     pub serial: u64,
@@ -28,6 +29,7 @@ pub(super) struct Inbox {
     pub gaps: u64,
     pub full: bool,
     seen: HashMap<Key, i64>,
+    swept: i64,
     bans: HashMap<Key, i64>,
     selected: Option<Identity>,
     pub withdraw: bool,
@@ -47,6 +49,9 @@ impl Inbox {
         self.withdraw |= self.selected.is_some();
         self.selected = None;
     }
+    pub fn clear_through(&mut self, at: i64) {
+        self.remove(|k| k.at <= at);
+    }
     pub fn expire(&mut self, now: i64) {
         let before = self.pending.len();
         self.pending.retain(|p| p.at >= now - MAX_AGE);
@@ -63,9 +68,14 @@ impl Inbox {
     }
     pub fn apply(&mut self, mut events: Vec<Event>, start: i64, now: i64) {
         self.expire(now);
-        self.seen.retain(|_, until| *until >= now);
-        self.bans
-            .retain(|_, until| until.saturating_add(MAX_AGE) >= now);
+        // EventSub forwards individual messages, so avoid scanning the entire
+        // deduplication index on every notification.
+        if now != self.swept {
+            self.swept = now;
+            self.seen.retain(|_, until| *until >= now);
+            self.bans
+                .retain(|_, until| until.saturating_add(MAX_AGE) >= now);
+        }
         // An item deleted within this page must never evict an older
         // eligible message. Preserve relative order among the texts.
         events.sort_by_key(|event| matches!(event, Event::Text { .. }));
@@ -82,6 +92,7 @@ impl Inbox {
                     let k = Identity {
                         message: key(&id),
                         author: key(&author_id),
+                        at,
                     };
                     if at < start
                         || at < now - MAX_AGE
@@ -123,7 +134,7 @@ impl Inbox {
                         .entry(author)
                         .and_modify(|old| *old = (*old).max(until))
                         .or_insert(until);
-                    self.remove(|k| k.author == author);
+                    self.remove(|k| k.author == author && k.at <= until);
                 }
             }
             if self.seen.len() + self.bans.len() >= MAX_MARKERS {

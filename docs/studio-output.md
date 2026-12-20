@@ -168,20 +168,23 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::tests
 
 [平台操作指南](../packaging/windows/platforms.md#独立工作台的观看核验与评论)说明如何标注推流平台、选择本场视频、筛选评论、提交本机模型审核和登记观看结果。不同目标各自记录发送连接和观看核验。选答以本场临时编号追踪，不把外部评论编号或昵称交给模型。对话请求包含选中的正文、角色设定与匹配的已审核资料，不带其他轮次的问题与回答。接管、失去形象或进入备用时，角色问答受原有播出控制约束。评论回答始终需要人工批准。
 
-Windows 使用已授权账户的 DPAPI 文件。Mac 开发路径需要从受控启动环境提供 `ORANGE_YOUTUBE_CLIENT_ID`、`ORANGE_YOUTUBE_REFRESH_TOKEN` 及适用的 `ORANGE_YOUTUBE_CLIENT_SECRET`，仅在点击连接后调用。Windows 的授权文件不能随场景迁移至 Mac。未在 Mac 或真实频道完成授权验收。
+Twitch 目标使用[设备授权](../packaging/windows/platforms.md#在独立工作台连接-twitch)，手动输入本人频道的登录名与公开应用的 Client ID。频道必须与授权账号一致。收到平台的连接迁移要求时继续接收旧连接的事件，直到新连接就绪。普通断线时清空评论并重新订阅。家庭或办公室共享屏幕时，请先让工作台和授权浏览器离开采集范围。
+
+YouTube 在 Windows 使用已授权账户的 DPAPI 文件。Mac 开发路径需要从受控启动环境提供 `ORANGE_YOUTUBE_CLIENT_ID`、`ORANGE_YOUTUBE_REFRESH_TOKEN` 及适用的 `ORANGE_YOUTUBE_CLIENT_SECRET`，仅在点击连接后调用。Windows 的授权文件不能随场景迁移至 Mac。未在 Mac 或真实频道完成授权验收。
 
 ### 受控评论复验
 
-以下命令不需要真实平台账号。第一条使用虚构的授权回调和临时文件，只适用于 Windows。第二条通过本机 HTTP 模拟服务检查授权刷新、限流、失效游标、重放和撤销。第三组额外要求本机已有的模型、简体中文合成音色和 FFmpeg，沿用下文空白测试目录及媒体进程设置。重复执行需换新目录。
+以下命令不需要真实平台账号。第一条使用虚构的授权回调和临时文件，只适用于 Windows。第二条通过本机 HTTP 模拟服务检查授权刷新、限流、失效游标、重放和撤销。第三条通过本机 HTTP、WebSocket 验证 Twitch 设备授权、令牌轮换、订阅、重连和消息清理。最后一组额外要求本机已有的模型、简体中文合成音色和 FFmpeg，沿用下文空白测试目录及媒体进程设置。重复执行需换新目录。
 
 ```powershell
 cargo test --locked -p orange-team-server youtube::tests::authorization_file_round_trip_without_a_channel_or_database -- --ignored --exact
 cargo test --locked -p orange-streaming --bin orange-streaming production::chat::tests::contract::refresh_limit_cursor_loss_and_revocation -- --ignored --exact
+cargo test --locked -p orange-streaming --bin orange-streaming production::chat::twitch::tests -- --test-threads=1
 $env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"
-cargo test --locked -p orange-streaming --bin orange-streaming production::chat::tests::studio::selected_comment_to_approved_voice_and_history -- --ignored --exact --nocapture
+cargo test --locked -p orange-streaming --bin orange-streaming production::chat::tests::studio:: -- --ignored --test-threads=1 --nocapture
 ```
 
-第三组让模拟聊天室撤回第一条待审问题，批准第二条的修改稿，然后撤销模拟授权。测试验证本地录制和本机 RTMP 收流的音画，保存一条「受控接收端」观察，并检查历史和脱敏诊断。结果位于本轮测试目录内的 `audience/verified.json`。这类观察不能替代真实平台核验。
+最后一组分别让 YouTube、Twitch 模拟聊天室撤回第一条待审问题，批准第二条的修改稿，然后撤销模拟授权。测试验证本地录制和本机 RTMP 收流的音画，保存一条「受控接收端」观察，并检查历史和脱敏诊断。结果位于本轮测试目录内的 `audience/verified.json` 与 `audience-twitch/verified.json`。[Windows 复验数据](evidence/windows-0.2.53-studio-chat.json)。这类观察不能替代真实平台核验。
 
 ## 平台和数据
 

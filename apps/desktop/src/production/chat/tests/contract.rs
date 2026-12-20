@@ -183,6 +183,7 @@ fn refresh_limit_cursor_loss_and_revocation() {
                 backoff = Some((Instant::now(), *ms));
             }
             Update::Page(_) => received = true,
+            Update::Twitch(_) => panic!("unexpected provider"),
             Update::Stop(_) => {
                 desk.apply(update);
                 break;

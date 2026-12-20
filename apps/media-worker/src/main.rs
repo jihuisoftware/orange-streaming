@@ -422,10 +422,11 @@ fn control(
                     if !room.local_handoff
                         || tag.number == 0
                         || tag.connection <= 0
-                        || !room.config.destinations.iter().any(|d| {
-                            d.id == target
-                                && d.platform == orange_program::output::Platform::Youtube
-                        })
+                        || !room
+                            .config
+                            .destinations
+                            .iter()
+                            .any(|d| d.id == target && d.platform.studio_comments())
                         || !monitor::connection_is_sending(&target, tag.connection)
                     {
                         return Err("comment destination changed");
