@@ -6,6 +6,7 @@ mod host;
 #[cfg(any(windows, target_os = "macos"))]
 mod listening;
 mod passthrough;
+mod preload;
 mod rooms;
 use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};
@@ -357,16 +358,27 @@ fn independent_dual_output() {
     deck.selected = 2;
     let mut next = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
     panel.transition = crate::relay::transitions::Panel::configured(Effect::Dissolve, 600);
+    preload::click(&mut panel, &mut next, "预载预览素材");
+    let staged = preload::ready(panel.active.as_ref().unwrap());
+    assert_eq!(staged["scene"]["id"], 1);
+    assert_eq!(
+        staged["destinations"][0]["connection"],
+        initial["destinations"][0]["connection"]
+    );
+    press(&mut panel, &mut editor, egui::Key::F9, true);
     press(&mut panel, &mut next, egui::Key::F9, false);
     thread::sleep(Duration::from_millis(450));
     let held = panel.active.as_ref().unwrap().state().snapshot;
     assert_eq!(held["scene"]["id"], 1);
     assert_eq!(held["scene"]["pending"], false);
+    assert_eq!(held["scene"]["preload"]["ready"], true);
     press(&mut panel, &mut next, egui::Key::F9, true);
     let run = panel.active.as_ref().unwrap();
     let cut = wait(run, |s| {
         s["scene"]["id"] == 2 && s["scene"]["pending"] == false
     });
+    assert!(cut["scene"]["preload"].is_null());
+    assert_eq!(cut["scene"]["version"], 1);
     let cut_at = monitor_frame(&dir, run, Canvas::Landscape, "cut", false);
     assert!(cut_at >= cut["scene"]["sample_48k"].as_u64().unwrap());
     run.preview(None);

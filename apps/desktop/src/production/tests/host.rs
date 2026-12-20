@@ -148,7 +148,26 @@ fn exercise(actor: &str, model: Option<&str>) {
             digest: asset.content_digest().unwrap().into(),
         })
         .unwrap();
-    current(&panel).send(json!({"command":"take_scene","scene":scene,"expected":initial["scene"]["version"],"captures":{}}));
+    let mut take = json!({"command":"take_scene","scene":scene,"expected":initial["scene"]["version"],"captures":{}});
+    if model.is_none() {
+        let id = nonce().unwrap();
+        let started = Instant::now();
+        let result = current(&panel)
+            .fixture_command(
+                json!({"command":"preload_scene","expected":initial["scene"]["version"],
+            "gate":initial["standby"]["revision"],"slot":id,"scene":scene,"captures":{}}),
+            )
+            .unwrap();
+        assert_eq!(result["preloaded"], id);
+        println!("{} preload {} ms", actor, started.elapsed().as_millis());
+        preload::ready(current(&panel));
+        thread::sleep(Duration::from_millis(700));
+        let held = current(&panel).state().snapshot;
+        assert_eq!(cursor(&held), 0);
+        assert_eq!(held["scene"]["host_present"], false);
+        take["preload"] = json!(id);
+    }
+    current(&panel).send(take);
     let first = wait(current(&panel), |s| {
         s["rundown"]["state"] == "playing" && cursor(s) > 72000
     });

@@ -9,6 +9,7 @@ mod external;
 pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod monitor;
+mod preload;
 #[cfg(test)]
 mod tests;
 pub(crate) mod worker;
@@ -64,6 +65,7 @@ pub(crate) struct Panel {
     observations: crate::viewing::Editor,
     host: host::Draft,
     speaker: host::Live,
+    preload: preload::Panel,
     transition: crate::relay::transitions::Panel,
     note: String,
     last_file: Option<String>,
@@ -186,6 +188,7 @@ impl Panel {
             observations: Default::default(),
             host: Default::default(),
             speaker: Default::default(),
+            preload: Default::default(),
             transition: Default::default(),
             note: String::new(),
             last_file: None,
@@ -491,6 +494,7 @@ impl Panel {
                     Ok(()) => "本场输出已结束，媒体进程已退出".into(),
                 };
                 self.active = None;
+                self.preload = Default::default();
                 if self.background.attached {
                     self.background.attached = false;
                     self.background.canvas = None;
@@ -577,7 +581,6 @@ impl Panel {
         ui.scope(|ui| {
             ui.set_min_width(ui.available_width());
             if let (Some(run), Some(status)) = (&self.active, &state) {
-                let s = &status.snapshot;
                 if self.background.attached{
                     ui.weak("已接回原场次。预览设备、形象与评论授权需重新选择。请先核对节目再切换。");
                 }
@@ -590,7 +593,7 @@ impl Panel {
                         self.resume=None;
                         ui.colored_label(ui.visuals().warn_fg_color,if self.external {"状态超时，请在上游和平台核对，请勿使用 F6 遮挡外部输入。"}else{"超过 3 秒未收到媒体状态，暂停显示旧读数。可用 F6 请求遮挡，请核对实际输出。"});
                     }else{
-                        self.live(ui,s,editor,allow_take && !cover && !takeover && !self.ending);
+                        self.live(ui,status,editor,allow_take && !cover && !takeover && !self.ending);
                     }
                 }
             } else {
@@ -955,7 +958,14 @@ impl Panel {
             });
         }
     }
-    fn live(&mut self, ui: &mut egui::Ui, s: &Value, editor: &Editor, allow_take: bool) {
+    fn live(
+        &mut self,
+        ui: &mut egui::Ui,
+        status: &worker::State,
+        editor: &Editor,
+        allow_take: bool,
+    ) {
+        let s = &status.snapshot;
         let Some(run) = &self.active else { return };
         if self.external {
             external::show(ui, s, run);
@@ -1022,21 +1032,34 @@ impl Panel {
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
         crate::relay::transitions::progress(ui, &scene["transition"]);
-        if let (Some(ready), Some(expected)) = (editor.ready(), version) {
-            if ready
+        if scene["take_failed"] == true {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "切场前来源已失效，保留原场景。请检查预览和设备后重试。",
+            );
+        }
+        let ready = editor.ready();
+        let compatible = !ready.is_some_and(|scene| {
+            scene
                 .host()
                 .is_some_and(|key| s["host"]["digest"].as_str() != Some(key))
-            {
-                ui.label("当前节目未预载此形象");
-            } else {
-                let enabled =
-                    scene["pending"] != true && s["standby"]["pending"] != true && !self.ending;
-                ui.horizontal_wrapped(|ui|{
-                    if let Some(transition)=self.transition.controls(ui,&ready.name,enabled,true,"切到预览",allow_take){
-                        run.send(json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition}));
-                    }
-                });
-            }
+        });
+        let enabled = scene["pending"] != true
+            && s["standby"]["pending"] != true
+            && !self.ending
+            && compatible;
+        let take = self.preload.show(ui, run, status, ready, enabled);
+        if !compatible {
+            ui.label("当前节目未预载此形象");
+        } else if let (Some(ready), Some(expected)) = (ready, version) {
+            ui.horizontal_wrapped(|ui|{
+                let enabled=enabled && !matches!(take,preload::Take::Disabled);
+                if let Some(transition)=self.transition.controls(ui,&ready.name,enabled,true,"切到预览",allow_take){
+                    let mut cmd=json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition});
+                    if let preload::Take::Loaded(id)=take{cmd["preload"]=json!(id);}
+                    run.send(cmd);
+                }
+            });
         }
         ui.separator();
         dashboard::encoders(ui, &s["programme"]);

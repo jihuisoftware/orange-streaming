@@ -11,7 +11,7 @@
 在环境变量 `ORANGE_SIGNTOOL` 中指定可信的 `signtool.exe` 绝对路径。将公开证书的 40 位十六进制指纹填入 `ORANGE_SIGN_CERT_SHA1`，不带空格。运行以下命令，参数为包含 `OrangeStreaming.cat` 和 `files` 的完整目录。验证无需私钥或时间戳服务配置。
 
 ```powershell
-cargo xtask verify-windows-signed .\target\installer\signed-0.2.61-x64
+cargo xtask verify-windows-signed .\target\installer\signed-0.2.62-x64
 ```
 
 仅在命令成功退出并显示版本正确后使用同一目录中的包。缺文件、多文件、发布者不符、未签名、缺时间戳或校验失败时停止。请在受控的本机目录操作，防止验证期间或验证后文件被替换。证书更新后先从可信渠道重新确认指纹。不要关闭系统信任检查。

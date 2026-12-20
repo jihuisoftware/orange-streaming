@@ -90,8 +90,21 @@ enum Command {
         #[serde(default)]
         expected_run: Option<u64>,
     },
+    PreloadScene {
+        expected: u64,
+        gate: u64,
+        slot: String,
+        scene: orange_program::scene::Scene,
+        #[serde(default, deserialize_with = "config::read_bindings")]
+        captures: orange_program::scene::capture::Bindings,
+    },
+    ReleasePreload {
+        slot: String,
+    },
     TakeScene {
         expected: u64,
+        #[serde(default)]
+        preload: Option<String>,
         scene: orange_program::scene::Scene,
         #[serde(default)]
         transition: orange_program::scene::transition::Transition,
@@ -354,7 +367,13 @@ fn control(
             Ok(()) => serde_json::json!({"stopping_recording":true}),
             Err(error) => serde_json::json!({"error":error}),
         },
+        Command::PreloadScene { .. }
+        | Command::ReleasePreload { .. }
+        | Command::TakeScene {
+            preload: Some(_), ..
+        } => serde_json::json!({"error":"local control required"}),
         Command::TakeScene {
+            preload: None,
             expected,
             mut scene,
             transition,
@@ -635,11 +654,18 @@ async fn management(
             None
         };
         let service = background.ok_or(io::ErrorKind::PermissionDenied)?;
-        let response =
-            tokio::task::spawn_blocking(move || service.handle(&room.config, &session, keep))
-                .await
-                .map_err(io::Error::other)?
-                .unwrap_or_else(|reason| serde_json::json!({"error":reason}));
+        let response = tokio::task::spawn_blocking(move || {
+            let reply = service.handle(&room.config, &session, keep)?;
+            if keep.is_some()
+                && let Some(s) = &room.scenes
+            {
+                s.release_preload(None);
+            }
+            Ok::<_, &'static str>(reply)
+        })
+        .await
+        .map_err(io::Error::other)?
+        .unwrap_or_else(|reason| serde_json::json!({"error":reason}));
         socket.write_all(format!("{response}\n").as_bytes()).await?;
         return Ok(());
     }
@@ -651,7 +677,9 @@ async fn management(
     if count > 8192
         && !matches!(
             cmd,
-            Command::TakeScene { .. } | Command::ReplaceBackup { .. }
+            Command::TakeScene { .. }
+                | Command::PreloadScene { .. }
+                | Command::ReplaceBackup { .. }
         )
     {
         return Err(io::ErrorKind::InvalidInput.into());
@@ -681,7 +709,7 @@ async fn management(
     }
     let deadline = if matches!(
         cmd,
-        Command::TakeScene { .. } | Command::ReplaceBackup { .. }
+        Command::TakeScene { .. } | Command::PreloadScene { .. } | Command::ReplaceBackup { .. }
     ) {
         15
     } else {
@@ -731,7 +759,56 @@ async fn management_reply(
         };
         return socket.write_all(format!("{response}\n").as_bytes()).await;
     }
+    if let Command::ReleasePreload { slot } = cmd {
+        if let Some(s) = &room.scenes {
+            s.release_preload(Some(&slot));
+        }
+        return socket.write_all(b"{\"released\":true}\n").await;
+    }
+    if let Command::PreloadScene {
+        expected,
+        gate,
+        slot,
+        mut scene,
+        captures,
+    } = cmd
+    {
+        let frame = room.standby.frame();
+        let reply = if independent()
+            && room.local_standby
+            && room.config.session.is_some()
+            && !room.config.preview_only()
+            && frame.revision() == gate
+            && let Some(switcher) = &room.scenes
+        {
+            switcher.expire_preload(gate);
+            match room.standby.stage(frame, || {
+                switcher.reserve_preload(slot.clone(), expected, gate)
+            }) {
+                Ok(reservation) => {
+                    let worker = room.clone();
+                    let loaded = tokio::task::spawn_blocking(move || {
+                        scene.bind(captures)?;
+                        worker.scenes.as_ref().unwrap().load_assets(scene)
+                    })
+                    .await
+                    .map_err(io::Error::other)?;
+                    match loaded.and_then(|prepared| {
+                        room.standby.stage(frame, || reservation.install(prepared))
+                    }) {
+                        Ok(()) => serde_json::json!({"preloaded":slot}),
+                        Err(e) => serde_json::json!({"error":e}),
+                    }
+                }
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        } else {
+            serde_json::json!({"error":"standby changed"})
+        };
+        return socket.write_all(format!("{reply}\n").as_bytes()).await;
+    }
     if let Command::TakeScene {
+        preload,
         expected,
         mut scene,
         transition,
@@ -748,11 +825,13 @@ async fn management_reply(
             // put a scene on air after the control request has been dropped.
             let stage = tokio::task::spawn_blocking(move || {
                 scene.bind(captures)?;
-                worker
-                    .scenes
-                    .as_ref()
-                    .unwrap()
-                    .prepare(expected, scene, transition)
+                let switcher = worker.scenes.as_ref().unwrap();
+                match preload {
+                    Some(id) => {
+                        switcher.consume_preload(&id, expected, frame.revision(), scene, transition)
+                    }
+                    None => switcher.prepare(expected, scene, transition),
+                }
             })
             .await
             .map_err(io::Error::other)?;
@@ -1168,6 +1247,7 @@ async fn worker() -> io::Result<()> {
     let reason = loop {
         tokio::select! {
             _ = health.tick(), if background.is_some() => {
+                if let Some(s)=&room.scenes{s.expire_preload(room.standby.frame().revision());}
                 // No desktop may be polling a detached show. Do not leave
                 // capture devices open after the sole output has failed.
                 if background.as_ref().is_some_and(|s|s.active()) &&

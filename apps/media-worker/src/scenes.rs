@@ -1,3 +1,4 @@
+mod preload;
 mod quality;
 use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
 use orange_program::canvas::Canvas;
@@ -71,9 +72,19 @@ impl Prepared {
         switcher: Option<&Switcher>,
         profile: &Profile,
     ) -> Result<Self, &'static str> {
+        Self::load(scene, switcher, profile, true)
+    }
+    fn load(
+        scene: Scene,
+        switcher: Option<&Switcher>,
+        profile: &Profile,
+        open_inputs: bool,
+    ) -> Result<Self, &'static str> {
         let (players, wide, tall) = Self::assets(&scene, profile)?;
         let mut inputs = orange_capture::Inputs::default();
-        inputs.sync_in(scene.bindings(), switcher.and_then(|s| s.scope.as_ref()));
+        if open_inputs {
+            inputs.sync_in(scene.bindings(), switcher.and_then(|s| s.scope.as_ref()));
+        }
         let prepared = Self {
             resolution: profile.resolution,
             rate: profile.rate,
@@ -92,7 +103,7 @@ impl Prepared {
         };
         // Supervised device scenes start covered. Keep the backup clock
         // running even if the device vanished after preflight.
-        if !switcher.is_some_and(|s| s.protected_start) {
+        if open_inputs && !switcher.is_some_and(|s| s.protected_start) {
             prepared
                 .inputs
                 .wait_ready(std::time::Duration::from_secs(5))?;
@@ -362,6 +373,7 @@ struct State {
     take_failed: bool,
     version: u64,
     active: Option<(Scene, u64)>,
+    preload: Option<preload::Slot>,
     pending: Option<Prepared>,
     applying: Option<Applying>,
     last_transition: Transition,
@@ -532,8 +544,11 @@ impl Switcher {
         {
             return Ok(version);
         }
+        let old = state.preload.take();
         state.pending = Some(prepared);
         state.take_failed = false;
+        drop(state);
+        drop(old);
         Ok(expected + 1)
     }
     pub fn request(
@@ -550,7 +565,8 @@ impl Switcher {
             return None;
         }
         let next = state.pending.take()?;
-        if !next.inputs.sample().issues.is_empty()
+        if !next.players.ready()
+            || !next.inputs.sample().issues.is_empty()
             || next
                 .host
                 .as_ref()
@@ -628,7 +644,7 @@ impl Switcher {
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
             "media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
-            "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,
+            "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }
 }

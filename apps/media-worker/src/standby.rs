@@ -53,6 +53,11 @@ pub struct Frame {
     revision: u64,
     pub active: bool,
 }
+impl Frame {
+    pub fn revision(self) -> u64 {
+        self.revision
+    }
+}
 impl State {
     pub fn revision(&self) -> u64 {
         self.revision

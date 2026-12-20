@@ -167,6 +167,8 @@ fn background_continues_and_rejoins() {
     );
     monitor_frame(&dir, run, Canvas::Landscape, "resumed", true);
     monitor_frame(&dir, run, Canvas::Portrait, "resumed-portrait", true);
+    preload::click(&mut next, &mut editor, "预载预览素材");
+    preload::ready(next.active.as_ref().unwrap());
     detach(&mut next);
     drop(next);
     let mut next = reopen(&mut editor);
@@ -176,6 +178,7 @@ fn background_continues_and_rejoins() {
     });
     assert_eq!(end["destinations"][0]["connection"], before["connection"]);
     assert_eq!(end["session_id"], id);
+    assert!(end["scene"]["preload"].is_null());
     stop(&mut next);
     finish(&mut receiver);
     assert!(!ticket.exists());

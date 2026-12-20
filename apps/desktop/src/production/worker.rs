@@ -151,7 +151,10 @@ impl Connection {
         }
         let mut socket = TcpStream::connect_timeout(&self.addr, Duration::from_millis(750))
             .map_err(|_| BROKEN)?;
-        let take = cmd["command"] == "take_scene" || cmd["command"] == "replace_backup";
+        let take = matches!(
+            cmd["command"].as_str(),
+            Some("take_scene" | "preload_scene" | "replace_backup")
+        );
         let snapshot = cmd["command"] == "snapshot";
         cmd["token"] = json!(self.token);
         cmd["session_id"] = json!(self.session);
@@ -174,6 +177,9 @@ impl Connection {
                 Some("audio input unavailable" | "invalid audio input") => {
                     "新音频设备不可用，请重新选择"
                 }
+                Some("preload changed") => "预载已过期或内容不匹配，原节目保持不变",
+                Some("preloaded host unavailable") => "预载角色画面不可用，原节目保持不变",
+                Some("scene change pending") => "上一次预载或转场尚未结束",
                 Some("invalid standby scene") => "备用素材不可用，原备用画面保持不变",
                 Some("standby pending" | "standby changed") => "备用画面状态已变化，请核对本场输出",
                 Some("conversation changed") => "对话状态已变化，未清空记忆。请在本轮结束后重试",
@@ -236,6 +242,7 @@ pub(crate) struct State {
     pub detached: bool,
     received: Option<Instant>,
     operator: Option<Connection>,
+    pub loading_slot: Option<String>,
     pub note: Option<&'static str>,
     pub result: Option<Result<()>>,
 }
@@ -465,10 +472,19 @@ impl Run {
             .map_err(|_| "无法发出语音打断请求")?;
         Ok(rx)
     }
-    #[cfg(all(windows, test))]
+    #[cfg(test)]
     pub(super) fn fixture_command(&self, cmd: Value) -> Result<Value> {
         let connection = self.shared.lock().unwrap().operator.clone().ok_or(BROKEN)?;
         connection.call(cmd)
+    }
+    pub(super) fn preload(&self, id: &str, cmd: Value) -> bool {
+        let mut state = self.shared.lock().unwrap();
+        if state.loading_slot.is_some() || !self.try_command(cmd) {
+            return false;
+        }
+        state.loading_slot = Some(id.to_owned());
+        state.note = None;
+        true
     }
     pub(super) fn try_command(&self, cmd: Value) -> bool {
         !self.stopping() && self.commands.try_send(Request::Command(cmd)).is_ok()
@@ -557,23 +573,35 @@ impl ControlLoop {
             {
                 return Err(CLOSED);
             }
-            if let Ok(note) = ready.try_recv() {
-                state.lock().unwrap().note = note;
+            if let Ok((was_preload, note)) = ready.try_recv() {
+                let mut view = state.lock().unwrap();
+                if was_preload {
+                    view.loading_slot = None;
+                }
+                view.note = note;
                 taking = false;
             }
             if let Some(cmd) = command.take() {
-                if cmd["command"] == "take_scene" || cmd["command"] == "replace_backup" {
+                if matches!(
+                    cmd["command"].as_str(),
+                    Some("take_scene" | "preload_scene" | "replace_backup")
+                ) {
                     // Loading a large clip must not block an emergency cover, an
                     // input disconnect or a shutdown on the operator channel.
+                    let preload = cmd["command"] == "preload_scene";
                     if taking {
-                        state.lock().unwrap().note = Some("上一场景仍在准备");
+                        let mut view = state.lock().unwrap();
+                        if preload {
+                            view.loading_slot = None;
+                        }
+                        view.note = Some("上一场景仍在准备");
                     } else {
                         let connection = connection.clone();
                         let tx = prepared.clone();
                         thread::Builder::new()
                             .name("studio-take".into())
                             .spawn(move || {
-                                let _ = tx.send(connection.call(cmd).err());
+                                let _ = tx.send((preload, connection.call(cmd).err()));
                             })
                             .map_err(|_| "无法准备下一场景")?;
                         taking = true;

@@ -136,6 +136,8 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     mkdir "$out/background"
     ORANGE_OUTPUT_TEST_HOME="$out/background" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::background::background_continues_and_rejoins -- --exact --ignored --nocapture
     test -s "$out/background/background.flv"
+    mkdir "$out/preload"
+    ORANGE_OUTPUT_TEST_HOME="$out/preload" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::preload:: -- --ignored --nocapture --test-threads=1
     mkdir "$out/rooms"
     ORANGE_OUTPUT_TEST_HOME="$out/rooms" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::studio_rooms_keep_outputs_and_history_separate -- --exact --ignored --nocapture
     test -s "$out/rooms/rooms-verified.json"
