@@ -201,6 +201,9 @@ impl Editor {
     pub fn pending(&self) -> bool {
         self.saved != self.deck || self.media.transferring() || self.media.audition.pending()
     }
+    pub fn device_choices(&self) -> [Option<(String, String)>; 2] {
+        self.media.audition.device_choices()
+    }
     pub fn studio_mix(&self) -> Result<orange_program::mix::Mix, &'static str> {
         self.media.audition.freeze_mix()
     }

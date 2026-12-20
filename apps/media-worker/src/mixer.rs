@@ -1,16 +1,19 @@
 //! The output thread consumes every source once per 48 kHz programme block.
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
 mod clock;
+mod switching;
 use orange_capture::audio::{Kind, Track};
 use orange_program::mix::{InputBlock, Levels, Meter, Mix, Outputs, Router};
 use serde_json::{Value, json};
 use std::sync::Mutex;
+pub(crate) use switching::Port;
 
 struct State {
     version: u64,
     applied: Option<(u64, u64)>,
     levels: Levels,
     disconnect: bool,
+    inputs: switching::Inputs,
     peaks: Meter,
     recording: Meter,
     monitor: Meter,
@@ -41,6 +44,7 @@ impl Mixer {
                 applied: None,
                 levels: config.map(|m| m.levels).unwrap_or_default(),
                 disconnect: false,
+                inputs: switching::Inputs::new(config),
                 peaks: Meter::default(),
                 recording: Meter::default(),
                 monitor: Meter::default(),
@@ -94,24 +98,23 @@ impl Mixer {
             return Err("mix changed");
         }
         s.version += 1;
+        s.inputs.cancel();
         s.levels = levels;
         Ok(s.version)
     }
     pub fn disconnect(&self) -> u64 {
         let mut s = self.state.lock().unwrap();
         if !s.disconnect {
+            s.inputs.cancel();
+            s.inputs.last = Value::Null;
             s.disconnect = true;
             s.version += 1;
         }
         s.version
     }
-    pub fn loopback_in_use(&self) -> bool {
-        let s = self.state.lock().unwrap();
-        !s.disconnect || !s.system.is_null()
-    }
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
-        json!({"version":s.version,"levels":s.levels,"meter":s.peaks,"microphone":s.mic,"system":s.system,
+        json!({"version":s.version,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
@@ -121,7 +124,7 @@ fn status(track: &Input, sample: u64, log: &mut clock::Log) -> Value {
         Some(Ok(input)) => {
             let h = input.health();
             log.observe(sample, &h);
-            json!({"state":h.state,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,
+            json!({"state":h.state,"active":h.active,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,
                 "buffered_ms":h.buffered_ms,"correction_ppm":h.correction_ppm,"adjusted_samples":h.adjusted_samples})
         }
         Some(Err(message)) => json!({"state":message}),
@@ -181,20 +184,34 @@ impl Sources<'_> {
             self.system_clock.finish();
         }
         let resume = self.last.mute_all && !levels.mute_all;
-        let mic = read(
-            &self.mic,
-            resume || (self.last.microphone.gain() == 0 && levels.microphone.gain() > 0),
-        );
-        let system = read(
-            &self.system,
-            resume || (self.last.system.gain() == 0 && levels.system.gain() > 0),
-        );
+        let replacement = self.apply_input::<N>(version, sample, resume);
+        let read_mic = || {
+            read(
+                &self.mic,
+                resume || (self.last.microphone.gain() == 0 && levels.microphone.gain() > 0),
+            )
+        };
+        let read_system = || {
+            read(
+                &self.system,
+                resume || (self.last.system.gain() == 0 && levels.system.gain() > 0),
+            )
+        };
+        let (mic, system) = match replacement {
+            Some((Port::Microphone, block)) => (block, read_system()),
+            Some((Port::System, block)) => (read_mic(), block),
+            None => (read_mic(), read_system()),
+        };
         let out = self.router.mix(levels, source, presenter, &mic, &system);
         self.last = levels;
         let mic_status = status(&self.mic, sample, &mut self.mic_clock);
         let system_status = status(&self.system, sample, &mut self.system_clock);
         let mut state = self.mixer.state.lock().unwrap();
-        if state.applied.is_none_or(|a| a.0 != version) {
+        if disconnect {
+            state.inputs.loopback = None;
+            state.inputs.microphone = None;
+        }
+        if !state.inputs.busy() && state.applied.is_none_or(|a| a.0 != version) {
             state.applied = Some((version, sample));
         }
         state.peaks = out.stream.meter;
@@ -259,17 +276,11 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
                 count += 1;
             }
             if count >= 96000 {
-                mixer.disconnect();
-                let end = sources.mix((tick + 1) * N as u64, &[0; N]);
-                if !mixer.snapshot()["microphone"].is_null()
-                    || end.stream.pcm != [0; N]
-                    || end.recording.pcm != [0; N]
-                {
-                    return Err(io::Error::other("断开后仍有输入"));
-                }
+                let switched = sources.check_switch(&scope, tick)?;
                 println!(
                     "{}",
-                    json!({"samples":count,"disconnected":true,"monitor_silent":true})
+                    json!({"samples":count,"disconnected":true,"monitor_silent":true,
+                   "switch_sample":switched,"cancelled":true,"stale_rejected":true})
                 );
                 return Ok(());
             }
@@ -344,7 +355,9 @@ mod tests {
         assert_eq!(mixer.disconnect(), 1);
         assert_eq!(mixer.disconnect(), 1);
         assert_eq!(inputs.mix(1920, &input).stream.pcm, input);
-        assert!(mixer.snapshot()["microphone"].is_null() && !mixer.loopback_in_use());
+        assert!(
+            mixer.snapshot()["microphone"].is_null() && mixer.monitor().unwrap().loopback.is_none()
+        );
         assert!(
             mixer
                 .set(

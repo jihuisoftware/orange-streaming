@@ -1,0 +1,177 @@
+//! Exercise the real mixer, shared synthetic capture process, AAC encoder,
+//! local recorder and two independent RTMP receivers without device access.
+use super::*;
+use crate::mixer::{Mixer, Port};
+
+async fn applied(mixer: &Mixer, version: u64) -> u64 {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let s = mixer.snapshot();
+        if s["applied_version"] == version {
+            assert!(!s.to_string().contains("test-only-private-input"));
+            let sample = s["applied_sample"].as_u64().unwrap();
+            assert!(sample.is_multiple_of(1920));
+            tokio::time::sleep(Duration::from_millis(1100)).await;
+            return sample;
+        }
+        assert!(Instant::now() < deadline, "{s}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+fn peaks(file: &Path, origin: u64, marks: &[u64], expected: &[bool]) -> Vec<u16> {
+    let out = tool("ffmpeg")
+        .args(["-v", "error", "-xerror", "-i"])
+        .arg(file)
+        .args(["-vn", "-ar", "48000", "-ac", "1", "-f", "s16le", "-"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let mut peaks = vec![];
+    for (mark, audible) in marks.iter().zip(expected) {
+        let start = (*mark - origin) as usize + 9600;
+        let pcm = &out.stdout[2 * start..2 * (start + 28800)];
+        let peak = pcm
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| i16::from_le_bytes(*b).unsigned_abs())
+            .max()
+            .unwrap();
+        peaks.push(peak);
+        assert!(
+            if *audible {
+                (1000..18000).contains(&peak)
+            } else {
+                peak < 10
+            },
+            "unexpected audio {}: {peaks:?}",
+            file.display()
+        );
+    }
+    peaks
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "synthetic hot switching with real shared capture, native AAC, two local FFmpeg receivers"]
+async fn switch_live_inputs_without_crossing_buses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root =
+        PathBuf::from(std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").unwrap()).join(format!(
+            "inputs-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
+    std::fs::create_dir(&root).unwrap();
+    let db = tmp.path().join("history");
+    let Fixture {
+        room,
+        rec,
+        mut journal,
+        id,
+        mut sinks,
+    } = setup(&root, &db, None);
+    let scope = orange_capture::Scope::new(
+        &format!(
+            "{:032x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ),
+        PathBuf::from(std::env::var_os("ORANGE_TEST_PROGRAM_WORKER").unwrap()),
+    );
+    let mut levels = orange_program::mix::Levels::default();
+    levels.programme.muted = true;
+    levels.microphone.percent = 30;
+    levels.system.percent = 30;
+    levels.routes.stream.system = false;
+    levels.routes.recording.microphone = false;
+    levels.routes.monitor.system = false;
+    levels.routes.monitor.microphone = false;
+    let mixer = &room.mixer;
+    mixer.set(0, levels).unwrap();
+    let mut record = spec(&root);
+    record.segment_seconds = 60;
+    record.container = Container::Mp4;
+    rec.start(record).unwrap();
+    let (stop, rx) = watch::channel(false);
+    let producer = tokio::spawn(crate::native::run(room.clone(), rx));
+    until(&rec, |s| {
+        s["duration_ms"].as_u64().unwrap_or_default() >= 1800
+    })
+    .await;
+    let mut marks = vec![];
+    marks.push(applied(mixer, mixer.test_probe(1, Port::Microphone, &scope, false)).await);
+    marks.push(applied(mixer, mixer.test_probe(2, Port::System, &scope, false)).await);
+    let both = mixer.snapshot();
+    assert!(both["microphone"]["instance"].is_u64());
+    assert_eq!(both["microphone"]["instance"], both["system"]["instance"]);
+    assert_eq!(
+        mixer.switch_input(3, Port::Microphone, Some("test-only-private-input".into())),
+        Err("audio input already active")
+    );
+    let listener = mixer.monitor().unwrap();
+    assert_eq!(
+        listener.loopback.as_deref(),
+        Some("test-only-private-input")
+    );
+    drop(listener);
+    marks.push(applied(mixer, mixer.test_probe(3, Port::System, &scope, true)).await);
+    assert_eq!(mixer.snapshot()["input_change"]["state"], "timeout");
+    marks.push(
+        applied(
+            mixer,
+            mixer.switch_input(4, Port::Microphone, None).unwrap(),
+        )
+        .await,
+    );
+    marks.push(applied(mixer, mixer.disconnect()).await);
+    assert!(mixer.monitor().unwrap().loopback.is_none());
+    marks.push(applied(mixer, mixer.test_probe(6, Port::Microphone, &scope, false)).await);
+    let end = monitor::snapshot(false, None);
+    stop.send_replace(true);
+    producer.await.unwrap();
+    rec.finish();
+    journal.close("operator_stop").unwrap();
+    tokio::task::spawn_blocking(move || scope.wait_audio_probe_released(Duration::from_secs(5)))
+        .await
+        .unwrap()
+        .unwrap();
+    for sink in &mut sinks {
+        let end = Instant::now() + Duration::from_secs(10);
+        while sink.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < end);
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(sink.0.wait().unwrap().success());
+    }
+    let report = orange_sessions::record(&db, 1, &id).unwrap();
+    assert_eq!(report.lost, 0);
+    assert_eq!(report.recordings.len(), 1);
+    assert!(report.recordings[0].complete);
+    let local = Path::new(&report.recordings[0].path);
+    let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&[false,true,true,true,false,false])});
+    for d in end["destinations"].as_array().unwrap() {
+        let name = d["destination"].as_str().unwrap();
+        let file = root.join(format!("{name}.flv"));
+        let origin = d["source_origin_ms"].as_u64().unwrap() * 48;
+        assert_eq!(d["quality"]["retries"], 0);
+        stats[name] = json!({"frames":decode(&file),"audio":check_healthy_audio(&file),"peaks":peaks(&file,origin,&marks,&[true,true,true,false,false,true])});
+    }
+    let mut export = vec![];
+    orange_sessions::export(&db, 1, &id, &mut export).unwrap();
+    let text = String::from_utf8(export).unwrap();
+    assert!(!text.contains("test-only-private-input") && !text.contains("127.0.0.1"));
+    assert_eq!(text.matches("audio_input").count(), 5);
+    assert!(text.contains("切换超时") && text.contains("audio_clock"));
+    std::fs::write(root.join("diagnostics.jsonl"), text).unwrap();
+    std::fs::write(
+        root.join("result.json"),
+        serde_json::to_vec_pretty(&stats).unwrap(),
+    )
+    .unwrap();
+    eprintln!("{stats}");
+}

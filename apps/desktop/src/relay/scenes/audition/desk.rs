@@ -261,6 +261,12 @@ impl Desk {
         self.mic.source = Some(Source::Tone { hz: 440 });
         self.system.source = Some(Source::Tone { hz: 660 });
     }
+    pub fn device_choices(&self) -> [Option<(String, String)>; 2] {
+        [&self.mic, &self.system].map(|lane| match &lane.source {
+            Some(Source::Device { id, name, .. }) => Some((id.clone(), name.clone())),
+            _ => None,
+        })
+    }
     pub fn frozen(&self) -> Result<orange_program::mix::Mix, &'static str> {
         fn source(lane: &Lane) -> Result<Option<String>, &'static str> {
             match &lane.source {

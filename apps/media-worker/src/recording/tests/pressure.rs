@@ -177,6 +177,7 @@ async fn until(rec: &Recorder, accept: impl Fn(&Value) -> bool) -> Value {
         tokio::time::sleep(Duration::from_millis(35)).await;
     }
 }
+mod inputs;
 struct Fixture {
     room: Arc<Room>,
     rec: Arc<Recorder>,
@@ -235,7 +236,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
         local_handoff: false,
         standby: Default::default(),
         handoff: Default::default(),
-        mixer: crate::mixer::Mixer::new(config.mix.as_ref()),
+        mixer: crate::mixer::Mixer::new(config.mix.as_ref()).with_history(Some(journal.reporter())),
         recorder: rec.clone(),
         scenes: None,
         listen: crate::listen::Hub::new(),

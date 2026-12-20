@@ -76,6 +76,7 @@ impl Picker {
 }
 #[derive(Default)]
 pub(super) struct Panel {
+    inputs: crate::production::inputs::Panel,
     mic: Picker,
     system: Picker,
     levels: Levels,
@@ -214,7 +215,7 @@ impl Panel {
                     {
                         action = Some(Action::DisconnectAudioInputs);
                     }
-                    ui.weak("静音仍采集。停止采集后需下场重新选择设备。");
+                    ui.weak("静音仍采集，断开后将停止本场对应输入。");
                 });
             }
             if s.mix["meter"]["limit_reduction_percent"].is_number() {
@@ -245,6 +246,14 @@ impl Panel {
                     !s.mix["microphone"].is_null(),
                     !s.mix["system"].is_null(),
                 );
+            }
+            if let Some(request) = ui
+                .add_enabled_ui(!busy && *draft == levels, |ui| {
+                    self.inputs.show(ui, id, &s.mix, None)
+                })
+                .inner
+            {
+                action = Some(Action::SwitchInput(request));
             }
             if *draft != levels {
                 ui.horizontal(|ui| {

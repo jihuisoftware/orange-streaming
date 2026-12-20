@@ -4,6 +4,7 @@ mod chat;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
 pub(crate) mod host;
+pub(crate) mod inputs;
 pub(crate) mod monitor;
 #[cfg(test)]
 mod tests;
@@ -43,6 +44,7 @@ pub(crate) struct Panel {
     open: bool,
     profile: Profile,
     encoder: encoder::Picker,
+    inputs: inputs::Panel,
     recording: Option<Recording>,
     destinations: Vec<Destination>,
     review: Option<Review>,
@@ -98,6 +100,7 @@ impl Panel {
             open: std::env::args_os().any(|arg| arg == "--output"),
             profile: Default::default(),
             encoder: Default::default(),
+            inputs: Default::default(),
             recording: None,
             destinations: vec![],
             active: None,
@@ -570,6 +573,13 @@ impl Panel {
         self.viewer.show(ui, s, run, editor, available);
         dashboard::encoders(ui, &s["programme"]);
         dashboard::sound(ui, s);
+        if let Some(id) = s["session_id"].as_str()
+            && let Some(request) =
+                self.inputs
+                    .show(ui, id, &s["mix"], Some(editor.device_choices()))
+        {
+            run.send(request.command());
+        }
         if self.host.enabled && s["handoff"].is_object() {
             self.speaker.show(ui, run, s, self.host.review_required());
         }
@@ -667,6 +677,6 @@ impl Panel {
                 });
             }
         }
-        ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。参数只修改现有音轨，换设备需重新开播。平台观看状态需另行核对。");
+        ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。更换音频设备请先在调音台预览，再确认接入本场。平台观看状态需另行核对。");
     }
 }

@@ -50,6 +50,14 @@ enum Command {
         transport: orange_program::scene::media::Transport,
     },
     DisconnectAudioInputs,
+    SwitchAudioInput {
+        expected: u64,
+        input: mixer::Port,
+        device: Option<String>,
+    },
+    CancelAudioInput {
+        expected: u64,
+    },
     SetLevels {
         expected: u64,
         levels: orange_program::mix::Levels,
@@ -261,6 +269,24 @@ fn control(
             }
         }
         Command::DisconnectAudioInputs => serde_json::json!({"version":room.mixer.disconnect()}),
+        Command::SwitchAudioInput { .. } | Command::CancelAudioInput { .. } => {
+            if !room.local_standby || room.config.mix.is_none() {
+                return serde_json::json!({"error":"audio switch unavailable"});
+            }
+            let result = match cmd {
+                Command::SwitchAudioInput {
+                    expected,
+                    input,
+                    device,
+                } => room.mixer.switch_input(expected, input, device),
+                Command::CancelAudioInput { expected } => room.mixer.cancel_input(expected),
+                _ => unreachable!(),
+            };
+            match result {
+                Ok(version) => serde_json::json!({"version":version}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
         Command::SetLevels { expected, levels } => {
             if room.config.mix.is_none() {
                 return serde_json::json!({"error":"no local mix"});
@@ -432,6 +458,7 @@ fn control(
             }
             if room.config.mix.is_some() {
                 s["mix"] = room.mixer.snapshot();
+                s["mix"]["switchable"] = room.local_standby.into();
             }
             s["recording"] = room.recorder.status();
             s["recording_canvas"] =
@@ -518,18 +545,12 @@ async fn management(
         if let Some(spec) = &room.config.session
             && room.config.has_canvas(canvas)
         {
+            let Some(subscription) = room.mixer.monitor() else {
+                return socket.write_all(b"{\"error\":\"monitor busy\"}\n").await;
+            };
             return room
                 .listen
-                .serve(
-                    socket,
-                    &spec.id,
-                    canvas,
-                    room.config
-                        .mix
-                        .as_ref()
-                        .and_then(|m| m.system.as_deref())
-                        .filter(|_| room.mixer.loopback_in_use()),
-                )
+                .serve(socket, &spec.id, canvas, subscription.loopback.as_deref())
                 .await;
         }
         return socket

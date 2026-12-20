@@ -800,3 +800,52 @@ fn thirty_fps_media_switches_both_outputs_and_keeps_legacy_monitor_blocks() {
         .unwrap();
     }
 }
+
+#[cfg(windows)]
+#[test]
+#[ignore = "packaged Windows worker, synthetic pattern and nonexistent device only"]
+fn live_audio_input_changes_preserve_recording_and_guard_monitor() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = Profile::default();
+    let mut cfg = config(dir.path(), &profile);
+    cfg["test_pattern"] = json!({"tone":true});
+    cfg["mix"] = json!({});
+    let (mut process, addr) = start_executable(&worker(), dir.path(), json!([]), cfg);
+    let before = wait(&addr, |s| {
+        s["recording"]["duration_ms"]
+            .as_u64()
+            .is_some_and(|ms| ms > 1200)
+    });
+    assert_eq!(before["mix"]["switchable"], true);
+    let missing = "orange-nonexistent-endpoint-for-isolated-test";
+    let edit = json!({"command":"switch_audio_input","session_id":ID,"expected":0,"input":"system","device":missing});
+    let mut stale = edit.clone();
+    stale["session_id"] = json!("f".repeat(32));
+    assert_eq!(admin(&addr, stale)["error"], "stale session");
+    let (header, monitor) = super::listening::subscribe(&addr, CONTROL_KEY, ID);
+    assert_eq!(header["monitor"], VERSION);
+    assert_eq!(admin(&addr, edit.clone())["error"], "monitor active");
+    drop(monitor);
+    wait(&addr, |s| s["mix"]["monitor_attached"] == false);
+    assert_eq!(admin(&addr, edit.clone())["version"], 1);
+    assert_eq!(admin(&addr, edit)["error"], "mix changed");
+    let after = wait(&addr, |s| s["mix"]["applied_version"] == 1);
+    assert_eq!(after["mix"]["input_change"]["state"], "unavailable");
+    assert!(after["mix"]["system"].is_null() && !after.to_string().contains(missing));
+    let detach = json!({"command":"switch_audio_input","session_id":ID,"expected":1,"input":"microphone","device":null});
+    assert_eq!(admin(&addr, detach)["version"], 2);
+    let last = wait(&addr, |s| {
+        s["mix"]["applied_version"] == 2
+            && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 3200
+    });
+    assert_eq!(last["recording"]["run"], before["recording"]["run"]);
+    assert_eq!(last["mix"]["input_change"]["state"], "disconnected");
+    let recording = finish(&mut process, &addr, dir.path(), &profile);
+    let stats = inspect(&recording, Canvas::Landscape, &profile);
+    let mut data = vec![];
+    orange_sessions::export(&dir.path().join("Orange Streaming"), 1, ID, &mut data).unwrap();
+    let history = String::from_utf8(data).unwrap();
+    assert!(!history.contains(missing));
+    assert_eq!(history.matches("audio_input").count(), 2);
+    eprintln!("Uninterrupted recording after refused, failed and detached inputs: {stats}");
+}

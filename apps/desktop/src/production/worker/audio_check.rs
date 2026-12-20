@@ -105,7 +105,14 @@ fn exercise() -> Result<Value> {
         .recv_timeout(Duration::from_secs(5))
         .map_err(|_| "节目采样不连续或调音路由异常")?;
     child.wait(Duration::from_secs(4))?;
-    if report["samples"] != 96000
+    let switched = report["switch_sample"]
+        .as_u64()
+        .ok_or("缺少节目音频切换回执")?;
+    if switched < 96000
+        || !switched.is_multiple_of(1600)
+        || report["cancelled"] != true
+        || report["stale_rejected"] != true
+        || report["samples"] != 96000
         || report["disconnected"] != true
         || report["monitor_silent"] != true
     {
@@ -120,7 +127,7 @@ fn exercise() -> Result<Value> {
         .wait_audio_probe_released(Duration::from_secs(5))
         .map_err(|_| "共享音频未按时释放")?;
     Ok(
-        json!({"shared":true,"preview_stall_ms":stalled,"preview_dropped_samples":dropped,
+        json!({"shared":true,"switch_sample":switched,"cancelled":true,"stale_rejected":true,"preview_stall_ms":stalled,"preview_dropped_samples":dropped,
         "preview_detached_ms":elapsed,"rejoined":true,"stream_samples":96000,"recording_samples":96000,
         "monitor_silent":true,"programme_disconnected":true,"preview_continued":true,"released":true}),
     )
@@ -183,7 +190,7 @@ impl Panel {
                     self.running = None;
                     self.note = r["error"]
                         .as_str()
-                        .unwrap_or("合成音频通过 · 节目连续 96,000 点 · 双路时钟校正通过")
+                        .unwrap_or("合成音频通过 · 节目连续 96,000 点 · 切换和双路时钟校正通过")
                         .into();
                     self.result = Some(r);
                 }

@@ -75,6 +75,7 @@ enum StartSource {
 enum Action {
     MediaControl(u64, u64, u32, orange_program::scene::media::Transport),
     DisconnectAudioInputs,
+    SwitchInput(crate::production::inputs::Request),
     SetLevels(u64, Levels),
     StartRecording(Recording, Option<u64>),
     PauseRecording(bool, Option<u64>),
@@ -216,6 +217,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "recording changed" => "本场已经开始新一次录制，旧指令未执行，请核对录制状态",
             "recording busy" => "上一次录像尚未结束，请稍候再试",
             "recording inactive" => "录像已停止，请重新开始录制",
+            "audio input already active" => "该音频设备已经接入本场",
+            "monitor active" => "请先停止节目监听再更换系统声音",
+            "audio input unavailable" | "invalid audio input" => "新音频设备不可用，请重新选择",
             "mix changed" => "节目混音已被其他窗口修改，请核对后重试",
             "本场未绑定虚拟形象" => "本场未绑定虚拟形象，请在开播前准备角色场景",
             "场景与本场角色版本不同" => "本场角色版本已固定，请使用同一版本的角色",
@@ -391,6 +395,7 @@ impl Manager {
             Action::MediaControl(version, revision, layer, transport) => {
                 json!({"command":"media_control","version":version,"revision":revision,"layer":layer,"transport":transport})
             }
+            Action::SwitchInput(request) => request.command(),
             Action::DisconnectAudioInputs => json!({"command":"disconnect_audio_inputs"}),
             Action::SetLevels(expected, levels) => {
                 json!({"command":"set_levels","expected":expected,"levels":levels})

@@ -145,8 +145,16 @@ impl Connection {
             .read_line(&mut line)
             .map_err(|_| BROKEN)?;
         let reply: Value = serde_json::from_str(&line).map_err(|_| BROKEN)?;
-        if reply.get("error").is_some() {
-            return Err("操作未生效，请核对当前场景、来源和节目状态后重试");
+        if let Some(error) = reply.get("error") {
+            return Err(match error.as_str() {
+                Some("audio input already active") => "该音频设备已经接入本场",
+                Some("monitor active") => "请先关闭节目监听再切换系统声音",
+                Some("audio input unavailable" | "invalid audio input") => {
+                    "新音频设备不可用，请重新选择"
+                }
+                Some("mix changed") => "节目混音已变化，请刷新后重试",
+                _ => "操作未生效，请核对当前场景、来源和节目状态后重试",
+            });
         }
         if snapshot && reply["session_id"].as_str() != self.session.as_deref() {
             return Err("节目身份已变化");

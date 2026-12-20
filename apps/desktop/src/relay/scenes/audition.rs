@@ -137,6 +137,9 @@ pub(super) struct Audition {
     peak: u16,
 }
 impl Audition {
+    pub fn device_choices(&self) -> [Option<(String, String)>; 2] {
+        self.desk.device_choices()
+    }
     pub fn freeze_mix(&self) -> std::result::Result<orange_program::mix::Mix, &'static str> {
         if self.desk.trial.running {
             return Err("请先结束混音试录");

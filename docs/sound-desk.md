@@ -47,6 +47,23 @@ node tools/test-support/audio-check.mjs target/release/orange-streaming.exe targ
 cargo test --workspace --locked --lib -- audio::clock::tests audio::check::two_independent_device_clocks route_reopen --include-ignored --nocapture --test-threads=1
 ```
 
+## 播出中切换输入
+
+独立工作台在「调音台」中连接设备后，到录制与推流面板选择「切换播出音频设备 → 选用预览」。Windows 房间可直接在节目混音区的「切换播出音频设备」列表中选择。两处都需核对播出音量和发送去向，再点「确认接入本场」。音频设备与混音参数分开操作。切换沿用直播中的参数，不会自动采用预览音量。系统声音切换与节目监听互斥，请先停止节目监听，切换后再订阅以重新检查回声风险。
+
+媒体进程只接受本地生成节目的已认证场次和当前混音版本。新输入在后台预缓冲。收到新鲜的完整音频块及预留量后，在一个节目块边界替换对应音轨并重置该输入的延迟。不会把两份输入叠加。新设备打开失败或 8 秒超时，原输入保持不变。更改混音、取消、全部断开均会使等待中的结果失效。断开单路无需等待新设备。场次记录只写入输入类型、操作结果和节目时间，不记录设备名称与标识。
+
+音频共享自检还会用新的合成信号订阅验证切换、取消和过期版本拒绝。报告的 `switch_sample` 是节目采样位置。下面的 Windows 专项测试要求准备本地 FFmpeg。第一项让合成计数信号经过节目混音、AAC 编码、本地录像和两个回环接收器，强制将一次候选输入的截止时间提前。第二项启动发布版媒体进程，使用不存在的端点检查鉴权后的场次与版本约束、监听保护及失败时的录制连续性。两项均不需要物理音频设备。
+
+```powershell
+cargo build --release --locked -p orange-media-worker
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+cargo test --workspace --locked --bin orange-media-worker switch_live_inputs_without_crossing_buses -- --ignored --test-threads=1
+cargo test --workspace --locked --test interop live_audio_input_changes_preserve_recording_and_guard_monitor -- --ignored --nocapture
+```
+
 ## 连接麦克风和系统声音
 
 预览和节目按房间、设备标识和输入类型复用采集。输出面板会标识「与预览共享」。每端独立读取、调音和清空缓冲。缓冲上限为 7,680 个采样点，约 160 ms。共享音频开始或恢复时先收齐两块，用其中一块吸收调度抖动。发生中断时清空队列、重置延迟，等待原设备恢复，不改用系统默认设备。首开失败和已识别的授权撤销需要重新选择。
@@ -57,7 +74,7 @@ cargo test --workspace --locked --lib -- audio::clock::tests audio::check::two_i
 - 系统声音可能包含其他应用、通话和通知。只在有权采集时连接。请先佩戴耳机，再把必要的轨道送入监听并点击「试听混音」。试听音量独立，初始为 40%。
 - Windows 使用 WASAPI 读取所选录音设备或指定播放设备的回环。若系统声音采集设备与默认试听输出相同，阻止播放。切换默认输出后需确认设备并重新打开试听。
 - Mac 开发路径通过 [AVCaptureAudioDataOutput](https://developer.apple.com/documentation/avfoundation/avcaptureaudiodataoutput) 获取经用户授权的麦克风声音。系统声音使用 ScreenCaptureKit [音频订阅](https://developer.apple.com/documentation/screencapturekit/scstreamoutputtype/audio)，只添加音频输出，并配置[排除当前进程的声音](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/excludescurrentprocessaudio)。关联的显示器用于建立采集，不能用来隔离单个窗口。采集进程还会从共享内容列表中排除工作台应用的声音。如果无法识别工作台应用，系统声音采集会停止并提示重选。实际声源范围、试听隔离与权限仍需在 Mac 上核对。
-- 不要把输入静音、取消单路发送、关闭试听与释放设备混淆。「断开预览音频」不影响正在播出的输入。「断开播出音频输入」会移除本场的设备输入，重新接入需要重新开播。两个订阅都已断开才能释放设备。画面来源另由「解除全部预览绑定」管理。
+- 不要把输入静音、取消单路发送、关闭试听与释放设备混淆。「断开预览音频」不影响正在播出的输入。「断开播出音频输入」会移除本场的设备输入，可在同一场次重新接入。两个订阅都已断开才能释放设备。画面来源另由「解除全部预览绑定」管理。
 
 ## 合成信号验收
 

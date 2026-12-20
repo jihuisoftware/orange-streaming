@@ -310,6 +310,26 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(edit) = v.get("audio_input") {
+            let input = match edit["input"].as_str()? {
+                "microphone" => "麦克风",
+                "system" => "系统声音",
+                _ => return None,
+            };
+            let action = match edit["state"].as_str()? {
+                "connected" => "接入",
+                "disconnected" => "断开",
+                "timeout" => "切换超时，原输入保持不变",
+                "unavailable" => "无法接入，原输入保持不变",
+                _ => return None,
+            };
+            Some((
+                "audio_input".into(),
+                format!(
+                    "{input} · {action} · {} ms",
+                    edit["sample_48k"].as_u64()? / 48
+                ),
+            ))
         } else if let Some(clock) = v.get("audio_clock") {
             let input = match clock["input"].as_str()? {
                 "microphone" => "麦克风",

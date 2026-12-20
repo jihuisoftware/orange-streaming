@@ -287,6 +287,25 @@ impl Track {
         let block = self.read_block::<SAMPLES>();
         (block.pcm, block.reset)
     }
+    /// Commit a live replacement only when a fresh, complete block and its
+    /// reserve are both available. Do not consume a partial candidate.
+    pub fn first_block<const N: usize>(&self) -> Result<Option<InputBlock<N>>, &'static str> {
+        let mut b = self.0.lock().unwrap();
+        if let Some(reason) = b.error {
+            return Err(reason);
+        }
+        let now = Instant::now();
+        let reserve = if b.instance.is_some() { N } else { N / 2 };
+        if !b.opened
+            || b.data.len() < N + reserve
+            || b.last
+                .is_none_or(|t| now.saturating_duration_since(t) > Duration::from_millis(160))
+        {
+            return Ok(None);
+        }
+        b.discontinuity = true;
+        Ok(Some(b.read_block(now)))
+    }
     pub fn read_block<const N: usize>(&self) -> orange_program::mix::InputBlock<N> {
         self.0.lock().unwrap().read_block(Instant::now())
     }
@@ -324,6 +343,29 @@ impl Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn replacement_requires_fresh_reserve_and_no_partial_reads() {
+        let track = Track(Default::default());
+        let now = Instant::now();
+        {
+            let mut b = track.0.lock().unwrap();
+            b.opened();
+            b.instance = Some(2);
+            b.submit(&[42; 3199], now, false);
+        }
+        assert!(track.first_block::<1600>().unwrap().is_none());
+        assert_eq!(track.0.lock().unwrap().data.len(), 3199);
+        track.0.lock().unwrap().submit(&[42], now, false);
+        let first = track.first_block::<1600>().unwrap().unwrap();
+        assert_eq!(first.pcm, [42; 1600]);
+        assert!(first.reset);
+        let mut b = track.0.lock().unwrap();
+        b.submit(&[44; 4000], now - Duration::from_millis(400), true);
+        drop(b);
+        assert!(track.first_block::<1600>().unwrap().is_none());
+        track.0.lock().unwrap().disconnected("lost");
+        assert!(track.first_block::<1600>().is_err());
+    }
     #[test]
     fn disconnect_forgets_old_samples_and_restarts_only_after_successful_open() {
         let mut buffer = Buffer::default();
