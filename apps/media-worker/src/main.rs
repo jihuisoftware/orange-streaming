@@ -893,6 +893,38 @@ fn independent() -> bool {
         .skip(1)
         .any(|arg| arg == "--studio-output")
 }
+
+// The capture broker and mixer run without visible windows. Keep their
+// scheduling latency low while serving media, without blocking system sleep.
+#[cfg(target_os = "macos")]
+mod realtime {
+    use objc2::{
+        rc::Retained,
+        runtime::{NSObjectProtocol, ProtocolObject},
+    };
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    pub struct Activity(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+    impl Activity {
+        pub fn start() -> Self {
+            let flags = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+                | NSActivityOptions::LatencyCritical;
+            Self(
+                NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+                    flags,
+                    &NSString::from_str("Real-time Orange Streaming audio and video"),
+                ),
+            )
+        }
+    }
+    impl Drop for Activity {
+        fn drop(&mut self) {
+            // SAFETY: this is the exact token returned for this activity.
+            unsafe {
+                NSProcessInfo::processInfo().endActivity(&self.0);
+            }
+        }
+    }
+}
 fn user_data() -> orange_sessions::Result<std::path::PathBuf> {
     let root = orange_sessions::user_data()?;
     Ok(if independent() {
@@ -932,11 +964,15 @@ fn run_app() -> io::Result<()> {
         if token.len() != 32 || !token.bytes().all(|n| n.is_ascii_hexdigit()) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        #[cfg(target_os = "macos")]
+        let _activity = realtime::Activity::start();
         return mixer::diagnose(token);
     }
     #[cfg(any(windows, unix))]
     if std::env::args().nth(1).as_deref() == Some("--capture-source") {
         let raw = line(&mut io::stdin().lock())?.ok_or(io::ErrorKind::InvalidInput)?;
+        #[cfg(target_os = "macos")]
+        let _activity = realtime::Activity::start();
         return tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?
@@ -996,6 +1032,8 @@ async fn worker() -> io::Result<()> {
             "local recording and capture require a desktop worker",
         ));
     }
+    #[cfg(target_os = "macos")]
+    let _activity = config.generated().then(realtime::Activity::start);
     let listener = TcpListener::bind(config.listen).await?;
     let admin = if config.control_token.is_some() {
         Some(

@@ -349,8 +349,18 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
     let app = App(child.hProcess);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        if Instant::now() > deadline || unsafe { WaitForSingleObject(app.0, 0) } != WAIT_TIMEOUT {
-            return Err("installed desktop failed to start".into());
+        let mode = arg.unwrap_or("rooms");
+        if unsafe { WaitForSingleObject(app.0, 0) } != WAIT_TIMEOUT {
+            let mut code = 0;
+            unsafe {
+                GetExitCodeProcess(app.0, &mut code)?;
+            }
+            return Err(
+                format!("installed desktop exited before {mode} was ready (0x{code:08X})").into(),
+            );
+        }
+        if Instant::now() > deadline {
+            return Err(format!("timed out waiting for installed {mode} window").into());
         }
         let mut window = Find {
             pid: child.dwProcessId,
@@ -376,10 +386,43 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
             if unsafe { WaitForSingleObject(app.0, 5000) } != WAIT_OBJECT_0 {
                 return Err("installed desktop failed to close gracefully".into());
             }
+            let mut code = 0;
+            unsafe {
+                GetExitCodeProcess(app.0, &mut code)?;
+            }
+            if code != 0 {
+                return Err(format!("installed {mode} exited with 0x{code:08X}").into());
+            }
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+}
+
+// The hosted Windows VM may lack the OpenGL driver used by the two legacy
+// windows. Only the pinned 0.2.62 fixture uses Mesa's per-app WGL runtime.
+// No system driver is installed. The current desktop must run unassisted.
+fn legacy_renderer(trial: &Trial, version: &str) -> Result<Vec<tempfile::TempPath>> {
+    let mut files = Vec::new();
+    if version != "0.2.62"
+        || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+        || std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+    {
+        return Ok(files);
+    }
+    let source = PathBuf::from(std::env::var_os("RUNNER_TEMP").ok_or("missing runner temp")?)
+        .join("orange-legacy-mesa");
+    if !source.is_dir() {
+        return Ok(files);
+    }
+    for name in ["libgallium_wgl.dll", "opengl32.dll"] {
+        let target = trial.folder.join(name);
+        let mut file = File::create_new(&target)?;
+        files.push(tempfile::TempPath::try_from_path(target)?);
+        io::copy(&mut File::open(source.join(name))?, &mut file)?;
+    }
+    eprintln!("Using software OpenGL for the hosted 0.2.62 baseline");
+    Ok(files)
 }
 
 fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Path) -> Result<()> {
@@ -401,6 +444,7 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
             .into());
         }
     }
+    let graphics = legacy_renderer(trial, &package.version)?;
     launch(&trial.folder.join("orange-streaming.exe"), data, false)?;
     let parts = package
         .version
@@ -420,6 +464,9 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
             Some("--profile-manager"),
             true,
         )?;
+    }
+    for file in graphics {
+        file.close()?;
     }
     if parts.as_slice() >= [0, 2, 50].as_slice() {
         let path = trial.root.join(format!(

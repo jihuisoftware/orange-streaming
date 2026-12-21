@@ -241,12 +241,25 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
     let mut last = None;
     let mut instance = None;
     let mut count = 0;
+    let mut max_late_us = 0;
+    let mut min_queued_ms = u64::MAX;
     const N: usize = 1600;
     for tick in 0..180u64 {
+        let scheduled = start + Duration::from_secs_f64(tick as f64 / 30.);
+        max_late_us = max_late_us.max(
+            Instant::now()
+                .saturating_duration_since(scheduled)
+                .as_micros(),
+        );
         let out = sources.mix(tick * N as u64, &[0; N]);
         let s = mixer.snapshot();
         let input = &s["microphone"];
         if last.is_some() || out.stream.pcm[0] != 0 {
+            min_queued_ms = min_queued_ms.min(input["buffered_ms"].as_u64().unwrap_or(0));
+            let metrics = |verified| {
+                json!({"verified_samples":verified,"gaps":input["gaps"],"dropped":input["dropped"],
+                "min_queued_ms":min_queued_ms,"max_late_us":max_late_us})
+            };
             let id = input["instance"]
                 .as_u64()
                 .ok_or(io::ErrorKind::BrokenPipe)?;
@@ -256,10 +269,7 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
                 || out.stream.pcm != out.recording.pcm
                 || out.monitor.pcm != [0; N]
             {
-                println!(
-                    "{}",
-                    json!({"error":"mix","gaps":input["gaps"],"dropped":input["dropped"],"sample":count})
-                );
+                println!("{}", json!({"error":"mix","metrics":metrics(count)}));
                 return Err(io::Error::other("音频共享或路由不连续"));
             }
             if instance.is_none() {
@@ -269,7 +279,7 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
             }
             for n in out.stream.pcm {
                 if n <= 0 || last.is_some_and(|m: i16| n != m % 30000 + 1) {
-                    println!("{}", json!({"error":"sample","sample":count}));
+                    println!("{}", json!({"error":"sample","metrics":metrics(count)}));
                     return Err(io::Error::other("节目采样点不连续"));
                 }
                 last = Some(n);
@@ -279,7 +289,7 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
                 let switched = sources.check_switch(&scope, tick)?;
                 println!(
                     "{}",
-                    json!({"samples":count,"disconnected":true,"monitor_silent":true,
+                    json!({"samples":count,"metrics":metrics(count),"disconnected":true,"monitor_silent":true,
                    "switch_sample":switched,"cancelled":true,"stale_rejected":true})
                 );
                 return Ok(());

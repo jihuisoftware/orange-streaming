@@ -64,6 +64,25 @@ fn main() -> eframe::Result {
     result
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+fn renderer() -> eframe::Renderer {
+    if std::env::args_os().any(|a| a == "--opengl") {
+        eframe::Renderer::Glow
+    } else {
+        eframe::Renderer::Wgpu
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn child_window(exe: std::path::PathBuf, mode: &str) -> std::process::Command {
+    let mut child = std::process::Command::new(exe);
+    child.arg(mode);
+    if std::env::args_os().any(|a| a == "--opengl") {
+        child.arg("--opengl");
+    }
+    child
+}
+
 fn run_app() -> eframe::Result {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
@@ -130,9 +149,12 @@ fn run_app() -> eframe::Result {
     }
     #[cfg(any(windows, target_os = "macos"))]
     if first.as_deref() == Some(std::ffi::OsStr::new("--profile-manager")) {
-        if args.next().is_some() {
+        if args
+            .next()
+            .is_some_and(|s| s != "--opengl" || args.next().is_some())
+        {
             return Err(eframe::Error::AppCreation(
-                "usage: orange-streaming --profile-manager".into(),
+                "usage: orange-streaming --profile-manager [--opengl]".into(),
             ));
         }
         return profile::manager::open(root);
@@ -155,7 +177,7 @@ fn run_app() -> eframe::Result {
 #[cfg(windows)]
 fn open_rooms() -> eframe::Result {
     let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
+        renderer: renderer(),
         viewport: egui::ViewportBuilder::default()
             .with_title("Orange Streaming · 通用直播工作台")
             .with_inner_size([1000.0, 640.0])

@@ -73,7 +73,14 @@ ORANGE_TEST_PROFILE_EXE="$app/Contents/MacOS/orange-streaming" \
 
 # Exercise both packaged processes and the shared Unix-domain PCM endpoint.
 # The probe never enumerates, prompts for or opens a user device.
-"$app/Contents/MacOS/orange-streaming" --check-audio "$out/audio-check.json"
+audio_ok=1
+if ! "$app/Contents/MacOS/orange-streaming" --check-audio "$out/audio-check.json"; then
+    audio_ok=0
+fi
+if [ -s "$out/audio-check.json" ]; then
+    plutil -extract programme json -o - "$out/audio-check.json"
+    printf '\n'
+fi
 test -s "$out/audio-check.json"
 
 # Exercise the installed application layout with no user profile, account
@@ -85,6 +92,10 @@ if ! "$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.js
     exit 1
 fi
 test -s "$out/programme.json"
+if [ "$audio_ok" != 1 ]; then
+    echo "Audio continuity check failed" >&2
+    exit 1
+fi
 
 # With a Windows handoff supplied, import and modify it in a clean native profile.
 # Without one this just generates a local fixture; neither case asserts a round trip.

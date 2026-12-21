@@ -477,11 +477,7 @@ impl eframe::App for OpenError {
 pub fn open() -> eframe::Result {
     let options = eframe::NativeOptions {
         #[cfg(any(windows, target_os = "macos"))]
-        renderer: if std::env::args_os().any(|a| a == "--opengl") {
-            eframe::Renderer::Glow
-        } else {
-            eframe::Renderer::Wgpu
-        },
+        renderer: crate::renderer(),
         viewport: egui::ViewportBuilder::default()
             .with_title("Orange Streaming · 场景制作")
             .with_inner_size([1120., 740.])

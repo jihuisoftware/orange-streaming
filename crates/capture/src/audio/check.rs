@@ -41,11 +41,7 @@ impl Device {
         }
     }
     fn next<const N: usize>(&mut self, tick: usize, now: Instant) -> InputBlock<N> {
-        let reserve = if self.buffer.instance.is_some() {
-            N
-        } else {
-            N / 2
-        };
+        let reserve = self.buffer.reserve(N);
         // Deliver only complete packets. Vary callback time by up to 4 ms.
         let jitter = (tick * 113 % 385) as i64 - 192;
         let available =

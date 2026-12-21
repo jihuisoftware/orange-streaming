@@ -28,7 +28,24 @@ fn check_preview(track: &Track) -> Result<u64> {
     }
     Err("没有收到连续的预览音频")
 }
-fn exercise() -> Result<Value> {
+// Keep only numeric counters. Never include the worker token or device
+// metadata in either a successful or a failed diagnostic.
+fn programme_metrics(message: &Value) -> Value {
+    let mut result = json!({});
+    for field in [
+        "verified_samples",
+        "gaps",
+        "dropped",
+        "min_queued_ms",
+        "max_late_us",
+    ] {
+        if let Some(v) = message["metrics"][field].as_u64() {
+            result[field] = json!(v);
+        }
+    }
+    result
+}
+fn exercise(metrics: &mut Value) -> Result<Value> {
     let exe = std::env::current_exe()
         .map_err(|_| "无法定位工作台")?
         .with_file_name(format!(
@@ -88,9 +105,12 @@ fn exercise() -> Result<Value> {
     thread::sleep(Duration::from_millis(700));
     let elapsed = detach.elapsed().as_millis();
     if let Ok(info) = rx.try_recv() {
+        *metrics = programme_metrics(&info);
         return Err(match info["error"].as_str() {
-            Some("mix") if info["gaps"].as_u64().unwrap_or(0) > 0 => "预览断开期间节目出现音频缺口",
-            Some("mix") if info["dropped"].as_u64().unwrap_or(0) > 0 => {
+            Some("mix") if metrics["gaps"].as_u64().unwrap_or(0) > 0 => {
+                "节目出现音频缺口，请查看已核对的采样数与调度延迟"
+            }
+            Some("mix") if metrics["dropped"].as_u64().unwrap_or(0) > 0 => {
                 "预览断开期间节目缓冲发生丢弃"
             }
             Some("sample") => "预览断开期间节目采样点不连续",
@@ -104,6 +124,7 @@ fn exercise() -> Result<Value> {
     let report = rx
         .recv_timeout(Duration::from_secs(5))
         .map_err(|_| "节目采样不连续或调音路由异常")?;
+    *metrics = programme_metrics(&report);
     child.wait(Duration::from_secs(4))?;
     let switched = report["switch_sample"]
         .as_u64()
@@ -113,6 +134,9 @@ fn exercise() -> Result<Value> {
         || report["cancelled"] != true
         || report["stale_rejected"] != true
         || report["samples"] != 96000
+        || metrics["verified_samples"] != 96000
+        || metrics["gaps"] != 0
+        || metrics["dropped"] != 0
         || report["disconnected"] != true
         || report["monitor_silent"] != true
     {
@@ -134,7 +158,8 @@ fn exercise() -> Result<Value> {
 }
 fn report() -> Value {
     let start = Instant::now();
-    let mut data = match exercise() {
+    let mut metrics = Value::Null;
+    let mut data = match exercise(&mut metrics) {
         Ok(v) => v,
         Err(e) => json!({"error":e}),
     };
@@ -152,6 +177,7 @@ fn report() -> Value {
         }
     }
     data["source"] = json!("synthetic_counter");
+    data["programme"] = metrics;
     data["rate"] = json!(48000);
     data["version"] = json!(env!("CARGO_PKG_VERSION"));
     data["os"] = json!(std::env::consts::OS);

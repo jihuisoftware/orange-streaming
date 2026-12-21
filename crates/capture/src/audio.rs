@@ -68,6 +68,16 @@ struct Buffer {
     gaps: u64,
 }
 impl Buffer {
+    // IPC gaps are measured in wall time, not video frames. Keep at least
+    // 40 ms of input behind the first complete block, including at 30 fps.
+    // The direct device path has no extra producer process.
+    fn reserve(&self, n: usize) -> usize {
+        if self.instance.is_some() {
+            n.max(SAMPLES)
+        } else {
+            n / 2
+        }
+    }
     fn signal(&self) {
         #[cfg(any(windows, unix))]
         self.change.notify_waiters();
@@ -154,9 +164,7 @@ impl Buffer {
             self.recovery = Default::default();
             return block;
         }
-        // Shared readers have an additional process boundary. Keep one
-        // complete block in reserve when priming or recovering from a gap.
-        let reserve = if self.instance.is_some() { N } else { N / 2 };
+        let reserve = self.reserve(N);
         if !self.active && self.data.len() < N + reserve {
             return block;
         }
@@ -355,7 +363,7 @@ impl Track {
             return Err(reason);
         }
         let now = Instant::now();
-        let reserve = if b.instance.is_some() { N } else { N / 2 };
+        let reserve = b.reserve(N);
         if !b.opened
             || b.data.len() < N + reserve
             || b.last
@@ -446,6 +454,45 @@ mod tests {
         }
     }
     #[test]
+    fn shared_thirty_fps_absorbs_coalesced_ten_ms_packets_without_inserting_silence() {
+        let now = Instant::now();
+        let mut b = Buffer {
+            instance: Some(123),
+            ..Default::default()
+        };
+        b.opened();
+        let counter: Vec<_> = (1..=12000i16).collect();
+        // Seven packets used to start the reader with 36.7 ms left.
+        // At 100 ms exactly four 10 ms packets are late. With the old
+        // reserve the fourth read would have received 1,440/1,600 samples.
+        b.submit(&counter[..3360], now, false);
+        let pending = b.read_block::<1600>(now);
+        assert_eq!(pending.consumed, 0);
+        assert_eq!(b.data.len(), 3360);
+        b.submit(&counter[3360..4800], now + Duration::from_millis(30), false);
+        let mut pcm = Vec::new();
+        for (time, start, end) in [
+            (33, 4800, 4800),
+            (66, 4800, 4800),
+            (100, 4800, 6240),
+            (133, 6240, 9600),
+            (166, 9600, 11520),
+        ] {
+            let at = now + Duration::from_millis(time);
+            if start < end {
+                b.submit(&counter[start..end], at, false);
+            }
+            let block = b.read_block::<1600>(at);
+            assert_eq!(block.consumed, 1600);
+            pcm.extend(block.pcm);
+        }
+        assert_eq!(pcm, counter[..8000]);
+        assert_eq!((b.gaps, b.dropped), (0, 0));
+        assert_eq!(b.reserve(1920), 1920);
+        b.instance = None;
+        assert_eq!(b.reserve(1600), 800);
+    }
+    #[test]
     fn replacement_requires_fresh_reserve_and_no_partial_reads() {
         let track = Track(Default::default());
         let now = Instant::now();
@@ -453,10 +500,10 @@ mod tests {
             let mut b = track.0.lock().unwrap();
             b.opened();
             b.instance = Some(2);
-            b.submit(&[42; 3199], now, false);
+            b.submit(&[42; 3519], now, false);
         }
         assert!(track.first_block::<1600>().unwrap().is_none());
-        assert_eq!(track.0.lock().unwrap().data.len(), 3199);
+        assert_eq!(track.0.lock().unwrap().data.len(), 3519);
         track.0.lock().unwrap().submit(&[42], now, false);
         let first = track.first_block::<1600>().unwrap().unwrap();
         assert_eq!(first.pcm, [42; 1600]);

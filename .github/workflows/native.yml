@@ -62,6 +62,16 @@ jobs:
           ref: 2a05fd64a01aaeb85cb8b517a87e4ec4da71ea7c
           path: target/installer-baseline
           persist-credentials: false
+      - name: Prepare the CPU OpenGL runtime for the 0.2.62 baseline only
+        if: github.event_name != 'pull_request'
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'mesa3d-26.3.2-release-msvc.7z'
+          Invoke-WebRequest -Uri 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'c84f03ab5732298821e9d72c9d459f5301a1f1a98ce9a195f0e5fabfc8056d08') { throw 'Mesa distribution checksum mismatch' }
+          $mesa = Join-Path $env:RUNNER_TEMP 'orange-legacy-mesa'
+          7z e $archive "-o$mesa" 'x64/opengl32.dll' 'x64/libgallium_wgl.dll'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract the OpenGL runtime' }
+          Get-FileHash -LiteralPath "$mesa/opengl32.dll","$mesa/libgallium_wgl.dll"
       - name: Exercise clean installation, busy upgrade, rollback and removal
         if: github.event_name != 'pull_request'
         run: |
@@ -93,7 +103,7 @@ jobs:
         runner: [macos-15, macos-15-intel]
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/mac-native
-      CARGO_BUILD_JOBS: '2'
+      CARGO_BUILD_JOBS: ${{ matrix.runner == 'macos-15-intel' && '4' || '2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

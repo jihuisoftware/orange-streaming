@@ -125,11 +125,9 @@ impl Studio {
     }
 
     fn open_studio(&mut self) {
-        if let Err(e) = std::env::current_exe().and_then(|exe| {
-            std::process::Command::new(exe)
-                .arg("--scene-studio")
-                .spawn()
-        }) {
+        if let Err(e) = std::env::current_exe()
+            .and_then(|exe| crate::child_window(exe, "--scene-studio").spawn())
+        {
             self.room_error = format!("无法打开场景制作窗口。{e}");
         }
     }

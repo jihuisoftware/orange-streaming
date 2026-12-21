@@ -67,7 +67,7 @@ node tools/test-support/programme-trial.mjs $msi "target/interop/msi-trial-$([gu
 
 Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-streaming.exe --scene-studio`。macOS 开发版直接进入场景制作。两端共用编辑器、场景包、图片与媒体校验、文字合成、预览和角色渲染协议。这个窗口使用独立的历史目录，不读取既有房间的凭据和排期。只有在「录制与推流」中检查并确认设置后才开始输出。[独立输出与收尾](studio-output.md)
 
-独立窗口在 Windows 上优先使用 Direct3D 12，在 Mac 上配置 Metal。运行 `orange-streaming.exe --scene-studio --opengl` 可在 Windows 使用备用显示方式。部分系统无法通过窗口采集读取 OpenGL 画面。原有 Windows 直播中控仍使用原显示路径，不改变推流或录像的编码方式。
+独立窗口在 Windows 上优先使用 Direct3D 12，在 Mac 上配置 Metal。运行 `orange-streaming.exe --scene-studio --opengl` 可在 Windows 使用备用显示方式。部分系统无法通过窗口采集读取 OpenGL 画面。Windows 直播间总览和资料管理也跟随这项选择。直接运行时可用 `--opengl` 或 `--profile-manager --opengl`。此选择不改变推流或录像的编码方式。
 
 首次打开可看到两份测试信号草稿。选择「导入场景包」追加一个场景，或新建场景后添加图层。在「横屏 16:9」和「竖屏 9:16」分别设置位置、裁剪、可见状态与效果。选中图层可直接拖动。独立窗口可选择小橘、赤栗、榛果、Seed-san 或本地角色包目录。版本不匹配时必须明确选择替换，原图层保留至确认更换。
 

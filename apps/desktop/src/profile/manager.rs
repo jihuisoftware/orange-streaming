@@ -14,9 +14,7 @@ use std::{
 
 pub(crate) fn launch() -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
-    let mut child = std::process::Command::new(exe)
-        .arg("--profile-manager")
-        .spawn()?;
+    let mut child = crate::child_window(exe, "--profile-manager").spawn()?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -366,8 +364,7 @@ pub(crate) fn open(root: PathBuf) -> eframe::Result {
     eframe::run_native(
         "Orange Streaming · 资料管理",
         eframe::NativeOptions {
-            #[cfg(windows)]
-            renderer: eframe::Renderer::Glow,
+            renderer: crate::renderer(),
             viewport: egui::ViewportBuilder::default()
                 .with_title("Orange Streaming · 资料管理")
                 .with_inner_size([690., 590.])
