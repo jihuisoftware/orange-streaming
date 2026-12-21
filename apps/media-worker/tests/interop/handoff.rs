@@ -119,7 +119,7 @@ fn local_model_handoff_cancels_review_and_streaming_answers() {
     let proof = evidence("model-handoff");
     for review in [true, false] {
         let dir = tempfile::tempdir().unwrap();
-        let profile = dir.path().join("Orange Streaming");
+        let profile = dir.path().join(crate::WORKER_PROFILE);
         let actor = Asset::Builtin {
             id: "orange-duck".into(),
         };
@@ -226,7 +226,7 @@ fn local_model_handoff_cancels_review_and_streaming_answers() {
 #[ignore = "requires local Windows Mandarin voice, two loopback FFmpeg receivers and matching workers"]
 fn mixed_speech_thirty_takeovers_across_dual_outputs_and_recording() {
     let dir = tempfile::tempdir().unwrap();
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let asset = Asset::Builtin {
         id: "orange-duck".into(),
     };
@@ -370,7 +370,7 @@ fn mixed_speech_takeover_blocks_stale_commands_and_preserves_music_and_script() 
         ("orange-duck", false),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let profile = dir.path().join("Orange Streaming");
+        let profile = dir.path().join(crate::WORKER_PROFILE);
         let asset = Asset::Builtin { id: name.into() };
         let mut scene = scene_for(&asset, 1);
         let mut plain = Scene::new(2, "现场".into());

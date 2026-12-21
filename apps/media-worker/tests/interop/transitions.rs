@@ -34,7 +34,7 @@ fn clip(root: &Path, hz: u32) -> Clip {
             .unwrap()
             .success()
     );
-    let store = ImageStore::new(&root.join("Orange Streaming"));
+    let store = ImageStore::new(&root.join(crate::WORKER_PROFILE));
     let mut clip = Clip::new(store.import_clip(&file).unwrap());
     clip.repeat = true;
     clip
@@ -236,7 +236,7 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
         true
     );
     wait_exit(&mut worker);
-    let journal = orange_sessions::record(&root.join("Orange Streaming"), 1, ID).unwrap();
+    let journal = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
     let events: Vec<_> = journal
         .events
         .iter()

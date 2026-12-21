@@ -1,0 +1,34 @@
+// Only publish measurements from the built-in device-free programme.
+import { readFileSync, appendFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+assert.equal(process.argv.length, 3);
+const data = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const version = readFileSync("Cargo.toml","utf8").match(/^version = "([0-9.]+)"/m)[1];
+assert.equal(data.version, version);
+assert.equal(data.os, {darwin:"macos",win32:"windows"}[process.platform]);
+assert.equal(data.arch, {arm64:"aarch64",x64:"x86_64"}[process.arch]);
+assert.equal(data.source, "synthetic_bars_tone");
+assert.equal(data.target_count, 0);
+assert.equal(data.canvas, "landscape");
+assert.equal(data.video.rate, "fps25");
+assert.equal(data.video.resolution, "p720");
+assert.equal(data.passed, true);
+assert.equal(data.sync.truncated, false);
+assert.equal(data.sync.missing, 0);
+assert.ok(data.sync.pairs.length >= 9);
+assert.ok(Number.isFinite(data.sync.abs_p95_ms) && data.sync.abs_p95_ms >= 0 && data.sync.abs_p95_ms <= 100);
+assert.ok(Number.isFinite(data.mean_fps) && data.mean_fps >= 23.75);
+assert.ok(Number.isInteger(data.recording_ms) && Math.abs(data.recording_ms - 10000) <= 1000);
+assert.ok(Number.isInteger(data.preview_pictures) && data.preview_pictures >= 5);
+const summary = {
+    version, os:data.os, arch:data.arch, recording_ms:data.recording_ms, mean_fps:+data.mean_fps.toFixed(2),
+    previews:data.preview_pictures, pairs:data.sync.pairs.length, abs_p95_ms:data.sync.abs_p95_ms
+};
+console.log("Synthetic 720p25 " + JSON.stringify(summary));
+if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        "### Synthetic 720p25 · " + data.os + "/" + data.arch + "\n\n" +
+        summary.recording_ms + " ms · " + summary.mean_fps + " fps · " +
+        summary.pairs + " AV pairs · absolute P95 " + summary.abs_p95_ms + " ms\n");
+}

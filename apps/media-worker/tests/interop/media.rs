@@ -158,7 +158,7 @@ pub(super) fn amplitude(data: &[i16], start: usize, hz: f64) -> f64 {
 #[ignore = "requires Windows MF and two independent FFmpeg RTMP receivers"]
 fn media_take_reaches_both_canvases_in_sync() {
     let dir = tempfile::tempdir().unwrap();
-    let store = ImageStore::new(&dir.path().join("Orange Streaming"));
+    let store = ImageStore::new(&dir.path().join(crate::WORKER_PROFILE));
     let mut next = Scene::new(2, "影片".into());
     next.add(Input::Media {
         clip: generate(&store, dir.path(), "mp4"),
@@ -305,7 +305,7 @@ fn media_take_reaches_both_canvases_in_sync() {
 #[ignore = "requires Windows Media Foundation and independent FFmpeg decoding"]
 fn video_and_looped_music_survive_pause_hide_restart_and_missing_take() {
     let dir = tempfile::tempdir().unwrap();
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let store = ImageStore::new(&profile);
     let mut scene = Scene::new(1, "媒体播放".into());
     scene

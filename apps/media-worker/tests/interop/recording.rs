@@ -104,7 +104,7 @@ fn delayed_media_limits_the_wide_sum_before_encoding_and_drops_on_cut() {
         scene::{ImageStore, Input, Scene, media::Clip},
     };
     let dir = tempfile::tempdir().unwrap();
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let store = ImageStore::new(&profile);
     let mut scene = Scene::new(1, "限幅".into());
     // Distinct files in phase. Both are in range, but the sum is a 49140
@@ -271,7 +271,7 @@ fn programme_mix_gain_mute_restore_in_recording() {
     );
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let history = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, ID).unwrap();
+    let history = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     let path = Path::new(&history.recordings[0].path);
     let pcm = decode(path, &["-vn", "-ac", "1", "-ar", "48000", "-f", "s16le"]);
     let pcm: Vec<_> = pcm
@@ -328,7 +328,7 @@ fn local_character_opening_does_not_wait_for_a_network_destination() {
     std::thread::sleep(Duration::from_millis(230));
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let journal = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, ID).unwrap();
+    let journal = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert!(journal.recordings[0].complete);
     let path = Path::new(&journal.recordings[0].path);
     let frames = verify(path, "1280,720");
@@ -387,7 +387,7 @@ fn record_only_segments_pause_resume_and_history() {
     command(&addr, json!({"command":"pause_recording","paused":true}));
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let record = orange_sessions::record(&profile, 1, ID).unwrap();
     assert!(record.outputs.is_empty());
     assert!(record.recordings.len() >= 3);
@@ -446,7 +446,7 @@ fn crash_leaves_completed_segment_playable_and_unfinished_part_marked() {
     // Terminate only the test child, without issuing its graceful stop command.
     worker.0.kill().unwrap();
     worker.0.wait().unwrap();
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     assert!(orange_sessions::running(&profile).unwrap().is_empty());
     let history = orange_sessions::record(&profile, 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 2);
@@ -545,7 +545,7 @@ fn external_input_reconnect_starts_a_new_decodable_recording() {
     }
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let record = orange_sessions::record(&profile, 1, ID).unwrap();
     assert_eq!(record.recordings.len(), 2);
     let proof = evidence("external");
@@ -618,7 +618,7 @@ fn recording_can_fail_and_restart_without_interrupting_the_stream() {
     wait_exit(&mut sink);
     let healthy = dir.path().join("healthy.flv");
     let frames = verify(&healthy, "1280,720");
-    let record = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, ID).unwrap();
+    let record = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(record.recordings.len(), 2);
     assert!(record.events.iter().any(|e| e.3 == "recording_failed"));
     assert_eq!(record.recording_runs.len(), 3);
@@ -628,7 +628,13 @@ fn recording_can_fail_and_restart_without_interrupting_the_stream() {
         Some(orange_program::recording::Fault::Directory)
     );
     let mut exported = vec![];
-    orange_sessions::export(&dir.path().join("Orange Streaming"), 1, ID, &mut exported).unwrap();
+    orange_sessions::export(
+        &dir.path().join(crate::WORKER_PROFILE),
+        1,
+        ID,
+        &mut exported,
+    )
+    .unwrap();
     let exported = String::from_utf8(exported).unwrap();
     assert!(
         exported.contains("\"type\":\"recording_run\"")
@@ -747,7 +753,7 @@ fn locked_recording_files_fail_without_reconnecting_the_healthy_output() {
     wait_exit(&mut worker);
     wait_exit(&mut sink);
     let count = verify(&dir.join("healthy.flv"), "1280,720");
-    let db = dir.join("Orange Streaming");
+    let db = dir.join(crate::WORKER_PROFILE);
     let history = orange_sessions::record(&db, 1, ID).unwrap();
     assert_eq!(history.outputs[0].retries, 0);
     assert_eq!(history.recording_runs.len(), 3);

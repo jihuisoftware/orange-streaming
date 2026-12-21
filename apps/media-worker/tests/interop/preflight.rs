@@ -28,6 +28,7 @@ fn probe(root: &Path, config: &Value) -> Report {
     let mut child = Command::new(exe())
         .arg("--preflight")
         .env("LOCALAPPDATA", root)
+        .env("HOME", root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -161,7 +162,7 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     }
     reports["invalid"] = json!(failed);
     let mut scene = Scene::new(1, "测试".into());
-    let store = ImageStore::new(&root.join("Orange Streaming"));
+    let store = ImageStore::new(&root.join(crate::WORKER_PROFILE));
     let clip = super::media::generate(&store, root, "wav");
     let file = store.media_path(&clip.file).unwrap();
     scene.add(Input::Media { clip }).unwrap();
@@ -223,7 +224,7 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     reports["external"] = json!(external);
     assert_eq!(std::fs::read_dir(&recording).unwrap().count(), 0);
     assert!(matches!(dest.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
-    assert!(orange_sessions::record(&root.join("Orange Streaming"), 1, ID).is_err());
+    assert!(orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).is_err());
     if let Some(out) = evidence("preflight") {
         std::fs::write(
             out.join("checks.json"),

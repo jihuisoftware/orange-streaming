@@ -3,7 +3,7 @@ use base64::Engine;
 use orange_program::scene::{ImageStore, Input, Rect, Scene};
 
 fn overlay(root: &Path, scene: &mut Scene) -> PathBuf {
-    let profile = root.join("Orange Streaming");
+    let profile = root.join(crate::WORKER_PROFILE);
     let store = ImageStore::new(&profile);
     let path = root.join("透明角标.png");
     // Keep the transparent area noisy so the test file exceeds the control channel limit.
@@ -295,7 +295,7 @@ fn cut_switches_both_encoded_canvases_and_tone_on_same_clock() {
     );
     wait_exit(&mut worker);
     let journal =
-        orange_sessions::record(&dir.path().join("Orange Streaming"), 1, session).unwrap();
+        orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, session).unwrap();
     assert_eq!(journal.mode, "scene");
     assert_eq!(journal.recordings.len(), 1);
     let recording = &journal.recordings[0];

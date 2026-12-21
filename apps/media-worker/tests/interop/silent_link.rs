@@ -172,11 +172,7 @@ async fn silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuo
     command(&ingest_addr, json!({"command":"shutdown"}));
     wait_exit(&mut ingest);
     connection.abort();
-    let profile = if cfg!(target_os = "macos") {
-        "Library/Application Support/Orange Streaming"
-    } else {
-        "Orange Streaming"
-    };
+    let profile = crate::WORKER_PROFILE;
     let record = orange_sessions::record(&tmp.path().join(profile), 1, ID).unwrap();
     let received = orange_sessions::record(&receiver_tmp.path().join(profile), 1, ID).unwrap();
     assert_eq!(record.recordings.len(), 1);

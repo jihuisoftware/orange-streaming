@@ -63,7 +63,7 @@ pub(super) fn finish(process: &mut Process, addr: &str, dir: &Path, profile: &Pr
         true
     );
     wait_exit(process);
-    let history = orange_sessions::record(&dir.join("Orange Streaming"), 1, ID).unwrap();
+    let history = orange_sessions::record(&dir.join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert!(
         history
             .events
@@ -465,7 +465,7 @@ fn native_full_hd_decoder_and_target_bitrate_change_actual_video_payload() {
     let mut rates = vec![];
     for bitrate_kbps in [900, 5400] {
         let dir = tempfile::tempdir().unwrap();
-        let store = ImageStore::new(&dir.path().join("Orange Streaming"));
+        let store = ImageStore::new(&dir.path().join(crate::WORKER_PROFILE));
         let spec = Profile {
             resolution: Resolution::P1080,
             rate: Rate::Fps30,
@@ -621,7 +621,7 @@ fn thirty_fps_media_switches_both_outputs_and_keeps_legacy_monitor_blocks() {
             .unwrap()
             .success()
     );
-    let store = ImageStore::new(&root.join("Orange Streaming"));
+    let store = ImageStore::new(&root.join(crate::WORKER_PROFILE));
     let mut scene = Scene::new(1, "画面".into());
     let mut clip = Clip::new(store.import_clip(&path).unwrap());
     clip.stretch = true;
@@ -843,7 +843,7 @@ fn live_audio_input_changes_preserve_recording_and_guard_monitor() {
     let recording = finish(&mut process, &addr, dir.path(), &profile);
     let stats = inspect(&recording, Canvas::Landscape, &profile);
     let mut data = vec![];
-    orange_sessions::export(&dir.path().join("Orange Streaming"), 1, ID, &mut data).unwrap();
+    orange_sessions::export(&dir.path().join(crate::WORKER_PROFILE), 1, ID, &mut data).unwrap();
     let history = String::from_utf8(data).unwrap();
     assert!(!history.contains(missing));
     assert_eq!(history.matches("audio_input").count(), 2);

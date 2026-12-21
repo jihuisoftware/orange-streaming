@@ -47,6 +47,7 @@ fn local_monitor_is_independent_of_broadcast_audio() {
     let mut worker = Process(
         Command::new(exe)
             .env("LOCALAPPDATA", dir.join("worker"))
+            .env("HOME", dir.join("worker"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -103,6 +104,7 @@ fn local_monitor_is_independent_of_broadcast_audio() {
         .env("ORANGE_TEST_LISTEN_TOKEN", CONTROL_KEY)
         .env("ORANGE_TEST_LISTEN_SESSION", id)
         .env("LOCALAPPDATA", dir.join("desk"))
+        .env("HOME", dir.join("desk"))
         .output()
         .unwrap();
     std::fs::write(

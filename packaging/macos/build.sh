@@ -34,7 +34,7 @@ mkdir -p "$CARGO_TARGET_DIR"
 export ORANGE_NATIVE_MEDIA_REPORT
 ORANGE_NATIVE_MEDIA_REPORT=$(mktemp -d "$CARGO_TARGET_DIR/media.XXXXXXXX")
 export ORANGE_TEST_SOUND_DESK="$ORANGE_NATIVE_MEDIA_REPORT/mixer"
-cargo test --locked --target "$target" -p orange-program -p orange-avatar -p orange-capture -p orange-streaming -p orange-avatar-worker -p orange-media-worker -p orange-sessions
+cargo test --locked --no-fail-fast --target "$target" -p orange-program -p orange-avatar -p orange-capture -p orange-streaming -p orange-avatar-worker -p orange-media-worker -p orange-sessions
 cargo build --release --locked --target "$target" -p orange-streaming -p orange-avatar-worker -p orange-media-worker
 bin="$CARGO_TARGET_DIR/$target/release"
 mkdir -p target/installer
@@ -78,7 +78,12 @@ test -s "$out/audio-check.json"
 
 # Exercise the installed application layout with no user profile, account
 # or input device. Only the numeric result survives this check.
-"$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.json"
+if ! "$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.json"; then
+    if [ -s "$out/programme.json" ]; then
+        plutil -extract issue raw -o - "$out/programme.json" >&2 || true
+    fi
+    exit 1
+fi
 test -s "$out/programme.json"
 
 # With a Windows handoff supplied, import and modify it in a clean native profile.

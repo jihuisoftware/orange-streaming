@@ -57,6 +57,7 @@ fn scoped_tls_rejects_untrusted_peers_and_recovers_on_a_keyframe() {
     let mut worker = Process(
         Command::new(std::env::var_os("ORANGE_TEST_PROGRAM_WORKER").expect("release media worker"))
             .env("LOCALAPPDATA", isolated.path())
+            .env("HOME", isolated.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -253,7 +254,7 @@ fn scoped_tls_rejects_untrusted_peers_and_recovers_on_a_keyframe() {
         1,
         "other target inherited this target's CA"
     );
-    let ledger = isolated.path().join("Orange Streaming");
+    let ledger = isolated.path().join(crate::WORKER_PROFILE);
     let record = orange_sessions::record(&ledger, 1, session).unwrap();
     let encrypted = record.outputs.iter().find(|d| d.id == "changing").unwrap();
     assert_eq!(encrypted.transport.as_deref(), Some("rtmps"));

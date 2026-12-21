@@ -53,6 +53,34 @@ jobs:
           $file = Join-Path $env:RUNNER_TEMP 'orange-studio-trial.json'
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           if ($child.ExitCode -ne 0 -or (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).passed -ne $true) { throw 'The local programme did not pass' }
+          node tools/test-support/native-trial-report.mjs $file
+
+      - name: Fetch the pinned pre-guard MSI source
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 2a05fd64a01aaeb85cb8b517a87e4ec4da71ea7c
+          path: target/installer-baseline
+          persist-credentials: false
+      - name: Exercise clean installation, busy upgrade, rollback and removal
+        if: github.event_name != 'pull_request'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $current = @(Get-ChildItem -LiteralPath target/installer -Filter '*.msi' -File)
+          if ($current.Count -ne 1) { throw 'Unexpected packages before baseline build' }
+          $env:ORANGE_TEST_MSI_CURRENT = $current[0].FullName
+          $env:CARGO_TARGET_DIR = (Resolve-Path target).Path
+          Push-Location -LiteralPath target/installer-baseline
+          try {
+            if ((git rev-parse HEAD) -ne '2a05fd64a01aaeb85cb8b517a87e4ec4da71ea7c') { throw 'Baseline changed' }
+            cargo xtask package-windows
+            if ($LASTEXITCODE -ne 0) { throw 'Baseline build failed' }
+          } finally {
+            Pop-Location
+          }
+          $env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.62-x64.msi).Path
+          $env:ORANGE_TEST_PER_USER_INSTALL = '1'
+          cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_reinstall -- --ignored --exact --nocapture --test-threads=1
 
   mac:
     name: Native Mac app (${{ matrix.runner }})
@@ -78,7 +106,9 @@ jobs:
           cargo clippy --target "$host" --locked --all-targets -p xtask -p orange-avatar -p orange-program -p orange-sessions -p orange-capture -p orange-streaming -p orange-media-worker -p orange-avatar-worker -p orange-team-server -p orange-youtube -- -D warnings
       - name: Build ad-hoc app and test native media without input devices
         if: success() || failure()
-        run: sh packaging/macos/build.sh
+        run: |
+          sh packaging/macos/build.sh
+          node tools/test-support/native-trial-report.mjs target/installer/mac-*/programme.json
 
   send:
     name: Export Windows fixtures

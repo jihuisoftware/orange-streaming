@@ -291,7 +291,7 @@ fn keyed_clip_roundtrips_into_both_outputs_and_local_recording() {
     origin.export_scene(&scene, &package).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let store = ImageStore::new(&root.join("Orange Streaming"));
+    let store = ImageStore::new(&root.join(crate::WORKER_PROFILE));
     let restored = store.import_scene(&package).unwrap();
     assert_eq!(restored, scene);
     let proof = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").map(|base| {

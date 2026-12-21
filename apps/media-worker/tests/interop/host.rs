@@ -226,7 +226,7 @@ fn mouth_mask(asset: &Asset, scene: &Scene) -> Vec<usize> {
 #[ignore = "requires local Mandarin TTS, Windows Media Foundation and matching workers"]
 fn mixed_speech_delay_aligns_to_video_and_takeover_drops_the_pending_utterance() {
     let dir = tempfile::tempdir().unwrap();
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let asset = Asset::Builtin {
         id: "orange-duck".into(),
     };
@@ -487,7 +487,7 @@ fn transition_recording(container: &str) {
     std::thread::sleep(Duration::from_millis(1150));
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let record = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, ID).unwrap();
+    let record = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     let file = Path::new(&record.recordings[0].path);
     let pcm = decode(file, &["-vn", "-ac", "1", "-ar", "48000", "-f", "s16le"]);
     let peak = |t: u64, count: u64| {
@@ -566,7 +566,7 @@ fn transition_recording(container: &str) {
 fn mixed_speech_live_faders_and_ducking_in_aac() {
     use orange_program::mix::Levels;
     let dir = tempfile::tempdir().unwrap();
-    let profile = dir.path().join("Orange Streaming");
+    let profile = dir.path().join(crate::WORKER_PROFILE);
     let asset = Asset::Builtin {
         id: "orange-duck".into(),
     };
@@ -669,7 +669,7 @@ fn mixed_speech_stops_on_interrupt_and_cut_while_music_continues() {
     let proof = evidence("speech");
     for name in ["orange-duck", "copper-fox", "seed-san"] {
         let dir = tempfile::tempdir().unwrap();
-        let profile = dir.path().join("Orange Streaming");
+        let profile = dir.path().join(crate::WORKER_PROFILE);
         let asset = Asset::Builtin { id: name.into() };
         let mut scene = scene_for(&asset, 1);
         let mask = mouth_mask(&asset, &scene);
@@ -797,7 +797,7 @@ fn command(addr: &str, mut cmd: Value) -> Value {
 #[ignore = "requires FFmpeg, Windows Media Foundation and a matching avatar worker"]
 fn renderer_loss_only_removes_the_actor_while_video_and_music_continue() {
     let dir = tempfile::tempdir().unwrap();
-    let store = ImageStore::new(&dir.path().join("Orange Streaming"));
+    let store = ImageStore::new(&dir.path().join(crate::WORKER_PROFILE));
     let exe = executable();
     let asset = Asset::Builtin {
         id: "orange-duck".into(),
@@ -852,7 +852,7 @@ fn renderer_loss_only_removes_the_actor_while_video_and_music_continue() {
     assert_eq!(last["scene"]["version"], 1);
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let journal = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, ID).unwrap();
+    let journal = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     let path = Path::new(&journal.recordings[0].path);
     let video = packets(path, "v");
     assert!(

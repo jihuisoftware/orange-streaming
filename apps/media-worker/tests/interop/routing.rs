@@ -35,7 +35,7 @@ fn proof() -> Option<PathBuf> {
     })
 }
 fn setup(dir: &Path) -> (Scene, [u32; 3]) {
-    let store = ImageStore::new(&dir.join("Orange Streaming"));
+    let store = ImageStore::new(&dir.join(crate::WORKER_PROFILE));
     let mut scene = Scene::new(1, "独立音轨".into());
     let layers = FREQ.map(|hz| {
         let path = dir.join(format!("source-{hz}.wav"));
@@ -165,7 +165,7 @@ fn finish(worker: &mut Process, addr: &str, dir: &Path) -> PathBuf {
         true
     );
     wait_exit(worker);
-    let history = orange_sessions::record(&dir.join("Orange Streaming"), 1, ID).unwrap();
+    let history = orange_sessions::record(&dir.join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert!(history.recordings[0].complete);
     PathBuf::from(&history.recordings[0].path)
 }
@@ -337,7 +337,7 @@ fn private_recording_started_late_can_pause_resume_and_restart_without_leaking()
     );
     finish(&mut worker, &addr, root);
     wait_exit(&mut sink);
-    let history = orange_sessions::record(&root.join("Orange Streaming"), 1, ID).unwrap();
+    let history = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 3);
     let mut bands = vec![];
     for (i, part) in history.recordings.iter().enumerate() {
@@ -385,7 +385,7 @@ fn mixed_speech_switches_between_stream_and_recording_while_monitor_solos() {
     };
     let mut scene = Scene::new(1, "讲解".into());
     let mut bed = super::media::generate(
-        &ImageStore::new(&root.join("Orange Streaming")),
+        &ImageStore::new(&root.join(crate::WORKER_PROFILE)),
         root,
         "wav",
     );

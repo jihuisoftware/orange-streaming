@@ -125,7 +125,7 @@ pub(super) fn check_cover(file: &Path, duration: u64, custom: bool) -> Value {
 fn emergency_covers_both_outputs_recording_and_monitor_until_confirmed() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let data = root.join("Orange Streaming");
+    let data = root.join(crate::WORKER_PROFILE);
     let mut music = super::media::generate(&ImageStore::new(&data), root, "wav");
     music.repeat = true;
     let mut scene = Scene::new(1, "隐藏场景名".into());

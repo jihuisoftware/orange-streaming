@@ -188,7 +188,7 @@ fn rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous() {
     wait_exit(&mut sink);
     assert_eq!(std::fs::read(&unrelated).unwrap(), b"user file");
     assert_eq!(std::fs::read(&retained).unwrap(), kept);
-    let history = orange_sessions::record(&root.join("Orange Streaming"), 1, ID).unwrap();
+    let history = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 4);
     let video = packets(&root.join("network.flv"), "v");
     assert!(
@@ -257,7 +257,7 @@ fn interrupted_files_recover_into_distinct_playable_copies_without_mutating_orig
         assert!(recovery::inspect(Path::new(last["recording"]["path"].as_str().unwrap())).is_err());
         process.0.kill().unwrap();
         process.0.wait().unwrap();
-        let profile = root.join("Orange Streaming");
+        let profile = root.join(crate::WORKER_PROFILE);
         assert!(orange_sessions::running(&profile).unwrap().is_empty());
         let history = orange_sessions::record(&profile, 1, ID).unwrap();
         assert_eq!(history.recordings.len(), 2);
@@ -395,7 +395,7 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
     }
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
-    let history = orange_sessions::record(&dir.path().join("Orange Streaming"), 1, ID).unwrap();
+    let history = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 2);
     let proof = evidence("mp4-external");
     for (i, part) in history.recordings.iter().enumerate() {
@@ -469,7 +469,7 @@ fn fragmented_mp4_switches_segments_and_resumes_on_a_keyframe() {
         });
         command(&addr, json!({"command":"shutdown"}));
         wait_exit(&mut process);
-        let history = orange_sessions::record(&root.join("Orange Streaming"), 1, ID).unwrap();
+        let history = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
         assert_eq!(history.recordings.len(), 3);
         let mut results = vec![];
         for (i, part) in history.recordings.iter().enumerate() {

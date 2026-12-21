@@ -60,6 +60,7 @@ fn start(dir: &Path, room: u32, run: u32, actor: &str, servers: &[String]) -> io
     let mut process = Process(
         Command::new(std::env::var_os("ORANGE_TEST_PROGRAM_WORKER").unwrap())
             .env("LOCALAPPDATA", dir)
+            .env("HOME", dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(File::create(dir.join(format!("{run}.log")))?)
@@ -108,7 +109,7 @@ fn two_rooms_keep_independent_histories_and_recover_a_crashed_owner() {
             .as_millis()
     ));
     std::fs::create_dir(&dir).unwrap();
-    let data = dir.join("Orange Streaming");
+    let data = dir.join(crate::WORKER_PROFILE);
     eprintln!("Concurrent room evidence: {}", dir.display());
     let ports: Vec<_> = (0..4)
         .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())

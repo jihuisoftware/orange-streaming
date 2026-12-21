@@ -54,6 +54,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+// Match the media worker’s native user_data() for a synthetic HOME or
+// LOCALAPPDATA. Every child must receive its own temporary base directory.
+const WORKER_PROFILE: &str = if cfg!(target_os = "macos") {
+    "Library/Application Support/Orange Streaming"
+} else {
+    "Orange Streaming"
+};
+
 struct Process(Child);
 impl Drop for Process {
     fn drop(&mut self) {
