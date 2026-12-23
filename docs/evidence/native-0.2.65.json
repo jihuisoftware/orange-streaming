@@ -1,0 +1,673 @@
+{
+  "schema": 1,
+  "scope": "Synthetic scene, room, audio and programme checks only. No platform account, camera or microphone.",
+  "runs": [
+    {
+      "id": 50704670661,
+      "revision": "0e2fdbe1852572c5b93f18f838f8a7dff6c7e3eb",
+      "overall": "failure",
+      "windows": {
+        "job": 156461337197,
+        "trial": "passed",
+        "legacy_window_exit": "0x80070057"
+      },
+      "macos": {
+        "aarch64": {
+          "job": 156461337423,
+          "verified_samples": 1600,
+          "dropped": 4160,
+          "max_late_us": 151398
+        },
+        "x86_64": {
+          "job": 156461337158,
+          "verified_samples": 17600,
+          "dropped": 1120,
+          "max_late_us": 98428
+        }
+      },
+      "handoff_verified": 156465036778,
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/50704670661"
+    },
+    {
+      "id": 51243771195,
+      "revision": "e3f793a70ed461aa6c9dc6da3353a780aca1dec9",
+      "overall": "failure",
+      "windows": {
+        "job": 158286254369,
+        "trial": "passed",
+        "msi": "scene window readiness timeout"
+      },
+      "macos": {
+        "x86_64": {
+          "job": 158286254363,
+          "failure": "camera_snapshot_is_shared_across_rates_isolated_on_stalls_and_released timed out on a synthetic source"
+        },
+        "aarch64": {
+          "job": 158286254255,
+          "verified_samples": 24000,
+          "gaps": 1,
+          "max_late_us": 7534
+        }
+      },
+      "handoff_verified": 158292924745,
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51243771195"
+    },
+    {
+      "id": 51252609923,
+      "revision": "7ed20fcaaf709a8b485deaa93b54fceec6c2c434",
+      "overall": "failure",
+      "windows": {
+        "job": 158315376199,
+        "msi": "passed"
+      },
+      "macos": {
+        "aarch64": {
+          "job": 158315376484,
+          "app": "passed"
+        },
+        "x86_64": {
+          "job": 158315376748,
+          "verified_samples": 11200,
+          "gaps": 1,
+          "max_late_us": 3850
+        }
+      },
+      "handoff_verified": 158321567941,
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51252609923"
+    },
+    {
+      "id": 51259975048,
+      "revision": "ad965a4c2ed1f03fc7696e3e52dbb02837937781",
+      "overall": "failure",
+      "windows": {
+        "job": 158339494047,
+        "msi": "passed"
+      },
+      "macos": {
+        "aarch64": {
+          "job": 158339494035,
+          "failure": "No visible source audio peak before five seconds of playback",
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "max_delivery_gap_us": 76575
+        },
+        "x86_64": {
+          "job": 158339493445,
+          "app": "passed",
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "max_delivery_gap_us": 85852
+        }
+      },
+      "handoff_verified": 158347075294,
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51259975048",
+      "handoff": [
+        {
+          "route": "windows/x86_64 -> macos/aarch64 -> windows/x86_64",
+          "commit": "ad965a4c2ed1f03fc7696e3e52dbb02837937781",
+          "version": "0.2.65",
+          "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+          "room": {
+            "version": "0.2.65",
+            "stages": [
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              },
+              {
+                "os": "macos",
+                "arch": "aarch64"
+              },
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              }
+            ],
+            "mac_native_edit": true,
+            "sha256": [
+              "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+              "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+            ],
+            "sizes": [
+              620085,
+              620079
+            ],
+            "scenes": 4,
+            "distinct_images": 2,
+            "distinct_media": 1,
+            "bundled_actors": 1,
+            "changed": [
+              "opening",
+              "text",
+              "portrait_camera_crop",
+              "landscape_avatar_x"
+            ]
+          }
+        },
+        {
+          "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+          "commit": "ad965a4c2ed1f03fc7696e3e52dbb02837937781",
+          "version": "0.2.65",
+          "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+          "room": {
+            "version": "0.2.65",
+            "stages": [
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              },
+              {
+                "os": "macos",
+                "arch": "x86_64"
+              },
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              }
+            ],
+            "mac_native_edit": true,
+            "sha256": [
+              "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+              "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+            ],
+            "sizes": [
+              620085,
+              620079
+            ],
+            "scenes": 4,
+            "distinct_images": 2,
+            "distinct_media": 1,
+            "bundled_actors": 1,
+            "changed": [
+              "opening",
+              "text",
+              "portrait_camera_crop",
+              "landscape_avatar_x"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 51268835189,
+      "revision": "b0541cba32598343a1ff7cf14aa180247be370bc",
+      "initial": "Apple Silicon edit was cancelled because the job was not acquired by a runner. Dependent verification failed due to missing input.",
+      "checks": [
+        {
+          "job": 158368457469,
+          "trial": {
+            "version": "0.2.65",
+            "os": "macos",
+            "arch": "x86_64",
+            "recording_ms": 10090,
+            "mean_fps": 25.03,
+            "previews": 49,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          "audio": {
+            "gaps": 0,
+            "verified_samples": 96000,
+            "max_delivery_gap_us": 87369,
+            "min_queued_ms": 23,
+            "max_late_us": 3556,
+            "dropped": 0
+          },
+          "os_version": "15.8.3"
+        },
+        {
+          "job": 158368457580,
+          "trial": {
+            "version": "0.2.65",
+            "os": "macos",
+            "arch": "aarch64",
+            "recording_ms": 10218,
+            "mean_fps": 25.06,
+            "previews": 43,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          "audio": {
+            "gaps": 0,
+            "verified_samples": 96000,
+            "max_delivery_gap_us": 83624,
+            "min_queued_ms": 43,
+            "max_late_us": 13310,
+            "dropped": 0
+          },
+          "os_version": "15.8.3"
+        },
+        {
+          "job": 158368457518,
+          "trial": {
+            "version": "0.2.65",
+            "os": "windows",
+            "arch": "x86_64",
+            "recording_ms": 10080,
+            "mean_fps": 25.01,
+            "previews": 51,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          }
+        }
+      ],
+      "windows_msi": {
+        "baseline": "0.2.62",
+        "legacy_software_gl": "Mesa 26.3.2",
+        "current_version": "0.2.65",
+        "current_requires_mesa": false,
+        "upgrade_blocked": true,
+        "removal_blocked": true,
+        "rollback_and_second_upgrade": true
+      },
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51268835189",
+      "cancelled_arm_allocations": [
+        158371529520,
+        158387980621,
+        158401489490,
+        158416471700
+      ],
+      "overall": "failure",
+      "verification": "One available artifact was extracted into a different directory from two artifacts. Windows could not locate the Intel handoff when Apple Silicon was unavailable."
+    },
+    {
+      "id": 51289618234,
+      "revision": "2073d38f5719426f1a4dec66fdad03bf80be1e92",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51289618234",
+      "overall": "failure",
+      "windows": {
+        "job": 158437212475,
+        "msi": "passed"
+      },
+      "macos": {
+        "aarch64": {
+          "job": 158437209976,
+          "app": "passed",
+          "edit_job": 158440609800,
+          "edit": "cancelled before allocation"
+        },
+        "x86_64": {
+          "job": 158437209524,
+          "app": "passed",
+          "edit_job": 158440609794,
+          "edit": "passed",
+          "windows_verify": 158450068125
+        }
+      },
+      "verification": "Intel handoff passed independently. Apple Silicon had no returned file."
+    },
+    {
+      "id": 51296969646,
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646",
+      "revision": "9556a30451d0f52219f23e5d6d44582153a3a3fd",
+      "overall": "success",
+      "jobs": {
+        "windows": 158462048950,
+        "send": 158462048424,
+        "arm_build_and_edit": 158465709218,
+        "intel_build_and_edit": 158465708882,
+        "arm_return": 158484304712,
+        "intel_return": 158484304727
+      },
+      "checks": [
+        {
+          "job": 158462048950,
+          "trial": {
+            "version": "0.2.65",
+            "os": "windows",
+            "arch": "x86_64",
+            "recording_ms": 10000,
+            "mean_fps": 25.06,
+            "previews": 51,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          }
+        },
+        {
+          "job": 158465709218,
+          "trial": {
+            "version": "0.2.65",
+            "os": "macos",
+            "arch": "aarch64",
+            "recording_ms": 10090,
+            "mean_fps": 24.99,
+            "previews": 44,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          "os_version": "15.8.3",
+          "audio": {
+            "gaps": 0,
+            "verified_samples": 96000,
+            "max_delivery_gap_us": 85636,
+            "min_queued_ms": 36,
+            "max_late_us": 12591,
+            "dropped": 0
+          }
+        },
+        {
+          "job": 158465708882,
+          "trial": {
+            "version": "0.2.65",
+            "os": "macos",
+            "arch": "x86_64",
+            "recording_ms": 10090,
+            "mean_fps": 25.01,
+            "previews": 49,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          "os_version": "15.8.3",
+          "audio": {
+            "gaps": 0,
+            "verified_samples": 96000,
+            "max_delivery_gap_us": 83554,
+            "min_queued_ms": 10,
+            "max_late_us": 3660,
+            "dropped": 0
+          }
+        }
+      ],
+      "handoff": [
+        {
+          "route": "windows/x86_64 -> macos/aarch64 -> windows/x86_64",
+          "commit": "9556a30451d0f52219f23e5d6d44582153a3a3fd",
+          "version": "0.2.65",
+          "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+          "room": {
+            "version": "0.2.65",
+            "stages": [
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              },
+              {
+                "os": "macos",
+                "arch": "aarch64"
+              },
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              }
+            ],
+            "mac_native_edit": true,
+            "sha256": [
+              "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+              "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+            ],
+            "sizes": [
+              620085,
+              620079
+            ],
+            "scenes": 4,
+            "distinct_images": 2,
+            "distinct_media": 1,
+            "bundled_actors": 1,
+            "changed": [
+              "opening",
+              "text",
+              "portrait_camera_crop",
+              "landscape_avatar_x"
+            ]
+          }
+        },
+        {
+          "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+          "commit": "9556a30451d0f52219f23e5d6d44582153a3a3fd",
+          "version": "0.2.65",
+          "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+          "room": {
+            "version": "0.2.65",
+            "stages": [
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              },
+              {
+                "os": "macos",
+                "arch": "x86_64"
+              },
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              }
+            ],
+            "mac_native_edit": true,
+            "sha256": [
+              "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+              "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+            ],
+            "sizes": [
+              620085,
+              620079
+            ],
+            "scenes": 4,
+            "distinct_images": 2,
+            "distinct_media": 1,
+            "bundled_actors": 1,
+            "changed": [
+              "opening",
+              "text",
+              "portrait_camera_crop",
+              "landscape_avatar_x"
+            ]
+          }
+        }
+      ],
+      "windows_msi": {
+        "baseline": "0.2.62",
+        "legacy_software_gl": "Mesa 26.3.2",
+        "current_version": "0.2.65",
+        "current_requires_mesa": false,
+        "upgrade_blocked": true,
+        "removal_blocked": true,
+        "rollback_and_second_upgrade": true
+      }
+    }
+  ],
+  "local": {
+    "windows_x64": {
+      "version": "0.2.65",
+      "msi_sha256": "51510a47539cc306f5ab3a83250852789206f399d3d8b42097ab1b48e514da3d",
+      "node_sha256": "b8e4a193ad21f38361c962b30c06af5db8caa892dc4e13a0e462ce018a348acf",
+      "audio_checks": [
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 18822,
+          "max_late_us": 8526,
+          "min_queued_ms": 63,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 18979,
+          "max_late_us": 17859,
+          "min_queued_ms": 66,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 24222,
+          "max_late_us": 5821,
+          "min_queued_ms": 66,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 21226,
+          "max_late_us": 4303,
+          "min_queued_ms": 66,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 18947,
+          "max_late_us": 15989,
+          "min_queued_ms": 56,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 18308,
+          "max_late_us": 11129,
+          "min_queued_ms": 63,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 18453,
+          "max_late_us": 3001,
+          "min_queued_ms": 66,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 20459,
+          "max_late_us": 14541,
+          "min_queued_ms": 63,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 19785,
+          "max_late_us": 13541,
+          "min_queued_ms": 63,
+          "verified_samples": 96000
+        },
+        {
+          "dropped": 0,
+          "gaps": 0,
+          "max_delivery_gap_us": 24063,
+          "max_late_us": 16770,
+          "min_queued_ms": 46,
+          "verified_samples": 96000
+        }
+      ],
+      "programme": {
+        "version": "0.2.65",
+        "os": "windows",
+        "arch": "x64",
+        "source": "extracted MSI",
+        "msi_sha256": "51510a47539cc306f5ab3a83250852789206f399d3d8b42097ab1b48e514da3d",
+        "files_checked": 11,
+        "profile_untouched": true,
+        "no_clobber": true,
+        "missing_worker_rejected": true,
+        "cases": [
+          {
+            "canvas": "landscape",
+            "video": {
+              "bitrate_kbps": 2500,
+              "encoder": null,
+              "rate": "fps25",
+              "resolution": "p720"
+            },
+            "mean_fps": 25.03,
+            "duration_ms": 10040,
+            "bytes": 352008,
+            "preview_pictures": 51,
+            "pairs": 9,
+            "abs_p95_ms": 0,
+            "kept": true,
+            "independent": {
+              "width": 1280,
+              "height": 720,
+              "frames": 252,
+              "samples": 481280,
+              "pairs": 9,
+              "abs_p95_ms": 0
+            }
+          },
+          {
+            "canvas": "portrait",
+            "video": {
+              "bitrate_kbps": 5000,
+              "encoder": null,
+              "rate": "fps30",
+              "resolution": "p1080"
+            },
+            "mean_fps": 30.05,
+            "duration_ms": 10033,
+            "bytes": 426283,
+            "preview_pictures": 51,
+            "pairs": 9,
+            "abs_p95_ms": 0,
+            "kept": true,
+            "independent": {
+              "width": 1080,
+              "height": 1920,
+              "frames": 302,
+              "samples": 480256,
+              "pairs": 9,
+              "abs_p95_ms": 0
+            }
+          },
+          {
+            "canvas": "landscape",
+            "video": {
+              "bitrate_kbps": 2500,
+              "encoder": null,
+              "rate": "fps25",
+              "resolution": "p720"
+            },
+            "mean_fps": 25.01,
+            "duration_ms": 10040,
+            "bytes": 352008,
+            "preview_pictures": 51,
+            "pairs": 9,
+            "abs_p95_ms": 0,
+            "kept": false,
+            "independent": null
+          }
+        ]
+      },
+      "review": {
+        "audio_packets": 361,
+        "copy_registered": true,
+        "frames": 194,
+        "original_preserved": true,
+        "os": "windows",
+        "playback": {
+          "decoded_peak": 4163,
+          "duration_48k": 372480,
+          "height": 405,
+          "native_device_clock": false,
+          "output_gain": 0,
+          "paused_48k": 24750,
+          "released": true,
+          "restarted_48k": 2215,
+          "seek_48k": 264000,
+          "seek_mean_absolute_error": 0,
+          "width": 720
+        },
+        "version": "0.2.65",
+        "decoded_both": true,
+        "tracks": {
+          "video": {
+            "matched_packets": 194,
+            "max_delta_us": 0
+          },
+          "audio": {
+            "matched_packets": 361,
+            "max_delta_us": 667
+          }
+        }
+      },
+      "unit_tests": {
+        "passed": 350,
+        "ignored_by_default": 141
+      }
+    }
+  }
+}

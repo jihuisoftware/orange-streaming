@@ -2,6 +2,41 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-23 · Windows 0.2.65 和 Mac 原生构建验证
+
+[本次代码](https://github.com/jihuisoftware/orange-streaming/commit/b0541cba32598343a1ff7cf14aa180247be370bc)统一了音频自检与场景节目的混音时钟，切换输入时沿用同一时钟。Mac 的合成音频发生器按 [Mach 绝对时间](https://developer.apple.com/library/archive/technotes/tn2169/_index.html)每 10 ms 提交 480 个采样。真实输入和自检共用的音频线程与转发进程采用[系统线程服务质量接口](https://raw.githubusercontent.com/apple-oss-distributions/libpthread/main/include/pthread/qos.h)，系统可拒绝调度请求。Mac 共享输入增加 20 ms 起播预留，仍保留 160 ms 上限。测试继续逐点核对两个输出并要求无缺口。另增加音频送达间隔统计，回放电平表按媒体时间显示最近 200 ms 的峰值，避免连续处理多个画面时覆盖短促提示音。
+
+### 复验中发现和修正的问题
+
+- 0.2.64 已在 Windows 与两种 Mac 架构间完成场景和旧房间往返。同期 [Windows 旧版窗口退出和两端 Mac 音频检查失败](https://github.com/jihuisoftware/orange-streaming/actions/runs/50704670661)。两台 Mac 的混音循环最大迟到分别为 151,398 和 98,428 微秒。
+- 首轮 0.2.65 [Intel 模拟摄像头检查超时，Apple 芯片共享音频出现缺口，Windows 安装测试等待预览窗口空闲超时](https://github.com/jihuisoftware/orange-streaming/actions/runs/51243771195)。测试改成先完成套接字监听再连接，正常静态画面持续报告存活，显式中断仍检查旧画面清除。安装演练改成核对测试进程的窗口响应，避免持续绘制期间误判。
+- 随后两轮中，[Intel 共享音频](https://github.com/jihuisoftware/orange-streaming/actions/runs/51252609923)和 [Apple 芯片回放短脉冲](https://github.com/jihuisoftware/orange-streaming/actions/runs/51259975048)分别暴露问题。调整后回放检查要求在定位后的初始峰值已经过期时观测到新脉冲，仍须在第 5 秒之前通过。完整记录见[原生运行与往返数据](evidence/native-0.2.65.json)。
+
+### Windows 开发机
+
+- 常规测试 350 项通过，141 项默认跳过。Windows 与 Mac 两种架构的严格 Clippy、格式检查通过。另测 25 和 30 fps、三种缓冲预留量、五种快慢时钟组合的四小时加速模型。两分钟合成脉冲测试每组有 120 次配对，四组音画绝对偏差 P95 最大 414 个采样点（8.625 ms）。
+- 在隔离用户资料中从 0.2.64 升级至 0.2.65，复验阻止录制中升级和卸载、停播后升级、备份、还原、卸载重装、回退和再次升级。试验产品已卸载。另测三种角色的普通话节目、真人接管和打断，分别解码 406、402、408 帧，各六个静音检查区间的峰值均为零。应急下播测试首次混用了前序用例的房间历史，改用独立目录后两房间四路回环验证通过。
+- 最终开发包核对 11 份安装文件、内嵌检查 DLL 与节点 ZIP 的 9 份文件。MSI 解包后十次音频自检每次核对 96,000 个采样，均无缺口和丢弃。横竖屏试录分别独立解码 252、302 帧，各 9 次配对的绝对偏差 P95 为 0 ms。录像转存前后逐包比对 194 个视频包和 361 个音频包，另重复四次回放定位、重播和释放检查。
+- 本机未签名 MSI 的 SHA-256 为 `51510a47539cc306f5ab3a83250852789206f399d3d8b42097ab1b48e514da3d`，节点 ZIP 为 `b8e4a193ad21f38361c962b30c06af5db8caa892dc4e13a0e462ce018a348acf`。位于 `target/installer`。
+
+### Windows 与两种 Mac 架构
+
+[最终原生验证](https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646)的六个任务全部通过。代码与本机交付包相同，后两次提交仅调整持续集成和样例传递。下表是 GitHub 托管虚拟机上的 720p25 合成节目，没有接入设备或平台。三个环境各有 9 次闪帧与提示音配对，内置检测器报告的音画偏差绝对值 P95 均为 0 ms。
+
+| 环境 | 时长 | 平均帧率 | 预览次数 | 检查范围 |
+|---|---:|---:|---:|---|
+| [Windows Server 2025 x64](https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646/job/158462048950) | 10,000 ms | 25.06 | 51 | 全新虚拟机实装、录制期间阻止升级与卸载、资料还原、回退及再次升级 |
+| [macOS 15.8.3 Apple 芯片](https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646/job/158465709218) | 10,090 ms | 24.99 | 44 | 临时签名、应用打包、共享音频、场景和房间编辑、录像回放 |
+| [macOS 15.8.3 Intel](https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646/job/158465708882) | 10,090 ms | 25.01 | 49 | 临时签名、应用打包、共享音频、场景和房间编辑、录像回放 |
+
+Windows 托管测试的旧版基线为 0.2.62。旧版窗口使用经摘要核验的临时 Mesa 软件 OpenGL 库。当前版直接运行，交付包不包含该库。两个 Mac 任务各核对 96,000 个共享音频采样，均无缺口和丢弃。最长送达间隔分别为 85.636 和 83.554 ms。Intel 的最低剩余缓冲仅 10 ms，真实设备负载与长期稳定性仍需验证。
+
+### 场景和旧房间迁移
+
+前两次工作流中，额外的 Apple 芯片编辑任务多次没有分配到机器。现在同一 Mac 运行器执行打包和编辑，两条回传路径各自在 Windows 检查，减少了对第二台 Mac 的依赖。[Apple 芯片回传](https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646/job/158484304712)和 [Intel 回传](https://github.com/jihuisoftware/orange-streaming/actions/runs/51296969646/job/158484304727)均通过。各自检查三阶段共 24 张预览、4 个场景的旧房间、图片、媒体原件和角色。核对中文开场词与文字修改、横屏角色位置、竖屏裁剪、摄像头占位及音色重新绑定。两种架构返回的场景包摘要一致，房间包摘要也一致。仓库保留数值与测试入口，传递用的公开固定样例由 GitHub 临时保留一天。
+
+下一步需在目标硬件连接摄像头、麦克风和系统声音，继续验证权限、热插拔、回声和长期漂移。双授权平台 4 小时观看、真实评论选答、双物理节点四路 24 小时、正式签名及 Mac 公证仍待验收。
+
 ## 2026-12-21 · Windows 0.2.63 内测 · 保护正在播出的安装目录
 
 Windows x64 MSI 新增使用中检查。检查已登记目录与本次目标目录中工作台、媒体进程、角色进程和团队服务的占用情况。有占用或无法核实就停止安装操作，提示结束输出后重试。检查 DLL 随 MSI 内嵌，已纳入组件清单、签名暂存和解包核验。[操作指南](../packaging/windows/studio.md#安装程序提示正在使用) · [范围与复验](release-signing.md#使用中的安装目录)
