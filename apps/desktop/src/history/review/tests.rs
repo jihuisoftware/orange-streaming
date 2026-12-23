@@ -3,6 +3,19 @@ use serde_json::json;
 use std::fs;
 
 #[test]
+fn short_audio_peaks_survive_combined_presentation_and_expire_by_media_time() {
+    let mut peaks = Peaks::default();
+    peaks.present(SECOND, 4200);
+    peaks.present(SECOND + STEP, 0);
+    assert_eq!(peaks.recent(SECOND + 2 * STEP), 4200);
+    peaks.present(SECOND + 3 * STEP, 1100);
+    assert_eq!(peaks.recent(SECOND + SECOND / 5 - 1), 4200);
+    assert_eq!(peaks.recent(SECOND + SECOND / 5), 1100);
+    assert_eq!(peaks.recent(2 * SECOND), 0);
+    assert!(peaks.0.is_empty());
+}
+
+#[test]
 fn timeline_does_not_wrap_after_a_day() {
     assert_eq!(clock(48 * 3_723_456), "01:02:03.456");
     assert_eq!(clock(48 * 90_000_000), "25:00:00.000");
@@ -100,8 +113,14 @@ pub(crate) fn playback(path: &Path) -> serde_json::Value {
     let native = std::env::var("ORANGE_TEST_SILENT_CLOCK").as_deref() == Ok("1");
     player.gain.store(0, Ordering::Release);
     player.change(SECOND, false, native);
-    let sample = reach(&player, |s| s.at > SECOND + STEP && s.peak > 100);
-    assert!(sample.at < 5 * SECOND);
+    // Require a new pulse after the initial seek and the entire peak window.
+    let sample = reach(&player, |s| s.at > SECOND + SECOND / 2 && s.peak > 100);
+    assert!(
+        sample.at < 5 * SECOND,
+        "first new peak {} at {}",
+        sample.peak,
+        sample.at
+    );
     let end = reach(&player, |s| s.ended);
     assert_eq!(end.at, duration);
     player.change(0, false, false);

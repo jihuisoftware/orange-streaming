@@ -21,6 +21,27 @@ const STEP: u64 = SAMPLES as u64;
 const SECOND: u64 = RATE as u64;
 type Result<T> = std::result::Result<T, &'static str>;
 
+// The UI and the decoder have different cadences. Retain the peaks of
+// presented blocks for 200 ms of media time so a repaint cannot erase a
+// short pulse by consuming a subsequent silent block in the same frame.
+#[derive(Default)]
+struct Peaks(VecDeque<(u64, u16)>);
+impl Peaks {
+    fn present(&mut self, at: u64, peak: u16) {
+        self.0.push_back((at, peak));
+    }
+    fn recent(&mut self, played: u64) -> u16 {
+        while self
+            .0
+            .front()
+            .is_some_and(|&(at, _)| played.saturating_sub(at) >= SECOND / 5)
+        {
+            self.0.pop_front();
+        }
+        self.0.iter().map(|&(_, peak)| peak).max().unwrap_or(0)
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct Request {
     at: u64,
@@ -112,6 +133,7 @@ impl Job {
             None
         };
         let mut pictures = VecDeque::with_capacity(4);
+        let mut peaks = Peaks::default();
         let mut next = request.at;
         let mut last_progress = Instant::now();
         let mut last_default = last_progress;
@@ -147,10 +169,11 @@ impl Job {
                 return Err("播放设备长时间没有进度，请重试或静音回放");
             }
             while pictures.front().is_some_and(|(at, _, _)| *at <= played) {
-                let (_, image, peak) = pictures.pop_front().unwrap();
+                let (at, image, peak) = pictures.pop_front().unwrap();
                 frame.image = image;
-                frame.peak = peak;
+                peaks.present(at, peak);
             }
+            frame.peak = peaks.recent(played);
             frame.at = played;
             frame.ended = played >= frame.duration;
             if frame.ended
@@ -191,6 +214,7 @@ impl Job {
                         reset_at = Some(now);
                         audio_origin = next;
                         pictures.clear();
+                        peaks = Peaks::default();
                     }
                 }
                 anchor.get_or_insert_with(Instant::now);
@@ -337,7 +361,8 @@ impl Player {
                     self.gain.store(gain, Ordering::Release);
                 }
             }
-            ui.weak(format!("原声峰值 {:.0}%", f32::from(frame.peak) / 327.68));
+            ui.weak(format!("原声峰值 {:.0}%", f32::from(frame.peak) / 327.68))
+                .on_hover_text("最近 200 毫秒的原声峰值，不受本机回放音量影响");
         });
         if allow_sound {
             ui.weak("只在本机默认设备播放。其他房间如正采集系统声音，请保持静音。");
