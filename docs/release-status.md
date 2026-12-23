@@ -1,4 +1,4 @@
-# Orange Streaming · 0.2.64 交付状态
+# Orange Streaming · 0.2.65 交付状态
 
 2026-12-21 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 

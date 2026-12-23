@@ -226,31 +226,24 @@ impl Sources<'_> {
 /// The isolated diagnostic runs the same programme mixer with a sample
 /// counter in place of a microphone. No room, device, output or listener.
 #[cfg(any(windows, unix))]
-pub fn diagnose(token: &str) -> std::io::Result<()> {
-    use std::{
-        io, thread,
-        time::{Duration, Instant},
-    };
+pub async fn diagnose(token: &str) -> std::io::Result<()> {
+    use std::io;
     let scope = orange_capture::Scope::new(token, std::env::current_exe()?);
     let mut config = Mix::default();
     config.levels.routes.monitor.microphone = false;
     let mixer = Mixer::new(Some(&config));
     let mut sources = mixer.open(None);
     sources.mic = Some(Ok(Track::probe(&scope).map_err(io::Error::other)?));
-    let start = Instant::now();
     let mut last = None;
     let mut instance = None;
     let mut count = 0;
     let mut max_late_us = 0;
     let mut min_queued_ms = u64::MAX;
     const N: usize = 1600;
+    let mut clock = crate::native::programme_clock::<N>();
     for tick in 0..180u64 {
-        let scheduled = start + Duration::from_secs_f64(tick as f64 / 30.);
-        max_late_us = max_late_us.max(
-            Instant::now()
-                .saturating_duration_since(scheduled)
-                .as_micros(),
-        );
+        let scheduled = clock.tick().await;
+        max_late_us = max_late_us.max(scheduled.elapsed().as_micros());
         let out = sources.mix(tick * N as u64, &[0; N]);
         let s = mixer.snapshot();
         let input = &s["microphone"];
@@ -286,7 +279,7 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
                 count += 1;
             }
             if count >= 96000 {
-                let switched = sources.check_switch(&scope, tick)?;
+                let switched = sources.check_switch(&scope, tick, &mut clock).await?;
                 println!(
                     "{}",
                     json!({"samples":count,"metrics":metrics(count),"disconnected":true,"monitor_silent":true,
@@ -295,8 +288,6 @@ pub fn diagnose(token: &str) -> std::io::Result<()> {
                 return Ok(());
             }
         }
-        let next = start + Duration::from_secs_f64((tick + 1) as f64 / 30.);
-        thread::sleep(next.saturating_duration_since(Instant::now()));
     }
     Err(io::ErrorKind::TimedOut.into())
 }

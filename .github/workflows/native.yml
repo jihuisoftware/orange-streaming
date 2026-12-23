@@ -90,7 +90,17 @@ jobs:
           }
           $env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.62-x64.msi).Path
           $env:ORANGE_TEST_PER_USER_INSTALL = '1'
+          # Only the legacy baseline uses the Mesa runtime. Use its CPU
+          # backend explicitly on the hosted VM.
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          $start = Get-Date
           cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_reinstall -- --ignored --exact --nocapture --test-threads=1
+          if ($LASTEXITCODE -ne 0) {
+            Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$start} -ErrorAction SilentlyContinue |
+              Where-Object { $_.Properties[0].Value -eq 'orange-streaming.exe' } |
+              ForEach-Object { Write-Output "Application error in $($_.Properties[3].Value) code $($_.Properties[6].Value)" }
+            throw 'Installed desktop lifecycle failed'
+          }
 
   mac:
     name: Native Mac app (${{ matrix.runner }})

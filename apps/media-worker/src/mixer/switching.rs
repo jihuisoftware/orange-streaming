@@ -237,10 +237,11 @@ impl Sources<'_> {
 // management command can request a probe or override the device opener.
 #[cfg(any(windows, unix))]
 impl Sources<'_> {
-    pub(super) fn check_switch(
+    pub(super) async fn check_switch(
         &mut self,
         scope: &orange_capture::Scope,
         tick: u64,
+        clock: &mut tokio::time::Interval,
     ) -> std::io::Result<u64> {
         use std::io;
         const N: usize = 1600;
@@ -253,12 +254,10 @@ impl Sources<'_> {
                 .map_err(io::Error::other)
         };
         let version = stage(0, Port::Microphone)?;
-        let start = Instant::now();
         for i in 1..=60 {
             let now = tick + i;
             let sample = now * N as u64;
-            let next = start + Duration::from_secs_f64(i as f64 / 30.);
-            std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            clock.tick().await;
             let block = self.mix(sample, &[0; N]);
             if block.stream.pcm.iter().any(|s| *s <= 0)
                 || block

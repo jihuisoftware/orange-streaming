@@ -966,7 +966,10 @@ fn run_app() -> io::Result<()> {
         }
         #[cfg(target_os = "macos")]
         let _activity = realtime::Activity::start();
-        return mixer::diagnose(token);
+        return tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(mixer::diagnose(token));
     }
     #[cfg(any(windows, unix))]
     if std::env::args().nth(1).as_deref() == Some("--capture-source") {

@@ -557,6 +557,14 @@ async fn preview_scene(
     Ok(())
 }
 
+/// Schedule the real mixer and the standalone audio check on the same
+/// clock. Never run a burst of back-to-back reads to catch up a late timer.
+pub(crate) fn programme_clock<const N: usize>() -> tokio::time::Interval {
+    let mut clock = tokio::time::interval(Duration::from_secs_f64(N as f64 / RATE as f64));
+    clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    clock
+}
+
 async fn broadcast_scene<const N: usize>(
     room: &Room,
     initial: Prepared,
@@ -581,7 +589,7 @@ async fn broadcast_scene<const N: usize>(
     let fps = NonZeroU32::new(room.config.video.rate.fps()).unwrap();
     let mut pcm = [[0; N]; 3];
     let mut inputs = room.mixer.open(room.config.mix.as_ref());
-    let mut timer = tokio::time::interval(Duration::from_secs_f64(N as f64 / RATE as f64));
+    let mut timer = programme_clock::<N>();
     let mut track = Track::default();
     let mut previous_pid = None;
     let mut opening = room
@@ -595,7 +603,6 @@ async fn broadcast_scene<const N: usize>(
         .scene_host
         .as_ref()
         .is_some_and(|h| h.rundown.show_captions);
-    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     monitor::report(json!({"source":"publishing"}));
     let mut tick = 0;
     let mut measured_since = Instant::now();

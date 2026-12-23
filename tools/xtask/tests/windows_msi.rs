@@ -348,6 +348,9 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
     }
     let app = App(child.hProcess);
     let deadline = Instant::now() + Duration::from_secs(20);
+    // The title and database can exist while the first frame is still being
+    // initialised. Do not post WM_CLOSE to a partially constructed window.
+    let mut ready_since = None;
     loop {
         let mode = arg.unwrap_or("rooms");
         if unsafe { WaitForSingleObject(app.0, 0) } != WAIT_TIMEOUT {
@@ -380,6 +383,14 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
                     })
                     .is_file())
         {
+            let since = ready_since.get_or_insert_with(Instant::now);
+            if since.elapsed() < Duration::from_secs(1)
+                || unsafe { WaitForInputIdle(app.0, 100) } != 0
+            {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+            eprintln!("Installed {mode} window ready, requesting normal close");
             unsafe {
                 PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
             }

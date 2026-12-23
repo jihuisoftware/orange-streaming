@@ -65,25 +65,41 @@ impl Endpoint {
             Self::Microphone { device } => Track::start(Kind::Microphone, device.clone()),
             Self::System { device } => Track::start(Kind::System, device.clone()),
             Self::Probe {} => launch("audio-probe", |owner| {
-                let mut next = Instant::now();
-                let mut n = 0u32;
-                while let Some(slot) = owner.upgrade() {
-                    // A repeating sample counter makes omissions, duplicates and
-                    // stale packets observable without playing or recording sound.
-                    let pcm: [i16; 480] = std::array::from_fn(|_| {
-                        n = n % 30000 + 1;
-                        n as i16
-                    });
-                    let mut b = slot.lock().unwrap();
-                    if !b.opened {
-                        b.opened();
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                else {
+                    if let Some(slot) = owner.upgrade() {
+                        slot.lock().unwrap().disconnected("无法启动测试音频时钟");
                     }
-                    b.submit(&pcm, Instant::now(), false);
-                    drop(b);
-                    drop(slot);
-                    next += Duration::from_millis(10);
-                    std::thread::sleep(next.saturating_duration_since(Instant::now()));
-                }
+                    return;
+                };
+                // This clock represents the device, independent of both
+                // subscribers. Retain every elapsed 10 ms counter packet.
+                let mut next = tokio::time::Instant::now();
+                let mut n = 0u32;
+                runtime.block_on(async {
+                    loop {
+                        tokio::time::sleep_until(next).await;
+                        let Some(slot) = owner.upgrade() else {
+                            break;
+                        };
+                        // A repeating sample counter makes omissions, duplicates and
+                        // stale packets observable without playing or recording sound.
+                        let pcm: [i16; 480] = std::array::from_fn(|_| {
+                            n = n % 30000 + 1;
+                            n as i16
+                        });
+                        let mut b = slot.lock().unwrap();
+                        if !b.opened {
+                            b.opened();
+                        }
+                        b.submit(&pcm, Instant::now(), false);
+                        drop(b);
+                        drop(slot);
+                        next += Duration::from_millis(10);
+                    }
+                });
             }),
         }
     }
@@ -94,7 +110,23 @@ fn launch(name: &str, run: impl FnOnce(Owner) + Send + 'static) -> Result<Track,
     let owner = Arc::downgrade(&slot);
     let worker = std::thread::Builder::new()
         .name(name.into())
-        .spawn(move || run(owner))
+        .spawn(move || {
+            #[cfg(target_os = "macos")]
+            {
+                unsafe extern "C" {
+                    fn pthread_set_qos_class_self_np(
+                        class: libc::c_uint,
+                        relative: libc::c_int,
+                    ) -> libc::c_int;
+                }
+                // SAFETY: a documented class and neutral offset on this new
+                // thread only. Keep the inherited policy if macOS declines.
+                let _ = unsafe {
+                    pthread_set_qos_class_self_np(dispatch2::DispatchQoS::UserInitiated.0, 0)
+                };
+            }
+            run(owner)
+        })
         .map_err(|_| "无法创建共享音频线程")?;
     AUDIO_WORKERS.track(worker);
     Ok(Track(slot))
