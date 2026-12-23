@@ -70,16 +70,19 @@ if (prior) check("send");
 if (stage === "verify") check("edit");
 const env = {...process.env};
 for (const key of Object.keys(env)) if (key.startsWith("ORANGE_")) delete env[key];
+// Share Cargo's native target directory with packaging/macos/build.sh.
+const target = platform === "darwin" ? host[1] + "-apple-darwin" : "";
+const targetArgs = target ? ["--target", target] : [];
 function run(test, params) {
-    const args = ["test", "--workspace", "--locked", "--bin", "orange-streaming", test, "--", "--ignored", "--exact", "--nocapture"];
+    const args = ["test", "--workspace", "--locked", ...targetArgs, "--bin", "orange-streaming", test, "--", "--ignored", "--exact", "--nocapture"];
     const output = execFileSync("cargo", args, {
         env: {...env, ...params}, stdio:["ignore", "pipe", "inherit"], encoding:"utf8", windowsHide:true
     });
     assert.ok(output.includes(test) && output.includes("1 passed; 0 failed"), "expected exactly one test: " + test);
 }
 for (const group of ["room", "scene"]) mkdirSync(join(root,group), {recursive:true});
-const bin = resolve(env.CARGO_TARGET_DIR ?? "target", "debug", "orange-avatar-worker" + (platform === "win32" ? ".exe" : ""));
-execFileSync("cargo", ["build","--locked","-p","orange-avatar-worker"], {env, stdio:"inherit", windowsHide:true});
+const bin = resolve(env.CARGO_TARGET_DIR ?? "target", target, "debug", "orange-avatar-worker" + (platform === "win32" ? ".exe" : ""));
+execFileSync("cargo", ["build","--locked",...targetArgs,"-p","orange-avatar-worker"], {env, stdio:"inherit", windowsHide:true});
 run("scene_studio::tests::native_scene_exchange", {
     ORANGE_EXCHANGE_STAGE:stage, ORANGE_EXCHANGE_OUT:join(root,"scene",stage), ORANGE_EXCHANGE_WORKER:bin,
     ...(prior && {ORANGE_EXCHANGE_IN:join(root,"scene",prior,"studio.orange-scene")})

@@ -104,13 +104,18 @@ jobs:
 
   mac:
     name: Native Mac app (${{ matrix.runner }})
-    if: github.event.repository.private == false
+    needs: send
+    if: "!cancelled() && github.event.repository.private == false && (github.event_name == 'pull_request' || needs.send.result == 'success')"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        include:
+          - runner: macos-15
+            cpu: aarch64
+          - runner: macos-15-intel
+            cpu: x86_64
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/mac-native
       CARGO_BUILD_JOBS: ${{ matrix.runner == 'macos-15-intel' && '4' || '2' }}
@@ -119,7 +124,28 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component clippy
+      # One native runner per architecture, shared by the migration and app
+      # checks. A second Apple Silicon runner may be unavailable for the edit.
+      - if: github.event_name != 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-fixtures
+          path: target/exchange
+      - name: Edit Windows scene and legacy room
+        if: github.event_name != 'pull_request'
+        run: node tools/test-support/native-handoff.mjs edit ${{ matrix.cpu }} target/exchange
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-${{ matrix.cpu }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            target/exchange/edit.json
+            target/exchange/scene/edit/
+            target/exchange/room/edit/
       - name: Check Apple targets
+        if: success() || failure()
         run: |
           sw_vers
           host=$(rustc -vV | awk '/^host:/ { print $2 }')
@@ -153,46 +179,9 @@ jobs:
             target/exchange/scene/send/
             target/exchange/room/send/
 
-  edit:
-    name: Edit on ${{ matrix.cpu }}
-    needs: send
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Exercise a newer ARM host for the transfer. The application
-          # package still builds and runs on macOS 15 for both architectures.
-          - runner: macos-26
-            cpu: aarch64
-          - runner: macos-15-intel
-            cpu: x86_64
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install 1.100.1 --profile minimal
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-fixtures
-          path: target/exchange
-      - run: |
-          sw_vers
-          node tools/test-support/native-handoff.mjs edit ${{ matrix.cpu }} target/exchange
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mac-${{ matrix.cpu }}
-          retention-days: 1
-          if-no-files-found: error
-          path: |
-            target/exchange/edit.json
-            target/exchange/scene/edit/
-            target/exchange/room/edit/
-
   verify:
     name: Reopen ${{ matrix.cpu }} edit on Windows
-    needs: [send, edit]
+    needs: [send, mac]
     if: "!cancelled() && needs.send.result == 'success'"
     runs-on: windows-2025
     timeout-minutes: 45
