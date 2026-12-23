@@ -22,6 +22,12 @@
 
 两项试播均使用合成素材和本机接收端。Windows 未使用真实平台、摄像头或麦克风。两台物理节点、正式安装签名、Mac 设备授权和真人参与的长播仍待验证。
 
+### 首轮跨系统复验
+
+[第一次构建](https://github.com/jihuisoftware/orange-streaming/actions/runs/51399366508)使用监听设备启动修复前的提交。[原生测量](evidence/native-0.2.70.json)显示 Windows 试录平均 25.02 fps。Intel Mac 试录平均 24.81 fps，最近一次帧率上报覆盖 230 帧，17 帧处理超过 40 ms，峰值 78.289 ms。仅录不推、临时映像写满和 Windows 与 Intel Mac 的场景及旧房间往返通过。
+
+Intel Mac 的共享音频自检在核对 8,000 个采样后发现丢弃 160 个采样。首块读后缓冲 116 ms，最高 126 ms，最长读取间隔 34.662 ms，最长送达间隔 60.441 ms。此项未通过，保留失败读数。Apple 芯片任务未获运行机，缺少对应返回文件。
+
 ## 2026-12-24 · 0.2.69 仅录像排练与首次开播指南
 
 [代码](https://github.com/jihuisoftware/orange-streaming/commit/48c2d3eb9897ad7354653d0a42250f8233cd71a0) · [Windows 验收数据](evidence/windows-0.2.69.json) · [一页开播指南](../packaging/windows/studio.md#一页开播指南)
