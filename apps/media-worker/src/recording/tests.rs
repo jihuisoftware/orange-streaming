@@ -7,6 +7,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub(super) struct Injection {
     pub stall: std::sync::atomic::AtomicBool,
+    pub fail_nth_write: AtomicUsize,
     pub partial: bool,
     pub low: bool,
 }
@@ -18,6 +19,15 @@ impl Injection {
         buf: &[u8],
     ) -> std::io::Result<()> {
         use std::io::Write;
+        if !buf.is_empty()
+            && self
+                .fail_nth_write
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+                == Ok(1)
+        {
+            file.write_all(&buf[..buf.len() / 2])?;
+            return Err(std::io::ErrorKind::StorageFull.into());
+        }
         if !buf.is_empty() && shared.progress.lock().unwrap().duration_ms >= 2600 {
             if self.stall.swap(false, Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(3500));

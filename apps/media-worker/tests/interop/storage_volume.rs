@@ -7,6 +7,26 @@ use orange_program::recording::{Fault, MIB, recovery};
 use orange_sessions::storage::available;
 use std::fs;
 
+fn decoded_frames(file: &Path) -> u64 {
+    let mut review = orange_capture::player::Review::open(file, 0).unwrap();
+    let mut pictures = 0;
+    let mut previous = None;
+    while let Some(block) = review.read().unwrap() {
+        // Review holds the last decoded image for audio blocks that extend
+        // beyond the video track. Count each native picture only once.
+        if let Some(image) = block.image
+            && previous
+                .as_ref()
+                .is_none_or(|old| !std::sync::Arc::ptr_eq(old, &image))
+        {
+            pictures += 1;
+            previous = Some(image);
+        }
+    }
+    assert!(pictures > 0);
+    pictures
+}
+
 fn movie(dir: &Path) -> Value {
     let entries = fs::read_dir(dir)
         .unwrap()
@@ -75,7 +95,11 @@ fn consume(file: &mut File, limit: usize) -> std::io::Result<()> {
     file.sync_all()
 }
 
-fn exercise(target: &Path, reserve: u64, pressure: impl FnOnce(&mut File)) -> Value {
+fn exercise(
+    target: &Path,
+    reserve: u64,
+    pressure: impl FnOnce(&mut File, &Value) -> Option<File>,
+) -> Value {
     let exe = PathBuf::from(std::env::var_os("ORANGE_TEST_PROGRAM_WORKER").unwrap());
     let home = tempfile::tempdir().unwrap();
     let wide = tempfile::tempdir().unwrap();
@@ -104,15 +128,23 @@ fn exercise(target: &Path, reserve: u64, pressure: impl FnOnce(&mut File)) -> Va
     let original = links(&start);
     let prior = available(target).unwrap();
     assert!(prior >= reserve * MIB);
-    pressure(pad.as_file_mut());
+    let locked = pressure(pad.as_file_mut(), &start);
     let low = available(target).unwrap();
-    assert!(low < reserve * MIB, "reserve not crossed");
+    if locked.is_none() {
+        assert!(low < reserve * MIB, "reserve not crossed");
+    }
     let failed = wait(&control, |s| {
         s["recording"]["state"] == "failed" && s["recording"]["can_restart"] == true
     });
     assert_eq!(links(&failed), original);
     let fault: Fault = serde_json::from_value(failed["recording"]["fault"].clone()).unwrap();
-    assert!(matches!(fault, Fault::Reserve | Fault::DiskFull));
+    if locked.is_some() {
+        assert_eq!(fault, Fault::Sync);
+        assert_eq!(failed["recording"]["parts"], 3);
+    } else {
+        assert!(matches!(fault, Fault::Reserve | Fault::DiskFull));
+    }
+    drop(locked);
     assert!(
         failed["recording"]["peak_queued_bytes"].as_u64().unwrap()
             <= failed["recording"]["byte_limit"].as_u64().unwrap()
@@ -159,21 +191,45 @@ fn exercise(target: &Path, reserve: u64, pressure: impl FnOnce(&mut File)) -> Va
         );
     }
     let mut complete = 0;
+    let mut rollover = None;
     for part in &log.recordings {
+        let file = Path::new(&part.path);
+        if fault == Fault::Sync && !part.complete {
+            assert_eq!(
+                Some(part.path.as_str()),
+                start["recording"]["path"].as_str()
+            );
+            let bytes = fs::read(file).unwrap();
+            let copy = recovery::save_copy(file, target).unwrap();
+            assert_eq!(fs::read(file).unwrap(), bytes);
+            let recovered = recovery::inspect(&copy.path).unwrap();
+            assert!(recovered.indexed && recovered.frames >= 125 && recovered.audio_packets > 200);
+            assert_eq!(decoded_frames(&copy.path), recovered.frames);
+            rollover = Some(recovered.frames);
+        }
         if part.complete {
-            let file = Path::new(&part.path);
             let inspected = recovery::inspect(file).unwrap();
             assert!(inspected.indexed && inspected.frames > 0 && inspected.discarded() == 0);
-            let mut review = orange_capture::player::Review::open(file, 0).unwrap();
-            let mut pictures = 0;
-            while let Some(block) = review.read().unwrap() {
-                pictures += usize::from(block.image.is_some());
+            let decoded = decoded_frames(file);
+            if fault == Fault::Sync {
+                assert!(inspected.audio_packets > 0);
+                assert_eq!(decoded, inspected.frames);
+                println!(
+                    "Verified segment: {decoded} frames, {} AAC packets",
+                    inspected.audio_packets
+                );
             }
-            assert!(pictures > 0);
             complete += 1;
         }
     }
     assert!(complete >= 2);
+    if fault == Fault::Sync {
+        assert_eq!((complete, log.recordings.len()), (3, 4));
+        println!(
+            "Recovered {} frames from the locked segment",
+            rollover.unwrap()
+        );
+    }
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
         "reserve_mib":reserve,"free_before_mib":prior/MIB,"free_under_pressure_mib":low/MIB,"fault":fault,
         "complete_parts":complete,"parts":log.recordings.len(),"retries":0,
@@ -191,9 +247,48 @@ fn native_reserve_stops_only_the_recording() {
         (1024..=u64::from(orange_program::recording::MAX_RESERVE_MIB)).contains(&free),
         "use a temporary volume with between 1 GiB and 1 TiB available"
     );
-    let report = exercise(output.path(), free - 12, |f| consume(f, 32).unwrap());
+    let report = exercise(output.path(), free - 12, |f, _| {
+        consume(f, 32).unwrap();
+        None
+    });
     assert_eq!(report["fault"], "reserve");
     assert_eq!(report["complete_parts"], report["parts"]);
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "lock just the MP4 duration field of a temporary segment during rollover"]
+fn failed_duration_patch_preserves_the_next_segment() {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{Foundation::HANDLE, Storage::FileSystem::LockFile};
+    let output = tempfile::tempdir().unwrap();
+    exercise(output.path(), 32, |_, start| {
+        assert_eq!(start["recording"]["parts"], 2);
+        let path = Path::new(start["recording"]["path"].as_str().unwrap())
+            .canonicalize()
+            .unwrap();
+        assert_eq!(
+            path.parent().unwrap(),
+            output.path().canonicalize().unwrap()
+        );
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        let mut header = [0u8; 2048];
+        std::io::Read::read_exact(&mut file, &mut header).unwrap();
+        let offset = header
+            .windows(4)
+            .position(|chunk| chunk == b"mehd")
+            .unwrap()
+            + 8;
+        assert_eq!(&header[offset..offset + 4], &[0; 4]);
+        // SAFETY: this handle is owned by the test until the recording stops.
+        // Only the duration patch overlaps these bytes. Appends are unaffected.
+        unsafe { LockFile(HANDLE(file.as_raw_handle()), offset as u32, 0, 4, 0).unwrap() };
+        Some(file)
+    });
 }
 
 #[cfg(target_os = "macos")]
@@ -222,15 +317,16 @@ mod disk_image {
                 Command::new("/usr/bin/hdiutil")
                     .args([
                         "create",
-                        "-quiet",
+                        "-type",
+                        "UDIF",
+                        "-layout",
+                        "NONE",
                         "-size",
                         "96m",
                         "-fs",
                         "HFS+",
                         "-volname",
-                        "OrangeStorage",
-                        "-format",
-                        "UDRW"
+                        "OrangeStorage"
                     ])
                     .arg(&image)
                     .status()
@@ -244,13 +340,7 @@ mod disk_image {
             };
             assert!(
                 Command::new("/usr/bin/hdiutil")
-                    .args([
-                        "attach",
-                        "-quiet",
-                        "-nobrowse",
-                        "-noautoopen",
-                        "-mountpoint"
-                    ])
+                    .args(["attach", "-nobrowse", "-noautoopen", "-mountpoint"])
                     .arg(&guard.volume)
                     .arg(image)
                     .status()
@@ -290,7 +380,7 @@ mod disk_image {
                 && fs::metadata(base.path()).is_ok_and(|m| m.dev() != self.device);
             let detached = attached
                 && Command::new("/usr/bin/hdiutil")
-                    .args(["detach", "-quiet"])
+                    .arg("detach")
                     .arg(&self.volume)
                     .status()
                     .is_ok_and(|s| s.success());
@@ -313,7 +403,10 @@ mod disk_image {
     #[ignore = "creates a 96 MiB disposable HFS+ image, real ENOSPC and two local RTMP receivers"]
     fn isolated_full_volume_preserves_both_destinations() {
         let mut mounted = Mounted::create();
-        exercise(&mounted.volume, 32, |file| mounted.fill(file));
+        exercise(&mounted.volume, 32, |file, _| {
+            mounted.fill(file);
+            None
+        });
         assert!(mounted.detach());
     }
 }

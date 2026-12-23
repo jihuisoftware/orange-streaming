@@ -15,8 +15,8 @@
 以下专项演练会实际安装、升级、还原、回退和卸载测试产品。仅在没有现存安装、安装注册项、快捷方式或运行中节目的独立 Windows 测试账户执行。两版 MSI 和配套的 SHA-256 文件须来自可信构建。设定 `FFMPEG_BIN` 后还会解码两段录制。如果测试失败，请先检查 Windows 已安装应用和试验日志再处理临时目录。请勿将安装日志作为脱敏诊断上传。
 
 ```powershell
-$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.65-x64.msi).Path
-$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.66-x64.msi).Path
+$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.66-x64.msi).Path
+$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.67-x64.msi).Path
 $env:ORANGE_TEST_PER_USER_INSTALL = '1'
 cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_reinstall -- --ignored --exact --nocapture --test-threads=1
 ```
@@ -28,7 +28,7 @@ cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_rei
 在环境变量 `ORANGE_SIGNTOOL` 中指定可信的 `signtool.exe` 绝对路径。将公开证书的 40 位十六进制指纹填入 `ORANGE_SIGN_CERT_SHA1`，不带空格。运行以下命令，参数为包含 `OrangeStreaming.cat` 和 `files` 的完整目录。验证无需私钥或时间戳服务配置。
 
 ```powershell
-cargo xtask verify-windows-signed .\target\installer\signed-0.2.66-x64
+cargo xtask verify-windows-signed .\target\installer\signed-0.2.67-x64
 ```
 
 仅在命令成功退出并显示版本正确后使用同一目录中的包。缺文件、多文件、发布者不符、未签名、缺时间戳或校验失败时停止。请在受控的本机目录操作，防止验证期间或验证后文件被替换。证书更新后先从可信渠道重新确认指纹。不要关闭系统信任检查。

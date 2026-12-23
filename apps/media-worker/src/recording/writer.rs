@@ -147,9 +147,12 @@ impl Part {
             shared.progress.lock().unwrap().bytes += buf.len() as u64;
         }
         let result = self.file.sync_all();
-        self.journal(shared, spec, result.is_ok());
-        result.map_err(|e| Issue::io(e, Fault::Sync))?;
         let healthy = shared.progress.lock().unwrap().failure.is_none();
+        // A failure before the new segment's first AAC packet leaves a
+        // salvageable video prefix, not a playable two-track recording.
+        let complete = result.is_ok() && (healthy || self.has_audio);
+        self.journal(shared, spec, complete);
+        result.map_err(|e| Issue::io(e, Fault::Sync))?;
         if let Some(limit) = spec.keep_recent
             && self.has_audio
             && self.duration > 0
@@ -205,20 +208,54 @@ pub(super) fn run(spec: &Recording, shared: &Shared, rx: &Receiver<Item>) -> Res
     run_with_space(spec, shared, rx, || available(&spec.directory))
 }
 
+#[derive(Default)]
+struct Segments {
+    active: Option<Part>,
+    // AAC may arrive after the next keyframe while still belonging to the
+    // preceding segment. Both files can contain unflushed media.
+    draining: Option<Part>,
+    retained: std::collections::VecDeque<Part>,
+}
+
 fn run_with_space(
     spec: &Recording,
     shared: &Shared,
     rx: &Receiver<Item>,
-    mut space: impl FnMut() -> Option<u64>,
+    space: impl FnMut() -> Option<u64>,
 ) -> Result<()> {
     if !spec.directory.is_dir() {
         return Err(Fault::Directory.into());
     }
-    let mut part: Option<Part> = None;
-    let mut retained = std::collections::VecDeque::new();
-    // Video keyframes can arrive before the AAC packets for the end of the
-    // previous part. Keep at most one predecessor until audio reaches the cut.
-    let mut draining: Option<Part> = None;
+    let mut segments = Segments::default();
+    let mut result = write_packets(spec, shared, rx, space, &mut segments);
+    let _work = shared.begin_write();
+    shared.progress.lock().unwrap().writing = false;
+    // Disable expiration before closing any surviving segment. Preserve the
+    // first failure and always try to index the other file independently.
+    if let Err(issue) = result {
+        shared.fail(issue);
+    }
+    for pending in [segments.draining, segments.active].into_iter().flatten() {
+        if let Err(issue) = pending.finish(spec, shared, &mut segments.retained) {
+            shared.fail(issue);
+            result = result.and(Err(issue));
+        }
+    }
+    result
+}
+
+fn write_packets(
+    spec: &Recording,
+    shared: &Shared,
+    rx: &Receiver<Item>,
+    mut space: impl FnMut() -> Option<u64>,
+    segments: &mut Segments,
+) -> Result<()> {
+    let Segments {
+        active: part,
+        draining,
+        retained,
+    } = segments;
     let mut buf = Vec::new();
     let mut sequence = 0;
     let mut last_check = None;
@@ -233,10 +270,10 @@ fn run_with_space(
         let Item::Media(msg, headers) = item else {
             shared.progress.lock().unwrap().writing = false;
             if let Some(old) = draining.take() {
-                old.finish(spec, shared, &mut retained)?;
+                old.finish(spec, shared, retained)?;
             }
             if let Some(old) = part.take() {
-                old.finish(spec, shared, &mut retained)?;
+                old.finish(spec, shared, retained)?;
             }
             continue;
         };
@@ -254,17 +291,7 @@ fn run_with_space(
             #[cfg(test)]
             let free = shared.injection.free(shared, free);
             shared.progress.lock().unwrap().free_bytes = free;
-            if let Err(fault) = spec.check_space(free) {
-                // Stop retention before the last part is closed under space pressure.
-                shared.fail(fault.into());
-                if let Some(old) = draining.take() {
-                    old.finish(spec, shared, &mut retained)?;
-                }
-                if let Some(old) = part.take() {
-                    old.finish(spec, shared, &mut retained)?;
-                }
-                return Err(fault.into());
-            }
+            spec.check_space(free)?;
             last_check = Some(ts);
             since_check = 0;
         }
@@ -279,34 +306,23 @@ fn run_with_space(
             })
         {
             if let Some(old) = draining.take() {
-                old.finish(spec, shared, &mut retained)?;
+                old.finish(spec, shared, retained)?;
             }
             sequence += 1;
-            match Part::open(spec, ts, &h, sequence, &mut buf) {
-                Ok(next) => draining = part.replace(next),
-                Err(e) => {
-                    if let Some(old) = part.take() {
-                        old.finish(spec, shared, &mut retained)?;
-                    }
-                    return Err(e);
-                }
-            }
+            let next = Part::open(spec, ts, &h, sequence, &mut buf)?;
+            *draining = part.replace(next);
         }
-        let Some(active) = part.as_mut() else {
+        let Some(active) = part.as_ref() else {
             continue;
         };
-        let current = if kind == 8 && (ts.wrapping_sub(active.origin) as i32) < 0 {
-            let Some(old) = draining.as_mut() else {
-                continue;
-            };
-            old
+        let trailing_audio = kind == 8 && (ts.wrapping_sub(active.origin) as i32) < 0;
+        let slot = if trailing_audio {
+            &mut *draining
         } else {
-            if kind == 8
-                && let Some(old) = draining.take()
-            {
-                old.finish(spec, shared, &mut retained)?;
-            }
-            active
+            &mut *part
+        };
+        let Some(current) = slot.as_mut() else {
+            continue;
         };
         let elapsed = ts.wrapping_sub(current.origin);
         // The AAC encoder can emit an older sample after a keyframe.
@@ -316,14 +332,19 @@ fn run_with_space(
         if let Some(mux) = current.mux.as_mut() {
             if let Err(e) = mux.packet(kind, elapsed, &payload, &mut buf) {
                 current.journal(shared, spec, false);
-                shared.progress.lock().unwrap().writing = false;
+                // A failed mux or partial write must never be finalized as
+                // a complete recording, even if its sibling is recoverable.
+                slot.take();
                 return Err(e.into());
             }
         } else {
             tag(&mut buf, kind, elapsed, &payload);
         }
         let first = current.bytes == 0;
-        current.write(&buf, spec, shared)?;
+        if let Err(issue) = current.write(&buf, spec, shared) {
+            slot.take();
+            return Err(issue);
+        }
         current.has_audio |= kind == 8;
         since_check += buf.len();
         let previous = current.duration;
@@ -346,17 +367,21 @@ fn run_with_space(
         if first || previous / 1000 != current.duration / 1000 {
             shared.report(false);
         }
-    }
-    let _work = shared.begin_write();
-    shared.progress.lock().unwrap().writing = false;
-    if let Some(old) = draining {
-        old.finish(spec, shared, &mut retained)?;
-    }
-    if let Some(old) = part {
-        old.finish(spec, shared, &mut retained)?;
+        // Commit the first matching AAC packet before closing the prior
+        // segment. A duration-patch error there must not strand the new MP4
+        // with an empty audio track that native playback cannot open.
+        if kind == 8
+            && !trailing_audio
+            && let Some(old) = draining.take()
+        {
+            old.finish(spec, shared, retained)?;
+        }
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod rollover;
 
 #[cfg(test)]
 mod tests {
