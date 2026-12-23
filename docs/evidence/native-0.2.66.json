@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "scope": "Hosted native synthetic media, Windows reserve, old room and scene handoff. Mac disk-image creation failed and no arm64 runner was assigned.",
+  "runs": [
+    {
+      "id": 51331572402,
+      "revision": "32e7af7438ab8139e3ed13732fcb3b9ac32dc5c6",
+      "overall": "failure",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51331572402",
+      "windows": {
+        "job": 158579856361,
+        "overall": "success",
+        "trial": {
+          "version": "0.2.66",
+          "os": "windows",
+          "arch": "x86_64",
+          "recording_ms": 10000,
+          "mean_fps": 25.07,
+          "previews": 51,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        },
+        "storage": {
+          "arch": "x86_64",
+          "complete_parts": 3,
+          "fault": "reserve",
+          "free_before_mib": 27063,
+          "free_under_pressure_mib": 27019,
+          "os": "windows",
+          "parts": 3,
+          "reserve_mib": 27053,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 344,
+            "change_ms": null,
+            "duration_ms": 7400,
+            "frames": 185,
+            "pairs": 6
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 766,
+            "change_ms": 0,
+            "duration_ms": 16400,
+            "frames": 410,
+            "pairs": 15
+          },
+          "version": "0.2.66",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 766,
+            "change_ms": 0,
+            "duration_ms": 16400,
+            "frames": 410,
+            "pairs": 15
+          }
+        }
+      },
+      "macos": {
+        "aarch64": {
+          "job": 158583320792,
+          "overall": "cancelled",
+          "reason": "No runner acquired. No arm64 handoff artifact generated.",
+          "missing_fixture_job": 158601619611
+        },
+        "x86_64": {
+          "job": 158583320933,
+          "overall": "failure",
+          "os_version": "15.8.3",
+          "audio": {
+            "gaps": 0,
+            "verified_samples": 96000,
+            "max_delivery_gap_us": 77710,
+            "min_queued_ms": 33,
+            "max_late_us": 4482,
+            "dropped": 0
+          },
+          "trial": {
+            "version": "0.2.66",
+            "os": "macos",
+            "arch": "x86_64",
+            "recording_ms": 10218,
+            "mean_fps": 23.8,
+            "previews": 50,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          "failed_at": "hdiutil create (no volume mounted)",
+          "handoff_job": 158601619579,
+          "handoff": {
+            "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+            "commit": "32e7af7438ab8139e3ed13732fcb3b9ac32dc5c6",
+            "version": "0.2.66",
+            "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+            "room": {
+              "version": "0.2.66",
+              "stages": [
+                {
+                  "os": "windows",
+                  "arch": "x86_64"
+                },
+                {
+                  "os": "macos",
+                  "arch": "x86_64"
+                },
+                {
+                  "os": "windows",
+                  "arch": "x86_64"
+                }
+              ],
+              "mac_native_edit": true,
+              "sha256": [
+                "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+                "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+              ],
+              "sizes": [
+                620085,
+                620079
+              ],
+              "scenes": 4,
+              "distinct_images": 2,
+              "distinct_media": 1,
+              "bundled_actors": 1,
+              "changed": [
+                "opening",
+                "text",
+                "portrait_camera_crop",
+                "landscape_avatar_x"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}
