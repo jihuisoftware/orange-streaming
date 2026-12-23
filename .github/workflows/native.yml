@@ -54,6 +54,13 @@ jobs:
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           if ($child.ExitCode -ne 0 -or (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).passed -ne $true) { throw 'The local programme did not pass' }
           node tools/test-support/native-trial-report.mjs $file
+      - name: Rehearse without publishing before restoring the target
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-rehearsal')).FullName
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Rehearsal .*"connections_before_confirmation":0')) { throw 'Missing local rehearsal check' }
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
@@ -118,7 +125,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             cpu: aarch64
           - runner: macos-15-intel
             cpu: x86_64

@@ -11,6 +11,7 @@ pub(crate) mod inputs;
 pub(crate) mod monitor;
 mod preload;
 mod record_live;
+mod rehearsal;
 #[cfg(test)]
 mod tests;
 pub(crate) mod worker;
@@ -59,6 +60,7 @@ pub(crate) struct Panel {
     recording: Option<Recording>,
     record_live: record_live::Panel,
     destinations: Vec<Destination>,
+    parked: Vec<Destination>,
     review: Option<Review>,
     active: Option<worker::Run>,
     chat: chat::Desk,
@@ -183,6 +185,7 @@ impl Panel {
             recording: None,
             record_live: Default::default(),
             destinations: vec![],
+            parked: vec![],
             active: None,
             review: None,
             chat: Default::default(),
@@ -239,6 +242,14 @@ impl Panel {
         self.freeze(editor, session, &key)
     }
     fn freeze(&self, editor: &Editor, session: &str, key: &str) -> Result<Value, &'static str> {
+        if self.rehearsing() {
+            if !self.destinations.is_empty() {
+                return Err("排练时不能推流，请重新检查输出设置");
+            }
+            if self.recording.is_none() {
+                return Err("仅录不推已开启，请先选择录像目录");
+            }
+        }
         if self.recording.is_none() && self.destinations.is_empty() {
             return Err("请先选择录像目录或添加推流目标");
         }
@@ -370,6 +381,9 @@ impl Panel {
             }
         }
         ui.toggle_value(&mut self.open, "录制与推流");
+        if self.rehearsing() {
+            ui.strong("仅录不推");
+        }
         if let Some(run) = &self.active {
             let status = run.state();
             let source = status.snapshot["source"].as_str();
@@ -408,7 +422,15 @@ impl Panel {
                     }
                 }
                 if self.ending {
-                    ui.strong("结束录像和所有推流？");
+                    ui.strong(if self.destinations.is_empty() {
+                        if self.external {
+                            "停止接流并结束本场录像？"
+                        } else {
+                            "结束本场录像？"
+                        }
+                    } else {
+                        "结束录像和所有推流？"
+                    });
                     if ui.button("确认结束本场").clicked() {
                         run.stop();
                         self.viewer = Default::default();
@@ -612,6 +634,7 @@ impl Panel {
         });
     }
     fn setup(&mut self, ui: &mut egui::Ui, editor: &Editor) {
+        self.first_show(ui);
         ui.horizontal_wrapped(|ui| {
             ui.strong("节目源");
             let before = self.external;
@@ -711,6 +734,14 @@ impl Panel {
         ui.add_space(6.);
         ui.separator();
         ui.strong("推流目标");
+        self.rehearsal_switch(ui);
+        if !self.rehearsing() {
+            self.destination_settings(ui);
+        }
+        self.preflight_settings(ui, editor);
+    }
+
+    fn destination_settings(&mut self, ui: &mut egui::Ui) {
         let mut remove = None;
         for (i, d) in self.destinations.iter_mut().enumerate() {
             ui.push_id(("dest", i), |ui| {
@@ -760,6 +791,9 @@ impl Panel {
             }
             ui.weak("推流码只在本次窗口中使用。检查不会连接目标。");
         });
+    }
+
+    fn preflight_settings(&mut self, ui: &mut egui::Ui, editor: &Editor) {
         ui.add_space(5.);
         ui.separator();
         ui.vertical_centered(|ui| {
@@ -843,10 +877,16 @@ impl Panel {
                         ui.colored_label(ui.visuals().warn_fg_color, "含本机系统声音与通知");
                     }
                 }
-                ui.weak(
-                    "输出期间录制和推流独立运行。关闭时可选择结束本场，或确认在后台继续。确认平台和声音后再开始。",
-                );
-                let title = if self.external {
+                if self.rehearsing() {
+                    ui.strong("本场不向任何目标推流。排练结束后仍保留此选择。");
+                } else {
+                    ui.weak("输出期间录制和推流独立运行。关闭时可选择结束本场，或确认在后台继续。确认平台和声音后再开始。");
+                }
+                let title = if self.rehearsing() && self.external {
+                    "确认本机接流并仅录像"
+                } else if self.rehearsing() {
+                    "确认仅录像排练"
+                } else if self.external {
                     "确认启动本机接流"
                 } else if self.destinations.is_empty() {
                     "确认开始本地录像"

@@ -155,6 +155,183 @@ pub(super) fn movies(dir: &std::path::Path) -> Vec<PathBuf> {
     files
 }
 #[test]
+fn recording_rehearsal_excludes_targets_and_invalidates_both_confirmations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut editor = editor(tmp.path());
+    let mut panel = Panel::new(&mut editor).unwrap();
+    panel.open = true;
+    let addr = "127.0.0.1:30008";
+    panel.destinations.push(destination(addr, Canvas::Portrait));
+    panel
+        .destinations
+        .push(destination("127.0.0.1:30009", Canvas::Landscape));
+    let reviewed = |frozen| {
+        let mut report = Report::default();
+        report.add("编码器", Status::Pass, "测试");
+        Review {
+            frozen,
+            rx: mpsc::channel().1,
+            report: Some(report),
+        }
+    };
+    for external in [false, true] {
+        panel.external = external;
+        panel.review = Some(reviewed(panel.config(&editor, &nonce().unwrap()).unwrap()));
+        preload::click(&mut panel, &mut editor, "仅录不推，保留目标");
+        assert!(panel.review.is_none() && panel.rehearsing());
+        assert!(panel.config(&editor, &nonce().unwrap()).is_err());
+        panel.recording = Some(default_recording(tmp.path().into()));
+        let frozen = panel.config(&editor, &nonce().unwrap()).unwrap();
+        assert_eq!(frozen["destinations"], json!([]));
+        assert!(!frozen.to_string().contains("studio-check"));
+        assert!(!frozen.to_string().contains(addr));
+        assert!(!panel.has_canvas(Canvas::Portrait));
+        assert_eq!(frozen["recording"]["canvas"].is_null(), external);
+        panel.review = Some(reviewed(frozen));
+        panel.recording.as_mut().unwrap().keep_recent = Some(4);
+        preload::click(&mut panel, &mut editor, "恢复推流设置");
+        assert!(!panel.rehearsing());
+        assert!(panel.review.is_none());
+        assert!(panel.recording.take().unwrap().keep_recent.is_none());
+        assert_eq!(panel.destinations.len(), 2);
+        assert_eq!(panel.destinations[0].key, "studio-check");
+        assert_eq!(panel.destinations[0].canvas, Canvas::Portrait);
+        assert!(panel.confirm(&editor, &egui::Context::default()).is_err());
+    }
+}
+
+#[test]
+#[ignore = "test bars, temporary recording, a passive socket and a local native receiver"]
+fn only_record_then_restore_requires_a_fresh_launch() {
+    let (dir, mut editor, mut panel) = prepare("only-record");
+    let (inbox, mut receiver_editor, mut receiver) = prepare("only-record-receiver");
+    receiver.external = true;
+    receiver.room_id = 2;
+    receiver.open = true;
+    let relay_gate = TcpListener::bind("127.0.0.1:0").unwrap();
+    relay_gate.set_nonblocking(true).unwrap();
+    receiver.destinations.push(destination(
+        &relay_gate.local_addr().unwrap().to_string(),
+        Canvas::Landscape,
+    ));
+    preload::click(&mut receiver, &mut receiver_editor, "仅录不推，保留目标");
+    let mut config = receiver
+        .config(&receiver_editor, &nonce().unwrap())
+        .unwrap();
+    assert_eq!(config["destinations"], json!([]));
+    assert!(!config.to_string().contains("studio-check"));
+    panel.open = true;
+    let gate = TcpListener::bind("127.0.0.1:0").unwrap();
+    gate.set_nonblocking(true).unwrap();
+    let addr = gate.local_addr().unwrap().to_string();
+    config["listen"] = json!(addr);
+    let mut target = destination(&addr, Canvas::Portrait);
+    target.key = config["stream_key"].as_str().unwrap().to_owned();
+    panel.destinations.push(target);
+    preload::click(&mut panel, &mut editor, "仅录不推，保留目标");
+    preload::click(&mut panel, &mut editor, "检查本场设置");
+    let review = panel.review.as_mut().unwrap();
+    if review.report.is_none() {
+        review.report = Some(
+            review
+                .rx
+                .recv_timeout(Duration::from_secs(45))
+                .unwrap()
+                .unwrap(),
+        );
+    }
+    assert!(review.report.as_ref().unwrap().ready());
+    assert_eq!(review.frozen["destinations"], json!([]));
+    assert!(
+        !review
+            .frozen
+            .to_string()
+            .contains(config["stream_key"].as_str().unwrap())
+    );
+    preload::click(&mut panel, &mut editor, "确认仅录像排练");
+    let state = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 6100
+    });
+    assert_eq!(state["destinations"], json!([]));
+    stop(&mut panel);
+    let first = state["session_id"].as_str().unwrap();
+    let record = orange_sessions::record(&background::root(), 1, first).unwrap();
+    assert!(
+        record.outputs.is_empty() && record.recordings.len() == 1 && record.recordings[0].complete
+    );
+    let sample = movies(&dir).remove(0);
+    let sync = orange_capture::player::measure_sync(&sample, |_| true).unwrap();
+    assert!(sync.abs_p95_ms <= 100. && sync.pairs.len() >= 5 && sync.missing == 0);
+    assert!(panel.rehearsing());
+    preload::click(&mut panel, &mut editor, "恢复推流设置");
+    assert!(!panel.busy() && panel.review.is_none() && !panel.rehearsing());
+    assert_eq!(
+        gate.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    drop(gate);
+    receiver.active =
+        Some(worker::Run::start(receiver.exe.clone(), config, egui::Context::default()).unwrap());
+    wait(receiver.active.as_ref().unwrap(), |s| s["source"] == "idle");
+    begin(&mut panel, &editor);
+    let live = wait(panel.active.as_ref().unwrap(), |s| {
+        s["destinations"][0]["state"] == "sending"
+            && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 3300
+    });
+    assert_ne!(live["session_id"], first);
+    wait(receiver.active.as_ref().unwrap(), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 7400
+    });
+    stop(&mut panel);
+    let received = wait(receiver.active.as_ref().unwrap(), |s| {
+        s["source"] == "idle" && s["ingest"]["connections"] == 1
+    });
+    assert!(received["ingest"]["video_packets"].as_u64().unwrap() >= 60);
+    stop(&mut receiver);
+    assert_eq!(
+        relay_gate.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    let received_log = orange_sessions::record(
+        &background::root(),
+        2,
+        received["session_id"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert!(
+        received_log.outputs.is_empty()
+            && received_log.recordings.len() == 1
+            && received_log.recordings[0].complete
+    );
+    let mut clips = movies(&inbox);
+    assert_eq!(clips.len(), 1);
+    let captured = clips.remove(0);
+    let info = orange_program::recording::recovery::inspect(&captured).unwrap();
+    assert!(info.indexed && info.frames >= 125 && info.audio_packets > 200);
+    let actual = orange_capture::player::measure_sync(&captured, |_| true).unwrap();
+    assert!(actual.pairs.len() >= 5 && actual.abs_p95_ms <= 100. && actual.missing == 0);
+    let second =
+        orange_sessions::record(&background::root(), 1, live["session_id"].as_str().unwrap())
+            .unwrap();
+    assert_eq!(second.outputs.len(), 1);
+    let target = &second.outputs[0];
+    assert_eq!(target.canvas, "portrait");
+    assert_eq!(target.connections.total, 1);
+    assert_eq!(target.retries, 0);
+    assert!(target.bytes > 0);
+    let result = json!({"version":env!("CARGO_PKG_VERSION"),"connections_before_confirmation":0,"forwarded_while_record_only":0,
+        "pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms,"live_bytes":target.bytes,"live_connections":target.connections.total,"live_canvas":target.canvas,
+        "receiver_frames":info.frames,"receiver_audio":info.audio_packets,
+        "receiver_pairs":actual.pairs.len(),"receiver_abs_p95_ms":actual.abs_p95_ms});
+    fs::write(
+        dir.join("result.json"),
+        serde_json::to_vec_pretty(&result).unwrap(),
+    )
+    .unwrap();
+    println!("Rehearsal {result}");
+}
+
+#[test]
 #[ignore = "native worker in an isolated empty profile, test bars only"]
 fn independent_local_recording() {
     let (dir, editor, mut panel) = prepare("local");

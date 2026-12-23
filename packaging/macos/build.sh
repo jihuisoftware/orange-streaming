@@ -118,6 +118,9 @@ fi
 export ORANGE_OUTPUT_TEST_HOME="$out/output"
 mkdir "$ORANGE_OUTPUT_TEST_HOME"
 export ORANGE_TEST_MEDIA_WORKER="$app/Contents/MacOS/orange-media-worker"
+mkdir "$out/rehearsal"
+ORANGE_OUTPUT_TEST_HOME="$out/rehearsal" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
+test -s "$out/rehearsal/only-record/result.json"
 cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 test -s "$out/output/local/sync.json"

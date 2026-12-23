@@ -114,6 +114,9 @@ impl Panel {
         #[cfg(any(windows, unix))]
         editor.use_capture_scope(&orange_capture::Scope::new(&self.token, self.exe.clone()));
         self.active = Some(run);
+        // An attached programme has its own immutable routes. Never restore
+        // a different draft's keys after bringing this controller back.
+        self.parked.clear();
         self.destinations = targets;
         self.external = external;
         self.host.enabled = host;
