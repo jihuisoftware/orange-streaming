@@ -23,6 +23,8 @@
 
 首轮[托管数据](evidence/native-0.2.69.json)中，Windows Server 2025 验证了仅录不推、恢复后一次连接、193 帧竖屏收流和安装升级。Intel Mac 的音频自检通过，Windows 发出的场景和旧房间经 Intel Mac 修改后也成功返回。随后 Intel Mac 的十秒节目试录未达到帧率检查要求。该项要求至少七个有效样本且平均帧率达到目标的 95%，本次日志没有保留具体均值或样本数。后续的 Mac 录像排练和临时磁盘映像检查没有运行。Apple 芯片任务未获运行机，工作流未通过。
 
+[同一提交第二次运行](https://github.com/jihuisoftware/orange-streaming/actions/runs/51379614617/attempts/2)中，Intel Mac 合成试录平均 24.70 fps，九次同步配对，绝对偏差 P95 为 0 ms。仅录像排练未连接暂存的目标，恢复后竖屏接收 192 帧、360 个音频包。独立音频共享自检在核对 3,200 个采样后发现丢弃 160 个采样，未通过。临时满盘检查未运行。Apple 芯片任务仍被取消。两轮结果分开保留，不合并判定为通过。
+
 ## 2026-12-23 · Windows 0.2.68 逐次连接核对发送量与观看结果
 
 [代码](https://github.com/jihuisoftware/orange-streaming/commit/c4bd72b57c0554650a6924a4bb0f4c716f304958) · [Windows 样本](evidence/windows-0.2.68.json) · [工作台使用说明](studio-output.md#重连后核对观看结果)

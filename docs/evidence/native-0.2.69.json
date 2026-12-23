@@ -199,5 +199,98 @@
         "missing_fixture_job": 158770614926
       }
     }
+  },
+  "retry": {
+    "attempt": 2,
+    "overall": "failure",
+    "macos": {
+      "x86_64": {
+        "job": 158775972683,
+        "trial": {
+          "version": "0.2.69",
+          "os": "macos",
+          "arch": "x86_64",
+          "recording_ms": 10005,
+          "mean_fps": 24.7,
+          "previews": 47,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        },
+        "storage": [],
+        "rehearsal": {
+          "abs_p95_ms": 0,
+          "connections_before_confirmation": 0,
+          "forwarded_while_record_only": 0,
+          "live_bytes": 131120,
+          "live_canvas": "portrait",
+          "live_connections": 1,
+          "pairs": 6,
+          "receiver_abs_p95_ms": 0,
+          "receiver_audio": 360,
+          "receiver_frames": 192,
+          "receiver_pairs": 7,
+          "version": "0.2.69"
+        },
+        "os_version": "15.8.3",
+        "audio": {
+          "gaps": 0,
+          "verified_samples": 3200,
+          "max_delivery_gap_us": 47359,
+          "min_queued_ms": 106,
+          "max_late_us": 2670,
+          "dropped": 160
+        },
+        "enospc_padding_bytes": null,
+        "failed": "audio continuity",
+        "handoff_job": 158797708741,
+        "handoff": {
+          "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+          "commit": "48c2d3eb9897ad7354653d0a42250f8233cd71a0",
+          "version": "0.2.69",
+          "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+          "room": {
+            "version": "0.2.69",
+            "stages": [
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              },
+              {
+                "os": "macos",
+                "arch": "x86_64"
+              },
+              {
+                "os": "windows",
+                "arch": "x86_64"
+              }
+            ],
+            "mac_native_edit": true,
+            "sha256": [
+              "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+              "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+            ],
+            "sizes": [
+              620085,
+              620079
+            ],
+            "scenes": 4,
+            "distinct_images": 2,
+            "distinct_media": 1,
+            "bundled_actors": 1,
+            "changed": [
+              "opening",
+              "text",
+              "portrait_camera_crop",
+              "landscape_avatar_x"
+            ]
+          }
+        }
+      },
+      "aarch64": {
+        "job": 158775971969,
+        "result": "cancelled",
+        "missing_fixture_job": 158797708654
+      }
+    }
   }
 }
