@@ -22,27 +22,7 @@ use std::{
 };
 
 const MAX_PACKETS: usize = 192;
-pub fn check_directory(spec: &Recording) -> Result<Option<u64>, &'static str> {
-    use std::io::Write;
-    let path = &spec.directory;
-    if !path.is_dir() {
-        return Err("录像目录不存在，请重新选择目录");
-    }
-    let free = writer::available(path);
-    spec.check_space(free).map_err(Fault::label)?;
-    let mut probe = tempfile::Builder::new()
-        .prefix(".orange-check-")
-        .tempfile_in(path)
-        .map_err(|_| "录像目录不可写，请检查目录权限")?;
-    probe
-        .write_all(b"Orange Streaming")
-        .and_then(|()| probe.as_file().sync_all())
-        .map_err(|_| "录像目录试写失败，请检查磁盘空间与权限")?;
-    probe
-        .close()
-        .map_err(|_| "无法清理录像目录中的临时检查文件，请检查目录权限")?;
-    Ok(free)
-}
+
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 enum Item {

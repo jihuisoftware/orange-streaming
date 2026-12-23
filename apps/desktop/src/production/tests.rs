@@ -396,13 +396,28 @@ fn independent_dual_output() {
         s["destinations"][1]["state"] == "sending"
             && s["destinations"][1]["connection"] != initial["destinations"][1]["connection"]
     });
-    run.send(json!({"command":"stop_recording","expected_run":resumed["recording"]["run"]}));
+    preload::click(&mut panel, &mut next, "停止录像，继续推流");
+    preload::click(&mut panel, &mut next, "取消停录");
+    preload::click(&mut panel, &mut next, "停止录像，继续推流");
+    preload::click(&mut panel, &mut next, "确认停止录像");
+    let run = panel.active.as_ref().unwrap();
     let stopped = wait(run, |s| {
         s["recording"]["state"] == "stopped" && s["recording"]["can_restart"] == true
     });
-    let mut local = default_recording(dir.clone());
-    local.canvas = Some(Canvas::Portrait);
-    run.send(json!({"command":"start_recording","recording":local,"expected_run":stopped["recording"]["run"]}));
+    panel.record_live.select(
+        stopped["session_id"].as_str().unwrap(),
+        stopped["recording"]["run"].as_u64().unwrap(),
+        dir.clone(),
+        Some(Canvas::Portrait),
+    );
+    preload::click(&mut panel, &mut next, "检查录像目录");
+    panel.record_live.wait_for_check();
+    assert_eq!(
+        panel.active.as_ref().unwrap().state().snapshot["recording"]["state"],
+        "stopped"
+    );
+    preload::click(&mut panel, &mut next, "确认开始录像");
+    let run = panel.active.as_ref().unwrap();
     let restarted = wait(run, |s| {
         s["recording"]["state"] == "recording"
             && s["recording"]["canvas"] == "portrait"

@@ -10,6 +10,7 @@ pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod monitor;
 mod preload;
+mod record_live;
 #[cfg(test)]
 mod tests;
 pub(crate) mod worker;
@@ -56,6 +57,7 @@ pub(crate) struct Panel {
     encoder: encoder::Picker,
     inputs: inputs::Panel,
     recording: Option<Recording>,
+    record_live: record_live::Panel,
     destinations: Vec<Destination>,
     review: Option<Review>,
     active: Option<worker::Run>,
@@ -179,6 +181,7 @@ impl Panel {
             encoder: Default::default(),
             inputs: Default::default(),
             recording: None,
+            record_live: Default::default(),
             destinations: vec![],
             active: None,
             review: None,
@@ -494,6 +497,7 @@ impl Panel {
                     Ok(()) => "本场输出已结束，媒体进程已退出".into(),
                 };
                 self.active = None;
+                self.record_live = Default::default();
                 self.preload = Default::default();
                 if self.background.attached {
                     self.background.attached = false;
@@ -884,9 +888,6 @@ impl Panel {
                 if matches!(status,"recording"|"paused")&&ui.button(if status=="paused"{"继续录像"}else{"暂停录像"}).clicked(){
                     run.send(json!({"command":"pause_recording","paused":status!="paused","expected_run":rec["run"]}));
                 }
-                if !self.destinations.is_empty()&&matches!(status,"recording"|"paused"|"waiting_keyframe")&&ui.button("停止录像，继续推流").clicked(){
-                    run.send(json!({"command":"stop_recording","expected_run":rec["run"]}));
-                }
                 if let Some(e)=rec["error"].as_str(){ui.colored_label(ui.visuals().error_fg_color,e);}
             });
             dashboard::storage(ui, rec, status);
@@ -894,28 +895,9 @@ impl Panel {
                 ui.weak("原录像正在收尾。请选其他目录重新录制。");
             }
         }
-        if !self.destinations.is_empty()
-            && (rec.is_null() || rec["can_restart"] == true || rec["can_redirect"] == true)
-        {
-            ui.horizontal_wrapped(|ui|{
-                if self.external{
-                    if ui.button("另录原画幅 MP4…").clicked() && let Some(path)=rfd::FileDialog::new().pick_folder(){
-                        let mut recording=default_recording(path);
-                        recording.canvas=None;
-                        run.send(json!({"command":"start_recording","expected_run":rec["run"].as_u64().unwrap_or(0),"recording":recording}));
-                    }
-                    return;
-                }
-                for c in [Canvas::Landscape,Canvas::Portrait]{
-                    if !self.has_canvas(c){continue}
-                    if ui.button(format!("另录 {} MP4…",c.label())).clicked() &&
-                        let Some(path)=rfd::FileDialog::new().pick_folder(){
-                        let mut recording=default_recording(path);
-                        recording.canvas=Some(c);
-                        run.send(json!({"command":"start_recording","expected_run":rec["run"].as_u64().unwrap_or(0),"recording":recording}));
-                    }
-                }
-            });
+        if !self.destinations.is_empty() && !self.ending {
+            let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
+            self.record_live.show(ui, run, s, self.external, available);
         }
         for (i, d) in s["destinations"]
             .as_array()

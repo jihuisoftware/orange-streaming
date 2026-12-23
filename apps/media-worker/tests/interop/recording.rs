@@ -5,6 +5,9 @@ const ID: &str = "aaaabbbbccccdddd1111222233334444";
 mod mp4;
 #[path = "silent_link.rs"]
 mod silent_link;
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "storage_volume.rs"]
+mod storage_volume;
 
 fn session() -> Value {
     json!({"id":ID,"room_id":1,"revision":1,"actor_key":"test_pattern","title":"本机录像测试"})

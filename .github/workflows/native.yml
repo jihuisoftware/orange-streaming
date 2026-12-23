@@ -54,6 +54,12 @@ jobs:
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           if ($child.ExitCode -ne 0 -or (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).passed -ne $true) { throw 'The local programme did not pass' }
           node tools/test-support/native-trial-report.mjs $file
+      - name: Verify recording reserve and two RTMP receivers
+        run: |
+          $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+          $report = cargo test --locked -p orange-media-worker --test interop recording::storage_volume::native_reserve_stops_only_the_recording -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Storage isolation ')) { throw 'Missing storage verification' }
 
       - name: Fetch the pinned pre-guard MSI source
         if: github.event_name != 'pull_request'
@@ -157,6 +163,19 @@ jobs:
         if: "!cancelled() && hashFiles('target/installer/mac-*/programme.json') != ''"
         run: |
           node tools/test-support/native-trial-report.mjs target/installer/mac-*/programme.json
+      - name: Verify recording isolation on a full 96 MiB disposable image
+        if: github.event_name != 'pull_request'
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          test -x "$1"
+          export ORANGE_TEST_PROGRAM_WORKER="$1"
+          set -o pipefail
+          report="$RUNNER_TEMP/storage.log"
+          cargo test --target "$host" --locked -p orange-media-worker --test interop recording::storage_volume::disk_image::isolated_full_volume_preserves_both_destinations -- --ignored --exact --nocapture | tee "$report"
+          grep -q 'Disposable volume reached ENOSPC' "$report"
+          grep -q 'Storage isolation ' "$report"
 
   send:
     name: Export Windows fixtures

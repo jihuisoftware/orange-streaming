@@ -86,7 +86,7 @@ impl Container {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recording {
     #[serde(default = "default_reserve", skip_serializing_if = "legacy_reserve")]

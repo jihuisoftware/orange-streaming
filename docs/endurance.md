@@ -97,6 +97,20 @@ cargo test --workspace --locked --test interop -- recording::locked_recording_fi
 
 如需查看故障注入测试的汇总报告，在本地将 `$storageRun` 设置为该次 `storage-*` 目录，运行 `node tools/test-support/storage-report.mjs $storageRun`。脚本核对六次录制、诊断文件和分段数量，并生成静态 HTML。
 
+### 实际剩余空间与双路收流
+
+以下用例使用发布版媒体进程。先确认临时卷有 1 GiB 至 1 TiB 可用空间。在 Windows 临时目录中最多写入 32 MiB 测试数据，通过提高本次录像的预留值触发保护。不要填满系统盘。
+
+```powershell
+cargo build --release --locked -p orange-media-worker
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+cargo test --locked -p orange-media-worker --test interop recording::storage_volume::native_reserve_stops_only_the_recording -- --ignored --exact --nocapture
+```
+
+Mac 在[原生构建](../.github/workflows/native.yml)中使用打包的媒体进程。仅在新建并核对设备号和容量的 96 MiB HFS+ 临时磁盘映像中执行写满测试。检查填充文件是否收到系统的 `ENOSPC`，另行记录录像写入线程实际报告的原因。预留保护可能先于写入错误生效。
+
+复核日志中的 `Storage isolation`。录像停下后换目录和画幅重新开始。期间横竖两路回环 RTMP 连接标识应不变，重试与跳帧数应为零。检查已完成分段，解码两路接收文件和恢复后的录像，核对同步脉冲无缺失、绝对音画偏差 P95 不超过 100 毫秒。此测试不覆盖物理盘突然拔出或断电。
+
 ## 尚需独立验收
 
 此测试不测 GPU 显存、真实设备、平台、模型或角色负载。真实双平台 4 小时仍需两个不同的授权账号、观看端复核与故障演练。24 小时验收仍需两个团队、两间房、两个独立工作节点、四路接收，定期切场、对话、插播、打断，并记录显存、进程资源及隔离恢复情况。详见[发布标准](roadmap.md)。

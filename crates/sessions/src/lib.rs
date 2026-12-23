@@ -4,6 +4,7 @@ pub mod background;
 mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
+pub mod storage;
 pub use answers::Answer;
 pub mod timeline;
 use orange_program::{recording::Run as RecordingRun, rundown::Rundown};

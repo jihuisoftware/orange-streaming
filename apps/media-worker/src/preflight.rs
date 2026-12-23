@@ -258,7 +258,7 @@ pub fn inspect(raw: &str) -> Report {
                 "外部输入需为 H.264 和常用采样率的单声道或双声道 AAC-LC",
             );
         }
-        match crate::recording::check_directory(rec) {
+        match orange_sessions::storage::check_directory(rec) {
             Ok(Some(bytes)) => r.add(
                 "录像目录",
                 if bytes.saturating_sub(rec.reserve_bytes()) < 1024 * 1024 * 1024 {
