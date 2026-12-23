@@ -319,6 +319,11 @@ pub async fn serve(raw: &str) -> io::Result<()> {
     if !valid {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    #[cfg(target_os = "macos")]
+    if matches!(&spec.target, Input::Audio(_)) {
+        // The dedicated broker's current-thread runtime serves all readers.
+        relay::schedule_audio_thread();
+    }
     run(spec, OnceLock::new()).await
 }
 async fn run(spec: Spec, source: OnceLock<Producer>) -> io::Result<()> {

@@ -249,9 +249,14 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
         let input = &s["microphone"];
         if last.is_some() || out.stream.pcm[0] != 0 {
             min_queued_ms = min_queued_ms.min(input["buffered_ms"].as_u64().unwrap_or(0));
+            let delivery_us = sources
+                .mic
+                .as_ref()
+                .and_then(|t| t.as_ref().ok())
+                .map(|t| t.delivery_gap().as_micros());
             let metrics = |verified| {
                 json!({"verified_samples":verified,"gaps":input["gaps"],"dropped":input["dropped"],
-                "min_queued_ms":min_queued_ms,"max_late_us":max_late_us})
+                "min_queued_ms":min_queued_ms,"max_late_us":max_late_us,"max_delivery_gap_us":delivery_us})
             };
             let id = input["instance"]
                 .as_u64()

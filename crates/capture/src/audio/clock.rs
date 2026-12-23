@@ -171,7 +171,7 @@ mod tests {
     fn four_hour_queue_model() {
         for fps in [25, 30] {
             let n = 48000 / fps;
-            for reserve in [n / 2, n.max(1920)] {
+            for reserve in [n / 2, n.max(1920), n.max(2880)] {
                 for ppm in [-1000, -250, 0, 250, 1000] {
                     let mut control = Recovery::default();
                     let mut read = 0;

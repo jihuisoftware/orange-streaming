@@ -46,6 +46,14 @@ pub fn devices(kind: Kind) -> Result<Devices, &'static str> {
 }
 
 const MAX_FRAMES: usize = SAMPLES * 4;
+// Keep a 60 ms lead on the Unix-domain Mac transport. This gives two
+// extra 10 ms packet periods for a late producer or subscriber to recover.
+// Both platforms retain the same 160 ms hard cap and staleness cutoff.
+const SHARED_RESERVE: usize = if cfg!(target_os = "macos") {
+    2880
+} else {
+    1920
+};
 #[derive(Default)]
 struct Buffer {
     #[cfg(any(windows, unix))]
@@ -62,6 +70,7 @@ struct Buffer {
     recovery: clock::Recovery,
     adjusted: i64,
     last: Option<Instant>,
+    longest_delivery: Duration,
     active: bool,
     error: Option<&'static str>,
     dropped: u64,
@@ -73,7 +82,7 @@ impl Buffer {
     // The direct device path has no extra producer process.
     fn reserve(&self, n: usize) -> usize {
         if self.instance.is_some() {
-            n.max(SAMPLES)
+            n.max(SHARED_RESERVE)
         } else {
             n / 2
         }
@@ -110,6 +119,13 @@ impl Buffer {
     }
     #[cfg(any(windows, unix, test))]
     fn submit(&mut self, samples: &[i16], now: Instant, reset: bool) {
+        if let Some(previous) = self.last
+            && !reset
+        {
+            self.longest_delivery = self
+                .longest_delivery
+                .max(now.saturating_duration_since(previous));
+        }
         if reset
             || self.last.is_some_and(|last| {
                 now.saturating_duration_since(last) > Duration::from_millis(160)
@@ -384,6 +400,12 @@ impl Track {
         b.active = false;
         b.discontinuity = true;
     }
+    /// Maximum observed inter-packet time, including a currently delayed packet.
+    pub fn delivery_gap(&self) -> Duration {
+        let b = self.0.lock().unwrap();
+        b.longest_delivery
+            .max(b.last.map_or(Duration::ZERO, |at| at.elapsed()))
+    }
     pub fn health(&self) -> Health {
         let b = self.0.lock().unwrap();
         Health {
@@ -454,6 +476,19 @@ mod tests {
         }
     }
     #[test]
+    fn delivery_time_records_late_packets_separately_from_reader_gaps() {
+        let mut b = Buffer::default();
+        b.opened();
+        let start = Instant::now();
+        for ms in [0, 10, 66, 76] {
+            b.submit(&[10; 480], start + Duration::from_millis(ms), false);
+        }
+        assert_eq!(b.longest_delivery, Duration::from_millis(56));
+        assert_eq!((b.gaps, b.dropped), (0, 0));
+        b.submit(&[10; 480], start + Duration::from_millis(200), true);
+        assert_eq!(b.longest_delivery, Duration::from_millis(56));
+    }
+    #[test]
     fn shared_thirty_fps_absorbs_coalesced_ten_ms_packets_without_inserting_silence() {
         let now = Instant::now();
         let mut b = Buffer {
@@ -488,7 +523,7 @@ mod tests {
         }
         assert_eq!(pcm, counter[..8000]);
         assert_eq!((b.gaps, b.dropped), (0, 0));
-        assert_eq!(b.reserve(1920), 1920);
+        assert_eq!(b.reserve(1920), SHARED_RESERVE);
         b.instance = None;
         assert_eq!(b.reserve(1600), 800);
     }
@@ -500,16 +535,20 @@ mod tests {
             let mut b = track.0.lock().unwrap();
             b.opened();
             b.instance = Some(2);
-            b.submit(&[42; 3519], now, false);
+            b.submit(&[42; 1599 + SHARED_RESERVE], now, false);
         }
         assert!(track.first_block::<1600>().unwrap().is_none());
-        assert_eq!(track.0.lock().unwrap().data.len(), 3519);
+        assert_eq!(track.0.lock().unwrap().data.len(), 1599 + SHARED_RESERVE);
         track.0.lock().unwrap().submit(&[42], now, false);
         let first = track.first_block::<1600>().unwrap().unwrap();
         assert_eq!(first.pcm, [42; 1600]);
         assert!(first.reset);
         let mut b = track.0.lock().unwrap();
-        b.submit(&[44; 4000], now - Duration::from_millis(400), true);
+        b.submit(
+            &[44; 1600 + SHARED_RESERVE],
+            now - Duration::from_millis(400),
+            true,
+        );
         drop(b);
         assert!(track.first_block::<1600>().unwrap().is_none());
         track.0.lock().unwrap().disconnected("lost");

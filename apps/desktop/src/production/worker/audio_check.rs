@@ -38,6 +38,7 @@ fn programme_metrics(message: &Value) -> Value {
         "dropped",
         "min_queued_ms",
         "max_late_us",
+        "max_delivery_gap_us",
     ] {
         if let Some(v) = message["metrics"][field].as_u64() {
             result[field] = json!(v);

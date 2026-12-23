@@ -147,6 +147,22 @@ fn run_probe_clock(mut publish: impl FnMut() -> bool) -> io::Result<()> {
     }
     Ok(())
 }
+#[cfg(target_os = "macos")]
+pub(crate) fn schedule_audio_thread() {
+    unsafe extern "C" {
+        fn qos_class_self() -> libc::c_uint;
+        fn pthread_set_qos_class_self_np(class: libc::c_uint, relative: libc::c_int)
+        -> libc::c_int;
+    }
+    // SAFETY: only the calling thread is affected. These threads perform
+    // dedicated PCM work for their lifetime. Preserve a higher inherited QoS.
+    unsafe {
+        let requested = dispatch2::DispatchQoS::UserInitiated.0;
+        if qos_class_self() < requested {
+            let _ = pthread_set_qos_class_self_np(requested, 0);
+        }
+    }
+}
 fn launch(name: &str, run: impl FnOnce(Owner) + Send + 'static) -> Result<Track, &'static str> {
     let slot = Arc::new(Mutex::new(Buffer::default()));
     let owner = Arc::downgrade(&slot);
@@ -154,19 +170,7 @@ fn launch(name: &str, run: impl FnOnce(Owner) + Send + 'static) -> Result<Track,
         .name(name.into())
         .spawn(move || {
             #[cfg(target_os = "macos")]
-            {
-                unsafe extern "C" {
-                    fn pthread_set_qos_class_self_np(
-                        class: libc::c_uint,
-                        relative: libc::c_int,
-                    ) -> libc::c_int;
-                }
-                // SAFETY: a documented class and neutral offset on this new
-                // thread only. Keep the inherited policy if macOS declines.
-                let _ = unsafe {
-                    pthread_set_qos_class_self_np(dispatch2::DispatchQoS::UserInitiated.0, 0)
-                };
-            }
+            schedule_audio_thread();
             run(owner)
         })
         .map_err(|_| "无法创建共享音频线程")?;
@@ -455,7 +459,7 @@ mod tests {
         let mut cursor = Cursor::default();
         let mut client = Buffer::default();
         assert!(apply(&mut client, cursor.read(&source, true, now), 71, now));
-        source.submit(&[213; 4000], now, false);
+        source.submit(&[213; 1600 + super::super::SHARED_RESERVE], now, false);
         assert!(apply(
             &mut client,
             cursor.read(&source, false, now),
@@ -474,7 +478,7 @@ mod tests {
         assert_eq!(client.take_block::<1600>(now), [0; 1600]);
         assert!(client.discontinuity);
         source.opened();
-        source.submit(&[-91; 4000], now, false);
+        source.submit(&[-91; 1600 + super::super::SHARED_RESERVE], now, false);
         assert!(apply(
             &mut client,
             cursor.read(&source, false, now),

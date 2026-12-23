@@ -39,6 +39,7 @@ for(let i=0;i<n;i++){
     assert.equal(r.programme.dropped,0);
     assert.ok(Number.isSafeInteger(r.programme.min_queued_ms) && r.programme.min_queued_ms>=0 && r.programme.min_queued_ms<=160);
     assert.ok(Number.isSafeInteger(r.programme.max_late_us) && r.programme.max_late_us>=0);
+    assert.ok(Number.isSafeInteger(r.programme.max_delivery_gap_us) && r.programme.max_delivery_gap_us>0);
     assert.ok(Number.isInteger(r.switch_sample)&&r.switch_sample>=96000&&r.switch_sample%1600===0);
     assert.equal(r.cancelled,true);
     assert.equal(r.stale_rejected,true);
