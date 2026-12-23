@@ -133,6 +133,11 @@ mod tests {
     #[ignore = "requires native H.264 and AAC encoders"]
     fn produces_avc_aac_headers_and_periodic_keyframes() {
         let mut enc = VideoEncoder::new(320, 180, &Profile::default()).unwrap();
+        #[cfg(target_os = "macos")]
+        assert!(
+            enc.has_source_pool(),
+            "VideoToolbox source pool unavailable"
+        );
         let mut sound = AudioEncoder::new().unwrap();
         let headers = [enc.header().unwrap(), sound.header().unwrap()];
         assert!(matches!(&headers[0],Message::Video(0,v) if v.starts_with(&[0x17,0,0,0,0,1])));

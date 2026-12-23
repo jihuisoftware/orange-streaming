@@ -10,8 +10,11 @@ use objc2_core_media::{
 };
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
-    CVPixelBufferGetDataSize, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
-    CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_32BGRA,
+    CVPixelBufferGetDataSize, CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType,
+    CVPixelBufferGetWidth, CVPixelBufferIsPlanar, CVPixelBufferLockBaseAddress,
+    CVPixelBufferLockFlags, CVPixelBufferPool, CVPixelBufferUnlockBaseAddress,
+    kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
+    kCVPixelFormatType_32BGRA,
 };
 use objc2_video_toolbox::*;
 use orange_program::video::{Encoder, Profile};
@@ -101,6 +104,7 @@ impl Drop for Session {
 }
 pub struct VideoEncoder {
     session: Session,
+    pool: Option<CFRetained<CVPixelBufferPool>>,
     width: usize,
     height: usize,
     header: Bytes,
@@ -126,6 +130,20 @@ impl VideoEncoder {
         // All properties are set before the first frame. No reordered frames:
         // the wire format uses a zero composition offset and decode time = PTS.
         let session = unsafe {
+            // Ask VideoToolbox to negotiate a source pool for the exact
+            // packed input format that this encoder writes.
+            let source = CFDictionary::from_slices(
+                &[
+                    kCVPixelBufferPixelFormatTypeKey,
+                    kCVPixelBufferWidthKey,
+                    kCVPixelBufferHeightKey,
+                ],
+                &[
+                    &*CFNumber::new_i32(kCVPixelFormatType_32BGRA as i32),
+                    &*CFNumber::new_i32(w as i32),
+                    &*CFNumber::new_i32(h as i32),
+                ],
+            );
             check(
                 VTCompressionSession::create(
                     None,
@@ -133,7 +151,7 @@ impl VideoEncoder {
                     h as i32,
                     kCMVideoCodecType_H264,
                     None,
-                    None,
+                    Some(source.as_opaque()),
                     None,
                     None,
                     ptr::null_mut(),
@@ -170,6 +188,9 @@ impl VideoEncoder {
             session
         };
         let mut encoder = Self {
+            // SAFETY: the prepared session outlives all frame submissions.
+            // No compression properties change after preparation.
+            pool: unsafe { session.0.pixel_buffer_pool() },
             session,
             width: w as usize,
             height: h as usize,
@@ -192,7 +213,11 @@ impl VideoEncoder {
         }
         let mut raw = ptr::null_mut();
         unsafe {
-            check(
+            let status = if let Some(pool) = &self.pool {
+                // Request a new lease for each frame. The compressor may
+                // still retain an older buffer after its callback returns.
+                CVPixelBufferPool::create_pixel_buffer(None, pool, NonNull::from(&mut raw))
+            } else {
                 CVPixelBufferCreate(
                     None,
                     w,
@@ -200,10 +225,17 @@ impl VideoEncoder {
                     kCVPixelFormatType_32BGRA,
                     None,
                     NonNull::from(&mut raw),
-                ),
-                "创建视频画面",
-            )?;
+                )
+            };
+            check(status, "创建视频画面")?;
             let buffer = CFRetained::from_raw(NonNull::new(raw).ok_or("missing pixel buffer")?);
+            if CVPixelBufferGetWidth(&buffer) != w
+                || CVPixelBufferGetHeight(&buffer) != h
+                || CVPixelBufferGetPixelFormatType(&buffer) != kCVPixelFormatType_32BGRA
+                || CVPixelBufferIsPlanar(&buffer)
+            {
+                return Err("invalid encoder source buffer layout".into());
+            }
             let flags = CVPixelBufferLockFlags::empty();
             check(CVPixelBufferLockBaseAddress(&buffer, flags), "锁定视频画面")?;
             let pitch = CVPixelBufferGetBytesPerRow(&buffer);
@@ -254,10 +286,12 @@ impl VideoEncoder {
             },
         );
         unsafe {
-            let force = CFDictionary::from_slices(
-                &[kVTEncodeFrameOptionKey_ForceKeyFrame],
-                &[CFBoolean::new(true)],
-            );
+            let force = key.then(|| {
+                CFDictionary::from_slices(
+                    &[kVTEncodeFrameOptionKey_ForceKeyFrame],
+                    &[CFBoolean::new(true)],
+                )
+            });
             let pts = CMTime::new(at.try_into()?, RATE as i32);
             let duration = CMTime::new(self.step as i64, RATE as i32);
             check(
@@ -265,7 +299,7 @@ impl VideoEncoder {
                     &buffer,
                     pts,
                     duration,
-                    key.then_some(force.as_opaque()),
+                    force.as_ref().map(|options| options.as_opaque()),
                     ptr::null_mut(),
                     RcBlock::as_ptr(&callback),
                 ),
@@ -275,6 +309,10 @@ impl VideoEncoder {
         }
         rx.recv_timeout(Duration::from_secs(3))
             .map_err(|_| "H.264 编码器未返回画面")?
+    }
+    #[cfg(test)]
+    pub(super) fn has_source_pool(&self) -> bool {
+        self.pool.is_some()
     }
     pub fn header(&self) -> Result<Message> {
         Ok(Message::Video(0, self.header.clone()))

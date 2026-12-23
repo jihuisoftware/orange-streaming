@@ -47,6 +47,66 @@ impl Rate {
     }
 }
 
+/// Cumulative programme-thread work at the latest frame-rate report. Excludes
+/// waiting for the next tick. Frame lateness and network delivery are separate.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameWork {
+    pub frames: u64,
+    pub over_budget: u64,
+    pub inputs_us: u64,
+    pub composition_us: u64,
+    pub publish_us: u64,
+    pub peak_us: u64,
+}
+
+impl FrameWork {
+    pub fn observe(&mut self, rate: Rate, stages: [std::time::Duration; 3]) {
+        let [inputs, composition, publish] = stages;
+        let us = |value: std::time::Duration| u64::try_from(value.as_micros()).unwrap_or(u64::MAX);
+        let total = inputs.saturating_add(composition).saturating_add(publish);
+        self.frames = self.frames.saturating_add(1);
+        if total.as_nanos() * u128::from(rate.fps()) > 1_000_000_000 {
+            self.over_budget = self.over_budget.saturating_add(1);
+        }
+        self.inputs_us = self.inputs_us.saturating_add(us(inputs));
+        self.composition_us = self.composition_us.saturating_add(us(composition));
+        self.publish_us = self.publish_us.saturating_add(us(publish));
+        self.peak_us = self.peak_us.max(us(total));
+    }
+}
+
+#[test]
+fn frame_budget_counts_slow_frames_at_the_selected_rate_without_rounding() {
+    use std::time::Duration;
+    let mut work = FrameWork::default();
+    let stages = [
+        Duration::from_millis(3),
+        Duration::from_millis(9),
+        Duration::from_millis(28),
+    ];
+    work.observe(Rate::Fps25, stages);
+    assert_eq!(work.over_budget, 0);
+    work.observe(Rate::Fps30, stages);
+    for tail in [33_333_333, 33_333_334] {
+        work.observe(
+            Rate::Fps30,
+            [Duration::ZERO, Duration::ZERO, Duration::from_nanos(tail)],
+        );
+    }
+    assert_eq!(
+        work,
+        FrameWork {
+            frames: 4,
+            over_budget: 2,
+            inputs_us: 6000,
+            composition_us: 18000,
+            publish_us: 122666,
+            peak_us: 40000
+        }
+    );
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Profile {

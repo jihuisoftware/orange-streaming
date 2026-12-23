@@ -22,6 +22,37 @@ fn probe_has_no_access_to_real_sources() {
 }
 
 #[test]
+fn frame_work_is_a_cumulative_snapshot_tied_to_one_fps_report() {
+    let mut metrics = Metrics::default();
+    let work = FrameWork {
+        frames: 26,
+        over_budget: 2,
+        peak_us: 45000,
+        ..Default::default()
+    };
+    let mut snapshot = json!({"programme":{"frame":25,"actual_fps":25.0,"frame_work":work}});
+    for _ in 0..4 {
+        metrics.observe(&snapshot).unwrap();
+    }
+    assert_eq!(metrics.fps, [25.]);
+    assert_eq!(metrics.work, Some(work));
+    snapshot["programme"]["frame"] = 50.into();
+    metrics.observe(&snapshot).unwrap();
+    assert_eq!(metrics.work, None);
+    snapshot["programme"]["frame"] = 75.into();
+    snapshot["programme"]["frame_work"]["frames"] = 76.into();
+    snapshot["programme"]["frame_work"]["over_budget"] = 77.into();
+    metrics.observe(&snapshot).unwrap();
+    assert_eq!(metrics.work, None);
+    snapshot["programme"]["frame"] = 100.into();
+    snapshot["programme"]["frame_work"]["frames"] = 101.into();
+    snapshot["programme"]["frame_work"]["over_budget"] = 3.into();
+    metrics.observe(&snapshot).unwrap();
+    assert_eq!(metrics.work.unwrap().frames, 101);
+    assert_eq!(metrics.fps.len(), 4);
+}
+
+#[test]
 fn decision_checks_live_progress_sync_and_frame_rate_independently() {
     let opts = Options::default();
     let mut metrics = Metrics {
@@ -55,6 +86,12 @@ fn decision_checks_live_progress_sync_and_frame_rate_independently() {
     assert!(metrics.verdict(opts, &report).is_some());
     report.missing = 0;
     metrics.fps = vec![20.; 9];
+    assert!(metrics.verdict(opts, &report).is_some());
+    metrics.fps = vec![25.; 6];
+    assert!(metrics.verdict(opts, &report).is_some());
+    metrics.fps = vec![23.75; 7];
+    assert!(metrics.verdict(opts, &report).is_none());
+    metrics.fps = vec![23.749; 7];
     assert!(metrics.verdict(opts, &report).is_some());
     metrics.fps = vec![25.; 9];
     metrics.last_preview = Some(240000);

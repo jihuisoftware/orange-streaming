@@ -36,6 +36,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
       - run: cargo fmt --all -- --check
+      - run: node --test tools/test-support/native-trial-report.test.mjs
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --workspace --locked
       - run: dotnet tool install --tool-path target/packaging-tools wix --version 4.0.6 --allow-roll-forward
@@ -52,8 +53,8 @@ jobs:
           $app = (Resolve-Path target/release/orange-streaming.exe).Path
           $file = Join-Path $env:RUNNER_TEMP 'orange-studio-trial.json'
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
-          if ($child.ExitCode -ne 0 -or (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).passed -ne $true) { throw 'The local programme did not pass' }
           node tools/test-support/native-trial-report.mjs $file
+          if ($LASTEXITCODE -ne 0 -or $child.ExitCode -ne 0) { throw 'The local programme did not pass' }
       - name: Rehearse without publishing before restoring the target
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
@@ -171,7 +172,7 @@ jobs:
         run: |
           node tools/test-support/native-trial-report.mjs target/installer/mac-*/programme.json
       - name: Verify recording isolation on a full 96 MiB disposable image
-        if: github.event_name != 'pull_request'
+        if: "!cancelled() && github.event_name != 'pull_request' && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |
           host=$(rustc -vV | awk '/^host:/ { print $2 }')
           set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"

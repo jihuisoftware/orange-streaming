@@ -103,6 +103,10 @@ for (const [name,flags] of [["横屏 25",["--keep-sample"]],["竖屏 30",["--por
     assert.equal(r.passed,true);
     assert.ok(r.preview_pictures>=5 && r.sync.pairs.length>=9 && r.sync.missing===0 && r.sync.abs_p95_ms<=100);
     assert.ok(r.mean_fps>=(flags.includes("--30fps")?30:25)*.95);
+    assert.ok(r.fps_samples.length>=7 && r.last_preview_sample>=8*48000);
+    const work=r.frame_work;
+    assert.ok(work.frames>0 && work.over_budget<=work.frames && work.peak_us>0);
+    for(const key of ["inputs_us","composition_us","publish_us"])assert.ok(Number.isSafeInteger(work[key])&&work[key]>0);
     const text=JSON.stringify(r);
     for(const privateText of [root,data,"Orange Streaming","invalid-existing-draft","stream_key","control_token","127.0.0.1"]) {
         assert.ok(!text.includes(privateText));
@@ -116,6 +120,7 @@ for (const [name,flags] of [["横屏 25",["--keep-sample"]],["竖屏 30",["--por
     assert.equal(digest(report),saved);
     cases.push({canvas:r.canvas,video:r.video,mean_fps:+r.mean_fps.toFixed(2),duration_ms:r.recording_ms,
         bytes:r.recording_bytes,preview_pictures:r.preview_pictures,pairs:r.sync.pairs.length,
+        frame_work:work,fps_samples:r.fps_samples,capture_wall_ms:r.capture_wall_ms,
         abs_p95_ms:r.sync.abs_p95_ms,kept:keep,independent});
 }
 const noWorker=join(root,"no-worker.exe");

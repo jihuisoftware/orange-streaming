@@ -11,7 +11,7 @@ use orange_program::{
     canvas::Canvas,
     preflight::Status,
     scene::{Input, Scene},
-    video::{Profile, Rate, Resolution},
+    video::{FrameWork, Profile, Rate, Resolution},
 };
 use serde_json::{Value, json};
 use std::{
@@ -90,6 +90,7 @@ fn cancelled(stop: &AtomicBool) -> Result<()> {
 #[derive(Default)]
 struct Metrics {
     fps: Vec<f64>,
+    work: Option<FrameWork>,
     last_frame: Option<u64>,
     last_preview: Option<u64>,
     pictures: u64,
@@ -111,6 +112,13 @@ impl Metrics {
         {
             self.last_frame = Some(n);
             self.fps.push(fps);
+            // Snapshots are cumulative. Repeated polling of the same frame
+            // must not multiply either the elapsed time or the frame count.
+            self.work = serde_json::from_value::<FrameWork>(video["frame_work"].clone())
+                .ok()
+                .filter(|work| {
+                    work.frames.checked_sub(1) == Some(n) && work.over_budget <= work.frames
+                });
         }
         self.peak_bytes = self
             .peak_bytes
@@ -292,7 +300,8 @@ fn run(
         "source":"synthetic_bars_tone","target_count":0,"canvas":options.canvas,"video":options.profile(),
         "checks":checks.checks.len(),"warnings":warnings,"recording_bytes":item.bytes,
         "recording_ms":item.duration_ms,"capture_wall_ms":wall_ms,"total_ms":start.elapsed().as_millis(),
-        "preview_pictures":metrics.pictures,"fps_samples":metrics.fps,"mean_fps":metrics.average(),"peak_queued_bytes":metrics.peak_bytes,
+        "preview_pictures":metrics.pictures,"last_preview_sample":metrics.last_preview,
+        "fps_samples":metrics.fps,"mean_fps":metrics.average(),"frame_work":metrics.work,"peak_queued_bytes":metrics.peak_bytes,
         "max_write_ms":metrics.max_write_ms,"sync":sync,"passed":issue.is_none(),"issue":issue,
     });
     progress(100, None);

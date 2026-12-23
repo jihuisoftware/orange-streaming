@@ -239,16 +239,27 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
     let mut count = 0;
     let mut max_late_us = 0;
     let mut min_queued_ms = u64::MAX;
+    let mut first_queued_ms = None;
+    let mut max_queued_ms = 0;
+    let mut last_read = None;
+    let mut max_read_gap_us = 0;
     const N: usize = 1600;
     let mut clock = crate::native::programme_clock::<N>();
     for tick in 0..180u64 {
         let scheduled = clock.tick().await;
         max_late_us = max_late_us.max(scheduled.elapsed().as_micros());
+        let now = std::time::Instant::now();
+        if let Some(previous) = last_read.replace(now) {
+            max_read_gap_us = max_read_gap_us.max(now.duration_since(previous).as_micros());
+        }
         let out = sources.mix(tick * N as u64, &[0; N]);
         let s = mixer.snapshot();
         let input = &s["microphone"];
         if last.is_some() || out.stream.pcm[0] != 0 {
-            min_queued_ms = min_queued_ms.min(input["buffered_ms"].as_u64().unwrap_or(0));
+            let queued = input["buffered_ms"].as_u64().unwrap_or(0);
+            first_queued_ms.get_or_insert(queued);
+            min_queued_ms = min_queued_ms.min(queued);
+            max_queued_ms = max_queued_ms.max(queued);
             let delivery_us = sources
                 .mic
                 .as_ref()
@@ -256,7 +267,8 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
                 .map(|t| t.delivery_gap().as_micros());
             let metrics = |verified| {
                 json!({"verified_samples":verified,"gaps":input["gaps"],"dropped":input["dropped"],
-                "min_queued_ms":min_queued_ms,"max_late_us":max_late_us,"max_delivery_gap_us":delivery_us})
+                "min_queued_ms":min_queued_ms,"first_queued_ms":first_queued_ms,"max_queued_ms":max_queued_ms,
+                "max_read_gap_us":max_read_gap_us,"max_late_us":max_late_us,"max_delivery_gap_us":delivery_us})
             };
             let id = input["instance"]
                 .as_u64()

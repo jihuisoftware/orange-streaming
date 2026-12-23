@@ -84,14 +84,16 @@ fi
 test -s "$out/audio-check.json"
 
 # Exercise the installed application layout with no user profile, account
-# or input device. Only the numeric result survives this check.
+# or input device. Preserve a failing result, but let the separate local
+# rehearsal and recording checks run before enforcing the release gate.
+programme_ok=1
 if ! "$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.json"; then
+    programme_ok=0
     if [ -s "$out/programme.json" ]; then
         plutil -extract issue raw -o - "$out/programme.json" >&2 || true
     fi
-    exit 1
 fi
-test -s "$out/programme.json"
+if [ ! -s "$out/programme.json" ]; then programme_ok=0; fi
 
 # With a Windows handoff supplied, import and modify it in a clean native profile.
 # Without one this just generates a local fixture; neither case asserts a round trip.
@@ -182,6 +184,10 @@ fi
 if [ "${ORANGE_TEST_STUDIO_TEAM:-0}" = 1 ]; then
     node tools/test-support/team-studio.mjs "$out/team.json" "$target"
     test -s "$out/team.json"
+fi
+if [ "$programme_ok" != 1 ]; then
+    echo "Synthetic programme trial failed" >&2
+    exit 1
 fi
 if [ "$audio_ok" != 1 ]; then
     echo "Audio continuity check failed" >&2

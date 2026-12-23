@@ -607,11 +607,13 @@ async fn broadcast_scene<const N: usize>(
     let mut tick = 0;
     let mut measured_since = Instant::now();
     let mut measured_frames = 0;
+    let mut work = orange_program::video::FrameWork::default();
     while !*stop.borrow() {
         tokio::select! {
             _ = stop.changed() => break,
             _ = timer.tick() => {}
         }
+        let frame_start = Instant::now();
         let sample = frame_sample(tick, fps).ok_or("clock overflow")?;
         let prior = room.standby.frame();
         let levels = inputs.begin();
@@ -687,6 +689,7 @@ async fn broadcast_scene<const N: usize>(
             .as_ref()
             .and_then(|b| b.caption.as_ref())
             .or(track.caption.as_ref());
+        let paint_start = Instant::now();
         for variant in &mut variants {
             if !standby.active {
                 programme.paint(variant.canvas, picture_time, &mut variant.rgba);
@@ -704,7 +707,16 @@ async fn broadcast_scene<const N: usize>(
             }
             variant.prepare(room, tick, sample, &mixed.monitor.pcm);
         }
+        let publish_start = Instant::now();
         let delivery = publish(&mut variants, &sound)?;
+        work.observe(
+            room.config.video.rate,
+            [
+                paint_start.duration_since(frame_start),
+                publish_start.duration_since(paint_start),
+                publish_start.elapsed(),
+            ],
+        );
         if let Some(voice) = &room.voice {
             track.encoded(
                 voice,
@@ -738,7 +750,7 @@ async fn broadcast_scene<const N: usize>(
             let actual_fps =
                 (tick != 0).then(|| f64::from(measured_frames) / elapsed.as_secs_f64());
             monitor::report(json!({"programme":{
-                "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps,
+                "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps, "frame_work":work,
                 "renderer_pid":pid,"mouth":mouth,"host_available":ready,
                 "profile":room.config.video,"encoder_health":encoder_health(&variants),"video_encoders":variants.len(), "audio_encoders":audio.count()
             }}));

@@ -203,7 +203,14 @@ impl Panel {
                             number(&r["recording_bytes"]) / 1048576.
                         ),
                     ),
-                    ("节目平均帧率", format!("{:.2} fps", number(&r["mean_fps"]))),
+                    (
+                        "节目平均帧率",
+                        format!(
+                            "{:.2} fps · {} 次采样",
+                            number(&r["mean_fps"]),
+                            r["fps_samples"].as_array().map_or(0, Vec::len)
+                        ),
+                    ),
                     (
                         "音画绝对偏差 P95",
                         format!("{:.2} ms", number(&sync["abs_p95_ms"])),
@@ -223,6 +230,28 @@ impl Panel {
                     ui.end_row();
                 }
             });
+        if let Ok(work) = serde_json::from_value::<FrameWork>(r["frame_work"].clone())
+            && work.frames > 0
+        {
+            let average = |us: u64| us as f64 / work.frames as f64 / 1000.;
+            ui.collapsing("每帧处理耗时", |ui| {
+                ui.label(format!(
+                    "统计 {} 帧 · 超出单帧时间 {} 帧 · 最长 {:.1} ms",
+                    work.frames,
+                    work.over_budget,
+                    work.peak_us as f64 / 1000.
+                ));
+                ui.label(format!(
+                    "平均输入与音频 {:.2} ms · 合成与预览 {:.2} ms · 编码与分发 {:.2} ms",
+                    average(work.inputs_us),
+                    average(work.composition_us),
+                    average(work.publish_us)
+                ));
+                ui.weak(
+                    "统计到最后一次帧率上报，不含等待下一帧的时间。耗时超出单帧预算不等于丢帧。",
+                );
+            });
+        }
         if r["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,

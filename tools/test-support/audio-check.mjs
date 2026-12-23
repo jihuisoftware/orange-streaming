@@ -37,6 +37,10 @@ for(let i=0;i<n;i++){
     assert.equal(r.programme.verified_samples,96000);
     assert.equal(r.programme.gaps,0);
     assert.equal(r.programme.dropped,0);
+    const {first_queued_ms, min_queued_ms, max_queued_ms, max_read_gap_us} = r.programme;
+    assert.ok([first_queued_ms,max_queued_ms,max_read_gap_us].every(Number.isSafeInteger));
+    assert.ok(min_queued_ms<=first_queued_ms && first_queued_ms<=max_queued_ms && max_queued_ms<=160);
+    assert.ok(max_read_gap_us>0);
     assert.ok(Number.isSafeInteger(r.programme.min_queued_ms) && r.programme.min_queued_ms>=0 && r.programme.min_queued_ms<=160);
     assert.ok(Number.isSafeInteger(r.programme.max_late_us) && r.programme.max_late_us>=0);
     assert.ok(Number.isSafeInteger(r.programme.max_delivery_gap_us) && r.programme.max_delivery_gap_us>0);

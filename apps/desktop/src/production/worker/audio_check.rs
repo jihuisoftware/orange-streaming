@@ -37,6 +37,9 @@ fn programme_metrics(message: &Value) -> Value {
         "gaps",
         "dropped",
         "min_queued_ms",
+        "first_queued_ms",
+        "max_queued_ms",
+        "max_read_gap_us",
         "max_late_us",
         "max_delivery_gap_us",
     ] {
