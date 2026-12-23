@@ -24,7 +24,13 @@
 
 [0.2.66 托管记录](evidence/native-0.2.66.json)中，Windows 实装验证和 Intel Mac 场景、旧房间往返通过。Apple 芯片任务因托管资源不足未获得运行机，缺少返回文件。Intel Mac 完成试录，但创建写满测试映像失败。0.2.67 按 [hdiutil 手册](https://manp.gs/mac/1/hdiutil)改用空白可写 UDIF 映像、无分区表布局，保留系统报错。
 
-[0.2.67 原生构建与跨系统复验](https://github.com/jihuisoftware/orange-streaming/actions/runs/51341108251)独立核对。真实设备、授权双平台 4 小时试播、双物理节点 24 小时长播和正式签名发行待验。
+### 0.2.67 原生构建与双系统往返
+
+[六项托管检查](https://github.com/jihuisoftware/orange-streaming/actions/runs/51341108251)通过。[运行数据与场景摘要](evidence/native-0.2.67.json)按同一提交核对。以下均使用合成信号和本机接收端。
+
+- [Windows Server 2025](https://github.com/jihuisoftware/orange-streaming/actions/runs/51341108251/job/158612316125) 使用安装包从 0.2.62 升到 0.2.67，验证录制保护、回退和再次升级。MP4 时长字段锁定测试成功恢复 125 帧。横竖屏各解码 461 帧，单独的预留保护测试各解码 411 帧。
+- [Apple 芯片](https://github.com/jihuisoftware/orange-streaming/actions/runs/51341108251/job/158615692512)和 [Intel Mac](https://github.com/jihuisoftware/orange-streaming/actions/runs/51341108251/job/158615692557) 都使用 macOS 15.8.3。两端分别创建 96 MiB HFS+ 临时映像，填充文件写到 97,517,568 字节时收到系统 `ENOSPC`。录像线程报告预留保护，换目录后恢复。两端均核对三个完成分段，Apple 芯片横竖各解码 386 帧，Intel 横竖各解码 410 帧，零重试，配对音画绝对偏差 P95 均为 0 ms。测试完成后卸载临时映像。没有写满宿主系统盘。
+- 两条 Windows → Mac → Windows 路径均重新打开固定场景与旧房间。核对四个场景、两张图片、一份媒体和一个角色包，比较开场词、文字、竖屏相机裁剪和横屏角色位置。两种 Mac 架构修改后的房间包摘要一致。自定义素材、真实设备绑定、授权平台和正式签名发行仍待验证。
 
 ## 2026-12-23 · Windows 0.2.66 推流中换目录和录像故障隔离
 
