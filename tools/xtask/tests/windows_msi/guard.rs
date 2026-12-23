@@ -51,19 +51,79 @@ fn progress(rec: &mut Recorder, dir: &Path, after: u64) -> Result<u64> {
     }
     Err("recording stopped advancing".into())
 }
-fn marker(log: &Path) -> Result<bool> {
+fn read_log(log: &Path) -> Result<String> {
     let raw = fs::read(log)?;
-    let expected = "OrangeInstallGuard busy";
-    Ok(String::from_utf8_lossy(&raw).contains(expected)
-        || String::from_utf16_lossy(
-            &raw.as_chunks::<2>()
-                .0
-                .iter()
-                .copied()
-                .map(u16::from_le_bytes)
-                .collect::<Vec<_>>(),
-        )
-        .contains(expected))
+    if raw.starts_with(&[0xff, 0xfe]) || raw.get(1) == Some(&0) {
+        let wide = raw
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
+            .collect::<Vec<_>>();
+        Ok(String::from_utf16_lossy(&wide))
+    } else {
+        Ok(String::from_utf8_lossy(&raw).into_owned())
+    }
+}
+fn marker(log: &Path) -> Result<bool> {
+    Ok(read_log(log)?.contains("OrangeInstallGuard busy"))
+}
+
+// The hosted runner is ephemeral. Retain a fixed-vocabulary failure summary
+// without exposing full verbose MSI logs, environment properties or paths.
+pub(super) fn diagnostic(log: &Path) -> String {
+    let Ok(text) = read_log(log) else {
+        return "MSI diagnostic unavailable".into();
+    };
+    let marker = ["busy", "unavailable", "clear"]
+        .into_iter()
+        .find(|v| text.contains(&format!("OrangeInstallGuard {v}")))
+        .unwrap_or("unknown");
+    let failed = text
+        .lines()
+        .filter(|l| l.contains("Return value 3."))
+        .find_map(|line| {
+            [
+                "CheckOrangePrograms",
+                "InstallValidate",
+                "RemoveExistingProducts",
+                "InstallInitialize",
+                "InstallFiles",
+                "CreateShortcuts",
+                "InstallFinalize",
+                "ExecuteAction",
+                "INSTALL",
+            ]
+            .into_iter()
+            .find(|name| line.contains(&format!(": {name}. Return value 3.")))
+        })
+        .unwrap_or("unknown");
+    format!("MSI guard={marker} failed_action={failed}")
+}
+
+#[test]
+fn failed_install_reports_only_known_actions_and_guard_statuses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("failure.log");
+    let body = "private-property=hidden\r\nOrangeInstallGuard clear\r\nAction ended 12:00:00: PrivateStep. Return value 3.\r\nAction ended 12:00:00: InstallFiles. Return value 3.\r\nAction ended 12:00:00: INSTALL. Return value 3.";
+    for bytes in [
+        body.as_bytes().to_vec(),
+        format!("\u{feff}{body}")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect(),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(
+            diagnostic(&path),
+            "MSI guard=clear failed_action=InstallFiles"
+        );
+        assert!(!marker(&path).unwrap());
+    }
+    fs::write(&path, "OrangeInstallGuard busy\nsecret").unwrap();
+    assert!(marker(&path).unwrap());
+    assert_eq!(diagnostic(&path), "MSI guard=busy failed_action=unknown");
 }
 pub(super) fn refuse_change(
     trial: &Trial,

@@ -354,6 +354,74 @@ fn apply(b: &mut Buffer, p: Packet, id: u64, now: Instant) -> bool {
     }
     true
 }
+async fn deliver(
+    owner: &Owner,
+    epoch: u64,
+    id: u64,
+    at: Instant,
+    p: Packet,
+    expected: &mut Option<u64>,
+) -> bool {
+    let received = Instant::now();
+    let mut waited = false;
+    let mut timed_out = false;
+    loop {
+        let space = {
+            let Some(shared) = owner.upgrade() else {
+                return false;
+            };
+            let mut b = shared.lock().unwrap();
+            // clear() may have raced either the pull or the wait for room.
+            if (epoch != b.epoch || at.elapsed() > MAX_AGE) && p.status < FAILED {
+                *expected = None;
+                if epoch == b.epoch {
+                    b.dropped = b
+                        .dropped
+                        .saturating_add(p.pcm.len() as u64)
+                        .saturating_add(p.skipped);
+                }
+                b.data.clear();
+                b.active = false;
+                b.discontinuity = true;
+                return true;
+            }
+            // A burst can arrive just before the mixer consumes its next
+            // block. Keep this one packet in flight without expanding the
+            // ring, blocking the mixer or pulling another packet. Resets
+            // and sustained overload still take the normal loss path.
+            let excess = (b.data.len() + p.pcm.len()).saturating_sub(MAX_FRAMES);
+            if !waited
+                && p.status == PCM
+                && p.skipped == 0
+                && b.active
+                && !b.discontinuity
+                && b.instance == Some(id)
+                && (1..=super::SAMPLES).contains(&excess)
+                && b.last
+                    .is_some_and(|last| received.saturating_duration_since(last) <= MAX_AGE)
+            {
+                b.space_waits = b.space_waits.saturating_add(1);
+                b.change.clone().notified_owned()
+            } else {
+                if timed_out {
+                    b.space_timeouts = b.space_timeouts.saturating_add(1);
+                }
+                // Preserve the original arrival time even after a late wake.
+                if !apply(&mut b, p, id, received) {
+                    return false;
+                }
+                *expected = Some(b.epoch);
+                return true;
+            }
+        };
+        waited = true;
+        let limit = MAX_AGE
+            .saturating_sub(at.elapsed())
+            .min(Duration::from_millis(40));
+        timed_out = timeout(limit, space).await.is_err();
+    }
+}
+
 async fn listen(scope: &Scope, endpoint: &Endpoint, owner: &Owner) -> io::Result<()> {
     let (mut pipe, id) = crate::shared::sound_connection(scope, endpoint, owner).await?;
     let mut expected = None;
@@ -361,21 +429,8 @@ async fn listen(scope: &Scope, endpoint: &Endpoint, owner: &Owner) -> io::Result
         let at = Instant::now();
         let p = timeout(DEADLINE, pull(&mut pipe, expected != Some(epoch))).await??;
         let retry = p.status == RETRY;
-        {
-            let Some(shared) = owner.upgrade() else { break };
-            let mut b = shared.lock().unwrap();
-            // clear() may have raced a read that was already in flight.
-            if (epoch != b.epoch || at.elapsed() > MAX_AGE) && p.status < FAILED {
-                expected = None;
-                b.data.clear();
-                b.active = false;
-                b.discontinuity = true;
-                continue;
-            }
-            if !apply(&mut b, p, id, Instant::now()) {
-                break;
-            }
-            expected = Some(b.epoch);
+        if !deliver(owner, epoch, id, at, p, &mut expected).await {
+            break;
         }
         if retry {
             sleep(Duration::from_millis(50)).await;
@@ -417,6 +472,232 @@ pub(super) fn subscribe(scope: &Scope, endpoint: Endpoint) -> Result<Track, &'st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn packet(start: usize, end: usize) -> Packet {
+        Packet {
+            status: PCM,
+            skipped: 0,
+            pcm: (start..end).map(|v| v as i16).collect(),
+        }
+    }
+
+    // Exercise the same 116 ms first read and 160-sample excess as the
+    // Intel Mac failure. The intermediate burst pattern is synthetic.
+    #[tokio::test]
+    async fn a_burst_just_before_the_sixth_mix_keeps_every_sample() {
+        let track = Track(Arc::default());
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let mut collected = Vec::new();
+        let mut start = 0;
+        for end in [7200, 8640, 10080, 12000, 13440] {
+            assert!(
+                deliver(
+                    &owner,
+                    revision(&owner).unwrap(),
+                    71,
+                    Instant::now(),
+                    packet(start, end),
+                    &mut expected
+                )
+                .await
+            );
+            collected.extend(track.read_block::<1600>().pcm);
+            if start == 0 {
+                assert_eq!(track.health().buffered_ms, 116);
+            }
+            start = end;
+        }
+        let pending = deliver(
+            &owner,
+            revision(&owner).unwrap(),
+            71,
+            Instant::now(),
+            packet(start, 15840),
+            &mut expected,
+        );
+        tokio::pin!(pending);
+        let finished = tokio::select! {
+            biased;
+            result = &mut pending => {assert!(result);true},
+            _ = tokio::task::yield_now()=>false,
+        };
+        collected.extend(track.read_block::<1600>().pcm);
+        if !finished {
+            assert!(pending.await);
+        }
+        assert_eq!(track.health().dropped, 0);
+        assert_eq!(track.health().gaps, 0);
+        assert_eq!(track.health().space_waits, 1);
+        assert_eq!(track.health().space_timeouts, 0);
+        collected.extend(track.0.lock().unwrap().data.iter().copied());
+        assert_eq!(collected.len(), 15840);
+        assert!(collected.iter().enumerate().all(|(i, n)| *n == i as i16));
+    }
+
+    fn active_track() -> Track {
+        let track = Track(Arc::default());
+        let mut b = track.0.lock().unwrap();
+        assert!(apply(&mut b, packet(0, MAX_FRAMES), 71, Instant::now()));
+        assert_eq!(b.read_block::<1600>(Instant::now()).consumed, 1600);
+        drop(b);
+        track
+    }
+
+    #[tokio::test]
+    async fn a_stalled_reader_still_reports_loss_and_never_grows_the_ring() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let burst = packet(MAX_FRAMES, MAX_FRAMES + 1760);
+        let at = Instant::now();
+        assert!(
+            deliver(
+                &owner,
+                revision(&owner).unwrap(),
+                71,
+                at,
+                burst,
+                &mut expected
+            )
+            .await
+        );
+        let h = track.health();
+        assert_eq!((h.space_waits, h.space_timeouts, h.dropped), (1, 1, 160));
+        let b = track.0.lock().unwrap();
+        assert_eq!(b.data.len(), MAX_FRAMES);
+        assert_eq!(b.data[0], 1760);
+        assert!(b.discontinuity);
+        assert!(b.last.unwrap().elapsed() >= Duration::from_millis(30));
+    }
+
+    #[tokio::test]
+    async fn clear_during_pressure_cannot_restore_queued_speech() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let epoch = revision(&owner).unwrap();
+        let mut expected = Some(epoch);
+        {
+            let pending = deliver(
+                &owner,
+                epoch,
+                71,
+                Instant::now(),
+                packet(MAX_FRAMES, MAX_FRAMES + 1760),
+                &mut expected,
+            );
+            tokio::pin!(pending);
+            tokio::select! {
+                biased;
+                _=&mut pending=>panic!("input did not wait for space"),
+                _=tokio::task::yield_now()=>{}
+            }
+            // The consumer owns the reset. It must never wait on a reader
+            // holding the lock or pick up an old packet after unmuting.
+            track.clear();
+            assert!(pending.await);
+        }
+        assert_eq!(expected, None);
+        assert!(track.0.lock().unwrap().data.is_empty());
+        assert_eq!(track.read_block::<1600>().pcm, [0; 1600]);
+        assert_eq!(track.health().space_timeouts, 0);
+        let fresh = Packet {
+            status: RESET,
+            skipped: 0,
+            pcm: vec![47; 4800],
+        };
+        assert!(
+            deliver(
+                &owner,
+                revision(&owner).unwrap(),
+                71,
+                Instant::now(),
+                fresh,
+                &mut expected
+            )
+            .await
+        );
+        assert_eq!(track.read_block::<1600>().pcm, [47; 1600]);
+    }
+
+    #[tokio::test]
+    async fn waiting_subscriber_does_not_stop_the_shared_producer_or_sibling() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let mut source = Buffer::default();
+        source.opened();
+        let mut air = Cursor::default();
+        let mut other = Cursor::default();
+        let now = Instant::now();
+        source.submit(&packet(0, MAX_FRAMES).pcm, now, false);
+        for cursor in [&mut air, &mut other] {
+            assert_eq!(cursor.read(&source, true, now).status, RESET);
+        }
+        let burst = packet(MAX_FRAMES, MAX_FRAMES + 1760);
+        source.submit(&burst.pcm, now, false);
+        let pending = deliver(
+            &owner,
+            revision(&owner).unwrap(),
+            71,
+            now,
+            air.read(&source, false, now),
+            &mut expected,
+        );
+        tokio::pin!(pending);
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("expected pending audio"),
+            _=tokio::task::yield_now()=>{}
+        }
+        assert_eq!(other.read(&source, false, now).pcm, burst.pcm);
+        let tail = packet(MAX_FRAMES + 1760, MAX_FRAMES + 2240);
+        source.submit(&tail.pcm, now, false);
+        assert_eq!(other.read(&source, false, now).pcm, tail.pcm);
+        assert_eq!(
+            track.read_block::<1600>().pcm.as_slice(),
+            packet(1600, 3200).pcm
+        );
+        assert!(pending.await);
+        let next = air.read(&source, false, now);
+        assert_eq!((next.status, next.skipped), (PCM, 0));
+        assert_eq!(next.pcm, tail.pcm);
+        assert_eq!(track.health().dropped, 0);
+    }
+
+    #[tokio::test]
+    async fn discontinuities_and_large_bursts_bypass_the_wait() {
+        for (status, samples, skipped) in [(RESET, 1760, 0), (PCM, 4000, 0), (PCM, 1760, 18)] {
+            let track = active_track();
+            let owner = Arc::downgrade(&track.0);
+            let mut expected = None;
+            let next = Packet {
+                status,
+                skipped,
+                pcm: vec![-43; samples],
+            };
+            assert!(
+                deliver(
+                    &owner,
+                    revision(&owner).unwrap(),
+                    71,
+                    Instant::now(),
+                    next,
+                    &mut expected
+                )
+                .await
+            );
+            let b = track.0.lock().unwrap();
+            assert_eq!(b.space_waits, 0);
+            if status == RESET {
+                assert_eq!(b.data.len(), samples);
+                assert!(b.data.iter().all(|n| *n == -43));
+            } else {
+                assert_eq!(b.dropped, (samples - 1600) as u64 + skipped);
+                assert_eq!(b.data.len(), MAX_FRAMES);
+            }
+        }
+    }
 
     #[test]
     fn one_cursor_can_flush_and_fall_behind_without_affecting_the_other() {

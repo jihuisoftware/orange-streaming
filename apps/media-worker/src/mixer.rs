@@ -125,6 +125,7 @@ fn status(track: &Input, sample: u64, log: &mut clock::Log) -> Value {
             let h = input.health();
             log.observe(sample, &h);
             json!({"state":h.state,"active":h.active,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,
+                "space_waits":h.space_waits,"space_timeouts":h.space_timeouts,
                 "buffered_ms":h.buffered_ms,"correction_ppm":h.correction_ppm,"adjusted_samples":h.adjusted_samples})
         }
         Some(Err(message)) => json!({"state":message}),
@@ -267,6 +268,7 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
                 .map(|t| t.delivery_gap().as_micros());
             let metrics = |verified| {
                 json!({"verified_samples":verified,"gaps":input["gaps"],"dropped":input["dropped"],
+                "space_waits":input["space_waits"],"space_timeouts":input["space_timeouts"],
                 "min_queued_ms":min_queued_ms,"first_queued_ms":first_queued_ms,"max_queued_ms":max_queued_ms,
                 "max_read_gap_us":max_read_gap_us,"max_late_us":max_late_us,"max_delivery_gap_us":delivery_us})
             };

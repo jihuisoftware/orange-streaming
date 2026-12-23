@@ -74,6 +74,8 @@ struct Buffer {
     active: bool,
     error: Option<&'static str>,
     dropped: u64,
+    space_waits: u64,
+    space_timeouts: u64,
     gaps: u64,
 }
 impl Buffer {
@@ -199,6 +201,9 @@ impl Buffer {
             (InputClock::default(), queued)
         };
         clock::render(&mut self.data, &mut block.pcm, timing, count);
+        if self.instance.is_some() && count > 0 {
+            self.signal();
+        }
         block.clock = timing;
         block.consumed = count;
         block
@@ -294,6 +299,8 @@ pub struct Health {
     pub reconnects: u64,
     pub state: &'static str,
     pub dropped: u64,
+    pub space_waits: u64,
+    pub space_timeouts: u64,
     pub gaps: u64,
     pub active: bool,
     pub buffered_ms: u64,
@@ -399,6 +406,7 @@ impl Track {
         b.epoch = b.epoch.wrapping_add(1);
         b.active = false;
         b.discontinuity = true;
+        b.signal();
     }
     /// Maximum observed inter-packet time, including a currently delayed packet.
     pub fn delivery_gap(&self) -> Duration {
@@ -417,6 +425,8 @@ impl Track {
                 "等待声音"
             }),
             dropped: b.dropped,
+            space_waits: b.space_waits,
+            space_timeouts: b.space_timeouts,
             gaps: b.gaps,
             active: b.active && !b.discontinuity,
             buffered_ms: b.data.len() as u64 * 1000 / u64::from(RATE),

@@ -358,6 +358,15 @@ impl Entry {
                 _ => return None,
             };
             let active = clock["active"].as_u64()?;
+            let waits = clock["space_waits"].as_u64().unwrap_or_default();
+            let pressure = if waits > 0 {
+                format!(
+                    "，等待缓冲空间 {waits} 次，超时 {} 次",
+                    clock["space_timeouts"].as_u64()?
+                )
+            } else {
+                String::new()
+            };
             let range = if active == 0 {
                 "未收到完整音频块".to_owned()
             } else {
@@ -371,7 +380,7 @@ impl Entry {
             Some((
                 "audio_clock".into(),
                 format!(
-                    "{input} · 第 {} 分钟 · 完整块 {active}/{} · {range} · 累计调节 {:+} 点，缺块 {} 次，丢弃 {} 点，重连 {} 次",
+                    "{input} · 第 {} 分钟 · 完整块 {active}/{} · {range} · 累计调节 {:+} 点，缺块 {} 次，丢弃 {} 点，重连 {} 次{pressure}",
                     clock["minute"].as_u64()?.checked_add(1)?,
                     clock["blocks"].as_u64()?,
                     clock["adjusted"].as_i64()?,

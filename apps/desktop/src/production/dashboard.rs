@@ -209,6 +209,10 @@ pub(crate) fn input_health(ui: &mut egui::Ui, track: &Value) {
     ) {
         detail.push_str(&format!(" · 缓冲 {ms} ms · 校正 {ppm:+} ppm"));
     }
+    if let Some(waits) = track["space_waits"].as_u64().filter(|&n| n > 0) {
+        let timeouts = track["space_timeouts"].as_u64().unwrap_or_default();
+        detail.push_str(&format!(" · 等待缓冲空间 {waits} 次 · 超时 {timeouts} 次"));
+    }
     ui.weak(detail).on_hover_text("缓冲为本次读取后仍排队的音频。正值表示加快读取，负值表示减慢。校正量不是测得的声卡误差或音画偏差。");
 }
 

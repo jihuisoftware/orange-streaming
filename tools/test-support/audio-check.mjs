@@ -22,6 +22,14 @@ for(let i=0;i<n;i++){
     const run=spawnSync(desktop,["--check-audio",path],{timeout:35000,windowsHide:true,stdio:"ignore"});
     if(run.error)throw run.error;
     const r=JSON.parse(readFileSync(path,"utf8"));
+    // Preserve only numeric programme counters if validation stops early.
+    const stats={round:i+1};
+    for(const key of ["verified_samples","gaps","dropped","space_waits","space_timeouts",
+        "first_queued_ms","min_queued_ms","max_queued_ms","max_delivery_gap_us","max_read_gap_us"]) {
+        const value=r.programme?.[key];
+        stats[key]=Number.isSafeInteger(value)&&value>=0?value:null;
+    }
+    console.log("Audio sample "+JSON.stringify(stats));
     assert.equal(run.status,0,r.error??"自检异常退出");
     assert.equal(r.error,undefined);
     assert.equal(r.os,process.platform==="win32"?"windows":"macos");
@@ -37,6 +45,9 @@ for(let i=0;i<n;i++){
     assert.equal(r.programme.verified_samples,96000);
     assert.equal(r.programme.gaps,0);
     assert.equal(r.programme.dropped,0);
+    assert.ok(Number.isSafeInteger(r.programme.space_waits) && r.programme.space_waits>=0);
+    assert.ok(Number.isSafeInteger(r.programme.space_timeouts) && r.programme.space_timeouts>=0);
+    assert.ok(r.programme.space_timeouts<=r.programme.space_waits);
     const {first_queued_ms, min_queued_ms, max_queued_ms, max_read_gap_us} = r.programme;
     assert.ok([first_queued_ms,max_queued_ms,max_read_gap_us].every(Number.isSafeInteger));
     assert.ok(min_queued_ms<=first_queued_ms && first_queued_ms<=max_queued_ms && max_queued_ms<=160);

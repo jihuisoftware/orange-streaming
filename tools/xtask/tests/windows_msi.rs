@@ -232,8 +232,14 @@ fn install(action: &str, package: &OsStr, folder: &Path, log: &Path) -> Result<(
         MsiEnableLogW(INSTALLLOGMODE(0), PCWSTR::null(), 0);
         code
     };
-    check(code)
-        .map_err(|e| format!("Windows Installer {action}: {e}; see {}", log.display()).into())
+    check(code).map_err(|e| {
+        let summary = guard::diagnostic(log);
+        format!(
+            "Windows Installer {action}: {e}; {summary}; see {}",
+            log.display()
+        )
+        .into()
+    })
 }
 
 struct Trial {

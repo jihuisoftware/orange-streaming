@@ -15,6 +15,8 @@ struct Window {
     adjusted: i64,
     gaps: u64,
     dropped: u64,
+    space_waits: u64,
+    space_timeouts: u64,
     reconnects: u64,
 }
 pub(super) struct Log {
@@ -53,6 +55,8 @@ impl Log {
         w.adjusted = h.adjusted_samples;
         w.gaps = h.gaps;
         w.dropped = h.dropped;
+        w.space_waits = h.space_waits;
+        w.space_timeouts = h.space_timeouts;
         w.reconnects = h.reconnects;
     }
     pub fn finish(&mut self) {
@@ -64,7 +68,8 @@ impl Log {
             reporter.observe(&json!({"audio_clock":{
                 "input":self.input,"minute":w.minute,"blocks":w.blocks,"active":w.active,
                 "min_ms":w.min_ms,"max_ms":w.max_ms,"peak_ppm":w.peak_ppm,
-                "adjusted":w.adjusted,"gaps":w.gaps,"dropped":w.dropped,"reconnects":w.reconnects
+                "adjusted":w.adjusted,"gaps":w.gaps,"dropped":w.dropped,"reconnects":w.reconnects,
+                "space_waits":w.space_waits,"space_timeouts":w.space_timeouts
             }}));
         }
     }
@@ -98,6 +103,8 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
             adjusted_samples: -1234,
             buffered_ms: 29,
             dropped: 12,
+            space_waits: 7,
+            space_timeouts: 2,
             gaps: 1,
             reconnects: 2,
         };
@@ -119,6 +126,7 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
         "系统声音",
         "29–41 ms",
         "510 ppm",
+        "等待缓冲空间 7 次，超时 2 次",
         "-1234",
         "第 2 分钟",
         "未收到完整音频块",

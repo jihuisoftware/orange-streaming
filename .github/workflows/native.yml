@@ -62,6 +62,8 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Rehearsal .*"connections_before_confirmation":0')) { throw 'Missing local rehearsal check' }
+      - name: Repeat shared audio continuity using the release worker
+        run: node tools/test-support/audio-check.mjs target/release/orange-streaming.exe target/repeated-audio 3
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
@@ -171,6 +173,13 @@ jobs:
         if: "!cancelled() && hashFiles('target/installer/mac-*/programme.json') != ''"
         run: |
           node tools/test-support/native-trial-report.mjs target/installer/mac-*/programme.json
+      - name: Repeat shared audio continuity with the packaged application
+        if: "!cancelled() && hashFiles('target/installer/mac-*/audio-check.json') != ''"
+        run: |
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-streaming"
+          test "$#" -eq 1
+          test -x "$1"
+          node tools/test-support/audio-check.mjs "$1" "$RUNNER_TEMP/repeated-audio" 3
       - name: Verify recording isolation on a full 96 MiB disposable image
         if: "!cancelled() && github.event_name != 'pull_request' && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

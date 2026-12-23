@@ -108,6 +108,12 @@ impl Lane {
                                 "重连 {} · 丢弃 {} 点 · 缺口 {} 次 · 缓冲 {} ms · 校正 {:+} ppm",
                                 h.reconnects, h.dropped, h.gaps, h.buffered_ms, h.correction_ppm
                             ));
+                            if h.space_waits > 0 {
+                                ui.weak(format!(
+                                    "等待缓冲空间 {} 次 · 超时 {} 次",
+                                    h.space_waits, h.space_timeouts
+                                ));
+                            }
                         }
                         Source::Tone { hz } => {
                             ui.label(format!("测试音 {hz} Hz · 未连接设备"));

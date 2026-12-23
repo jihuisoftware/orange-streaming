@@ -36,6 +36,8 @@ fn programme_metrics(message: &Value) -> Value {
         "verified_samples",
         "gaps",
         "dropped",
+        "space_waits",
+        "space_timeouts",
         "min_queued_ms",
         "first_queued_ms",
         "max_queued_ms",
