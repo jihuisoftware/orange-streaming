@@ -1,0 +1,398 @@
+{
+  "schema": 1,
+  "scope": "Windows x64 development packages, synthetic inputs, isolated profiles and loopback receivers. No platform accounts, physical device trials or host disk exhaustion.",
+  "regular": {
+    "passed": 352,
+    "ignored": 142
+  },
+  "recording_volume": {
+    "arch": "x86_64",
+    "complete_parts": 3,
+    "fault": "reserve",
+    "free_before_mib": 558050,
+    "free_under_pressure_mib": 558003,
+    "os": "windows",
+    "parts": 3,
+    "reserve_mib": 558041,
+    "resumed": {
+      "abs_p95_ms": 0,
+      "audio": 346,
+      "change_ms": null,
+      "duration_ms": 7440,
+      "frames": 186,
+      "pairs": 6
+    },
+    "retries": 0,
+    "tall": {
+      "abs_p95_ms": 0,
+      "audio": 768,
+      "change_ms": 0,
+      "duration_ms": 16440,
+      "frames": 411,
+      "pairs": 15
+    },
+    "version": "0.2.66",
+    "wide": {
+      "abs_p95_ms": 0,
+      "audio": 768,
+      "change_ms": 0,
+      "duration_ms": 16440,
+      "frames": 411,
+      "pairs": 15
+    }
+  },
+  "live_controls": {
+    "arch": "x86_64",
+    "cover": 166400,
+    "cut": 398400,
+    "fps": 30,
+    "loopback": true,
+    "monitor": {
+      "covered": 182400,
+      "cut": 403200,
+      "restored": 278400,
+      "tall": 163200,
+      "wide": 144000
+    },
+    "os": "windows",
+    "restore": 260800,
+    "resumed": 3,
+    "second_recording": "portrait",
+    "tall": 2,
+    "version": "0.2.66",
+    "wide": 1
+  },
+  "recovery": {
+    "active_recovery_refused": true,
+    "audio_packets": 91,
+    "copy_registered": true,
+    "discarded_bytes": 0,
+    "frames": 50,
+    "indexed": true,
+    "original_preserved": true,
+    "os": "windows",
+    "reason": "worker_lost",
+    "version": "0.2.66"
+  },
+  "relay": {
+    "os": "windows",
+    "preserved_payloads": true,
+    "rounds": [
+      {
+        "fps": 25,
+        "height": 360,
+        "input": {
+          "audio_age_ms": 152,
+          "audio_packets": 236,
+          "bytes": 1217955,
+          "connections": 1,
+          "elapsed_ms": null,
+          "error": null,
+          "keyframes": 5,
+          "video_age_ms": 152,
+          "video_packets": 125
+        },
+        "recording": {
+          "audio": 235,
+          "video": 125
+        },
+        "targets": [
+          {
+            "audio": 188,
+            "video": 100
+          },
+          {
+            "audio": 188,
+            "video": 100
+          }
+        ],
+        "width": 640
+      },
+      {
+        "fps": 30,
+        "height": 640,
+        "input": {
+          "audio_age_ms": 32,
+          "audio_packets": 236,
+          "bytes": 1385143,
+          "connections": 2,
+          "elapsed_ms": null,
+          "error": null,
+          "keyframes": 5,
+          "video_age_ms": 33,
+          "video_packets": 150
+        },
+        "recording": {
+          "audio": 235,
+          "video": 150
+        },
+        "targets": [
+          {
+            "audio": 188,
+            "video": 120
+          },
+          {
+            "audio": 188,
+            "video": 120
+          }
+        ],
+        "width": 360
+      }
+    ],
+    "version": "0.2.66"
+  },
+  "emergency": {
+    "os": "windows",
+    "rooms": [
+      {
+        "mp4": {
+          "audio": 275,
+          "covered": 31,
+          "frames": 148,
+          "peak": 4163,
+          "silent_peak": 0
+        },
+        "room": 1,
+        "tall": {
+          "audio": 275,
+          "covered": 31,
+          "frames": 148,
+          "peak": 4163,
+          "silent_peak": 0
+        },
+        "wide": {
+          "audio": 275,
+          "covered": 31,
+          "frames": 148,
+          "peak": 4163,
+          "silent_peak": 0
+        }
+      },
+      {
+        "mp4": {
+          "audio": 260,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        },
+        "room": 2,
+        "tall": {
+          "audio": 260,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        },
+        "wide": {
+          "audio": 260,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        }
+      }
+    ],
+    "version": "0.2.66"
+  },
+  "isolation": {
+    "two_rooms": "Two rooms, four outputs, six decodable captures; room B remained continuous over 158 video packets; room A recovered after forced worker exit.",
+    "lease": "Worker exited 63 ms after lease deadline, 154 continuous frames and 292864 audio samples",
+    "private_audio": {
+      "continuous_windows": 34,
+      "frames": 175,
+      "recorded_bands": [
+        [
+          0.016888337104718404,
+          4096.0837796777,
+          0.15428549670357722
+        ],
+        [
+          0.06758816120813196,
+          4094.8965919776533,
+          0.2530212467596484
+        ],
+        [
+          0.01786988313589046,
+          4095.465764212641,
+          0.30897696975637456
+        ]
+      ]
+    }
+  },
+  "package": {
+    "version": "0.2.66",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "7d7db11be628c0b78ab0a61436f5b5ac7ab9b8a707d17ba638815b35019d04e0",
+    "files_checked": 11,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.02,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 251,
+          "samples": 479232,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 29.99,
+        "duration_ms": 10033,
+        "bytes": 426283,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 302,
+          "samples": 480256,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.03,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  },
+  "audio": [
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 19574,
+      "max_late_us": 15280,
+      "min_queued_ms": 60,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 20840,
+      "max_late_us": 18526,
+      "min_queued_ms": 33,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 20820,
+      "max_late_us": 12358,
+      "min_queued_ms": 60,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 21215,
+      "max_late_us": 7010,
+      "min_queued_ms": 66,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 18818,
+      "max_late_us": 16859,
+      "min_queued_ms": 63,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 28116,
+      "max_late_us": 16141,
+      "min_queued_ms": 56,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 25070,
+      "max_late_us": 9008,
+      "min_queued_ms": 63,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 24247,
+      "max_late_us": 16840,
+      "min_queued_ms": 60,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 21100,
+      "max_late_us": 16700,
+      "min_queued_ms": 66,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "gaps": 0,
+      "max_delivery_gap_us": 18762,
+      "max_late_us": 17475,
+      "min_queued_ms": 33,
+      "verified_samples": 96000
+    }
+  ],
+  "node": {
+    "sha256": "bdabd28ba640192a83f7ae650a773b31bf10ca1af1d6179195ecff14b08323fe",
+    "files_checked": 9
+  },
+  "lifecycle": [
+    "busy-upgrade blocked, 0.2.65 still installed, recording advanced 34391 -> 53321 -> 87836 bytes",
+    "Installed backup, verification, overwrite refusal and isolated restore passed",
+    "busy-uninstall blocked, 0.2.66 still installed, recording advanced 33307 -> 46108 -> 80623 bytes",
+    "Rollback and second upgrade retained room, DPAPI identity, scene libraries, actor and independent presenter"
+  ],
+  "host": [
+    "orange-duck 402 frames, peaks [ 14118, 11873, 19280, 17722, 19264 ] silent windows [ 0, 0, 0, 0, 0, 0 ]",
+    "studio-fox 404 frames, peaks [ 14189, 11777, 19280, 17557, 19283 ] silent windows [ 0, 0, 0, 0, 0, 0 ]",
+    "seed-san 403 frames, peaks [ 14189, 11793, 19194, 17555, 19264 ] silent windows [ 0, 0, 0, 0, 0, 0 ]"
+  ]
+}
