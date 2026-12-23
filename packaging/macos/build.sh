@@ -92,10 +92,6 @@ if ! "$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.js
     exit 1
 fi
 test -s "$out/programme.json"
-if [ "$audio_ok" != 1 ]; then
-    echo "Audio continuity check failed" >&2
-    exit 1
-fi
 
 # With a Windows handoff supplied, import and modify it in a clean native profile.
 # Without one this just generates a local fixture; neither case asserts a round trip.
@@ -183,6 +179,10 @@ fi
 if [ "${ORANGE_TEST_STUDIO_TEAM:-0}" = 1 ]; then
     node tools/test-support/team-studio.mjs "$out/team.json" "$target"
     test -s "$out/team.json"
+fi
+if [ "$audio_ok" != 1 ]; then
+    echo "Audio continuity check failed" >&2
+    exit 1
 fi
 if [ "$distribute" = 1 ]; then
     notarize_distribution

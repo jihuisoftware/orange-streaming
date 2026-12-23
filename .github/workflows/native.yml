@@ -126,8 +126,10 @@ jobs:
           cargo clippy --target "$host" --locked --all-targets -p xtask -p orange-avatar -p orange-program -p orange-sessions -p orange-capture -p orange-streaming -p orange-media-worker -p orange-avatar-worker -p orange-team-server -p orange-youtube -- -D warnings
       - name: Build ad-hoc app and test native media without input devices
         if: success() || failure()
+        run: sh packaging/macos/build.sh
+      - name: Verify programme measurements even if another check failed
+        if: "!cancelled() && hashFiles('target/installer/mac-*/programme.json') != ''"
         run: |
-          sh packaging/macos/build.sh
           node tools/test-support/native-trial-report.mjs target/installer/mac-*/programme.json
 
   send:

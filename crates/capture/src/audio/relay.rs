@@ -64,47 +64,89 @@ impl Endpoint {
         match self {
             Self::Microphone { device } => Track::start(Kind::Microphone, device.clone()),
             Self::System { device } => Track::start(Kind::System, device.clone()),
-            Self::Probe {} => launch("audio-probe", |owner| {
-                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-                    .enable_time()
-                    .build()
-                else {
-                    if let Some(slot) = owner.upgrade() {
-                        slot.lock().unwrap().disconnected("无法启动测试音频时钟");
-                    }
-                    return;
-                };
-                // This clock represents the device, independent of both
-                // subscribers. Retain every elapsed 10 ms counter packet.
-                let mut next = tokio::time::Instant::now();
-                let mut n = 0u32;
-                runtime.block_on(async {
-                    loop {
-                        tokio::time::sleep_until(next).await;
-                        let Some(slot) = owner.upgrade() else {
-                            break;
-                        };
-                        // A repeating sample counter makes omissions, duplicates and
-                        // stale packets observable without playing or recording sound.
-                        let pcm: [i16; 480] = std::array::from_fn(|_| {
-                            n = n % 30000 + 1;
-                            n as i16
-                        });
-                        let mut b = slot.lock().unwrap();
-                        if !b.opened {
-                            b.opened();
-                        }
-                        b.submit(&pcm, Instant::now(), false);
-                        drop(b);
-                        drop(slot);
-                        next += Duration::from_millis(10);
-                    }
-                });
-            }),
+            Self::Probe {} => launch("audio-probe", probe),
         }
     }
 }
 type Owner = Weak<Mutex<Buffer>>;
+// Only the synthetic device uses this clock. Every elapsed 10 ms produces
+// exactly 480 samples, including after a late wake. No consumer can advance it.
+fn probe(owner: Owner) {
+    let mut n = 0u32;
+    let result = run_probe_clock(|| {
+        let Some(slot) = owner.upgrade() else {
+            return false;
+        };
+        let pcm: [i16; 480] = std::array::from_fn(|_| {
+            n = n % 30000 + 1;
+            n as i16
+        });
+        let mut b = slot.lock().unwrap();
+        if !b.opened {
+            b.opened();
+        }
+        b.submit(&pcm, Instant::now(), false);
+        true
+    });
+    if result.is_err()
+        && let Some(slot) = owner.upgrade()
+    {
+        slot.lock().unwrap().disconnected("测试音频时钟无法运行");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn run_probe_clock(mut publish: impl FnMut() -> bool) -> io::Result<()> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()?
+        .block_on(async {
+            let mut next = tokio::time::Instant::now();
+            loop {
+                tokio::time::sleep_until(next).await;
+                if !publish() {
+                    return Ok(());
+                }
+                next += Duration::from_millis(10);
+            }
+        })
+}
+
+#[cfg(target_os = "macos")]
+fn run_probe_clock(mut publish: impl FnMut() -> bool) -> io::Result<()> {
+    use mach2::{
+        kern_return::{KERN_ABORTED, KERN_SUCCESS},
+        mach_time::*,
+    };
+    let mut scale = mach_timebase_info_data_t::default();
+    // SAFETY: valid writable timebase storage, with no retained pointers.
+    if unsafe { mach_timebase_info(&mut scale) } != KERN_SUCCESS
+        || scale.numer == 0
+        || scale.denom == 0
+    {
+        return Err(io::Error::other("invalid device clock"));
+    }
+    // Convert the full elapsed duration on each step. Mach ticks are not
+    // necessarily nanoseconds on Apple Silicon.
+    let origin = unsafe { mach_absolute_time() };
+    let mut elapsed = 0u128;
+    while publish() {
+        elapsed += 10_000_000;
+        let ticks = elapsed * u128::from(scale.denom) / u128::from(scale.numer);
+        let deadline = origin
+            .checked_add(u64::try_from(ticks).map_err(io::Error::other)?)
+            .ok_or_else(|| io::Error::other("device clock overflow"))?;
+        loop {
+            // SAFETY: absolute deadline in the same timebase, no pointers.
+            match unsafe { mach_wait_until(deadline) } {
+                KERN_SUCCESS => break,
+                KERN_ABORTED => continue,
+                _ => return Err(io::Error::other("device timer interrupted")),
+            }
+        }
+    }
+    Ok(())
+}
 fn launch(name: &str, run: impl FnOnce(Owner) + Send + 'static) -> Result<Track, &'static str> {
     let slot = Arc::new(Mutex::new(Buffer::default()));
     let owner = Arc::downgrade(&slot);

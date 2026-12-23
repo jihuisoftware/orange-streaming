@@ -13,6 +13,7 @@ tempfile = "3"
 serde_json.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+mach2 = "0.4.3"
 objc2 = "0.6"
 block2="0.6"
 dispatch2="0.3"

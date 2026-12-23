@@ -383,15 +383,37 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
                     })
                     .is_file())
         {
-            let since = ready_since.get_or_insert_with(Instant::now);
+            // A continuously repainting preview need never become idle.
+            // Check that this very window can dispatch a harmless message.
+            let (candidate, since) = ready_since.get_or_insert_with(|| (hwnd, Instant::now()));
+            if *candidate != hwnd {
+                *candidate = hwnd;
+                *since = Instant::now();
+            }
             if since.elapsed() < Duration::from_secs(1)
-                || unsafe { WaitForInputIdle(app.0, 100) } != 0
+                || unsafe {
+                    SendMessageTimeoutW(
+                        hwnd,
+                        WM_NULL,
+                        WPARAM(0),
+                        LPARAM(0),
+                        SMTO_ABORTIFHUNG,
+                        500,
+                        None,
+                    )
+                }
+                .0 == 0
             {
                 std::thread::sleep(Duration::from_millis(100));
                 continue;
             }
-            eprintln!("Installed {mode} window ready, requesting normal close");
             unsafe {
+                let mut pid = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                if pid != child.dwProcessId {
+                    return Err("test window changed owner".into());
+                }
+                eprintln!("Installed {mode} window ready, requesting normal close");
                 PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
             }
             if unsafe { WaitForSingleObject(app.0, 5000) } != WAIT_OBJECT_0 {
@@ -405,6 +427,8 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
                 return Err(format!("installed {mode} exited with 0x{code:08X}").into());
             }
             return Ok(());
+        } else {
+            ready_since = None;
         }
         std::thread::sleep(Duration::from_millis(150));
     }

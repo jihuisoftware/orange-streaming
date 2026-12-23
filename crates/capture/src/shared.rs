@@ -322,6 +322,15 @@ pub async fn serve(raw: &str) -> io::Result<()> {
     run(spec, OnceLock::new()).await
 }
 async fn run(spec: Spec, source: OnceLock<Producer>) -> io::Result<()> {
+    // Election precedes device acquisition on both platforms.
+    let listener = Listener::bind(&spec.address()).await?;
+    run_listening(spec, source, listener).await
+}
+async fn run_listening(
+    spec: Spec,
+    source: OnceLock<Producer>,
+    mut listener: Listener,
+) -> io::Result<()> {
     let dedicated = source.get().is_none();
     let clients = Arc::new(());
     let broker = Arc::new(Broker {
@@ -330,8 +339,6 @@ async fn run(spec: Spec, source: OnceLock<Producer>) -> io::Result<()> {
         clients: Arc::downgrade(&clients),
         instance: u64::from_le_bytes(nonce()?[..8].try_into().unwrap()),
     });
-    // Election precedes device acquisition on both platforms.
-    let mut listener = Listener::bind(&broker.spec.address()).await?;
     let mut jobs = tokio::task::JoinSet::new();
     let mut check = tokio::time::interval(Duration::from_millis(50));
     let mut expiry = Instant::now() + Duration::from_secs(4);
@@ -726,8 +733,14 @@ mod tests {
         };
         let spec = scope.spec(&camera(1280, 30));
         let address = spec.address();
-        let job = tokio::spawn(run(spec, OnceLock::from(Producer::Video(source.clone()))));
-        tokio::task::yield_now().await;
+        // This fixture has no executable to launch on a missed connection.
+        // Await the actual listener rather than assuming a yield binds it.
+        let listener = Listener::bind(&address).await.unwrap();
+        let job = tokio::spawn(run_listening(
+            spec,
+            OnceLock::from(Producer::Video(source.clone())),
+            listener,
+        ));
         let mut draft = Inputs::default();
         let mut air = Inputs::default();
         draft.sync_in(
@@ -737,9 +750,13 @@ mod tests {
         air.sync_in([(9, camera(1280, 30))].into(), Some(&scope));
         publish(40);
         let (draft_ref, air_ref) = (&draft, &air);
+        let device = &source;
         let wait = |colour: u8| async move {
             timeout(Duration::from_secs(3), async {
                 loop {
+                    // A healthy, static device keeps reporting its liveness.
+                    // Only the explicit outage below stops this heartbeat.
+                    device.lock().unwrap().heartbeat = Some(Instant::now());
                     let a = draft_ref.sample();
                     let b = air_ref.sample();
                     if a.frames
@@ -759,7 +776,13 @@ mod tests {
                 }
             })
             .await
-            .unwrap()
+            .unwrap_or_else(|_| {
+                panic!(
+                    "missing colour {colour}, preview {:?}, programme {:?}",
+                    draft_ref.sample().issues,
+                    air_ref.sample().issues
+                )
+            })
         };
         let marker = wait(40).await;
         // A brief device pause must not tear down either subscription.
