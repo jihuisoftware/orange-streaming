@@ -250,6 +250,13 @@ fn monitor_must_not_play_into_its_own_system_input() {
     assert!(!conflicts_with_loopback(&header, "render-B"));
     assert!(!conflicts_with_loopback(&json!({}), "render-A"));
 }
+fn check_age(captured_ms: u64) -> Result<()> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
+    if now.checked_sub(captured_ms).is_none_or(|age| age > 240) {
+        return Err("监听数据已过期".into());
+    }
+    Ok(())
+}
 fn play(
     addr: SocketAddr,
     token: &str,
@@ -261,6 +268,16 @@ fn play(
 ) -> Result<()> {
     if !addr.ip().is_loopback() {
         return Err("监听仅连接本机媒体进程".into());
+    }
+    if !c.running.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    // A cold output can take longer than the lifetime of a monitor block.
+    // Open the operator-selected device before asking for live samples.
+    // Never write to it before validating the session, format and loopback.
+    let mut sink = (c.policy.open)(device)?;
+    if !c.running.load(Ordering::Acquire) {
+        return Ok(());
     }
     let mut socket = TcpStream::connect_timeout(&addr, Duration::from_millis(500))?;
     socket.set_nodelay(true)?;
@@ -290,7 +307,6 @@ fn play(
     if !c.running.load(Ordering::Acquire) {
         return Ok(());
     }
-    let mut sink = (c.policy.open)(device)?;
     if conflicts_with_loopback(&h, sink.id()) {
         return Err("该设备正在采集系统声音，请选择其他监听设备以免回声".into());
     }
@@ -303,14 +319,7 @@ fn play(
         if !c.running.load(Ordering::Acquire) {
             break;
         }
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
-        if now
-            .checked_sub(block.captured_ms)
-            .is_none_or(|age| age > 240)
-        {
-            // Reconnect at the live edge after a stall; do not replay buffered speech.
-            return Err("监听数据已过期".into());
-        }
+        check_age(block.captured_ms)?;
         if device.is_empty()
             && (!c.policy.reconnect || check.elapsed() > Duration::from_millis(400))
         {
@@ -343,6 +352,8 @@ fn play(
         if !c.running.load(Ordering::Acquire) {
             break;
         }
+        // Device queries, reset or JPEG decoding may themselves have stalled.
+        check_age(block.captured_ms)?;
         let (reset, output_peak, sample) = sink.write(block.sample, &block.pcm, gain)?;
         {
             let mut view = c.state.lock().unwrap();

@@ -315,6 +315,56 @@ pub(crate) mod test_support {
         assert_eq!(c.gain_for(boundary + 1), 21);
     }
     #[test]
+    fn a_cold_device_does_not_age_the_first_monitor_packet() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = String::new();
+            BufReader::new(&socket).read_line(&mut request).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&request).unwrap()["command"],
+                "monitor_feed"
+            );
+            let header = json!({"monitor":VERSION,"session_id":"local","canvas":Canvas::Landscape,
+                "rate":RATE,"block_samples":SAMPLES,"loopback":null});
+            writeln!(socket, "{header}").unwrap();
+            let captured = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
+            socket
+                .write_all(&orange_program::monitor_feed::encode(
+                    0,
+                    captured,
+                    &[1000; SAMPLES],
+                    &[],
+                ))
+                .unwrap();
+        });
+        let mut c = control();
+        c.policy.open = |_| {
+            // A cold audio endpoint can take longer than the stale-block limit.
+            std::thread::sleep(Duration::from_millis(330));
+            Ok(Box::new(Clock))
+        };
+        let _ = play(
+            addr,
+            "key",
+            "local",
+            Canvas::Landscape,
+            "",
+            &c,
+            &egui::Context::default(),
+        );
+        server.join().unwrap();
+        let view = c.state.lock().unwrap();
+        assert_eq!(view.input_peak, 1000);
+        assert_eq!(view.output_peak, 400);
+        assert!(view.clock.is_some());
+    }
+
+    #[test]
     fn invalid_session_loopback_conflict_and_stale_packets_do_not_play() {
         use std::net::TcpListener;
         for issue in ["session", "feedback", "stale"] {
