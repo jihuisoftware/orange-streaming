@@ -384,6 +384,17 @@ fn independent_dual_output() {
     run.preview(None);
     wait(run, |s| s["preview"].is_null());
     thread::sleep(Duration::from_millis(1200));
+    // A scripted observation on the loopback receiver must not be copied
+    // to the new connection or counted as a platform viewing result.
+    let request_id = nonce().unwrap();
+    run.send(json!({"command":"viewer_check","check":{
+        "request_id":request_id,"destination":"target-2",
+        "connection":initial["destinations"][1]["connection"],
+        "receiver":"controlled_receiver","picture":true,"sound":true
+    }}));
+    wait(run, |s| {
+        s["destinations"][1]["viewing"][0]["check"]["request_id"] == request_id
+    });
     run.send(json!({"command":"set_enabled","id":"target-2","enabled":false}));
     let disabled = wait(run, |s| {
         s["destinations"][1]["enabled"] == false && s["destinations"][0]["state"] == "sending"
@@ -396,6 +407,7 @@ fn independent_dual_output() {
         s["destinations"][1]["state"] == "sending"
             && s["destinations"][1]["connection"] != initial["destinations"][1]["connection"]
     });
+    assert!(resumed["destinations"][1]["viewing"].is_null());
     preload::click(&mut panel, &mut next, "停止录像，继续推流");
     preload::click(&mut panel, &mut next, "取消停录");
     preload::click(&mut panel, &mut next, "停止录像，继续推流");
@@ -428,6 +440,61 @@ fn independent_dual_output() {
     finish(&mut wide);
     finish(&mut back);
     assert_eq!(movies(&dir).len(), 2);
+    let session = initial["session_id"].as_str().unwrap();
+    let log = orange_sessions::record(&background::root(), 1, session).unwrap();
+    assert_eq!(log.lost, 0);
+    assert_eq!(log.outputs.len(), 2);
+    let mut connections = vec![];
+    for output in &log.outputs {
+        let summary = &output.connections;
+        let tall = output.id == "target-2";
+        assert_eq!(summary.total, if tall { 2 } else { 1 });
+        assert_eq!(summary.unchecked, summary.total);
+        let links = &summary.recent;
+        assert!(
+            links
+                .iter()
+                .all(|l| l.first_report_ms.is_some() && l.closed_ms.is_some())
+        );
+        assert_eq!(
+            links.iter().map(|l| l.media_bytes).sum::<u64>(),
+            output.bytes
+        );
+        assert!(links[0].controlled.is_none());
+        if tall {
+            assert_eq!(
+                links[0].connection,
+                resumed["destinations"][1]["connection"].as_i64().unwrap()
+            );
+            assert_eq!(
+                links[1].connection,
+                initial["destinations"][1]["connection"].as_i64().unwrap()
+            );
+            assert!(
+                links[1]
+                    .controlled
+                    .as_ref()
+                    .is_some_and(|c| c.picture && c.sound)
+            );
+        }
+        connections.push(json!({"canvas":output.canvas,"transmissions":links}));
+    }
+    let mut bytes = vec![];
+    orange_sessions::export(&background::root(), 1, session, &mut bytes).unwrap();
+    let diagnostics = String::from_utf8(bytes).unwrap();
+    for sensitive in [request_id.as_str(), "studio-check", "127.0.0.1", "target-2"] {
+        assert!(!diagnostics.contains(sensitive));
+    }
+    assert_eq!(
+        diagnostics
+            .lines()
+            .filter(
+                |line| serde_json::from_str::<Value>(line).unwrap()["type"] == "output_connection"
+            )
+            .count(),
+        3
+    );
+    println!("Connection history {}", json!(connections));
     let healthy = &initial["destinations"][0]["connection"];
     assert!(healthy.is_number());
     for s in [

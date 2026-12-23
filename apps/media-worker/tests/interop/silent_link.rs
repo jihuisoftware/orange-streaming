@@ -87,6 +87,7 @@ async fn silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuo
     });
     let a = output(&signal, "a")["connection"].clone();
     let mut b = output(&signal, "b")["connection"].clone();
+    let mut sends = vec![b.as_i64().unwrap()];
     let mut trials = vec![];
     for round in 1..=2 {
         let loss = Instant::now();
@@ -105,6 +106,7 @@ async fn silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuo
         let to_send = recovered.elapsed();
         let next = output(&sent, "b");
         b = next["connection"].clone();
+        sends.push(b.as_i64().unwrap());
         let part = wait(&ingest_addr, |s| {
             s["recording"]["state"] == "recording" && s["recording"]["parts"] == round + 1
         });
@@ -186,6 +188,38 @@ async fn silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuo
     let healthy = verify(&tmp.path().join("healthy.flv"), "1280,720");
     assert!(healthy.abs_diff(local) <= 26);
     let interrupted = record.outputs.iter().find(|o| o.id == "b").unwrap();
+    assert_eq!(record.lost, 0);
+    for route in &record.outputs {
+        let links = &route.connections;
+        assert_eq!(links.total, links.unchecked);
+        assert_eq!(links.total, if route.id == "a" { 1 } else { 3 });
+        assert_eq!(
+            links.recent.iter().map(|l| l.media_bytes).sum::<u64>(),
+            route.bytes
+        );
+        assert_eq!(
+            route.minutes.iter().map(|m| m.media_bytes).sum::<u64>(),
+            route.bytes
+        );
+        assert!(links.recent.iter().all(|l| matches!(
+            (l.first_report_ms,l.last_progress_ms,l.closed_ms),
+            (Some(first),Some(last),Some(end)) if first<=last && last<=end
+        )));
+    }
+    let history = &interrupted.connections.recent;
+    assert_eq!(
+        history
+            .iter()
+            .rev()
+            .map(|l| l.connection)
+            .collect::<Vec<_>>(),
+        sends
+    );
+    assert!(
+        history
+            .windows(2)
+            .all(|pair| pair[0].first_report_ms >= pair[1].closed_ms)
+    );
     assert_eq!(interrupted.interruptions.len(), 2);
     assert!(
         interrupted.interruptions.iter().all(
@@ -211,9 +245,10 @@ async fn silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuo
     orange_sessions::export(&tmp.path().join(profile), 1, ID, &mut bytes).unwrap();
     let diag = String::from_utf8(bytes).unwrap();
     assert_eq!(diag.matches("\"cause\":\"peer_timeout\"").count(), 2);
+    assert_eq!(diag.matches("\"type\":\"output_connection\"").count(), 4);
     assert!(!diag.contains("127.0.0.1") && !diag.contains("unused"));
     let report = json!({"trials":trials,"healthy_frames":healthy,"recorded_frames":local,"received_parts":segments,
-        "healthy_connection":a,"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS});
+        "healthy_connection":a,"interrupted_connections":history,"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS});
     println!("{report}");
     if let Some(root) = evidence("silent-link") {
         std::fs::write(

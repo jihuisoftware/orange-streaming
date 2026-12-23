@@ -1,6 +1,7 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
 mod answers;
 pub mod background;
+pub mod connections;
 mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
@@ -189,6 +190,7 @@ fn db(dir: &Path) -> Result<Connection> {
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);")?;
     db.execute_batch(timeline::SCHEMA)?;
+    db.execute_batch(connections::SCHEMA)?;
     db.execute_batch(answers::SCHEMA)?;
     Ok(db)
 }
@@ -269,6 +271,7 @@ impl Quality {
     }
 }
 struct Entry {
+    connection: Option<connections::Sample>,
     answer: Option<answers::Update>,
     elapsed: u64,
     quality: Option<Box<Quality>>,
@@ -492,6 +495,7 @@ impl Entry {
         }
         Some(Self {
             elapsed,
+            connection: connections::Sample::read(v),
             at,
             target,
             answer: answers::Update::read(&v["cue"]),
@@ -733,6 +737,7 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
     Ok(rows)
 }
 pub struct Stats {
+    pub connections: connections::Summary,
     pub minutes: Vec<timeline::Minute>,
     pub interruptions: Vec<timeline::Interruption>,
     pub transport: Option<String>,
@@ -876,6 +881,7 @@ pub fn observe_viewer(
         ),
     )?;
     let saved = tx.query_row(&lookup, params![session, check.request_id], observation)?;
+    connections::observe(&tx, session, &saved)?;
     tx.commit()?;
     Ok(saved)
 }
@@ -964,6 +970,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         .prepare(TARGET_DETAILS)?
         .query_map([id], |r| {
             Ok(Stats {
+                connections: connections::Summary::default(),
                 minutes: vec![],
                 interruptions: vec![],
                 id: r.get(0)?,
@@ -981,6 +988,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for stats in &mut record.outputs {
         timeline::load(&tx, id, stats)?;
+        stats.connections = connections::load(&tx, id, &stats.id)?;
     }
     record.events = tx
         .prepare(
@@ -1046,6 +1054,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
             "transport":r.get::<_,Option<String>>(8)?})
         )?;
         timeline::export(&tx, id, &target, &alias, out)?;
+        connections::export(&tx, id, &target, &alias, out)?;
     }
     answers::export(&tx, id, &aliases, out)?;
     each_recording_run(&tx, id, |run| {
@@ -1131,7 +1140,10 @@ fn write_events(
             let target = e.target.as_deref().unwrap_or("");
             if let Some(o) = outputs.get_mut(target) {
                 o.advance(e.at);
-                let added = e.bytes.unwrap_or(0).saturating_sub(o.attempt);
+                let added = match (&e.connection, e.bytes) {
+                    (Some(link), Some(bytes)) => link.save(&tx, id, target, e.elapsed, bytes)?,
+                    _ => e.bytes.unwrap_or(0).saturating_sub(o.attempt),
+                };
                 o.timeline.observe(&tx, id, target, &e, added)?;
                 if let Some(state) = e.state {
                     if state == "connecting" {
@@ -1145,10 +1157,10 @@ fn write_events(
                         o.state = state;
                     }
                 }
+                o.total += added;
                 if let Some(value) = e.bytes
                     && value > o.attempt
                 {
-                    o.total += value - o.attempt;
                     o.attempt = value;
                 }
                 if let Some(q) = e.quality {

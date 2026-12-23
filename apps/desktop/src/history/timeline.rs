@@ -1,5 +1,9 @@
 use eframe::egui;
-use orange_sessions::{Stats, timeline::Outcome};
+use orange_sessions::{
+    Stats,
+    connections::{Finding, Summary},
+    timeline::Outcome,
+};
 
 fn clock(ms: u64) -> String {
     let seconds = ms / 1000;
@@ -15,7 +19,70 @@ fn latency(start: u64, end: Option<u64>) -> String {
         format!("{:.2} 秒", e.saturating_sub(start) as f64 / 1000.)
     })
 }
+fn latest(ui: &mut egui::Ui, receiver: &str, outcome: Option<&Finding>) {
+    let Some(check) = outcome else {
+        ui.weak(format!("{receiver}待核验"));
+        return;
+    };
+    let result = match (check.picture, check.sound) {
+        (true, true) => "有画面、有声音",
+        (true, false) => "有画面、无声音",
+        (false, true) => "无画面、有声音",
+        (false, false) => "无画面、无声音",
+    };
+    let text = format!("{receiver} · {result} · {} UTC", check.at_utc);
+    if check.picture && check.sound {
+        ui.label(text);
+    } else {
+        ui.colored_label(ui.visuals().warn_fg_color, text);
+    }
+}
+
+fn connections(ui: &mut egui::Ui, summary: &Summary, has_media: bool) {
+    if summary.total == 0 {
+        if has_media {
+            ui.weak("本场缺少逐次连接数据，请查看观看端人工记录。");
+        }
+        return;
+    }
+    ui.label(format!(
+        "发送连接 {} 次 · 平台有声有画 {} 次 · 缺画面或声音 {} 次 · 待核验 {} 次",
+        summary.total, summary.both, summary.partial_or_missing, summary.unchecked
+    ));
+    ui.collapsing("逐次连接核对观看结果", |ui| {
+        ui.weak("每次连接按最新人工记录统计。受控接收端单独列出。单次观察只反映当时的播放情况。");
+        if summary.total > summary.recent.len() as u64 {
+            ui.weak("这里列出最近 200 次连接，可导出脱敏诊断查看全部。");
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("connection-checks")
+            .max_height(240.)
+            .show(ui, |ui| {
+                for link in &summary.recent {
+                    ui.separator();
+                    let time = |v: Option<u64>| v.map_or_else(|| "未记录".to_owned(), clock);
+                    ui.strong(format!(
+                        "连接 #{} · 发送 {:.2} MiB",
+                        link.connection,
+                        link.media_bytes as f64 / 1_048_576.
+                    ));
+                    ui.weak(format!(
+                        "首次上报 {} · 末次发送进度 {} · 关闭 {}（相对开播时间）",
+                        time(link.first_report_ms),
+                        time(link.last_progress_ms),
+                        time(link.closed_ms)
+                    ));
+                    latest(ui, "平台观看端", link.platform.as_ref());
+                    if link.controlled.is_some() {
+                        latest(ui, "受控接收端", link.controlled.as_ref());
+                    }
+                }
+            });
+    });
+}
+
 pub(super) fn show(ui: &mut egui::Ui, o: &Stats) {
+    connections(ui, &o.connections, o.bytes > 0);
     if o.minutes.is_empty() && o.interruptions.is_empty() {
         return;
     }

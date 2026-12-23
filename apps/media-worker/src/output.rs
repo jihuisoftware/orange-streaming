@@ -226,12 +226,13 @@ impl Publisher {
 
 struct Attempt<'a> {
     id: &'a str,
+    connection: i64,
     bytes: u64,
 }
 impl Drop for Attempt<'_> {
     fn drop(&mut self) {
         crate::monitor::report(
-            serde_json::json!({"destination":self.id,"completed_bytes":self.bytes}),
+            serde_json::json!({"destination":self.id,"completed_connection":self.connection,"completed_bytes":self.bytes}),
         );
     }
 }
@@ -251,6 +252,7 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
     let mut base = None;
     let mut attempt = Attempt {
         id: &dest.id,
+        connection,
         bytes: 0,
     };
     let mut last_report = Instant::now();

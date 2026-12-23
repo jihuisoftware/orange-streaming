@@ -19,6 +19,154 @@ fn target(key: &str) -> Target {
 }
 
 #[test]
+fn checks_track_actual_connections_not_destination_totals_or_the_last_200_events() {
+    use orange_program::viewing::{Check, Receiver::*};
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let session = spec(1, 145);
+    let mut a = target("one");
+    a.id = "private-main".into();
+    let mut b = target("two");
+    b.id = "private-backup".into();
+    let mut run = Journal::begin(dir, &session, "scene", "", &[a, b]).unwrap();
+    let events = run.reporter();
+    let check = |n: u64, connection, receiver, sound| Check {
+        request_id: format!("{n:032x}"),
+        destination: "private-main".into(),
+        connection,
+        receiver,
+        picture: true,
+        sound,
+        evidence_sha256: Some("ab".repeat(32)),
+    };
+    // The database writer can be behind the operator's acknowledgement.
+    let ok = check(1, 7, PlatformPlayer, true);
+    let saved = observe_viewer(dir, 1, &session.id, &ok, || true).unwrap();
+    let changed = check(2, 7, PlatformPlayer, false);
+    observe_viewer(dir, 1, &session.id, &changed, || true).unwrap();
+    assert_eq!(
+        observe_viewer(dir, 1, &session.id, &ok, || false)
+            .unwrap()
+            .sequence,
+        saved.sequence
+    );
+    observe_viewer(
+        dir,
+        1,
+        &session.id,
+        &check(3, 7, ControlledReceiver, true),
+        || true,
+    )
+    .unwrap();
+    assert!(
+        observe_viewer(
+            dir,
+            1,
+            &session.id,
+            &check(4, 8, PlatformPlayer, true),
+            || false
+        )
+        .is_err()
+    );
+    for signal in [
+        json!({"destination":"private-main","state":"sending","connection":7,"media_bytes":15}),
+        json!({"destination":"private-main","state":"sending","connection":7,"media_bytes":25}),
+        json!({"destination":"private-main","completed_connection":7,"completed_bytes":30}),
+        json!({"destination":"private-main","state":"retrying"}),
+        json!({"destination":"private-main","state":"connecting"}),
+        json!({"destination":"private-main","state":"sending","connection":8,"media_bytes":42}),
+        json!({"destination":"private-main","completed_connection":8,"completed_bytes":42}),
+        json!({"destination":"private-main","state":"waiting_keyframe","connection":9,"media_bytes":0}),
+        json!({"destination":"private-main","completed_connection":9,"completed_bytes":0}),
+        json!({"destination":"private-backup","state":"sending","connection":7,"media_bytes":63}),
+    ] {
+        events.observe(&signal);
+    }
+    // Same connection number on another destination cannot inherit checks.
+    observe_viewer(
+        dir,
+        1,
+        &session.id,
+        &check(5, 8, ControlledReceiver, true),
+        || true,
+    )
+    .unwrap();
+    for connection in 10..=210 {
+        events.observe(&json!({"destination":"private-main","completed_connection":connection,"completed_bytes":10}));
+    }
+    // A repeated final count from an older connection contributes no bytes.
+    events.observe(
+        &json!({"destination":"private-main","completed_connection":7,"completed_bytes":30}),
+    );
+    observe_viewer(
+        dir,
+        1,
+        &session.id,
+        &check(6, 210, PlatformPlayer, true),
+        || true,
+    )
+    .unwrap();
+    run.close("operator_stop").unwrap();
+    let log = record(dir, 1, &session.id).unwrap();
+    assert_eq!(log.lost, 0);
+    let primary = log.outputs.iter().find(|o| o.id == "private-main").unwrap();
+    assert_eq!(primary.bytes, 30 + 42 + 201 * 10);
+    assert_eq!(
+        primary.minutes.iter().map(|m| m.media_bytes).sum::<u64>(),
+        primary.bytes
+    );
+    let links = |id: &str| &log.outputs.iter().find(|o| o.id == id).unwrap().connections;
+    let main = links("private-main");
+    assert_eq!(
+        (
+            main.total,
+            main.both,
+            main.partial_or_missing,
+            main.unchecked
+        ),
+        (203, 1, 1, 201)
+    );
+    assert_eq!(main.recent.len(), 200);
+    assert_eq!(main.recent[0].connection, 210);
+    assert!(main.recent[0].first_report_ms.is_none());
+    assert!(main.recent[0].last_progress_ms.is_none());
+    assert!(main.recent[0].closed_ms.is_some());
+    let other = links("private-backup");
+    assert_eq!((other.total, other.unchecked), (1, 1));
+    assert!(other.recent[0].controlled.is_none() && other.recent[0].closed_ms.is_none());
+    let mut data = Vec::new();
+    export(dir, 1, &session.id, &mut data).unwrap();
+    let body = String::from_utf8(data).unwrap();
+    for private in [
+        "private-main",
+        "private-backup",
+        "test.invalid",
+        &ok.request_id,
+        ok.evidence_sha256.as_ref().unwrap(),
+    ] {
+        assert!(!body.contains(private));
+    }
+    let rows = body
+        .lines()
+        .map(|s| serde_json::from_str::<serde_json::Value>(s).unwrap())
+        .filter(|r| r["type"] == "output_connection")
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 204);
+    let first = rows
+        .iter()
+        .find(|r| r["stats"]["media_bytes"] == 30)
+        .unwrap();
+    assert_eq!(first["stats"]["connection"], 7);
+    assert_eq!(first["stats"]["platform"]["sound"], false);
+    assert_eq!(first["stats"]["controlled"]["sound"], true);
+    assert!(first["stats"]["closed_ms"].is_number());
+    let next = rows.iter().find(|r| r["stats"]["connection"] == 8).unwrap();
+    assert_eq!(next["destination"], first["destination"]);
+    assert!(next["stats"]["platform"].is_null());
+    assert_eq!(next["stats"]["controlled"]["picture"], true);
+}
+
+#[test]
 fn comment_log_is_scoped_terminal_and_contains_no_viewer_content() {
     let dir = tempfile::tempdir().unwrap();
     let session = spec(1, 32);
