@@ -1,0 +1,632 @@
+{
+  "schema": 1,
+  "code": "1d3ac7ebff2d5f652a21cbc67c7f0e329ecd416b",
+  "base": "5cd4d5ef3d532440ec6db1f917f9e3367976c01b",
+  "scope": "Windows x64, synthetic inputs, local receivers, real default playback endpoint fed zero PCM. No microphone, room media, captured system audio or external platform.",
+  "regular": {
+    "passed": 361,
+    "ignored": 144
+  },
+  "report_tests": 2,
+  "monitor": {
+    "original_failure": "stale monitor data on first default endpoint test",
+    "reproduction": {
+      "simulated_open_ms": 330,
+      "max_age_ms": 240,
+      "before_input_peak": 0,
+      "after_input_peak": 1000,
+      "after_output_peak": 400
+    },
+    "device_runs": [
+      {
+        "detached": true,
+        "fps": 25,
+        "native_silent": true,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 123,
+            "estimated_lag_p95_ms": 65,
+            "first": 70888,
+            "gain": 0,
+            "last": 146567,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3647,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.70",
+        "recording": {
+          "frames": 86,
+          "pcm_samples": 162816,
+          "programme_peaks": [
+            4163
+          ]
+        }
+      },
+      {
+        "detached": true,
+        "fps": 25,
+        "native_silent": true,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 70,
+            "first": 71495,
+            "gain": 0,
+            "last": 146804,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3589,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.70",
+        "recording": {
+          "frames": 86,
+          "pcm_samples": 162816,
+          "programme_peaks": [
+            4163
+          ]
+        }
+      },
+      {
+        "detached": true,
+        "fps": 25,
+        "native_silent": true,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 69,
+            "first": 71893,
+            "gain": 0,
+            "last": 147109,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3655,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.70",
+        "recording": {
+          "frames": 86,
+          "pcm_samples": 162816,
+          "programme_peaks": [
+            4163
+          ]
+        }
+      }
+    ],
+    "memory": [
+      {
+        "detached": true,
+        "fps": 25,
+        "native_silent": false,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 123,
+            "estimated_lag_p95_ms": 49,
+            "first": 60617,
+            "gain": 40,
+            "last": 135972,
+            "output_peak": 1638,
+            "picture_clock_p95_samples": 3403,
+            "source_peak": 4096
+          },
+          {
+            "count": 123,
+            "estimated_lag_p95_ms": 49,
+            "first": 147446,
+            "gain": 0,
+            "last": 223601,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3431,
+            "source_peak": 4096
+          },
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 49,
+            "first": 234409,
+            "gain": 17,
+            "last": 309940,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3330,
+            "source_peak": 4096
+          },
+          {
+            "count": 123,
+            "estimated_lag_p95_ms": 50,
+            "first": 335683,
+            "gain": 17,
+            "last": 411833,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3405,
+            "source_peak": 0
+          },
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 49,
+            "first": 436801,
+            "gain": 17,
+            "last": 512459,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3487,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.70"
+      },
+      {
+        "detached": true,
+        "fps": 30,
+        "native_silent": false,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 50,
+            "first": 58616,
+            "gain": 40,
+            "last": 133390,
+            "output_peak": 1638,
+            "picture_clock_p95_samples": 3499,
+            "source_peak": 4096
+          },
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 50,
+            "first": 144956,
+            "gain": 0,
+            "last": 220023,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3297,
+            "source_peak": 4096
+          },
+          {
+            "count": 121,
+            "estimated_lag_p95_ms": 49,
+            "first": 231494,
+            "gain": 17,
+            "last": 307370,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3146,
+            "source_peak": 4096
+          },
+          {
+            "count": 122,
+            "estimated_lag_p95_ms": 51,
+            "first": 333057,
+            "gain": 17,
+            "last": 409190,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3344,
+            "source_peak": 0
+          },
+          {
+            "count": 123,
+            "estimated_lag_p95_ms": 52,
+            "first": 434506,
+            "gain": 17,
+            "last": 509374,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3403,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.70"
+      }
+    ]
+  },
+  "package": {
+    "version": "0.2.70",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "77a5f379e10735c6eaf6d59e3a0093cf84906571ecec9360b81bc639ec1a07c2",
+    "files_checked": 11,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.01,
+        "duration_ms": 10040,
+        "bytes": 352008,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 149394,
+          "frames": 234,
+          "inputs_us": 63374,
+          "over_budget": 0,
+          "peak_us": 13383,
+          "publish_us": 954466
+        },
+        "fps_samples": [
+          25.281381779202523,
+          24.946157078083488,
+          25.03388721771644,
+          24.98904806912509,
+          24.898302405013215,
+          24.88284010440074,
+          25.04116382083471,
+          24.989926560603426,
+          25.020574610968556
+        ],
+        "capture_wall_ms": 10073,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 252,
+          "samples": 481280,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 30,
+        "duration_ms": 10066,
+        "bytes": 428852,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 248766,
+          "frames": 276,
+          "inputs_us": 61678,
+          "over_budget": 0,
+          "peak_us": 20280,
+          "publish_us": 1865894
+        },
+        "fps_samples": [
+          30.17353481208312,
+          29.711811719891223,
+          30.212581571533747,
+          30.04973133601493,
+          29.95274953760443,
+          29.990244173570336,
+          29.92779918446747,
+          30.309984118546065,
+          29.696348893296264
+        ],
+        "capture_wall_ms": 10089,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 303,
+          "samples": 482304,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.05,
+        "duration_ms": 10040,
+        "bytes": 352008,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 142993,
+          "frames": 235,
+          "inputs_us": 61140,
+          "over_budget": 0,
+          "peak_us": 12981,
+          "publish_us": 942203
+        },
+        "fps_samples": [
+          25.23257397195943,
+          24.943249311038674,
+          25.02134994802296,
+          24.952216505392173,
+          25.05047429700902,
+          24.928930973611862,
+          25.00068751890677,
+          25.037479180373083,
+          25.31474257584321
+        ],
+        "capture_wall_ms": 10079,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  },
+  "audio": [
+    {
+      "dropped": 0,
+      "first_queued_ms": 76,
+      "gaps": 0,
+      "max_delivery_gap_us": 16388,
+      "max_late_us": 16784,
+      "max_queued_ms": 83,
+      "max_read_gap_us": 47258,
+      "min_queued_ms": 63,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 66,
+      "gaps": 0,
+      "max_delivery_gap_us": 16929,
+      "max_late_us": 16646,
+      "max_queued_ms": 86,
+      "max_read_gap_us": 47716,
+      "min_queued_ms": 53,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 76,
+      "gaps": 0,
+      "max_delivery_gap_us": 19026,
+      "max_late_us": 16152,
+      "max_queued_ms": 96,
+      "max_read_gap_us": 47370,
+      "min_queued_ms": 60,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 66,
+      "gaps": 0,
+      "max_delivery_gap_us": 16278,
+      "max_late_us": 16493,
+      "max_queued_ms": 86,
+      "max_read_gap_us": 47283,
+      "min_queued_ms": 53,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 66,
+      "gaps": 0,
+      "max_delivery_gap_us": 16595,
+      "max_late_us": 16431,
+      "max_queued_ms": 86,
+      "max_read_gap_us": 47566,
+      "min_queued_ms": 56,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 66,
+      "gaps": 0,
+      "max_delivery_gap_us": 16377,
+      "max_late_us": 16042,
+      "max_queued_ms": 83,
+      "max_read_gap_us": 47312,
+      "min_queued_ms": 56,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 46,
+      "gaps": 0,
+      "max_delivery_gap_us": 16498,
+      "max_late_us": 16338,
+      "max_queued_ms": 63,
+      "max_read_gap_us": 47337,
+      "min_queued_ms": 33,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 76,
+      "gaps": 0,
+      "max_delivery_gap_us": 16293,
+      "max_late_us": 17504,
+      "max_queued_ms": 83,
+      "max_read_gap_us": 47047,
+      "min_queued_ms": 56,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 76,
+      "gaps": 0,
+      "max_delivery_gap_us": 17965,
+      "max_late_us": 16196,
+      "max_queued_ms": 93,
+      "max_read_gap_us": 47139,
+      "min_queued_ms": 56,
+      "verified_samples": 96000
+    },
+    {
+      "dropped": 0,
+      "first_queued_ms": 76,
+      "gaps": 0,
+      "max_delivery_gap_us": 16374,
+      "max_late_us": 16121,
+      "max_queued_ms": 86,
+      "max_read_gap_us": 47057,
+      "min_queued_ms": 60,
+      "verified_samples": 96000
+    }
+  ],
+  "node": {
+    "sha256": "19ee6008ee02d274157f08032d68f5982b8f0cd8833725e3cf5fb406500af3d6",
+    "files_checked": 9
+  },
+  "lifecycle": [
+    "busy-upgrade blocked, 0.2.69 still installed, recording advanced 33307 -> 53321 -> 87836 bytes",
+    "Installed backup, verification, overwrite refusal and isolated restore passed",
+    "busy-uninstall blocked, 0.2.70 still installed, recording advanced 34391 -> 46108 -> 80623 bytes",
+    "Rollback and second upgrade retained room, DPAPI identity, scene libraries, actor and independent presenter"
+  ],
+  "rehearsal": {
+    "abs_p95_ms": 0,
+    "connections_before_confirmation": 0,
+    "forwarded_while_record_only": 0,
+    "live_bytes": 269531,
+    "live_canvas": "portrait",
+    "live_connections": 1,
+    "pairs": 6,
+    "receiver_abs_p95_ms": 0,
+    "receiver_audio": 358,
+    "receiver_frames": 192,
+    "receiver_pairs": 7,
+    "version": "0.2.70"
+  },
+  "injected_offset": {
+    "after": {
+      "audio_packets": 3841,
+      "last_video_s": 81.96,
+      "video_packets": 2050
+    },
+    "elapsed_ms": 145182,
+    "full_p95_ms": 160,
+    "gpu_memory_measured": false,
+    "healthy": {
+      "audio_packets": 6804,
+      "last_video_s": 145.16,
+      "video_packets": 3630
+    },
+    "minutes": [
+      {
+        "abs_p95_ms": 0,
+        "beyond_100ms": 0,
+        "max_ms": 0,
+        "median_ms": 0,
+        "min_ms": 0,
+        "minute": 0,
+        "missed": 0,
+        "pairs": 59
+      },
+      {
+        "abs_p95_ms": 0,
+        "beyond_100ms": 0,
+        "max_ms": 0,
+        "median_ms": 0,
+        "min_ms": 0,
+        "minute": 1,
+        "missed": 0,
+        "pairs": 60
+      },
+      {
+        "abs_p95_ms": 160,
+        "beyond_100ms": 21,
+        "max_ms": 160,
+        "median_ms": 160,
+        "min_ms": 0,
+        "minute": 2,
+        "missed": 0,
+        "pairs": 25
+      }
+    ],
+    "pairs": 144,
+    "quick_p95_ms": 0,
+    "receiver_restart_to_data_ms": 410,
+    "receivers": "local_loopback",
+    "sender_gap": {
+      "cause": "closed",
+      "connect_ms": 2055,
+      "end_ms": 63240,
+      "keyframe_wait_ms": 50,
+      "outcome": "resumed",
+      "retries": 2,
+      "start_ms": 57050,
+      "was_sending": true
+    }
+  },
+  "silent_link": {
+    "healthy_connection": 2,
+    "healthy_frames": 647,
+    "interrupted_connections": [
+      {
+        "closed_ms": 25888,
+        "connection": 4,
+        "controlled": null,
+        "first_report_ms": 24115,
+        "last_progress_ms": 25151,
+        "media_bytes": 58724,
+        "platform": null
+      },
+      {
+        "closed_ms": 23039,
+        "connection": 3,
+        "controlled": null,
+        "first_report_ms": 12035,
+        "last_progress_ms": 22392,
+        "media_bytes": 366272,
+        "platform": null
+      },
+      {
+        "closed_ms": 11016,
+        "connection": 1,
+        "controlled": null,
+        "first_report_ms": 34,
+        "last_progress_ms": 10354,
+        "media_bytes": 361232,
+        "platform": null
+      }
+    ],
+    "os": "windows",
+    "received_parts": [
+      27,
+      45,
+      45
+    ],
+    "recorded_frames": 647,
+    "trials": [
+      {
+        "connect_ms": 2,
+        "decoded_ms": 1044,
+        "detected_ms": 9952,
+        "keyframe_wait_ms": 3,
+        "origin_ms": 12000,
+        "rtt_ms": 0,
+        "send_ms": 985
+      },
+      {
+        "connect_ms": 17,
+        "decoded_ms": 1125,
+        "detected_ms": 9281,
+        "keyframe_wait_ms": 47,
+        "origin_ms": 24080,
+        "rtt_ms": 0,
+        "send_ms": 1057
+      }
+    ],
+    "version": "0.2.70"
+  },
+  "worker_sha256": "2a9b538a06b2828d111f7e25700635c38bd9f8e24661486d2b75c2a87690eb63",
+  "verified_studio": [
+    {
+      "active_recovery_refused": true,
+      "audio_packets": 91,
+      "copy_registered": true,
+      "discarded_bytes": 0,
+      "frames": 50,
+      "indexed": true,
+      "original_preserved": true,
+      "os": "windows",
+      "reason": "worker_lost",
+      "version": "0.2.70"
+    }
+  ]
+}
