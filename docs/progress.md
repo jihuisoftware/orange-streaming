@@ -21,6 +21,8 @@
 
 [本版跨系统复验](https://github.com/jihuisoftware/orange-streaming/actions/runs/51379614617)继续使用 Intel Mac 的 macOS 15，将 Apple 芯片任务改到 [GitHub 提供的 macOS 26 运行机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)，覆盖另一代系统。上一版两次未获 Apple 芯片运行机的记录见[0.2.68 样本](evidence/native-0.2.68.json)。仍需单独执行真实设备、平台、长播与正式发行验收。
 
+首轮[托管数据](evidence/native-0.2.69.json)中，Windows Server 2025 验证了仅录不推、恢复后一次连接、193 帧竖屏收流和安装升级。Intel Mac 的音频自检通过，Windows 发出的场景和旧房间经 Intel Mac 修改后也成功返回。随后 Intel Mac 的十秒节目试录未达到帧率检查要求。该项要求至少七个有效样本且平均帧率达到目标的 95%，本次日志没有保留具体均值或样本数。后续的 Mac 录像排练和临时磁盘映像检查没有运行。Apple 芯片任务未获运行机，工作流未通过。
+
 ## 2026-12-23 · Windows 0.2.68 逐次连接核对发送量与观看结果
 
 [代码](https://github.com/jihuisoftware/orange-streaming/commit/c4bd72b57c0554650a6924a4bb0f4c716f304958) · [Windows 样本](evidence/windows-0.2.68.json) · [工作台使用说明](studio-output.md#重连后核对观看结果)
