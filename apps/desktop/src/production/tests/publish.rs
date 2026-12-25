@@ -1,0 +1,215 @@
+use super::*;
+use crate::publish_target::{endpoint, ready, split_publish_url};
+use orange_credentials::rtmps::TrustAnchor;
+use std::sync::{Arc, atomic::Ordering};
+#[path = "../../../../../tools/test-support/rtmps.rs"]
+mod gateway;
+
+#[test]
+fn signed_addresses_preserve_private_bytes_and_reject_ambiguous_keys() {
+    let url = "rtmps://[::1]:9443/studio/live/secret%2Fname?sig=a/b+z%2B&next=x?y";
+    let (server, key) = split_publish_url(url).unwrap();
+    assert_eq!(server, "rtmps://[::1]:9443/studio/live");
+    assert_eq!(key, "secret%2Fname?sig=a/b+z%2B&next=x?y");
+    assert_eq!(endpoint(&server).as_deref(), Some("RTMPS · [::1]:9443"));
+    assert_eq!(
+        endpoint("rtmp://example.test/live/private").as_deref(),
+        Some("RTMP · example.test:1935")
+    );
+    assert!(ready("", "  RTMPS://example.test/private").is_err());
+    assert!(ready("", "key?target=https://example.test").is_ok());
+    for raw in [
+        "https://private.test/live/key",
+        "rtmp://private.test/secret",
+        "rtmps://x:pwd@private.test/live/key",
+        "rtmp://private.test/live/key#fragment",
+        "rtmps://private.test/live/?secret",
+        "rtmp://private.test/live/..",
+        "rtmp://private.test/live/secret\nkey",
+        "rtmp://private.test/live/secret\\key",
+    ] {
+        let issue = split_publish_url(raw).unwrap_err();
+        assert!(!issue.contains("private") && !issue.contains("secret"));
+    }
+}
+
+fn click(ctx: &egui::Context, panel: &mut Panel, editor: &mut Editor, label: &str) {
+    preload::click_in(
+        ctx,
+        panel,
+        editor,
+        label,
+        &["private-value", "old-key", "sig=a/b", "private-key"],
+    );
+}
+
+#[test]
+fn a_pending_link_cannot_send_the_old_key_and_invalid_input_is_atomic() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let mut panel = Panel::new(&mut editor).unwrap();
+    panel.open = true;
+    panel.destinations.push(Destination {
+        server: "rtmps://old.test/live".into(),
+        key: "old-key".into(),
+        platform: Platform::Twitch,
+        canvas: Canvas::Portrait,
+        ..Default::default()
+    });
+    let frozen = panel.config(&editor, &nonce().unwrap()).unwrap();
+    let mut report = Report::default();
+    report.add("检查", Status::Pass, "测试");
+    panel.review = Some(Review {
+        frozen,
+        rx: mpsc::channel().1,
+        report: Some(report),
+    });
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    click(&ctx, &mut panel, &mut editor, "从完整推流地址填写目标 1");
+    panel.destinations[0].combined = "https://bad.test/live/private-key".into();
+    assert!(panel.config(&editor, &nonce().unwrap()).is_err());
+    click(&ctx, &mut panel, &mut editor, "拆分并替换地址和推流码");
+    assert!(panel.review.is_none());
+    assert_eq!(panel.destinations[0].server, "rtmps://old.test/live");
+    assert_eq!(panel.destinations[0].key, "old-key");
+    assert!(!panel.destinations[0].combined.is_empty());
+    click(&ctx, &mut panel, &mut editor, "取消填写");
+    assert!(panel.destinations[0].combined.is_empty());
+    assert_eq!(panel.destinations[0].key, "old-key");
+    panel.destinations[0].combined = "rtmps://example.test:443/live/private-value?sig=a/b".into();
+    click(&ctx, &mut panel, &mut editor, "拆分并替换地址和推流码");
+    let cfg = panel.config(&editor, &nonce().unwrap()).unwrap();
+    let dest = &cfg["destinations"][0];
+    assert_eq!(dest["server"], "rtmps://example.test/live");
+    assert_eq!(dest["stream_key"], "private-value?sig=a/b");
+    assert_eq!(dest["canvas"], "portrait");
+    assert_eq!(dest["platform"], "twitch");
+    assert!(panel.destinations[0].combined.is_empty());
+    assert!(panel.confirm(&editor, &ctx).is_err());
+    click(&ctx, &mut panel, &mut editor, "仅录不推，保留目标");
+}
+
+#[test]
+#[ignore = "temporary local CA, signed stream name, native RTMPS receiver, no platform or user device"]
+fn signed_link_and_private_ca_work_end_to_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    gateway::authority(root, "fixture");
+    gateway::authority(root, "unrelated");
+    let id = gateway::identity(root, "server", "localhost", "fixture", "71");
+    let wrong = gateway::identity(root, "wrong", "localhost", "unrelated", "72");
+    let certs = Arc::new([id.clone(), wrong, id]);
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let (inbox, receiver_editor, mut receiver) = prepare("signed-receiver");
+    receiver.external = true;
+    receiver.room_id = 2;
+    let mut config = receiver
+        .config(&receiver_editor, &nonce().unwrap())
+        .unwrap();
+    let signed = format!("{}?sig=a/b+z%2B&next=x?y", nonce().unwrap());
+    config["stream_key"] = json!(signed);
+    receiver.active =
+        Some(worker::Run::start(receiver.exe.clone(), config, egui::Context::default()).unwrap());
+    let input = receiver.active.as_ref().unwrap();
+    wait(input, |s| s["source"] == "idle");
+    let (addr, _) = input.input().unwrap();
+    let gate = rt.block_on(gateway::Listener::open(&certs, addr));
+    gate.mode.send(1).unwrap();
+    let (dir, mut editor, mut panel) = prepare("signed-sender");
+    panel.open = true;
+    panel.destinations.push(Destination {
+        canvas: Canvas::Portrait,
+        ..Default::default()
+    });
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    click(&ctx, &mut panel, &mut editor, "从完整推流地址填写目标 1");
+    panel.destinations[0].combined = format!("{}/{}", gate.server, signed);
+    click(&ctx, &mut panel, &mut editor, "拆分并替换地址和推流码");
+    assert!(panel.destinations[0].key == signed);
+    let url = orange_program::output::server_url(&gate.server, &signed).unwrap();
+    let ca = TrustAnchor::import(&url, &root.join("fixture.pem")).unwrap();
+    let fingerprint = ca.fingerprint().unwrap();
+    panel.destinations[0].trust_anchor = Some(ca);
+    for invalid in [
+        "rtmps://other.test/live",
+        "rtmps://localhost:1/live",
+        "rtmp://localhost/live",
+    ] {
+        panel.destinations[0].server = invalid.into();
+        assert!(panel.config(&editor, &nonce().unwrap()).is_err());
+    }
+    panel.destinations[0].server = gate.server.clone();
+    panel.check(&editor, &ctx).unwrap();
+    let r = panel.review.as_mut().unwrap();
+    let report = r.rx.recv_timeout(Duration::from_secs(45)).unwrap().unwrap();
+    assert!(report.ready() && !serde_json::to_string(&report).unwrap().contains(&signed));
+    r.report = Some(report);
+    assert!(gate.attempts.iter().all(|n| n.load(Ordering::SeqCst) == 0));
+    click(&ctx, &mut panel, &mut editor, "确认开始录像与推流");
+    let rejected = wait(panel.active.as_ref().unwrap(), |s| {
+        s["destinations"][0]["error_kind"] == "tls_handshake"
+            && s["recording"]["state"] == "recording"
+    });
+    assert!(!rejected.to_string().contains(&signed));
+    assert!(gate.attempts[1].load(Ordering::SeqCst) > 0);
+    assert_eq!(gate.media[1].load(Ordering::SeqCst), 0);
+    gate.mode.send(0).unwrap();
+    let live = wait(panel.active.as_ref().unwrap(), |s| {
+        s["destinations"][0]["state"] == "sending"
+    });
+    assert!(!live.to_string().contains(&signed));
+    let active = wait(input, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 7400
+    });
+    assert_eq!(active["ingest"]["connections"], 1);
+    stop(&mut panel);
+    wait(input, |s| s["source"] == "idle");
+    stop(&mut receiver);
+    assert_eq!(gate.attempts[0].load(Ordering::SeqCst), 1);
+    assert_eq!(gate.media[0].load(Ordering::SeqCst), 1);
+    let session = live["session_id"].as_str().unwrap();
+    let log = orange_sessions::record(&background::root(), 1, session).unwrap();
+    let target = &log.outputs[0];
+    assert_eq!(target.ca_sha256.as_ref(), Some(&fingerprint));
+    assert_eq!(target.canvas, "portrait");
+    assert!(target.retries > 0);
+    assert_eq!(target.connections.total, 1);
+    assert_eq!(gate.media[1].load(Ordering::SeqCst), 0);
+    let mut diagnostic = Vec::new();
+    orange_sessions::export(&background::root(), 1, session, &mut diagnostic).unwrap();
+    let text = String::from_utf8(diagnostic).unwrap();
+    for secret in [
+        &signed[..],
+        "sig=a/b",
+        "localhost",
+        "-----BEGIN",
+        "fixture.pem",
+    ] {
+        assert!(!text.contains(secret));
+    }
+    let mut files = movies(&inbox);
+    assert_eq!(files.len(), 1);
+    let file = files.remove(0);
+    let info = orange_program::recording::recovery::inspect(&file).unwrap();
+    let sync = orange_capture::player::measure_sync(&file, |_| true).unwrap();
+    assert!(info.indexed && info.frames > 125 && info.audio_packets > 200);
+    assert!(sync.pairs.len() >= 5 && sync.missing == 0 && sync.abs_p95_ms <= 100.);
+    let result = json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,"os":std::env::consts::OS,
+        "connections_before_confirm":0,"connections":1,"retries":target.retries,"frames":info.frames,
+        "untrusted_application_sessions":gate.media[1].load(Ordering::SeqCst),
+        "audio":info.audio_packets,"pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms,
+        "canvas":target.canvas,"signed_name_verified":true,"scoped_ca_verified":true,"redacted":true});
+    fs::write(
+        dir.join("result.json"),
+        serde_json::to_vec_pretty(&result).unwrap(),
+    )
+    .unwrap();
+    println!("Private RTMPS {result}");
+}

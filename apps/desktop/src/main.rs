@@ -14,6 +14,7 @@ mod microphone;
 mod notices;
 mod presenter;
 mod programme;
+mod publish_target;
 #[cfg(windows)]
 mod relay;
 #[cfg(windows)]

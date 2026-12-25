@@ -7,6 +7,7 @@ mod host;
 mod listening;
 mod passthrough;
 mod preload;
+mod publish;
 mod rooms;
 use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};
@@ -29,6 +30,7 @@ pub(super) fn destination(addr: &str, canvas: Canvas) -> Destination {
         server: format!("rtmp://{addr}/live"),
         key: "studio-check".into(),
         canvas,
+        ..Default::default()
     }
 }
 #[test]

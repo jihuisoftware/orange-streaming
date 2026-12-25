@@ -604,7 +604,7 @@ mod tests {
         let fresh = Packet {
             status: RESET,
             skipped: 0,
-            pcm: vec![47; 4800],
+            pcm: vec![47; 1600 + super::super::shared_reserve(1600, cfg!(target_os = "macos"))],
         };
         assert!(
             deliver(
@@ -740,7 +740,8 @@ mod tests {
         let mut cursor = Cursor::default();
         let mut client = Buffer::default();
         assert!(apply(&mut client, cursor.read(&source, true, now), 71, now));
-        source.submit(&[213; 1600 + super::super::SHARED_RESERVE], now, false);
+        let reserve = client.reserve(1600);
+        source.submit(&vec![213; 1600 + reserve], now, false);
         assert!(apply(
             &mut client,
             cursor.read(&source, false, now),
@@ -759,7 +760,7 @@ mod tests {
         assert_eq!(client.take_block::<1600>(now), [0; 1600]);
         assert!(client.discontinuity);
         source.opened();
-        source.submit(&[-91; 1600 + super::super::SHARED_RESERVE], now, false);
+        source.submit(&vec![-91; 1600 + reserve], now, false);
         assert!(apply(
             &mut client,
             cursor.read(&source, false, now),

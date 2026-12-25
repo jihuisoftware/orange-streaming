@@ -45,7 +45,7 @@
 
 ## 同时发送多个画幅
 
-每次点击「添加推流目标」新增一个目的地，最多 16 个。分开填写 RTMP 或 RTMPS 服务器地址和推流码，各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。重新开播时需重新填写。
+每次点击「添加推流目标」新增一个目的地，最多 16 个。可分开填写服务器和推流码，也可用遮罩输入框[拆分完整 RTMP 或 RTMPS 地址](../packaging/windows/platforms.md#目的地配置)。各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。重新开播时需重新填写。
 
 - 推流使用与本地录像相同的节目时钟。相同画幅共享视频编码，录像和推流的混音可分离。若同时启用两者，确认按钮会明确提示「确认开始录像与推流」。
 - 在「录制与推流」中核对每路的发送状态、帧率、码率、漏帧、滞后包和重试次数。超过 3 秒未收到发送进度时，不显示上一次的速率。可停用某一路并重新连接。连接状态只反映媒体进程，需另在平台观看端核验。
@@ -116,6 +116,12 @@ cargo test -p orange-streaming production::tests::rooms::emergency_cover_and_sto
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path ("target/interop/rescue-rtmp-" + [guid]::NewGuid().ToString("N"))).FullName
 cargo test -p orange-streaming production::tests::passthrough::external_relay_recognizes_emergency_shutdown -- --exact --ignored --nocapture
 ```
+
+## 确认各路服务器和证书
+
+完整地址拆分前不会替换已填写的目标。若输入错误，可点「取消填写」保留旧值，或选择「仅录不推，保留目标」先做本机排练。确认推流前核对每个目标的主机、端口、平台和画幅。外部接流按上游原画输出。
+
+使用自建 RTMPS 服务时，可在该目标的「TLS 信任设置」中选择一个 PEM 或 DER 格式的 CA 公共证书。核对证书指纹后再开播。变更主机或端口时需要重新选择证书或点「恢复系统信任」。每路独立设置，独立窗口关闭后需重新填写。检查本场设置不会连接服务，开播后还需到实际播放器核验。
 
 ## 推流连接与恢复
 

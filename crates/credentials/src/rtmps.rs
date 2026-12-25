@@ -95,10 +95,16 @@ impl TrustAnchor {
             .decode(&self.certificate)
             .map_err(|_| "无效的 CA 证书编码")
     }
-    pub fn validate(&self, url: &Url) -> Result<Certificate, &'static str> {
+    /// Check an edited address without reparsing the certificate on every UI
+    /// frame. The worker still validates the full certificate before use.
+    pub fn validate_scope(&self, url: &Url) -> Result<(), &'static str> {
         if self.authority != authority(url)? {
             return Err("地址主机或端口已改变，请重新选择 CA 或恢复系统信任");
         }
+        Ok(())
+    }
+    pub fn validate(&self, url: &Url) -> Result<Certificate, &'static str> {
+        self.validate_scope(url)?;
         der(&self.bytes()?)
     }
 }

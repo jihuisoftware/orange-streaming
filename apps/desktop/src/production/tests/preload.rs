@@ -5,6 +5,16 @@ use orange_program::scene::{Input, Scene};
 
 pub(super) fn click(panel: &mut Panel, editor: &mut Editor, label: &str) {
     let ctx = egui::Context::default();
+    click_in(&ctx, panel, editor, label, &[]);
+}
+
+pub(super) fn click_in(
+    ctx: &egui::Context,
+    panel: &mut Panel,
+    editor: &mut Editor,
+    label: &str,
+    private: &[&str],
+) {
     let mut draw = |events| {
         ctx.run(
             egui::RawInput {
@@ -25,6 +35,14 @@ pub(super) fn click(panel: &mut Panel, editor: &mut Editor, label: &str) {
     draw(vec![]);
     draw(vec![]);
     let output = draw(vec![]);
+    for item in &output.shapes {
+        if let egui::Shape::Text(t) = &item.shape {
+            assert!(
+                !private.iter().any(|text| t.galley.job.text.contains(text)),
+                "private publish data was painted"
+            );
+        }
+    }
     let pos = output
         .shapes
         .iter()

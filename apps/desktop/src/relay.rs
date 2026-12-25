@@ -39,23 +39,9 @@ struct Target {
     server: String,
     key: String,
 }
+#[cfg(test)]
+use crate::publish_target::split_publish_url;
 use orange_program::output::Platform;
-fn split_publish_url(raw: &str) -> Result<(String, String), &'static str> {
-    let raw = raw.trim();
-    if raw.contains('#') || raw.chars().any(char::is_whitespace) {
-        return Err("完整推流地址包含无效字符");
-    }
-    let (path, query) = raw
-        .split_once('?')
-        .map_or((raw, None), |(p, q)| (p, Some(q)));
-    let (server, key) = path.rsplit_once('/').ok_or("地址缺少流名")?;
-    if key.is_empty() {
-        return Err("地址缺少流名");
-    }
-    let server = orange_program::output::server_url(server, key)?.to_string();
-    let key = query.map_or_else(|| key.into(), |q| format!("{key}?{q}"));
-    Ok((server, key))
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -1451,42 +1437,6 @@ impl Relay {
                             }
                         });
                     ui.label(target.platform.instructions());
-                    if target.server.trim_start().starts_with("rtmps://")
-                        || target.trust_anchor.is_some()
-                    {
-                        ui.collapsing(format!("TLS 信任设置 · 目标 {}", i + 1), |ui| {
-                            if let Some(anchor) = &target.trust_anchor {
-                                ui.label(format!("专用 CA · {}", anchor.scope()));
-                                if let Ok(hash) = anchor.fingerprint() {
-                                    ui.monospace(hash);
-                                }
-                                if ui.button("恢复系统信任").clicked() {
-                                    target.trust_anchor = None;
-                                }
-                            } else {
-                                ui.label("使用系统受信任的证书机构");
-                            }
-                            if ui.button("为此主机和端口选择 CA 公共证书").clicked()
-                                && let Some(path) = rfd::FileDialog::new()
-                                    .add_filter("X.509 公共证书", &["pem", "cer", "crt", "der"])
-                                    .pick_file()
-                            {
-                                match orange_program::output::server_url(
-                                    target.server.trim(),
-                                    "check",
-                                )
-                                .and_then(|u| {
-                                    orange_credentials::rtmps::TrustAnchor::import(&u, &path)
-                                }) {
-                                    Ok(anchor) => {
-                                        target.trust_anchor = Some(anchor);
-                                        self.error.clear();
-                                    }
-                                    Err(e) => self.error = e.into(),
-                                }
-                            }
-                        });
-                    }
                     if generated {
                         ui.horizontal(|ui| {
                             for canvas in [Canvas::Landscape, Canvas::Portrait] {
@@ -1505,33 +1455,27 @@ impl Relay {
                         ui.label("推流码");
                         ui.add(egui::TextEdit::singleline(&mut target.key).password(true));
                     });
-                    ui.collapsing(
-                        format!("从完整推流地址填写目标 {}", i + 1),
-                        |ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut target.combined)
-                                    .password(true)
-                                    .hint_text("rtmps://host/app/stream"),
-                            );
-                            if ui.button("拆分并替换地址和推流码").clicked() {
-                                match split_publish_url(&target.combined) {
-                                    Ok((server, key)) => {
-                                        target.server = server;
-                                        target.key = key;
-                                        target.combined.clear();
-                                        self.error.clear();
-                                    }
-                                    Err(e) => self.error = e.into(),
-                                }
-                            }
-                        },
+                    crate::publish_target::combined(
+                        ui,
+                        i + 1,
+                        &mut target.combined,
+                        &mut target.server,
+                        &mut target.key,
+                        &mut self.error,
+                    );
+                    crate::publish_target::trust(
+                        ui,
+                        i + 1,
+                        &target.server,
+                        &mut target.trust_anchor,
+                        &mut self.error,
                     );
                 });
             }
-            let complete = self
-                .inputs
-                .iter()
-                .all(|t| t.server.trim().is_empty() == t.key.trim().is_empty());
+            let complete = self.inputs.iter().all(|t| {
+                t.server.trim().is_empty() == t.key.trim().is_empty()
+                    && crate::publish_target::ready(&t.combined, &t.key).is_ok()
+            });
             let draft = self.scenes.as_ref().and_then(|s| s.ready());
             let with_host = source == Source::Scene
                 && self.scenes.as_ref().is_some_and(|s| s.uses_actor(asset));

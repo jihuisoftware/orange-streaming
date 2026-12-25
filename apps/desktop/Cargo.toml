@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+orange-credentials={path="../../crates/credentials"}
 orange-dialogue = { path = "../../crates/dialogue" }
 orange-youtube={path="../../crates/youtube"}
 tokio-tungstenite = { version = "0.28", features = ["native-tls"] }
@@ -31,6 +32,8 @@ eframe = { version = "0.33", default-features = false, features = ["wgpu"] }
 wgpu = { version = "27", default-features = false, features = ["dx12", "metal", "wgsl", "std"] }
 
 [dev-dependencies]
+tokio={version="1",features=["rt-multi-thread"]}
+tokio-native-tls="0.3"
 chrono={version="0.4",default-features=false,features=["clock","std"]}
 orange-youtube={path="../../crates/youtube",features=["fixtures"]}
 axum="0.8"
@@ -48,7 +51,6 @@ objc2-avf-audio = {version="0.3.2", default-features=false, features=["std","blo
 objc2-core-audio = {version="0.3.2",default-features=false,features=["std","AudioHardware"]}
 
 [target.'cfg(windows)'.dependencies]
-orange-credentials={path="../../crates/credentials"}
 rusqlite = { version = "0.37", features = ["bundled"] }
 cpal = "0.16"
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "macros", "process", "io-util","fs"] }

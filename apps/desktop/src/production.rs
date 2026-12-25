@@ -35,6 +35,8 @@ pub(crate) fn nonce() -> Result<String, &'static str> {
 #[derive(Default)]
 struct Destination {
     platform: Platform,
+    combined: String,
+    trust_anchor: Option<orange_credentials::rtmps::TrustAnchor>,
     server: String,
     key: String,
     canvas: Canvas,
@@ -263,12 +265,16 @@ impl Panel {
         let mut outputs = Vec::new();
         let mut unique = std::collections::HashSet::new();
         for (index, d) in self.destinations.iter().enumerate() {
+            crate::publish_target::ready(&d.combined, &d.key)?;
             let url = orange_program::output::server_url(d.server.trim(), &d.key)
                 .map_err(|_| "请填写 RTMP 或 RTMPS 服务器地址和单独的推流码")?;
+            if let Some(anchor) = &d.trust_anchor {
+                anchor.validate_scope(&url)?;
+            }
             if !unique.insert((url.clone(), &d.key)) {
                 return Err("同一个推流目标不能发送两次");
             }
-            outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":(!self.external).then_some(d.canvas),"platform":d.platform}));
+            outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":(!self.external).then_some(d.canvas),"platform":d.platform,"trust_anchor":d.trust_anchor}));
         }
         if self.external {
             if key.len() != 32
@@ -773,7 +779,22 @@ impl Panel {
                     if ui.button("移除").clicked() {
                         remove = Some(i);
                     }
-                })
+                });
+                crate::publish_target::combined(
+                    ui,
+                    i + 1,
+                    &mut d.combined,
+                    &mut d.server,
+                    &mut d.key,
+                    &mut self.note,
+                );
+                crate::publish_target::trust(
+                    ui,
+                    i + 1,
+                    &d.server,
+                    &mut d.trust_anchor,
+                    &mut self.note,
+                );
             });
         }
         if let Some(i) = remove {
@@ -856,6 +877,26 @@ impl Panel {
                 }
             }
             if report.ready() {
+                for (i, d) in self.destinations.iter().enumerate() {
+                    if let Some(endpoint) = crate::publish_target::endpoint(&d.server) {
+                        let canvas = if self.external {
+                            "上游原画"
+                        } else {
+                            d.canvas.label()
+                        };
+                        ui.label(format!(
+                            "目标 {} · {} · {canvas} · {endpoint}",
+                            i + 1,
+                            d.platform.name()
+                        ));
+                        if let Some(anchor) = &d.trust_anchor
+                            && let Ok(hash) = anchor.fingerprint()
+                        {
+                            ui.weak("专用 CA · SHA-256");
+                            ui.monospace(hash);
+                        }
+                    }
+                }
                 if self.external {
                     ui.label(format!(
                         "外部节目 · 保持原始编码 · {} 路推流",

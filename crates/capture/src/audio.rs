@@ -46,14 +46,16 @@ pub fn devices(kind: Kind) -> Result<Devices, &'static str> {
 }
 
 const MAX_FRAMES: usize = SAMPLES * 4;
-// Keep a 60 ms lead on the Unix-domain Mac transport. This gives two
-// extra 10 ms packet periods for a late producer or subscriber to recover.
-// Both platforms retain the same 160 ms hard cap and staleness cutoff.
-const SHARED_RESERVE: usize = if cfg!(target_os = "macos") {
-    2880
-} else {
-    1920
-};
+// At 30 fps a 60 ms lead can start the shared Mac reader one tick
+// before a burst arrives. Reserve two extra 10 ms packet periods there.
+// No change to the direct device path, 160 ms cap or staleness cutoff.
+fn shared_reserve(n: usize, mac: bool) -> usize {
+    n.max(match (mac, n) {
+        (true, 1600) => 3840,
+        (true, _) => 2880,
+        (false, _) => 1920,
+    })
+}
 #[derive(Default)]
 struct Buffer {
     #[cfg(any(windows, unix))]
@@ -84,7 +86,7 @@ impl Buffer {
     // The direct device path has no extra producer process.
     fn reserve(&self, n: usize) -> usize {
         if self.instance.is_some() {
-            n.max(SHARED_RESERVE)
+            shared_reserve(n, cfg!(target_os = "macos"))
         } else {
             n / 2
         }
@@ -157,6 +159,9 @@ impl Buffer {
         self.read_block(now).pcm
     }
     fn read_block<const N: usize>(&mut self, now: Instant) -> InputBlock<N> {
+        self.read_with_reserve(now, self.reserve(N))
+    }
+    fn read_with_reserve<const N: usize>(&mut self, now: Instant, reserve: usize) -> InputBlock<N> {
         let queued = self.data.len();
         let mut block = InputBlock {
             queued,
@@ -182,7 +187,6 @@ impl Buffer {
             self.recovery = Default::default();
             return block;
         }
-        let reserve = self.reserve(N);
         if !self.active && self.data.len() < N + reserve {
             return block;
         }
@@ -499,6 +503,54 @@ mod tests {
         assert_eq!(b.longest_delivery, Duration::from_millis(56));
     }
     #[test]
+    fn mac_startup_preserves_the_first_packets_through_a_ninety_ms_gap() {
+        let mut b = Buffer {
+            instance: Some(3),
+            ..Default::default()
+        };
+        b.opened();
+        let mut seen = vec![];
+        let mut at = 0;
+        let counter: Vec<_> = (1i16..=14400).collect();
+        let origin = Instant::now();
+        // A synthetic 30 fps input, matching the 76 ms initial residual
+        // on a 60 ms lead and the observed near-90 ms delivery gap.
+        for (ms, end, read) in [
+            (0, 5280, true),
+            (30, 5760, false),
+            (33, 5760, true),
+            (66, 5760, true),
+            (100, 5760, true),
+            (120, 10080, false),
+            (133, 10080, true),
+            (150, 11520, false),
+            (166, 11520, true),
+            (185, 13440, false),
+            (200, 14400, true),
+        ] {
+            let now = origin + Duration::from_millis(ms);
+            if end > at {
+                b.submit(&counter[at..end], now, false);
+                at = end;
+            }
+            if read {
+                let block = b.read_with_reserve::<1600>(now, shared_reserve(1600, true));
+                if block.consumed != 0 {
+                    assert_eq!(block.consumed, 1600, "partial audio at {ms} ms");
+                    seen.extend(block.pcm);
+                } else {
+                    assert_eq!(ms, 0);
+                }
+            }
+        }
+        assert_eq!(b.longest_delivery, Duration::from_millis(90));
+        assert_eq!((b.gaps, b.dropped), (0, 0));
+        assert_eq!(seen.len(), 9600);
+        seen.extend(b.data);
+        assert_eq!(seen, counter);
+    }
+
+    #[test]
     fn shared_thirty_fps_absorbs_coalesced_ten_ms_packets_without_inserting_silence() {
         let now = Instant::now();
         let mut b = Buffer {
@@ -506,7 +558,7 @@ mod tests {
             ..Default::default()
         };
         b.opened();
-        let counter: Vec<_> = (1..=12000i16).collect();
+        let counter: Vec<_> = (1..=13000i16).collect();
         // Seven packets used to start the reader with 36.7 ms left.
         // At 100 ms exactly four 10 ms packets are late. With the old
         // reserve the fourth read would have received 1,440/1,600 samples.
@@ -514,7 +566,12 @@ mod tests {
         let pending = b.read_block::<1600>(now);
         assert_eq!(pending.consumed, 0);
         assert_eq!(b.data.len(), 3360);
-        b.submit(&counter[3360..4800], now + Duration::from_millis(30), false);
+        let extra = b.reserve(1600).saturating_sub(2880);
+        b.submit(
+            &counter[3360..4800 + extra],
+            now + Duration::from_millis(30),
+            false,
+        );
         let mut pcm = Vec::new();
         for (time, start, end) in [
             (33, 4800, 4800),
@@ -525,7 +582,7 @@ mod tests {
         ] {
             let at = now + Duration::from_millis(time);
             if start < end {
-                b.submit(&counter[start..end], at, false);
+                b.submit(&counter[start + extra..end + extra], at, false);
             }
             let block = b.read_block::<1600>(at);
             assert_eq!(block.consumed, 1600);
@@ -533,29 +590,33 @@ mod tests {
         }
         assert_eq!(pcm, counter[..8000]);
         assert_eq!((b.gaps, b.dropped), (0, 0));
-        assert_eq!(b.reserve(1920), SHARED_RESERVE);
+        assert_eq!(
+            b.reserve(1920),
+            shared_reserve(1920, cfg!(target_os = "macos"))
+        );
         b.instance = None;
         assert_eq!(b.reserve(1600), 800);
     }
     #[test]
     fn replacement_requires_fresh_reserve_and_no_partial_reads() {
+        let reserve = shared_reserve(1600, cfg!(target_os = "macos"));
         let track = Track(Default::default());
         let now = Instant::now();
         {
             let mut b = track.0.lock().unwrap();
             b.opened();
             b.instance = Some(2);
-            b.submit(&[42; 1599 + SHARED_RESERVE], now, false);
+            b.submit(&vec![42; 1599 + reserve], now, false);
         }
         assert!(track.first_block::<1600>().unwrap().is_none());
-        assert_eq!(track.0.lock().unwrap().data.len(), 1599 + SHARED_RESERVE);
+        assert_eq!(track.0.lock().unwrap().data.len(), 1599 + reserve);
         track.0.lock().unwrap().submit(&[42], now, false);
         let first = track.first_block::<1600>().unwrap().unwrap();
         assert_eq!(first.pcm, [42; 1600]);
         assert!(first.reset);
         let mut b = track.0.lock().unwrap();
         b.submit(
-            &[44; 1600 + SHARED_RESERVE],
+            &vec![44; 1600 + reserve],
             now - Duration::from_millis(400),
             true,
         );
