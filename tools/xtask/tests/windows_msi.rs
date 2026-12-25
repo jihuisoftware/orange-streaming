@@ -549,7 +549,7 @@ fn verify_packaged_release_without_installing() -> Result<()> {
         .parent()
         .and_then(Path::parent)
         .ok_or("missing target directory")?
-        .join("release");
+        .join("packaging");
     guard::verify(&package, &release)?;
     let guides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/windows");
     let generated = tempfile::tempdir()?;

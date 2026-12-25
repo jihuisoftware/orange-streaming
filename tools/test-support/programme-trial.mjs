@@ -30,7 +30,7 @@ const names={DesktopExe:"orange-streaming.exe",AvatarWorkerExe:"orange-avatar-wo
     NoticeText:"THIRD-PARTY-NOTICES.txt",ComponentIndex:"components.json"};
 assert.deepEqual(readdirSync(payload).sort(),Object.keys(names).sort());
 for (const [id,name] of Object.entries(names)) {
-    const expected=name.endsWith(".exe")?join(target,"release",name):resolve("packaging/windows",name);
+    const expected=name.endsWith(".exe")?join(target,"packaging",name):resolve("packaging/windows",name);
     if(!["NoticeText","ComponentIndex"].includes(id)) assert.equal(digest(join(payload,id)),digest(expected),name);
     copyFileSync(join(payload,id),join(packageDir,name),constants.COPYFILE_EXCL);
 }

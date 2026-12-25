@@ -46,7 +46,7 @@ cargo xtask package-node
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_SCENE_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/release/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/packaging/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership --ignored --nocapture --test-threads=1
 ```
 
@@ -73,7 +73,7 @@ $env:ORANGE_TEST_CAPTURE_NODE = $exe.executable
 - 另用以下命令验证控制管道仍开着但不再续约的情况。测试发送一次有效续约，再发乱序和超期消息，要求程序在有效期限后退出，且之前的 RTMP 视频连续可解码。使用上文相同的 FFmpeg 工具和解压后的节点目录。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/packaging/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = $env:ORANGE_TEST_SCENE_TOOLS
 cargo test --workspace --locked --test interop lease:: -- --ignored --nocapture --test-threads=1
 ```
@@ -121,7 +121,7 @@ $env:ORANGE_TEST_CHAT_COLLECTOR = $build | ForEach-Object { ConvertFrom-Json $_ 
     Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable } |
     Select-Object -ExpandProperty executable -First 1
 if (!$env:ORANGE_TEST_CHAT_COLLECTOR) { throw "未找到评论采集测试程序" }
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/release/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/packaging/orange-team-server.exe).Path
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_TEAM_MODEL = "gemma4:26b"

@@ -8,10 +8,18 @@ use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub mod portable;
 pub mod signing;
 
 const GUARD: &str = "orange_installer_guard";
 const GUARD_FILE: &str = "orange_installer_guard.dll";
+const GUIDES: [&str; 5] = [
+    "studio.md",
+    "team-service.md",
+    "character-formats.md",
+    "blender-authoring.md",
+    "platforms.md",
+];
 
 const EXECUTABLES: [(&str, &str); 4] = [
     ("DesktopExe", "orange-streaming"),
@@ -45,7 +53,23 @@ struct Release {
     root: PathBuf,
     target: PathBuf,
     paths: BTreeMap<String, String>,
+    // Hold through copying, verification and publication so concurrent
+    // packaging commands cannot exchange inputs between Cargo invocations.
+    _lock: File,
 }
+
+fn package_lock(target: &Path) -> io::Result<File> {
+    fs::create_dir_all(target)?;
+    let lock = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(target.join(".orange-package.lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 fn build_release() -> Result<Release, Box<dyn Error>> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("Windows x64 packaging requires an x64 Windows build host".into());
@@ -67,12 +91,14 @@ fn build_release() -> Result<Release, Box<dyn Error>> {
             .as_str()
             .ok_or("missing Cargo target directory")?,
     );
+    let lock = package_lock(&target)?;
     let mut build = Command::new(cargo)
         .current_dir(&root)
         .args([
             "build",
             "--locked",
-            "--release",
+            "--profile",
+            "packaging",
             "--message-format=json-render-diagnostics",
             "-p",
             "orange-streaming",
@@ -114,6 +140,7 @@ fn build_release() -> Result<Release, Box<dyn Error>> {
         root,
         target,
         paths,
+        _lock: lock,
     })
 }
 
@@ -146,6 +173,7 @@ fn build_msi(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
         root,
         target,
         paths,
+        ..
     } = release;
     let version = env!("CARGO_PKG_VERSION");
     fs::create_dir_all(dir)?;
@@ -158,14 +186,7 @@ fn build_msi(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
     crate::notices::generate("windows", inputs.path())?;
     let layout = Path::new("packaging/windows");
     fs::create_dir_all(inputs.path().join(layout))?;
-    for file in [
-        "product.wxs",
-        "studio.md",
-        "team-service.md",
-        "character-formats.md",
-        "blender-authoring.md",
-        "platforms.md",
-    ] {
+    for file in std::iter::once("product.wxs").chain(GUIDES) {
         fs::copy(
             root.join(layout).join(file),
             inputs.path().join(layout).join(file),

@@ -40,8 +40,26 @@ jobs:
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --workspace --locked
       - run: dotnet tool install --tool-path target/packaging-tools wix --version 4.0.6 --allow-roll-forward
-      - run: cargo xtask package-windows
-      - run: cargo xtask package-node
+      - name: Build Windows packages without changing development binaries
+        run: |
+          function Get-DevelopmentBinaries {
+            foreach ($file in 'orange-streaming.exe','orange-avatar-worker.exe','orange-media-worker.exe','orange-team-server.exe') {
+              $path = Join-Path 'target/release' $file
+              if (Test-Path -LiteralPath $path) { "$file $((Get-FileHash -LiteralPath $path).Hash)" }
+            }
+          }
+          $before = @(Get-DevelopmentBinaries) -join ','
+          foreach ($command in 'package-windows','package-node','package-portable') {
+            cargo xtask $command
+            if ($LASTEXITCODE) { throw "Failed $command" }
+          }
+          if ((@(Get-DevelopmentBinaries) -join ',') -cne $before) { throw 'Packaging changed development binaries' }
+          $portable = @(Get-ChildItem -LiteralPath target -Directory -Filter 'portable-*')
+          if ($portable.Count -ne 1) { throw 'Expected a single portable package' }
+          cargo xtask verify-portable $portable[0].FullName
+          if ($LASTEXITCODE) { throw 'Portable verification failed' }
+          "ORANGE_PORTABLE=$($portable[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output 'Verified packaging isolation'
       - name: Verify MSI files and embedded guard
         run: |
           $msi = @(Get-ChildItem -LiteralPath target/installer -Filter '*.msi' -File)
@@ -50,21 +68,21 @@ jobs:
           cargo test --locked -p xtask --test windows_msi verify_packaged_release_without_installing -- --ignored --exact --nocapture
       - name: Record and decode a synthetic programme
         run: |
-          $app = (Resolve-Path target/release/orange-streaming.exe).Path
+          $app = Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe'
           $file = Join-Path $env:RUNNER_TEMP 'orange-studio-trial.json'
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           node tools/test-support/native-trial-report.mjs $file
           if ($LASTEXITCODE -ne 0 -or $child.ExitCode -ne 0) { throw 'The local programme did not pass' }
       - name: Rehearse without publishing before restoring the target
         run: |
-          $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-rehearsal')).FullName
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Rehearsal .*"connections_before_confirmation":0')) { throw 'Missing local rehearsal check' }
       - name: Check full publishing links and destination-specific RTMPS trust
         run: |
-          $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-signed-link')).FullName
           $ssl = Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe'
           if (!(Test-Path -LiteralPath $ssl)) { $ssl = (Get-Command openssl.exe -CommandType Application | Select-Object -First 1).Source }
@@ -73,10 +91,10 @@ jobs:
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Private RTMPS .*"signed_name_verified":true')) { throw 'Missing private RTMPS verification' }
       - name: Repeat shared audio continuity using the release worker
-        run: node tools/test-support/audio-check.mjs target/release/orange-streaming.exe target/repeated-audio 3
+        run: node tools/test-support/audio-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe') target/repeated-audio 3
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
-          $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+          $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           $report = cargo test --locked -p orange-media-worker --test interop recording::storage_volume:: -- --ignored --nocapture --test-threads=1
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Storage isolation .*"fault":"reserve"') -or !($report -match 'Storage isolation .*"fault":"sync"')) { throw 'Missing storage verification' }

@@ -1,6 +1,10 @@
-# Orange Streaming · Windows 0.2.72 内测操作指南
+# Orange Streaming · Windows 0.2.73 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
+
+## 从免安装目录启动
+
+打开版本目录中的 `orange-streaming.exe`。桌面程序、媒体进程、角色进程和团队服务需要保持同一版本。复制或升级时保留整个目录，避免单独更换其中一个程序。免安装包仍使用当前 Windows 用户的本机资料。切换版本前先备份，结束正在播出的节目并关闭旧窗口。若需要核对文件，请使用同一版本的源码运行 `cargo xtask verify-portable 目录路径`。请将录像保存在其他目录，免安装目录内的额外文件也会导致校验失败。
 
 ## 一页开播指南
 

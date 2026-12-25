@@ -4,6 +4,14 @@
 
 ## Windows x64
 
+### 本机打包与版本隔离
+
+Windows MSI、节点 ZIP、免安装目录和签名构建使用继承 release 参数的 `packaging` 配置，编译结果位于 Cargo 目标目录下的 `packaging`。打包命令在同一目标目录内按顺序执行，避免一条命令复制文件时另一条命令更新同一组程序。正在运行的开发版 `target/release` 和先前的免安装目录不会被这些打包命令更新。这个保护范围不包括手工覆盖文件或直接调用 `cargo build --release`。
+
+执行 `cargo xtask package-portable` 生成 `target/portable-0.2.73`。四个程序、五份操作手册和两份组件声明经核对后，连同 `portable.json` 一次性发布到新目录。若同名目录已存在则停止，保留原件。可将 `CARGO_TARGET_DIR` 指向其他目录以另建同版本副本。
+
+使用同版本 `cargo xtask verify-portable 目录路径` 核对文件名、大小、SHA-256、组件清单和声明摘要。校验器不执行待检查的程序，也不根据清单里的路径读取其他文件。此检查能发现本机副本与随附清单的差异，无法证明发布者身份。正式对外发行仍需走下方签名与发布者验证。
+
 ### 使用中的安装目录
 
 0.2.63 起，Windows MSI 在 [InstallValidate](https://learn.microsoft.com/en-us/windows/win32/msi/installvalidate-action) 之前调用[内嵌的 DLL 检查](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)。检查范围是安装程序解析出的本地目标目录与原登记目录中的四个程序。通过 [Restart Manager 文件登记](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmregisterresources)与[占用查询](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmgetlist)判断是否仍在使用。检查模块不读取房间资料，不调用关闭或重启操作。MSI 同时配置 [DisableShutdown](https://learn.microsoft.com/en-us/windows/win32/msi/msirestartmanagercontrol)。
@@ -15,8 +23,8 @@
 以下专项演练会实际安装、升级、还原、回退和卸载测试产品。仅在没有现存安装、安装注册项、快捷方式或运行中节目的独立 Windows 测试账户执行。两版 MSI 和配套的 SHA-256 文件须来自可信构建。设定 `FFMPEG_BIN` 后还会解码两段录制。如果测试失败，请先检查 Windows 已安装应用和试验日志再处理临时目录。请勿将安装日志作为脱敏诊断上传。
 
 ```powershell
-$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.71-x64.msi).Path
-$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.72-x64.msi).Path
+$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.72-x64.msi).Path
+$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.73-x64.msi).Path
 $env:ORANGE_TEST_PER_USER_INSTALL = '1'
 cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_reinstall -- --ignored --exact --nocapture --test-threads=1
 ```
@@ -28,7 +36,7 @@ cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_rei
 在环境变量 `ORANGE_SIGNTOOL` 中指定可信的 `signtool.exe` 绝对路径。将公开证书的 40 位十六进制指纹填入 `ORANGE_SIGN_CERT_SHA1`，不带空格。运行以下命令，参数为包含 `OrangeStreaming.cat` 和 `files` 的完整目录。验证无需私钥或时间戳服务配置。
 
 ```powershell
-cargo xtask verify-windows-signed .\target\installer\signed-0.2.72-x64
+cargo xtask verify-windows-signed .\target\installer\signed-0.2.73-x64
 ```
 
 仅在命令成功退出并显示版本正确后使用同一目录中的包。缺文件、多文件、发布者不符、未签名、缺时间戳或校验失败时停止。请在受控的本机目录操作，防止验证期间或验证后文件被替换。证书更新后先从可信渠道重新确认指纹。不要关闭系统信任检查。

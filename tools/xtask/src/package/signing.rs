@@ -364,6 +364,7 @@ mod tests {
             root: dir.into(),
             target: dir.into(),
             paths,
+            _lock: super::super::package_lock(dir).unwrap(),
         }
     }
 
@@ -388,7 +389,8 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(count, 3);
-        assert_eq!(fs::read_dir(dir).unwrap().count(), 5);
+        assert!(dir.join(".orange-package.lock").is_file());
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 6);
         for (_, bin) in EXECUTABLES {
             assert_eq!(fs::read_to_string(dir.join(bin)).unwrap(), bin);
         }
