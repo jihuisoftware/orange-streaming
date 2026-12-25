@@ -12,6 +12,10 @@
 - 常规测试 370 项通过，145 项默认跳过。Windows 和两种 Mac 目标严格 Clippy、格式检查通过。验证本机排练、录像恢复、后台接回、双路切场、外部 RTMP 转推和 25、30 fps 内存监听时钟。十次合成音频检查均核对 96,000 个采样，无缺口或丢弃。
 - 检测到旧工作台运行中，使用独立目录完成 Windows 打包，未执行本机安装升级。核对 MSI 11 份文件、节点 ZIP 9 份文件及解包版，横竖试录分别独立解码 252、302 帧。只使用临时测试资料和本机接收端，真实账号授权、观看端与跨设备耐久仍待验证。
 
+### 首轮跨系统复验
+
+[首轮托管检查](https://github.com/jihuisoftware/orange-streaming/actions/runs/51773096154/attempts/1)的 Windows 和 Intel Mac 任务通过。Windows Server 2025 在临时证书测试中只向正确的接收端发送节目，接收 198 帧、369 个音频包。验证了从 0.2.62 升级、回退及再次升级。Intel Mac 试录平均 24.84 fps，首轮和三轮追加音频检查各核对 96,000 点，均无缺口或丢弃。两轮分别等待缓冲空间 15、23 次，均未超时。临时映像写满和固定场景、旧房间往返也已通过。Apple 芯片任务因托管资源不足被取消，缺少其返回文件，首轮整体未通过。[实测数据](evidence/native-0.2.72.json)
+
 ## 2026-12-24 · 0.2.71 共享音频短时拥塞与恢复
 
 [代码](https://github.com/jihuisoftware/orange-streaming/commit/ca6cf47a4dfa3bfe8b776d44351886c78d17ef3b) · [Windows 验收数据](evidence/windows-0.2.71.json) · [输入统计](sound-desk.md#短时拥塞与丢弃)
