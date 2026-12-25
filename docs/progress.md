@@ -14,6 +14,12 @@
 
 以上复验没有运行真实摄像头、话筒和公网平台。Mac 的原生运行数据、真实多节点耐久与正式发行另行核对。
 
+### 2026-12-25 跨系统复验
+
+[托管工作流](https://github.com/jihuisoftware/orange-streaming/actions/runs/51765244187)在 Windows 和 Intel Mac 上通过。Windows 从 0.2.62 安装升级、回退和再升级通过。两种 Mac 架构均完成仅录像排练、恢复后收流、临时映像写满、固定场景及旧房间往返。Windows 和 Intel Mac 各三轮追加共享音频检查均通过。
+
+Apple 芯片 Mac 试录为 24.61 fps，音频初检和第一次追加检查通过。第二次追加检查核对到第 4,800 个采样时报告一次缺块，丢弃点数为零。首块读后缓冲 76 ms，最长送达间隔 89.615 ms。没有执行第三次追加检查。这次缺块与此前队列过满丢弃采样的情况分开记录。[实测数据](evidence/native-0.2.71.json)保留本轮失败。
+
 ## 2026-12-24 · 0.2.70 试录性能诊断和监听设备启动
 
 [诊断与 Mac 编码改动](https://github.com/jihuisoftware/orange-streaming/commit/5cd4d5ef3d532440ec6db1f917f9e3367976c01b) · [监听修复](https://github.com/jihuisoftware/orange-streaming/commit/1d3ac7ebff2d5f652a21cbc67c7f0e329ecd416b) · [Windows 复验数据](evidence/windows-0.2.70.json)
