@@ -40,6 +40,8 @@
 
 Intel Mac 的共享音频自检在核对 8,000 个采样后发现丢弃 160 个采样。首块读后缓冲 116 ms，最高 126 ms，最长读取间隔 34.662 ms，最长送达间隔 60.441 ms。此项未通过，保留失败读数。Apple 芯片任务未获运行机，缺少对应返回文件。
 
+[监听修复后的构建](https://github.com/jihuisoftware/orange-streaming/actions/runs/51409166544)在 Intel Mac 上完成音频自检，核对 96,000 点，缺口和丢弃均为零。试录平均 23.94 fps，12 帧超出单帧预算。Intel Mac 修改的场景与旧房间已在 Windows 重开。Windows 托管机在回退到 0.2.62 后再次升级时返回安装错误 1603，未保留具体失败动作。Apple 芯片任务未分配到运行机。这轮没有整体通过，回退再升级的失败与开发机通过的结果分开记录。
+
 ## 2026-12-24 · 0.2.69 仅录像排练与首次开播指南
 
 [代码](https://github.com/jihuisoftware/orange-streaming/commit/48c2d3eb9897ad7354653d0a42250f8233cd71a0) · [Windows 验收数据](evidence/windows-0.2.69.json) · [一页开播指南](../packaging/windows/studio.md#一页开播指南)
