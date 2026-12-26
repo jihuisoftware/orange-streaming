@@ -1,0 +1,639 @@
+{
+  "schema": 1,
+  "id": 51879515871,
+  "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51879515871",
+  "revision": "1650875e5068371af580a6a149197333bebb172e",
+  "scope": "Hosted machines, synthetic sources and local receivers. No real camera or public platform. Windows used test installation and rollback. No production signing.",
+  "overall": "failure",
+  "jobs": [
+    160409271431,
+    160409271736,
+    160410899613,
+    160410899624,
+    160418153501,
+    160418153586
+  ],
+  "export_job": 160409271431,
+  "trials": [
+    {
+      "job": 160409271736,
+      "trial": {
+        "version": "0.2.77",
+        "os": "windows",
+        "arch": "x86_64",
+        "recording_ms": 10000,
+        "mean_fps": 25,
+        "previews": 51,
+        "pairs": 9,
+        "abs_p95_ms": 0
+      },
+      "storage": [
+        {
+          "arch": "x86_64",
+          "complete_parts": 3,
+          "fault": "sync",
+          "free_before_mib": 24125,
+          "free_under_pressure_mib": 24125,
+          "os": "windows",
+          "parts": 4,
+          "reserve_mib": 32,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 344,
+            "change_ms": null,
+            "duration_ms": 7400,
+            "frames": 185,
+            "pairs": 6
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 860,
+            "change_ms": 0,
+            "duration_ms": 18400,
+            "frames": 460,
+            "pairs": 17
+          },
+          "version": "0.2.77",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 860,
+            "change_ms": 0,
+            "duration_ms": 18400,
+            "frames": 460,
+            "pairs": 17
+          }
+        },
+        {
+          "arch": "x86_64",
+          "complete_parts": 3,
+          "fault": "reserve",
+          "free_before_mib": 24125,
+          "free_under_pressure_mib": 24087,
+          "os": "windows",
+          "parts": 3,
+          "reserve_mib": 24116,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 346,
+            "change_ms": null,
+            "duration_ms": 7440,
+            "frames": 186,
+            "pairs": 6
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 768,
+            "change_ms": 0,
+            "duration_ms": 16440,
+            "frames": 411,
+            "pairs": 15
+          },
+          "version": "0.2.77",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 768,
+            "change_ms": 0,
+            "duration_ms": 16440,
+            "frames": 411,
+            "pairs": 15
+          }
+        }
+      ],
+      "rehearsal": {
+        "abs_p95_ms": 0,
+        "connections_before_confirmation": 0,
+        "forwarded_while_record_only": 0,
+        "live_bytes": 219111,
+        "live_canvas": "portrait",
+        "live_connections": 1,
+        "pairs": 6,
+        "receiver_abs_p95_ms": 0,
+        "receiver_audio": 358,
+        "receiver_frames": 192,
+        "receiver_pairs": 7,
+        "version": "0.2.77"
+      },
+      "metrics": {
+        "mean_fps": 25.002820664837202,
+        "fps_samples": [
+          24.97317880596239,
+          25.176535933307743,
+          24.95158394651019,
+          25.102951064307195,
+          24.91142990212598,
+          24.88199217570827,
+          25.30125030994032,
+          24.80386098884461,
+          24.92260285682812
+        ],
+        "sample_count": 9,
+        "recording_ms": 10000,
+        "capture_wall_ms": 10033,
+        "preview_pictures": 51,
+        "last_preview_sample": 480000,
+        "pairs": 9,
+        "missing": 0,
+        "abs_p95_ms": 0,
+        "max_write_ms": 0,
+        "peak_queued_bytes": 4343,
+        "frame_work": {
+          "frames": 229,
+          "over_budget": 0,
+          "peak_us": 10485,
+          "inputs_us": 44496,
+          "composition_us": 80881,
+          "publish_us": 760036
+        }
+      },
+      "shared_audio": [
+        {
+          "round": 1,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 86,
+          "min_queued_ms": 53,
+          "max_queued_ms": 86,
+          "max_delivery_gap_us": 25186,
+          "max_read_gap_us": 47552,
+          "max_late_us": 16190
+        },
+        {
+          "round": 2,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 76,
+          "min_queued_ms": 50,
+          "max_queued_ms": 86,
+          "max_delivery_gap_us": 24543,
+          "max_read_gap_us": 48777,
+          "max_late_us": 16705
+        },
+        {
+          "round": 3,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 76,
+          "min_queued_ms": 50,
+          "max_queued_ms": 86,
+          "max_delivery_gap_us": 25055,
+          "max_read_gap_us": 47125,
+          "max_late_us": 15485
+        }
+      ],
+      "audio_routes": {
+        "arch": "x86_64",
+        "audio": {
+          "monitor": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "recording": {
+            "media": [],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "stream": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          }
+        },
+        "hidden_video_warning": true,
+        "os": "windows",
+        "preflight_connections": 0,
+        "recorded_peak": 0,
+        "streamed_peak": 4191,
+        "version": "0.2.77"
+      },
+      "viewer_check": {
+        "arch": "x86_64",
+        "controlled": 2,
+        "lagged_packets": 0,
+        "os": "windows",
+        "platform_unchecked": 1,
+        "queue_peak": 34,
+        "received_after_ms": 5520,
+        "received_before_ms": 1680,
+        "same_connection": true,
+        "stale_rejected": true,
+        "stalled_ms": 3150,
+        "version": "0.2.77"
+      },
+      "manual_retry": {
+        "arch": "x86_64",
+        "duplicate_rejected": true,
+        "healthy_skipped": 0,
+        "local": {
+          "peak": 4163,
+          "pictures": 287
+        },
+        "os": "windows",
+        "remaining_ms": 3835,
+        "retries": 3,
+        "send_ms": 62,
+        "tall": {
+          "peak": 4161,
+          "pictures": 57
+        },
+        "version": "0.2.77",
+        "wide": {
+          "peak": 4163,
+          "pictures": 287
+        },
+        "wrong_session_rejected": true
+      },
+      "private_rtmps": {
+        "abs_p95_ms": 0,
+        "arch": "x86_64",
+        "audio": 355,
+        "canvas": "portrait",
+        "connections": 1,
+        "connections_before_confirm": 0,
+        "frames": 191,
+        "os": "windows",
+        "pairs": 7,
+        "redacted": true,
+        "retries": 1,
+        "scoped_ca_verified": true,
+        "signed_name_verified": true,
+        "untrusted_application_sessions": 0,
+        "version": "0.2.77"
+      },
+      "recovery_frames": 125,
+      "indexed_segments": [
+        {
+          "frames": 125,
+          "audio": 235
+        },
+        {
+          "frames": 2,
+          "audio": 1
+        },
+        {
+          "frames": 185,
+          "audio": 344
+        }
+      ],
+      "lifecycle": [
+        "busy-upgrade blocked, 0.2.62 still installed, recording advanced 32888 -> 32888 -> 73293 bytes",
+        "Installed backup, verification, overwrite refusal and isolated restore passed",
+        "busy-uninstall blocked, 0.2.77 still installed, recording advanced 32888 -> 32888 -> 73293 bytes",
+        "Rollback and second upgrade retained room, DPAPI identity, scene libraries, actor and independent presenter"
+      ],
+      "conclusion": "success"
+    },
+    {
+      "job": 160410899613,
+      "trial": {
+        "version": "0.2.77",
+        "os": "macos",
+        "arch": "aarch64",
+        "recording_ms": 10090,
+        "mean_fps": 24.16,
+        "previews": 49,
+        "pairs": 9,
+        "abs_p95_ms": 0
+      },
+      "storage": [
+        {
+          "arch": "aarch64",
+          "complete_parts": 3,
+          "fault": "reserve",
+          "free_before_mib": 93,
+          "free_under_pressure_mib": 0,
+          "os": "macos",
+          "parts": 3,
+          "reserve_mib": 32,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 356,
+            "change_ms": null,
+            "duration_ms": 7600,
+            "frames": 190,
+            "pairs": 7
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 778,
+            "change_ms": 0,
+            "duration_ms": 16600,
+            "frames": 415,
+            "pairs": 16
+          },
+          "version": "0.2.77",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 778,
+            "change_ms": 0,
+            "duration_ms": 16600,
+            "frames": 415,
+            "pairs": 16
+          }
+        }
+      ],
+      "rehearsal": {
+        "abs_p95_ms": 0,
+        "connections_before_confirmation": 0,
+        "forwarded_while_record_only": 0,
+        "live_bytes": 160593,
+        "live_canvas": "portrait",
+        "live_connections": 1,
+        "pairs": 6,
+        "receiver_abs_p95_ms": 0,
+        "receiver_audio": 371,
+        "receiver_frames": 198,
+        "receiver_pairs": 7,
+        "version": "0.2.77"
+      },
+      "metrics": {
+        "mean_fps": 24.164596940444216,
+        "fps_samples": [
+          25.080496722401588,
+          24.995042658204472,
+          24.922497264132865,
+          25.092685092200885,
+          24.971119851105165,
+          25.00420342297793,
+          24.988143126086673,
+          25.032362536304735,
+          24.81614955601427,
+          16.743269175013577
+        ],
+        "sample_count": 10,
+        "recording_ms": 10090,
+        "capture_wall_ms": 10652,
+        "preview_pictures": 49,
+        "last_preview_sample": 480000,
+        "pairs": 9,
+        "missing": 0,
+        "abs_p95_ms": 0,
+        "max_write_ms": 0,
+        "peak_queued_bytes": 5005,
+        "frame_work": {
+          "frames": 247,
+          "over_budget": 2,
+          "peak_us": 308145,
+          "inputs_us": 63805,
+          "composition_us": 108338,
+          "publish_us": 1930440
+        }
+      },
+      "shared_audio": [
+        {
+          "round": 1,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 86,
+          "min_queued_ms": 46,
+          "max_queued_ms": 116,
+          "max_delivery_gap_us": 87353,
+          "max_read_gap_us": 44258,
+          "max_late_us": 13341
+        },
+        {
+          "round": 2,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 96,
+          "min_queued_ms": 33,
+          "max_queued_ms": 106,
+          "max_delivery_gap_us": 87248,
+          "max_read_gap_us": 44444,
+          "max_late_us": 13606
+        },
+        {
+          "round": 3,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 11,
+          "space_timeouts": 0,
+          "first_queued_ms": 126,
+          "min_queued_ms": 53,
+          "max_queued_ms": 140,
+          "max_delivery_gap_us": 89722,
+          "max_read_gap_us": 44758,
+          "max_late_us": 11643
+        }
+      ],
+      "audio_routes": {
+        "arch": "aarch64",
+        "audio": {
+          "monitor": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "recording": {
+            "media": [],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "stream": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          }
+        },
+        "hidden_video_warning": true,
+        "os": "macos",
+        "preflight_connections": 0,
+        "recorded_peak": 0,
+        "streamed_peak": 4239,
+        "version": "0.2.77"
+      },
+      "viewer_check": {
+        "arch": "aarch64",
+        "controlled": 2,
+        "lagged_packets": 0,
+        "os": "macos",
+        "platform_unchecked": 1,
+        "queue_peak": 34,
+        "received_after_ms": 5696,
+        "received_before_ms": 1728,
+        "same_connection": true,
+        "stale_rejected": true,
+        "stalled_ms": 3243,
+        "version": "0.2.77"
+      },
+      "manual_retry": {
+        "arch": "aarch64",
+        "duplicate_rejected": true,
+        "healthy_skipped": 0,
+        "local": {
+          "peak": 4248,
+          "pictures": 125
+        },
+        "os": "macos",
+        "remaining_ms": 3957,
+        "retries": 3,
+        "send_ms": 75,
+        "tall": {
+          "peak": 4154,
+          "pictures": 56
+        },
+        "version": "0.2.77",
+        "wide": {
+          "peak": 4248,
+          "pictures": 125
+        },
+        "wrong_session_rejected": true
+      },
+      "os_version": "26.7.3",
+      "audio": {
+        "first_queued_ms": 86,
+        "dropped": 0,
+        "space_timeouts": 0,
+        "space_waits": 0,
+        "max_delivery_gap_us": 77414,
+        "gaps": 0,
+        "min_queued_ms": 46,
+        "max_late_us": 9934,
+        "max_queued_ms": 113,
+        "max_read_gap_us": 39874,
+        "verified_samples": 96000
+      },
+      "enospc_padding_bytes": 97517568,
+      "conclusion": "success"
+    },
+    {
+      "job": 160410899624,
+      "os": "macos",
+      "arch": "x86_64",
+      "os_version": "15.8.3",
+      "conclusion": "failure",
+      "failed_test": "shared::tests::camera_snapshot_is_shared_across_rates_isolated_on_stalls_and_released",
+      "sample_after_ms": 175,
+      "expected": 210,
+      "received": 202,
+      "scope": "Simulated camera, programme after preview disconnection. The capture test suite failed before the application build."
+    }
+  ],
+  "returns": [
+    {
+      "job": 160418153586,
+      "route": "windows/x86_64 -> macos/aarch64 -> windows/x86_64",
+      "commit": "1650875e5068371af580a6a149197333bebb172e",
+      "version": "0.2.77",
+      "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+      "room": {
+        "version": "0.2.77",
+        "stages": [
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          },
+          {
+            "os": "macos",
+            "arch": "aarch64"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          }
+        ],
+        "mac_native_edit": true,
+        "sha256": [
+          "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+          "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+        ],
+        "sizes": [
+          620085,
+          620079
+        ],
+        "scenes": 4,
+        "distinct_images": 2,
+        "distinct_media": 1,
+        "bundled_actors": 1,
+        "changed": [
+          "opening",
+          "text",
+          "portrait_camera_crop",
+          "landscape_avatar_x"
+        ]
+      }
+    },
+    {
+      "job": 160418153501,
+      "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+      "commit": "1650875e5068371af580a6a149197333bebb172e",
+      "version": "0.2.77",
+      "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+      "room": {
+        "version": "0.2.77",
+        "stages": [
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          }
+        ],
+        "mac_native_edit": true,
+        "sha256": [
+          "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+          "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+        ],
+        "sizes": [
+          620085,
+          620079
+        ],
+        "scenes": 4,
+        "distinct_images": 2,
+        "distinct_media": 1,
+        "bundled_actors": 1,
+        "changed": [
+          "opening",
+          "text",
+          "portrait_camera_crop",
+          "landscape_avatar_x"
+        ]
+      }
+    }
+  ]
+}
