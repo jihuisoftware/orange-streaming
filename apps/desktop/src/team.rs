@@ -84,6 +84,17 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::TOO_MANY_REQUESTS => "本场模型请求额度或待处理指令数已达上限",
             StatusCode::UNAUTHORIZED => "成员口令已失效，请重新连接",
             StatusCode::FORBIDDEN => "当前成员没有此权限",
+            StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY
+                if matches!(
+                    op,
+                    Action::LiveCue {
+                        cue: orange_program::team::LiveCue::Programme { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "场景或节目单状态已变化，请刷新中控并核对当前段落"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }

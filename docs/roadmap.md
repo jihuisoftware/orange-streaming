@@ -200,6 +200,8 @@
 
 **0.2.111** · [Playback after recovery](recovery.md) tracks the first video report and explicit receiver confirmations per output and replacement generation. The loopback tests decode both canvases live during transfer, fallback and supervisor loss. Physical node and platform trials remain open.
 
+**0.2.112** · [Team presenter controls](team-programme.md) use the frozen rundown and a generation-specific cursor. Operators can pause, resume, skip or select a segment. After a transfer or lease loss the new presenter waits for a confirmed choice, including after a return from the backup scene.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

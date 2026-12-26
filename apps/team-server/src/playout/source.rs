@@ -131,15 +131,59 @@ async fn host(
             });
     let mut sheet = job.draft.rundown.clone();
     sheet.freeze(Some(asset.content_digest()?));
-    let mut data = json!({"name":job.character_name,"opening":job.draft.opening,"rundown":sheet,"asset":asset});
-    if job.generation > 1 {
-        // Never replay a potentially stale spoken offer on takeover.
-        data["opening"] = "".into();
-        data["rundown"]["items"] = json!([]);
-        data["rundown"]["looping"] = false.into();
+    let start = programme_start(&mut sheet, job.generation, job.scene_protocol > 0);
+    let opening = if job.generation > 1 {
+        ""
+    } else {
+        &job.draft.opening
+    };
+    let mut data =
+        json!({"name":job.character_name,"opening":opening,"rundown":sheet,"asset":asset});
+    if let Some(mode) = start {
+        data["team_programme"] = json!(mode);
     }
     Ok((data, cached))
 }
+fn programme_start(
+    sheet: &mut orange_program::rundown::Rundown,
+    generation: i32,
+    matched: bool,
+) -> Option<orange_program::team::programme::Start> {
+    use orange_program::team::programme::Start;
+    if matched && !sheet.items.is_empty() {
+        Some(if generation > 1 {
+            Start::AwaitSegment
+        } else {
+            Start::Automatic
+        })
+    } else {
+        if generation > 1 {
+            // A legacy node cannot guarantee an explicit operator restart.
+            sheet.items.clear();
+            sheet.looping = false;
+        }
+        None
+    }
+}
+
+#[test]
+fn legacy_replacements_do_not_receive_the_frozen_segments() {
+    use orange_program::team::programme::Start;
+    let mut sheet =
+        serde_json::from_value(json!({"items":[{"title":"One","text":"test"}],"looping":true}))
+            .unwrap();
+    assert_eq!(programme_start(&mut sheet, 1, false), None);
+    assert_eq!(programme_start(&mut sheet, 1, true), Some(Start::Automatic));
+    assert_eq!(
+        programme_start(&mut sheet, 2, true),
+        Some(Start::AwaitSegment)
+    );
+    assert!(sheet.looping && sheet.items.len() == 1);
+    assert_eq!(programme_start(&mut sheet, 2, false), None);
+    assert!(!sheet.looping && sheet.items.is_empty());
+    assert_eq!(programme_start(&mut sheet, 3, true), None);
+}
+
 async fn installed(
     pool: &Pool,
     out: &Output,

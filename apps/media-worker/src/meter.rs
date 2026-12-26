@@ -134,7 +134,12 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             "source_origin_ms":d["source_origin_ms"],"video_age_ms":d["tracks"]["video_age_ms"],
             "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
             "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
-        let status = serde_json::json!({"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
+        let programme = room
+            .config
+            .team_programme()
+            .and(room.script.as_ref())
+            .map(|p| p.progress());
+        let status = serde_json::json!({"programme":programme,"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
         let event =
             serde_json::json!({"usage":sample,"operator_status":status,"output_quality":quality});

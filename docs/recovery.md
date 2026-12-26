@@ -9,7 +9,7 @@ Orange Streaming 0.2.111 adds per-output checks for team shows after a [planned 
 3. Select **记录实际观看结果** for that destination and choose the receiver, picture and sound separately. A silent protective scene can have a picture and no sound. An optional screenshot or recording stays on the operator's computer. Only its SHA-256 is submitted.
 4. If the observed picture matches the new run, check **我在观看端辨认出本代接管后的…** and save. Otherwise save an ordinary observation. A switch, connection change or stale video report may require refreshing and checking again.
 
-Check both orientations before returning to the main scene. Confirmations do not switch scenes, stop a worker or grant it a lease. They record what the operator identified. The system cannot authenticate what a person saw.
+Check both orientations before returning to the main scene. To restart presenter speech, [choose a segment](team-programme.md) after the return. Confirmations do not switch scenes, stop a worker or grant it a lease. They record what the operator identified. The system cannot authenticate what a person saw.
 
 ## Reading a run
 

@@ -3,6 +3,7 @@
 use crate::apple_speech as orange_voice;
 use crate::{encode::RATE, monitor};
 use orange_program::rundown::{AfterInsert, Kind, Rundown, Segment};
+use orange_program::team::programme::{Operation, Progress, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -33,6 +34,7 @@ struct Run {
     revision: u64,
     cycle: u64,
     armed: bool,
+    awaiting_segment: bool,
     paused: bool,
     // A block already submitted to the encoders can still advance the
     // cursor. Do not advertise a stable paused position before its receipt.
@@ -71,6 +73,7 @@ impl Run {
             revision: 0,
             cycle: 1,
             armed: false,
+            awaiting_segment: false,
             paused: false,
             in_flight: false,
             human: false,
@@ -166,33 +169,75 @@ impl Run {
         self.revision += 1;
         Ok(())
     }
-    fn status(&self) -> &'static str {
+    fn status(&self) -> State {
         if self.human {
-            return "human";
+            return State::Human;
         }
         let Some(i) = self.index else {
-            return "completed";
+            return if self.awaiting_segment {
+                State::AwaitingSegment
+            } else {
+                State::Completed
+            };
         };
         if matches!(self.cache.get(&i), Some(Prepared::Failed(_))) {
-            return "failed";
+            return State::Failed;
         }
         if self.paused {
-            return if self.in_flight { "pausing" } else { "paused" };
+            return if self.in_flight {
+                State::Pausing
+            } else {
+                State::Paused
+            };
         }
         if self.hold {
-            return "held";
+            return State::Held;
         }
         if self.override_active.is_some() {
-            return "interrupted";
+            return State::Interrupted;
         }
         if !self.armed {
-            return "waiting_output";
+            return State::WaitingOutput;
         }
         if self.cache.contains_key(&i) {
-            "playing"
+            State::Playing
         } else {
-            "preparing"
+            State::Preparing
         }
+    }
+    fn progress(&self) -> Progress {
+        Progress {
+            state: self.status(),
+            revision: self.revision,
+            cycle: self.cycle,
+            count: self.items.len(),
+            index: self.index,
+            position_ms: self.position as u64 * 1000 / RATE as u64,
+            total_ms: self.index.and_then(|i| match self.cache.get(&i)? {
+                Prepared::Audio(p) => Some(p.len() as u64 * 1000 / RATE as u64),
+                _ => None,
+            }),
+            looping: self.looping,
+            inserting: self.override_active.is_some(),
+        }
+    }
+    fn team_apply(&mut self, expected: u64, op: Operation) -> Result<(), &'static str> {
+        if self.revision != expected || !self.progress().allows(op) {
+            return Err("stale or unavailable programme control");
+        }
+        match op {
+            Operation::Pause => self.apply(Control::Pause)?,
+            Operation::Resume => self.apply(Control::Resume)?,
+            Operation::Skip => self.apply(Control::Skip)?,
+            Operation::PlayFrom { index } => {
+                // Seek and unpause under the same lock. An outstanding encode
+                // for the previous segment cannot move this new cursor.
+                self.apply(Control::Jump { index })?;
+                self.awaiting_segment = false;
+                self.apply(Control::Resume)?;
+            }
+        }
+        Ok(())
     }
     fn note(&self, kind: &str) {
         monitor::report(
@@ -222,12 +267,20 @@ impl Player {
         opening: &str,
         sheet: &Rundown,
         voice: orange_program::presenter::Voice,
+        await_segment: bool,
     ) -> Option<Self> {
         if sheet.items.is_empty() {
             return None;
         }
+        let mut run = Run::new(opening, sheet);
+        if await_segment {
+            // No cursor means neither prefetch nor a temporary insertion
+            // can start the old script on a replacement worker.
+            run.index = None;
+            run.awaiting_segment = true;
+        }
         let shared = Arc::new(Shared {
-            state: Mutex::new(Run::new(opening, sheet)),
+            state: Mutex::new(run),
             changed: Condvar::new(),
         });
         let worker = Arc::clone(&shared);
@@ -272,7 +325,7 @@ impl Player {
                 Err("request id conflict")
             };
         }
-        if s.revision != expected {
+        if s.awaiting_segment || s.revision != expected {
             return Err("programme changed");
         }
         s.apply(op)?;
@@ -289,6 +342,17 @@ impl Player {
         });
         self.shared.changed.notify_one();
         Ok(revision)
+    }
+    pub fn progress(&self) -> Progress {
+        self.shared.state.lock().expect("programme").progress()
+    }
+    pub fn team_command(&self, expected: u64, operation: Operation) -> bool {
+        let mut s = self.shared.state.lock().expect("programme");
+        if s.quit || s.team_apply(expected, operation).is_err() {
+            return false;
+        }
+        self.shared.changed.notify_one();
+        true
     }
     pub fn snapshot(&self) -> Value {
         let s = self.shared.state.lock().expect("programme");
@@ -524,6 +588,51 @@ mod tests {
             player.snapshot()["cursor_samples"],
             paused["cursor_samples"]
         );
+    }
+    #[test]
+    fn team_choice_invalidates_a_late_block_without_consuming_the_new_segment() {
+        let mut run = Run::new("", &sheet());
+        run.armed = true;
+        run.cache.insert(0, Prepared::Audio(vec![200; 10000]));
+        run.cache.insert(1, Prepared::Audio(vec![700; 10000]));
+        let player = Player {
+            shared: Arc::new(Shared {
+                state: Mutex::new(run),
+                changed: Condvar::new(),
+            }),
+        };
+        let old = player.block::<1920>(None, true, 0, false, 0).unwrap();
+        assert!(player.team_command(0, Operation::PlayFrom { index: 1 }));
+        assert!(!player.team_command(0, Operation::Pause));
+        let next = player.block::<1920>(None, true, 1920, false, 0).unwrap();
+        assert_eq!(next.pcm[0], 700);
+        player.encoded(&old);
+        assert_eq!(player.progress().position_ms, 0);
+        assert_eq!(player.progress().index, Some(1));
+        // The acknowledgement for the old epoch must leave the new block
+        // in flight, even though both have offset zero.
+        assert!(player.team_command(player.progress().revision, Operation::Pause));
+        assert_eq!(player.progress().state, State::Pausing);
+    }
+
+    #[test]
+    fn an_insert_during_recovery_cannot_arm_the_rundown() {
+        let mut run = Run::new("", &sheet());
+        run.index = None;
+        run.awaiting_segment = true;
+        assert!(run.set_override(Some(10)));
+        assert!(
+            run.team_apply(run.revision, Operation::PlayFrom { index: 0 })
+                .is_err()
+        );
+        assert!(run.set_override(None));
+        assert_eq!(run.status(), State::AwaitingSegment);
+        assert!(run.team_apply(run.revision, Operation::Resume).is_err());
+        assert!(run.next().is_none());
+        run.team_apply(run.revision, Operation::PlayFrom { index: 1 })
+            .unwrap();
+        assert_eq!(run.index, Some(1));
+        assert!(!run.awaiting_segment);
     }
     #[test]
     fn human_handoff_preserves_pause_hold_and_last_submitted_pcm() {

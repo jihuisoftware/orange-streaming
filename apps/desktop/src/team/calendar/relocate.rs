@@ -107,7 +107,7 @@ impl Panel {
             if show.scene_digest.is_some() {
                 ui.label("接管后先播静音备用或暂停画面。请在中控核对后恢复主场景。");
             } else {
-                ui.label("整屏角色接管后不重播开场和节目单。");
+                ui.label("整屏角色接管后不自动重播。可在新节点中控选择节目段落。");
             }
             ui.weak(format!("原定结束时间不变 · {}", local_time(show.ends)));
             if ui.button("确认迁移并重连输出").clicked() {

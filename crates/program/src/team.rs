@@ -1,4 +1,5 @@
 pub mod preflight;
+pub mod programme;
 pub mod recovery;
 pub mod transfer;
 use crate::rundown::Rundown;
@@ -359,11 +360,27 @@ pub enum Reply {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LiveCue {
-    SwitchScene { expected: u64, backup: bool },
-    Speak { text: String },
-    Ask { model: String, question: String },
+    Programme {
+        expected: u64,
+        scene_revision: Option<u64>,
+        operation: programme::Operation,
+    },
+    SwitchScene {
+        expected: u64,
+        backup: bool,
+    },
+    Speak {
+        text: String,
+    },
+    Ask {
+        model: String,
+        question: String,
+    },
     Interrupt,
-    Review { turn: u64, text: Option<String> },
+    Review {
+        turn: u64,
+        text: Option<String>,
+    },
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SceneControl {
@@ -379,6 +396,8 @@ pub struct SceneControl {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programme: Option<programme::Programme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery: Option<recovery::Summary>,
     #[serde(default)]

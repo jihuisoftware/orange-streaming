@@ -76,6 +76,8 @@ pub fn read_bindings<'de, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields)]
 pub struct NativeSource {
     #[serde(default)]
+    pub team_programme: Option<orange_program::team::programme::Start>,
+    #[serde(default)]
     pub visual_only: bool,
     #[serde(default)]
     pub model_threads: Option<usize>,
@@ -105,6 +107,9 @@ pub struct Destination {
 impl Config {
     pub fn host(&self) -> Option<&NativeSource> {
         self.native.as_ref().or(self.scene_host.as_ref())
+    }
+    pub fn team_programme(&self) -> Option<orange_program::team::programme::Start> {
+        self.speaking_host()?.team_programme
     }
     pub fn speaking_host(&self) -> Option<&NativeSource> {
         self.host().filter(|host| !host.visual_only)
@@ -245,6 +250,16 @@ impl Config {
             > 1
         {
             return Err("choose exactly one programme source");
+        }
+        if self.host().is_some_and(|h| {
+            h.team_programme.is_some_and(|mode| {
+                h.visual_only
+                    || h.rundown.items.is_empty()
+                    || (mode == orange_program::team::programme::Start::AwaitSegment
+                        && !h.opening.is_empty())
+            })
+        }) {
+            return Err("invalid recovery rundown");
         }
         if self.native.as_ref().is_some_and(|h| h.visual_only)
             || self.scene_host.as_ref().is_some_and(|h| {

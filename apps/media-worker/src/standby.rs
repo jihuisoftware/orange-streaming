@@ -241,6 +241,16 @@ impl Standby {
         }
         enqueue()
     }
+    pub fn programme_permit(
+        &self,
+        expected: Option<u64>,
+    ) -> Result<MutexGuard<'_, State>, &'static str> {
+        let guard = self.permit()?;
+        if guard.team.map(|_| guard.revision) != expected {
+            return Err("scene changed");
+        }
+        Ok(guard)
+    }
     pub fn permit(&self) -> Result<MutexGuard<'_, State>, &'static str> {
         let s = self.0.lock().unwrap();
         if s.active || s.requested.is_some() || s.fallback {
@@ -359,14 +369,18 @@ mod tests {
     #[test]
     fn team_commands_are_confirmed_only_for_the_matching_encoded_block() {
         let gate = Standby::default();
+        assert!(gate.programme_permit(None).is_ok());
+        assert!(gate.programme_permit(Some(0)).is_err());
         assert!(!gate.team_change(0, true, 1, || panic!()));
         gate.begin_team(true, true);
         assert!(gate.team_control().unwrap().pending);
         let first = gate.frame();
         assert!(first.active);
         gate.acknowledge(first, 0, false).unwrap();
+        assert!(gate.programme_permit(Some(0)).is_err());
         assert!(!gate.team_change(0, false, 1, || false));
         assert!(gate.team_change(0, false, 2, || true));
+        assert!(gate.programme_permit(Some(1)).is_err());
         assert!(!gate.team_change(1, true, 3, || panic!()));
         assert!(gate.acknowledge(first, 1920, false).is_none());
         assert!(gate.team_control().unwrap().receipt.is_none());
@@ -376,6 +390,9 @@ mod tests {
             (status.revision, status.receipt, status.sample_48k),
             (1, Some(2), Some(3840))
         );
+        assert!(gate.programme_permit(Some(0)).is_err());
+        assert!(gate.programme_permit(None).is_err());
+        assert!(gate.programme_permit(Some(1)).is_ok());
         assert!(!gate.team_change(0, true, 4, || panic!()));
         assert!(gate.team_change(1, true, 5, || true));
         assert!(gate.permit().is_err());

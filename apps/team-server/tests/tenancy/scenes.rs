@@ -146,7 +146,7 @@ pub(super) fn decode(tools: &Path, path: &Path, args: &[&str]) -> Vec<u8> {
     );
     result.stdout
 }
-async fn switch(
+pub(super) async fn switch(
     c: &Client,
     url: &str,
     f: &Fixture,

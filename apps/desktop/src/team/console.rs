@@ -1,9 +1,11 @@
+mod programme;
 use eframe::egui;
 use orange_program::team::{Action, AudienceFeed, AudienceOp, Console, LiveCue, Show};
 
 #[derive(Default)]
 pub struct Panel {
     viewer: crate::viewing::Editor,
+    programme: programme::Controls,
     forget: bool,
     current: Option<Console>,
     text: String,
@@ -48,6 +50,18 @@ impl Panel {
             .current
             .as_ref()
             .is_none_or(|old| (old.show, old.generation) != (c.show, c.generation));
+        if changed {
+            self.programme = Default::default();
+        } else if self
+            .current
+            .as_ref()
+            .and_then(|v| v.programme.as_ref())
+            .map(|p| p.progress.revision)
+            != c.programme.as_ref().map(|p| p.progress.revision)
+            || c.scene_control.is_some_and(|s| s.pending)
+        {
+            self.programme.reset();
+        }
         if changed
             || self
                 .current
@@ -57,6 +71,7 @@ impl Panel {
                 != c.scene_control.map(|v| v.revision)
         {
             self.restore = None;
+            self.programme.reset();
             self.review.clear();
             self.text.clear();
             self.retry = None;
@@ -280,6 +295,9 @@ impl Panel {
         if ui.button("刷新中控").clicked() {
             return Some(Action::Console { id: s.id });
         }
+        if let Some(command) = self.programme.show(ui, c) {
+            return self.cue(s, status, command);
+        }
         ui.label("发言或问题");
         ui.add(
             egui::TextEdit::multiline(&mut self.text)
@@ -363,6 +381,14 @@ impl Panel {
                 "最近指令 #{} · {} · {}",
                 last.id, last.kind, last.state
             ));
+        }
+        if cue.is_none()
+            && let Some(interval) = self.programme.poll_after(c)
+        {
+            ui.ctx().request_repaint_after(interval);
+            if ui.is_enabled() && self.refreshed.is_none_or(|t| t.elapsed() >= interval) {
+                return Some(Action::Console { id: s.id });
+            }
         }
         self.cue(s, status, cue?)
     }
@@ -574,6 +600,40 @@ mod tests {
         choice
     }
     #[test]
+    fn replacement_rundown_needs_an_explicit_choice_again_after_revision_change() {
+        use orange_program::team::programme::Operation;
+        let mut panel = Panel::default();
+        let s:Show=serde_json::from_value(serde_json::json!({"id":7,"runner":"team","room":1,"route":1,
+            "revision":2,"title":"demo","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":2,"sent":true})).unwrap();
+        let desk = |revision: u64| {
+            serde_json::from_value(serde_json::json!({"show":7,"generation":2,"remaining_calls":0,
+            "turn":0,"state":"idle","requests":[],"programme":{"progress":{"state":"awaiting_segment","cycle":1,
+            "count":2,"revision":revision,"index":null,"position_ms":0,"looping":false,"inserting":false},
+            "fresh":true,"pending":false,"segments":[{"kind":"opening","title":"Greeting"},{"kind":"product","title":"Toys"}]}})).unwrap()
+        };
+        panel.set(desk(1));
+        let select = |p: &mut Panel| {
+            assert!(click(p, &s, "继续节目单").is_none());
+            assert!(click(p, &s, "选择起播段落…").is_none());
+            assert!(click(p, &s, "2 · 商品 · Toys").is_none());
+        };
+        select(&mut panel);
+        panel.set(desk(2));
+        select(&mut panel);
+        assert!(matches!(
+            click(&mut panel, &s, "确认从第 2 段播出"),
+            Some(Action::LiveCue {
+                generation: 2,
+                cue: LiveCue::Programme {
+                    expected: 2,
+                    scene_revision: None,
+                    operation: Operation::PlayFrom { index: 1 }
+                },
+                ..
+            })
+        ));
+    }
+    #[test]
     fn operator_must_reconfirm_a_return_after_a_revision_or_generation_change() {
         let mut panel = Panel::default();
         let mut show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"worker","room":1,"route":1,"revision":2,"scene_digest":"demo",
@@ -629,6 +689,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            programme: None,
             recovery: None,
             video_progress: vec![],
             output_quality: None,

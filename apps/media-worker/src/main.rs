@@ -47,6 +47,11 @@ enum BackupChoice {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    TeamProgramme {
+        expected: u64,
+        scene_revision: Option<u64>,
+        operation: orange_program::team::programme::Operation,
+    },
     ShowCard {
         edit: cards::Show,
     },
@@ -650,6 +655,7 @@ fn control(
             Ok(()) => serde_json::json!({"reviewed":generation}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::TeamProgramme { .. } => serde_json::json!({"error":"supervisor required"}),
         Command::Script {
             request_id,
             revision,
@@ -1392,6 +1398,9 @@ async fn worker() -> io::Result<()> {
     if supervised && config.local_backup.is_some() {
         return Err(io::Error::other("local standby requires desktop control"));
     }
+    if !supervised && config.team_programme().is_some() {
+        return Err(io::Error::other("team programme requires a supervisor"));
+    }
     if !supervised && config.team_switch.is_some() {
         return Err(io::Error::other("scene control requires supervisor"));
     }
@@ -1504,7 +1513,12 @@ async fn worker() -> io::Result<()> {
             .cloned()
             .unwrap_or_default();
         (
-            playout::Player::new(&source.opening, &source.rundown, profile.voice.clone()),
+            playout::Player::new(
+                &source.opening,
+                &source.rundown,
+                profile.voice.clone(),
+                source.team_programme == Some(orange_program::team::programme::Start::AwaitSegment),
+            ),
             Some(live_voice::Voice::start(
                 source.name.clone(),
                 std::time::Duration::from_secs(u64::from(source.rundown.insert_wait_secs)),
@@ -1616,6 +1630,29 @@ async fn worker() -> io::Result<()> {
                 {
                     // The periodic status carries the receipt only after all
                     // output variants have submitted the requested frame.
+                    continue;
+                }
+                if let Command::TeamProgramme {
+                    expected,
+                    scene_revision,
+                    operation,
+                } = msg.operator_command
+                {
+                    let accepted = now < u128::from(msg.valid_until_ms)
+                        && msg.receipt > 0
+                        && controls.config.team_programme().is_some()
+                        && controls
+                            .standby
+                            .programme_permit(scene_revision)
+                            .is_ok_and(|_guard| {
+                                controls
+                                    .script
+                                    .as_ref()
+                                    .is_some_and(|p| p.team_command(expected, operation))
+                            });
+                    monitor::report(
+                        serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":accepted}}),
+                    );
                     continue;
                 }
                 let fresh = now < u128::from(msg.valid_until_ms)

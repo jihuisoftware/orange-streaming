@@ -1,3 +1,4 @@
+mod programme;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
 use orange_program::team::{Console, CueRecord, LiveCue, SceneControl};
@@ -31,6 +32,7 @@ pub async fn enqueue(
     cue: &LiveCue,
 ) -> Api<i64> {
     let kind = match cue {
+        LiveCue::Programme { .. } => "programme",
         LiveCue::SwitchScene { .. } => "scene_switch",
         LiveCue::Ask { model, question }
             if content(model, 256) && model.len() <= 256 && content(question, 800) =>
@@ -103,6 +105,26 @@ pub async fn enqueue(
     } else if !snap.get::<_, bool>(3) || switch.is_some_and(|s| s.backup) {
         return Err(BAD);
     }
+    if let LiveCue::Programme {
+        expected,
+        scene_revision,
+        operation,
+    } = cue
+    {
+        let current = programme::read(tx, team, id, generation)
+            .await?
+            .ok_or(BAD)?;
+        if !current.fresh
+            || current.pending
+            || current.progress.revision != *expected
+            || switch.map(|v| v.revision) != *scene_revision
+            || snap.get::<_, bool>(5) != switch.is_some()
+            || switch.is_some_and(|s| s.sample_48k.is_none())
+            || !current.progress.allows(*operation)
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
     if kind == "ask" && remaining(tx, id).await.map_err(|_| DB)? <= 0 {
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
@@ -130,6 +152,14 @@ pub async fn enqueue(
         .map_err(|_| DB)?
         .get(0);
     let detail = match cue {
+        LiveCue::Programme {
+            expected,
+            operation,
+            ..
+        } => format!(
+            "第 {generation} 代 · {} · v{expected} · #{n}",
+            operation.label()
+        ),
         LiveCue::SwitchScene { backup, expected } => format!(
             "{} · v{expected} · #{n}",
             if *backup {
@@ -189,7 +219,13 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
             }
         }
     }
+    let programme = if status["programme"].is_null() {
+        None
+    } else {
+        programme::read(tx, team, id, generation).await?
+    };
     Ok(Console {
+        programme,
         recovery: crate::viewing::recovery::live(tx, team, id, generation).await?,
         video_progress: serde_json::from_value(status["video_progress"].clone())
             .unwrap_or_default(),
@@ -324,6 +360,12 @@ pub async fn next(
     let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
     let key = format!("team-{receipt}");
     let command = match cue {
+        LiveCue::Programme {
+            expected,
+            scene_revision,
+            operation,
+        } => json!({"command":"team_programme",
+            "expected":expected,"scene_revision":scene_revision,"operation":operation}),
         LiveCue::SwitchScene { expected, backup } => {
             json!({"command":"set_standby","expected":expected,"active":backup})
         }
