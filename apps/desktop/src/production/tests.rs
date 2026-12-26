@@ -617,13 +617,19 @@ fn independent_dual_output() {
         "connection":initial["destinations"][1]["connection"],
         "receiver":"controlled_receiver","picture":true,"sound":true
     }}));
-    wait(run, |s| {
+    let checked = wait(run, |s| {
         s["destinations"][1]["viewing"][0]["check"]["request_id"] == request_id
     });
+    let routes = watch::routes(&checked);
+    assert_eq!(routes[1].observations.len(), 1);
+    assert!(routes.iter().all(|r| r.status == watch::Status::Pending));
+    assert!(dashboard::headline(&checked).0.contains("待核验 2"));
     run.send(json!({"command":"set_enabled","id":"target-2","enabled":false}));
     let disabled = wait(run, |s| {
         s["destinations"][1]["enabled"] == false && s["destinations"][0]["state"] == "sending"
     });
+    assert_eq!(watch::routes(&disabled)[1].status, watch::Status::Disabled);
+    assert!(dashboard::headline(&disabled).0.contains("待核验 1"));
     finish(&mut tall);
     let mut back = listen(&dir, &b, "reconnected");
     thread::sleep(Duration::from_millis(500));
@@ -633,6 +639,8 @@ fn independent_dual_output() {
             && s["destinations"][1]["connection"] != initial["destinations"][1]["connection"]
     });
     assert!(resumed["destinations"][1]["viewing"].is_null());
+    assert!(dashboard::headline(&resumed).0.contains("待核验 2"));
+    assert!(watch::routes(&resumed)[1].observations.is_empty());
     preload::click(&mut panel, &mut next, "停止录像，继续推流");
     preload::click(&mut panel, &mut next, "取消停录");
     preload::click(&mut panel, &mut next, "停止录像，继续推流");

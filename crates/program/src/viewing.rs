@@ -1,5 +1,22 @@
 use serde::{Deserialize, Serialize};
 
+/// A transport state alone does not establish that this connection is still
+/// sending. Use the same progress window in the operator UI and at commit.
+pub const SEND_PROGRESS_MS: u64 = 3000;
+
+pub fn current_connection(
+    enabled: bool,
+    state: &str,
+    connection: i64,
+    progress_age_ms: Option<u64>,
+) -> Option<i64> {
+    (enabled
+        && state == "sending"
+        && connection > 0
+        && progress_age_ms.is_some_and(|age| age <= SEND_PROGRESS_MS))
+    .then_some(connection)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Receiver {

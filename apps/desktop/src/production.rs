@@ -14,6 +14,7 @@ mod record_live;
 mod rehearsal;
 #[cfg(test)]
 mod tests;
+mod watch;
 pub(crate) mod worker;
 use crate::relay::scenes::Editor;
 use eframe::egui;
@@ -436,7 +437,7 @@ impl Panel {
                     let (label, warn) = dashboard::headline(&status.snapshot);
                     if !label.is_empty() {
                         ui.colored_label(if warn{ui.visuals().warn_fg_color}else{ui.visuals().strong_text_color()},label)
-                            .on_hover_text("分母是已启用的目标。仅统计最近 3 秒有发送进度的线路，实际播放请到观看端核验。");
+                            .on_hover_text("分母是已启用的目标。仅统计最近 3 秒有发送进度的线路。平台核验只显示当前连接最新一次人工登记的音画结果。");
                     }
                 }
                 if self.host.enabled && !status.stale() {
@@ -900,6 +901,9 @@ impl Panel {
                 }
             }
             if report.ready() {
+                if !self.destinations.is_empty() {
+                    ui.weak("请逐路核对平台和画幅。开始发送后，如平台后台仍在预览，请按平台提示确认开播，并到观看端核验。");
+                }
                 for (i, d) in self.destinations.iter().enumerate() {
                     if let Some(endpoint) = crate::publish_target::endpoint(&d.server) {
                         let canvas = if self.external {
@@ -1003,17 +1007,11 @@ impl Panel {
             let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
             self.record_live.show(ui, run, s, self.external, available);
         }
-        for (i, d) in s["destinations"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
-            let number = d["destination"]
-                .as_str()
-                .and_then(|id| id.strip_prefix("target-"))
-                .and_then(|n| n.parse::<usize>().ok())
-                .unwrap_or(i + 1);
+        let routes = watch::routes(s);
+        let selected = watch::links(ui, &routes);
+        for row in routes {
+            let number = row.number;
+            let d = row.data;
             let orientation = if self.external {
                 "原画幅"
             } else {
@@ -1022,26 +1020,44 @@ impl Panel {
                     .map(|v| v.canvas.label())
                     .unwrap_or("")
             };
-            let id = d["destination"].as_str().unwrap_or_default();
-            ui.push_id(("target",id),|ui|{
-            ui.horizontal_wrapped(|ui|{
-                if let Some(dest)=self.destinations.get(number.saturating_sub(1)){ui.strong(dest.platform.name());}
-                dashboard::target(ui,d,number,orientation);
-                if ui.button(if d["enabled"]==false{"重新连接"}else{"停止此路"}).clicked(){
-                    run.send(json!({"command":"set_enabled","id":d["destination"],"enabled":d["enabled"]==false}));
-                }
-            });
-            #[cfg(any(windows,target_os="macos"))]
-            if let Some(session)=s["session_id"].as_str(){
-                let connection=if d["state"]=="sending" && d["enabled"]!=false && d["progress_age_ms"].as_u64().is_some_and(|n|n<=3000){
-                    d["connection"].as_i64().unwrap_or_default()
-                }else{0};
-                let current=serde_json::from_value::<Vec<orange_program::viewing::Observation>>(d["viewing"].clone()).unwrap_or_default();
-                if let Some(check)=self.observations.show(ui,session,id,connection,current.iter().filter(|row|row.check.connection==connection && row.check.destination==id)){
-                    run.send(json!({"command":"viewer_check","check":check}));
-                }
+            let response = ui
+                .push_id(("target", row.id), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(dest) = self.destinations.get(number.saturating_sub(1)) {
+                            ui.strong(dest.platform.name());
+                        }
+                        dashboard::target(ui, d, number, orientation);
+                        let disabled = d["enabled"] == false;
+                        if ui
+                            .button(if disabled {
+                                "重新连接"
+                            } else {
+                                "停止此路"
+                            })
+                            .clicked()
+                        {
+                            run.send(
+                                json!({"command":"set_enabled","id":row.id,"enabled":disabled}),
+                            );
+                        }
+                    });
+                    #[cfg(any(windows, target_os = "macos"))]
+                    if let Some(session) = s["session_id"].as_str()
+                        && let Some(check) = self.observations.show(
+                            ui,
+                            session,
+                            row.id,
+                            row.connection,
+                            row.observations.iter(),
+                        )
+                    {
+                        run.send(json!({"command":"viewer_check","check":check}));
+                    }
+                })
+                .response;
+            if selected == Some(number) {
+                response.scroll_to_me(Some(egui::Align::Center));
             }
-            });
         }
     }
     fn live(

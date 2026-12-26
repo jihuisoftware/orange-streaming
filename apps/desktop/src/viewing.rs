@@ -127,7 +127,7 @@ impl Editor {
             platform |= o.check.receiver == Receiver::PlatformPlayer;
             ui.label(summary(o));
         }
-        if !platform {
+        if !platform && connection > 0 {
             ui.label("本次连接：平台观看端待核验");
         }
         if self

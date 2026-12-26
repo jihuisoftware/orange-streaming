@@ -28,7 +28,7 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.74/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.75/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
 ```
 

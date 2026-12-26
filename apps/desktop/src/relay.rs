@@ -117,6 +117,8 @@ struct Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(skip, default = "Instant::now")]
+    received: Instant,
     #[serde(default)]
     standby: Option<standby::Status>,
     #[serde(default)]
@@ -1291,7 +1293,15 @@ impl Relay {
                     }
                 }
             }
+            let elapsed = snapshot.received.elapsed().as_millis() as u64;
             for target in &snapshot.destinations {
+                let age = target.progress_age_ms.map(|v| v.saturating_add(elapsed));
+                let connection = orange_program::viewing::current_connection(
+                    target.enabled,
+                    &target.state,
+                    target.connection,
+                    age,
+                );
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(&target.destination);
                     if !target.transport.is_empty() {
@@ -1304,6 +1314,8 @@ impl Relay {
                         ui.label(canvas.label());
                     }
                     let label = match target.state.as_str() {
+                        _ if !target.enabled => "已停用",
+                        "sending" if connection.is_none() => "发送进度待确认",
                         "sending" => "正在发送",
                         "retrying" => "断线重试",
                         "waiting_keyframe" => "等待关键帧",
@@ -1319,13 +1331,15 @@ impl Relay {
                         "{label} · 本次连接 {:.2} MiB",
                         target.media_bytes as f64 / 1048576.0
                     ));
-                    if target.state == "sending" {
-                        if target.progress_age_ms.is_some_and(|n| n > 3000) {
+                    if target.enabled && target.state == "sending" {
+                        if age.is_some_and(|n| n > orange_program::viewing::SEND_PROGRESS_MS) {
                             ui.colored_label(ui.visuals().warn_fg_color, "超过 3 秒未收到发送进度");
-                        } else if let (Some(rate), Some(fps)) = (
-                            target.quality["media_kbps"].as_u64(),
-                            target.quality["video_fps"].as_f64(),
-                        ) {
+                        } else if connection.is_some()
+                            && let (Some(rate), Some(fps)) = (
+                                target.quality["media_kbps"].as_u64(),
+                                target.quality["video_fps"].as_f64(),
+                            )
+                        {
                             ui.label(format!("{rate} kbps · {fps:.1} fps"));
                         }
                     }
@@ -1343,7 +1357,7 @@ impl Relay {
                         action = Some(Action::Toggle(target.destination.clone(), !target.enabled));
                     }
                 });
-                if target.enabled && target.progress_age_ms.is_none_or(|ms| ms <= 3000) {
+                if target.enabled && (target.state != "sending" || connection.is_some()) {
                     crate::production::dashboard::link(
                         ui,
                         &target.state,
@@ -1358,15 +1372,12 @@ impl Relay {
                         .on_hover_text("按本机成功写出的相邻视频帧序号统计缺口，含断线后等待关键帧的间隔。主动停推不计，平台播放质量需另行核对。");
                 }
                 if let Some(session) = &snapshot.session_id {
-                    let connection = if target.state == "sending" {
-                        target.connection
-                    } else {
-                        0
-                    };
-                    let current = target
-                        .viewing
-                        .iter()
-                        .filter(|v| v.check.connection == connection);
+                    let connection = connection.unwrap_or_default();
+                    let current = target.viewing.iter().filter(|v| {
+                        v.check.connection == connection
+                            && v.check.destination == target.destination
+                            && v.check.valid()
+                    });
                     ui.push_id(("viewing", &target.destination), |ui| {
                         if let Some(check) =
                             self.viewer

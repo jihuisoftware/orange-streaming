@@ -389,6 +389,21 @@ impl Run {
     }
     pub fn state(&self) -> State {
         let mut view = self.shared.lock().unwrap().clone();
+        // Time spent in the cached snapshot counts toward the same window
+        // as time since the worker last sent media. Age the copy only.
+        if let Some(at) = view.received
+            && let Some(outputs) = view
+                .snapshot
+                .get_mut("destinations")
+                .and_then(Value::as_array_mut)
+        {
+            let elapsed = at.elapsed().as_millis() as u64;
+            for output in outputs {
+                if let Some(age) = output["progress_age_ms"].as_u64() {
+                    output["progress_age_ms"] = age.saturating_add(elapsed).into();
+                }
+            }
+        }
         if view.result.is_none() && self.thread.as_ref().is_some_and(|t| t.is_finished()) {
             view.result = Some(Err(CLOSED));
         }

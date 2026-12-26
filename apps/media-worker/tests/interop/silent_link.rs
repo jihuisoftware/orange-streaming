@@ -37,6 +37,123 @@ async fn relay(
         }
     }
 }
+
+// Keep the sockets open and relay every byte in order. Pause only the source
+// uplink, so the downstream relay still reports "sending" without new media.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "three packaged workers and a loopback-only interruption, no platform"]
+async fn stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes() {
+    let exe = PathBuf::from(std::env::var_os("ORANGE_TEST_PROGRAM_WORKER").unwrap());
+    let [source, middle, sink] = std::array::from_fn(|_| tempfile::tempdir().unwrap());
+    let port = || {
+        TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+    };
+    let end = port();
+    let (mut recorder, output_addr) = start_executable(
+        &exe,
+        sink.path(),
+        json!([]),
+        json!({"session":session(),"listen":end.to_string(),
+        "recording":{"directory":sink.path(),"canvas":null,"segment_seconds":120}}),
+    );
+    let input = port();
+    let dest = |server| json!([{"id":"local","server":format!("rtmp://{server}/live"),"stream_key":"unused"}]);
+    let (mut forwarder, addr) = start_executable(
+        &exe,
+        middle.path(),
+        dest(end),
+        json!({"session":session(),"listen":input.to_string()}),
+    );
+    let gate = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let route = gate.local_addr().unwrap();
+    let paused = Arc::new(AtomicBool::new(false));
+    let hold = paused.clone();
+    let pipe = tokio::spawn(async move {
+        let (mut client, remote) = gate.accept().await.unwrap();
+        assert!(remote.ip().is_loopback() && input.ip().is_loopback());
+        let mut next = tokio::net::TcpStream::connect(input).await.unwrap();
+        let (mut reader, mut replies) = client.split();
+        let (mut back, mut writer) = next.split();
+        let mut packet = [0; 16384];
+        tokio::select! {
+            _=tokio::io::copy(&mut back,&mut replies)=>{},
+            _=async {
+                while let Ok(n) = reader.read(&mut packet).await {
+                    if n == 0 {break}
+                    while hold.load(Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                    if writer.write_all(&packet[..n]).await.is_err() {break}
+                }
+            }=>{}
+        }
+    });
+    let (mut generator, source_addr) = start_executable(
+        &exe,
+        source.path(),
+        dest(route),
+        json!({"test_pattern":{"tone":true},"session":session()}),
+    );
+    let clock = |s: &Value| s["recording"]["duration_ms"].as_u64().unwrap_or(0);
+    let before = clock(&wait(&output_addr, |s| clock(s) > 1600));
+    let state = wait(&addr, |s| s["destinations"][0]["state"] == "sending");
+    let link = state["destinations"][0]["connection"].as_i64().unwrap();
+    let check = |n: u32| {
+        json!({"command":"viewer_check","session_id":ID,"check":{
+        "request_id":format!("{n:032x}"),"connection":link,"destination":"local",
+        "picture":true,"sound":true,"receiver":"controlled_receiver"}})
+    };
+    let saved = admin(&addr, check(1));
+    assert!(saved["observation"].is_object(), "{saved}");
+    paused.store(true, Ordering::SeqCst);
+    let frozen = wait(&addr, |s| {
+        s["destinations"][0]["progress_age_ms"]
+            .as_u64()
+            .is_some_and(|n| n > 3100)
+    });
+    let old = &frozen["destinations"][0];
+    assert_eq!(old["connection"], link);
+    assert_eq!(old["state"], "sending");
+    assert!(admin(&addr, check(2))["error"].is_string());
+    // Retrying an already committed request is an idempotent read, not a new check.
+    assert_eq!(admin(&addr, check(1)), saved);
+    paused.store(false, Ordering::SeqCst);
+    let resumed = wait(&addr, |s| {
+        s["destinations"][0]["progress_age_ms"]
+            .as_u64()
+            .is_some_and(|n| n < 1000)
+    });
+    assert_eq!(resumed["destinations"][0]["connection"], link);
+    let after = clock(&wait(&output_addr, |s| clock(s) > before + 3800));
+    assert!(admin(&addr, check(3))["observation"].is_object());
+    command(&source_addr, json!({"command":"shutdown"}));
+    wait_exit(&mut generator);
+    pipe.await.unwrap();
+    for (worker, control) in [(&mut forwarder, &addr), (&mut recorder, &output_addr)] {
+        wait(control, |s| s["source"] == "idle");
+        command(control, json!({"command":"shutdown"}));
+        wait_exit(worker);
+    }
+    let log = orange_sessions::record(&middle.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
+    assert_eq!(log.viewing.len(), 2);
+    assert!(
+        log.viewing
+            .iter()
+            .all(|v| v.check.request_id != check(2)["check"]["request_id"])
+    );
+    assert_eq!(log.outputs[0].connections.unchecked, 1);
+    println!(
+        "Viewer freshness {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
+        "os":std::env::consts::OS,"same_connection":true,"stale_rejected":true,"stalled_ms":old["progress_age_ms"],
+        "controlled":log.viewing.len(),"platform_unchecked":log.outputs[0].connections.unchecked,
+        "received_before_ms":before,"received_after_ms":after})
+    );
+}
+
 fn output(s: &Value, id: &str) -> Value {
     s["destinations"]
         .as_array()

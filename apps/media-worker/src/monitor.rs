@@ -20,7 +20,7 @@ struct Monitor {
     source_error: Value,
     source: String,
     outputs: BTreeMap<String, Value>,
-    send_progress: BTreeMap<String, Instant>,
+    send_progress: BTreeMap<String, (i64, Instant)>,
     events: mpsc::SyncSender<Value>,
 }
 
@@ -110,6 +110,7 @@ pub fn report(mut event: Value) {
         monitor.source = state.to_owned();
         monitor.source_error = event["source_error"].clone();
         if matches!(state, "idle" | "failed") {
+            monitor.send_progress.clear();
             for output in monitor.outputs.values_mut() {
                 output["state"] = if output["enabled"] == true {
                     "waiting_source"
@@ -161,11 +162,23 @@ pub fn report(mut event: Value) {
         monitor.cue["silenced_sample_48k"] = event["programme_silence"]["sample_48k"].clone();
     }
     let idle = monitor.source == "idle";
-    if let Some(id) = event["destination"].as_str()
-        && event["state"] == "sending"
-        && event["media_bytes"].is_number()
-    {
-        monitor.send_progress.insert(id.to_owned(), Instant::now());
+    if let Some(id) = event["destination"].as_str() {
+        if event["state"] == "sending"
+            && event["media_bytes"].as_u64().is_some_and(|n| n > 0)
+            && let Some(connection) = event["connection"].as_i64().filter(|n| *n > 0)
+        {
+            monitor
+                .send_progress
+                .insert(id.to_owned(), (connection, Instant::now()));
+        } else if event["state"].is_string()
+            || event["enabled"] == false
+            || monitor
+                .send_progress
+                .get(id)
+                .is_some_and(|(c, _)| event["completed_connection"] == *c)
+        {
+            monitor.send_progress.remove(id);
+        }
     }
     if let Some(output) = event["destination"]
         .as_str()
@@ -204,15 +217,31 @@ pub fn report(mut event: Value) {
     }
     let _ = monitor.events.try_send(event);
 }
+fn progress_age(output: &Value, progress: Option<&(i64, Instant)>, now: Instant) -> Option<u64> {
+    let &(id, at) = progress?;
+    (output["state"] == "sending" && output["enabled"] == true && output["connection"] == id)
+        .then(|| now.saturating_duration_since(at).as_millis() as u64)
+}
+
+fn current(output: &Value, progress: Option<&(i64, Instant)>, now: Instant) -> Option<i64> {
+    orange_program::viewing::current_connection(
+        output["enabled"] == true,
+        output["state"].as_str()?,
+        output["connection"].as_i64()?,
+        progress_age(output, progress, now),
+    )
+}
+
 pub fn connection_is_sending(id: &str, connection: i64) -> bool {
     let m = MONITOR
         .get()
         .expect("initialized monitor")
         .lock()
         .expect("monitor lock");
-    m.outputs.get(id).is_some_and(|o| {
-        o["enabled"] == true && o["state"] == "sending" && o["connection"] == connection
-    })
+    m.outputs
+        .get(id)
+        .and_then(|o| current(o, m.send_progress.get(id), Instant::now()))
+        == Some(connection)
 }
 pub fn viewed(observation: &orange_program::viewing::Observation) {
     let mut m = MONITOR
@@ -267,15 +296,14 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
                 .and_then(|t| unix_ms().checked_sub(t))
                 .is_some_and(|ms| ms < orange_program::team::PREVIEW_FRESH_MS)
         });
+    let now = Instant::now();
     let destinations: Vec<_> = m
         .outputs
         .iter()
         .map(|(id, output)| {
             let mut out = output.clone();
-            if out["state"] == "sending"
-                && let Some(t) = m.send_progress.get(id)
-            {
-                out["progress_age_ms"] = json!(t.elapsed().as_millis() as u64);
+            if let Some(age) = progress_age(output, m.send_progress.get(id), now) {
+                out["progress_age_ms"] = json!(age);
             }
             out
         })
@@ -387,4 +415,30 @@ pub fn accepts_native_cues() -> bool {
         .lock()
         .expect("monitor lock");
     m.source == "publishing" && m.programme["rendering"] != false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn observations_and_questions_require_fresh_bytes_on_the_same_connection() {
+        let at = Instant::now();
+        let progress = (8, at);
+        let mut output = json!({"enabled":true,"state":"sending","connection":8});
+        let check = |o: &Value, ms| current(o, Some(&progress), at + Duration::from_millis(ms));
+        assert_eq!(current(&output, None, at), None);
+        assert_eq!(check(&output, 3000), Some(8));
+        assert_eq!(check(&output, 3001), None);
+        output["enabled"] = false.into();
+        assert_eq!(check(&output, 0), None);
+        output["enabled"] = true.into();
+        output["state"] = "retrying".into();
+        assert_eq!(check(&output, 0), None);
+        output["state"] = "sending".into();
+        output["connection"] = 9.into();
+        assert_eq!(progress_age(&output, Some(&progress), at), None);
+        assert_eq!(check(&output, 1), None);
+        assert_eq!(current(&output, Some(&(9, at)), at), Some(9));
+    }
 }

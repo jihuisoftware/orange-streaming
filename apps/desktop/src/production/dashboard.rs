@@ -2,7 +2,7 @@
 use eframe::egui;
 use serde_json::Value;
 
-/// A sender-side summary, also visible when the full output panel is hidden.
+/// Keep the sender state separate from operator observations in the toolbar.
 pub(super) fn headline(snapshot: &Value) -> (String, bool) {
     let mut parts = Vec::new();
     let mut warning = false;
@@ -42,11 +42,7 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
             .count();
         let sending = destinations
             .iter()
-            .filter(|d| {
-                d["enabled"] != false
-                    && d["state"] == "sending"
-                    && d["progress_age_ms"].as_u64().is_some_and(|v| v <= 3000)
-            })
+            .filter(|d| super::watch::connection(d).is_some())
             .count();
         let stopped = destinations.len() - active;
         if active > 0 {
@@ -55,6 +51,12 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
         }
         if stopped > 0 {
             parts.push(format!("已停用 {stopped} 路"));
+        }
+        if snapshot["session_id"].is_string()
+            && let Some((label, problem)) = super::watch::headline(&super::watch::routes(snapshot))
+        {
+            parts.push(label);
+            warning |= problem;
         }
     }
     (parts.join(" · "), warning)
@@ -95,9 +97,7 @@ pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
 }
 
 fn rate(d: &Value) -> Option<String> {
-    if d["state"] != "sending" || d["enabled"] == false || d["progress_age_ms"].as_u64()? > 3000 {
-        return None;
-    }
+    super::watch::connection(d)?;
     let q = &d["quality"];
     Some(format!(
         "{} kbps · {:.1} fps",
@@ -156,8 +156,10 @@ pub(crate) fn link(
         .on_hover_text("往返时间只表示 RTMP 控制消息的响应时间，平台播放需独立核验。");
 }
 pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &str) {
+    let current = super::watch::connection(d).is_some();
     let label = match d["state"].as_str() {
         _ if d["enabled"] == false => "已停用",
+        Some("sending") if !current => "发送进度待确认",
         Some("sending") => "正在发送",
         Some("connecting") => "正在连接",
         Some("retrying") => "正在重连",
@@ -170,14 +172,17 @@ pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &
     if let Some(rate) = rate(d) {
         ui.label(rate);
     } else if d["enabled"] != false && d["state"] == "sending" {
-        if d["progress_age_ms"].as_u64().is_some_and(|ms| ms > 3000) {
+        if d["progress_age_ms"]
+            .as_u64()
+            .is_some_and(|ms| ms > orange_program::viewing::SEND_PROGRESS_MS)
+        {
             ui.colored_label(ui.visuals().warn_fg_color, "超过 3 秒未收到发送进度");
         } else {
             ui.weak("等待速率统计");
         }
     }
     let q = &d["quality"];
-    if d["enabled"] != false && d["progress_age_ms"].as_u64().is_none_or(|ms| ms <= 3000) {
+    if d["enabled"] != false && (d["state"] != "sending" || current) {
         link(
             ui,
             d["state"].as_str().unwrap_or_default(),
@@ -351,7 +356,7 @@ mod tests {
         let mut s =
             json!({"recording":{"state":"recording","duration_ms":90061000},"destinations":[]});
         assert_eq!(headline(&s), ("录像中 25:01:01".into(), false));
-        s["destinations"] = json!([{"enabled":true,"state":"sending","progress_age_ms":3000},
+        s["destinations"] = json!([{"enabled":true,"state":"sending","connection":1,"progress_age_ms":3000},
             {"state":"sending","progress_age_ms":3001},{"state":"sending"},
             {"enabled":false,"state":"sending","progress_age_ms":2}]);
         assert_eq!(
@@ -367,7 +372,7 @@ mod tests {
     }
     #[test]
     fn disconnected_targets_never_show_the_previous_connections_rates() {
-        let mut d = json!({"enabled":true,"state":"sending","progress_age_ms":50,"quality":{"video_fps":29.96,"media_kbps":3200}});
+        let mut d = json!({"enabled":true,"state":"sending","connection":1,"progress_age_ms":50,"quality":{"video_fps":29.96,"media_kbps":3200}});
         assert_eq!(rate(&d).unwrap(), "3200 kbps · 30.0 fps");
         d["progress_age_ms"] = json!(3001);
         assert!(rate(&d).is_none());

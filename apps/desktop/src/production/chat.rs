@@ -67,11 +67,7 @@ fn destination(snapshot: &Value, number: usize) -> Option<&Value> {
         .find(|d| d["destination"] == id)
 }
 fn connection(snapshot: &Value, number: usize) -> Option<i64> {
-    let d = destination(snapshot, number)?;
-    if d["enabled"] == false || d["state"] != "sending" || d["progress_age_ms"].as_u64()? > 3000 {
-        return None;
-    }
-    d["connection"].as_i64().filter(|v| *v > 0)
+    super::watch::connection(destination(snapshot, number)?)
 }
 impl Desk {
     pub(super) fn resumed(number: u64) -> Self {
