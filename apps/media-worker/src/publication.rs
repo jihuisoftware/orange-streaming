@@ -27,6 +27,8 @@ enum Programme {
         version: u64,
         media: u64,
         playlist: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        card_revision: Option<u64>,
         automatic: Option<(u64, orange_program::scene::automation::Phase, bool)>,
         mix: u64,
         standby: u64,
@@ -72,6 +74,7 @@ impl Context {
                     version: scene["version"].as_u64()?,
                     media: scene["media_revision"].as_u64()?,
                     playlist: scene["playlist"]["event"]["revision"].as_u64(),
+                    card_revision: s["card"]["revision"].as_u64(),
                     automatic: if scene["automatic"].is_null() {
                         None
                     } else {
@@ -229,6 +232,7 @@ mod tests {
         for (part, name, value) in [
             ("scene", "pending", json!(true)),
             ("scene", "version", json!(4)),
+            ("card", "revision", json!(1)),
             ("scene", "media_revision", json!(2)),
             ("scene", "playlist", json!({"event":{"revision":3}})),
             (

@@ -162,6 +162,14 @@ impl Draft {
             rundown: &self.plan.sheet,
         })
     }
+    pub(super) fn studio_materials(&self) -> &[orange_program::materials::Card] {
+        if self.damaged || self.dirty {
+            &[]
+        } else {
+            &self.plan.sheet.materials.cards
+        }
+    }
+
     pub(super) fn standby_settings(&mut self, ui: &mut egui::Ui) {
         if self.damaged {
             return;

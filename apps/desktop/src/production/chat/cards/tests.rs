@@ -1,0 +1,224 @@
+use super::super::{Desk, collector::Feed};
+use super::*;
+use orange_youtube::Event;
+use tokio::sync::mpsc;
+
+fn connect(desk: &mut Desk, target: usize) -> mpsc::Sender<super::super::Update> {
+    let (tx, rx) = mpsc::channel(16);
+    let source = desk.sources.get_mut(&target).unwrap();
+    source.video = format!("synthetic-room-{target}");
+    source.start = now() - 1;
+    source.connect(Feed::new(rx).0);
+    source.inbox.apply(
+        vec![Event::Text {
+            id: "fixture-id".into(),
+            author_id: "fixture-author".into(),
+            author: "private-name".into(),
+            text: "private-question".into(),
+            at: chrono::Utc::now(),
+        }],
+        source.start,
+        now(),
+    );
+    tx
+}
+fn synthetic() -> Value {
+    json!({"session_id":"fixture","source":"publishing","mode":"scene",
+        "programme":{"profile":{"resolution":"p720"}},
+        "card":{"revision":2,"now_ms":2350},
+        "scene":{"version":6,"pending":false},
+        "standby":{"active":false,"pending":false,"revision":3},
+        "destinations":[{"destination":"target-1","enabled":true,"state":"sending","connection":22,"progress_age_ms":44},
+        {"destination":"target-2","enabled":true,"state":"sending","connection":23,"progress_age_ms":27}]})
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn no_nickname_or_unapproved_text_and_no_lease_for_a_stale_destination() {
+    use crate::production::{Destination, Platform};
+    let targets = [Platform::Youtube, Platform::Twitch].map(|platform| Destination {
+        platform,
+        ..Default::default()
+    });
+    let mut desk = Desk::new(&targets, 0);
+    let _one = connect(&mut desk, 1);
+    let _two = connect(&mut desk, 2);
+    let mut s = synthetic();
+    let card = &mut desk.cards;
+    let row = RowId {
+        target: 1,
+        serial: 0,
+    };
+    card.select(&desk.sources, &s, row).unwrap();
+    let draft = card.draft.as_mut().unwrap();
+    assert!(draft.command(&desk.sources, &s, "a").is_err());
+    draft.spec.text = "Which colour?".into();
+    let ctx = egui::Context::default();
+    draft.review(&ctx, &s).unwrap();
+    for (path, key, value) in [
+        ("scene", "version", json!(7)),
+        ("scene", "pending", json!(true)),
+        ("card", "revision", json!(3)),
+        ("standby", "revision", json!(5)),
+        ("standby", "active", json!(true)),
+    ] {
+        let mut changed = s.clone();
+        changed[path][key] = value;
+        assert!(draft.command(&desk.sources, &changed, "a").is_err());
+    }
+    let mut reconnected = s.clone();
+    reconnected["destinations"][0]["connection"] = 24.into();
+    assert!(draft.command(&desk.sources, &reconnected, "a").is_err());
+    draft.spec.seconds = 6;
+    assert!(draft.command(&desk.sources, &s, "a").is_err());
+    draft.review(&ctx, &s).unwrap();
+    assert!(card.submit(&desk.sources, &s, |_| false).is_err());
+    let mut sent = Value::Null;
+    card.submit(&desk.sources, &s, |v| {
+        sent = v;
+        true
+    })
+    .unwrap();
+    let wire = sent.to_string();
+    assert!(!wire.contains("private-") && !wire.contains("fixture-id"));
+    assert_eq!(sent["edit"]["spec"]["text"], "Which colour?");
+    assert_eq!(sent["edit"]["origin"], json!({"target":1,"connection":22}));
+    assert_eq!(desk.sources[&1].inbox.pending.len(), 1);
+    s["card"]["id"] = sent["edit"]["id"].clone();
+    s["card"]["revision"] = 3.into();
+    let mut actions = vec![];
+    desk.sources.get_mut(&2).unwrap().inbox.apply(
+        vec![Event::Remove("fixture-id".into())],
+        0,
+        now(),
+    );
+    card.tick(&desk.sources, &s, |cmd| {
+        actions.push(cmd);
+        true
+    });
+    assert_eq!(actions[0]["command"], "renew_card");
+    desk.sources.get_mut(&1).unwrap().inbox.choose(0, 1);
+    card.tick(&desk.sources, &s, |cmd| {
+        assert_ne!(cmd["command"], "hide_card");
+        true
+    });
+    desk.sources.get_mut(&1).unwrap().inbox.apply(
+        vec![Event::Remove("fixture-id".into())],
+        0,
+        now(),
+    );
+    card.tick(&desk.sources, &s, |cmd| {
+        assert_eq!(cmd["command"], "hide_card");
+        false
+    });
+    card.tick(&desk.sources, &s, |cmd| {
+        actions.push(cmd);
+        true
+    });
+    assert_eq!(actions[1]["command"], "hide_card");
+    assert_eq!(actions[1]["id"], s["card"]["id"]);
+    assert!(card.leases.is_empty());
+}
+
+#[test]
+fn deleted_message_cannot_be_approved_while_the_draft_is_open() {
+    use crate::production::{Destination, Platform};
+    let mut desk = Desk::new(
+        &[Destination {
+            platform: Platform::Youtube,
+            ..Default::default()
+        }],
+        0,
+    );
+    let _tx = connect(&mut desk, 1);
+    let s = synthetic();
+    desk.cards
+        .select(
+            &desk.sources,
+            &s,
+            RowId {
+                target: 1,
+                serial: 0,
+            },
+        )
+        .unwrap();
+    desk.sources.get_mut(&1).unwrap().inbox.clear();
+    desk.poll(&s, false, |_| panic!("draft has no pending command"));
+    assert!(desk.cards.draft.is_none());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+mod output;
+
+#[test]
+fn only_approved_material_enters_a_manual_draft_and_long_copy_requires_editing() {
+    let item = orange_program::materials::Card {
+        code: "private-code".into(),
+        aliases: "private-alias".into(),
+        script: "private-notes".into(),
+        title: "Test mug".into(),
+        facts: "Available in\norange".into(),
+        kind: orange_program::materials::Type::Product,
+        approved: false,
+    };
+    let mut draft = Draft::new(Spec::default(), None);
+    assert!(!draft.material(&item));
+    assert!(draft.spec.text.is_empty());
+    let item = orange_program::materials::Card {
+        approved: true,
+        ..item
+    };
+    assert!(draft.material(&item));
+    assert_eq!(draft.spec.text, "Available in orange");
+    assert!(!json!(draft.spec).to_string().contains("private-"));
+    assert!(draft.material(&orange_program::materials::Card {
+        facts: "a".repeat(73),
+        ..item.clone()
+    }));
+    assert!(draft.spec.validate(None).is_err());
+    draft.pin = Some(Pin {
+        row: RowId {
+            target: 1,
+            serial: 0,
+        },
+        link: 20,
+    });
+    assert!(!draft.material(&item));
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn manual_review_binds_both_images_and_rejects_a_changed_session() {
+    let ctx = egui::Context::default();
+    let mut s = synthetic();
+    let mut panel = Panel {
+        draft: Some(Draft::new(
+            Spec {
+                text: "A manual note".into(),
+                seconds: 0,
+                ..Default::default()
+            },
+            None,
+        )),
+        ..Default::default()
+    };
+    let sources = Sources::new();
+    let draft = panel.draft.as_mut().unwrap();
+    draft.review(&ctx, &s).unwrap();
+    let review = draft.preview.as_ref().unwrap();
+    assert_eq!(review.textures.len(), 2);
+    for (_, bounds) in &review.textures {
+        assert!(bounds.min.x > 0.07 && bounds.max.x < 0.94 && bounds.max.y < 0.75);
+    }
+    let cmd = draft.command(&sources, &s, "request").unwrap();
+    assert!(cmd["edit"]["origin"].is_null());
+    assert_eq!(cmd["edit"]["spec"]["seconds"], 0);
+    s["session_id"] = "another-session".into();
+    assert!(draft.command(&sources, &s, "request").is_err());
+    panel.tick(&sources, &s, |_| {
+        panic!("manual draft cannot publish itself")
+    });
+    assert!(panel.draft.as_ref().unwrap().preview.is_none());
+    panel.release();
+    assert!(!panel.editing());
+}

@@ -299,6 +299,37 @@ impl Entry {
         // Only these fields are safe to persist. Never serialize raw monitor or command objects.
         let note = if let Some(source) = v["source"].as_str() {
             Some(("source".into(), source.into()))
+        } else if let Some(msg) = v.get("card_event") {
+            let action = match msg["action"].as_str()? {
+                "shown" => "显示",
+                "hidden" => "手动撤下",
+                "replaced" => "已替换",
+                "expired" => "计时结束",
+                "covered" => "进入备用",
+                "scene_changed" => "场景已变化",
+                "source_lost" => "评论来源断开",
+                "controller_lost" => "上屏授权到期",
+                "detached" => "后台交接",
+                _ => return None,
+            };
+            let origin = if msg["origin"].is_null() {
+                "手动".to_owned()
+            } else {
+                let tag: orange_program::scene::card::Origin =
+                    serde_json::from_value(msg["origin"].clone()).ok()?;
+                if !tag.valid() {
+                    return None;
+                }
+                format!("评论 · 目标 {} · 连接 #{}", tag.target, tag.connection)
+            };
+            Some((
+                "live_card".into(),
+                format!(
+                    "#{} · {action} · {origin} · {} ms",
+                    msg["revision"].as_u64()?,
+                    msg["sample_48k"].as_u64()? / 48
+                ),
+            ))
         } else if let Some(msg) = v.get("playlist_event") {
             let e: orange_program::scene::playlist::Event =
                 serde_json::from_value(msg.clone()).ok()?;

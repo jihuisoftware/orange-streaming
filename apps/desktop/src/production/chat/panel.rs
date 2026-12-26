@@ -52,18 +52,28 @@ impl Desk {
                     );
                     ui.weak("只将选中的问题交给本机模型。评论回答必须先审核，未批准不会播出。");
                 } else {
-                    ui.weak("本场未启用虚拟主持，可查看和略过评论。");
+                    ui.weak(if s["card"].is_object() {
+                        "无需虚拟主持即可挑选评论，编辑并核对后上屏。"
+                    } else {
+                        "本场未启用虚拟主持，可查看和略过评论。"
+                    });
                 }
 
                 if let Some((id, pick)) = self.audience(ui, s, speaker) {
-                    if pick {
-                        if let Some(speaker) = speaker
-                            && let Err(e) = self.pick(id, s, run, speaker)
-                        {
-                            self.note = e.into();
+                    match pick {
+                        AudienceAction::Answer => {
+                            if let Some(speaker) = speaker
+                                && let Err(e) = self.pick(id, s, run, speaker)
+                            {
+                                self.note = e.into();
+                            }
                         }
-                    } else {
-                        self.skip(id);
+                        AudienceAction::Card => {
+                            if let Err(e) = self.cards.select(&self.sources, s, id) {
+                                self.note = e.into();
+                            }
+                        }
+                        AudienceAction::Skip => self.skip(id),
                     }
                 }
             });
@@ -168,7 +178,7 @@ impl Desk {
         ui: &mut egui::Ui,
         s: &Value,
         speaker: Option<&Live>,
-    ) -> Option<(RowId, bool)> {
+    ) -> Option<(RowId, AudienceAction)> {
         ui.horizontal_wrapped(|ui| {
             if self.sources.len() > 1
                 && ui
@@ -235,10 +245,22 @@ impl Desk {
                                 .add_enabled(can, egui::Button::new("生成待审回答"))
                                 .clicked()
                             {
-                                action = Some((id, true));
+                                action = Some((id, AudienceAction::Answer));
+                            }
+                            if s["card"].is_object()
+                                && ui
+                                    .add_enabled(
+                                        self.cards.can_draft(s)
+                                            && source.feed.is_some()
+                                            && connection(s, id.target).is_some(),
+                                        egui::Button::new("编辑上屏"),
+                                    )
+                                    .clicked()
+                            {
+                                action = Some((id, AudienceAction::Card));
                             }
                             if ui.button("略过").clicked() {
-                                action = Some((id, false));
+                                action = Some((id, AudienceAction::Skip));
                             }
                         });
                         ui.label(&row.text);

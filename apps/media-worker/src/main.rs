@@ -2,6 +2,7 @@
 mod apple_speech;
 mod background;
 mod captions;
+mod cards;
 mod config;
 mod encode;
 mod end_timer;
@@ -46,6 +47,16 @@ enum BackupChoice {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    ShowCard {
+        edit: cards::Show,
+    },
+    HideCard {
+        id: String,
+    },
+    RenewCard {
+        id: String,
+        issued_ms: u64,
+    },
     SetEndTimer {
         edit: orange_program::end_timer::Edit,
     },
@@ -288,6 +299,9 @@ fn snapshot(
     if let Some(timer) = &room.end_timer {
         s["end_timer"] = serde_json::json!(timer.snapshot());
     }
+    if let Some(c) = &room.cards {
+        s["card"] = c.snapshot();
+    }
     s["recording"] = room.recorder.status();
     s["recording_canvas"] =
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
@@ -360,6 +374,9 @@ fn control(
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
+        Command::ShowCard { .. } | Command::HideCard { .. } | Command::RenewCard { .. } => {
+            serde_json::json!({"error":"use authenticated session management"})
+        }
         Command::ReplaceBackup { .. } => serde_json::json!({"error":"standby unavailable"}),
         Command::SetStandby {
             expected,
@@ -793,6 +810,11 @@ async fn management(
         let response = tokio::task::spawn_blocking(move || {
             let reply = service.handle(&room.config, &session, keep)?;
             if keep.is_some()
+                && let Some(cards) = &room.cards
+            {
+                cards.detach();
+            }
+            if keep.is_some()
                 && let Some(s) = &room.scenes
             {
                 s.release_preload(None);
@@ -869,6 +891,27 @@ async fn management_reply(
     cmd: Command,
     host_revision: u64,
 ) -> io::Result<()> {
+    if let Command::ShowCard { edit } = cmd {
+        let response = match cards::Controller::show(&room, edit, &stop).await {
+            Ok(revision) => serde_json::json!({"card_revision":revision}),
+            Err(reason) => serde_json::json!({"error":reason}),
+        };
+        return socket.write_all(format!("{response}\n").as_bytes()).await;
+    }
+    let update = match &cmd {
+        Command::HideCard { id } => Some((id, None)),
+        Command::RenewCard { id, issued_ms } => Some((id, Some(*issued_ms))),
+        _ => None,
+    };
+    if let Some((id, renew)) = update {
+        let updated = room
+            .cards
+            .as_ref()
+            .is_some_and(|cards| cards.update(id, renew));
+        return socket
+            .write_all(format!("{{\"card_updated\":{updated}}}\n").as_bytes())
+            .await;
+    }
     if let Command::ReplaceBackup { expected, backup } = cmd {
         let result = if !room.local_standby {
             Err("standby unavailable")
@@ -1359,6 +1402,13 @@ async fn worker() -> io::Result<()> {
         recorder.start(spec).map_err(io::Error::other)?;
     }
     let room = Arc::new(Room {
+        cards: (independent()
+            && !supervised
+            && config.session.is_some()
+            && config.scene.is_some()
+            && !config.preview_only()
+            && config.control_token.is_some())
+        .then(cards::Controller::default),
         end_timer: history
             .as_ref()
             .filter(|_| !supervised && !config.preview_only() && config.control_token.is_some())

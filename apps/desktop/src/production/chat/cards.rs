@@ -1,0 +1,494 @@
+//! Manual notes and moderated comments use the same two-step operator
+//! workflow. The worker receives only the approved card, never a row handle,
+//! author, provider message ID or draft.
+use super::{RowId, Source, connection, now};
+use crate::production::{nonce, worker::Run};
+use eframe::egui;
+use orange_program::{
+    canvas::Canvas,
+    scene::card::{Accent, Graphic, Origin, Position, QUESTION, Spec, TEXT_LIMIT, TITLE_LIMIT},
+    video::Resolution,
+};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
+};
+
+#[cfg(test)]
+mod tests;
+
+type Sources = BTreeMap<usize, Source>;
+type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Clone, Copy)]
+struct Pin {
+    row: RowId,
+    link: i64,
+}
+impl Pin {
+    fn origin(self) -> Origin {
+        Origin {
+            target: self.row.target as u8,
+            connection: self.link,
+        }
+    }
+    fn present(self, sources: &Sources, s: &Value) -> bool {
+        connection(s, self.row.target) == Some(self.link)
+            && sources.get(&self.row.target).is_some_and(|src| {
+                src.feed.is_some() && src.inbox.available(self.row.serial, now())
+            })
+    }
+}
+
+#[derive(PartialEq, Eq, Clone)]
+struct Stamp {
+    session: String,
+    version: u64,
+    gate: u64,
+    scene: u64,
+    resolution: Resolution,
+}
+impl Stamp {
+    fn read(s: &Value) -> Option<Self> {
+        if s["source"] != "publishing"
+            || s["mode"] != "scene"
+            || s["standby"]["active"] != false
+            || s["standby"]["pending"] != false
+            || s["scene"]["pending"] != false
+        {
+            return None;
+        }
+        Some(Self {
+            session: s["session_id"].as_str()?.to_owned(),
+            version: s["card"]["revision"].as_u64()?,
+            gate: s["standby"]["revision"].as_u64()?,
+            scene: s["scene"]["version"].as_u64()?,
+            resolution: serde_json::from_value(s["programme"]["profile"]["resolution"].clone())
+                .ok()?,
+        })
+    }
+}
+struct Preview {
+    stamp: Stamp,
+    spec: Spec,
+    textures: [(egui::TextureHandle, egui::Rect); 2],
+}
+impl Preview {
+    fn prepare(ctx: &egui::Context, stamp: Stamp, spec: &Spec) -> Result<Self> {
+        let texture = |canvas: Canvas| -> Result<(egui::TextureHandle, egui::Rect)> {
+            let card = Graphic::build(spec, canvas, stamp.resolution)?;
+            let (w, h) = stamp.resolution.size(canvas);
+            let width = card.image.width();
+            let height = card.image.height();
+            let data = egui::ColorImage::from_rgba_unmultiplied(
+                [width as usize, height as usize],
+                card.image.as_raw(),
+            );
+            let handle = ctx.load_texture("card-rehearsal", data, egui::TextureOptions::LINEAR);
+            let bounds = egui::Rect::from_min_max(
+                egui::pos2(card.x as f32 / w as f32, card.y as f32 / h as f32),
+                egui::pos2(
+                    (card.x + width) as f32 / w as f32,
+                    (card.y + height) as f32 / h as f32,
+                ),
+            );
+            Ok((handle, bounds))
+        };
+        let textures = [texture(Canvas::Landscape)?, texture(Canvas::Portrait)?];
+        Ok(Self {
+            stamp,
+            spec: spec.clone(),
+            textures,
+        })
+    }
+    fn draw(&self, ui: &mut egui::Ui) {
+        let area = (ui.available_width() - ui.spacing().item_spacing.x).clamp(1., 720.);
+        let h = area / (16. / 9. + 9. / 16.);
+        ui.horizontal(|ui| {
+            for ((texture, placement), ratio) in self.textures.iter().zip([16. / 9., 9. / 16.]) {
+                let (bounds, _) =
+                    ui.allocate_exact_size(egui::vec2(h * ratio, h), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(bounds, 5., egui::Color32::from_rgb(51, 61, 79));
+                let at = |p: egui::Pos2| bounds.min + bounds.size() * p.to_vec2();
+                let unit = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
+                ui.painter().image(
+                    texture.id(),
+                    egui::Rect::from_min_max(at(placement.min), at(placement.max)),
+                    unit,
+                    egui::Color32::WHITE,
+                );
+            }
+        });
+        ui.label("示意背景 · 信息卡会叠加到所有节目画幅、录像和推流，包括稍后启用的目标。切场后继续显示。");
+    }
+}
+
+struct Draft {
+    spec: Spec,
+    pin: Option<Pin>,
+    preview: Option<Preview>,
+    note: String,
+}
+impl Draft {
+    fn new(spec: Spec, pin: Option<Pin>) -> Self {
+        Self {
+            spec,
+            pin,
+            preview: None,
+            note: String::new(),
+        }
+    }
+    fn review(&mut self, ctx: &egui::Context, s: &Value) -> Result<()> {
+        let stamp = Stamp::read(s).ok_or("请等待场景切换完成并退出备用")?;
+        self.spec.text = self.spec.text.trim().to_owned();
+        self.spec.title = self.spec.title.trim().to_owned();
+        self.spec.validate(self.pin.map(Pin::origin))?;
+        self.preview = Some(Preview::prepare(ctx, stamp, &self.spec)?);
+        Ok(())
+    }
+    fn command(&self, sources: &Sources, s: &Value, id: &str) -> Result<Value> {
+        let review = self.preview.as_ref().ok_or("请先预览信息卡")?;
+        if Stamp::read(s).as_ref() != Some(&review.stamp) || review.spec != self.spec {
+            return Err("场景或信息卡已变化，请重新预览");
+        }
+        if self.pin.is_some_and(|p| !p.present(sources, s)) {
+            return Err("评论来源已变化");
+        }
+        let issued = s["card"]["now_ms"].as_u64().ok_or("请等待本场信息刷新")?;
+        Ok(
+            json!({"command":"show_card","edit":{"id":id,"scene":review.stamp.scene,"gate":review.stamp.gate,
+            "expected":review.stamp.version,"issued_ms":issued,"origin":self.pin.map(Pin::origin),"spec":review.spec}}),
+        )
+    }
+    // Copy only the two fields visible to the editor. Never include private
+    // aliases, product codes, script notes or the unedited catalogue record.
+    fn material(&mut self, item: &orange_program::materials::Card) -> bool {
+        if !item.approved || self.pin.is_some() {
+            return false;
+        }
+        self.spec.title = item.title.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.spec.text = item.facts.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.preview = None;
+        self.note.clear();
+        true
+    }
+    fn edit(&mut self, ui: &mut egui::Ui, materials: &[orange_program::materials::Card]) {
+        if let Some(pin) = self.pin {
+            ui.strong(format!(
+                "目标 {} · 连接 #{} · 观众提问",
+                pin.row.target, pin.link
+            ));
+            ui.weak("只上屏核对后的正文，昵称不会自动加入。请删除隐私、链接或不适合直播的内容。");
+        } else {
+            if materials.iter().any(|item| item.approved) {
+                egui::ComboBox::from_id_salt("approved-card-material")
+                    .selected_text("从已审核商品或知识填入…")
+                    .show_ui(ui, |ui| {
+                        for item in materials.iter().filter(|c| c.approved) {
+                            if ui
+                                .selectable_label(
+                                    false,
+                                    format!(
+                                        "{} · {} · {}",
+                                        item.kind.label(),
+                                        item.code,
+                                        item.title
+                                    ),
+                                )
+                                .clicked()
+                            {
+                                self.material(item);
+                            }
+                        }
+                    });
+            }
+            ui.horizontal_wrapped(|ui| {
+                for label in ["公告", "商品推荐", "嘉宾介绍"] {
+                    if ui.button(label).clicked() {
+                        self.spec.title = label.to_owned();
+                    }
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.spec.title).hint_text("标题（可选）"));
+            });
+        }
+        ui.add(
+            egui::TextEdit::singleline(&mut self.spec.text)
+                .hint_text("输入要展示的文字")
+                .desired_width(f32::INFINITY),
+        );
+        let n = self.spec.text.chars().count();
+        let title = self.spec.title.chars().count();
+        let counts = format!("标题 {title}/{TITLE_LIMIT} 字 · 正文 {n}/{TEXT_LIMIT} 字 · 自动换行");
+        if title > TITLE_LIMIT || n > TEXT_LIMIT {
+            ui.colored_label(ui.visuals().warn_fg_color, format!("{counts} · 请精简"));
+        } else {
+            ui.weak(counts);
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (accent, label) in Accent::ALL
+                .into_iter()
+                .zip(["橙色", "青绿", "蓝色", "玫红"])
+            {
+                let [r, g, b] = accent.rgb();
+                ui.selectable_value(
+                    &mut self.spec.accent,
+                    accent,
+                    egui::RichText::new(label).color(egui::Color32::from_rgb(r, g, b)),
+                );
+            }
+            ui.separator();
+            ui.selectable_value(&mut self.spec.position, Position::Upper, "上方");
+            ui.selectable_value(&mut self.spec.position, Position::Lower, "下方");
+        });
+        ui.horizontal_wrapped(|ui| {
+            if self.pin.is_none() {
+                let mut hold = self.spec.seconds == 0;
+                if ui.checkbox(&mut hold, "保持到手动撤下").changed() {
+                    self.spec.seconds = if hold { 0 } else { 10 };
+                }
+            }
+            if self.spec.seconds > 0 {
+                let max = if self.pin.is_some() { 30 } else { 120 };
+                ui.label("显示");
+                ui.add(
+                    egui::DragValue::new(&mut self.spec.seconds)
+                        .range(3..=max)
+                        .suffix(" 秒"),
+                );
+            }
+        });
+    }
+}
+
+struct Lease {
+    pin: Pin,
+    id: String,
+    submitted: Instant,
+    seen: bool,
+    last_ping: Option<Instant>,
+}
+
+#[derive(Default)]
+pub(super) struct Panel {
+    draft: Option<Draft>,
+    leases: Vec<Lease>,
+    message: String,
+    pending: Option<(String, Instant)>,
+}
+impl Panel {
+    pub fn editing(&self) -> bool {
+        self.draft.is_some()
+    }
+    pub fn can_draft(&self, s: &Value) -> bool {
+        self.draft.is_none() && self.pending.is_none() && Stamp::read(s).is_some()
+    }
+    pub fn select(&mut self, sources: &Sources, s: &Value, id: RowId) -> Result<()> {
+        if !self.can_draft(s) {
+            return Err("请先完成当前信息卡编辑并等待节目就绪");
+        }
+        let pin = Pin {
+            row: id,
+            link: connection(s, id.target).ok_or("推流连接未就绪")?,
+        };
+        if !pin.present(sources, s) {
+            return Err("评论已撤回或来源已断开");
+        }
+        let row = sources[&id.target]
+            .inbox
+            .pending
+            .iter()
+            .find(|v| v.serial == id.serial)
+            .ok_or("评论已移除")?;
+        let spec = Spec {
+            title: QUESTION.into(),
+            text: row.text.split_whitespace().collect::<Vec<_>>().join(" "),
+            ..Default::default()
+        };
+        self.draft = Some(Draft::new(spec, Some(pin)));
+        self.message.clear();
+        Ok(())
+    }
+    pub fn release(&mut self) {
+        *self = Self::default();
+    }
+    pub fn tick(&mut self, sources: &Sources, s: &Value, mut send: impl FnMut(Value) -> bool) {
+        if self
+            .draft
+            .as_ref()
+            .and_then(|d| d.pin)
+            .is_some_and(|p| !p.present(sources, s))
+        {
+            self.draft = None;
+            self.message = "评论已失效，已丢弃待上屏内容。".into();
+        }
+        if let Some(d) = &mut self.draft
+            && d.preview
+                .as_ref()
+                .is_some_and(|r| Some(&r.stamp) != Stamp::read(s).as_ref())
+        {
+            d.preview = None;
+            d.note = "场景或信息卡状态已变化，请重新预览。".into();
+        }
+        let card = &s["card"];
+        if let Some((token, submitted)) = &self.pending {
+            if card["id"].as_str() == Some(token.as_str()) {
+                self.pending = None;
+                self.message.clear();
+            } else if submitted.elapsed() >= Duration::from_secs(4) {
+                self.pending = None;
+                self.message = "未确认上屏，请核对监看和场次状态。".into();
+            }
+        }
+        self.leases.retain_mut(|lease| {
+            let visible = card["id"].as_str() == Some(lease.id.as_str());
+            if !visible && (lease.seen || lease.submitted.elapsed() >= Duration::from_secs(4)) {
+                return false;
+            }
+            lease.seen |= visible;
+            if !lease.pin.present(sources, s) {
+                // A hide queued behind an in-flight show still addresses just
+                // this card. The worker also expires the lease without us.
+                return !send(json!({"command":"hide_card","id":lease.id}));
+            }
+            if visible
+                && lease
+                    .last_ping
+                    .is_none_or(|t| t.elapsed() >= Duration::from_millis(650))
+                && let Some(at) = card["now_ms"].as_u64()
+                && send(json!({"command":"renew_card","id":lease.id,"issued_ms":at}))
+            {
+                lease.last_ping = Some(Instant::now());
+            }
+            true
+        });
+    }
+    fn submit(
+        &mut self,
+        sources: &Sources,
+        s: &Value,
+        send: impl FnOnce(Value) -> bool,
+    ) -> Result<()> {
+        let draft = self.draft.as_ref().ok_or("请先填写信息卡")?;
+        let id = nonce()?;
+        let cmd = draft.command(sources, s, &id)?;
+        if !send(cmd) {
+            return Err("控制请求繁忙，请稍后重试");
+        }
+        self.pending = Some((id.clone(), Instant::now()));
+        if let Some(pin) = draft.pin {
+            self.leases.push(Lease {
+                pin,
+                id,
+                submitted: Instant::now(),
+                seen: false,
+                last_ping: None,
+            });
+        }
+        self.draft = None;
+        self.message = "已提交信息卡，请核对节目监看。".into();
+        Ok(())
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        sources: &Sources,
+        s: &Value,
+        run: &Run,
+        materials: &[orange_program::materials::Card],
+    ) {
+        let card = &s["card"];
+        if !card["revision"].is_u64() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("直播信息卡");
+            if ui
+                .add_enabled(self.can_draft(s), egui::Button::new("编辑上屏文字…"))
+                .clicked()
+            {
+                self.draft = Some(Draft::new(Spec::default(), None));
+                self.message.clear();
+            }
+            if let Some(id) = card["id"].as_str() {
+                let kind = if card["origin"].is_object() {
+                    "观众提问"
+                } else {
+                    "手动信息"
+                };
+                let state = if card["start_sample_48k"].is_null() {
+                    "准备中".into()
+                } else if let Some(ms) = card["remaining_ms"].as_u64() {
+                    format!("剩余 {} 秒", ms.div_ceil(1000))
+                } else {
+                    "保持显示".into()
+                };
+                ui.label(format!("{kind} · {state}"));
+                if ui.button("立即撤下").clicked() {
+                    run.send(json!({"command":"hide_card","id":id}));
+                }
+            }
+        });
+        if let Some(label) = match card["last"].as_str() {
+            Some("source_lost") => Some("评论推流连接已变化，已撤下"),
+            Some("controller_lost") => Some("评论状态无法续期，已撤下"),
+            Some("scene_changed") => Some("切场期间信息卡未生效，请重新核对"),
+            Some("covered") => Some("进入备用时已撤下信息卡"),
+            Some("expired") => Some("信息卡已到时"),
+            Some("hidden") => Some("信息卡已撤下"),
+            _ => None,
+        } {
+            ui.weak(label);
+        }
+        if !self.message.is_empty() {
+            ui.weak(&self.message);
+        }
+        let Some(d) = &mut self.draft else { return };
+        let mut open = true;
+        let mut confirm = false;
+        egui::Window::new("信息卡预览与确认")
+            .id(egui::Id::new("studio-live-card"))
+            .open(&mut open)
+            .default_width(560.)
+            .vscroll(true)
+            .show(ui.ctx(), |ui| {
+                if let Some(preview) = &d.preview {
+                    preview.draw(ui);
+                    ui.label(format!("{}  {}", d.spec.title, d.spec.text));
+                    let duration = if d.spec.seconds == 0 {
+                        "保持到手动撤下".to_string()
+                    } else {
+                        format!("显示 {} 秒", d.spec.seconds)
+                    };
+                    ui.weak(duration);
+                    if ui.button("返回修改").clicked() {
+                        d.preview = None;
+                    } else if ui
+                        .button(if card["id"].is_string() {
+                            "确认替换当前信息卡"
+                        } else {
+                            "确认上屏"
+                        })
+                        .clicked()
+                    {
+                        confirm = true;
+                    }
+                } else {
+                    d.edit(ui, materials);
+                    if ui.button("预览横竖屏").clicked() {
+                        d.note = d.review(ui.ctx(), s).err().unwrap_or_default().to_string();
+                    }
+                }
+                if !d.note.is_empty() {
+                    ui.colored_label(ui.visuals().warn_fg_color, &d.note);
+                }
+            });
+        if !open {
+            self.draft = None;
+        } else if confirm && let Err(msg) = self.submit(sources, s, |cmd| run.try_command(cmd)) {
+            self.message = msg.into();
+        }
+    }
+}

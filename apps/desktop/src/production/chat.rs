@@ -1,5 +1,6 @@
 //! Live-only operator inbox. Disconnect on session end, clear on revocation,
 //! and never include message text in a draft, scene bundle or journal.
+mod cards;
 mod collector;
 mod inbox;
 mod panel;
@@ -27,6 +28,7 @@ fn now() -> i64 {
 /// The presenter has only one voice, even with several active chat rooms.
 #[derive(Default)]
 pub(super) struct Desk {
+    cards: cards::Panel,
     sources: BTreeMap<usize, Source>,
     focused: usize,
     page: usize,
@@ -44,6 +46,11 @@ struct RowId {
     serial: u64,
 }
 
+enum AudienceAction {
+    Answer,
+    Skip,
+    Card,
+}
 struct Source {
     platform: Platform,
     start: i64,
@@ -247,6 +254,7 @@ impl Desk {
 
     pub(super) fn release(&mut self, run: &Run) -> Result<(), &'static str> {
         self.disconnect_all();
+        self.cards.release();
         self.withdraw(|cmd| run.try_command(cmd))
     }
 
@@ -274,7 +282,19 @@ impl Desk {
         self.poll(s, run.stopping(), |cmd| run.try_command(cmd));
     }
 
-    fn poll(&mut self, s: &Value, stopping: bool, send: impl FnMut(Value) -> bool) {
+    pub(super) fn editing_card(&self) -> bool {
+        self.cards.editing()
+    }
+    pub(super) fn graphics(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        run: &Run,
+        materials: &[orange_program::materials::Card],
+    ) {
+        self.cards.show(ui, &self.sources, s, run, materials);
+    }
+    fn poll(&mut self, s: &Value, stopping: bool, mut send: impl FnMut(Value) -> bool) {
         for source in self.sources.values_mut() {
             source.tick(s, stopping);
         }
@@ -283,6 +303,7 @@ impl Desk {
             self.page = 0;
             self.only_focused = false;
         }
+        self.cards.tick(&self.sources, s, &mut send);
         if let Err(reason) = self.withdraw(send) {
             self.note = reason.into();
             return;

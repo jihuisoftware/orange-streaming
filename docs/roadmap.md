@@ -180,6 +180,8 @@
 
 **0.2.101** · [Transition rehearsal](transition-rehearsal.md) adds a two-canvas preview, frame stepping, video posters and eleven more effects for manual takes, automation and playlists. The studio edits the draft without starting an output. Physical-device and platform acceptance is deferred while feature work continues.
 
+**0.2.102** · [Live cards](live-cards.md) support announcements, approved product and knowledge text, and moderated viewer questions. Operators review landscape and portrait layouts before showing a card. The local scene programme handles timing, cover and removal without an AI service.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

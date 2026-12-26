@@ -1,0 +1,303 @@
+//! Two mocked chat targets, a private recording and two independent
+//! listeners. The programme has no avatar, speech engine or model.
+use super::*;
+use crate::production::{
+    Platform,
+    tests::{begin, destination, finish, listen, movies, path, prepare, stop, wait},
+};
+use crate::relay::scenes::Editor;
+use orange_program::{
+    canvas::Canvas,
+    scene::{Deck, ImageStore},
+};
+use std::{fs, net::TcpListener, path::Path, process::Command, thread};
+
+fn shown(run: &Run, rev: u64) -> Value {
+    wait(run, |s| {
+        s["card"]["revision"] == rev && s["card"]["start_sample_48k"].is_u64()
+    })
+}
+
+fn confirm(desk: &mut Desk, s: &Value, ctx: &egui::Context, run: &Run) -> Value {
+    desk.cards.draft.as_mut().unwrap().review(ctx, s).unwrap();
+    let mut send = Value::Null;
+    desk.cards
+        .submit(&desk.sources, s, |cmd| {
+            send = cmd.clone();
+            run.try_command(cmd)
+        })
+        .unwrap();
+    send
+}
+
+fn manual(desk: &mut Desk, seconds: u16) {
+    desk.cards.draft = Some(Draft::new(
+        Spec {
+            title: "公告".into(),
+            text: "Preview only 直播信息".into(),
+            seconds,
+            ..Default::default()
+        },
+        None,
+    ));
+}
+
+fn pump_for(desk: &mut Desk, run: &Run, ms: u64) {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(ms) {
+        let s = run.state().snapshot;
+        desk.tick(&s, run);
+        thread::sleep(Duration::from_millis(55));
+    }
+}
+
+// Inspect the two safe areas independently. The programme is otherwise
+// dark. Count bright glyphs and saturated accents, not just a changed frame.
+fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
+    let (w, h) = if portrait { (180, 320) } else { (320, 180) };
+    let raw =
+        Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(file)
+            .args([
+                "-an",
+                "-vf",
+                &format!("scale={w}:{h}:flags=area"),
+                "-pix_fmt",
+                "rgb24",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+                "-",
+            ])
+            .output()
+            .unwrap();
+    assert!(raw.status.success());
+    let frames = raw.stdout.chunks_exact(w * h * 3).collect::<Vec<_>>();
+    let counts = |sample: u64, upper: bool| {
+        let i = ((sample - origin) / 1920) as usize;
+        let (from, to) = if upper {
+            (h / 5, h * 45 / 100)
+        } else {
+            (h * 52 / 100, h * 78 / 100)
+        };
+        let area = &frames[i][from * w * 3..to * w * 3];
+        let mut white = 0;
+        let mut accent = 0;
+        for &[r, g, b] in area.as_chunks::<3>().0 {
+            if r > 110 && g > 110 && b > 110 {
+                white += 1;
+            }
+            if (upper && g > 105 && g > r.saturating_add(48))
+                || (!upper && r > 140 && r > b.saturating_add(64))
+            {
+                accent += 1;
+            }
+        }
+        [white, accent]
+    };
+    let mut samples = vec![];
+    for (n, start) in marks.into_iter().enumerate() {
+        let upper = n == 1 || n == 3;
+        let at = start + 24000;
+        let found = counts(at, upper);
+        assert!(found[0] > 10 && found[1] > 4, "{n} {w}x{h} {found:?}");
+        assert_eq!(counts(at, !upper), [0, 0]);
+        samples.push(found);
+    }
+    let quiet = [
+        marks[0] - 9600,
+        marks[0] + 153600,
+        marks[1] + 148800,
+        marks[2] - 9600,
+        marks[3] - 9600,
+        marks[3] + 168000,
+    ];
+    for (i, at) in quiet.into_iter().enumerate() {
+        // The second card is still pinned at 3.1 s because the controller
+        // renews it. The fourth has no renewal and must disappear.
+        let visible = counts(at, true)[0] + counts(at, false)[0];
+        if i == 2 {
+            assert!(visible > 10);
+        } else {
+            assert_eq!(visible, 0, "unexpected graphic {i} {at}");
+        }
+    }
+    json!({"portrait":portrait,"frames":frames.len(),"origin_sample":origin,"text_and_accent_pixels":samples,"quiet_checks":5,"renewed_after_three_seconds":true})
+}
+
+#[test]
+#[ignore = "packaged local worker, system text font and two local FFmpeg listeners"]
+fn manual_and_moderated_cards_share_the_programme_clock() {
+    let (dir, _, mut panel) = prepare("live-cards");
+    let mut deck = Deck::default();
+    deck.scenes[0].layers.clear();
+    deck.scenes[0].tone = false;
+    deck.scenes[0].background = [6, 7, 9];
+    let editor = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
+    let sockets = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let [a, b] = sockets
+        .each_ref()
+        .map(|s| s.local_addr().unwrap().to_string());
+    drop(sockets);
+    assert_ne!(a, b);
+    let mut left = destination(&a, Canvas::Landscape);
+    let mut right = destination(&b, Canvas::Portrait);
+    left.platform = Platform::Youtube;
+    right.platform = Platform::Twitch;
+    panel.destinations = vec![left, right];
+    let mut wide = listen(&dir, &a, "wide");
+    let mut tall = listen(&dir, &b, "tall");
+    begin(&mut panel, &editor);
+    let run = panel.active.as_ref().unwrap();
+    let initial = wait(run, |s| {
+        Stamp::read(s).is_some()
+            && connection(s, 1).is_some()
+            && connection(s, 2).is_some()
+            && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1500
+    });
+    let id = initial["session_id"].as_str().unwrap().to_owned();
+    let ctx = egui::Context::default();
+    let desk = &mut panel.chat;
+    let _one = connect(desk, 1);
+    let _two = connect(desk, 2);
+    manual(desk, 3);
+    let first = confirm(desk, &initial, &ctx, run);
+    let one = shown(run, 1);
+    desk.tick(&one, run);
+    // An old revision cannot restart the duration on the same or a different card.
+    let mut replay = first.clone();
+    replay["edit"]["id"] = "a".repeat(32).into();
+    replay["edit"]["issued_ms"] = one["card"]["now_ms"].clone();
+    run.send(replay);
+    let expired = wait(run, |s| s["card"]["last"] == "expired");
+    assert_eq!(expired["card"]["revision"], 2);
+    let pin = |target| RowId { target, serial: 0 };
+    desk.cards.select(&desk.sources, &expired, pin(1)).unwrap();
+    let draft = desk.cards.draft.as_mut().unwrap();
+    draft.spec.position = Position::Upper;
+    draft.spec.accent = Accent::Jade;
+    draft.spec.text = "Which colour is available?".into();
+    let approved = confirm(desk, &expired, &ctx, run);
+    let two = shown(run, 3);
+    assert_eq!(
+        two["card"]["origin"]["connection"],
+        connection(&initial, 1).unwrap()
+    );
+    assert!(!two.to_string().contains("Which colour"));
+    run.send(json!({"command":"hide_card","id":first["edit"]["id"]}));
+    desk.sources.get_mut(&2).unwrap().inbox.apply(
+        vec![Event::Remove("fixture-id".into())],
+        0,
+        now(),
+    );
+    pump_for(desk, run, 3650);
+    assert_eq!(run.state().snapshot["card"]["id"], approved["edit"]["id"]);
+    desk.sources.get_mut(&1).unwrap().inbox.apply(
+        vec![Event::Remove("fixture-id".into())],
+        0,
+        now(),
+    );
+    desk.tick(&run.state().snapshot, run);
+    wait(run, |s| s["card"]["last"] == "hidden");
+    pump_for(desk, run, 450);
+    manual(desk, 0);
+    confirm(desk, &run.state().snapshot, &ctx, run);
+    let three = shown(run, 5);
+    pump_for(desk, run, 800);
+    run.send(
+        json!({"command":"set_standby","expected":three["standby"]["revision"],"active":true}),
+    );
+    let cover = wait(run, |s| {
+        s["card"]["last"] == "covered" && s["standby"]["pending"] == false
+    });
+    run.send(json!({"command":"set_standby","active":false,"expected":cover["standby"]["revision"],"scene_version":cover["scene"]["version"]}));
+    wait(run, |s| {
+        s["standby"]["active"] == false && s["standby"]["pending"] == false
+    });
+    pump_for(desk, run, 550);
+    assert!(run.state().snapshot["card"]["id"].is_null());
+    let src = desk.sources.get_mut(&1).unwrap();
+    src.inbox.apply(
+        vec![Event::Text {
+            id: "fixture-next".into(),
+            author_id: "fixture-user".into(),
+            author: "fixture-name".into(),
+            text: "fixture-body".into(),
+            at: chrono::Utc::now(),
+        }],
+        src.start,
+        now(),
+    );
+    let s = run.state().snapshot;
+    desk.cards
+        .select(
+            &desk.sources,
+            &s,
+            RowId {
+                target: 1,
+                serial: 1,
+            },
+        )
+        .unwrap();
+    let draft = desk.cards.draft.as_mut().unwrap();
+    draft.spec.position = Position::Upper;
+    draft.spec.accent = Accent::Jade;
+    confirm(desk, &s, &ctx, run);
+    let four = shown(run, 7);
+    let done = wait(run, |s| s["card"]["last"] == "controller_lost");
+    thread::sleep(Duration::from_millis(1100));
+    for target in [1, 2] {
+        assert_eq!(connection(&initial, target), connection(&done, target));
+    }
+    stop(&mut panel);
+    finish(&mut wide);
+    finish(&mut tall);
+    let marks = [one, two, three, four].map(|v| v["card"]["start_sample_48k"].as_u64().unwrap());
+    let video = movies(&dir);
+    assert_eq!(video.len(), 1);
+    let origin = |index: usize| {
+        initial["destinations"][index]["source_origin_ms"]
+            .as_u64()
+            .unwrap()
+            * 48
+    };
+    let root = path("ORANGE_OUTPUT_TEST_HOME").join(if cfg!(windows) {
+        "Orange Streaming/SceneStudio"
+    } else {
+        "Library/Application Support/Orange Streaming/SceneStudio"
+    });
+    let log = orange_sessions::record(&root, 1, &id).unwrap();
+    assert!(log.answers.is_empty() && log.lost == 0);
+    assert!(
+        log.outputs
+            .iter()
+            .all(|o| o.connections.total == 1 && o.retries == 0)
+    );
+    let cards = log.events.iter().filter(|e| e.2 == "live_card").count();
+    assert_eq!(cards, 8);
+    let mut diag = Vec::new();
+    orange_sessions::export(&root, 1, &id, &mut diag).unwrap();
+    let diag = String::from_utf8(diag).unwrap();
+    for content in [
+        "private-",
+        "fixture-",
+        "Preview only",
+        "Which colour",
+        "studio-check",
+        "127.0.0.1",
+        approved["edit"]["id"].as_str().unwrap(),
+    ] {
+        assert!(!diag.contains(content));
+    }
+    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"starts_48k":marks,"events":cards,"role":false,"model":false,
+        "retries":0,"lost":0,"withdrawal_scoped":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
+        "recording":inspect(&video[0],false,0,marks),"wide":inspect(&dir.join("wide.flv"),false,origin(0),marks),"tall":inspect(&dir.join("tall.flv"),true,origin(1),marks)});
+    fs::write(
+        dir.join("verified.json"),
+        serde_json::to_vec_pretty(&report).unwrap(),
+    )
+    .unwrap();
+    println!("Live cards {report}");
+}

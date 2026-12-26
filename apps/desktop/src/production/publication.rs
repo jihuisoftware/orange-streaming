@@ -98,6 +98,9 @@ impl Desk {
                 active.len(),
                 routes.len()
             ));
+            if s["card"]["id"].is_string() {
+                ui.weak("当前信息卡也会出现在新启用的目标上，请先核对节目监看。");
+            }
             if !available {
                 ui.weak(if external {
                     "等待上游关键帧和新的画面。"

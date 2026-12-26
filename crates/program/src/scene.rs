@@ -6,6 +6,7 @@ use std::collections::HashSet;
 mod assets;
 pub mod automation;
 pub mod capture;
+pub mod card;
 pub mod effects;
 pub mod media;
 pub mod playlist;

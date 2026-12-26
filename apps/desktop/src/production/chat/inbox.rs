@@ -33,7 +33,7 @@ pub(super) struct Inbox {
     seen: HashMap<Key, i64>,
     swept: i64,
     bans: HashMap<Key, i64>,
-    selected: Option<(Identity, u64)>,
+    selected: Option<(Identity, u64, u64)>,
     pub withdraw: Option<u64>,
 }
 fn key(room: &str, s: &str) -> Key {
@@ -47,17 +47,25 @@ fn key(room: &str, s: &str) -> Key {
         .into()
 }
 impl Inbox {
+    pub fn available(&self, serial: u64, now: i64) -> bool {
+        self.pending
+            .iter()
+            .any(|r| r.serial == serial && r.at >= now - MAX_AGE)
+            || self
+                .selected
+                .is_some_and(|(identity, _, seq)| seq == serial && identity.at >= now - MAX_AGE)
+    }
     pub fn selected(&self, number: u64) -> bool {
-        self.selected.is_some_and(|(_, id)| id == number)
+        self.selected.is_some_and(|(_, id, _)| id == number)
     }
     pub fn choose(&mut self, i: usize, number: u64) {
         if let Some(row) = self.pending.remove(i) {
-            self.selected = Some((row.key, number));
+            self.selected = Some((row.key, number, row.serial));
         }
     }
     pub fn clear(&mut self) {
         self.pending.clear();
-        if let Some((_, number)) = self.selected.take() {
+        if let Some((_, number, _)) = self.selected.take() {
             self.withdraw = Some(number);
         }
     }
@@ -73,7 +81,7 @@ impl Inbox {
         let before = self.pending.len();
         self.pending.retain(|row| !check(row.key));
         self.discarded += (before - self.pending.len()) as u64;
-        if let Some((k, number)) = self.selected
+        if let Some((k, number, _)) = self.selected
             && check(k)
         {
             self.selected = None;

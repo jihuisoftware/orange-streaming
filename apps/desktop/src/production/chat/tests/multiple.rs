@@ -200,7 +200,7 @@ fn target_switch_filter_and_disconnect_use_separate_widget_ids() {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     desk.connections(ui, &state);
                     if let Some((id, pick)) = desk.audience(ui, &state, None) {
-                        assert!(!pick);
+                        assert!(matches!(pick, AudienceAction::Skip));
                         desk.skip(id);
                     }
                 });
@@ -268,7 +268,7 @@ fn pointer_release_cannot_skip_a_different_row_after_removal() {
             |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     if let Some((id, pick)) = desk.audience(ui, &state, None) {
-                        assert!(!pick);
+                        assert!(matches!(pick, AudienceAction::Skip));
                         desk.skip(id);
                     }
                 });

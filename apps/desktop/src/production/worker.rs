@@ -205,6 +205,10 @@ impl Connection {
                 Some("dictation changed" | "scene changed") => "场景或问答状态已变化，请核对后再试",
                 Some("voice busy") => "正在处理另一轮问答，请等待或先打断角色",
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
+                Some("invalid card") => "信息卡无法排版，请检查文字或字体",
+                Some("card changed" | "card source changed" | "card unavailable") => {
+                    "场景、来源或信息卡状态已变化，请刷新后重新核对"
+                }
                 Some("end timer changed") => "定时结束设置已变化或已到时，请核对本场",
                 _ => "操作未生效，请核对当前场景、来源和节目状态后重试",
             });

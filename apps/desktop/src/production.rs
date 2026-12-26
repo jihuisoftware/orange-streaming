@@ -713,6 +713,7 @@ impl Panel {
         }
         let voice = state.as_ref().filter(|status| {
             allow_take
+                && !self.chat.editing_card()
                 && self.open
                 && !self.external
                 && self.host.enabled
@@ -1310,6 +1311,13 @@ impl Panel {
         });
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
+        // A reattached session does not inherit this editor's product notes.
+        let materials = if self.background.attached {
+            &[][..]
+        } else {
+            self.host.studio_materials()
+        };
+        self.chat.graphics(ui, s, run, materials);
         crate::relay::transitions::progress(ui, &scene["transition"]);
         if scene["take_failed"] == true {
             ui.colored_label(
@@ -1364,7 +1372,7 @@ impl Panel {
                             manual,
                             true,
                             "切到预览",
-                            allow_take && !previewing,
+                            allow_take && !previewing && !self.chat.editing_card(),
                         )
                     })
                     .inner;

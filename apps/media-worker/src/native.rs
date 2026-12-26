@@ -701,9 +701,16 @@ async fn broadcast_scene<const N: usize>(
             .and_then(|b| b.caption.as_ref())
             .or(track.caption.as_ref());
         let paint_start = Instant::now();
+        let card = room
+            .cards
+            .as_ref()
+            .and_then(|c| c.frame(room, sample, standby));
         for variant in &mut variants {
             if !standby.active {
                 programme.paint(variant.canvas, picture_time, &mut variant.rgba);
+                if let Some(graphic) = &card {
+                    graphic.paint(variant.canvas, &mut variant.rgba);
+                }
                 if ready && let (Some(cue), Some(overlay)) = (caption, &mut variant.captions) {
                     overlay.paint(cue, &mut variant.rgba);
                 }

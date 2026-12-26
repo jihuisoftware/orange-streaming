@@ -719,6 +719,7 @@ fn label(value: &str) -> &str {
         "scene_take" => "场景切换",
         "auto_scene" => "自动切场",
         "playlist" => "场景轮播",
+        "live_card" => "直播信息卡",
         "video_profile" => "视频输出",
         "encoder" => "硬件编码",
         "audio_input" => "播出音频输入",
