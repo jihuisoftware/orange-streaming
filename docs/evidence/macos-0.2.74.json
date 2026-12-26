@@ -1,0 +1,393 @@
+{
+  "schema": 1,
+  "id": 51871007235,
+  "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51871007235",
+  "revision": "dfc4af308ed980b70649de8b6b5e4120c1ec1e88",
+  "scope": "Both Mac native jobs, the Windows export and the two Windows return jobs only. Excludes Windows MSI lifecycle. No real accounts, hardware devices or production signing.",
+  "jobs": [
+    160367973066,
+    160369280069,
+    160369280096,
+    160378318583,
+    160378318596
+  ],
+  "export_job": 160367973066,
+  "trials": [
+    {
+      "job": 160369280069,
+      "os_version": "15.8.3",
+      "conclusion": "failure",
+      "audio_routes": {
+        "arch": "x86_64",
+        "audio": {
+          "monitor": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "recording": {
+            "media": [],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "stream": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          }
+        },
+        "hidden_video_warning": true,
+        "os": "macos",
+        "preflight_connections": 0,
+        "recorded_peak": 0,
+        "streamed_peak": 4239,
+        "version": "0.2.74"
+      },
+      "storage": [
+        {
+          "arch": "x86_64",
+          "complete_parts": 3,
+          "fault": "reserve",
+          "free_before_mib": 93,
+          "free_under_pressure_mib": 0,
+          "os": "macos",
+          "parts": 3,
+          "reserve_mib": 32,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 354,
+            "change_ms": null,
+            "duration_ms": 7560,
+            "frames": 189,
+            "pairs": 7
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 776,
+            "change_ms": 0,
+            "duration_ms": 16560,
+            "frames": 414,
+            "pairs": 16
+          },
+          "version": "0.2.74",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 776,
+            "change_ms": 0,
+            "duration_ms": 16560,
+            "frames": 414,
+            "pairs": 16
+          }
+        }
+      ],
+      "enospc_padding_bytes": 97517568,
+      "trial": null,
+      "metrics": null,
+      "rehearsal": null,
+      "audio": null,
+      "shared_audio": [
+        {
+          "round": 1,
+          "verified_samples": null,
+          "gaps": null,
+          "dropped": null,
+          "space_waits": null,
+          "space_timeouts": null,
+          "first_queued_ms": null,
+          "min_queued_ms": null,
+          "max_queued_ms": null,
+          "max_delivery_gap_us": null,
+          "max_read_gap_us": null
+        }
+      ],
+      "failed_checks": [
+        "audio-initial",
+        "audio-repeat-1"
+      ],
+      "error": "预览与节目没有共用音频采集实例",
+      "error_scope": "The initial response was rejected. This build conflates worker errors with mismatching IDs. No counters available for the failed attempt."
+    },
+    {
+      "job": 160369280096,
+      "os_version": "26.7.3",
+      "conclusion": "failure",
+      "audio_routes": {
+        "arch": "aarch64",
+        "audio": {
+          "monitor": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "recording": {
+            "media": [],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          },
+          "stream": {
+            "media": [
+              1
+            ],
+            "microphone": false,
+            "presenter": false,
+            "system": false,
+            "tone": false
+          }
+        },
+        "hidden_video_warning": true,
+        "os": "macos",
+        "preflight_connections": 0,
+        "recorded_peak": 0,
+        "streamed_peak": 4239,
+        "version": "0.2.74"
+      },
+      "storage": [
+        {
+          "arch": "aarch64",
+          "complete_parts": 3,
+          "fault": "reserve",
+          "free_before_mib": 93,
+          "free_under_pressure_mib": 0,
+          "os": "macos",
+          "parts": 3,
+          "reserve_mib": 32,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 352,
+            "change_ms": null,
+            "duration_ms": 7520,
+            "frames": 188,
+            "pairs": 7
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 727,
+            "change_ms": 0,
+            "duration_ms": 15520,
+            "frames": 388,
+            "pairs": 15
+          },
+          "version": "0.2.74",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 727,
+            "change_ms": 0,
+            "duration_ms": 15520,
+            "frames": 388,
+            "pairs": 15
+          }
+        }
+      ],
+      "enospc_padding_bytes": 97517568,
+      "trial": {
+        "version": "0.2.74",
+        "os": "macos",
+        "arch": "aarch64",
+        "recording_ms": 10176,
+        "mean_fps": 24.47,
+        "previews": 44,
+        "pairs": 9,
+        "abs_p95_ms": 0
+      },
+      "metrics": {
+        "mean_fps": 24.47219469018976,
+        "fps_samples": [
+          25.26760274226377,
+          24.976869345905538,
+          24.997722563256858,
+          25.031148544633233,
+          24.907431530716096,
+          24.77226036133554,
+          25.23331619450912,
+          24.886621291426085,
+          21.988780923100645,
+          22.66019340475071
+        ],
+        "sample_count": 10,
+        "recording_ms": 10176,
+        "capture_wall_ms": 10833,
+        "preview_pictures": 44,
+        "last_preview_sample": 480000,
+        "pairs": 9,
+        "missing": 0,
+        "abs_p95_ms": 0,
+        "max_write_ms": 0,
+        "peak_queued_bytes": 5005,
+        "frame_work": {
+          "frames": 255,
+          "over_budget": 5,
+          "peak_us": 185319,
+          "inputs_us": 79833,
+          "composition_us": 145526,
+          "publish_us": 2316545
+        }
+      },
+      "rehearsal": {
+        "abs_p95_ms": 0,
+        "connections_before_confirmation": 0,
+        "forwarded_while_record_only": 0,
+        "live_bytes": 158860,
+        "live_canvas": "portrait",
+        "live_connections": 1,
+        "pairs": 6,
+        "receiver_abs_p95_ms": 0,
+        "receiver_audio": 365,
+        "receiver_frames": 195,
+        "receiver_pairs": 7,
+        "version": "0.2.74"
+      },
+      "audio": {
+        "first_queued_ms": 96,
+        "dropped": 0,
+        "space_timeouts": 0,
+        "space_waits": 0,
+        "max_delivery_gap_us": 95343,
+        "gaps": 0,
+        "min_queued_ms": 36,
+        "max_late_us": 13530,
+        "max_queued_ms": 116,
+        "max_read_gap_us": 43318,
+        "verified_samples": 96000
+      },
+      "shared_audio": [
+        {
+          "round": 1,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 7,
+          "space_timeouts": 0,
+          "first_queued_ms": 106,
+          "min_queued_ms": 66,
+          "max_queued_ms": 136,
+          "max_delivery_gap_us": 84344,
+          "max_read_gap_us": 41278
+        },
+        {
+          "round": 2,
+          "verified_samples": null,
+          "gaps": null,
+          "dropped": null,
+          "space_waits": null,
+          "space_timeouts": null,
+          "first_queued_ms": null,
+          "min_queued_ms": null,
+          "max_queued_ms": null,
+          "max_delivery_gap_us": null,
+          "max_read_gap_us": null
+        }
+      ],
+      "failed_checks": [
+        "audio-repeat-2"
+      ],
+      "error": "预览与节目没有共用音频采集实例",
+      "error_scope": "The initial response was rejected. This build conflates worker errors with mismatching IDs. No counters available for the failed attempt."
+    }
+  ],
+  "returns": [
+    {
+      "job": 160378318583,
+      "route": "windows/x86_64 -> macos/aarch64 -> windows/x86_64",
+      "commit": "dfc4af308ed980b70649de8b6b5e4120c1ec1e88",
+      "version": "0.2.74",
+      "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+      "room": {
+        "version": "0.2.74",
+        "stages": [
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          },
+          {
+            "os": "macos",
+            "arch": "aarch64"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          }
+        ],
+        "mac_native_edit": true,
+        "sha256": [
+          "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+          "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+        ],
+        "sizes": [
+          620085,
+          620079
+        ],
+        "scenes": 4,
+        "distinct_images": 2,
+        "distinct_media": 1,
+        "bundled_actors": 1,
+        "changed": [
+          "opening",
+          "text",
+          "portrait_camera_crop",
+          "landscape_avatar_x"
+        ]
+      }
+    },
+    {
+      "job": 160378318596,
+      "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+      "commit": "dfc4af308ed980b70649de8b6b5e4120c1ec1e88",
+      "version": "0.2.74",
+      "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+      "room": {
+        "version": "0.2.74",
+        "stages": [
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64"
+          }
+        ],
+        "mac_native_edit": true,
+        "sha256": [
+          "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+          "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+        ],
+        "sizes": [
+          620085,
+          620079
+        ],
+        "scenes": 4,
+        "distinct_images": 2,
+        "distinct_media": 1,
+        "bundled_actors": 1,
+        "changed": [
+          "opening",
+          "text",
+          "portrait_camera_crop",
+          "landscape_avatar_x"
+        ]
+      }
+    }
+  ]
+}
