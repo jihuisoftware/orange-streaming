@@ -96,6 +96,34 @@ fn button_skips_one_backoff_without_changing_recording() {
     );
 }
 
+#[test]
+fn editing_server_drops_previous_key_before_the_next_review() {
+    let ctx = egui::Context::default();
+    let mut server = String::from("rtmps://first.test/live");
+    let mut key = String::from("private-key");
+    let mut note = String::new();
+    for events in [vec![], vec![egui::Event::Text("x".into())]] {
+        let _ = ctx.run(
+            egui::RawInput {
+                focused: true,
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    crate::publish_target::server_input(ui, &mut server, &mut key, &mut note)
+                        .request_focus();
+                });
+            },
+        );
+        if note.is_empty() {
+            assert!(key == "private-key");
+        }
+    }
+    assert!(key.is_empty() && note.contains("重新填写"));
+    assert!(orange_program::output::server_url(&server, &key).is_err());
+}
+
 fn click(ctx: &egui::Context, panel: &mut Panel, editor: &mut Editor, label: &str) {
     preload::click_in(
         ctx,
@@ -209,6 +237,10 @@ fn signed_link_and_private_ca_work_end_to_end() {
         assert!(panel.config(&editor, &nonce().unwrap()).is_err());
     }
     panel.destinations[0].server = gate.server.clone();
+    #[cfg(windows)]
+    {
+        (editor, panel) = saved::reopen(&dir, editor, panel, &[&signed, "sig=a/b"]);
+    }
     panel.check(&editor, &ctx).unwrap();
     let r = panel.review.as_mut().unwrap();
     let report = r.rx.recv_timeout(Duration::from_secs(45)).unwrap().unwrap();
@@ -265,6 +297,7 @@ fn signed_link_and_private_ca_work_end_to_end() {
     assert!(info.indexed && info.frames > 125 && info.audio_packets > 200);
     assert!(sync.pairs.len() >= 5 && sync.missing == 0 && sync.abs_p95_ms <= 100.);
     let result = json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,"os":std::env::consts::OS,
+        "saved_targets_reopened":cfg!(windows),
         "connections_before_confirm":0,"connections":1,"retries":target.retries,"frames":info.frames,
         "untrusted_application_sessions":gate.media[1].load(Ordering::SeqCst),
         "audio":info.audio_packets,"pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms,

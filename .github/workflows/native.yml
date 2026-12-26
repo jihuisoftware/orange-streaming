@@ -91,7 +91,7 @@ jobs:
           $env:ORANGE_TEST_OPENSSL = $ssl
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::publish::signed_link_and_private_ca_work_end_to_end -- --ignored --exact --nocapture
           $report
-          if ($LASTEXITCODE -ne 0 -or !($report -match 'Private RTMPS .*"signed_name_verified":true')) { throw 'Missing private RTMPS verification' }
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Private RTMPS .*"signed_name_verified":true') -or !($report -match 'Private RTMPS .*"saved_targets_reopened":true')) { throw 'Missing private RTMPS or saved-target verification' }
       - name: Repeat shared audio continuity using the release worker
         run: node tools/test-support/audio-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe') target/repeated-audio 3
       - name: Match the audio preflight with actual recording and receiver audio

@@ -23,6 +23,8 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
         drop(socket);
         receivers.push(listen(&dir, &endpoint, &format!("out-{i}")));
     }
+    #[cfg(windows)]
+    let (editor, mut panel) = saved::reopen(&dir, editor, panel, &["studio-check"]);
     let frozen = panel.config(&editor, &nonce().unwrap()).unwrap();
     let report = worker::inspect(&panel.exe, &frozen).unwrap();
     assert!(report.ready(), "{report:?}");
@@ -164,6 +166,7 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
     assert_eq!(history.recordings.len(), 1);
     assert!(history.recordings[0].complete);
     let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,
+        "saved_targets_reopened":cfg!(windows),
         "destinations":16,"measured":before.measured,"target_kbps":planned.total_kbps,
         "total_kbps":before.total,"non_loopback_kbps":before.network,"rates_kbps":per_target,
         "after_disable":{"target":10,"measured":after.measured,"total_kbps":after.total},

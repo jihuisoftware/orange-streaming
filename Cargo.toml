@@ -3,7 +3,7 @@ members = ["apps/desktop", "apps/avatar-worker", "apps/media-worker", "apps/team
 resolver = "3"
 
 [workspace.package]
-version = "0.2.88"
+version = "0.2.89"
 edition = "2024"
 publish = false
 

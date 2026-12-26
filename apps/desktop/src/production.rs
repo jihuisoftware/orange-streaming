@@ -13,6 +13,8 @@ pub(crate) mod monitor;
 mod preload;
 mod record_live;
 mod rehearsal;
+#[cfg(windows)]
+mod saved_targets;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -56,15 +58,42 @@ pub(crate) fn nonce() -> Result<String, &'static str> {
     getrandom::fill(&mut bytes).map_err(|_| "无法生成本场标识")?;
     Ok(format!("{:032x}", u128::from_le_bytes(bytes)))
 }
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
+#[cfg_attr(
+    windows,
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 struct Destination {
     platform: Platform,
+    #[cfg_attr(windows, serde(skip))]
     combined: String,
     trust_anchor: Option<orange_credentials::rtmps::TrustAnchor>,
     server: String,
     key: String,
     canvas: Canvas,
 }
+fn checked_outputs(targets: &[Destination], external: bool) -> Result<Vec<Value>, &'static str> {
+    if targets.len() > 16 {
+        return Err("每场最多配置 16 路推流目标");
+    }
+    let mut outputs = Vec::new();
+    let mut unique = std::collections::HashSet::new();
+    for (index, d) in targets.iter().enumerate() {
+        crate::publish_target::ready(&d.combined, &d.key)?;
+        let url = orange_program::output::server_url(d.server.trim(), &d.key)
+            .map_err(|_| "请填写 RTMP 或 RTMPS 服务器地址和单独的推流码")?;
+        if let Some(anchor) = &d.trust_anchor {
+            anchor.validate_scope(&url)?;
+        }
+        if !unique.insert((url.clone(), &d.key)) {
+            return Err("同一个推流目标不能发送两次");
+        }
+        outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":(!external).then_some(d.canvas),"platform":d.platform,"trust_anchor":d.trust_anchor}));
+    }
+    Ok(outputs)
+}
+
 struct Review {
     frozen: Value,
     rx: mpsc::Receiver<Result<Report, &'static str>>,
@@ -86,7 +115,10 @@ pub(crate) struct Panel {
     recording: Option<Recording>,
     record_live: record_live::Panel,
     destinations: Vec<Destination>,
+    target_revision: u64,
     parked: Vec<Destination>,
+    #[cfg(windows)]
+    saved_targets: saved_targets::Local,
     review: Option<Review>,
     planner: capacity::Planner,
     active: Option<worker::Run>,
@@ -212,7 +244,10 @@ impl Panel {
             recording: None,
             record_live: Default::default(),
             destinations: vec![],
+            target_revision: 0,
             parked: vec![],
+            #[cfg(windows)]
+            saved_targets: Default::default(),
             active: None,
             review: None,
             planner: Default::default(),
@@ -233,6 +268,10 @@ impl Panel {
     pub fn bind_room(&mut self, id: i64, path: &std::path::Path) {
         self.planner = Default::default();
         self.room_id = id;
+        #[cfg(windows)]
+        {
+            self.saved_targets = saved_targets::Local::for_room(path, id);
+        }
         self.host_profile(path);
         let video = path.join("video.json");
         match load_video(&video) {
@@ -271,6 +310,10 @@ impl Panel {
         self.freeze(editor, session, &key)
     }
     fn freeze(&self, editor: &Editor, session: &str, key: &str) -> Result<Value, &'static str> {
+        #[cfg(windows)]
+        if self.saved_targets.pending() {
+            return Err("请先确认或取消推流目标操作");
+        }
         if self.rehearsing() {
             if !self.destinations.is_empty() {
                 return Err("排练时不能推流，请重新检查输出设置");
@@ -289,20 +332,7 @@ impl Panel {
             }
             rec.validate(!self.external)?;
         }
-        let mut outputs = Vec::new();
-        let mut unique = std::collections::HashSet::new();
-        for (index, d) in self.destinations.iter().enumerate() {
-            crate::publish_target::ready(&d.combined, &d.key)?;
-            let url = orange_program::output::server_url(d.server.trim(), &d.key)
-                .map_err(|_| "请填写 RTMP 或 RTMPS 服务器地址和单独的推流码")?;
-            if let Some(anchor) = &d.trust_anchor {
-                anchor.validate_scope(&url)?;
-            }
-            if !unique.insert((url.clone(), &d.key)) {
-                return Err("同一个推流目标不能发送两次");
-            }
-            outputs.push(json!({"id":format!("target-{}",index+1),"server":url.as_str(),"stream_key":d.key,"canvas":(!self.external).then_some(d.canvas),"platform":d.platform,"trust_anchor":d.trust_anchor}));
-        }
+        let outputs = checked_outputs(&self.destinations, self.external)?;
         if self.external {
             if key.len() != 32
                 || !key.bytes().all(|b| b.is_ascii_hexdigit())
@@ -414,6 +444,10 @@ impl Panel {
             }
         }
         ui.toggle_value(&mut self.open, "录制与推流");
+        #[cfg(windows)]
+        if !self.open {
+            self.saved_targets.cancel();
+        }
         if self.rehearsing() {
             ui.strong("仅录不推");
         }
@@ -770,6 +804,10 @@ impl Panel {
         self.rehearsal_switch(ui);
         if !self.rehearsing() {
             self.destination_settings(ui);
+            #[cfg(windows)]
+            if self.manage_saved_targets(ui) {
+                return;
+            }
         }
         self.preflight_settings(ui, editor);
     }
@@ -777,7 +815,8 @@ impl Panel {
     fn destination_settings(&mut self, ui: &mut egui::Ui) {
         let mut remove = None;
         for (i, d) in self.destinations.iter_mut().enumerate() {
-            ui.push_id(("dest", i), |ui| {
+            // A replacement must not inherit the previous rows' edit history.
+            ui.push_id(("dest", self.room_id, self.target_revision, i), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("目标 {}", i + 1));
                     egui::ComboBox::from_id_salt("platform")
@@ -789,10 +828,11 @@ impl Panel {
                         })
                         .response
                         .on_hover_text(d.platform.instructions());
-                    ui.add(
-                        egui::TextEdit::singleline(&mut d.server)
-                            .desired_width(225.)
-                            .hint_text("rtmps://服务器/应用"),
+                    crate::publish_target::server_input(
+                        ui,
+                        &mut d.server,
+                        &mut d.key,
+                        &mut self.note,
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut d.key)
@@ -826,6 +866,7 @@ impl Panel {
         }
         if let Some(i) = remove {
             self.destinations.remove(i);
+            self.target_revision += 1;
         }
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -837,7 +878,7 @@ impl Panel {
             {
                 self.destinations.push(Default::default());
             }
-            ui.weak("推流码只在本次窗口中使用。检查不会连接目标。");
+            ui.weak("默认不保存推流码。检查不会连接目标。");
         });
     }
 

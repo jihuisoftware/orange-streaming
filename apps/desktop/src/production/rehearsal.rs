@@ -13,6 +13,8 @@ impl Panel {
             return;
         }
         self.review = None;
+        #[cfg(windows)]
+        self.saved_targets.cancel();
         self.note.clear();
         if let Some(recording) = &mut self.recording {
             recording.keep_recent = None;
@@ -27,7 +29,7 @@ impl Panel {
     pub(super) fn rehearsal_switch(&mut self, ui: &mut egui::Ui) {
         if self.rehearsing() {
             ui.strong(format!("仅录不推 · 已暂存 {} 路目标", self.parked.len()));
-            ui.label("推流地址和推流码只留在当前窗口。换房间或关闭窗口后需重新填写。");
+            ui.label("暂存仅在当前窗口有效。切换房间或关闭窗口后需重新填写或载入目标。");
             if !self.external {
                 ui.weak("排练按录像混音写入。请另行检查调音台的推流通道。");
             }

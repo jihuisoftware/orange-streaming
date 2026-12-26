@@ -33,7 +33,7 @@
 
 排练按实际场景、录像混音和设备设置执行，可练习切场、字幕和角色插播。未使用的推流地址和密钥不会交给检查程序或媒体进程。已选择的设备、声音及可选的模型服务仍会按设置运行。只想用合成信号检查电脑时，请改用「本机试录 10 秒」。
 
-点「结束本场」并确认，在「场次与录像」回放 MP4。推流目标不会自动恢复。点「恢复推流设置」后仍需重新检查本场设置并确认。请核对推流混音，必要时再次启用虚拟主持。切换模式会清除旧检查结果和自动删除分段的选择。目标暂存仅在当前窗口和房间有效，关闭窗口（包括后台继续）或切换房间后需重填。
+点「结束本场」并确认，在「场次与录像」回放 MP4。推流目标不会自动恢复。点「恢复推流设置」后仍需重新检查本场设置并确认。请核对推流混音，必要时再次启用虚拟主持。切换模式会清除旧检查结果和自动删除分段的选择。暂存仅在本窗口和本房间有效。关闭窗口或换房间后请重新填写，Windows 也可手动读取单独保存的目标。
 
 ## 磁盘空间与保留
 
@@ -45,7 +45,7 @@
 
 ## 同时发送多个画幅
 
-每次点击「添加推流目标」新增一个目的地，最多 16 个。可分开填写服务器和推流码，也可用遮罩输入框[拆分完整 RTMP 或 RTMPS 地址](../packaging/windows/platforms.md#目的地配置)。各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。重新开播时需重新填写。
+每次点击「添加推流目标」新增一个目的地，最多 16 个。可分开填写服务器和推流码，也可用遮罩输入框[拆分完整 RTMP 或 RTMPS 地址](../packaging/windows/platforms.md#目的地配置)。各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。未主动保存时，关闭窗口或切换房间后需要重新填写。
 
 - 推流使用与本地录像相同的节目时钟。相同画幅共享视频编码，录像和推流的混音可分离。若同时启用两者，确认按钮会明确提示「确认开始录像与推流」。
 - 在「录制与推流」中核对每路的发送状态、帧率、码率、漏帧、滞后包和重试次数。超过 3 秒未收到发送进度时，不显示上一次的速率。可停用某一路并重新连接。连接状态只反映媒体进程，需另在平台观看端核验。
@@ -121,7 +121,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 
 完整地址拆分前不会替换已填写的目标。若输入错误，可点「取消填写」保留旧值，或选择「仅录不推，保留目标」先做本机排练。确认推流前核对每个目标的主机、端口、平台和画幅。外部接流按上游原画输出。
 
-使用自建 RTMPS 服务时，可在该目标的「TLS 信任设置」中选择一个 PEM 或 DER 格式的 CA 公共证书。核对证书指纹后再开播。变更主机或端口时需要重新选择证书或点「恢复系统信任」。每路独立设置，独立窗口关闭后需重新填写。检查本场设置不会连接服务，开播后还需到实际播放器核验。
+使用自建 RTMPS 服务时，可在该目标的「TLS 信任设置」中选择一个 PEM 或 DER 格式的 CA 公共证书。核对证书指纹后再开播。变更主机或端口时需要重新选择证书或点「恢复系统信任」。每路独立设置。Windows 可将专用 CA 随目标加密保存，未保存时需要重新选择。检查本场设置不会连接服务，开播后还需到实际播放器核验。
 
 ## 估算上行和录像空间
 
@@ -139,6 +139,19 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 打开「独立场景制作 → 录制与推流」，逐路添加目标。内置选项有抖音、哔哩哔哩、YouTube Live 和 Twitch。其他服务可选择「自定义」。请先确认账号允许第三方推流，再分别填写本场 RTMP 或 RTMPS 服务器地址和推流码。若平台只允许使用官方工具，选择平台名称也无法代替推流授权。
 
 独立工作台最多可配置 16 路。用两个平台试播时，建议先分别核对每路播放，再同时发送并检查两个观看端。可以在「场次与录像」中[核对重叠时长](#试播复盘)。工作台可接入已授权的 YouTube 和 Twitch 聊天室，其他目标只配置推流不会自动接收评论。
+
+### 在本房间复用推流目标
+
+Windows 独立工作台默认不保存推流目标。在「录制与推流」里填写并核对地址后，可按需保留本房间的一组目标，最多 16 路。
+
+1. 点「保存当前目标」，核对每路的平台、画幅、主机、端口和专用 CA 标记，再点「确认加密保存」。若已存过一组，点「确认覆盖已存目标」会替换整组，包括本次没有选中的线路。
+2. 下次打开房间，推流目标列表仍为空。点「读取已存目标」，取消勾选本场不用的线路，再点「确认载入所选目标」。所选目标会按原顺序替换当前列表。外部节目沿用上游画幅，每场重新生成接流码。
+3. 手动修改已有服务器地址会清空对应的推流码，防止旧码随地址转到另一端。平台按场次签发的地址和推流码需要及时更新。检查推流混音，重新点「检查本场设置」并确认后才会发送。
+4. 要移除磁盘副本，点「删除已存目标」并确认。当前窗口里已填写的目标仍然保留，需另点各路的「移除」或关闭窗口。删除本地文件不会撤销平台密钥。
+
+保存仅包含平台、画幅、服务器、推流码及可选的专用 CA。Windows 使用当前用户的 DPAPI 加密后才写入房间目录的 `publish-targets.dpapi`。无法解密、房间编号不匹配或确认前文件已变化时，不会用它替换当前列表。房间共用同一系统用户，编号检查用于避免误载。请勿将共用的 Windows 登录当作团队成员权限隔离。
+
+场景包、房间移交、资料管理生成的备份均不包含此文件。整目录手动复制时请排除该文件。仅录不推时不能载入目标，重新连接后台时沿用原来正在播出的目标。Mac 仍需在窗口中填写。
 
 ## 推流连接与恢复
 
@@ -171,7 +184,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.88/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.89/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -303,7 +316,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.88/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.89/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```

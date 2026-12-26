@@ -22,7 +22,10 @@ pub(super) fn click_in(
                 events,
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(1280., 1850.),
+                    egui::vec2(
+                        1280.,
+                        1850. + 180. * panel.destinations.len().saturating_sub(2) as f32,
+                    ),
                 )),
                 ..Default::default()
             },

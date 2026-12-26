@@ -355,6 +355,31 @@ pub(crate) fn install_playback_fixture(root: &Path) -> Deck {
     Draft::read(&root.join("rooms/2/draft.json")).unwrap()
 }
 
+#[cfg(windows)]
+#[test]
+fn saving_active_publishing_targets_does_not_change_portable_bytes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("SceneStudio");
+    let mut studio = Studio::new(&root).unwrap();
+    let export = |desk: &Studio, name: &str| {
+        let path = temp.path().join(name);
+        let room = Outgoing::studio(desk).unwrap();
+        let single = path.with_extension("orange-scene");
+        room.store
+            .export_scene(&room.header.deck.scenes[0], &single)
+            .unwrap();
+        room.export(&path, true, &RUN).unwrap();
+        (fs::read(path).unwrap(), fs::read(single).unwrap())
+    };
+    let before = export(&studio, "before");
+    studio
+        .production
+        .save_test_target_for_export(&mut studio.editor);
+    assert!(root.join("publish-targets.dpapi").is_file());
+    let after = export(&studio, "after");
+    assert!(before == after);
+}
+
 #[test]
 fn handoff_is_available_before_recording_and_skips_hardware_and_unknown_roles() {
     let tmp = tempfile::tempdir().unwrap();

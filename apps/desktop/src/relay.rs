@@ -1501,9 +1501,11 @@ impl Relay {
                     }
                     ui.horizontal(|ui| {
                         ui.label("服务器");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut target.server)
-                                .hint_text("rtmps://host/app"),
+                        crate::publish_target::server_input(
+                            ui,
+                            &mut target.server,
+                            &mut target.key,
+                            &mut self.error,
                         );
                     });
                     ui.horizontal(|ui| {

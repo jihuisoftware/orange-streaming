@@ -40,6 +40,27 @@ pub(crate) fn split_publish_url(raw: &str) -> Result<(String, String), &'static 
     Ok((url.to_string(), key.to_owned()))
 }
 
+/// A manual server change must never silently carry a previous credential to
+/// another endpoint. A complete link replaces both fields together below.
+pub(crate) fn server_input(
+    ui: &mut egui::Ui,
+    server: &mut String,
+    key: &mut String,
+    note: &mut String,
+) -> egui::Response {
+    let bound = !server.trim().is_empty() && !key.is_empty();
+    let response = ui.add(
+        egui::TextEdit::singleline(server)
+            .desired_width(225.)
+            .hint_text("rtmps://服务器/应用"),
+    );
+    if bound && response.changed() {
+        key.clear();
+        *note = "服务器地址已修改，请为该目标重新填写推流码。".into();
+    }
+    response
+}
+
 pub(crate) fn combined(
     ui: &mut egui::Ui,
     number: usize,

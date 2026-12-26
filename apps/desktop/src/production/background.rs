@@ -117,7 +117,10 @@ impl Panel {
         // An attached programme has its own immutable routes. Never restore
         // a different draft's keys after bringing this controller back.
         self.parked.clear();
+        #[cfg(windows)]
+        self.saved_targets.cancel();
         self.destinations = targets;
+        self.target_revision += 1;
         self.planner = Default::default();
         self.external = external;
         self.host.enabled = host;
