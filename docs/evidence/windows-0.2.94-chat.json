@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "version": "0.2.94",
+  "revision": "69d598a6469da39959f6ec8f94c16ac46a15f995",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Local HTTP and WebSocket fixtures with fictitious account events. Windows Mandarin speech, built-in 2D presenter, operator actions driven by tests. Two loopback RTMP receivers, local MP4. No authorized channels or public playback.",
+  "test_filter": "production::chat::",
+  "passed": 26,
+  "includes_ignored": 4,
+  "model": "gemma4:26b",
+  "requested_model_threads": 12,
+  "simultaneous": {
+    "connections": [
+      1,
+      2
+    ],
+    "contract": "loopback",
+    "events": [
+      {
+        "approved": false,
+        "number": 1,
+        "state": "rejected",
+        "target": 1
+      },
+      {
+        "approved": false,
+        "number": 2,
+        "state": "cancelled",
+        "target": 2
+      },
+      {
+        "approved": true,
+        "number": 3,
+        "state": "finished",
+        "target": 1
+      }
+    ],
+    "initial_pending": 4,
+    "late_removal_isolated": true,
+    "model_warm_ms": 24461,
+    "one_authorization_revoked_while_other_in_review": true,
+    "os": "windows",
+    "platform_viewer_unchecked": true,
+    "platforms": [
+      "youtube",
+      "twitch"
+    ],
+    "private_fields_excluded": true,
+    "recording": {
+      "approved_peak": 14294,
+      "frames": 550,
+      "height": 720,
+      "preapproval_peak": 0,
+      "width": 1280
+    },
+    "same_message_ids": true,
+    "simultaneous_rooms": 2,
+    "skipped_frames": [
+      0,
+      0
+    ],
+    "speech_at": 804480,
+    "tall": {
+      "approved_peak": 14294,
+      "frames": 550,
+      "height": 1280,
+      "preapproval_peak": 0,
+      "width": 720
+    },
+    "version": "0.2.94",
+    "wide": {
+      "approved_peak": 14294,
+      "frames": 550,
+      "height": 720,
+      "preapproval_peak": 0,
+      "width": 1280
+    }
+  },
+  "independent": {
+    "version": "0.2.94",
+    "decoded_files": 3,
+    "wide_packets_matched": 550,
+    "tall_frames": 550,
+    "aac_packets_matched": [
+      1029,
+      1029
+    ],
+    "identical_pcm_samples": 1053696,
+    "onset_sample": 807908,
+    "onset_minus_cue_ms": 71.41666666666667
+  },
+  "individual": [
+    {
+      "approvals": 1,
+      "contract": "loopback",
+      "live_decode": {
+        "approved_peak": 14288,
+        "frames": 415,
+        "preapproval_peak": 0
+      },
+      "model_warm_ms": 25,
+      "os": "windows",
+      "output": {
+        "approved_peak": 14288,
+        "frames": 426,
+        "preapproval_peak": 0
+      },
+      "platform": "youtube",
+      "platform_status": "simulated_live",
+      "platform_viewer_unchecked": true,
+      "private_fields_excluded": true,
+      "recording": {
+        "approved_peak": 14288,
+        "frames": 426,
+        "preapproval_peak": 0
+      },
+      "selections": 2,
+      "speech_at": 549120,
+      "stream_connection": 1,
+      "version": "0.2.94",
+      "viewer": "controlled_receiver",
+      "withdrawn": 1
+    },
+    {
+      "approvals": 1,
+      "contract": "loopback",
+      "live_decode": {
+        "approved_peak": 14288,
+        "frames": 338,
+        "preapproval_peak": 0
+      },
+      "model_warm_ms": 25,
+      "os": "windows",
+      "output": {
+        "approved_peak": 14288,
+        "frames": 348,
+        "preapproval_peak": 0
+      },
+      "platform": "twitch",
+      "platform_status": "simulated_live",
+      "platform_viewer_unchecked": true,
+      "private_fields_excluded": true,
+      "recording": {
+        "approved_peak": 14288,
+        "frames": 348,
+        "preapproval_peak": 0
+      },
+      "selections": 2,
+      "speech_at": 418560,
+      "stream_connection": 1,
+      "version": "0.2.94",
+      "viewer": "controlled_receiver",
+      "withdrawn": 1
+    }
+  ]
+}
