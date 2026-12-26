@@ -40,6 +40,14 @@
 - Windows 常规回归 468 项通过、159 项默认跳过。Windows 与两种 Mac 架构目标静态检查通过。另验 16 路本机收流、10 轮共享音频、外部接流、MP4 与 FLV 异常恢复及逐帧回放。先录后推测试独立解码 5 个文件，本地录像共 398 帧，两次横屏推流间有 36 帧仅保存在本地。MSI 提取的 11 个文件和节点包中的 3 个程序均与免安装版对应文件一致。
 - GitHub 在 0.2.90 超时后启动了 0.2.91。同一时间，[0.2.92](https://github.com/jihuisoftware/orange-streaming/actions/runs/51946928553) 和 [0.2.93](https://github.com/jihuisoftware/orange-streaming/actions/runs/51950054487) 的首次排队请求均因存在更高优先级的等待任务而取消，两次都没有启动测试。已重新提交这两版的原生验证，结果待核对。正式签名、干净机器安装、真实设备与账号、双平台 4 小时试播、双物理节点 24 小时长播和 Mac 实机发行验收仍未完成。
 
+### 0.2.93 跨系统复验
+
+[第二次原生验证](https://github.com/jihuisoftware/orange-streaming/actions/runs/51950054487/attempts/2) · [分步安装、双架构测试和 Windows 回读](evidence/native-0.2.93.json)
+
+- 北京时间 22:26，六项托管任务全部通过。Windows 从 0.2.62 实装升级到 0.2.93。首次安装开始至最终卸载返回约 105.82 秒，包含升级、资料核对、还原、卸载重装、回退和再次升级。两次录制中升级或卸载均被拦截，每段各有 65 帧和 119 个音频包，回退再升级后两条录像索引仍在。该时长按托管日志时间戳计算，未计入旧安装包构建。
+- Windows、Apple 芯片 Mac 和 Intel Mac 的合成试录平均帧率分别为 25.03、24.98 和 25.04 fps，9 对音画标记的绝对偏差 P95 均为 0 ms。Intel Mac 有 3 帧超出 40 ms，最长 69.048 ms。三端先录后推的录像分别有 377、408 和 405 帧。两个 Mac 架构还分别验证了一次性测试卷写满后的输出隔离。
+- 两台 Mac 的编辑结果均已在 Windows 回读。使用固定场景和带角色的四场景旧房间，两端返回的场景文件摘要相同，房间文件摘要也相同。该结果只对应 0.2.93 和测试素材。0.2.94 与 0.2.95 仍待托管复验。
+
 ## 2026-12-26 · 0.2.92 外部视频恢复与音视频分轨告警
 
 [代码 de75f2f](https://github.com/jihuisoftware/orange-streaming/commit/de75f2f428275c0af6590a1ff1c9648570914ab0) · [操作与复验](studio-output.md#外部-h264-画面中断和恢复) · [两种容器逐包验证](evidence/windows-0.2.92-avc.json) · [Windows 回归](evidence/windows-0.2.92.json) · [正式验收对照表](release-status.md#按正式发布条件核对)
