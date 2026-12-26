@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.99
+cargo xtask verify-portable target/portable-0.2.100
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.99/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.100/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -244,7 +244,7 @@ Windows 本机使用独立的临时 PostgreSQL 库、两个团队、两个不同
 准备好包含 `initdb`、`pg_ctl`、`createdb`、`psql` 的 PostgreSQL 工具目录、FFmpeg、Node.js 与已运行的本机 Ollama。先确认已安装要测试的本地模型，并完成预热。示例使用免安装版的三份配套程序。在仓库根目录用 PowerShell 运行，工具路径可按本机调整。
 
 ```powershell
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.99/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.100/orange-team-server.exe).Path
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_TEAM_MODEL = "gemma4:26b"

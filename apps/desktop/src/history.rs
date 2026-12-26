@@ -3,6 +3,7 @@ use orange_sessions::{Record, Summary};
 use std::sync::mpsc;
 pub(crate) mod calibration;
 mod recovery;
+mod replays;
 pub(crate) mod review;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -120,6 +121,8 @@ pub struct History {
     library: Library,
     search: String,
     recovery: recovery::Panel,
+    replays: replays::Panel,
+    replay_message: String,
     review: review::Panel,
     calibration: calibration::Panel,
     pub template: Option<(String, orange_program::rundown::Rundown, String)>,
@@ -132,7 +135,7 @@ pub struct History {
 }
 enum Loaded {
     List(Vec<Summary>),
-    Detail(String, Box<Record>),
+    Detail(String, Box<Record>, Option<i64>),
 }
 impl History {
     pub(crate) fn stop_playback(&mut self) {
@@ -157,6 +160,19 @@ impl History {
         });
     }
     fn load(&mut self, ctx: &egui::Context, room: i64, id: Option<String>) {
+        self.fetch(ctx, room, id, 0, None);
+    }
+
+    fn fetch(
+        &mut self,
+        ctx: &egui::Context,
+        room: i64,
+        id: Option<String>,
+        page: u64,
+        save: Option<orange_sessions::replay::Request>,
+    ) {
+        self.replays = Default::default();
+        self.replay_message.clear();
         let (tx, rx) = mpsc::channel();
         self.stop_playback();
         self.pending = Some(rx);
@@ -166,8 +182,20 @@ impl History {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let result = library.root().and_then(|dir| match id {
-                Some(id) => orange_sessions::record(&dir, room, &id)
-                    .map(|r| Loaded::Detail(id, Box::new(r))),
+                Some(id) => {
+                    let sequence = if let Some(request) = save {
+                        if request.key.session != id || request.key.room != room {
+                            return Err("场次已经切换，请重新选择回答".into());
+                        }
+                        let receipt = orange_sessions::replay::save(&dir, &request)
+                            .map_err(|_| "回看结果未确认，请刷新本场并核对最新记录")?;
+                        Some(receipt.sequence)
+                    } else {
+                        None
+                    };
+                    orange_sessions::record_page(&dir, room, &id, page)
+                        .map(|r| Loaded::Detail(id, Box::new(r), sequence))
+                }
                 None => orange_sessions::sessions(&dir, room).map(Loaded::List),
             });
             let _ = tx.send(result);
@@ -210,7 +238,12 @@ impl History {
                                 self.load(ui.ctx(), room, Some(row.id.clone()));
                             }
                         }
-                        Ok(Loaded::Detail(id, r)) => self.detail = Some((id, r)),
+                        Ok(Loaded::Detail(id, r, sequence)) => {
+                            self.detail = Some((id, r));
+                            if let Some(n) = sequence {
+                                self.replay_message = format!("回答回看记录 #{n} 已保存");
+                            }
+                        }
                         Err(e) => self.error = e.to_string(),
                     }
                 }
@@ -291,6 +324,7 @@ impl History {
                             ),
                         )
                         .clicked()
+                        && self.pending.is_none()
                     {
                         pick = Some(row.id.clone());
                     }
@@ -310,6 +344,7 @@ impl History {
             self.load(ui.ctx(), room, Some(id));
         }
         let mut export_to = None;
+        let mut replay_action = None;
         if let Some((id, r)) = &self.detail {
             ui.separator();
             if let Some(row) = self.rows.iter().find(|row| row.id == *id) {
@@ -560,21 +595,15 @@ impl History {
                     ui.push_id((&o.id, id), |ui| timeline::show(ui, o));
                 });
             }
-            if !r.answers.is_empty() {
-                ui.collapsing(format!("评论选答 · 最近 {} 条",r.answers.len()), |ui|{
-                    ui.weak("按本场选答编号倒序，仅记录本机处理进度。画面和声音是否到达请另查观看记录。");
-                    egui::ScrollArea::vertical().id_salt("comment-history").max_height(240.).show(ui,|ui|{
-                        for answer in &r.answers{
-                            let status=match answer.state.as_str(){
-                                "cancelled"=>"已取消","expired"=>"超时","rejected"=>"已丢弃","failed"=>"失败",
-                                "finished"=>"本机播报完成","speaking"=>"最近记录为播报中","awaiting_review"=>"等待审核",
-                                "approved"=>"已批准","synthesizing"=>"最近记录为合成中",_=>"等待模型回答"
-                            };
-                            let audit=if answer.approved_ms.is_some(){"已记录批准"}else{"未记录批准"};
-                            ui.label(format!("选答 #{} · {} · 连接 #{} · 问答 #{} · {} · {}",answer.number,answer.destination,answer.connection,answer.generation,audit,status));
-                        }
-                    });
-                });
+            if !self.replay_message.is_empty() {
+                ui.label(&self.replay_message);
+            }
+            let closed = self
+                .rows
+                .iter()
+                .any(|row| row.id == *id && row.end.is_some());
+            if let Some(action) = self.replays.show(ui, r, room, id, closed) {
+                replay_action = Some((id.clone(), r.answer_page, action));
             }
             if r.outputs.is_empty() {
                 ui.label("本场仅录制，未推流。");
@@ -600,7 +629,7 @@ impl History {
             {
                 export_to = Some((id.clone(), path));
             }
-            ui.weak("诊断含场次编号、视频采集统计、每分钟发送质量、断线与恢复、录像写入故障及分段统计和观看核验结果。目标使用代号，省略服务器地址、密钥、录制路径与播报内容。");
+            ui.weak("诊断含场次编号、视频采集统计、每分钟发送质量、断线与恢复、录像写入故障、分段统计、观看核验和选答回看结果。目标使用代号，省略服务器地址、密钥、录制路径与播报内容。");
             if r.lost > 0 {
                 ui.label(format!("历史写入队列有 {} 条观测未能保留。", r.lost));
             }
@@ -654,7 +683,13 @@ impl History {
                 });
             }
         }
-        if let Some((id, path)) = export_to {
+        if let Some((id, current, action)) = replay_action {
+            let (page, save) = match action {
+                replays::Action::Page(page) => (page, None),
+                replays::Action::Save(request) => (current, Some(request)),
+            };
+            self.fetch(ui.ctx(), room, Some(id), page, save);
+        } else if let Some((id, path)) = export_to {
             self.export(ui.ctx(), room, id, path);
         }
     }

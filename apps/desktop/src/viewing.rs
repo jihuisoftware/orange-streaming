@@ -68,9 +68,79 @@ struct Form {
     site: Option<Receiver>,
     picture: Option<bool>,
     sound: Option<bool>,
-    evidence: Option<String>,
+    attachment: Evidence,
+}
+
+#[derive(Default)]
+pub(crate) struct Evidence {
+    pub(crate) evidence: Option<String>,
     reading: Option<HashJob>,
-    error: String,
+    pub(crate) error: String,
+}
+impl Evidence {
+    pub(crate) fn ready(&self) -> bool {
+        self.reading.is_none() && self.error.is_empty()
+    }
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui) {
+        if let Some(rx) = &self.reading {
+            match rx.result.try_recv() {
+                Ok(Ok(digest)) => {
+                    self.evidence = Some(digest);
+                    self.reading = None;
+                }
+                Ok(Err(e)) => {
+                    self.error = e;
+                    self.reading = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.error = "证据读取中断".into();
+                    self.reading = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if ui
+            .add_enabled(
+                self.reading.is_none(),
+                egui::Button::new("选择观看端截图或录像（可选，只记录 SHA-256）"),
+            )
+            .clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .add_filter(
+                    "观看端证据",
+                    &["png", "jpg", "jpeg", "mp4", "flv", "mkv", "webm", "mov"],
+                )
+                .pick_file()
+        {
+            let (tx, rx) = mpsc::channel();
+            let cancel = Arc::new(AtomicBool::new(false));
+            self.reading = Some(HashJob {
+                result: rx,
+                cancel: cancel.clone(),
+            });
+            self.evidence = None;
+            self.error.clear();
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let result = digest_file(&path, &cancel);
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
+        }
+        if let Some(hash) = &self.evidence {
+            ui.monospace(hash);
+        }
+        if !self.error.is_empty() {
+            ui.label(&self.error);
+        }
+        if (self.evidence.is_some() || !self.error.is_empty() || self.reading.is_some())
+            && ui.button("不附证据文件").clicked()
+        {
+            self.reading = None;
+            self.error.clear();
+            self.evidence = None;
+        }
+    }
 }
 struct HashJob {
     result: mpsc::Receiver<Result<String, String>>,
@@ -81,7 +151,7 @@ impl Drop for HashJob {
         self.cancel.store(true, Ordering::Release);
     }
 }
-fn digest_file(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
+pub(crate) fn digest_file(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
     let mut input = std::fs::File::open(path).map_err(|_| "无法打开证据文件")?;
     let original = input.metadata().map_err(|_| "无法读取证据文件信息")?;
     if !original.is_file() || original.len() == 0 {
@@ -153,9 +223,7 @@ impl Editor {
                     site: None,
                     picture: None,
                     sound: None,
-                    evidence: None,
-                    reading: None,
-                    error: String::new(),
+                    attachment: Evidence::default(),
                 });
             }
             return None;
@@ -175,69 +243,9 @@ impl Editor {
             ui.selectable_value(&mut f.sound, Some(true), "听到声音");
             ui.selectable_value(&mut f.sound, Some(false), "没有声音");
         });
-        if let Some(rx) = &f.reading {
-            match rx.result.try_recv() {
-                Ok(Ok(digest)) => {
-                    f.evidence = Some(digest);
-                    f.reading = None;
-                }
-                Ok(Err(e)) => {
-                    f.error = e;
-                    f.reading = None;
-                }
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    f.error = "证据读取中断".into();
-                    f.reading = None;
-                }
-                Err(mpsc::TryRecvError::Empty) => {}
-            }
-        }
-        if ui
-            .add_enabled(
-                f.reading.is_none(),
-                egui::Button::new("选择观看端截图或录像（可选，只记录 SHA-256）"),
-            )
-            .clicked()
-            && let Some(path) = rfd::FileDialog::new()
-                .add_filter(
-                    "观看端证据",
-                    &["png", "jpg", "jpeg", "mp4", "flv", "mkv", "webm", "mov"],
-                )
-                .pick_file()
-        {
-            let (tx, rx) = mpsc::channel();
-            let cancel = Arc::new(AtomicBool::new(false));
-            f.reading = Some(HashJob {
-                result: rx,
-                cancel: cancel.clone(),
-            });
-            f.evidence = None;
-            f.error.clear();
-            let ctx = ui.ctx().clone();
-            std::thread::spawn(move || {
-                let result = digest_file(&path, &cancel);
-                let _ = tx.send(result);
-                ctx.request_repaint();
-            });
-        }
-        if let Some(hash) = &f.evidence {
-            ui.monospace(hash);
-        }
-        if !f.error.is_empty() {
-            ui.label(&f.error);
-        }
-        if (f.evidence.is_some() || !f.error.is_empty() || f.reading.is_some())
-            && ui.button("不附证据文件").clicked()
-        {
-            f.reading = None;
-            f.error.clear();
-            f.evidence = None;
-        }
-        let ready = f.site.is_some()
-            && f.picture.is_some()
-            && f.sound.is_some()
-            && f.reading.is_none()
-            && f.error.is_empty();
+        f.attachment.show(ui);
+        let ready =
+            f.site.is_some() && f.picture.is_some() && f.sound.is_some() && f.attachment.ready();
         if ui
             .add_enabled(ready, egui::Button::new("保存本次观察"))
             .clicked()
@@ -251,12 +259,12 @@ impl Editor {
                         receiver: f.site?,
                         picture: f.picture?,
                         sound: f.sound?,
-                        evidence_sha256: f.evidence.take(),
+                        evidence_sha256: f.attachment.evidence.take(),
                     };
                     self.form = None;
                     return Some(check);
                 }
-                Err(_) => f.error = "无法生成记录编号".into(),
+                Err(_) => f.attachment.error = "无法生成记录编号".into(),
             }
         }
         if ui.button("取消记录").clicked() {

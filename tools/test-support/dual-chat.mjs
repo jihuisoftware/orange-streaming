@@ -15,6 +15,22 @@ assert.deepEqual(test.events.map(e => [e.number, e.target, e.state, e.approved])
 ]);
 assert.ok(test.late_removal_isolated && test.one_authorization_revoked_while_other_in_review);
 assert.ok(Number.isSafeInteger(test.speech_at) && test.speech_at > 48000);
+const review = test.controlled_replay;
+assert.ok(test.wrong_source_refused);
+assert.equal(test.programme.start_sample_48k, test.speech_at);
+assert.ok(Number.isSafeInteger(test.programme.samples) && test.programme.samples > 0);
+assert.equal(review.number, 3);
+assert.equal(review.connection, test.connections[0]);
+assert.equal(review.destination, "output-1");
+assert.equal(review.receiver, "controlled_receiver");
+assert.equal(review.position_ms, Math.floor(test.speech_at / 48));
+assert.equal(review.reply, "complete");
+assert.ok(review.picture && review.has_evidence && review.loopback);
+assert.ok(!("evidence_sha256" in review) && !("request_id" in review));
+assert.deepEqual(test.review_totals, {
+    selections: 3, completed_approved: 1, controlled_reviewed: 1,
+    platform_reviewed: 0, platform_picture_and_full_reply: 0
+});
 
 const tool = name => join(process.env.FFMPEG_BIN ?? "", name + (process.platform === "win32" ? ".exe" : ""));
 const options = {windowsHide: true, maxBuffer: 32 * 1024 * 1024, timeout: 90000};
@@ -57,6 +73,8 @@ function inspect(name, track, width, height) {
 const mp4 = readdirSync(dir).filter(n => n.endsWith(".mp4"));
 assert.equal(mp4.length, 1);
 const local = inspect(mp4[0], "recording", 1280, 720);
+const end = test.speech_at + test.programme.samples;
+assert.ok(end > local.onset && end <= local.pcm.length / 2 + 1024);
 const wide = inspect("youtube.flv", "wide", 1280, 720);
 const tall = inspect("twitch.flv", "tall", 720, 1280);
 function match(source, copy) {

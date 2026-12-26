@@ -176,6 +176,8 @@
 
 **0.2.99 开发进展**　直播中控和独立工作台显示本次连接的音画连续发送时长，按两路目标的四条轨道取交集。结束后能在[试播复盘](studio-output.md#试播复盘)里区分总字节进度和音画同时发送，查看各轨发包间隔及重连后的新时段。平台授权、实际播放及观看核验仍单独检查。
 
+**0.2.100** · The studio supports [answer replay reviews](answer-replay.md) after a session ends. Each check retains the original selection, destination, connection and answer generation. Platform and controlled recordings have separate correction histories. Live viewer checks remain independent.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

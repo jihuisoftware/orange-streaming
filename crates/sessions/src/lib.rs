@@ -7,7 +7,7 @@ mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
 pub mod storage;
-pub use answers::Answer;
+pub use answers::{Answer, PAGE_SIZE as ANSWER_PAGE_SIZE, replay};
 pub mod timeline;
 pub mod trial;
 use orange_program::{recording::Run as RecordingRun, rundown::Rundown};
@@ -197,6 +197,7 @@ fn db(dir: &Path) -> Result<Connection> {
     db.execute_batch(trial::SCHEMA)?;
     db.execute_batch(trial::tracks::SCHEMA)?;
     db.execute_batch(answers::SCHEMA)?;
+    db.execute_batch(replay::SCHEMA)?;
     Ok(db)
 }
 fn lease(dir: &Path, id: &str) -> Result<File> {
@@ -940,6 +941,8 @@ pub struct Record {
     pub unreadable_resources: u64,
     pub capture: CaptureSummary,
     pub answers: Vec<Answer>,
+    pub answer_page: u64,
+    pub replay_summary: replay::Summary,
     pub recording_runs: Vec<RecordingRun>,
     pub recordings: Vec<RecordingFile>,
     pub copies: Vec<Recovered>,
@@ -1056,6 +1059,9 @@ const TARGET_DETAILS: &str = "SELECT t.id,t.host,t.state,t.bytes,t.sending_ms,t.
     WHERE t.session=?1 ORDER BY t.id";
 
 pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
+    record_page(dir, room, id, 0)
+}
+pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<Record> {
     let mut db = db(dir)?;
     let tx = db.transaction()?;
     let mut record = tx.query_row(
@@ -1068,6 +1074,8 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
                 unreadable_resources: 0,
                 capture: CaptureSummary::default(),
                 answers: vec![],
+                answer_page,
+                replay_summary: Default::default(),
                 recording_runs: vec![],
                 recordings: vec![],
                 copies: vec![],
@@ -1093,7 +1101,8 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
     if let Some(contents) = contents {
         record.rundown = serde_json::from_str(&contents)?;
     }
-    record.answers = answers::recent(&tx, id)?;
+    record.replay_summary = replay::summary(&tx, id)?;
+    record.answers = answers::recent(&tx, id, answer_page)?;
     record.trial = trial::load(&tx, id, record.lost)?;
     (record.resources, record.unreadable_resources) = resources::recent(&tx, id)?;
     record.capture = CaptureSummary::read(&tx, id)?;
@@ -1202,6 +1211,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         connections::export(&tx, id, &target, &alias, out)?;
     }
     answers::export(&tx, id, &aliases, out)?;
+    replay::export(&tx, id, &aliases, out)?;
     trial::export(&tx, id, lost as u64, &aliases, out)?;
     resources::export(&tx, id, out)?;
     each_recording_run(&tx, id, |run| {

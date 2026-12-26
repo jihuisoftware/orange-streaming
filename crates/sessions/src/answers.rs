@@ -1,5 +1,6 @@
 //! A per-session question log keyed by local generation. Neither provider
 //! identifiers, chat text, answer drafts nor model prompts are stored here.
+pub mod replay;
 use rusqlite::{Transaction, params};
 use serde_json::Value;
 use std::{collections::HashMap, io::Write};
@@ -17,6 +18,7 @@ pub(super) struct Update {
     generation: i64,
     state: &'static str,
     origin: Option<(i64, String, i64)>,
+    programme: Option<replay::Programme>,
 }
 impl Update {
     pub(super) fn read(cue: &Value) -> Option<Self> {
@@ -44,7 +46,16 @@ impl Update {
         } else {
             None
         };
+        let programme = match (
+            state,
+            cue["start_sample_48k"].as_i64(),
+            cue["samples"].as_i64(),
+        ) {
+            ("finished", Some(start), Some(samples)) => replay::Programme::new(start, samples),
+            _ => None,
+        };
         Some(Self {
+            programme,
             generation,
             state,
             origin,
@@ -57,9 +68,15 @@ impl Update {
                 WHERE session=?1 AND id=?4 AND platform IN ('youtube','twitch') ON CONFLICT DO NOTHING",
                 params![session,self.generation,number,destination,connection,at])?;
         } else {
-            tx.execute("UPDATE studio_answers SET state=?3,last_update=?4,approved=CASE WHEN ?3='approved' THEN COALESCE(approved,?4) ELSE approved END
+            let changed=tx.execute("UPDATE studio_answers SET state=?3,last_update=?4,approved=CASE WHEN ?3='approved' THEN COALESCE(approved,?4) ELSE approved END
                 WHERE session=?1 AND generation=?2 AND state NOT IN ('finished','rejected','expired','failed','cancelled')",
                 params![session,self.generation,self.state,at])?;
+            if changed == 1
+                && let Some(t) = self.programme
+            {
+                tx.execute("INSERT INTO answer_programme(session,generation,start_sample,samples) VALUES(?1,?2,?3,?4)",
+                    params![session,self.generation,t.start_sample_48k,t.samples])?;
+            }
         }
         Ok(())
     }
@@ -73,24 +90,51 @@ pub struct Answer {
     pub selected_ms: i64,
     pub approved_ms: Option<i64>,
     pub updated_ms: i64,
+    pub programme: Option<replay::Programme>,
+    pub loopback: Option<bool>,
+    pub platform_replay: Option<replay::Receipt>,
+    pub controlled_replay: Option<replay::Receipt>,
 }
 fn each(
     tx: &Transaction<'_>,
     session: &str,
-    limit: i64,
+    page: Option<u64>,
     mut visit: impl FnMut(Answer) -> super::Result<()>,
 ) -> super::Result<()> {
     let mut query = tx.prepare(
-        "SELECT number,destination,connection,generation,state,selected,approved,last_update
-        FROM studio_answers WHERE session=?1 ORDER BY number DESC LIMIT ?2",
+        "SELECT a.number,a.destination,a.connection,a.generation,a.state,a.selected,a.approved,a.last_update,
+            t.start_sample,t.samples,p.loopback
+        FROM studio_answers a LEFT JOIN answer_programme t ON t.session=a.session AND t.generation=a.generation
+        LEFT JOIN progress_sources p ON p.session=a.session AND p.id=a.destination
+        WHERE a.session=?1 ORDER BY a.number DESC LIMIT ?2 OFFSET ?3",
     )?;
-    let mut rows = query.query(params![session, limit])?;
+    let limit = if page.is_some() { PAGE_SIZE as i64 } else { -1 };
+    let offset = page
+        .unwrap_or(0)
+        .checked_mul(PAGE_SIZE)
+        .ok_or("Invalid answer page")?;
+    let mut rows = query.query(params![session, limit, offset])?;
     while let Some(r) = rows.next()? {
+        let generation = r.get(3)?;
+        let receipt = |platform| {
+            if page.is_some() {
+                replay::latest(tx, session, generation, platform)
+            } else {
+                Ok(None)
+            }
+        };
         visit(Answer {
+            programme: match (r.get::<_, Option<i64>>(8)?, r.get::<_, Option<i64>>(9)?) {
+                (Some(a), Some(b)) => replay::Programme::new(a, b),
+                _ => None,
+            },
+            loopback: r.get(10)?,
+            platform_replay: receipt(true)?,
+            controlled_replay: receipt(false)?,
             number: r.get(0)?,
             destination: r.get(1)?,
             connection: r.get(2)?,
-            generation: r.get(3)?,
+            generation,
             state: r.get(4)?,
             selected_ms: r.get(5)?,
             approved_ms: r.get(6)?,
@@ -99,9 +143,11 @@ fn each(
     }
     Ok(())
 }
-pub(super) fn recent(tx: &Transaction<'_>, session: &str) -> super::Result<Vec<Answer>> {
+pub const PAGE_SIZE: u64 = 200;
+
+pub(super) fn recent(tx: &Transaction<'_>, session: &str, page: u64) -> super::Result<Vec<Answer>> {
     let mut rows = vec![];
-    each(tx, session, 200, |r| {
+    each(tx, session, Some(page), |r| {
         rows.push(r);
         Ok(())
     })?;
@@ -113,13 +159,13 @@ pub(super) fn export(
     aliases: &HashMap<String, String>,
     out: &mut impl Write,
 ) -> super::Result<()> {
-    each(tx, id, -1, |r| {
+    each(tx, id, None, |r| {
         writeln!(
             out,
             "{}",
             serde_json::json!({"type":"studio_answer","number":r.number,
             "destination":aliases.get(&r.destination),"connection":r.connection,"generation":r.generation,"state":r.state,
-            "selected_ms":r.selected_ms,"approved_ms":r.approved_ms,"last_update_ms":r.updated_ms})
+            "programme":r.programme,"selected_ms":r.selected_ms,"approved_ms":r.approved_ms,"last_update_ms":r.updated_ms})
         )?;
         Ok(())
     })

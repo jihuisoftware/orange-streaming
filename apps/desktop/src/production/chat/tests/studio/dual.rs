@@ -191,10 +191,73 @@ fn concurrent_rooms_keep_moderation_and_recorded_origins_separate() {
     assert_eq!(record.outputs.len(), 2);
     assert_eq!(record.answers.len(), 3);
     assert!(record.viewing.is_empty());
+    // The actual receiver has already been independently decoded. This
+    // fixture exercises the operator data path without a platform claim.
+    use orange_sessions::replay::{Finding, Key, Reply, Request};
+    let answer = &record.answers[0];
+    let span = answer.programme.unwrap();
+    assert_eq!(span.start_sample_48k, at as i64);
+    assert_eq!(span.samples, done["cue"]["samples"].as_i64().unwrap());
+    assert!(span.samples > 0 && answer.loopback == Some(true));
+    assert_eq!(record.replay_summary.completed_approved, 1);
+    let digest = crate::viewing::digest_file(
+        &dir.join("youtube.flv"),
+        &std::sync::atomic::AtomicBool::new(false),
+    )
+    .unwrap();
+    let request = Request {
+        key: Key {
+            room: 1,
+            session: id.clone(),
+            generation: answer.generation,
+            number: 3,
+            destination: "target-1".into(),
+            connection: links[0],
+        },
+        request_id: crate::production::nonce().unwrap(),
+        previous: None,
+        finding: Finding {
+            receiver: Receiver::ControlledReceiver,
+            picture: true,
+            reply: Reply::Complete,
+            position_ms: Some(at as u64 / 48),
+            evidence_sha256: Some(digest.clone()),
+        },
+    };
+    let mut wrong = request.clone();
+    wrong.key.destination = "target-2".into();
+    wrong.key.connection = links[1];
+    assert!(orange_sessions::replay::save(&home, &wrong).is_err());
+    let receipt = orange_sessions::replay::save(&home, &request).unwrap();
+    assert_eq!(
+        orange_sessions::replay::save(&home, &request).unwrap(),
+        receipt
+    );
+    let record = orange_sessions::record(&home, 1, &id).unwrap();
+    assert_eq!(record.answers[0].controlled_replay.as_ref(), Some(&receipt));
+    assert_eq!(record.replay_summary.controlled_reviewed, 1);
+    assert_eq!(record.replay_summary.platform_reviewed, 0);
+    assert!(
+        record.viewing.is_empty() && record.outputs.iter().all(|o| o.connections.unchecked == 1)
+    );
     let mut diag = vec![];
     orange_sessions::export(&home, 1, &id, &mut diag).unwrap();
     let diag = String::from_utf8(diag).unwrap();
     check_private(&diag);
+    assert!(!diag.contains(&digest) && !diag.contains(&request.request_id));
+    let reviews = diag
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .filter(|r| r["type"] == "answer_replay")
+        .collect::<Vec<_>>();
+    assert_eq!(reviews.len(), 1);
+    let review = &reviews[0];
+    assert_eq!(review["number"], 3);
+    assert_eq!(review["connection"], links[0]);
+    assert_eq!(review["generation"], answer.generation);
+    assert_eq!(review["destination"], "output-1");
+    assert_eq!(review["receiver"], "controlled_receiver");
+    assert_eq!(review["has_evidence"], true);
     let answers = diag
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).unwrap())
@@ -214,7 +277,7 @@ fn concurrent_rooms_keep_moderation_and_recorded_origins_separate() {
             && v["state"] == state));
         events.push(json!({"number":number,"target":target,"state":state,"approved":answer.approved_ms.is_some()}));
     }
-    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"contract":"loopback","platforms":["youtube","twitch"],"model_warm_ms":warm_ms,"simultaneous_rooms":2,"initial_pending":4,"same_message_ids":true,"late_removal_isolated":true,"one_authorization_revoked_while_other_in_review":true,"connections":links,"skipped_frames":[0,0],"speech_at":at,"events":events,"wide":outputs[0],"tall":outputs[1],"recording":outputs[2],"private_fields_excluded":true,"platform_viewer_unchecked":true});
+    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"contract":"loopback","platforms":["youtube","twitch"],"model_warm_ms":warm_ms,"simultaneous_rooms":2,"initial_pending":4,"same_message_ids":true,"late_removal_isolated":true,"one_authorization_revoked_while_other_in_review":true,"connections":links,"skipped_frames":[0,0],"speech_at":at,"programme":span,"controlled_replay":review,"review_totals":record.replay_summary,"wrong_source_refused":true,"events":events,"wide":outputs[0],"tall":outputs[1],"recording":outputs[2],"private_fields_excluded":true,"platform_viewer_unchecked":true});
     fs::write(
         dir.join("verified.json"),
         serde_json::to_vec_pretty(&summary).unwrap(),
