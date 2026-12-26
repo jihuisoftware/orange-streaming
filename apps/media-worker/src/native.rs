@@ -205,14 +205,14 @@ impl Renderer {
 
 pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) {
     let mut feeds = BTreeMap::new();
-    let mut outputs = JoinSet::new();
+    let mut outputs = output::Group::new();
     for (d, enabled) in room.config.destinations.iter().zip(&room.switches) {
         let canvas = d.canvas.unwrap_or_default();
         let feed = feeds
             .entry(canvas)
             .or_insert_with(|| Feed::new(room.recorder.clone(), Some(canvas)));
         monitor::report(json!({"destination":d.id,"canvas":canvas}));
-        outputs.spawn(output::run(d.clone(), feed.clone(), enabled.subscribe()));
+        outputs.publish(d.clone(), feed.clone(), enabled.subscribe());
     }
     if let Some(canvas) = room.config.recording.as_ref().and_then(|r| r.canvas) {
         feeds
@@ -230,8 +230,8 @@ pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) {
         }
     })
     .await;
-    outputs.shutdown().await;
     recorder.stop();
+    outputs.finish(matches!(result, Ok(Ok(())))).await;
     match result {
         Ok(Ok(())) => monitor::report(json!({"source":"idle"})),
         Ok(Err(e)) => monitor::report(json!({"source":"failed","source_error":e.to_string()})),

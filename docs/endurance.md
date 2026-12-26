@@ -7,14 +7,29 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.80
+cargo xtask verify-portable target/portable-0.2.81
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.80/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.81/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
 
 如尚无对应版本，先用 `cargo xtask package-portable` 构建一次。已有目录请直接校验。也可以将上面的路径指向需要验收的已安装进程。
+
+## 下播与接收端告警
+
+在本机房间或独立工作台下播时，媒体进程对仍在发布的各路发送 RTMP 结束指令。节目源正常结束时，发送任务先处理队列中的尾包。各路并行收尾，合计最多等待约 1 秒，每路结束指令和网络关闭最多等待约 300 ms。手动停用单路时不续发队列。上游报错、发布租约失效或写入被打断时，程序不会为了收尾而续发不完整的数据。
+
+在场次事件中，「本机已写出结束指令」只说明本机写入和网络关闭调用完成。接收端的「上游已发送结束指令」说明它解析到了 RTMP 发布结束消息。仅检测到连接关闭、接收异常、本机停止接收会分别记录。只有在平台后台和播放器复核后才能确认平台状态。
+
+使用上方的程序路径和 FFmpeg 配置进行复验。第一条命令建立本机节目源、转推和录制进程，检查单路停用、重新启用、正常结束、意外退出和有未完成握手时的下播。第二条命令分别用 FFmpeg 与本版媒体进程作为发送端，使用独立的本机 FFmpeg 收流并解码，生成 `comparison.json`。目录必须尚不存在。
+
+```powershell
+cargo test --locked -p orange-media-worker --test interop recording::shutdown::relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream -- --ignored --exact --nocapture
+node tools/test-support/rtmp-stop.mjs $env:ORANGE_TEST_PROGRAM_WORKER "target/interop/stop-$([guid]::NewGuid())"
+```
+
+持续发送试验把 FFmpeg 解复用 I/O 告警的首次观测时间和计数写入 `receiver-logs.json`。以请求下播为零点，负数表示下播前已经读到告警，此时测试失败。下播后的告警也会保留，并继续检验媒体包、解码、时间戳和结束指令。测量的是读取日志的时刻，不能据此推断 FFmpeg 内部错误起点或公网平台的行为。
 
 ## 媒体进程资源记录
 

@@ -75,6 +75,29 @@ for(const [i,canvas] of ["landscape","portrait"].entries()){
 const files=["run.json","metrics.jsonl","diagnostics.jsonl","out0.flv","out1.flv","out0.log","out1.log","out0.sync.json","out1.sync.json","result.json"];
 const resourceRows=diag.filter(r=>r.type==="process_minute");
 const [major,minor,patch]=run.worker_version.split(".").map(Number);
+if(result.receiver_logs || major>0 || minor>2 || (minor===2 && patch>=81)){
+    const observed=JSON.parse(read("receiver-logs.json"));
+    assert.deepEqual(observed,result.receiver_logs);
+    assert.equal(observed.length,2);
+    for(const [i,row] of observed.entries()){
+        assert.equal(row.demux_io_errors,report.outputs[i].demux_io_errors);
+        assert.equal(row.before_shutdown,false);
+        if(row.demux_io_errors){
+            assert.ok(Number.isSafeInteger(row.first_us_from_shutdown)&&row.first_us_from_shutdown>=0);
+        }else{
+            assert.equal(row.first_us_from_shutdown,null);
+        }
+        report.outputs[i].first_io_error_us_from_shutdown=row.first_us_from_shutdown;
+    }
+    for(const dest of destinations){
+        const ends=diag.filter(e=>e.type==="event"&&e.destination===dest.id&&e.kind==="publish_end");
+        assert.equal(ends.length,1);
+        assert.equal(ends[0].detail,"本机已写出结束指令");
+    }
+    assert.ok(!diag.some(e=>e.kind==="publish_end"&&!e.destination));
+    report.stop_commands_written=destinations.length;
+    files.push("receiver-logs.json");
+}
 if(resourceRows.length || major>0 || minor>2 || (minor===2 && patch>=80)){
     const minutes=JSON.parse(read("process-minutes.json"));
     assert.ok(minutes.length>0 && resourceRows.every(r=>r.unreadable===false));

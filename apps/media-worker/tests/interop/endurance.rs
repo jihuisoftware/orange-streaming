@@ -372,8 +372,33 @@ fn controlled_dual_output_soak() {
         .each_ref()
         .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()));
     drop(ports);
-    let mut receivers =
-        [0, 1].map(|i| receiver(&format!("{}/check", servers[i]), &root, &format!("out{i}")));
+    let mut receivers = [0, 1].map(|i| {
+        receiver_with_log(
+            &format!("{}/check", servers[i]),
+            &root,
+            &format!("out{i}"),
+            Stdio::piped(),
+        )
+    });
+    // Timestamp diagnostics on arrival without changing FFmpeg's severity
+    // or interpreting a receiver log as a missing packet on the sender.
+    let logs = [0, 1].map(|i| {
+        let pipe = receivers[i].0.stderr.take().unwrap();
+        let mut file = File::create(root.join(format!("out{i}.log"))).unwrap();
+        std::thread::spawn(move || {
+            let mut first = None;
+            let mut count = 0u64;
+            for line in BufReader::new(pipe).lines() {
+                let line = line.unwrap();
+                if line.contains("Error during demuxing: I/O error") {
+                    first.get_or_insert_with(Instant::now);
+                    count += 1;
+                }
+                writeln!(file, "{line}").unwrap();
+            }
+            (first, count)
+        })
+    });
     let mut profile = Profile::default();
     let mut encoder = String::from("system default");
     if std::env::var_os("ORANGE_TEST_HARDWARE_ENCODER").is_some() {
@@ -462,7 +487,8 @@ fn controlled_dual_output_soak() {
         }
         std::thread::sleep(Duration::from_secs(if seconds < 60 { 2 } else { 5 }));
     }
-    let wall = start.elapsed().as_millis();
+    let requested = Instant::now();
+    let wall = requested.duration_since(start).as_millis();
     assert_eq!(
         admin(&addr, json!({"command":"shutdown","session_id":ID}))["stopping"],
         true
@@ -471,6 +497,24 @@ fn controlled_dual_output_soak() {
     for r in &mut receivers {
         wait_exit(r);
     }
+    let receiver_logs=logs.map(|job|{
+        let (first,count)=job.join().unwrap();
+        let offset=first.map(|at|{
+            if at>=requested {at.duration_since(requested).as_micros() as i64}
+            else {-(requested.duration_since(at).as_micros() as i64)}
+        });
+        json!({"demux_io_errors":count,"first_us_from_shutdown":offset,"before_shutdown":first.is_some_and(|t|t<requested)})
+    });
+    std::fs::write(
+        root.join("receiver-logs.json"),
+        serde_json::to_vec_pretty(&receiver_logs).unwrap(),
+    )
+    .unwrap();
+    println!("Receiver logs {}", json!(receiver_logs));
+    assert!(
+        receiver_logs.iter().all(|l| l["before_shutdown"] == false),
+        "receiver I/O error before shutdown"
+    );
     let data = tmp.path().join("Orange Streaming");
     orange_sessions::export(
         &data,
@@ -482,6 +526,16 @@ fn controlled_dual_output_soak() {
     let history = orange_sessions::record(&data, 1, ID).unwrap();
     assert_eq!(history.lost, 0);
     assert_eq!(history.outputs.len(), 2);
+    for output in &history.outputs {
+        assert!(
+            history
+                .events
+                .iter()
+                .any(|(_, id, kind, note)| id == &output.id
+                    && kind == "publish_end"
+                    && note == "本机已写出结束指令")
+        );
+    }
     let measured = history.resources.iter().map(|r| r.measured_ms).sum::<u64>();
     let cpu_us = history.resources.iter().map(|r| r.cpu_us).sum::<u64>();
     assert!(measured >= seconds * 1000 && cpu_us > 0);
@@ -524,7 +578,7 @@ fn controlled_dual_output_soak() {
         );
     }
     let measurements = [0, 1].map(|i| check_soak_file(&root.join(format!("out{i}.flv")), seconds));
-    let result = json!({"verified_seconds":seconds,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements});
+    let result = json!({"verified_seconds":seconds,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs});
     std::fs::write(
         root.join("result.json"),
         serde_json::to_vec_pretty(&result).unwrap(),

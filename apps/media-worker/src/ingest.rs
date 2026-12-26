@@ -11,8 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::Semaphore;
-use tokio::task::JoinSet;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::timeout;
 
 pub struct Room {
@@ -61,20 +60,31 @@ impl Burst {
     }
 }
 
-pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
+pub async fn receive(
+    mut tcp: TcpStream,
+    room: Arc<Room>,
+    mut stopping: watch::Receiver<bool>,
+) -> Result<()> {
     tcp.set_nodelay(true)?;
-    let remaining = handshake(&mut tcp, PeerType::Server).await?;
+    if *stopping.borrow() {
+        return Ok(());
+    }
+    let remaining = tokio::select! {
+        _=stopping.changed()=>return Ok(()),
+        result=handshake(&mut tcp, PeerType::Server)=>result?,
+    };
     let (mut session, initial) =
         ServerSession::new(ServerSessionConfig::new()).map_err(io::Error::other)?;
     let mut events = VecDeque::from(initial);
     let mut permit = None;
     let feed = Feed::new(room.recorder.clone(), None);
-    let mut outputs = JoinSet::new();
+    let mut outputs = output::Group::new();
     events.extend(session.handle_input(&remaining).map_err(io::Error::other)?);
     let mut buf = [0; 16384];
     let admission = Instant::now();
     let mut burst = Burst::default();
-    let result = async {
+    let mut ended_by_publisher = false;
+    let incoming = async {
         loop {
             while let Some(item) = events.pop_front() {
                 let mut accept = None;
@@ -110,11 +120,7 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
                             for (dest, switch) in
                                 room.config.destinations.iter().zip(&room.switches)
                             {
-                                outputs.spawn(output::run(
-                                    dest.clone(),
-                                    feed.clone(),
-                                    switch.subscribe(),
-                                ));
+                                outputs.publish(dest.clone(), feed.clone(), switch.subscribe());
                             }
                             crate::monitor::report(serde_json::json!({"source":"publishing"}));
                         }
@@ -124,7 +130,10 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
                         | Event::PlayStreamRequested { .. } => {
                             return Err(io::ErrorKind::PermissionDenied.into());
                         }
-                        Event::PublishStreamFinished { .. } => return Ok(()),
+                        Event::PublishStreamFinished { .. } if permit.is_some() => {
+                            ended_by_publisher = true;
+                            return Ok(());
+                        }
                         Event::StreamMetadataChanged { metadata, .. } if permit.is_some() => {
                             feed.send(Message::Metadata(metadata))?
                         }
@@ -163,12 +172,24 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
             }
             events.extend(session.handle_input(&buf[..n]).map_err(io::Error::other)?);
         }
-    }
-    .await;
-    outputs.shutdown().await;
+    };
+    let result = tokio::select! {
+        _=stopping.changed()=>Ok(()),
+        result=incoming=>result,
+    };
     if permit.is_some() {
         room.recorder.disconnected();
-        crate::monitor::report(serde_json::json!({"source":"idle"}));
+        outputs.finish(result.is_ok()).await;
+        let reason = if ended_by_publisher {
+            "publisher"
+        } else if *stopping.borrow() {
+            "operator"
+        } else if result.is_ok() {
+            "eof"
+        } else {
+            "error"
+        };
+        crate::monitor::report(serde_json::json!({"source":"idle","ingest_end":reason}));
     }
     result
 }

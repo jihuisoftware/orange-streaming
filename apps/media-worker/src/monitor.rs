@@ -105,7 +105,7 @@ pub fn report(mut event: Value) {
         if monitor.mode == "external" {
             match state {
                 "publishing" => monitor.ingest.connected(Instant::now()),
-                "idle" => monitor.ingest.closed(),
+                "idle" => monitor.ingest.closed(event["ingest_end"].as_str()),
                 _ => {}
             }
         }
@@ -210,6 +210,9 @@ pub fn report(mut event: Value) {
     // Console capture is best effort. A stalled/closed UI pipe cannot stall a stream.
     if let Some(history) = &monitor.history {
         history.observe(&event);
+        if let Some(end) = event.get("ingest_end") {
+            history.observe(&json!({"ingest_end":end}));
+        }
     }
     // Live operators may inspect the answer in the authenticated snapshot. Keep text out of logs.
     if let Some(cue) = event.get_mut("cue").and_then(Value::as_object_mut) {

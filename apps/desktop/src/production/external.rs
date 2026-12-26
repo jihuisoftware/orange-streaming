@@ -3,10 +3,12 @@ use super::*;
 pub(super) fn status(s: &Value) -> &'static str {
     let stats = &s["ingest"];
     if s["source"] != "publishing" {
-        return if stats["connections"].as_u64().unwrap_or(0) > 0 {
-            "上游已断开，等待重新接入"
-        } else {
-            "等待本机 RTMP 输入"
+        return match stats["end"].as_str() {
+            Some("publisher") => "上游已结束推流，等待重新接入",
+            Some("error") => "上游连接异常中断，等待重新接入",
+            Some("eof") => "上游连接关闭，未收到结束指令",
+            _ if stats["connections"].as_u64().unwrap_or(0) > 0 => "上游已断开，等待重新接入",
+            _ => "等待本机 RTMP 输入",
         };
     }
     if stats["keyframes"] == 0 {

@@ -19,6 +19,44 @@ fn target(key: &str) -> Target {
 }
 
 #[test]
+fn shutdown_notes_distinguish_socket_loss_without_logging_the_peer_or_credentials() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = spec(4, 813);
+    let mut run = Journal::begin(
+        dir.path(),
+        &session,
+        "external",
+        "",
+        &[target("private-key")],
+    )
+    .unwrap();
+    let events = run.reporter();
+    for end in ["publisher", "eof", "operator", "error", "private-upstream"] {
+        events.observe(&json!({"ingest_end":end,"message":"private-data"}));
+    }
+    for end in ["sent", "timeout", "unconfirmed", "private-reply"] {
+        events.observe(&json!({"destination":"main","publish_end":end,"text":"private-data"}));
+    }
+    events.observe(&json!({"publish_cutoff":true}));
+    run.close("operator_stop").unwrap();
+    let mut output = vec![];
+    export(dir.path(), 4, &session.id, &mut output).unwrap();
+    let diagnostic = String::from_utf8(output).unwrap();
+    assert_eq!(diagnostic.matches("\"ingest_end\"").count(), 4);
+    assert_eq!(diagnostic.matches("\"publish_end\"").count(), 4);
+    assert!(!diagnostic.contains("private-") && !diagnostic.contains("test.invalid"));
+    for label in [
+        "上游已发送结束指令",
+        "未收到结束指令",
+        "本机已写出结束指令",
+        "结束指令写入超时",
+        "推流收尾超过时限",
+    ] {
+        assert!(diagnostic.contains(label));
+    }
+}
+
+#[test]
 fn worker_minutes_replace_partial_snapshots_and_do_not_cross_rooms() {
     use orange_program::resources::{Accumulator, Reading};
     let home = tempfile::tempdir().unwrap();

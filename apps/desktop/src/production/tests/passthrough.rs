@@ -279,6 +279,7 @@ fn rounds(emergency: bool) {
             s["source"] == "idle" && s["recording"]["state"] == "waiting_keyframe"
         });
         assert_eq!(idle["ingest"]["connections"], index + 1);
+        assert_eq!(idle["ingest"]["end"], "publisher");
         assert_eq!(idle["session_id"], session);
         assert_eq!(idle["recording"]["parts"], index + 1);
         let original = probe(&source);
@@ -325,6 +326,14 @@ fn rounds(emergency: bool) {
     });
     let record = orange_sessions::record(&profile, 1, &session).unwrap();
     assert_eq!(record.mode, "external");
+    assert_eq!(
+        record
+            .events
+            .iter()
+            .filter(|(_, _, kind, detail)| kind == "ingest_end" && detail == "上游已发送结束指令")
+            .count(),
+        2
+    );
     assert_eq!(record.recordings.len(), 2);
     assert!(record.recordings.iter().all(|r| r.complete));
     let mut diag = vec![];

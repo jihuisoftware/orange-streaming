@@ -368,6 +368,7 @@ fn only_record_then_restore_requires_a_fresh_launch() {
         s["source"] == "idle" && s["ingest"]["connections"] == 1
     });
     assert!(received["ingest"]["video_packets"].as_u64().unwrap() >= 60);
+    assert_eq!(received["ingest"]["end"], "publisher");
     stop(&mut receiver);
     assert_eq!(
         relay_gate.accept().unwrap_err().kind(),
@@ -379,6 +380,12 @@ fn only_record_then_restore_requires_a_fresh_launch() {
         received["session_id"].as_str().unwrap(),
     )
     .unwrap();
+    assert!(
+        received_log
+            .events
+            .iter()
+            .any(|(_, _, kind, note)| kind == "ingest_end" && note == "上游已发送结束指令")
+    );
     assert!(
         received_log.outputs.is_empty()
             && received_log.recordings.len() == 1
@@ -400,7 +407,16 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     assert_eq!(target.connections.total, 1);
     assert_eq!(target.retries, 0);
     assert!(target.bytes > 0);
+    assert!(
+        second
+            .events
+            .iter()
+            .any(|(_, id, kind, note)| id == &target.id
+                && kind == "publish_end"
+                && note == "本机已写出结束指令")
+    );
     let result = json!({"version":env!("CARGO_PKG_VERSION"),"connections_before_confirmation":0,"forwarded_while_record_only":0,
+        "publisher_stop_received":true,
         "rehearsal_resources":last,
         "estimated_recording_bytes_per_hour":estimate.recording_bytes,
         "measured_media_kbps":rates.total,"non_loopback_kbps":rates.network,

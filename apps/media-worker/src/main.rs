@@ -1303,6 +1303,7 @@ async fn worker() -> io::Result<()> {
         })
     });
     let mut clients = JoinSet::new();
+    let mut upstreams = JoinSet::new();
     let native_session = if room.config.generated() {
         monitor::report(serde_json::json!({"mode":room.config.mode(),"source":"preparing"}));
         Some(tokio::spawn(native::run(
@@ -1333,6 +1334,7 @@ async fn worker() -> io::Result<()> {
             _ = stopped.changed() => break "operator_stop",
             _ = tokio::signal::ctrl_c() => break "process_stop",
             Some(_) = clients.join_next() => (),
+            Some(_) = upstreams.join_next() => (),
             accepted = async {
                 match &admin {
                     Some(listener)=>listener.accept().await,
@@ -1355,9 +1357,10 @@ async fn worker() -> io::Result<()> {
                 if native_session.is_some(){drop(socket);continue;}
                 if let Ok(slot) = Arc::clone(&slots).try_acquire_owned() {
                     let room = Arc::clone(&room);
-                    clients.spawn(async move {
+                    let end=stopped.clone();
+                    upstreams.spawn(async move {
                         let _slot = slot;
-                        let result = ingest::receive(socket,room).await;
+                        let result = ingest::receive(socket,room,end).await;
                         monitor::report(serde_json::json!({"ingest_connection":"closed","error_kind":result.err().map(|e|format!("{:?}",e.kind()))}));
                     });
                 }
@@ -1369,6 +1372,14 @@ async fn worker() -> io::Result<()> {
         sampler.sample();
     }
     clients.shutdown().await;
+    if tokio::time::timeout(std::time::Duration::from_millis(1300), async {
+        while upstreams.join_next().await.is_some() {}
+    })
+    .await
+    .is_err()
+    {
+        upstreams.shutdown().await;
+    }
     if let Some(job) = native_session {
         let _ = job.await;
     }

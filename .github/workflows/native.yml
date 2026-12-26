@@ -113,6 +113,12 @@ jobs:
           $report = cargo test --locked -p orange-media-worker --test interop recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Manual retry .*"duplicate_rejected":true')) { throw 'Missing isolated manual retry verification' }
+      - name: Verify relay shutdown and interruption with local workers
+        run: |
+          $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $report = cargo test --locked -p orange-media-worker --test interop recording::shutdown::relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Relay shutdown .*"segments_decoded":4')) { throw 'Missing relay shutdown verification' }
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -270,6 +276,17 @@ jobs:
           set -o pipefail
           cargo test --target "$host" --locked -p orange-media-worker --test interop recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection -- --ignored --exact --nocapture | tee "$RUNNER_TEMP/manual-retry.log"
           grep -q 'Manual retry .*"duplicate_rejected":true' "$RUNNER_TEMP/manual-retry.log"
+      - name: Verify relay shutdown and interruption with local workers
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          test -x "$1"
+          export ORANGE_TEST_PROGRAM_WORKER="$1"
+          set -o pipefail
+          cargo test --target "$host" --locked -p orange-media-worker --test interop recording::shutdown::relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream -- --ignored --exact --nocapture | tee "$RUNNER_TEMP/relay-stop.log"
+          grep -q 'Relay shutdown .*"segments_decoded":4' "$RUNNER_TEMP/relay-stop.log"
       - name: Verify recording isolation on a full 96 MiB disposable image
         if: "!cancelled() && github.event_name != 'pull_request' && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

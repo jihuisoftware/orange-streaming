@@ -295,6 +295,28 @@ impl Entry {
         // Only these fields are safe to persist. Never serialize raw monitor or command objects.
         let note = if let Some(source) = v["source"].as_str() {
             Some(("source".into(), source.into()))
+        } else if let Some(end) = v["ingest_end"].as_str() {
+            let reason = match end {
+                "publisher" => "上游已发送结束指令",
+                "operator" => "本机已停止接收",
+                "eof" => "上游连接关闭，未收到结束指令",
+                "error" => "上游连接异常结束",
+                _ => return None,
+            };
+            Some(("ingest_end".into(), reason.into()))
+        } else if v["publish_cutoff"] == true {
+            Some((
+                "publish_end".into(),
+                "推流收尾超过时限，未完成的连接已关闭".into(),
+            ))
+        } else if let Some(end) = v["publish_end"].as_str() {
+            let reason = match end {
+                "sent" => "本机已写出结束指令",
+                "unconfirmed" => "未确认结束指令写出",
+                "timeout" => "结束指令写入超时",
+                _ => return None,
+            };
+            Some(("publish_end".into(), reason.into()))
         } else if let Some(enabled) = v["enabled"].as_bool() {
             Some((
                 "operator".into(),

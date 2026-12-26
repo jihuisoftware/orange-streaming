@@ -53,6 +53,16 @@ const route=(label,read,i)=>{
  return `<tr><th>${label}</th><td>${fmt(q?.retries,0)}</td><td>${fmt(q?.queue_peak,0)}</td><td>${fmt(q?.skipped_frames,0)}</td><td>${fmt(q?.lagged_packets,0)}</td><td>${fmt(decoded?.video_frames??decoded?.video_packets,0)}</td><td>${fmt(decoded?.audio_packets,0)}</td></tr>`;
 };
 let details="";
+let receiverDetail="";
+const receiverLogs=optional("receiver-logs.json");
+if(Array.isArray(receiverLogs)&&receiverLogs.length===2){
+ const times=receiverLogs.map((r,i)=>{
+  const delta=r?.first_us_from_shutdown;
+  const label=numeric(delta)?(r.before_shutdown?"下播前 ":"下播后 ")+fmt(Math.abs(delta)/1000,3)+" ms":"—";
+  return `<tr><th>${i?"竖屏":"横屏"}</th><td>${fmt(r?.demux_io_errors,0)}</td><td>${label}</td></tr>`;
+ }).join("");
+ receiverDetail=`<section><h2>接收端日志与下播</h2><table><tr><th>接收端</th><th>解复用 I/O 告警</th><th>首次读到告警</th></tr>${times}</table><small>以发出下播请求为零点。记录的是读取 FFmpeg 日志的时刻。判断收流质量还需对照包时间戳、解码和观看结果。</small></section>`;
+}
 if(fault){
  const sections=result.minutes.map(m=>`<tr><td>${clock(m.minute*60000)}</td><td>${fmt(m.pairs,0)}</td><td>${fmt(m.median_ms)}</td><td>${fmt(m.abs_p95_ms)}</td><td>${fmt(m.beyond_100ms,0)}</td><td>${fmt(m.missed,0)}</td></tr>`).join("");
  details=`<section><h2>第三分钟的偏差</h2><p>在第 123 秒后主动延后 160 ms 提示音。快检的绝对偏差 P95 为 ${fmt(result.quick_p95_ms)} ms，完整文件为 ${fmt(result.full_p95_ms)} ms。下表使用原生检测数据，另用独立解码器核对音画事件。</p><table><tr><th>起点</th><th>配对</th><th>中位 ms</th><th>P95 ms</th><th>超过 100 ms</th><th>缺失估计</th></tr>${sections}</table></section>`;
@@ -127,7 +137,7 @@ const page=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="
 <table><tr><th>画幅</th><th>重试</th><th>队列峰值</th><th>漏帧</th><th>积压丢包</th><th>视频包</th><th>音频包</th></tr>${route("横屏",wide,0)}${route("竖屏",tall,1)}</table>
 <small>重试、队列和丢包为最后一次轮询所见的累计值。${fault?"竖屏音视频包只统计恢复后文件。":""}破折号表示尚无数据。</small></section>
 <section><h2>媒体进程工作集</h2>${chart([r=>r.process.rss_bytes/1048576],0,Math.max(32,Math.ceil(peak/16)*16),"MiB")}<small>外部测试程序以句柄采样。CPU 以进程用户态和内核态时间之和除以采样间隔计算。该采样未测量显存。</small></section>
-${resourceDetail}
+${receiverDetail}${resourceDetail}
 ${details}${inspect}<footer>本机控制接收端的观测只代表本次运行，真实平台、设备和多节点耐久需要独立核验。该页面为生成时的静态快照。</footer></main></html>`;
 writeFileSync(join(root,"report.html"),page);
 console.log(JSON.stringify({status,samples:rows.length,seconds:time/1000,peakMiB:peak,singleCorePercent:core,wide:wide(last),portrait:tall(last)}))

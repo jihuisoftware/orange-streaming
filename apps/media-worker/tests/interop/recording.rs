@@ -6,6 +6,9 @@ mod mp4;
 #[cfg(any(windows, target_os = "macos"))]
 #[path = "retry.rs"]
 mod retry;
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "shutdown.rs"]
+mod shutdown;
 #[path = "silent_link.rs"]
 mod silent_link;
 #[cfg(any(windows, target_os = "macos"))]

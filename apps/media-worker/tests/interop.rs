@@ -80,6 +80,17 @@ fn tool(name: &str) -> Command {
 }
 
 fn receiver(url: &str, dir: &Path, name: &str) -> Process {
+    receiver_with_log(
+        url,
+        dir,
+        name,
+        File::create(dir.join(format!("{name}.log")))
+            .unwrap()
+            .into(),
+    )
+}
+
+fn receiver_with_log(url: &str, dir: &Path, name: &str, log: Stdio) -> Process {
     Process(
         tool("ffmpeg")
             .args([
@@ -107,7 +118,7 @@ fn receiver(url: &str, dir: &Path, name: &str) -> Process {
                 "flv",
             ])
             .arg(dir.join(format!("{name}.flv")))
-            .stderr(File::create(dir.join(format!("{name}.log"))).unwrap())
+            .stderr(log)
             .stdout(Stdio::null())
             .spawn()
             .unwrap(),

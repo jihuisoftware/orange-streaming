@@ -15,6 +15,8 @@ use std::io;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 fn status(id: &str, state: &str, bytes: u64) {
@@ -52,7 +54,52 @@ impl Quality {
     }
 }
 
-pub async fn run(dest: Destination, feed: Feed, control: retry::Control) {
+/// A producer owns its senders. Stop all of them concurrently, with one
+/// deadline for the whole set, even if one peer stops reading.
+pub struct Group {
+    finish: watch::Sender<bool>,
+    tasks: JoinSet<()>,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Self {
+            finish: watch::channel(false).0,
+            tasks: JoinSet::new(),
+        }
+    }
+
+    pub fn publish(&mut self, dest: Destination, feed: Feed, control: retry::Control) {
+        self.tasks
+            .spawn(run(dest, feed, control, self.finish.subscribe()));
+    }
+
+    // On failure, cancel immediately. Wait for every socket to be dropped
+    // before the next upstream can acquire this room's publishing permit.
+    pub async fn finish(mut self, clean: bool) {
+        if !clean {
+            self.tasks.shutdown().await;
+            return;
+        }
+        self.finish.send_replace(true);
+        if timeout(Duration::from_millis(1000), async {
+            while self.tasks.join_next().await.is_some() {}
+        })
+        .await
+        .is_err()
+        {
+            crate::monitor::report(serde_json::json!({"publish_cutoff":true}));
+            self.tasks.shutdown().await;
+        }
+    }
+}
+
+async fn run(
+    dest: Destination,
+    feed: Feed,
+    control: retry::Control,
+    mut finish: watch::Receiver<bool>,
+) {
     let retry::Control { mut enabled, delay } = control;
     let mut quality = Quality::default();
     let secure = dest.url().is_ok_and(|url| url.scheme() == "rtmps");
@@ -60,33 +107,45 @@ pub async fn run(dest: Destination, feed: Feed, control: retry::Control) {
         serde_json::json!({"destination":dest.id,"platform":dest.platform,"loopback":dest.loopback(),"transport":if secure{"rtmps"}else{"rtmp"},
             "ca_sha256":dest.trust_anchor.as_ref().and_then(|a|a.fingerprint().ok())}),
     );
-    loop {
+    while !*finish.borrow() && enabled.has_changed().is_ok() {
         if !*enabled.borrow_and_update() {
             quality.previous_video = None;
             quality.backoff.reset();
             status(&dest.id, "stopped", 0);
-            if enabled.changed().await.is_err() {
-                return;
+            tokio::select! {
+                _=finish.changed()=>return,
+                changed=enabled.changed()=>if changed.is_err(){return;},
             }
             continue;
         }
         status(&dest.id, "connecting", 0);
-        tokio::select! {
-            changed = enabled.changed() => if changed.is_err() {return;},
-            result = forward(&dest, &feed,&mut quality) => {
-                // Peer errors can contain credentials. Expose only the error category.
-                let kind = result.err().map(|e|if let Some(reason)=e.get_ref().and_then(|v|v.downcast_ref::<LinkError>()){
+        let result = attempt(&dest, &feed, &mut quality, &mut enabled, &mut finish).await;
+        if let Err(error) = result
+            && !*finish.borrow()
+            && *enabled.borrow()
+        {
+            // Peer errors can contain credentials. Expose only the error category.
+            let kind: String = {
+                if let Some(reason) = error.get_ref().and_then(|v| v.downcast_ref::<LinkError>()) {
                     reason.code().into()
-                }else if e.get_ref().is_some_and(|inner|inner.is::<TlsHandshake>()){
+                } else if error
+                    .get_ref()
+                    .is_some_and(|inner| inner.is::<TlsHandshake>())
+                {
                     "tls_handshake".into()
-                }else{format!("{:?}",e.kind())});
-                crate::meter::retry(&dest.id);
-                quality.retries+=1;
-                crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind,"quality":quality.counters()}));
-                tokio::select! {
-                    _ = delay.wait(quality.backoff.next()) => (),
-                    changed = enabled.changed() => if changed.is_err() {return;},
+                } else {
+                    format!("{:?}", error.kind())
                 }
+            };
+            crate::meter::retry(&dest.id);
+            quality.retries += 1;
+            crate::monitor::report(
+                serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind,"quality":quality.counters()}),
+            );
+            tokio::select! {
+                _ = finish.changed() => return,
+                _ = delay.wait(quality.backoff.next()) => (),
+                changed = enabled.changed() => if changed.is_err() {return;},
             }
         }
     }
@@ -96,6 +155,7 @@ struct Publisher {
     socket: Box<dyn Socket>,
     session: ClientSession,
     published: bool,
+    writing: bool,
     feedback: Feedback,
 }
 
@@ -128,6 +188,7 @@ impl Publisher {
             socket,
             session,
             published: false,
+            writing: false,
             feedback: Default::default(),
         };
         for item in initial {
@@ -152,8 +213,28 @@ impl Publisher {
 
     async fn write(&mut self, item: Item) -> Result<()> {
         if let Item::OutboundResponse(packet) = item {
+            self.writing = true;
             timeout(Duration::from_secs(4), self.socket.write_all(&packet.bytes)).await??;
+            self.writing = false;
         }
+        Ok(())
+    }
+
+    async fn close(&mut self) -> Result<()> {
+        // A toggle can cancel write_all halfway through an RTMP chunk.
+        // Never append a control command to an incomplete chunk.
+        if self.writing {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let packets = self.session.stop_publishing().map_err(io::Error::other)?;
+        if packets.is_empty() {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+        for packet in packets {
+            self.write(packet).await?;
+        }
+        self.socket.flush().await?;
+        self.socket.shutdown().await?;
         Ok(())
     }
 
@@ -241,10 +322,45 @@ impl Drop for Attempt<'_> {
         );
     }
 }
-async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Result<()> {
-    static CONNECTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+async fn attempt(
+    dest: &Destination,
+    feed: &Feed,
+    quality: &mut Quality,
+    enabled: &mut watch::Receiver<bool>,
+    finish: &mut watch::Receiver<bool>,
+) -> Result<()> {
     let started = Instant::now();
-    let mut publisher = timeout(Duration::from_secs(12), Publisher::connect(dest)).await??;
+    let mut publisher = tokio::select! {
+        biased;
+        _=finish.changed()=>return Ok(()),
+        _=enabled.changed()=>return Ok(()),
+        result=timeout(Duration::from_secs(12),Publisher::connect(dest))=>result??,
+    };
+    tokio::select! {
+        biased;
+        _=enabled.changed()=>{},
+        result=forward(dest,feed,quality,&mut publisher,started,finish)=>result?,
+    }
+    // Either the producer completed or this route was stopped. A peer may
+    // have disconnected already. Do not turn a failed close into a retry.
+    let end = match timeout(Duration::from_millis(300), publisher.close()).await {
+        Ok(Ok(())) => "sent",
+        Ok(Err(_)) => "unconfirmed",
+        Err(_) => "timeout",
+    };
+    crate::monitor::report(serde_json::json!({"destination":dest.id,"publish_end":end}));
+    Ok(())
+}
+
+async fn forward(
+    dest: &Destination,
+    feed: &Feed,
+    quality: &mut Quality,
+    publisher: &mut Publisher,
+    started: Instant,
+    finish: &mut watch::Receiver<bool>,
+) -> Result<()> {
+    static CONNECTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
     let connected = Instant::now();
     let mut probes = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(1),
@@ -266,8 +382,13 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
     let mut startup = true;
     let mut buf = [0; 8192];
     status(&dest.id, "waiting_keyframe", 0);
+    let mut draining = false;
     loop {
+        if draining && rx.is_empty() {
+            return Ok(());
+        }
         tokio::select! {
+            _=finish.changed(), if !draining => {draining=true;}
             _=probes.tick()=>publisher.probe().await?,
             read = publisher.socket.read(&mut buf) => {
                 let n = read?;
@@ -353,6 +474,37 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn an_interrupted_chunk_is_never_followed_by_a_shutdown_command() {
+        let (socket, mut reader) = tokio::io::duplex(1);
+        let (session, _) = ClientSession::new(ClientSessionConfig::new()).unwrap();
+        let mut sender = Publisher {
+            socket: Box::new(socket),
+            session,
+            published: true,
+            writing: false,
+            feedback: Default::default(),
+        };
+        let chunk = Item::OutboundResponse(rml_rtmp::chunk_io::Packet {
+            bytes: vec![0x31, 0x32],
+            can_be_dropped: false,
+        });
+        tokio::select! {
+            biased;
+            _=sender.write(chunk)=>panic!("second byte must be blocked"),
+            _=tokio::task::yield_now()=>{}
+        }
+        assert_eq!(reader.read_u8().await.unwrap(), 0x31);
+        assert_eq!(
+            sender.close().await.unwrap_err().kind(),
+            io::ErrorKind::Interrupted
+        );
+        drop(sender);
+        let mut suffix = vec![];
+        reader.read_to_end(&mut suffix).await.unwrap();
+        assert!(suffix.is_empty());
+    }
+
     #[test]
     fn only_actual_video_gaps_after_the_first_success_count() {
         let mut q = Quality::default();

@@ -12,6 +12,7 @@ pub(super) struct Traffic {
     last_video: Option<Instant>,
     last_audio: Option<Instant>,
     last_error: Option<&'static str>,
+    end: Option<&'static str>,
 }
 
 impl Traffic {
@@ -22,8 +23,15 @@ impl Traffic {
             ..Self::default()
         };
     }
-    pub fn closed(&mut self) {
+    pub fn closed(&mut self, reason: Option<&str>) {
         self.start = None;
+        self.end = match reason {
+            Some("publisher") => Some("publisher"),
+            Some("operator") => Some("operator"),
+            Some("eof") => Some("eof"),
+            Some("error") => Some("error"),
+            _ => None,
+        };
     }
     pub fn failure(&mut self, kind: &str) {
         if self.start.is_none() {
@@ -52,7 +60,7 @@ impl Traffic {
     pub fn snapshot(&self, now: Instant) -> Value {
         let age =
             |at: Option<Instant>| at.map(|t| now.saturating_duration_since(t).as_millis() as u64);
-        json!({"connections":self.opened,"elapsed_ms":age(self.start),"error":self.last_error,
+        json!({"connections":self.opened,"elapsed_ms":age(self.start),"error":self.last_error,"end":self.end,
             "video_packets":self.video,"audio_packets":self.audio,"keyframes":self.keys,
             "bytes":self.bytes,"video_age_ms":age(self.last_video),"audio_age_ms":age(self.last_audio)})
     }
@@ -75,8 +83,10 @@ fn headers_are_not_progress_and_reconnects_have_fresh_counters() {
     assert_eq!(v["keyframes"], 1);
     assert_eq!(v["video_age_ms"], 4000);
     assert!(v["error"].is_null());
-    t.closed();
+    t.closed(Some("publisher"));
+    assert_eq!(t.snapshot(now)["end"], "publisher");
     t.connected(now);
+    assert!(t.snapshot(now)["end"].is_null());
     assert_eq!(t.snapshot(now)["connections"], 2);
     assert_eq!(t.snapshot(now)["video_packets"], 0);
     assert!(t.snapshot(now)["audio_age_ms"].is_null());
