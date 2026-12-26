@@ -83,6 +83,9 @@ impl Link {
         *m = Counts::default();
     }
     pub fn summary(&self, index: usize) -> Value {
+        self.expect_connections(index, if index < 2 { 2 } else { 1 })
+    }
+    pub fn expect_connections(&self, index: usize, count: u32) -> Value {
         let m = self.counts.lock().unwrap();
         assert_eq!(m.open, 0);
         assert_eq!(
@@ -90,11 +93,7 @@ impl Link {
             "overlapping publisher connections on target {index}"
         );
         assert_eq!(m.attempts, m.completed);
-        assert_eq!(
-            m.attempts,
-            if index < 2 { 2 } else { 1 },
-            "unexpected reconnect on target {index}"
-        );
+        assert_eq!(m.attempts, count, "unexpected reconnect on target {index}");
         json!({"output":index,"connections":m.attempts,"peak_concurrent":m.peak,
                "gap_ms":m.gaps.first().map(|n|n.as_millis())})
     }

@@ -2,6 +2,7 @@
 //! Positions follow the frozen route order, including destinations with no traffic.
 use serde::{Deserialize, Serialize};
 pub mod audit;
+pub mod queue;
 pub mod video;
 
 pub const PERIOD: u64 = 60_000;
@@ -167,6 +168,10 @@ impl Report {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Summary {
     #[serde(default)]
+    pub longest_queue_rise: Option<queue::Rise>,
+    #[serde(skip)]
+    queues: queue::Tracker,
+    #[serde(default)]
     pub video: Vec<video::Video>,
     pub minutes: i64,
     pub missing: i64,
@@ -190,7 +195,17 @@ impl Summary {
         self.minutes += 1;
         self.missing = (m.minute as i64 + 1).saturating_sub(self.minutes);
         self.open += i64::from(!m.closed);
-        for (l, video) in m.lanes.iter().zip(&self.video) {
+        for (slot, (l, video)) in m.lanes.iter().zip(&self.video).enumerate() {
+            // PostgreSQL exports round numeric means to three decimals.
+            // Match that rounding exactly, including positive half-ties.
+            let mean = if m.closed && m.duration_ms == PERIOD && l.queue_reads > 0 {
+                let n = u128::from(l.queue_reads);
+                Some(((u128::from(l.queue_sum) * 1000 + n / 2) / n) as f64 / 1000.)
+            } else {
+                None
+            };
+            self.queues.record(generation, slot, m.minute, mean);
+            self.longest_queue_rise = self.queues.best;
             self.skipped = self.skipped.saturating_add(l.skipped_frames as i64);
             self.lagged = self.lagged.saturating_add(l.lagged_packets as i64);
             self.retries = self.retries.saturating_add(l.retries as i64);
@@ -214,6 +229,30 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn history_respects_export_precision_and_ignores_unsealed_tails() {
+        let mut stats = Summary::default();
+        let mut timeline = video::Timeline::default();
+        for (i, n) in [0, 1, 2, 4, 6, 8].into_iter().enumerate() {
+            let m = Minute {
+                minute: i as u64,
+                duration_ms: PERIOD,
+                closed: i < 5,
+                lanes: vec![Lane {
+                    id: "slot".into(),
+                    queue_reads: 2000,
+                    queue_sum: n,
+                    queue_peak: u64::from(n > 0),
+                    target_fps: 25,
+                    ..Default::default()
+                }],
+            };
+            stats.append(7, &m, &mut timeline);
+        }
+        let rise = stats.longest_queue_rise.unwrap();
+        assert_eq!((rise.first_minute, rise.last_minute), (2, 4));
+        assert_eq!((rise.initial_mean, rise.final_mean), (0.001, 0.003));
+    }
     fn sample() -> Report {
         Report {
             observed_at_ms: 1234,

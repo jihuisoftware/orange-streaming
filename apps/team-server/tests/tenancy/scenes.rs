@@ -29,7 +29,7 @@ async fn get(c: &Client, url: &str, key: &str, hash: &str) -> reqwest::Response 
         .await
         .unwrap()
 }
-async fn publish(c: &Client, url: &str, key: &str, data: &[u8]) -> String {
+pub(super) async fn publish(c: &Client, url: &str, key: &str, data: &[u8]) -> String {
     let hash = digest(data);
     let r = send(c, url, key, data, &hash).await;
     assert_eq!(r.status(), StatusCode::OK);
@@ -38,7 +38,7 @@ async fn publish(c: &Client, url: &str, key: &str, data: &[u8]) -> String {
     assert_eq!(metadata["bytes"], data.len());
     hash
 }
-fn pack(scene: &Scene, store: &ImageStore) -> Vec<u8> {
+pub(super) fn pack(scene: &Scene, store: &ImageStore) -> Vec<u8> {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("demo.orange-scene");
     store.export_scene(scene, &file).unwrap();

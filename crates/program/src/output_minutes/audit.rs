@@ -11,6 +11,12 @@ const HEADER: &str = "room,schedule,generation,node,started_unix,minute,duration
 
 #[derive(Debug, Default, Serialize)]
 pub struct Audit {
+    pub longest_queue_rise: Option<super::queue::Rise>,
+    pub observed_output_ms: u64,
+    pub process_samples: u64,
+    pub process_missing: u64,
+    pub longest_process_gap_ms: Option<u64>,
+    pub dedicated_minutes: u64,
     pub longest_boundary: Option<super::video::Gap>,
     pub final_video: Vec<super::video::Video>,
     pub schedule: i64,
@@ -183,6 +189,7 @@ pub fn verify(input: impl Read) -> Result<Audit> {
     }
     let mut out = Audit::default();
     let mut timeline = super::video::Timeline::default();
+    let mut queues = super::queue::Tracker::default();
     let mut last: Option<Row> = None;
     let mut has_output = false;
     for value in reader.deserialize::<Row>() {
@@ -242,12 +249,23 @@ pub fn verify(input: impl Read) -> Result<Audit> {
                 if row.destination.is_some() {
                     has_output = true;
                     out.output_minutes += 1;
+                    add(&mut out.observed_output_ms, row.duration_ms.ok_or(INVALID)?)?;
                     out.open_minutes += u64::from(row.closed == Some('f'));
                 } else {
                     add(&mut out.missing_minutes, 1)?;
                 }
                 if row.resources().iter().any(Option::is_some) {
                     out.resource_minutes += 1;
+                    add(
+                        &mut out.process_samples,
+                        row.process_samples.ok_or(INVALID)?,
+                    )?;
+                    add(
+                        &mut out.process_missing,
+                        row.process_missing.ok_or(INVALID)?,
+                    )?;
+                    out.longest_process_gap_ms = out.longest_process_gap_ms.max(row.longest_gap_ms);
+                    out.dedicated_minutes += u64::from(row.peak_dedicated_bytes.is_some());
                     add(&mut out.cpu_us, row.cpu_us.ok_or(INVALID)?)?;
                     add(&mut out.measured_ms, row.measured_ms.ok_or(INVALID)?)?;
                     if row.rss_bytes > row.peak_rss_bytes
@@ -287,6 +305,12 @@ pub fn verify(input: impl Read) -> Result<Audit> {
                 );
             }
             let index = (slot - 1) as usize;
+            let mean = if duration == super::PERIOD && row.closed == Some('t') {
+                row.queue_mean
+            } else {
+                None
+            };
+            queues.record(row.generation, index, minute, mean);
             timeline.observe(
                 index,
                 row.first_video_ms,
@@ -318,6 +342,7 @@ pub fn verify(input: impl Read) -> Result<Audit> {
     if !has_output {
         out.generations_without_output += 1;
     }
+    out.longest_queue_rise = queues.best;
     Ok(out)
 }
 
@@ -358,6 +383,16 @@ fn duplicate_measurements_count_once_and_slow_video_does_not_require_a_queue_dro
     assert_eq!(stats.min_send_fps, Some(20.));
     assert_eq!(stats.video_frames, 402);
     assert_eq!(stats.measured_ms, 10000);
+    assert_eq!(
+        (
+            stats.observed_output_ms,
+            stats.process_samples,
+            stats.process_missing
+        ),
+        (10000, 2, 0)
+    );
+    assert_eq!(stats.longest_process_gap_ms, Some(5000));
+    assert_eq!(stats.dedicated_minutes, 0);
     assert_eq!(stats.cpu_us, 200000);
     assert_eq!(stats.peak_dedicated_bytes, None);
     assert_eq!(stats.skipped_frames, 0);
@@ -372,4 +407,29 @@ fn duplicate_measurements_count_once_and_slow_video_does_not_require_a_queue_dro
     ] {
         assert!(verify(invalid.as_bytes()).is_err());
     }
+}
+
+#[test]
+fn queue_rise_and_clock_coverage_match_complete_csv_minutes() {
+    let mut csv = format!("{HEADER}\n");
+    for (minute, mean) in ["0.25", "0.75", "1.25", "1.5", "1.75"].iter().enumerate() {
+        let duration = if minute < 4 { 60000 } else { 2200 };
+        let closed = if minute == 3 { "f" } else { "t" };
+        csv.push_str(&format!("7,21,1,4,123,{minute},{duration},{closed},1,51,3600,25,0,2000,40,0,0,0,220,2,{mean},12,{duration},200000,120,125,40,80,2,1,5000,1,5\n"));
+    }
+    let out = verify(csv.as_bytes()).unwrap();
+    assert_eq!(out.observed_output_ms, 242200);
+    assert_eq!(out.process_missing, 5);
+    assert_eq!(out.dedicated_minutes, 5);
+    let rise = out.longest_queue_rise.unwrap();
+    assert_eq!(
+        (
+            rise.generation,
+            rise.destination,
+            rise.first_minute,
+            rise.last_minute
+        ),
+        (1, 1, 0, 2)
+    );
+    assert_eq!((rise.initial_mean, rise.final_mean), (0.25, 1.25));
 }

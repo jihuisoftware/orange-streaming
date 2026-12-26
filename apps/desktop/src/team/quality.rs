@@ -24,6 +24,16 @@ pub(super) fn summary(ui: &mut egui::Ui, s: Option<&Summary>) {
         s.minutes, s.skipped, s.lagged, s.retries
     ));
     ui.weak(peak(s.peak, s.oldest_ms));
+    if let Some(rise) = s.longest_queue_rise {
+        ui.weak(format!(
+            "队列连续上升最长的一段 · 目标 {} · 第 {} 至 {} 分钟 · 平均 {:.3} → {:.3} 包",
+            rise.destination,
+            rise.first_minute + 1,
+            rise.last_minute + 1,
+            rise.initial_mean,
+            rise.final_mean
+        ));
+    }
     if let Some(fps) = s.min_send_fps {
         ui.weak(format!(
             "最低区间发送帧率 {fps:.2} fps · 只计首尾视频帧相隔至少 5 秒的区间"

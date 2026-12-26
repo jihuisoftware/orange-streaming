@@ -15,7 +15,7 @@ async fn bill(c: &Client, url: &str, f: &Fixture) -> Value {
 fn policy(rate: i64, budget: i64, deny: bool) -> Value {
     json!({"programme_fen_hour":rate,"output_fen_hour":1800,"model_fen_call":17,"budget_fen":budget,"deny_over_budget":deny,"calls_per_show":1})
 }
-async fn pricing(c: &Client, url: &str, f: &Fixture, p: Value) {
+pub(super) async fn pricing(c: &Client, url: &str, f: &Fixture, p: Value) {
     let rev = bill(c, url, f).await["revision"].clone();
     assert_eq!(
         call(
@@ -54,7 +54,7 @@ pub(super) async fn budget(c: &Client, url: &str, a: &Fixture) {
     assert_eq!(bill(c, url, a).await["committed_fen"], 0);
     pricing(c, url, a, policy(3600, 0, false)).await;
 }
-async fn details(c: &Client, url: &str, f: &Fixture, id: &Value) -> Vec<Value> {
+pub(super) async fn details(c: &Client, url: &str, f: &Fixture, id: &Value) -> Vec<Value> {
     ok(
         c,
         url,

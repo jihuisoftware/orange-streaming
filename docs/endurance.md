@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.86
+cargo xtask verify-portable target/portable-0.2.87
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.86/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.87/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -212,6 +212,32 @@ cargo test --workspace --locked --test tenancy postgres_membership_revocation_an
 用量核对阶段在本代第 54 秒左右关闭第一个接收器，等待下一分钟超过 2.2 秒，再恢复监听。核对中控中的等待时间、更换连接后的帧间隔、执行记录和 CSV 复算。测试用 FFmpeg 从新接收的文件解码一帧，同时对照健康目标帧数与计量读数。实验数据保存到该次排期目录下的 `video-gap.csv` 和 `video-gap.json`。另一个开关 `ORANGE_TEST_TEAM_ROLLOVER=1` 控制双团队接管测试中健康房间的持续时间，两者可以同时启用。
 
 测试结束后用 `node tools/test-support/team-video-gap.mjs <该次 schedule-* 目录>` 复核。脚本用 CSV 中每个目标的首尾时刻复算交界间隔，核对健康路累计帧数、重连路恢复后的帧数、两份接收文件的首个关键帧和音视频包时间戳，再通过 FFmpeg 完整解码。此脚本只适用于上述双目标受控故障测试。一般场次使用 `orange-team-server verify-quality 文件名.csv`。
+
+## 双团队循环播出复验
+
+Windows 本机使用独立的临时 PostgreSQL 库、两个团队、两个不同的逻辑节点和四个回环接收端。测试各自创建两个场景，按排期同时启动两个房间。每间房都有横屏和竖屏两路输出。只使用内置角色、测试色块、已安装的本机模型和简体中文合成。无需真实账号、摄像头或麦克风。
+
+准备好包含 `initdb`、`pg_ctl`、`createdb`、`psql` 的 PostgreSQL 工具目录、FFmpeg、Node.js 与已运行的本机 Ollama。先确认已安装要测试的本地模型，并完成预热。示例使用免安装版的三份配套程序。在仓库根目录用 PowerShell 运行，工具路径可按本机调整。
+
+```powershell
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.87/orange-team-server.exe).Path
+$env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_TEAM_MODEL = "gemma4:26b"
+$env:ORANGE_OLLAMA_THREADS = "12"
+$env:ORANGE_TEST_TEAM_SOAK_SECONDS = "180"
+$env:ORANGE_TEST_TEAM_CYCLE_SECONDS = "60"
+$env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/endurance-$([guid]::NewGuid())").FullName
+cargo test --workspace --locked --test tenancy sustained_two_team_playout -- --ignored --exact --nocapture
+if ($LASTEXITCODE) { throw "双团队复验未完成" }
+node tools/test-support/team-endurance-report.mjs (Join-Path $env:ORANGE_TEST_SCHEDULE_EVIDENCE 'endurance')
+```
+
+- 时长 60 至 86,400 秒，按四路都开始解码后计时，执行中的一轮会继续完成。循环间隔 30 至 1,800 秒。可用 86,400 秒和 900 秒间隔进行本机整日复验。至少留出两轮时间才能覆盖两种负载。测试中请避免同时进行大型编译，先检查数据库所在磁盘的剩余空间。
+- 奇数轮两房依次切换至静音备用、交还主场景、插播并打断、生成中文草稿、检查审核前静音和批准后播报。此时还检查另一间房没有收到声音。偶数轮同时执行。每条指令会以同一请求编号重复提交，核对回执相同，并核对跨团队访问被拒绝。
+- 四路 FFmpeg 解码器检查画幅、各自的标识色块、25 fps 视频时间戳、48 kHz 音频采样及语音活动。语音检测使用满量程 2% 的门槛。只保留计数和测量，不保存原始收流。只允许在请求下播后读到解复用 I/O 收尾提示。每路独立统计连接次数与并发峰值。
+- 结果在新目录的 `endurance` 子目录。约每五秒追加解码计数，每轮保存命令与审核时间，收尾时导出两个质量 CSV 和 `result.json`。报告复算四路帧数与费用，核对质量 CSV。打断至观察到连续 400 ms 静音的耗时包含控制请求、收流、解码和等待时间，与本机角色停声指标分开。
+- 如需提前结束，在上述子目录中新建空文件 `stop.request`。测试会尝试正常下播并报告未完成。临时数据库和配置信息随测试清理。中途退出、只有部分日志、缺失的 GPU 数据和未测的物理节点必须如实保留待验状态。
 
 ## 尚需独立验收
 

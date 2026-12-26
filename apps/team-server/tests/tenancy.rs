@@ -109,6 +109,16 @@ async fn ok(client: &Client, url: &str, token: &str, op: Value) -> Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "starts a disposable password-authenticated PostgreSQL cluster and two successive real HTTP services"]
 async fn postgres_membership_revocation_and_draft_isolation() {
+    isolated_database(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "explicit two-team endurance trial with local model, Mandarin voice, disposable PostgreSQL and FFmpeg receivers"]
+async fn sustained_two_team_playout() {
+    isolated_database(true).await;
+}
+
+async fn isolated_database(endurance: bool) {
     let bin =
         PathBuf::from(std::env::var_os("ORANGE_TEST_PG_BIN").expect("set ORANGE_TEST_PG_BIN"));
     let dir = tempfile::tempdir().unwrap();
@@ -184,6 +194,10 @@ async fn postgres_membership_revocation_and_draft_isolation() {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if endurance {
+        scheduling::endurance::verify(&dsn, dir.path()).await;
+        return;
+    }
     let first_server = std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER")
         .map(Command::new)
         .unwrap_or_else(server);

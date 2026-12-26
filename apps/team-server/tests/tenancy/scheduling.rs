@@ -6,6 +6,8 @@ use std::{
 use tokio::time::sleep;
 #[path = "billing.rs"]
 mod billing;
+#[path = "endurance.rs"]
+pub(crate) mod endurance;
 #[path = "../../../../tools/test-support/rtmps.rs"]
 mod gateway;
 #[path = "links.rs"]
