@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.103 Reusable card decks and timed rotation
+
+[Source c23ea41](https://github.com/jihuisoftware/orange-streaming/commit/c23ea41d790373e7b95daac7a2cf6a790419c493) · [Guide and local tests](card-decks.md) · [Pet Street sample](../assets/templates/PetStreet.orange-cards) · [Regression evidence](evidence/windows-0.2.103-card-decks.json)
+
+- Operators can prepare up to 12 cards per independent room. Edit text, copy approved product or knowledge fields, reorder cards, set their display times, preview both orientations and save or export the list. Live viewer questions stay in the moderation workflow. Loading a deck never starts output.
+- During a local scene show, confirm a single item or review each card before starting a rotation. The media worker renders both orientations from the approved snapshot. A gap separates cards and rounds. Pause, resume and early advance address the current step. Later draft edits cannot alter the frozen sequence. Completion removes the overlay and leaves the show running.
+- A four-card Pet Street example is included. It runs for 93 seconds across two rounds. Tests checked the sample, room isolation, unsaved edit protection, atomic storage, recovery from a two-room backup and explicit opt-in during handoff. The new room format accepts a deck alone or alongside a scene playlist. Excluding both optional attachments retained the original package bytes.
+- A separate 30 fps synthetic run used two three-second cards and one-second gaps. The first two rounds took exactly 15 seconds. Independent decoding verified 148 lower-card frames, 148 upper-card frames and 99 blank frames per file across the MP4 and both local RTMP listeners. A second continuous run paused without pausing recording, resumed, advanced early and stopped on emergency cover. The previous 25 fps manual and moderated card regression also passed.
+- 538 regular Rust tests passed with 177 ignored by default. Four Node tests and strict Clippy checks for Windows and both Mac targets passed. Windows portable, MSI and node packages were built. Real devices, channel accounts, long-duration runs, installation and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.102 Live cards for announcements and moderated questions
 
 [Source 426baf4](https://github.com/jihuisoftware/orange-streaming/commit/426baf4c6dcc623ebd9e43a88ae72f04284187af) · [Workflow and reproduction](live-cards.md) · [Local regression evidence](evidence/windows-0.2.102-live-cards.json)

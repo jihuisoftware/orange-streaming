@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "revision": "c23ea41d790373e7b95daac7a2cf6a790419c493",
+  "version": "0.2.103",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "template": {
+    "file": "assets/templates/PetStreet.orange-cards",
+    "sha256": "d2cbaa0719c6092a81cc9fe6dedea25cd66f459dadc5db6428878bed30a7ead7",
+    "entries": 4,
+    "rounds": 2,
+    "seconds": 93
+  },
+  "scope": "Windows development PC. Synthetic local rooms, mock chat and two loopback FFmpeg listeners. The Pet Street sample was checked separately for import, editing, handoff and duration. The timed playout test uses two shortened cards. Real platforms, physical capture, installation and endurance acceptance are deferred.",
+  "sha256": {
+    "orange-avatar-worker.exe": "bccccee1e64f75a60411128ec66c739ddccb248d7eeb0ba1aafa82ec391d61e7",
+    "orange-media-worker.exe": "5ac5472894c7c493b91720e196b028acfb61e58fd26cc25b45ec8345ca85a322",
+    "portable.json": "abeac010752f861adcb8f8a918855b6f8c5e89a6227c38fbe91602a93eec16ff",
+    "OrangeStreaming-Node-0.2.103-x64.zip": "0a824539791aa53f54360d77e226a96cf8e48ecadb5cae22ca6349205b2bd454",
+    "orange-team-server.exe": "12b51924e91637ef5ce043bc606f3e62ea6b29f97a2ab1f35046d1fe1ecf16d6",
+    "OrangeStreaming-0.2.103-x64.msi": "1163e94b0b9fecbfa4dfa370c80501df0fe0573525538a574feed0ab141f8aa6",
+    "orange-streaming.exe": "85b9218a47a4a510fa7a8d234157ef5ba4732242ed125d71baa09b94a3eaca5f"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 538,
+      "failed": 0,
+      "ignored": 177
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "card_tests_including_loopback": 9
+  },
+  "room_files": {
+    "profile_backup": {
+      "rooms": 2,
+      "decks": 2,
+      "cards": 6,
+      "restore_matches": true,
+      "damaged_backup_rejected": true
+    },
+    "handoff": {
+      "with_and_without_playlist": true,
+      "default_export_retained_original_bytes": true,
+      "explicit_deck_marker": "ORROOM03",
+      "malformed_headers_rejected": true,
+      "auto_started": false
+    }
+  },
+  "first_rotation_event_offsets_ms": [
+    0,
+    3000,
+    4000,
+    7000,
+    8000,
+    11000,
+    12000,
+    15000
+  ],
+  "rotation": {
+    "cards": 2,
+    "cover_cancelled": true,
+    "delay_seconds": 1,
+    "early_next": true,
+    "events": [
+      "#3 · 进入备用 · 第 1 轮 · 第 2/2 张 · 19733 ms",
+      "#3 · 提前切入 · 第 1 轮 · 第 2/2 张 · 19433 ms",
+      "#3 · 继续信息卡轮播 · 第 1 轮 · 第 1/2 张 · 19133 ms",
+      "#3 · 暂停信息卡轮播 · 第 1 轮 · 第 1/2 张 · 18066 ms",
+      "#3 · 显示 · 第 1 轮 · 第 1/2 张 · 17300 ms",
+      "#1 · 信息卡轮播结束 · 第 2 轮 · 第 2/2 张 · 16633 ms",
+      "#1 · 显示 · 第 2 轮 · 第 2/2 张 · 13633 ms",
+      "#1 · 进入空档 · 第 2 轮 · 第 1/2 张 · 12633 ms",
+      "#1 · 显示 · 第 2 轮 · 第 1/2 张 · 9633 ms",
+      "#1 · 进入空档 · 第 1 轮 · 第 2/2 张 · 8633 ms",
+      "#1 · 显示 · 第 1 轮 · 第 2/2 张 · 5633 ms",
+      "#1 · 进入空档 · 第 1 轮 · 第 1/2 张 · 4633 ms",
+      "#1 · 显示 · 第 1 轮 · 第 1/2 张 · 1633 ms"
+    ],
+    "fps": 30,
+    "frozen_on_air": true,
+    "os": "windows",
+    "paused_remaining_ms": 2267,
+    "recording": {
+      "frames": 608,
+      "origin_48k": 0,
+      "portrait": false,
+      "verified_blank_frames": 99,
+      "verified_lower_frames": 148,
+      "verified_upper_frames": 148
+    },
+    "recording_advanced_while_paused": true,
+    "retries": 0,
+    "rounds": 2,
+    "scheduled_samples": 720000,
+    "stale_next_refused": true,
+    "start_sample": 78400,
+    "tall": {
+      "frames": 608,
+      "origin_48k": 0,
+      "portrait": true,
+      "verified_blank_frames": 99,
+      "verified_lower_frames": 148,
+      "verified_upper_frames": 148
+    },
+    "text_redacted": true,
+    "version": "0.2.103",
+    "wide": {
+      "frames": 608,
+      "origin_48k": 0,
+      "portrait": false,
+      "verified_blank_frames": 99,
+      "verified_lower_frames": 148,
+      "verified_upper_frames": 148
+    }
+  },
+  "manual": {
+    "cleared_on_cover": true,
+    "controller_expired": true,
+    "events": 8,
+    "fps": 25,
+    "lost": 0,
+    "model": false,
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 404,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          151,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "retries": 0,
+    "role": false,
+    "starts_48k": [
+      76800,
+      232320,
+      449280,
+      558720
+    ],
+    "tall": {
+      "frames": 404,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          153,
+          46
+        ],
+        [
+          141,
+          66
+        ],
+        [
+          156,
+          45
+        ],
+        [
+          72,
+          67
+        ]
+      ]
+    },
+    "version": "0.2.103",
+    "wide": {
+      "frames": 404,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          151,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "withdrawal_scoped": true
+  }
+}
