@@ -24,7 +24,7 @@ for(let i=0;i<n;i++){
     const r=JSON.parse(readFileSync(path,"utf8"));
     // Preserve only numeric programme counters if validation stops early.
     const stats={round:i+1};
-    for(const key of ["verified_samples","gaps","dropped","space_waits","space_timeouts",
+    for(const key of ["verified_samples","gaps","dropped","space_waits","space_timeouts","max_space_wait_us","timeout_dropped",
         "first_queued_ms","min_queued_ms","max_queued_ms","max_delivery_gap_us","max_read_gap_us","max_late_us"]) {
         const value=r.programme?.[key];
         stats[key]=Number.isSafeInteger(value)&&value>=0?value:null;
@@ -48,6 +48,9 @@ for(let i=0;i<n;i++){
     assert.ok(Number.isSafeInteger(r.programme.space_waits) && r.programme.space_waits>=0);
     assert.ok(Number.isSafeInteger(r.programme.space_timeouts) && r.programme.space_timeouts>=0);
     assert.ok(r.programme.space_timeouts<=r.programme.space_waits);
+    assert.ok(Number.isSafeInteger(r.programme.max_space_wait_us) && r.programme.max_space_wait_us>=0);
+    assert.equal(r.programme.timeout_dropped,0);
+    if(!r.programme.space_waits)assert.equal(r.programme.max_space_wait_us,0);
     const {first_queued_ms, min_queued_ms, max_queued_ms, max_read_gap_us} = r.programme;
     assert.ok([first_queued_ms,max_queued_ms,max_read_gap_us].every(Number.isSafeInteger));
     assert.ok(min_queued_ms<=first_queued_ms && first_queued_ms<=max_queued_ms && max_queued_ms<=160);

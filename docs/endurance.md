@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.78
+cargo xtask verify-portable target/portable-0.2.79
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.78/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.79/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```

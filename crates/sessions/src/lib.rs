@@ -360,10 +360,20 @@ impl Entry {
             let active = clock["active"].as_u64()?;
             let waits = clock["space_waits"].as_u64().unwrap_or_default();
             let pressure = if waits > 0 {
-                format!(
+                let mut note = format!(
                     "，等待缓冲空间 {waits} 次，超时 {} 次",
                     clock["space_timeouts"].as_u64()?
-                )
+                );
+                if let (Some(us), Some(dropped)) = (
+                    clock["max_space_wait_us"].as_u64(),
+                    clock["timeout_dropped"].as_u64(),
+                ) {
+                    note.push_str(&format!(
+                        "，最长等待 {:.2} ms，超时丢弃 {dropped} 点",
+                        us as f64 / 1000.
+                    ));
+                }
+                note
             } else {
                 String::new()
             };

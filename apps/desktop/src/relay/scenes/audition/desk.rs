@@ -110,8 +110,8 @@ impl Lane {
                             ));
                             if h.space_waits > 0 {
                                 ui.weak(format!(
-                                    "等待缓冲空间 {} 次 · 超时 {} 次",
-                                    h.space_waits, h.space_timeouts
+                                    "等待缓冲空间 {} 次 · 超时 {} 次 · 最长 {:.2} ms · 超时丢弃 {} 点",
+                                    h.space_waits, h.space_timeouts, h.max_space_wait_us as f64/1000., h.timeout_dropped
                                 ));
                             }
                         }

@@ -38,6 +38,8 @@ fn programme_metrics(message: &Value) -> Value {
         "dropped",
         "space_waits",
         "space_timeouts",
+        "max_space_wait_us",
+        "timeout_dropped",
         "min_queued_ms",
         "first_queued_ms",
         "max_queued_ms",
@@ -58,6 +60,9 @@ fn worker_message(message: &Value, metrics: &mut Value) -> Result<()> {
     match message["error"].as_str() {
         Some("mix") if metrics["gaps"].as_u64().unwrap_or(0) > 0 => {
             Err("节目出现音频缺口，请查看已核对的采样数与调度延迟")
+        }
+        Some("mix") if metrics["timeout_dropped"].as_u64().unwrap_or(0) > 0 => {
+            Err("等待混音读取超时并丢弃采样，请查看最长等待和超时丢弃点数")
         }
         Some("mix") if metrics["dropped"].as_u64().unwrap_or(0) > 0 => {
             Err("节目音频缓冲发生丢弃，请查看采样数和送达间隔")
@@ -253,6 +258,21 @@ mod tests {
             Err("节目音频自检失败")
         );
         assert_eq!(counters, json!({}));
+    }
+
+    #[test]
+    fn distinguishes_space_timeout_loss_from_other_discarded_samples() {
+        let mut metrics = Value::Null;
+        let mut message = json!({"error":"mix","metrics":{
+            "verified_samples":17600,"gaps":0,"dropped":640,"space_timeouts":1,
+            "max_space_wait_us":42387,"timeout_dropped":640
+        }});
+        let text = worker_message(&message, &mut metrics).unwrap_err();
+        assert!(text.contains("读取超时"));
+        assert_eq!(metrics["max_space_wait_us"], 42387);
+        assert_eq!(metrics["timeout_dropped"], 640);
+        message["metrics"]["timeout_dropped"] = json!(0);
+        assert_ne!(worker_message(&message, &mut metrics).unwrap_err(), text);
     }
 
     #[test]

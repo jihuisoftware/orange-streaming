@@ -78,6 +78,8 @@ struct Buffer {
     dropped: u64,
     space_waits: u64,
     space_timeouts: u64,
+    max_space_wait_us: u64,
+    timeout_dropped: u64,
     gaps: u64,
 }
 impl Buffer {
@@ -305,6 +307,8 @@ pub struct Health {
     pub dropped: u64,
     pub space_waits: u64,
     pub space_timeouts: u64,
+    pub max_space_wait_us: u64,
+    pub timeout_dropped: u64,
     pub gaps: u64,
     pub active: bool,
     pub buffered_ms: u64,
@@ -431,6 +435,8 @@ impl Track {
             dropped: b.dropped,
             space_waits: b.space_waits,
             space_timeouts: b.space_timeouts,
+            max_space_wait_us: b.max_space_wait_us,
+            timeout_dropped: b.timeout_dropped,
             gaps: b.gaps,
             active: b.active && !b.discontinuity,
             buffered_ms: b.data.len() as u64 * 1000 / u64::from(RATE),

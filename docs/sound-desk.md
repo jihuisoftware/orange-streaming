@@ -28,7 +28,7 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.78/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.79/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
 ```
 
@@ -52,12 +52,12 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 在「调音台」运行「音频共享自检」，或在 Windows 免安装版中使用下列命令。选一个新目录，每轮都检查合成音频、节目路由、预览重连和模拟快慢时钟。测试不读取设备。
 
 ```powershell
-node tools/test-support/audio-check.mjs target/portable-0.2.78/orange-streaming.exe target/interop/audio-078 10
+node tools/test-support/audio-check.mjs target/portable-0.2.79/orange-streaming.exe target/interop/audio-079 10
 ```
 
 报告中的 `programme.verified_samples` 是已逐点核对的采样数。首块失败时可能为 0。某项计数缺失表示该项没有读数。自检如果收到媒体进程的错误回执，会区分采样不连续、缓冲丢弃、音频缺口、路由错误和实例变化。只有收到有效就绪回执且实例编号不同，才会提示预览和节目没有共用实例。报告不写入实例编号、设备名称或进程原始消息。
 
-共享缓冲只保留 160 ms。第一次完整读取前，如果队列已有足够的连续采样、再来一包将超出容量且超出部分不多于 1,920 点，订阅端最多等待 40 ms。混音和采集继续工作，清空、断开和超时仍能打断等待。持续过载时仍会报告丢弃。这个机制不能弥补设备中断或长时间调度停顿。
+共享缓冲只保留 160 ms。第一次完整读取前，如果队列已有足够的连续采样、再来一包将超出容量且超出部分不多于 1,920 点，订阅端使用 60 ms 的等待期限。混音和采集继续工作，清空、断开和超时仍能打断等待。持续过载时仍会报告丢弃。这个机制不能弥补设备中断或长时间调度停顿。
 
 ### 节目监听复验
 
@@ -106,9 +106,11 @@ node tools/test-support/audio-check.mjs target/release/orange-streaming.exe targ
 
 ### 短时拥塞与丢弃
 
-预览和节目分别使用自己的订阅读取线程。已经连续取样时，如果新到的一包音频会使本端环形缓冲超过 7,680 点，且只超出 1 至 1,920 点，订阅线程会保留当前这一包，等混音端取走下一块。等待期间不再拉取新包，采集进程、混音线程和其他订阅继续工作。设置的等待期限不超过 40 ms，也受原有 160 ms 数据时限约束。采样的送达时间不随等待顺延。
+预览和节目分别使用自己的订阅读取线程。已经连续取样时，如果新到的一包音频会使本端环形缓冲超过 7,680 点，且只超出 1 至 1,920 点，订阅线程会保留当前这一包，等混音端腾出足够空间。等待期间不再拉取新包，采集进程、混音线程和其他订阅继续工作。等待期限为 60 ms，同时受原有 160 ms 数据时限约束。若第一次读取释放的空间不足，继续沿用同一截止时间。采样的送达时间不随等待顺延。
 
-工作台和调音台在发生等待时显示累计次数。自检报告中的 `programme.space_waits` 表示等待缓冲空间的次数，`programme.space_timeouts` 表示其中超时的次数。等待本身不表示丢音，需同时看缺块和丢弃点数。持续积压时仍会丢弃超出上限的旧数据并报告数量。本端清空期间收到的旧包会被丢弃。场次历史和脱敏诊断的每分钟音频记录保留当时的累计读数。
+工作台和调音台在发生等待时显示累计次数。自检报告中的 `programme.space_waits` 表示等待缓冲空间的次数，`programme.space_timeouts` 表示其中超时的次数。同一包等待两次读取只计一次。
+
+`programme.max_space_wait_us` 是最长实测等待时间，单位为微秒。系统调度可能使实际唤醒晚于期限。`programme.timeout_dropped` 是等待超时后写入该包时仍然溢出的采样点总数，已经包含在丢弃总数内。超时本身不表示丢音。持续积压时仍会丢弃超出上限的旧数据并报告数量。本端清空期间收到的旧包会被丢弃。场次历史和脱敏诊断的每分钟音频记录保留当时的累计读数。
 
 ## 音频输入时钟
 

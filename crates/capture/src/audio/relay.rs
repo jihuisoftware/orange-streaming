@@ -15,6 +15,9 @@ use tokio::{
 
 const DEADLINE: Duration = Duration::from_secs(1);
 const MAX_AGE: Duration = Duration::from_millis(160);
+// A nominal 25 fps read already takes 40 ms. Allow half a tick of
+// scheduling jitter without increasing the ring or extending MAX_AGE.
+const SPACE_WAIT: Duration = Duration::from_millis(60);
 const WAIT: u8 = 0;
 const PCM: u8 = 1;
 const RESET: u8 = 2;
@@ -363,6 +366,8 @@ async fn deliver(
     expected: &mut Option<u64>,
 ) -> bool {
     let received = Instant::now();
+    let start = tokio::time::Instant::now();
+    let deadline = start + SPACE_WAIT.min(MAX_AGE.saturating_sub(at.elapsed()));
     let mut waited = false;
     let mut timed_out = false;
     loop {
@@ -371,6 +376,9 @@ async fn deliver(
                 return false;
             };
             let mut b = shared.lock().unwrap();
+            if waited {
+                b.max_space_wait_us = b.max_space_wait_us.max(start.elapsed().as_micros() as u64);
+            }
             // clear() may have raced either the pull or the wait for room.
             if (epoch != b.epoch || at.elapsed() > MAX_AGE) && p.status < FAILED {
                 *expected = None;
@@ -400,7 +408,9 @@ async fn deliver(
                 && b.dropped == 0
                 && b.gaps == 0
                 && b.reconnects == 0;
-            if !waited
+            // A 30 fps read frees 1,600 samples, sometimes fewer than the
+            // excess. Any further wake must share the same absolute deadline.
+            if !timed_out
                 && p.status == PCM
                 && p.skipped == 0
                 && (starting || (b.active && !b.discontinuity))
@@ -409,25 +419,30 @@ async fn deliver(
                 && b.last
                     .is_some_and(|last| received.saturating_duration_since(last) <= MAX_AGE)
             {
-                b.space_waits = b.space_waits.saturating_add(1);
+                if !waited {
+                    b.space_waits = b.space_waits.saturating_add(1);
+                }
                 b.change.clone().notified_owned()
             } else {
                 if timed_out {
                     b.space_timeouts = b.space_timeouts.saturating_add(1);
                 }
                 // Preserve the original arrival time even after a late wake.
+                let before = b.dropped;
                 if !apply(&mut b, p, id, received) {
                     return false;
+                }
+                if timed_out {
+                    b.timeout_dropped = b
+                        .timeout_dropped
+                        .saturating_add(b.dropped.saturating_sub(before));
                 }
                 *expected = Some(b.epoch);
                 return true;
             }
         };
         waited = true;
-        let limit = MAX_AGE
-            .saturating_sub(at.elapsed())
-            .min(Duration::from_millis(40));
-        timed_out = timeout(limit, space).await.is_err();
+        timed_out = tokio::time::timeout_at(deadline, space).await.is_err();
     }
 }
 
@@ -626,6 +641,188 @@ mod tests {
         track
     }
 
+    // Recreate the 0.2.76 Apple Silicon failure boundary from its counters,
+    // not a trace of the device. The producer emits whole 480-sample packets.
+    #[tokio::test(start_paused = true)]
+    async fn a_late_mixer_after_17600_samples_can_absorb_a_640_sample_excess() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let mut sent = MAX_FRAMES;
+        let mut pcm: Vec<i16> = (0..1600).map(|n| n as i16).collect();
+        for packets in [3, 3, 4, 3, 3, 4, 3, 3, 4, 3] {
+            let end = sent + packets * 480;
+            assert!(
+                deliver(
+                    &owner,
+                    revision(&owner).unwrap(),
+                    71,
+                    Instant::now(),
+                    packet(sent, end),
+                    &mut expected
+                )
+                .await
+            );
+            pcm.extend(track.read_block::<1600>().pcm);
+            sent = end;
+        }
+        assert_eq!(pcm.len(), 17600);
+        assert_eq!(sent, 23520);
+        let end = sent + 5 * 480;
+        assert_eq!(
+            track.0.lock().unwrap().data.len() + end - sent,
+            MAX_FRAMES + 640
+        );
+        let pending = deliver(
+            &owner,
+            revision(&owner).unwrap(),
+            71,
+            Instant::now(),
+            packet(sent, end),
+            &mut expected,
+        );
+        tokio::pin!(pending);
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("producer did not wait for the mixer"),
+            _=tokio::task::yield_now()=>{}
+        }
+        tokio::time::advance(Duration::from_micros(42_387)).await;
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("premature timeout, dropped {} samples",track.health().dropped),
+            _=tokio::task::yield_now()=>{}
+        }
+        pcm.extend(track.read_block::<1600>().pcm);
+        assert!(pending.await);
+        let b = track.0.lock().unwrap();
+        assert_eq!(
+            (b.space_waits, b.space_timeouts, b.gaps, b.dropped),
+            (1, 0, 0, 0)
+        );
+        assert_eq!((b.max_space_wait_us, b.timeout_dropped), (42_387, 0));
+        pcm.extend(b.data.iter().copied());
+        assert_eq!(pcm.len(), 25920);
+        assert!(pcm.iter().enumerate().all(|(i, v)| *v == i as i16));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_read_can_free_the_remainder_within_the_original_wait() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let pending = deliver(
+            &owner,
+            revision(&owner).unwrap(),
+            71,
+            Instant::now(),
+            packet(MAX_FRAMES, MAX_FRAMES + 3520),
+            &mut expected,
+        );
+        tokio::pin!(pending);
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("missing first wait"),
+            _=tokio::task::yield_now()=>{}
+        }
+        tokio::time::advance(Duration::from_millis(12)).await;
+        let first = track.read_block::<1600>();
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("320 samples still need space"),
+            _=tokio::task::yield_now()=>{}
+        }
+        tokio::time::advance(Duration::from_millis(34)).await;
+        let second = track.read_block::<1600>();
+        assert!(pending.await);
+        let b = track.0.lock().unwrap();
+        assert_eq!(
+            (b.space_waits, b.space_timeouts, b.dropped, b.gaps),
+            (1, 0, 0, 0)
+        );
+        assert_eq!(b.max_space_wait_us, 46_000);
+        assert_eq!(b.data.len(), 6400);
+        assert!(
+            first
+                .pcm
+                .iter()
+                .chain(&second.pcm)
+                .chain(&b.data)
+                .enumerate()
+                .all(|(i, v)| *v == (i + 1600) as i16)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn partial_space_does_not_restart_the_timer() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let pending = deliver(
+            &owner,
+            revision(&owner).unwrap(),
+            71,
+            Instant::now(),
+            packet(MAX_FRAMES, MAX_FRAMES + 3520),
+            &mut expected,
+        );
+        tokio::pin!(pending);
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("missing first wait"),
+            _=tokio::task::yield_now()=>{}
+        }
+        tokio::time::advance(Duration::from_millis(35)).await;
+        let first = track.read_block::<1600>();
+        assert_eq!(first.consumed, 1600);
+        tokio::select! {
+            biased;
+            _=&mut pending=>panic!("320 samples still need space"),
+            _=tokio::task::yield_now()=>{}
+        }
+        tokio::time::advance(Duration::from_millis(26)).await;
+        tokio::select! {
+            biased;
+            ok=&mut pending=>assert!(ok),
+            _=tokio::task::yield_now()=>panic!("partial read renewed deadline"),
+        }
+        let h = track.health();
+        assert_eq!(
+            (
+                h.space_waits,
+                h.space_timeouts,
+                h.dropped,
+                h.timeout_dropped
+            ),
+            (1, 1, 320, 320)
+        );
+        assert_eq!(h.max_space_wait_us, 61_000);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn original_pull_age_caps_the_space_wait() {
+        let track = active_track();
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        assert!(
+            deliver(
+                &owner,
+                revision(&owner).unwrap(),
+                71,
+                Instant::now() - Duration::from_millis(135),
+                packet(MAX_FRAMES, MAX_FRAMES + 1760),
+                &mut expected
+            )
+            .await
+        );
+        let h = track.health();
+        assert_eq!(
+            (h.space_waits, h.space_timeouts, h.timeout_dropped),
+            (1, 1, 160)
+        );
+        assert!(h.max_space_wait_us <= 26_000);
+    }
+
     #[tokio::test]
     async fn a_stalled_reader_still_reports_loss_and_never_grows_the_ring() {
         let track = active_track();
@@ -646,6 +843,8 @@ mod tests {
         );
         let h = track.health();
         assert_eq!((h.space_waits, h.space_timeouts, h.dropped), (1, 1, 160));
+        assert_eq!(h.timeout_dropped, 160);
+        assert!(h.max_space_wait_us >= 59_000);
         let b = track.0.lock().unwrap();
         assert_eq!(b.data.len(), MAX_FRAMES);
         assert_eq!(b.data[0], 1760);
