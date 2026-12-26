@@ -190,6 +190,8 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         }
     }
     Ok(Console {
+        video_progress: serde_json::from_value(status["video_progress"].clone())
+            .unwrap_or_default(),
         output_quality: serde_json::from_value(status["output_quality"].clone()).ok(),
         resources: process_reading(&status),
         usage_rejected: r.get("usage_rejected"),

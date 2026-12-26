@@ -215,7 +215,22 @@ pub(super) async fn reconcile(
         .as_i64()
         .unwrap();
     pricing(c, url, a, policy(7500, 0, false)).await;
-    sleep(Duration::from_secs(3)).await;
+    let boundary = std::env::var("ORANGE_TEST_TEAM_CROSS_MINUTE").as_deref() == Ok("1");
+    if boundary {
+        let stop = Instant::now() + Duration::from_secs(65);
+        loop {
+            let status = desk(c, url, a, &id).await;
+            let m = &status["output_quality"]["current"];
+            assert_eq!(m["minute"], 0);
+            if m["duration_ms"].as_u64().unwrap() >= 54_000 {
+                break;
+            }
+            assert!(Instant::now() < stop);
+            sleep(Duration::from_millis(300)).await;
+        }
+    } else {
+        sleep(Duration::from_secs(3)).await;
+    }
     // Receiver 0 is deliberately terminated; receiver 1 stays online until the show stops.
     drop(sinks.remove(0));
     let until = Instant::now() + Duration::from_secs(15);
@@ -231,9 +246,76 @@ pub(super) async fn reconcile(
         assert!(Instant::now() < until);
         sleep(Duration::from_millis(250)).await;
     }
-    sleep(Duration::from_secs(2)).await;
+    let mut pending = None;
+    if boundary {
+        let until = Instant::now() + Duration::from_secs(18);
+        loop {
+            let status = desk(c, url, a, &id).await;
+            let current = &status["output_quality"]["current"];
+            if current["minute"] == 1 && current["duration_ms"].as_u64().unwrap() >= 2200 {
+                assert_eq!(current["lanes"][0]["frames"], 0);
+                let video = &status["video_progress"];
+                let quiet = video[0]["quiet_ms"].as_u64().unwrap();
+                assert!(quiet > 5000 && quiet > current["duration_ms"].as_u64().unwrap());
+                assert!(video[0]["longest_boundary"].is_null());
+                assert!(video[1]["quiet_ms"].as_u64().unwrap() < 1000);
+                pending = Some(quiet);
+                break;
+            }
+            assert!(Instant::now() < until);
+            sleep(Duration::from_millis(200)).await;
+        }
+    } else {
+        sleep(Duration::from_secs(2)).await;
+    }
+    let recovery_start = Instant::now();
     let mut recovered = receivers(tools, dir, &servers[..1], "billing-recovered");
-    wait_outputs(c, url, a, &id, Some(first_connection)).await;
+    let resumed_status = wait_outputs(c, url, a, &id, Some(first_connection)).await;
+    let mut first_frame_ms = None;
+    if boundary {
+        let slots = &resumed_status["video_progress"];
+        assert!(slots[0]["quiet_ms"].as_u64().unwrap() < 1000);
+        assert!(
+            slots[0]["longest_boundary"]["duration_ms"]
+                .as_u64()
+                .unwrap()
+                >= pending.unwrap()
+        );
+        assert!(slots[1]["max_gap_ms"].as_u64().unwrap() < 1000);
+        loop {
+            let image = Command::new(tools.join("ffmpeg"))
+                .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+                .arg(dir.join("billing-recovered-0.flv"))
+                .args([
+                    "-map",
+                    "0:v:0",
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    "scale=64:36",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ])
+                .output()
+                .unwrap();
+            let elapsed = recovery_start.elapsed();
+            assert!(
+                elapsed < Duration::from_secs(30),
+                "no decodable video within 30 s"
+            );
+            if image.status.success()
+                && image.stdout.len() == 64 * 36 * 3
+                && image.stdout.iter().min() != image.stdout.iter().max()
+            {
+                first_frame_ms = Some(elapsed.as_millis());
+                break;
+            }
+            sleep(Duration::from_millis(180)).await;
+        }
+    }
     let model = std::env::var("ORANGE_TEST_TEAM_MODEL").ok();
     let mut quiet_frames = 0;
     if let Some(name) = &model {
@@ -366,6 +448,47 @@ pub(super) async fn reconcile(
     assert_eq!(s["outputs"]["out1"]["frames"], healthy);
     let intermittent = s["outputs"]["out0"]["frames"].as_i64().unwrap();
     assert!(resumed > 15 && intermittent >= resumed && intermittent + 25 < healthy);
+    let response = c
+        .post(format!("{url}/quality.csv"))
+        .bearer_auth(&a.token)
+        .json(&json!({"show":id}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let audit = orange_program::output_minutes::audit::verify(response.as_ref()).unwrap();
+    assert_eq!(audit.video_frames, (intermittent + healthy) as u64);
+    let run = ok(c, url, &a.token, json!({"operation":"runs","id":id})).await;
+    let summary = &run["attempts"][0]["output_quality"];
+    assert_eq!(json!(audit.final_video), summary["video"]);
+    assert_eq!(json!(audit.max_video_gap_ms), summary["max_video_gap_ms"]);
+    assert!(audit.max_video_gap_ms.unwrap() >= 2000);
+    if let Some(quiet) = pending {
+        let gap = audit.longest_boundary.unwrap();
+        assert_eq!((gap.generation, gap.destination), (1, 1));
+        assert!(gap.from_ms < 60000 && gap.to_ms > 60000 && gap.duration_ms >= quiet);
+        assert_eq!(
+            json!(gap),
+            resumed_status["video_progress"][0]["longest_boundary"]
+        );
+        assert_eq!(Some(gap.duration_ms), audit.max_video_gap_ms);
+        assert!(audit.final_video[1].max_gap_ms.unwrap() < 1000);
+        assert_eq!(audit.missing_minutes + audit.open_minutes, 0);
+    }
+    let proof = json!({"cross_minute":boundary,"pending_video_ms":pending,
+        "listener_start_to_decode_ms":first_frame_ms,"network_recovered_frames":resumed,
+        "healthy_frames":healthy,"worker_frames":intermittent,"quality":audit});
+    std::fs::write(dir.join("video-gap.csv"), response).unwrap();
+    std::fs::write(
+        dir.join("video-gap.json"),
+        serde_json::to_vec_pretty(&proof).unwrap(),
+    )
+    .unwrap();
+    eprintln!("Video gap {proof}");
     let pcm = Command::new(tools.join("ffmpeg"))
         .args(["-v", "error", "-xerror", "-i"])
         .arg(dir.join("billing-1.flv"))

@@ -324,6 +324,21 @@ async fn quality_archive(
             assert_eq!(audit.skipped_frames, 2884);
             assert_eq!(audit.retries, 1442);
             assert_eq!(audit.queue_peak, Some(4));
+            // Slot 1 sends one frame per minute. The resource-only minute
+            // is a break in coverage and must not produce a two-minute gap.
+            assert_eq!(audit.max_video_gap_ms, Some(60_000));
+            let longest = audit.longest_boundary.unwrap();
+            assert_eq!(
+                (
+                    longest.generation,
+                    longest.destination,
+                    longest.from_ms,
+                    longest.to_ms
+                ),
+                (2, 1, 1, 60_001)
+            );
+            assert_eq!(audit.final_video[1].last_frame_ms, None);
+            assert_eq!(audit.final_video[1].quiet_ms, (1441 - 77) * 60_000);
             let lines = String::from_utf8_lossy(&bytes);
             let truncated = lines.lines().take(2885).collect::<Vec<_>>().join("\n");
             assert!(orange_program::output_minutes::audit::verify(truncated.as_bytes()).is_err());
@@ -404,6 +419,11 @@ async fn quality_archive(
     assert_eq!(q["open"], 0);
     assert_eq!(q["skipped"], 2882);
     assert_eq!(q["retries"], 1441);
+    assert_eq!(q["max_video_gap_ms"], 60_000);
+    assert_eq!(q["video"][0]["longest_boundary"]["duration_ms"], 60_000);
+    assert_eq!(q["video"][1]["quiet_ms"], (1441 - 77) * 60_000);
+    assert!(q["video"][1]["max_gap_ms"].is_null());
+    assert!(report["attempts"][1]["output_quality"]["video"][0]["longest_boundary"].is_null());
     assert_eq!(report["attempts"][1]["output_quality"]["open"], 1);
     eprintln!(
         "Quality archive: 2885 rows, 1441 observed minutes, gap retained, stale and duplicate writes refused, outsider denied."

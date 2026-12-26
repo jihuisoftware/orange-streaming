@@ -2,6 +2,7 @@
 //! the UI shows just a subset of the execution and resource history.
 use eframe::egui;
 use orange_program::output_minutes::{Report, Summary};
+use orange_program::{output_minutes::video::Video, viewing::SEND_PROGRESS_MS};
 use std::{
     sync::mpsc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -29,7 +30,37 @@ pub(super) fn summary(ui: &mut egui::Ui, s: Option<&Summary>) {
         ));
     }
     if let Some(ms) = s.max_video_gap_ms {
-        ui.weak(format!("同一分钟内最长视频帧发送间隔 {ms} ms"));
+        let label = if s.video.is_empty() {
+            "同一分钟内最长视频帧发送间隔"
+        } else {
+            "最长视频帧发送间隔"
+        };
+        ui.weak(format!("{label} {ms} ms"));
+    }
+    if !s.video.is_empty() {
+        ui.collapsing("逐路视频帧间隔", |ui| {
+            for v in &s.video {
+                ui.label(format!(
+                    "目标 {} · {}",
+                    v.destination,
+                    v.max_gap_ms
+                        .map(|ms| format!("最长间隔 {ms} ms"))
+                        .unwrap_or_else(|| "没有相邻帧记录".to_owned())
+                ));
+                if let Some(gap) = v.longest_boundary {
+                    ui.weak(format!(
+                        "最长跨分钟间隔 {} ms · 本代第 {:.3} 至 {:.3} 秒",
+                        gap.duration_ms,
+                        gap.from_ms as f64 / 1000.,
+                        gap.to_ms as f64 / 1000.
+                    ));
+                }
+                if v.quiet_ms > SEND_PROGRESS_MS {
+                    ui.colored_label(ui.visuals().warn_fg_color, quiet(v));
+                }
+            }
+            ui.weak("只连接同一执行代次内连续、已收尾的分钟与后续记录。未再收到视频帧的尾段单列。");
+        });
     }
     if s.missing != 0 || s.open != 0 {
         ui.colored_label(
@@ -42,7 +73,22 @@ pub(super) fn summary(ui: &mut egui::Ui, s: Option<&Summary>) {
     }
 }
 
-pub(super) fn live(ui: &mut egui::Ui, report: Option<&Report>) {
+fn quiet(video: &Video) -> String {
+    if video.last_frame_ms.is_some() {
+        format!(
+            "目标 {} · 截至采样时已 {:.1} 秒没有新视频帧",
+            video.destination,
+            video.quiet_ms as f64 / 1000.
+        )
+    } else {
+        format!(
+            "目标 {} · 连续观测 {:.1} 秒尚未见视频帧",
+            video.destination,
+            video.quiet_ms as f64 / 1000.
+        )
+    }
+}
+pub(super) fn live(ui: &mut egui::Ui, report: Option<&Report>, video: &[Video]) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -52,6 +98,9 @@ pub(super) fn live(ui: &mut egui::Ui, report: Option<&Report>) {
         return;
     };
     let m = &report.current;
+    for v in video.iter().filter(|v| v.quiet_ms > SEND_PROGRESS_MS) {
+        ui.colored_label(ui.visuals().warn_fg_color, quiet(v));
+    }
     ui.collapsing("本分钟各路发送质量", |ui| {
         ui.weak(format!(
             "本代第 {} 分钟 · 已记录 {:.1} 秒 · 仅反映节点发送情况",
@@ -72,6 +121,11 @@ pub(super) fn live(ui: &mut egui::Ui, report: Option<&Report>) {
                     l.target_fps,
                     m.duration_ms.saturating_sub(l.last_video_ms.unwrap_or(0))
                 ));
+            }
+            if let Some(gap) = video.get(i).and_then(|v| v.longest_boundary)
+                && gap.duration_ms > SEND_PROGRESS_MS
+            {
+                ui.weak(format!("本代最长跨分钟视频帧间隔 {} ms", gap.duration_ms));
             }
             if let Some(mean) = l.mean_queue() {
                 ui.weak(format!(
@@ -169,6 +223,51 @@ pub(super) async fn download(
     .await
 }
 
+#[test]
+fn live_warning_expires_with_its_sample_and_distinguishes_startup() {
+    use orange_program::output_minutes::Minute;
+    let ctx = egui::Context::default();
+    let mut video = Video {
+        destination: 2,
+        quiet_ms: 4700,
+        ..Default::default()
+    };
+    let mut report = Report {
+        observed_at_ms: 1,
+        current: Minute {
+            minute: 1,
+            duration_ms: 700,
+            closed: false,
+            lanes: vec![],
+        },
+        previous: None,
+    };
+    let draw = |r: &Report, v: &Video| {
+        ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default()
+                .show(ctx, |ui| live(ui, Some(r), std::slice::from_ref(v)));
+        })
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+    };
+    let stale = draw(&report, &video);
+    assert!(stale.contains("暂无新的发送质量读数") && !stale.contains("4.7"));
+    report.observed_at_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    assert!(draw(&report, &video).contains("尚未见视频帧"));
+    video.last_frame_ms = Some(56000);
+    assert!(draw(&report, &video).contains("4.7 秒没有新视频帧"));
+    video.quiet_ms = 23;
+    assert!(!draw(&report, &video).contains("没有新视频帧"));
+}
 #[test]
 fn missing_queue_is_not_a_measured_zero() {
     assert!(peak(None, None).contains("无出队"));

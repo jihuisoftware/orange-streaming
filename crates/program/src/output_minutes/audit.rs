@@ -11,6 +11,8 @@ const HEADER: &str = "room,schedule,generation,node,started_unix,minute,duration
 
 #[derive(Debug, Default, Serialize)]
 pub struct Audit {
+    pub longest_boundary: Option<super::video::Gap>,
+    pub final_video: Vec<super::video::Video>,
     pub schedule: i64,
     pub room: i64,
     pub rows: u64,
@@ -180,6 +182,7 @@ pub fn verify(input: impl Read) -> Result<Audit> {
         return Err(INVALID);
     }
     let mut out = Audit::default();
+    let mut timeline = super::video::Timeline::default();
     let mut last: Option<Row> = None;
     let mut has_output = false;
     for value in reader.deserialize::<Row>() {
@@ -271,16 +274,79 @@ pub fn verify(input: impl Read) -> Result<Audit> {
             }
         }
         row.account(&mut out)?;
+        if let (Some(slot), Some(minute), Some(duration)) =
+            (row.destination, row.minute, row.duration_ms)
+        {
+            if slot == 1 {
+                timeline.begin(
+                    row.generation,
+                    minute,
+                    row.configured as usize,
+                    duration,
+                    row.closed == Some('t'),
+                );
+            }
+            let index = (slot - 1) as usize;
+            timeline.observe(
+                index,
+                row.first_video_ms,
+                row.last_video_ms,
+                row.max_video_gap_ms,
+            );
+            let lane = &timeline.lanes()[index];
+            out.max_video_gap_ms = out.max_video_gap_ms.max(lane.max_gap_ms);
+            if let Some(gap) = lane.longest_boundary
+                && out
+                    .longest_boundary
+                    .is_none_or(|g| g.duration_ms < gap.duration_ms)
+            {
+                out.longest_boundary = Some(gap);
+            }
+        }
         out.rows += 1;
         last = Some(row);
     }
-    if last.is_none_or(|r| !r.complete() || r.csv_rows != out.rows) {
+    if last
+        .as_ref()
+        .is_none_or(|r| !r.complete() || r.csv_rows != out.rows)
+    {
         return Err(ORDER);
+    }
+    if last.is_some_and(|r| r.destination.is_some()) {
+        out.final_video = timeline.lanes().to_vec();
     }
     if !has_output {
         out.generations_without_output += 1;
     }
     Ok(out)
+}
+
+#[test]
+fn boundary_gap_excludes_unknown_time_and_new_executions() {
+    // Same v16 CSV schema as the original one-minute exporter.
+    let block = |generation: u64, minute: u64, ms: Option<u64>, closed: &str| {
+        let video = ms
+            .map(|n| format!("1,800,25,{n},{n},"))
+            .unwrap_or_else(|| "0,0,25,,,".into());
+        format!("1,8,{generation},21,123,{minute},60000,{closed},1,{video},0,0,0,0,,,,,,,,,,,,,1,3")
+    };
+    let first = block(1, 0, Some(58_900), "t");
+    let blank = block(1, 1, None, "t");
+    let last = block(1, 2, Some(5100), "f");
+    let data = format!("{HEADER}\n{first}\n{blank}\n{last}\n");
+    let r = verify(data.as_bytes()).unwrap();
+    assert_eq!(r.max_video_gap_ms, Some(66_200));
+    assert_eq!(r.final_video[0].quiet_ms, 54_900);
+    assert_eq!(r.longest_boundary.unwrap().to_ms, 125_100);
+    for changed in [
+        data.replace(&last, &block(2, 0, Some(5100), "f")),
+        data.replace(&last, &block(1, 3, Some(5100), "f")),
+        data.replace(&blank, &block(1, 1, None, "f")),
+        data.replace(&first, &block(1, 0, None, "t")),
+    ] {
+        let other = verify(changed.as_bytes()).unwrap();
+        assert!(other.max_video_gap_ms.is_none() && other.longest_boundary.is_none());
+    }
 }
 
 #[test]

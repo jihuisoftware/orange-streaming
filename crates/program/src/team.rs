@@ -351,6 +351,8 @@ pub struct SceneControl {
 #[derive(Serialize, Deserialize)]
 pub struct Console {
     #[serde(default)]
+    pub video_progress: Vec<crate::output_minutes::video::Video>,
+    #[serde(default)]
     pub output_quality: Option<crate::output_minutes::Report>,
     #[serde(default)]
     pub resources: Option<crate::resources::Minute>,

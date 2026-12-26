@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.85
+cargo xtask verify-portable target/portable-0.2.86
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.85/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.86/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -199,6 +199,19 @@ cargo test --locked -p orange-media-worker --test interop recording::storage_vol
 ## 团队多节点复盘
 
 在各自团队的执行记录中导出[整场质量 CSV](../packaging/windows/team-service.md#逐目标发送质量与整场导出)，逐场运行 `verify-quality`。对照实际收流，检查每次接管的节点编号、起止时间、未收尾和缺失的分钟、队列峰值、帧间隔与资源变化。按分钟归档仅覆盖媒体进程及其目标，不能代替接收器的并发连接记录，也不能证明节点物理隔离或持续观看。
+
+### 单个目标跨分钟中断
+
+Windows 团队回环测试可另设 `ORANGE_TEST_TEAM_CROSS_MINUTE=1`。沿用团队权限与接管测试所需的临时 PostgreSQL、节点程序、中文合成和 FFmpeg，设置新建的 `ORANGE_TEST_SCHEDULE_EVIDENCE` 目录，运行下列命令。仅在独立测试环境执行。
+
+```powershell
+$env:ORANGE_TEST_TEAM_CROSS_MINUTE = "1"
+cargo test --workspace --locked --test tenancy postgres_membership_revocation_and_draft_isolation -- --ignored --exact --test-threads=1 --nocapture
+```
+
+用量核对阶段在本代第 54 秒左右关闭第一个接收器，等待下一分钟超过 2.2 秒，再恢复监听。核对中控中的等待时间、更换连接后的帧间隔、执行记录和 CSV 复算。测试用 FFmpeg 从新接收的文件解码一帧，同时对照健康目标帧数与计量读数。实验数据保存到该次排期目录下的 `video-gap.csv` 和 `video-gap.json`。另一个开关 `ORANGE_TEST_TEAM_ROLLOVER=1` 控制双团队接管测试中健康房间的持续时间，两者可以同时启用。
+
+测试结束后用 `node tools/test-support/team-video-gap.mjs <该次 schedule-* 目录>` 复核。脚本用 CSV 中每个目标的首尾时刻复算交界间隔，核对健康路累计帧数、重连路恢复后的帧数、两份接收文件的首个关键帧和音视频包时间戳，再通过 FFmpeg 完整解码。此脚本只适用于上述双目标受控故障测试。一般场次使用 `orange-team-server verify-quality 文件名.csv`。
 
 ## 尚需独立验收
 

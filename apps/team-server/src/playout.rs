@@ -421,7 +421,9 @@ async fn play(
         .iter()
         .map(|d| d.id.clone())
         .collect::<Vec<_>>();
+    let generation = job.generation as u64;
     let reader = tokio::spawn(async move {
+        let mut live_video = orange_program::output_minutes::video::Live::default();
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
             if let Ok(mut value) = serde_json::from_str::<Value>(&line) {
@@ -451,7 +453,12 @@ async fn play(
                         }
                         if let Some(map) = state.status.as_object_mut() {
                             map.remove("output_quality");
+                            map.remove("video_progress");
                             if let Some(report) = &state.quality {
+                                map.insert(
+                                    "video_progress".into(),
+                                    json!(live_video.update(generation, report)),
+                                );
                                 let mut live = report.clone();
                                 live.previous = None;
                                 map.insert("output_quality".into(), json!(live));

@@ -2,6 +2,7 @@
 //! Positions follow the frozen route order, including destinations with no traffic.
 use serde::{Deserialize, Serialize};
 pub mod audit;
+pub mod video;
 
 pub const PERIOD: u64 = 60_000;
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,8 +164,10 @@ impl Report {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Summary {
+    #[serde(default)]
+    pub video: Vec<video::Video>,
     pub minutes: i64,
     pub missing: i64,
     pub open: i64,
@@ -175,6 +178,37 @@ pub struct Summary {
     pub oldest_ms: Option<i64>,
     pub max_video_gap_ms: Option<i64>,
     pub min_send_fps: Option<f64>,
+}
+
+impl Summary {
+    /// Rows for one execution, in ascending minute order. Sum per-lane
+    /// counters but count the minute itself only once.
+    pub fn append(&mut self, generation: u64, m: &Minute, timeline: &mut video::Timeline) {
+        timeline.push(generation, m);
+        self.video.clear();
+        self.video.extend_from_slice(timeline.lanes());
+        self.minutes += 1;
+        self.missing = (m.minute as i64 + 1).saturating_sub(self.minutes);
+        self.open += i64::from(!m.closed);
+        for (l, video) in m.lanes.iter().zip(&self.video) {
+            self.skipped = self.skipped.saturating_add(l.skipped_frames as i64);
+            self.lagged = self.lagged.saturating_add(l.lagged_packets as i64);
+            self.retries = self.retries.saturating_add(l.retries as i64);
+            if l.queue_reads > 0 {
+                self.peak = self.peak.max(Some(l.queue_peak as i64));
+                self.oldest_ms = self.oldest_ms.max(Some(l.max_age_ms as i64));
+            }
+            self.max_video_gap_ms = self
+                .max_video_gap_ms
+                .max(video.max_gap_ms.and_then(|v| i64::try_from(v).ok()));
+            if let (Some(fps), Some(first), Some(last)) =
+                (l.send_fps(), l.first_video_ms, l.last_video_ms)
+                && last - first >= 5000
+            {
+                self.min_send_fps = Some(self.min_send_fps.map_or(fps, |p| p.min(fps)));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

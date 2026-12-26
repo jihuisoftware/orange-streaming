@@ -40,46 +40,45 @@ pub(crate) async fn summaries(
     id: i64,
     attempts: &mut [Run],
 ) -> Api<()> {
-    let generations: Vec<_> = attempts.iter().map(|r| r.generation).collect();
+    use futures_util::TryStreamExt;
+    use orange_program::output_minutes::{Minute, video::Timeline};
+    let slots: std::collections::HashMap<_, _> = attempts
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r.generation, i))
+        .collect();
+    let generations: Vec<_> = slots.keys().copied().collect();
+    if generations.is_empty() {
+        return Ok(());
+    }
+    // One ordered stream, bounded to the selected attempts. Holding the
+    // entire archive in the response would exceed the desktop body limit.
+    let params: [&(dyn tokio_postgres::types::ToSql + Sync); 3] = [&team, &id, &generations];
     let rows = tx
-        .query(
-            "SELECT m.generation,count(DISTINCT m.minute),
-        max(m.minute)+1-count(DISTINCT m.minute),
-        count(DISTINCT m.minute) FILTER (WHERE NOT m.closed),
-        least(sum((lane->>'skipped_frames')::bigint),9223372036854775807)::bigint,
-        least(sum((lane->>'lagged_packets')::bigint),9223372036854775807)::bigint,
-        least(sum((lane->>'retries')::bigint),9223372036854775807)::bigint,
-        max((lane->>'queue_peak')::bigint) FILTER (WHERE (lane->>'queue_reads')::bigint>0),
-        max((lane->>'max_age_ms')::bigint) FILTER (WHERE (lane->>'queue_reads')::bigint>0),
-        max((lane->>'max_video_gap_ms')::bigint),
-        min(((lane->>'frames')::float8-1)*1000/nullif((lane->>'last_video_ms')::bigint-(lane->>'first_video_ms')::bigint,0))
-            FILTER (WHERE (lane->>'last_video_ms')::bigint-(lane->>'first_video_ms')::bigint>=5000)
+        .query_raw(
+            "SELECT m.generation,m.minute,m.duration_ms,m.closed,m.lanes::text
         FROM os_output_minutes m JOIN os_schedules s ON s.id=m.schedule
-        CROSS JOIN LATERAL jsonb_array_elements(m.lanes) AS lane
         WHERE s.team=$1 AND s.id=$2 AND m.generation=ANY($3)
-        GROUP BY m.generation",
-            &[&team, &id, &generations],
+        ORDER BY m.generation,m.minute",
+            params,
         )
         .await
         .map_err(|_| DB)?;
-    for row in rows {
-        if let Some(run) = attempts
-            .iter_mut()
-            .find(|r| r.generation == row.get::<_, i32>(0))
-        {
-            run.output_quality = Some(Summary {
-                minutes: row.get(1),
-                missing: row.get(2),
-                open: row.get(3),
-                skipped: row.get(4),
-                lagged: row.get(5),
-                retries: row.get(6),
-                peak: row.get(7),
-                oldest_ms: row.get(8),
-                max_video_gap_ms: row.get(9),
-                min_send_fps: row.get(10),
-            });
-        }
+    futures_util::pin_mut!(rows);
+    let mut timeline = Timeline::default();
+    while let Some(row) = rows.try_next().await.map_err(|_| DB)? {
+        let generation: i32 = row.get(0);
+        let index = *slots.get(&generation).ok_or(DB)?;
+        let m = Minute {
+            minute: row.get::<_, i64>(1) as u64,
+            duration_ms: row.get::<_, i32>(2) as u64,
+            closed: row.get(3),
+            lanes: serde_json::from_str(row.get(4)).map_err(|_| DB)?,
+        };
+        attempts[index]
+            .output_quality
+            .get_or_insert_with(Summary::default)
+            .append(generation as u64, &m, &mut timeline);
     }
     Ok(())
 }
