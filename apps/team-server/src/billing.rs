@@ -42,6 +42,36 @@ pub async fn set_policy(
     }
     audit(tx, team, user, "usage_policy_updated", team, &value).await
 }
+/// Mirror the UTC month and integer ceiling of os_bill_lines. This is an
+/// estimate. Only reserve() takes the booking's actual rate snapshot.
+pub(super) async fn estimate(
+    tx: &Transaction<'_>,
+    team: i64,
+    start: i64,
+    seconds: i64,
+    outputs: usize,
+) -> Api<orange_program::team::preflight::Estimate> {
+    let (p, _) = policy(tx, team).await?;
+    if !p.valid() || !(1..=16).contains(&outputs) {
+        return Err(DB);
+    }
+    let month = chrono::DateTime::from_timestamp(start, 0)
+        .ok_or(BAD)?
+        .format("%Y-%m")
+        .to_string();
+    let committed_fen=tx.query_one("SELECT coalesce(sum(cost_fen+reserved_fen),0)::bigint FROM os_bill_lines WHERE team=$1 AND month=$2",
+        &[&team,&month]).await.map_err(|_|DB)?.get(0);
+    let rate = p.programme_fen_hour + p.output_fen_hour * outputs as i64;
+    let additional_fen = (rate * seconds + 3599) / 3600 + p.model_fen_call * p.calls_per_show;
+    Ok(orange_program::team::preflight::Estimate {
+        month,
+        committed_fen,
+        additional_fen,
+        budget_fen: p.budget_fen,
+        deny_over_budget: p.deny_over_budget,
+    })
+}
+
 pub async fn reserve(
     tx: &Transaction<'_>,
     team: i64,

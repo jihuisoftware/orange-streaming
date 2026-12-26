@@ -1,6 +1,7 @@
 //! Trusted playout host. The HTTP service can restart independently of this process.
 mod binding;
 pub(crate) mod leases;
+mod models;
 mod source;
 mod usage;
 use deadpool_postgres::Pool;
@@ -25,6 +26,8 @@ struct Profile {
     name: String,
     #[serde(default)]
     actor: String,
+    #[serde(default)]
+    preflight_models: Vec<String>,
     destinations: Vec<Target>,
 }
 #[derive(Deserialize)]
@@ -65,6 +68,11 @@ impl Output {
             || !(1..=16).contains(&profile.destinations.len())
         {
             return Err("invalid team, room, profile name, actor or destination count".into());
+        }
+        if !models::valid(&profile.preflight_models) {
+            return Err(
+                "preflight_models must contain at most 32 distinct local model tags".into(),
+            );
         }
         let mut destinations = vec![];
         let mut hashes = vec![];
@@ -586,6 +594,16 @@ async fn run_profile(pool: &Pool, out: Output) -> Result<()> {
     );
     std::io::stdout().flush()?;
     let (stop, mut drain) = watch::channel(false);
+    if !out.profile.preflight_models.is_empty() {
+        tokio::spawn(models::monitor(
+            pool.clone(),
+            route,
+            node,
+            runner.clone(),
+            out.profile.preflight_models.clone(),
+            drain.clone(),
+        ));
+    }
     tokio::spawn(async move {
         let _ = tokio::signal::ctrl_c().await;
         stop.send_replace(true);

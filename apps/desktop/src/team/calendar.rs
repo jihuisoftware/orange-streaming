@@ -1,3 +1,6 @@
+mod check;
+#[cfg(test)]
+mod tests;
 use chrono::{Local, NaiveDateTime, TimeZone};
 use eframe::egui;
 use orange_program::team::*;
@@ -36,6 +39,7 @@ pub struct Editor {
     immediate: bool,
     start: String,
     minutes: u32,
+    check: check::Panel,
     request: Option<Booking>,
     stop: Option<i64>,
 }
@@ -55,6 +59,7 @@ impl Default for Editor {
                 .format("%Y-%m-%d %H:%M:%S")
                 .to_string(),
             minutes: 30,
+            check: Default::default(),
             request: None,
             stop: None,
         }
@@ -85,7 +90,14 @@ impl Editor {
     pub fn room(&self) -> Option<i64> {
         self.calendar.as_ref().map(|v| v.room)
     }
+    pub fn invalidate_check(&mut self) {
+        self.check.clear();
+    }
+    pub fn receive_check(&mut self, r: preflight::Report) -> bool {
+        self.check.receive(r)
+    }
     pub fn ack(&mut self) {
+        self.check.clear();
         self.request = None;
         self.stop = None;
     }
@@ -96,6 +108,7 @@ impl Editor {
             .as_ref()
             .is_none_or(|c| c.room != data.room || c.capacity != data.capacity)
         {
+            self.check.clear();
             self.capacity = data.capacity;
         }
         if !data.routes.iter().any(|r| Some(r.id) == self.route) {
@@ -259,17 +272,7 @@ impl Editor {
                             .suffix(" 分钟"),
                     );
                 });
-                if let Some(route) = self.route
-                    && ui
-                        .add_enabled(
-                            valid_scene,
-                            egui::Button::new(format!(
-                                "提交已保存版本 {} 的播出排期",
-                                room.revision
-                            )),
-                        )
-                        .clicked()
-                {
+                if let Some(route) = self.route {
                     let start = if self.immediate {
                         Some(0)
                     } else {
@@ -278,33 +281,41 @@ impl Editor {
                             .and_then(|v| Local.from_local_datetime(&v).single())
                             .map(|v| v.timestamp())
                     };
-                    if let Some(start) = start {
-                        let duration = i64::from(self.minutes) * 60;
-                        if self.request.as_ref().is_none_or(|b| {
-                            b.room != room.id
-                                || b.revision != room.revision
-                                || b.route != route
-                                || b.start != start
-                                || b.duration_secs != duration
-                        }) {
-                            self.request =
-                                crate::production::nonce().ok().map(|request_id| Booking {
-                                    room: room.id,
-                                    revision: room.revision,
-                                    route,
-                                    start,
-                                    duration_secs: duration,
-                                    request_id,
-                                });
-                        }
-                        if let Some(b) = &self.request {
-                            action = Some(Action::Book { booking: b.clone() });
+                    let window = start.map(|s| check::window(room, route, s, self.minutes));
+                    if let Some(op) = self.check.show(ui, window.clone(), status) {
+                        action = Some(op);
+                    }
+                    if ui
+                        .add_enabled(
+                            valid_scene,
+                            egui::Button::new(format!(
+                                "提交已保存版本 {} 的播出排期",
+                                room.revision
+                            )),
+                        )
+                        .clicked()
+                    {
+                        if let Some(w) = window {
+                            if self.request.as_ref().is_none_or(|b| !w.matches(b)) {
+                                self.request =
+                                    crate::production::nonce().ok().map(|request_id| Booking {
+                                        room: w.room,
+                                        revision: w.revision,
+                                        route: w.route,
+                                        start: w.start,
+                                        duration_secs: w.duration_secs,
+                                        request_id,
+                                    });
+                            }
+                            if let Some(b) = &self.request {
+                                action = Some(Action::Book { booking: b.clone() });
+                            } else {
+                                *status = "无法生成排期编号".into();
+                            }
                         } else {
-                            *status = "无法生成排期编号".into();
+                            *status =
+                                "请输入有效且唯一的本机时间，夏令时重复的时刻请改选其他时间".into();
                         }
-                    } else {
-                        *status =
-                            "请输入有效且唯一的本机时间；夏令时重复的时刻请改选其他时间".into();
                     }
                 }
             }

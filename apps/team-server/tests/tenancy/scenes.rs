@@ -353,6 +353,17 @@ pub(crate) async fn verify(dsn: &str, c: &Client, url: &str, tmp: &Path, tools: 
     );
     let mut request = booking(&f, now() + 3, 105, 199);
     request["booking"]["revision"] = 2.into();
+    let mut candidate = request["booking"].clone();
+    candidate.as_object_mut().unwrap().remove("request_id");
+    let check = json!({"operation":"check_booking","check":candidate});
+    let before: orange_program::team::preflight::Report =
+        serde_json::from_value(ok(c, url, &f.token, check.clone()).await).unwrap();
+    assert!(before.issues.is_empty() && !before.presenter && before.ready_workers() > 0);
+    assert_eq!(before.primary_complete, Some(true));
+    assert_eq!(before.backup_complete, Some(true));
+    assert_eq!(before.outputs, 2);
+    report["preflight"] = json!({"idle_workers":before.ready_workers(),"logical_nodes":before.ready_nodes(),
+        "primary_complete":before.primary_complete,"backup_complete":before.backup_complete,"outputs":before.outputs});
     let frozen = ok(c, url, &f.token, request.clone()).await;
     let id = &frozen["id"];
     assert_eq!(frozen["scene_digest"], main);
@@ -397,6 +408,7 @@ pub(crate) async fn verify(dsn: &str, c: &Client, url: &str, tmp: &Path, tools: 
     }
     let cleared = ok(c, url, &f.token, choose(2, None, None)).await;
     assert_eq!(cleared["revision"], 3);
+    assert_eq!(call(c, url, &f.token, check).await.0, StatusCode::CONFLICT);
     assert_eq!(ok(c, url, &f.token, request).await["id"], *id);
     let live = wait_state(c, url, &f, id, "sending").await;
     assert_eq!(live["scene_output"], "primary", "{live}");

@@ -1,3 +1,4 @@
+pub(crate) mod preflight;
 use crate::store::{Api, audit, read_room};
 use axum::http::StatusCode;
 use orange_program::team::{Booking, Calendar, Route, Show};
@@ -214,65 +215,13 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         return one(tx, team, r.get(0)).await;
     }
     let now = clock(tx).await?;
-    let start = if b.start == 0 { now } else { b.start };
-    if start < now || start > now + 366 * 86400 {
-        return Err(BAD);
-    }
-    let end = start + b.duration_secs;
-    let mut room = read_room(tx, team, b.room).await?;
-    if room.revision != b.revision {
-        return Err(CONFLICT);
-    }
-    let route = tx
-        .query_opt(
-            "SELECT targets,actor_digest,needs_source FROM os_routes WHERE team=$1 AND room=$2 AND id=$3",
-            &[&team, &b.room, &b.route],
-        )
-        .await
-        .map_err(|_| DB)?
-        .ok_or(StatusCode::NOT_FOUND)?;
-    let targets: Vec<String> = route.get(0);
-    let scene = room.scene.as_ref().map(|s| s.digest.as_str());
-    let backup = room.backup.as_ref().map(|s| s.digest.as_str());
-    let mut default_digest: Option<&str> = route.get(1);
-    let mut asset = room.asset.as_ref().map(|v| v.digest.as_str());
-    if scene.is_none() && asset.is_none() && route.get::<_, bool>(2) {
-        return Err(BAD);
-    }
-    if let Some(selected) = &room.scene {
-        if let Some(host) = selected.host.as_deref() {
-            if asset.or(default_digest) != Some(host) {
-                return Err(BAD);
-            }
-        } else {
-            asset = None;
-            default_digest = None;
-            // A graphics-only booking must not inherit private scripts, a
-            // model or an unrelated host's voice from the room draft.
-            room.draft.opening.clear();
-            room.draft.rundown = Default::default();
-        }
-        if selected.needs_capture {
-            let voice = asset
-                .or(default_digest)
-                .and_then(|key| room.draft.rundown.presenters.get(key))
-                .map(|p| p.voice.id.as_str())
-                .filter(|id| !id.is_empty());
-            let granted:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_capture_workers WHERE team=$1 AND room=$2 AND route=$3 AND bound_scene=$4 AND
-             ($5::text IS NULL OR voices @> jsonb_build_array(jsonb_build_object('id',$5::text))))",&[&team,&b.room,&b.route,&selected.digest,&voice]).await.map_err(|_|DB)?.get(0);
-            if !granted {
-                return Err(StatusCode::PRECONDITION_FAILED);
-            }
-        }
-        let supported:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_node_workers w JOIN os_node_routes r ON r.node=w.node AND r.route=w.route
-             WHERE w.route=$1 AND w.scene_protocol>=1 AND w.seen_at >= $2::bigint-15)",&[&b.route,&now]).await.map_err(|_|DB)?.get(0);
-        if !supported {
-            return Err(StatusCode::PRECONDITION_FAILED);
-        }
-    }
-    room.draft.rundown.freeze(asset.or(default_digest));
-    room.draft.rundown.validate(true).map_err(|_| BAD)?;
-    for key in &targets {
+    let window = orange_program::team::preflight::Request::from(&b);
+    let (start, end) = window.window(now).ok_or(BAD)?;
+    let source = preflight::source(tx, team, &window, now).await?;
+    source.admit()?;
+    // Only an actual reservation takes destination locks. Re-evaluate
+    // conflicts after acquiring every lock, regardless of earlier checks.
+    for key in &source.targets {
         tx.query_one(
             "SELECT pg_advisory_xact_lock(hashtextextended($1,52391))",
             &[key],
@@ -280,17 +229,19 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         .await
         .map_err(|_| DB)?;
     }
-    let overlap:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_schedules s JOIN os_routes r ON r.id=s.route
-        WHERE s.state IN ('queued','starting','sending','stopping') AND s.starts<$2 AND s.ends>$3 AND (s.room=$1 OR r.targets && $4))",&[&b.room,&end,&start,&targets]).await.map_err(|_|DB)?.get(0);
-    let limit: i32 = tx
-        .query_one("SELECT parallel_limit FROM os_teams WHERE id=$1", &[&team])
-        .await
-        .map_err(|_| DB)?
-        .get(0);
-    if overlap || peak(tx, team, start, end).await? >= i64::from(limit) {
+    if !preflight::check_window(tx, team, &source, start, end)
+        .await?
+        .issues
+        .is_empty()
+    {
         return Err(CONFLICT);
     }
-    let draft = serde_json::to_string(&room.draft).map_err(|_| BAD)?;
+    let scene = source.room.scene.as_ref().map(|s| s.digest.as_str());
+    let backup = source.room.backup.as_ref().map(|s| s.digest.as_str());
+    let asset = source.room.asset.as_ref().map(|s| s.digest.as_str());
+    let default_digest = source.default_digest.as_deref();
+    let targets = &source.targets;
+    let draft = serde_json::to_string(&source.room.draft).map_err(|_| BAD)?;
     let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest,default_actor_digest,scene_digest,backup_digest)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11,$12,$13,$14) RETURNING id",
         &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest,&scene,&backup]).await.map_err(|_|DB)?.get(0);

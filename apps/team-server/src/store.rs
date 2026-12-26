@@ -60,6 +60,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("usage_integrity.sql"),
         include_str!("process_minutes.sql"),
         include_str!("output_minutes.sql"),
+        include_str!("model_checks.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -342,6 +343,9 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         }
         Action::Calendar { room } => {
             Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
+        }
+        Action::CheckBooking { check } => {
+            Reply::BookingCheck(crate::schedule::preflight::inspect(&tx, team, check).await?)
         }
         Action::Book { booking } => {
             Reply::Booking(crate::schedule::book(&tx, team, user.id, booking).await?)

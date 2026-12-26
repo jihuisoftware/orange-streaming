@@ -1,0 +1,115 @@
+//! Exercise the actual calendar buttons. An inspection cannot create a
+//! booking nonce, even when the service reports a clear window.
+use super::*;
+use serde_json::json;
+
+fn frame(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    room: &Room,
+    role: Role,
+    events: Vec<egui::Event>,
+) -> (Vec<(String, egui::Pos2)>, Option<Action>) {
+    let mut op = None;
+    let output = ctx.run(
+        egui::RawInput {
+            focused: true,
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(980., 1370.),
+            )),
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                op = editor.show(ui, room, role, &mut String::new(), "", "");
+            });
+        },
+    );
+    let labels = output
+        .shapes
+        .into_iter()
+        .filter_map(|shape| {
+            if let egui::Shape::Text(label) = shape.shape {
+                let rect = label.visual_bounding_rect().intersect(shape.clip_rect);
+                if rect.is_positive() {
+                    return Some((label.galley.job.text.clone(), rect.center()));
+                }
+            }
+            None
+        })
+        .collect();
+    (labels, op)
+}
+
+fn click(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Action {
+    let (labels, none) = frame(ctx, editor, room, Role::Operator, vec![]);
+    assert!(none.is_none());
+    let pos = labels.into_iter().find(|v| v.0 == label).unwrap().1;
+    let press = |pressed| {
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ]
+    };
+    assert!(
+        frame(ctx, editor, room, Role::Operator, press(true))
+            .1
+            .is_none()
+    );
+    frame(ctx, editor, room, Role::Operator, press(false))
+        .1
+        .unwrap()
+}
+
+#[test]
+fn calendar_checks_are_optional_and_never_submit_or_replace_a_pending_booking() {
+    let room: Room = serde_json::from_value(json!({"id":7,"revision":4,
+        "draft":{"title":"Test","opening":"","rundown":{}}}))
+    .unwrap();
+    let mut editor = Editor {
+        immediate: true,
+        ..Default::default()
+    };
+    editor.apply(serde_json::from_value(json!({"room":7,"capacity":2,"routes":[{"id":11,"name":"Test route","online":true}],"shows":[]})).unwrap());
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let (labels, _) = frame(&ctx, &mut editor, &room, Role::Viewer, vec![]);
+    assert!(!labels.iter().any(|(label, _)| label == "检查排期条件"));
+    let Action::CheckBooking { check } = click(&ctx, &mut editor, &room, "检查排期条件")
+    else {
+        panic!("unexpected booking")
+    };
+    assert!(editor.request.is_none());
+    assert_eq!(check.room, 7);
+    assert_eq!(check.route, 11);
+    assert_eq!(check.start, 0);
+    let report:preflight::Report=serde_json::from_value(json!({"request":check,"checked_at":1,
+        "starts":1,"ends":1801,"outputs":2,"capacity":2,"peak":1,"issues":[],
+        "estimate":{"month":"1970-01","committed_fen":55,"additional_fen":33,"budget_fen":200,"deny_over_budget":true},
+        "workers":[{"node":1,"name":"A","obstacles":[],"model":null}],
+        "primary_complete":true,"backup_complete":null,"actor_complete":null,
+        "needs_capture":false,"presenter":true,"named_voice":false})).unwrap();
+    assert!(editor.receive_check(report.clone()));
+    let (labels, op) = frame(&ctx, &mut editor, &room, Role::Operator, vec![]);
+    assert!(op.is_none() && editor.request.is_none());
+    assert!(labels.iter().any(|(s, _)| s.contains("预计增加 33 分")));
+    let Action::Book { booking } = click(&ctx, &mut editor, &room, "提交已保存版本 4 的播出排期")
+    else {
+        panic!()
+    };
+    assert!(check.matches(&booking));
+    assert_eq!(booking.request_id.len(), 32);
+    let _ = click(&ctx, &mut editor, &room, "检查排期条件");
+    editor.minutes += 1;
+    let (labels, _) = frame(&ctx, &mut editor, &room, Role::Operator, vec![]);
+    assert!(!labels.iter().any(|(s, _)| s.contains("预计增加")));
+    assert!(!editor.receive_check(report));
+    assert_eq!(editor.request.unwrap().request_id, booking.request_id);
+}

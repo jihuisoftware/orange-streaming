@@ -192,6 +192,8 @@
 
 **0.2.107** · [Scene narration](scene-narration.md) adds optional local speech to scene playlists. An operator approves specific card appearances. The worker prepares speech before the first take and uses the programme clock for both orientations and the audio mix. Handing control to a human cancels the remaining lines.
 
+**0.2.108** · [Booking checks](booking-checks.md) assess one saved revision, route and time window before an operator books it. The service checks room and target conflicts, capacity, budget, stored packages and worker capabilities. Optional local model reports are independent of lease renewal. A booking still performs authoritative admission checks.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

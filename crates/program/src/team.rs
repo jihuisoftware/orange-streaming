@@ -1,3 +1,4 @@
+pub mod preflight;
 use crate::rundown::Rundown;
 use serde::{Deserialize, Serialize};
 
@@ -203,6 +204,9 @@ pub enum Action {
     Calendar {
         room: i64,
     },
+    CheckBooking {
+        check: preflight::Request,
+    },
     SetNodeDrain {
         room: i64,
         node: i64,
@@ -253,6 +257,7 @@ impl Action {
             | Self::Calendar { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
+            | Self::CheckBooking { .. }
             | Self::ChooseAsset { .. }
             | Self::ChooseScenes { .. }
             | Self::Console { .. }
@@ -319,6 +324,7 @@ pub enum Reply {
         observations: Vec<crate::viewing::Observation>,
     },
     Calendar(Calendar),
+    BookingCheck(preflight::Report),
     Booking(Show),
     Workspace(Workspace),
     Room(Room),

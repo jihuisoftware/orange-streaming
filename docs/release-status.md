@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.107 交付状态
+# Orange Streaming · 0.2.108 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.108 adds [team booking checks](booking-checks.md) with a read-only time-window and budget estimate, package checks and separate eligibility for each worker. An optional local probe checks only configured model tags. This release migrates the team database to schema 17. Back up before upgrading. Physical multi-node and platform acceptance remain deferred.
 
 Version 0.2.107 adds [scene narration](scene-narration.md). Choose which saved cards to read during a playlist. The studio can use the system Mandarin voice or the visible presenter's voice. Each run requires its own approval. Real broadcast acceptance remains deferred.
 

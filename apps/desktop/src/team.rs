@@ -83,6 +83,9 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::TOO_MANY_REQUESTS => "本场模型请求额度或待处理指令数已达上限",
             StatusCode::UNAUTHORIZED => "成员口令已失效，请重新连接",
             StatusCode::FORBIDDEN => "当前成员没有此权限",
+            StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
+                "房间版本已变化，请刷新房间后重新检查"
+            }
             StatusCode::CONFLICT if matches!(op, Action::Book { .. }) => {
                 "排期冲突：请核对已保存的草稿版本、房间和线路占用，以及团队并发上限"
             }
@@ -92,6 +95,9 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::PRECONDITION_FAILED => "该线路没有在线且支持团队场景的执行端",
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::ChooseScenes { .. }) => {
                 "请检查场景的采集绑定、角色和备用场景"
+            }
+            StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::CheckBooking { .. }) => {
+                "请核对开播时间、时长、模型标签和团队服务版本"
             }
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Book { .. }) => {
                 "请核对场景与角色版本、开播时间、时长和节目单。排期须在未来 366 天内"
@@ -234,6 +240,7 @@ impl Panel {
         match msg {
             Ok(Reply::Preview(_)) => self.status = "预览响应与当前请求不符".into(),
             Err(e) => {
+                self.schedule.invalidate_check();
                 if e.status == Some(StatusCode::UNAUTHORIZED) {
                     self.clear();
                 }
@@ -245,6 +252,15 @@ impl Panel {
                 self.status = e.text;
             }
             Ok(Reply::Workspace(s)) => {
+                if s.member.role == Role::Viewer
+                    || self.room.as_ref().is_some_and(|room| {
+                        !s.rooms
+                            .iter()
+                            .any(|new| new.id == room.id && new.revision == room.revision)
+                    })
+                {
+                    self.schedule.invalidate_check();
+                }
                 if s.member.role == Role::Viewer {
                     self.schedule.console = Default::default();
                 }
@@ -356,6 +372,11 @@ impl Panel {
             }) => {
                 self.schedule.history = Some((id, attempts));
                 self.schedule.observations = observations;
+            }
+            Ok(Reply::BookingCheck(report)) => {
+                if !self.schedule.receive_check(report) {
+                    self.status = "排期设置已更改，请重新检查".into();
+                }
             }
             Ok(Reply::Booking(show)) => {
                 self.schedule.ack();

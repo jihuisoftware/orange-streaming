@@ -1,6 +1,8 @@
 use rand::{RngCore, rngs::OsRng};
 #[path = "tenancy/assets.rs"]
 mod assets;
+#[path = "tenancy/preflight.rs"]
+mod preflight;
 #[path = "tenancy/scheduling.rs"]
 mod scheduling;
 #[path = "tenancy/usage_guard.rs"]
@@ -265,6 +267,7 @@ async fn isolated_database(endurance: bool) {
     }
     let a_key = a["token"].as_str().unwrap();
     let b_key = b["token"].as_str().unwrap();
+    preflight::verify(&dsn, &client, &url, b_key).await;
     usage_guard::verify(&dsn, &client, &url, b_key).await;
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
     let operator = ok(&client, &url, a_key, invite("制作", "operator")).await;

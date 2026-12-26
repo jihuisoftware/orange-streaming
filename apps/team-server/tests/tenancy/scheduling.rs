@@ -28,7 +28,7 @@ fn now() -> i64 {
 fn playout(dsn: &str, file: &Path) -> (Service, i64) {
     playout_with(dsn, file, server())
 }
-fn playout_with(dsn: &str, file: &Path, mut command: Command) -> (Service, i64) {
+pub(super) fn playout_with(dsn: &str, file: &Path, mut command: Command) -> (Service, i64) {
     let mut child = command
         .args(["playout"])
         .arg(file)
