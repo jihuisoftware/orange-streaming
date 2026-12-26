@@ -17,6 +17,7 @@ mod programme;
 mod publish_target;
 #[cfg(windows)]
 mod relay;
+mod resources;
 #[cfg(windows)]
 mod room;
 #[cfg(windows)]

@@ -190,6 +190,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         }
     }
     Ok(Console {
+        resources: process_reading(&status),
         usage_rejected: r.get("usage_rejected"),
         usage_issue: r.get("usage_issue"),
         scene_control: serde_json::from_value(status["scene_control"].clone()).ok(),
@@ -212,6 +213,57 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
             .collect(),
     })
 }
+fn process_reading(status: &Value) -> Option<orange_program::resources::Minute> {
+    serde_json::from_value::<orange_program::resources::Minute>(status.get("resources")?.clone())
+        .ok()
+        .filter(|r| r.valid())
+}
+
+#[test]
+fn resource_status_must_match_the_minute_and_have_only_known_fields() {
+    let mut minute = orange_program::resources::Minute {
+        elapsed_ms: 1,
+        observed_at_ms: 100,
+        missing: 1,
+        ..Default::default()
+    };
+    let mut status = serde_json::json!({"resources":minute});
+    assert_eq!(process_reading(&status), Some(minute));
+    status["resources"]["private"] = "untrusted".into();
+    assert!(process_reading(&status).is_none());
+    minute.minute = 100;
+    assert!(process_reading(&serde_json::json!({"resources":minute})).is_none());
+    assert!(process_reading(&serde_json::json!({})).is_none());
+}
+
+/// Called only inside the transaction that confirmed the current runner,
+/// node and generation. A duplicate heartbeat cannot inflate the counters.
+pub(crate) async fn record_resources(
+    tx: &Transaction<'_>,
+    schedule: i64,
+    generation: i32,
+    status: &Value,
+) -> Result<(), tokio_postgres::Error> {
+    if let Some(row) = process_reading(status) {
+        tx.execute(
+            "INSERT INTO os_process_minutes(schedule,generation,minute,elapsed_ms,stats)
+            VALUES($1,$2,$3,$4,$5::text::jsonb)
+            ON CONFLICT(schedule,generation,minute) DO UPDATE
+            SET elapsed_ms=excluded.elapsed_ms,stats=excluded.stats
+            WHERE excluded.elapsed_ms > os_process_minutes.elapsed_ms",
+            &[
+                &schedule,
+                &generation,
+                &(row.minute as i64),
+                &(row.elapsed_ms as i64),
+                &serde_json::json!(row).to_string(),
+            ],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 pub async fn next(
     tx: &Transaction<'_>,
     id: i64,

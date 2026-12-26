@@ -317,6 +317,21 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     stop(&mut panel);
     let first = state["session_id"].as_str().unwrap();
     let record = orange_sessions::record(&background::root(), 1, first).unwrap();
+    let live_resources: orange_program::resources::Minute =
+        serde_json::from_value(state["resources"].clone()).unwrap();
+    assert!(live_resources.valid() && live_resources.rss_bytes.is_some_and(|n| n > 0));
+    let last = record.resources.last().unwrap();
+    assert!(
+        last.valid()
+            && last.elapsed_ms >= live_resources.elapsed_ms
+            && last.peak_rss_bytes.is_some()
+    );
+    assert!(
+        record
+            .resources
+            .iter()
+            .any(|r| r.cpu_us > 0 && r.measured_ms > 0)
+    );
     assert!(
         record.outputs.is_empty() && record.recordings.len() == 1 && record.recordings[0].complete
     );
@@ -386,6 +401,7 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     assert_eq!(target.retries, 0);
     assert!(target.bytes > 0);
     let result = json!({"version":env!("CARGO_PKG_VERSION"),"connections_before_confirmation":0,"forwarded_while_record_only":0,
+        "rehearsal_resources":last,
         "estimated_recording_bytes_per_hour":estimate.recording_bytes,
         "measured_media_kbps":rates.total,"non_loopback_kbps":rates.network,
         "pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms,"live_bytes":target.bytes,"live_connections":target.connections.total,"live_canvas":target.canvas,

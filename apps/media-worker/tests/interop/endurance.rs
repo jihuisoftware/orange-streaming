@@ -482,6 +482,38 @@ fn controlled_dual_output_soak() {
     let history = orange_sessions::record(&data, 1, ID).unwrap();
     assert_eq!(history.lost, 0);
     assert_eq!(history.outputs.len(), 2);
+    let measured = history.resources.iter().map(|r| r.measured_ms).sum::<u64>();
+    let cpu_us = history.resources.iter().map(|r| r.cpu_us).sum::<u64>();
+    assert!(measured >= seconds * 1000 && cpu_us > 0);
+    assert!(
+        history
+            .resources
+            .iter()
+            .all(|r| r.valid() && r.missing == 0 && r.peak_rss_bytes.is_some())
+    );
+    assert!(
+        history
+            .resources
+            .windows(2)
+            .all(|pair| pair[1].minute == pair[0].minute + 1)
+    );
+    let exported: Vec<_> = std::fs::read_to_string(root.join("diagnostics.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|r| r["type"] == "process_minute")
+        .map(|r| r["stats"].clone())
+        .collect();
+    assert_eq!(json!(exported), json!(history.resources));
+    std::fs::write(
+        root.join("process-minutes.json"),
+        serde_json::to_vec_pretty(&exported).unwrap(),
+    )
+    .unwrap();
+    println!(
+        "Process coverage {}",
+        json!({"observed_ms":measured,"cpu_us":cpu_us,"minutes":exported.len()})
+    );
     for o in &history.outputs {
         assert!(
             o.retries == 0

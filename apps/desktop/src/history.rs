@@ -400,6 +400,13 @@ impl History {
                     self.template = Some((r.opening.clone(), r.rundown.clone(), r.actor.clone()));
                 }
             }
+            crate::resources::history(ui, &r.resources);
+            if r.unreadable_resources > 0 {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!("有 {} 条媒体进程资源记录无法读取。", r.unreadable_resources),
+                );
+            }
             let capture = &r.capture;
             if capture.series > 0 || capture.unreadable > 0 {
                 ui.collapsing(format!("视频采集复盘 · {} 段 · 中断 {} 次 · 恢复 {} 次",capture.series,capture.interruptions,capture.recoveries),|ui|{

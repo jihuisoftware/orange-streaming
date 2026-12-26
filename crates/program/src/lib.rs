@@ -8,6 +8,7 @@ pub mod output;
 pub mod preflight;
 pub mod presenter;
 pub mod recording;
+pub mod resources;
 pub mod rundown;
 pub mod scene;
 pub mod signal;

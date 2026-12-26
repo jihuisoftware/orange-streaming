@@ -72,7 +72,44 @@ for(const [i,canvas] of ["landscape","portrait"].entries()){
         beyond_100ms:offsets.filter(n=>n>100).length,minutes:stats.minutes.length,
         min_minute_mean_fps:Math.min(...minutes.map(m=>m.mean_fps).filter(Number.isFinite))});
 }
-for(const name of ["run.json","metrics.jsonl","diagnostics.jsonl","out0.flv","out1.flv","out0.log","out1.log","out0.sync.json","out1.sync.json","result.json"]){
+const files=["run.json","metrics.jsonl","diagnostics.jsonl","out0.flv","out1.flv","out0.log","out1.log","out0.sync.json","out1.sync.json","result.json"];
+const resourceRows=diag.filter(r=>r.type==="process_minute");
+const [major,minor,patch]=run.worker_version.split(".").map(Number);
+if(resourceRows.length || major>0 || minor>2 || (minor===2 && patch>=80)){
+    const minutes=JSON.parse(read("process-minutes.json"));
+    assert.ok(minutes.length>0 && resourceRows.every(r=>r.unreadable===false));
+    assert.deepEqual(minutes,resourceRows.map(r=>r.stats));
+    const dedicated=[];
+    let cpuUs=0,measured=0,last=0,peak=0,longest=0;
+    for(const [index,row] of minutes.entries()){
+        assert.equal(row.minute,index);
+        assert.ok(row.elapsed_ms>last && row.samples>0 && row.missing===0);
+        assert.equal(Math.floor((row.elapsed_ms-1)/60000),row.minute);
+        assert.ok(row.measured_ms<=row.elapsed_ms-last && row.cpu_us>=0);
+        assert.ok(row.rss_bytes>0 && row.peak_rss_bytes>=row.rss_bytes);
+        if(row.peak_dedicated_bytes!=null){
+            assert.ok(Number.isSafeInteger(row.peak_dedicated_bytes) && row.peak_dedicated_bytes>=0);
+            dedicated.push(row.peak_dedicated_bytes);
+        }
+        measured+=row.measured_ms;
+        cpuUs+=row.cpu_us;
+        peak=Math.max(peak,row.peak_rss_bytes);
+        longest=Math.max(longest,row.longest_gap_ms);
+        last=row.elapsed_ms;
+    }
+    assert.ok(measured>=result.verified_seconds*1000 && cpuUs>0);
+    const begin=telemetry[0],end=telemetry.at(-1);
+    const handleCPU=(end.process.cpu_ms-begin.process.cpu_ms)*100/(end.at_ms-begin.at_ms);
+    // Observation windows differ. Preserve both readings and their differences.
+    report.process={
+        minutes:minutes.length,measured_ms:measured,longest_gap_ms:longest,
+        worker_cpu_percent:cpuUs/(10*measured),handle_cpu_percent:handleCPU,
+        worker_rss_peak_bytes:peak,handle_rss_peak_bytes:report.sampled_peak_bytes,
+        dedicated_minutes:dedicated.length,peak_dedicated_bytes:dedicated.length?Math.max(...dedicated):null
+    };
+    files.push("process-minutes.json");
+}
+for(const name of files){
     const path=join(root,name),sum=createHash("sha256");
     for await(const chunk of createReadStream(path))sum.update(chunk);
     report.files[name]={length:statSync(path).size,sha256:sum.digest("hex")};

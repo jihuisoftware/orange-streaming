@@ -587,6 +587,11 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         json!({"operation":"console","id":first["id"]}),
     )
     .await;
+    assert!(
+        first_control["resources"]["rss_bytes"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    );
     let connection = |control: &Value| {
         control["delivery"]
             .as_array()
@@ -777,6 +782,11 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .await;
     assert_eq!(next["generation"], 2);
+    assert!(
+        next["resources"]["rss_bytes"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    );
     assert_eq!(
         call(
             &client,
@@ -921,6 +931,36 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .await;
     let runs = history["attempts"].as_array().unwrap();
+    assert_eq!(
+        call(
+            &client,
+            &url,
+            &b.token,
+            json!({"operation":"runs","id":first["id"]})
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let mut resources = Vec::new();
+    for run in runs {
+        let values: Vec<orange_program::resources::Minute> =
+            serde_json::from_value(run["resources"].clone()).unwrap();
+        assert!(!values.is_empty() && values.iter().all(|v| v.valid() && v.samples > 0));
+        assert!(
+            values
+                .iter()
+                .any(|v| v.measured_ms > 0 && v.cpu_us > 0 && v.peak_rss_bytes.is_some())
+        );
+        assert!(values.windows(2).all(|m| m[0].minute < m[1].minute));
+        resources.push(json!({"generation":run["generation"],"minutes":values}));
+    }
+    std::fs::write(
+        dir.join("process-minutes.json"),
+        serde_json::to_vec_pretty(&resources).unwrap(),
+    )
+    .unwrap();
+    eprintln!("Team process minutes {}", json!(resources));
     let seen = history["observations"].as_array().unwrap();
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0]["generation"], 2);

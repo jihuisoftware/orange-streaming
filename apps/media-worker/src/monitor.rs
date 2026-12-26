@@ -12,6 +12,7 @@ struct Monitor {
     remote_canvases: Vec<orange_program::canvas::Canvas>,
     history: Option<orange_sessions::Reporter>,
     session: Option<String>,
+    resources: Option<orange_program::resources::Minute>,
     preview_until: Option<Instant>,
     pictures: BTreeMap<orange_program::canvas::Canvas, Value>,
     mode: String,
@@ -69,6 +70,7 @@ pub fn init<'a>(
                 outgoing_pictures,
                 history,
                 session,
+                resources: None,
                 preview_until: None,
                 pictures: BTreeMap::new(),
                 mode: "external".into(),
@@ -271,6 +273,14 @@ pub fn viewed(observation: &orange_program::viewing::Observation) {
     }
 }
 
+pub fn resources(value: orange_program::resources::Minute) {
+    MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock")
+        .resources = Some(value);
+}
 pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -> Value {
     let mut m = MONITOR
         .get()
@@ -308,7 +318,7 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
             out
         })
         .collect();
-    json!({"session_id":m.session,"history":history,"ingest":(m.mode=="external").then(||m.ingest.snapshot(Instant::now())),"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
+    json!({"session_id":m.session,"history":history,"resources":m.resources,"ingest":(m.mode=="external").then(||m.ingest.snapshot(Instant::now())),"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
 }
 
 fn unix_ms() -> u64 {

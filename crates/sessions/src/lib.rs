@@ -2,6 +2,7 @@
 mod answers;
 pub mod background;
 pub mod connections;
+mod resources;
 mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
@@ -190,6 +191,7 @@ fn db(dir: &Path) -> Result<Connection> {
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);")?;
     db.execute_batch(timeline::SCHEMA)?;
+    db.execute_batch(resources::SCHEMA)?;
     db.execute_batch(connections::SCHEMA)?;
     db.execute_batch(answers::SCHEMA)?;
     Ok(db)
@@ -527,6 +529,7 @@ impl Entry {
 }
 enum Work {
     Entry(Entry),
+    Resources(orange_program::resources::Minute),
     Recording(RecordingFile),
     RecordingRun(RecordingRun),
     End(String),
@@ -539,6 +542,14 @@ pub struct Reporter {
     failed: Arc<std::sync::atomic::AtomicBool>,
 }
 impl Reporter {
+    pub fn elapsed_ms(&self) -> u64 {
+        self.start.elapsed().as_millis() as u64
+    }
+    pub fn resources(&self, minute: orange_program::resources::Minute) {
+        if !minute.valid() || self.tx.try_send(Work::Resources(minute)).is_err() {
+            self.lost.fetch_add(1, Ordering::Relaxed);
+        }
+    }
     // Paths belong exclusively to local history. Never put them into the
     // general event stream, stdout, or diagnostics exported by the operator.
     pub fn recording_run(&self, run: RecordingRun) {
@@ -817,6 +828,8 @@ pub fn register_copy(
     Ok(())
 }
 pub struct Record {
+    pub resources: Vec<orange_program::resources::Minute>,
+    pub unreadable_resources: u64,
     pub capture: CaptureSummary,
     pub answers: Vec<Answer>,
     pub recording_runs: Vec<RecordingRun>,
@@ -942,6 +955,8 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                resources: vec![],
+                unreadable_resources: 0,
                 capture: CaptureSummary::default(),
                 answers: vec![],
                 recording_runs: vec![],
@@ -970,6 +985,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         record.rundown = serde_json::from_str(&contents)?;
     }
     record.answers = answers::recent(&tx, id)?;
+    (record.resources, record.unreadable_resources) = resources::recent(&tx, id)?;
     record.capture = CaptureSummary::read(&tx, id)?;
     record.viewing = tx
         .prepare(&format!("{CHECKS} ORDER BY seq DESC LIMIT 200"))?
@@ -1076,6 +1092,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         connections::export(&tx, id, &target, &alias, out)?;
     }
     answers::export(&tx, id, &aliases, out)?;
+    resources::export(&tx, id, out)?;
     each_recording_run(&tx, id, |run| {
         writeln!(
             out,
@@ -1212,6 +1229,8 @@ fn write_events(
                     }
                 }
             }
+        } else if let Some(Work::Resources(minute)) = work {
+            resources::save(&tx, id, minute)?;
         } else if let Some(Work::RecordingRun(run)) = work {
             tx.execute("INSERT INTO recording_runs(session,number,stats) VALUES(?1,?2,?3) ON CONFLICT(session,number) DO UPDATE SET stats=excluded.stats",
                 params![id,run.number,serde_json::to_string(&run)?])?;

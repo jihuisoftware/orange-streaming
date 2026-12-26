@@ -993,6 +993,8 @@ impl Panel {
         let Some(run) = &self.active else {
             return;
         };
+        let resources = serde_json::from_value(s["resources"].clone()).ok();
+        crate::resources::live(ui, resources.as_ref());
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
             ui.horizontal_wrapped(|ui|{

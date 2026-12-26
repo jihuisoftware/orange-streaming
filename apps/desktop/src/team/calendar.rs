@@ -403,6 +403,9 @@ impl Editor {
                                 ms as f64 / 1000.
                             ));
                         }
+                        ui.push_id(("process", s.id, r.generation), |ui| {
+                            crate::resources::history(ui, &r.resources)
+                        });
                         for event in &r.scene_changes {
                             let mode = match event.output.as_str() {
                                 "primary" => "主场景",

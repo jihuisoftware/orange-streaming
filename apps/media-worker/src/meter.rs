@@ -10,7 +10,7 @@ struct Meter {
 }
 static METER: OnceLock<Mutex<Meter>> = OnceLock::new();
 #[cfg(windows)]
-mod gpu;
+pub(crate) mod gpu;
 
 impl Meter {
     fn packet(&mut self, id: &str, bytes: usize, video_frame: Option<u32>) {
@@ -90,7 +90,7 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             "source_origin_ms":d["source_origin_ms"],
             "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
             "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
-        let status = serde_json::json!({"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
+        let status = serde_json::json!({"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
         let event = serde_json::json!({"usage":sample,"operator_status":status});
         if sealed {

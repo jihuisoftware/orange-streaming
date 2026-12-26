@@ -19,6 +19,73 @@ fn target(key: &str) -> Target {
 }
 
 #[test]
+fn worker_minutes_replace_partial_snapshots_and_do_not_cross_rooms() {
+    use orange_program::resources::{Accumulator, Reading};
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    let first = spec(1, 800);
+    let mut run = Journal::begin(dir, &first, "scene", "", &[target("test-key")]).unwrap();
+    let report = run.reporter();
+    let mut samples = Accumulator::default();
+    let mut record_sample = |ms: u64, bytes: u64| {
+        let m = samples
+            .push(
+                ms,
+                1 + ms,
+                Some(Reading {
+                    cpu_us: ms * 500,
+                    rss_bytes: bytes,
+                }),
+                None,
+            )
+            .unwrap();
+        report.resources(m);
+        m
+    };
+    let old = record_sample(0, 100);
+    let baseline = record_sample(5000, 200);
+    report.resources(old);
+    let next = record_sample(65_000, 150);
+    report.resources(baseline);
+    run.close("operator_stop").unwrap();
+    let stored = record(dir, 1, &first.id).unwrap();
+    assert_eq!(stored.resources, [baseline, next]);
+    assert_eq!(stored.resources[0].cpu_percent(), Some(50.));
+    assert!(record(dir, 2, &first.id).is_err());
+    let mut bytes = vec![];
+    export(dir, 1, &first.id, &mut bytes).unwrap();
+    let diagnostic = String::from_utf8(bytes).unwrap();
+    assert!(!diagnostic.contains("test-key") && !diagnostic.contains("test.invalid"));
+    let rows: Vec<_> = diagnostic
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|r| r["type"] == "process_minute")
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1]["stats"], json!(next));
+    let db = rusqlite::Connection::open(dir.join("studio.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE process_minutes SET stats=?1 WHERE session=?2 AND minute=1",
+        rusqlite::params![r#"{"extra":"private-detail"}"#, first.id],
+    )
+    .unwrap();
+    drop(db);
+    let partial = record(dir, 1, &first.id).unwrap();
+    assert_eq!(partial.resources, [baseline]);
+    assert_eq!(partial.unreadable_resources, 1);
+    let mut bytes = vec![];
+    export(dir, 1, &first.id, &mut bytes).unwrap();
+    let clean = String::from_utf8(bytes).unwrap();
+    assert!(clean.contains("\"unreadable\":true") && !clean.contains("private-detail"));
+    let other = spec(2, 801);
+    Journal::begin(dir, &other, "scene", "", &[])
+        .unwrap()
+        .close("operator_stop")
+        .unwrap();
+    assert!(record(dir, 2, &other.id).unwrap().resources.is_empty());
+}
+
+#[test]
 fn checks_track_actual_connections_not_destination_totals_or_the_last_200_events() {
     use orange_program::viewing::{Check, Receiver::*};
     let tmp = tempfile::tempdir().unwrap();

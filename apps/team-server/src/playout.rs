@@ -299,6 +299,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
         )
         .await?;
         media.usage.persist(&tx, job.id, job.generation).await?;
+        crate::control::record_resources(&tx, job.id, job.generation, &media.status).await?;
         Grant::Continue(if media.sent {
             crate::control::next(&tx, job.id, job.generation, &media.status, media.ack).await?
         } else {
@@ -338,6 +339,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
         )
         .await?;
         media.usage.persist(&tx, job.id, job.generation).await?;
+        crate::control::record_resources(&tx, job.id, job.generation, &media.status).await?;
         tx.execute("DELETE FROM os_live_outputs WHERE schedule=$1", &[&job.id])
             .await?;
         tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3

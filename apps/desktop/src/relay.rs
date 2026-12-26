@@ -135,6 +135,8 @@ impl Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    resources: Option<orange_program::resources::Minute>,
     #[serde(skip, default = "Instant::now")]
     received: Instant,
     #[serde(default)]
@@ -1318,6 +1320,7 @@ impl Relay {
                 }
             }
             let elapsed = snapshot.received.elapsed().as_millis() as u64;
+            crate::resources::live(ui, snapshot.resources.as_ref());
             let mut rates = crate::production::capacity::Rates::default();
             for target in &snapshot.destinations {
                 rates.add(

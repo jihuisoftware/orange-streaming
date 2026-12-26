@@ -9,20 +9,19 @@ impl Drop for Query {
         unsafe { PdhCloseQuery(self.0) };
     }
 }
-struct Engines {
+struct Counter {
     query: Query,
     counter: PDH_HCOUNTER,
     prefix: String,
 }
-impl Engines {
-    fn open() -> Option<Self> {
+impl Counter {
+    fn open(path: PCWSTR) -> Option<Self> {
         let mut raw = PDH_HQUERY::default();
         if unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut raw) } != 0 {
             return None;
         }
         let query = Query(raw);
         let mut counter = PDH_HCOUNTER::default();
-        let path = windows::core::w!("\\GPU Engine(*)\\Utilization Percentage");
         if unsafe { PdhAddEnglishCounterW(query.0, path, 0, &mut counter) } != 0 {
             return None;
         }
@@ -33,13 +32,13 @@ impl Engines {
             prefix: format!("pid_{}_", std::process::id()),
         })
     }
-    fn percent(&self) -> Option<f64> {
+    fn values(&self, format: PDH_FMT, mut visit: impl FnMut(&PDH_FMT_COUNTERVALUE)) -> Option<()> {
         if unsafe { PdhCollectQueryData(self.query.0) } != 0 {
             return None;
         }
         let (mut bytes, mut count) = (0u32, 0u32);
         if unsafe {
-            PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut bytes, &mut count, None)
+            PdhGetFormattedCounterArrayW(self.counter, format, &mut bytes, &mut count, None)
         } != PDH_MORE_DATA
             || bytes == 0
             || bytes > 4 * 1024 * 1024
@@ -52,7 +51,7 @@ impl Engines {
         if unsafe {
             PdhGetFormattedCounterArrayW(
                 self.counter,
-                PDH_FMT_DOUBLE,
+                format,
                 &mut bytes,
                 &mut count,
                 Some(items.as_mut_ptr()),
@@ -61,7 +60,6 @@ impl Engines {
         {
             return None;
         }
-        let mut sum = None;
         for item in items.get(..count as usize)? {
             if item.szName.is_null()
                 || !matches!(
@@ -73,17 +71,73 @@ impl Engines {
             }
             let name = unsafe { item.szName.to_string() }.ok()?;
             if name.starts_with(&self.prefix) {
-                let value = unsafe { item.FmtValue.Anonymous.doubleValue };
-                if value.is_finite() && (0.0..=100.0).contains(&value) {
-                    *sum.get_or_insert(0.) += value;
-                }
+                visit(&item.FmtValue);
             }
         }
+        Some(())
+    }
+    fn percent(&self) -> Option<f64> {
+        let mut sum = None;
+        self.values(PDH_FMT_DOUBLE, |item| {
+            // SAFETY: the requested PDH format selects this union field.
+            let value = unsafe { item.Anonymous.doubleValue };
+            if value.is_finite() && (0.0..=100.0).contains(&value) {
+                *sum.get_or_insert(0.) += value;
+            }
+        })?;
+        sum
+    }
+    fn dedicated_bytes(&self) -> Option<u64> {
+        let mut sum = None;
+        self.values(PDH_FMT_LARGE, |item| {
+            // SAFETY: PDH_FMT_LARGE returns a signed 64-bit integer.
+            if let Ok(value) = u64::try_from(unsafe { item.Anonymous.largeValue }) {
+                let total = sum.get_or_insert(0u64);
+                *total = total.saturating_add(value);
+            }
+        })?;
         sum
     }
 }
+
+/// PDH may block while enumerating adapters. Never query from a media task.
+pub(crate) struct Memory(std::sync::mpsc::Receiver<(Instant, Option<u64>)>);
+impl Memory {
+    pub(crate) fn start() -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let _ = std::thread::Builder::new()
+            .name("media-gpu-memory".into())
+            .spawn(move || {
+                let Some(counter) = Counter::open(windows::core::w!(
+                    "\\GPU Process Memory(*)\\Dedicated Usage"
+                )) else {
+                    return;
+                };
+                loop {
+                    let reading = counter.dedicated_bytes();
+                    if tx.send((Instant::now(), reading)).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_secs(4));
+                }
+            });
+        Self(rx)
+    }
+    pub(crate) fn latest(&self) -> Option<u64> {
+        let mut last = self.0.try_recv().ok()?;
+        while let Ok(next) = self.0.try_recv() {
+            last = next;
+        }
+        if last.0.elapsed() <= Duration::from_secs(8) {
+            last.1
+        } else {
+            None
+        }
+    }
+}
 pub(super) fn sample() {
-    let Some(probe) = Engines::open() else {
+    let Some(probe) = Counter::open(windows::core::w!("\\GPU Engine(*)\\Utilization Percentage"))
+    else {
         return;
     };
     let mut previous = Instant::now();

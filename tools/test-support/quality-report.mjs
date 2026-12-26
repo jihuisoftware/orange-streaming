@@ -18,6 +18,17 @@ if(!numeric(time)||!rows.every(r=>numeric(r.at_ms)&&numeric(r.process.rss_bytes)
 const fault=result?.sender_gap;
 const peak=Math.max(...rows.map(r=>r.process.peak_rss_bytes))/1048576;
 const core=(last.process.cpu_ms-first.process.cpu_ms)*100/(last.at_ms-first.at_ms);
+const readings=optional("process-minutes.json");
+let resourceDetail="";
+if(Array.isArray(readings)&&readings.length){
+ const measured=readings.reduce((n,r)=>n+r.measured_ms,0);
+ const cpu=readings.reduce((n,r)=>n+r.cpu_us,0);
+ const memory=n=>numeric(n)?fmt(n/1048576):"—";
+ const lines=readings.map(r=>`<tr><td>${fmt(r.minute+1,0)}</td><td>${fmt(r.samples,0)}</td><td>${fmt(r.missing,0)}</td><td>${fmt(r.measured_ms/1000)}</td><td>${fmt(r.cpu_us/(r.measured_ms*10))}</td><td>${memory(r.rss_bytes)}</td><td>${memory(r.peak_rss_bytes)}</td><td>${memory(r.peak_dedicated_bytes)}</td><td>${fmt(r.longest_gap_ms,0)}</td></tr>`).join("");
+ resourceDetail=`<section><h2>场次记录中的媒体进程资源</h2>
+ <p>有效观测 ${fmt(measured/1000)} 秒，平均 CPU ${fmt(cpu/(10*measured))}%。按进程自行采样计算，采样起止时间与独立测试程序略有差异。内存单位为 MiB，未取得的显存读数用破折号表示。</p>
+ <div style="max-height:340px;overflow:auto"><table><tr><th>分钟</th><th>采样</th><th>缺失</th><th>已测秒数</th><th>CPU %</th><th>末次内存</th><th>内存峰值</th><th>专用显存峰值</th><th>最长间隔 ms</th></tr>${lines}</table></div></section>`;
+}
 const labels=["#69dbbd","#ffb86f"];
 function chart(series,min,max,unit){
  const x=t=>72+t/Math.max(1,time)*798,y=v=>18+(max-v)*118/(max-min);
@@ -115,7 +126,8 @@ const page=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="
 <section><h2>每路发送帧率</h2><p><strong>横屏</strong>　<em>竖屏</em>　${fault?`红色区间为竖屏中断，首次报错到重新发送 ${fmt((fault.end_ms-fault.start_ms)/1000,3)} 秒。接收器重启后 ${fmt(result.receiver_restart_to_data_ms/1000,3)} 秒观测到数据。`:"无读数的时段留空。"}</p>${chart([r=>wide(r)?.video_fps,r=>r.other_state&&r.other_state!=="sending"?undefined:tall(r)?.video_fps],0,32,"fps")}
 <table><tr><th>画幅</th><th>重试</th><th>队列峰值</th><th>漏帧</th><th>积压丢包</th><th>视频包</th><th>音频包</th></tr>${route("横屏",wide,0)}${route("竖屏",tall,1)}</table>
 <small>重试、队列和丢包为最后一次轮询所见的累计值。${fault?"竖屏音视频包只统计恢复后文件。":""}破折号表示尚无数据。</small></section>
-<section><h2>媒体进程工作集</h2>${chart([r=>r.process.rss_bytes/1048576],0,Math.max(32,Math.ceil(peak/16)*16),"MiB")}<small>CPU 以进程用户态和内核态时间之和除以采样间隔计算。未测量 GPU 显存。</small></section>
+<section><h2>媒体进程工作集</h2>${chart([r=>r.process.rss_bytes/1048576],0,Math.max(32,Math.ceil(peak/16)*16),"MiB")}<small>外部测试程序以句柄采样。CPU 以进程用户态和内核态时间之和除以采样间隔计算。该采样未测量显存。</small></section>
+${resourceDetail}
 ${details}${inspect}<footer>本机控制接收端的观测只代表本次运行，真实平台、设备和多节点耐久需要独立核验。该页面为生成时的静态快照。</footer></main></html>`;
 writeFileSync(join(root,"report.html"),page);
 console.log(JSON.stringify({status,samples:rows.length,seconds:time/1000,peakMiB:peak,singleCorePercent:core,wide:wide(last),portrait:tall(last)}))

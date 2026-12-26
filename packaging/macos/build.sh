@@ -34,7 +34,13 @@ mkdir -p "$CARGO_TARGET_DIR"
 export ORANGE_NATIVE_MEDIA_REPORT
 ORANGE_NATIVE_MEDIA_REPORT=$(mktemp -d "$CARGO_TARGET_DIR/media.XXXXXXXX")
 export ORANGE_TEST_SOUND_DESK="$ORANGE_NATIVE_MEDIA_REPORT/mixer"
-cargo test --locked --no-fail-fast --target "$target" -p orange-program -p orange-avatar -p orange-capture -p orange-streaming -p orange-avatar-worker -p orange-media-worker -p orange-sessions
+# Do not schedule the shared camera timing check beside the CPU-heavy
+# decoder tests. Preserve failures even when the ad-hoc build can continue.
+suite_ok=1
+if ! RUST_TEST_THREADS=1 cargo test --locked --no-fail-fast --target "$target" -p orange-program -p orange-avatar -p orange-capture -p orange-streaming -p orange-avatar-worker -p orange-media-worker -p orange-sessions; then
+    suite_ok=0
+    if [ "$distribute" = 1 ]; then exit 1; fi
+fi
 cargo build --release --locked --target "$target" -p orange-streaming -p orange-avatar-worker -p orange-media-worker
 bin="$CARGO_TARGET_DIR/$target/release"
 mkdir -p target/installer
@@ -187,6 +193,10 @@ fi
 if [ "${ORANGE_TEST_STUDIO_TEAM:-0}" = 1 ]; then
     node tools/test-support/team-studio.mjs "$out/team.json" "$target"
     test -s "$out/team.json"
+fi
+if [ "$suite_ok" != 1 ]; then
+    echo "Native regression suite failed" >&2
+    exit 1
 fi
 if [ "$programme_ok" != 1 ]; then
     echo "Synthetic programme trial failed" >&2

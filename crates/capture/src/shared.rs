@@ -808,8 +808,35 @@ mod tests {
         assert_eq!(wait(202).await, marker);
         drop(draft);
         publish(210);
-        sleep(Duration::from_millis(175)).await;
-        assert_eq!(air.sample().frames[&9].get_pixel(0, 0)[0], 210);
+        let published = Instant::now();
+        let deadline = Duration::from_millis(175);
+        let mut first = None;
+        loop {
+            let picture = air.sample();
+            let elapsed = published.elapsed();
+            let colour = picture.frames.get(&9).map(|frame| frame.get_pixel(0, 0)[0]);
+            if colour == Some(210) {
+                first.get_or_insert(elapsed);
+            }
+            if elapsed >= deadline {
+                eprintln!(
+                    "Camera release {}",
+                    serde_json::json!({
+                        "arch":std::env::consts::ARCH,"os":std::env::consts::OS,
+                        "first_us":first.map(|v|v.as_micros()),"observed_us":elapsed.as_micros(),
+                        "last_colour":colour,"same_instance":picture.instances.get(&9)==Some(&marker)
+                    })
+                );
+                assert_eq!(colour, Some(210));
+                assert_eq!(picture.instances.get(&9), Some(&marker));
+                assert!(
+                    first.is_some_and(|at| at <= deadline),
+                    "camera missed 175 ms window: {first:?}"
+                );
+                break;
+            }
+            sleep(Duration::from_millis(5).min(deadline - elapsed)).await;
+        }
         drop(air);
         timeout(Duration::from_secs(2), job)
             .await

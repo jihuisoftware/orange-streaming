@@ -92,7 +92,7 @@ pub(super) async fn verify(dsn: &str, client: &Client, url: &str, outsider: &str
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
         SELECT team,id,'meter-test','meter-test',ARRAY['one','two'],946684800 FROM os_rooms WHERE id=$1

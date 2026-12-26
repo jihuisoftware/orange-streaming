@@ -18,6 +18,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
     let mut attempts: Vec<_> = rows
         .iter()
         .map(|r| orange_program::team::Run {
+            resources: Vec::new(),
             scene_changes: Vec::new(),
             generation: r.get(0),
             runner: r.get(1),
@@ -42,6 +43,26 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
                 sample_48k: row.get(4),
                 elapsed_ms: row.get(5),
             });
+        }
+    }
+    let minutes = tx
+        .query(
+            "SELECT p.generation,p.stats::text FROM os_process_minutes p
+        JOIN os_schedules s ON s.id=p.schedule WHERE s.team=$1 AND s.id=$2
+        ORDER BY p.generation DESC,p.minute DESC LIMIT 1440",
+            &[&team, &id],
+        )
+        .await
+        .map_err(|_| DB)?;
+    for row in minutes.into_iter().rev() {
+        if let Some(run) = attempts
+            .iter_mut()
+            .find(|r| r.generation == row.get::<_, i32>(0))
+            && let Ok(minute) =
+                serde_json::from_str::<orange_program::resources::Minute>(row.get(1))
+            && minute.valid()
+        {
+            run.resources.push(minute);
         }
     }
     Ok(orange_program::team::Reply::Runs {

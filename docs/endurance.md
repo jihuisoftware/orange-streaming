@@ -7,14 +7,26 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.79
+cargo xtask verify-portable target/portable-0.2.80
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.79/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.80/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
 
 如尚无对应版本，先用 `cargo xtask package-portable` 构建一次。已有目录请直接校验。也可以将上面的路径指向需要验收的已安装进程。
+
+## 媒体进程资源记录
+
+从 0.2.80 起，独立工作台和本机房间在播出时显示媒体进程的驻留内存和本分钟平均 CPU。团队场次按当前播出节点的执行代次显示。看到「暂无新资源读数」时，先核对连接和节点时钟。工作台隐藏超过 15 秒或来自未来的读数。未取得数据时不能推断占用为零。
+
+在本机场次详情或团队执行记录中展开「媒体进程资源」。曲线显示各分钟最后一次取得的内存值，表格给出采样峰值和最长采样间隔。中断超过 10 秒或缺少读数时需单独复核。对比预热后的末值、峰值与发送队列，避免只凭个别峰值判断资源增长。
+
+- 每个媒体进程启动时记录基线，随后约每 5 秒采样，正常退出时再采一次。CPU 使用进程用户态与内核态时间之和的增量，除以对应的单调时钟间隔。一个逻辑核心持续占满显示 100%，多线程可能超过 100%。跨分钟区间归入区间结束前最后一毫秒所属的分钟。
+- Windows 记录工作集，macOS 记录驻留集。Windows 另从本进程的 GPU 专用内存计数器取得可用读数，可能没有对应实例。峰值仅取成功采样中的最大值。没有合并桌面、共享采集、模型或独立角色进程的资源。该数据不参与账单。
+- 本机历史保留每分钟一行，界面读取最近 1,440 行，完整诊断 JSONL 另含 `process_minute` 记录。读取异常行时标记 `unreadable`，不复制原始内容。团队服务按排期和代次分别保留节点上报的分钟记录，界面每场最多返回最近 1,440 行。发生崩溃时最后一次上报之后的消耗可能没有记录。
+
+下方持续发送测试还会把场次记录与导出的资源汇总逐条比对，写入 `process-minutes.json`。外部测试进程通过系统句柄另存 `metrics.jsonl`，两者采样时点不同。若显存为空，报告需保留该限制。多进程总占用、实际跨机拓扑和完整 24 小时试验仍需单独测量。
 
 ## 多路容量与发送速率复验
 

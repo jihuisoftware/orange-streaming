@@ -16,6 +16,7 @@ mod output;
 mod playout;
 mod preflight;
 mod recording;
+mod resources;
 mod rtmp;
 mod scenes;
 mod standby;
@@ -1282,6 +1283,10 @@ async fn worker() -> io::Result<()> {
         serde_json::json!({"listening":listener.local_addr()?.to_string(),"control":control_addr}),
     );
     let metered = supervised && room.config.generated();
+    let mut resources = (history.is_some() || metered)
+        .then(|| resources::Sampler::new(history.as_ref().map(|h| h.reporter())));
+    let mut sample_clock = tokio::time::interval(std::time::Duration::from_secs(5));
+    sample_clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     if metered {
         meter::init(
             room.config.destinations.iter().map(|d| d.id.as_str()),
@@ -1312,6 +1317,9 @@ async fn worker() -> io::Result<()> {
     let mut health = tokio::time::interval(std::time::Duration::from_secs(1));
     let reason = loop {
         tokio::select! {
+            _ = sample_clock.tick(), if resources.is_some() => {
+                if let Some(r) = &mut resources { r.sample(); }
+            }
             _ = health.tick(), if background.is_some() => {
                 if let Some(s)=&room.scenes{s.expire_preload(room.standby.frame().revision());}
                 // No desktop may be polling a detached show. Do not leave
@@ -1357,6 +1365,9 @@ async fn worker() -> io::Result<()> {
         }
     };
     keepalive.send_replace(true);
+    if let Some(mut sampler) = resources {
+        sampler.sample();
+    }
     clients.shutdown().await;
     if let Some(job) = native_session {
         let _ = job.await;
