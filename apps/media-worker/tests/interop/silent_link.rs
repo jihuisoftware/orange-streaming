@@ -126,8 +126,17 @@ async fn stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes()
             .as_u64()
             .is_some_and(|n| n < 1000)
     });
-    assert_eq!(resumed["destinations"][0]["connection"], link);
+    let resumed_output = &resumed["destinations"][0];
+    assert_eq!(
+        resumed_output["connection"], link,
+        "resumed {resumed_output}"
+    );
     let after = clock(&wait(&output_addr, |s| clock(s) > before + 3800));
+    let steady = admin(&addr, json!({"command":"snapshot"}));
+    let current = &steady["destinations"][0];
+    assert_eq!(current["connection"], link, "after catch-up {current}");
+    assert_eq!(current["quality"]["lagged_packets"], 0);
+    assert_eq!(current["quality"]["retries"], 0);
     assert!(admin(&addr, check(3))["observation"].is_object());
     command(&source_addr, json!({"command":"shutdown"}));
     wait_exit(&mut generator);
@@ -150,6 +159,7 @@ async fn stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes()
         json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
         "os":std::env::consts::OS,"same_connection":true,"stale_rejected":true,"stalled_ms":old["progress_age_ms"],
         "controlled":log.viewing.len(),"platform_unchecked":log.outputs[0].connections.unchecked,
+        "queue_peak":current["quality"]["queue_peak"],"lagged_packets":current["quality"]["lagged_packets"],
         "received_before_ms":before,"received_after_ms":after})
     );
 }

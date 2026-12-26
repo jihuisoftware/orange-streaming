@@ -33,6 +33,69 @@ fn signed_addresses_preserve_private_bytes_and_reject_ambiguous_keys() {
     }
 }
 
+#[test]
+#[ignore = "packaged worker and local FFmpeg receiver, no platform"]
+fn button_skips_one_backoff_without_changing_recording() {
+    let (dir, mut editor, mut panel) = prepare("manual-retry");
+    panel.open = true;
+    let endpoint = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .to_string();
+    panel
+        .destinations
+        .push(destination(&endpoint, Canvas::Landscape));
+    begin(&mut panel, &editor);
+    let run = panel.active.as_ref().unwrap();
+    let before = wait(run, |s| {
+        s["destinations"][0]["retry_in_ms"]
+            .as_u64()
+            .is_some_and(|n| n > 3200)
+    });
+    assert_eq!(before["recording"]["state"], "recording");
+    let mut receiver = listen(&dir, &endpoint, "retry");
+    thread::sleep(Duration::from_millis(400));
+    let prior = run.state().snapshot;
+    let left = prior["destinations"][0]["retry_in_ms"].as_u64().unwrap();
+    let start = Instant::now();
+    preload::click_in(
+        &egui::Context::default(),
+        &mut panel,
+        &mut editor,
+        "立即重试",
+        &["studio-check"],
+    );
+    let run = panel.active.as_ref().unwrap();
+    let online = wait(run, |s| watch::connection(&s["destinations"][0]).is_some());
+    let sent = start.elapsed().as_millis() as u64;
+    assert!(sent < left, "{sent} ms versus {left} ms");
+    let dest = &online["destinations"][0];
+    assert!(dest["retry_ticket"].is_null());
+    assert_eq!(
+        dest["quality"]["retries"],
+        prior["destinations"][0]["quality"]["retries"]
+    );
+    assert_eq!(watch::routes(&online)[0].status, watch::Status::Pending);
+    let later = wait(run, |s| {
+        s["destinations"][0]["quality"]["media_kbps"]
+            .as_u64()
+            .is_some_and(|r| r > 0)
+    });
+    assert_eq!(before["recording"]["run"], later["recording"]["run"]);
+    assert_eq!(later["recording"]["state"], "recording");
+    assert_eq!(later["destinations"][0]["connection"], dest["connection"]);
+    stop(&mut panel);
+    finish(&mut receiver);
+    assert_eq!(movies(&dir).len(), 1);
+    assert!(dir.join("retry.flv").metadata().unwrap().len() > 4096);
+    println!(
+        "Retry button {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"remaining_ms":left,"send_ms":sent,
+        "recording_run":later["recording"]["run"],"platform_pending":true})
+    );
+}
+
 fn click(ctx: &egui::Context, panel: &mut Panel, editor: &mut Editor, label: &str) {
     preload::click_in(
         ctx,

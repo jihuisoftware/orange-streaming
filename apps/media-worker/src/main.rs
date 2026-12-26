@@ -156,6 +156,10 @@ enum Command {
         id: String,
         enabled: bool,
     },
+    RetryOutput {
+        id: String,
+        expected: u64,
+    },
     Snapshot {
         #[serde(default)]
         canvas: Option<orange_program::canvas::Canvas>,
@@ -549,6 +553,22 @@ fn control(
             let standby = room.local_standby.then(|| room.standby.snapshot());
             let handoff = room.local_handoff.then(|| room.handoff.snapshot());
             let mut s = monitor::snapshot(preview, canvas);
+            if let Some(outputs) = s["destinations"].as_array_mut() {
+                for output in outputs {
+                    if output["state"] == "retrying"
+                        && output["enabled"] == true
+                        && let Some(index) = room
+                            .config
+                            .destinations
+                            .iter()
+                            .position(|d| output["destination"] == d.id)
+                        && let Some((ticket, remaining)) = room.switches[index].pending()
+                    {
+                        output["retry_ticket"] = ticket.into();
+                        output["retry_in_ms"] = remaining.into();
+                    }
+                }
+            }
             if let Some(state) = standby {
                 if state["pending"] == true
                     || s["preview"]["sample_48k"].as_u64() < state["sample_48k"].as_u64()
@@ -593,15 +613,20 @@ fn control(
             stop.send_replace(true);
             serde_json::json!({"stopping":true})
         }
+        Command::RetryOutput { id, expected } => {
+            if let Some(index) = room.config.destinations.iter().position(|d| d.id == id)
+                && room.switches[index].retry(expected)
+            {
+                serde_json::json!({"retry_accepted":expected})
+            } else {
+                serde_json::json!({"error":"retry changed"})
+            }
+        }
         Command::SetEnabled { id, enabled } => {
             let Some(i) = room.config.destinations.iter().position(|d| d.id == id) else {
                 return serde_json::json!({"error":"unknown destination ID"});
             };
-            room.switches[i].send_if_modified(|old| {
-                let changed = *old != enabled;
-                *old = enabled;
-                changed
-            });
+            room.switches[i].set(enabled);
             let event = serde_json::json!({"destination":id,"enabled":enabled});
             monitor::report(event.clone());
             event
@@ -1107,7 +1132,7 @@ async fn worker() -> io::Result<()> {
     let switches = config
         .destinations
         .iter()
-        .map(|_| watch::channel(true).0)
+        .map(|_| output::Switch::default())
         .collect();
     let (script, voice) = if let Some(source) = config.speaking_host() {
         let profile = source

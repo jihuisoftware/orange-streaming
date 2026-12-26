@@ -919,31 +919,50 @@ fn admin(addr: &str, mut cmd: Value) -> Value {
     serde_json::from_str(&line).unwrap()
 }
 
-#[test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "independent FFmpeg network interop and 60-second outage"]
-fn healthy_destination_is_continuous_and_failed_destination_resumes() {
-    let dir = std::env::temp_dir().join(format!(
-        "orange-relay-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-    ));
+async fn healthy_destination_is_continuous_and_failed_destination_resumes() {
+    let dir = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join(format!(
+            "orange-relay-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
     std::fs::create_dir(&dir).unwrap();
     eprintln!("Capture evidence: {}", dir.display());
-    let ports: Vec<_> = (0..2)
-        .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
-        .collect();
-    let servers: Vec<_> = ports
-        .iter()
-        .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()))
-        .collect();
-    drop(ports);
+    // Keep one address for the whole outage. On Windows the restarted
+    // FFmpeg listener may fail to bind the previous port (WSAEACCES).
+    // Each independent receiver instead listens on its own loopback port.
+    let gate = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let sockets = [(); 4].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let [healthy, first, recovered, resumed] = sockets.map(|p| p.local_addr().unwrap());
+    let servers = [healthy, gate.local_addr().unwrap()].map(|a| format!("rtmp://{a}/live"));
+    let (route, mut changes) = tokio::sync::watch::channel(Some(first));
+    let relay = tokio::spawn(async move {
+        while let Ok((mut client, peer)) = gate.accept().await {
+            assert!(peer.ip().is_loopback());
+            let Some(addr) = *changes.borrow_and_update() else {
+                // Actively reject every new session during the outage.
+                continue;
+            };
+            assert!(addr.ip().is_loopback());
+            if let Ok(mut backend) = tokio::net::TcpStream::connect(addr).await {
+                tokio::select! {
+                    _=changes.changed()=>{},
+                    _=tokio::io::copy_bidirectional(&mut client,&mut backend)=>{}
+                }
+            }
+        }
+    });
     let mut a = receiver(&format!("{}/one", servers[0]), &dir, "healthy");
-    let b = receiver(&format!("{}/two", servers[1]), &dir, "before");
+    let b = receiver(&format!("rtmp://{first}/live/two"), &dir, "before");
     let mut worker = Process(
-        Command::new(env!("CARGO_BIN_EXE_orange-media-worker"))
+        Command::new(profiles::worker())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -1026,6 +1045,7 @@ fn healthy_destination_is_continuous_and_failed_destination_resumes() {
     let snapshot = admin(admin_addr, json!({"command":"snapshot"}));
     assert_eq!(snapshot["source"], "publishing");
     assert_eq!(snapshot["destinations"].as_array().unwrap().len(), 2);
+    route.send_replace(None);
     drop(b);
     wait_event(
         &rx,
@@ -1034,9 +1054,70 @@ fn healthy_destination_is_continuous_and_failed_destination_resumes() {
     );
     std::thread::sleep(Duration::from_secs(60));
     let recovery = Instant::now();
-    let mut b2 = receiver(&format!("{}/two", servers[1]), &dir, "recovered");
+    let mut b2 = receiver(&format!("rtmp://{recovered}/live/two"), &dir, "recovered");
+    route.send_replace(Some(recovered));
     wait_event(&rx, |e| sending(e, "b"), Duration::from_secs(30));
     let recovered_in = recovery.elapsed();
+    // Measure receiver recovery while publishing, not just the first write.
+    // Read the flushed local FLV up to the first decoded test-pattern frame.
+    loop {
+        let frame = tool("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-xerror",
+                "-probesize",
+                "32768",
+                "-analyzeduration",
+                "100000",
+                "-i",
+            ])
+            .arg(dir.join("recovered.flv"))
+            .args([
+                "-frames:v",
+                "1",
+                "-an",
+                "-vf",
+                "scale=16:16",
+                "-pix_fmt",
+                "gray",
+                "-f",
+                "rawvideo",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            recovery.elapsed() < Duration::from_secs(30),
+            "no decoded frame within 30 seconds"
+        );
+        if frame.status.success()
+            && frame.stdout.len() == 256
+            && frame.stdout.iter().min() != frame.stdout.iter().max()
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let decoded_in = recovery.elapsed();
+    let during = admin(admin_addr, json!({"command":"snapshot"}));
+    let target = |s: &Value, id: &str| {
+        s["destinations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["destination"] == id)
+            .unwrap()
+            .clone()
+    };
+    let healthy = target(&during, "a");
+    assert_eq!(healthy["connection"], target(&snapshot, "a")["connection"]);
+    assert_eq!(healthy["quality"]["skipped_frames"], 0);
+    assert_eq!(healthy["quality"]["retries"], 0);
+    let restored = target(&during, "b");
+    assert_ne!(restored["connection"], target(&snapshot, "b")["connection"]);
+    assert!(restored["retry_ticket"].is_null());
     std::thread::sleep(Duration::from_secs(3));
     let stopped = admin(
         admin_addr,
@@ -1048,7 +1129,8 @@ fn healthy_destination_is_continuous_and_failed_destination_resumes() {
         |e| e["state"] == "stopped" && e["destination"] == "b",
         Duration::from_secs(3),
     );
-    let mut b3 = receiver(&format!("{}/two", servers[1]), &dir, "resumed");
+    let mut b3 = receiver(&format!("rtmp://{resumed}/live/two"), &dir, "resumed");
+    route.send_replace(Some(resumed));
     admin(
         admin_addr,
         json!({"command":"set_enabled","id":"b","enabled":true}),
@@ -1068,6 +1150,7 @@ fn healthy_destination_is_continuous_and_failed_destination_resumes() {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+    relay.abort();
     for capture in ["healthy", "before", "recovered", "resumed"] {
         let out = tool("ffmpeg")
             .args(["-nostdin", "-v", "error", "-xerror", "-i"])
@@ -1081,6 +1164,9 @@ fn healthy_destination_is_continuous_and_failed_destination_resumes() {
             String::from_utf8_lossy(&out.stderr)
         );
     }
+    let mut results = json!({"version":env!("CARGO_PKG_VERSION"),"outage_seconds":60,
+        "send_ms":recovered_in.as_millis(),"decoded_ms":decoded_in.as_millis(),
+        "healthy_retries":healthy["quality"]["retries"],"retries":restored["quality"]["retries"]});
     for (track, limit) in [("v:0", 0.041), ("a:0", 0.023)] {
         let main = packets(&dir.join("healthy.flv"), track);
         let span = seconds(main.last().unwrap()) - seconds(&main[0]);
@@ -1105,10 +1191,13 @@ fn healthy_destination_is_continuous_and_failed_destination_resumes() {
         if track == "v:0" {
             assert!(recovered[0]["flags"].as_str().unwrap().contains('K'));
         }
+        results[track] = json!({"packets":main.len(),"recovered":recovered.len(),
+            "span_ms":(span*1000.).round() as u64,"max_gap_ms":(max_gap*1000.).round() as u64});
         eprintln!(
             "{track}: {} healthy packets, span={span:.3}s max_gap={max_gap:.3}s, {} matching recovered packets, reconnect={recovered_in:?}",
             main.len(),
             recovered.len()
         );
     }
+    println!("Receiver recovery {results}");
 }

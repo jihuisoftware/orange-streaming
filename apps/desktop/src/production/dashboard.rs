@@ -155,6 +155,24 @@ pub(crate) fn link(
     ui.weak(format!("{feedback} · {info}"))
         .on_hover_text("往返时间只表示 RTMP 控制消息的响应时间，平台播放需独立核验。");
 }
+pub(crate) fn retry_button(
+    ui: &mut egui::Ui,
+    ticket: Option<u64>,
+    remaining_ms: Option<u64>,
+    available: bool,
+) -> Option<u64> {
+    let ticket = ticket.filter(|id| *id > 0)?;
+    let remaining = remaining_ms.filter(|ms| *ms > 0)?;
+    ui.weak(format!("{} 秒内自动重试", remaining.div_ceil(1000)));
+    ui.push_id(("retry", ticket), |ui| {
+        ui.add_enabled(available, egui::Button::new("立即重试"))
+            .on_hover_text("跳过这一路的本次等待。不会断开已经恢复的连接。")
+            .clicked()
+            .then_some(ticket)
+    })
+    .inner
+}
+
 pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &str) {
     let current = super::watch::connection(d).is_some();
     let label = match d["state"].as_str() {

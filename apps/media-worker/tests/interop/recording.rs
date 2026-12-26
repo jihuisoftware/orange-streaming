@@ -3,6 +3,9 @@ use super::*;
 const ID: &str = "aaaabbbbccccdddd1111222233334444";
 #[path = "mp4.rs"]
 mod mp4;
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "retry.rs"]
+mod retry;
 #[path = "silent_link.rs"]
 mod silent_link;
 #[cfg(any(windows, target_os = "macos"))]

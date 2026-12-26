@@ -7,11 +7,38 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo build --release --locked -p orange-media-worker
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/release/orange-media-worker.exe).Path
+cargo xtask verify-portable target/portable-0.2.77
+if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.77/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
+
+如尚无对应版本，先用 `cargo xtask package-portable` 构建一次。已有目录请直接校验。也可以将上面的路径指向需要验收的已安装进程。
+
+## 单路立即重试与外部节目自动恢复
+
+第一项在第二个接收端不可用时等待连续失败，重新开放接收后跳过当前等待。检查过期、重复、跨目标和跨场次的重试请求均被拒绝，健康路保持原连接。结束后原生解码两路接收文件和本地录像。第二项在工作台上实际点击「立即重试」，需要 FFmpeg。第三项使用外部 FFmpeg 节目，检查 60 秒中断后的自动恢复。重复运行时为工作台测试另建空目录。
+
+```powershell
+cargo test --locked -p orange-media-worker --test interop recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection -- --ignored --exact --nocapture
+$env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/retry-$([guid]::NewGuid())").FullName
+cargo test --locked -p orange-streaming --bin orange-streaming production::tests::publish::button_skips_one_backoff_without_changing_recording -- --ignored --exact --nocapture
+cargo test --locked -p orange-media-worker --test interop healthy_destination_is_continuous_and_failed_destination_resumes -- --ignored --exact --nocapture
+```
+
+第三项让一路固定的回环地址中断转发，关闭旧接收器，中断期间拒绝新会话。60 秒后启动新接收器并恢复转发。每次接收用独立端口，避免 Windows 拒绝复用旧监听端口。回环转发器不解码或修改媒体。以启动新接收器前为起点，`send_ms` 记录首次收到发送进度，`decoded_ms` 记录 FFmpeg 从仍在增长的接收文件中首次解出测试画面，须小于 30 秒。正常播出的一路还要检查时间戳连续，恢复路的关键帧和媒体包内容须与正常路相符。本机恢复时间不能替代平台播放器测量。
+
+### 外部输入暂停后集中恢复
+
+使用同一个外部节目连接暂停向转推端送入数据，期间套接字保持打开。确认发送进度超过 3 秒未更新后，原连接不能登记新的观看结果。随后恢复转发全部积压数据，检查媒体仍从原连接发出、发送队列无溢出且接收端录像继续增长。打印的 `queue_peak` 是发送队列的消息数峰值，不是时间。
+
+```powershell
+cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
+```
+
+有转推目标时，若 24 个接流事件在 10 ms 内集中到达，接流任务等候一个 1 ms 计时器，让发送任务有机会消化积压。实际等待时间受系统调度影响。没有增加队列容量，也不等待特定目标的网络回复。持续过载或网络中断时仍可能需要重新连接并等待关键帧。
 
 ## 单个画幅编码中断
 

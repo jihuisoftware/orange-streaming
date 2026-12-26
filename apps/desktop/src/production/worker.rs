@@ -174,6 +174,7 @@ impl Connection {
             return Err(match error.as_str() {
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",
+                Some("retry changed") => "这次重试等待已结束，请核对当前连接",
                 Some("audio input unavailable" | "invalid audio input") => {
                     "新音频设备不可用，请重新选择"
                 }
@@ -401,6 +402,9 @@ impl Run {
             for output in outputs {
                 if let Some(age) = output["progress_age_ms"].as_u64() {
                     output["progress_age_ms"] = age.saturating_add(elapsed).into();
+                }
+                if let Some(left) = output["retry_in_ms"].as_u64() {
+                    output["retry_in_ms"] = left.saturating_sub(elapsed).into();
                 }
             }
         }

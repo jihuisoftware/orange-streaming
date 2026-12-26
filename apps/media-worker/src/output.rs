@@ -1,8 +1,10 @@
 mod feedback;
+mod retry;
 use crate::config::Destination;
 use crate::rtmp::{Feed, Headers, Message, Result, Socket, handshake};
 use bytes::Bytes;
 use feedback::{Feedback, LinkError};
+pub use retry::Switch;
 use rml_rtmp::handshake::PeerType;
 use rml_rtmp::sessions::{
     ClientSession, ClientSessionConfig, ClientSessionEvent as Event, ClientSessionResult as Item,
@@ -29,6 +31,7 @@ impl std::error::Error for TlsHandshake {}
 
 #[derive(Default)]
 struct Quality {
+    backoff: retry::Backoff,
     retries: u64,
     skipped_frames: u64,
     previous_video: Option<u64>,
@@ -49,7 +52,8 @@ impl Quality {
     }
 }
 
-pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch::Receiver<bool>) {
+pub async fn run(dest: Destination, feed: Feed, control: retry::Control) {
+    let retry::Control { mut enabled, delay } = control;
     let mut quality = Quality::default();
     let secure = dest.url().is_ok_and(|url| url.scheme() == "rtmps");
     crate::monitor::report(
@@ -59,6 +63,7 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
     loop {
         if !*enabled.borrow_and_update() {
             quality.previous_video = None;
+            quality.backoff.reset();
             status(&dest.id, "stopped", 0);
             if enabled.changed().await.is_err() {
                 return;
@@ -79,7 +84,7 @@ pub async fn run(dest: Destination, feed: Feed, mut enabled: tokio::sync::watch:
                 quality.retries+=1;
                 crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"retrying","error_kind":kind,"quality":quality.counters()}));
                 tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(1)) => (),
+                    _ = delay.wait(quality.backoff.next()) => (),
                     changed = enabled.changed() => if changed.is_err() {return;},
                 }
             }
@@ -315,6 +320,9 @@ async fn forward(dest: &Destination, feed: &Feed, quality: &mut Quality) -> Resu
                     let len = data.len();
                     let frame=(video && data.get(1)==Some(&1)).then_some(ts);
                     publisher.media(video,elapsed,data).await?;
+                    if first {
+                        quality.backoff.reset();
+                    }
                     crate::meter::packet(&dest.id,len,frame);
                     attempt.bytes += len as u64;
                     if let Some(number)=packet.video_number {

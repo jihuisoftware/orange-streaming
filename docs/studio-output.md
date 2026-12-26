@@ -125,6 +125,12 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 
 ## 推流连接与恢复
 
+如果一路提示「断线重试」或「正在重连」，先看错误原因。恢复网络或接收器后，可等待倒计时结束，也可点击该路的「立即重试」。不用停止其他路、录像或当前节目。
+
+- 首次失败后等待 1 秒。连续未能发出媒体时，下一次等待 2 秒，此后每次等待 4 秒。重新发出媒体或手动停用后，下一次失败从 1 秒开始。倒计时只计算再次连接前的等待时间，后续握手、等待关键帧和播放器缓冲另计。
+- 「立即重试」只跳过当前一次等待。网络、账号和密钥问题仍需在相应平台处理。等待已结束时，旧点击不会断开新连接。主动停用后请使用「重新连接」或「恢复推流」。如果外部节目断开，请先恢复上游输入。
+- 发送恢复后，在平台播放器检查画面和声音。即使先前核验过，连接编号变化后也须重新登记。自动重试和手动重试使用同一套证书校验。
+
 每个目标独立连接、重试和等待关键帧。输出面板中的往返时间来自 RTMP 控制消息，建立连接时间包含 TCP、适用的 TLS 握手及 RTMP 发布协商。等待关键帧从接受发布到取得本次连接首个可用的视频关键帧计算。这些读数不能证明观众已经收到画面。
 
 - 对端曾正确回复探测后，若连续至少 8 秒既未收到有效探测回复，也未收到前进的数据确认，工作台会在下一次检查时仅重连这一路。尚未确认支持探测的接收端最多探测四次，不会仅因未回复而反复重连。此类接收端的故障仍依赖读写错误、超时或队列积压发现。
@@ -148,7 +154,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.76/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.77/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 

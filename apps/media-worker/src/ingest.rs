@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
@@ -27,7 +27,7 @@ pub struct Room {
     pub script: Option<crate::playout::Player>,
     pub voice: Option<crate::live_voice::Voice>,
     pub config: Config,
-    pub switches: Vec<watch::Sender<bool>>,
+    pub switches: Vec<output::Switch>,
     pub publisher: Semaphore,
 }
 
@@ -37,6 +37,27 @@ impl Room {
         if let Some(voice) = &self.voice {
             voice.cancel();
         }
+    }
+}
+
+// A paused publisher can release seconds of valid audio/video in a single
+// socket read burst. Give the independent senders time to run before the
+// producer laps the 128-packet broadcast ring. Never wait on a particular
+// receiver: slow or stalled outputs still use their own drop/reconnect path.
+#[derive(Default)]
+struct Burst {
+    start: Option<Instant>,
+    count: u8,
+}
+impl Burst {
+    fn needs_break(&mut self, now: Instant) -> bool {
+        let start = *self.start.get_or_insert(now);
+        self.count += 1;
+        if self.count < 24 {
+            return false;
+        }
+        *self = Self::default();
+        now.duration_since(start) < Duration::from_millis(10)
     }
 }
 
@@ -52,6 +73,7 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
     events.extend(session.handle_input(&remaining).map_err(io::Error::other)?);
     let mut buf = [0; 16384];
     let admission = Instant::now();
+    let mut burst = Burst::default();
     let result = async {
         loop {
             while let Some(item) = events.pop_front() {
@@ -125,6 +147,12 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
                 if let Some(id) = accept {
                     events.extend(session.accept_request(id).map_err(io::Error::other)?);
                 }
+                if permit.is_some()
+                    && !room.switches.is_empty()
+                    && burst.needs_break(Instant::now())
+                {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
             }
             if permit.is_none() && admission.elapsed() > Duration::from_secs(10) {
                 return Err(io::ErrorKind::TimedOut.into());
@@ -143,4 +171,25 @@ pub async fn receive(mut tcp: TcpStream, room: Arc<Room>) -> Result<()> {
         crate::monitor::report(serde_json::json!({"source":"idle"}));
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normal_ingest_never_waits_and_a_catch_up_burst_yields_in_small_batches() {
+        let start = Instant::now();
+        let mut burst = Burst::default();
+        for i in 0..240u64 {
+            assert!(!burst.needs_break(start + Duration::from_millis(i * 8)));
+        }
+        let next = start + Duration::from_secs(5);
+        for i in 1..=240 {
+            assert_eq!(burst.needs_break(next), i % 24 == 0);
+        }
+        for i in 0..24 {
+            assert!(!burst.needs_break(next + Duration::from_millis(i)));
+        }
+    }
 }

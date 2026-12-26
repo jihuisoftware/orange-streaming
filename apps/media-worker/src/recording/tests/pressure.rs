@@ -243,7 +243,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
         script: None,
         voice: None,
         config,
-        switches: vec![watch::channel(true).0, watch::channel(true).0],
+        switches: vec![Default::default(), Default::default()],
         publisher: Semaphore::new(1),
     });
     Fixture {

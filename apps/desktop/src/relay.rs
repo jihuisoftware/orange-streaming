@@ -81,6 +81,7 @@ enum Action {
         Box<preflight::Task>,
     ),
     Toggle(String, bool),
+    RetryOutput(String, u64),
     Speak(String, String),
     Interrupt,
     Stop,
@@ -99,6 +100,10 @@ struct Output {
     quality: Value,
     #[serde(default)]
     progress_age_ms: Option<u64>,
+    #[serde(default)]
+    retry_ticket: Option<u64>,
+    #[serde(default)]
+    retry_in_ms: Option<u64>,
     #[serde(default)]
     connection: i64,
     #[serde(default)]
@@ -201,6 +206,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "no live presenter" => "本场没有可交接的角色",
             "programme changed" => "节目播放位置已改变，请查看当前段后重试",
             "stale session" => "当前场次已更换，请刷新中控后重试",
+            "retry changed" => "这次重试等待已结束，请核对当前连接",
             "scene changed" => "其他操作已切换场景，请核对播出画面后重试",
             "scene change pending" => "上一场景正在切换，请稍候",
             "recording changed" => "本场已经开始新一次录制，旧指令未执行，请核对录制状态",
@@ -429,6 +435,9 @@ impl Manager {
             Action::Interrupt => json!({"command":"interrupt"}),
             Action::Toggle(id, enabled) => {
                 json!({"command":"set_enabled","id":id,"enabled":enabled})
+            }
+            Action::RetryOutput(id, expected) => {
+                json!({"command":"retry_output","id":id,"expected":expected})
             }
             Action::Stop => json!({"command":"shutdown"}),
         };
@@ -1355,6 +1364,17 @@ impl Relay {
                         .clicked()
                     {
                         action = Some(Action::Toggle(target.destination.clone(), !target.enabled));
+                    }
+                    if target.enabled
+                        && target.state == "retrying"
+                        && let Some(expected) = crate::production::dashboard::retry_button(
+                            ui,
+                            target.retry_ticket,
+                            target.retry_in_ms.map(|v| v.saturating_sub(elapsed)),
+                            !self.busy,
+                        )
+                    {
+                        action = Some(Action::RetryOutput(target.destination.clone(), expected));
                     }
                 });
                 if target.enabled && (target.state != "sending" || connection.is_some()) {

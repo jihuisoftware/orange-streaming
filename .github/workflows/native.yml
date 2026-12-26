@@ -106,6 +106,12 @@ jobs:
           $report = cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Viewer freshness .*"stale_rejected":true')) { throw 'Missing viewer freshness verification' }
+      - name: Retry one failed destination and decode both local receivers
+        run: |
+          $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $report = cargo test --locked -p orange-media-worker --test interop recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Manual retry .*"duplicate_rejected":true')) { throw 'Missing isolated manual retry verification' }
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -130,13 +136,13 @@ jobs:
           7z e $archive "-o$mesa" 'x64/opengl32.dll' 'x64/libgallium_wgl.dll'
           if ($LASTEXITCODE -ne 0) { throw 'Could not extract the OpenGL runtime' }
           Get-FileHash -LiteralPath "$mesa/opengl32.dll","$mesa/libgallium_wgl.dll"
-      - name: Exercise clean installation, busy upgrade, rollback and removal
+      - name: Build the pinned 0.2.62 baseline installer
         if: github.event_name != 'pull_request'
         run: |
           $ErrorActionPreference = 'Stop'
           $current = @(Get-ChildItem -LiteralPath target/installer -Filter '*.msi' -File)
           if ($current.Count -ne 1) { throw 'Unexpected packages before baseline build' }
-          $env:ORANGE_TEST_MSI_CURRENT = $current[0].FullName
+          "ORANGE_TEST_MSI_CURRENT=$($current[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $env:CARGO_TARGET_DIR = (Resolve-Path target).Path
           Push-Location -LiteralPath target/installer-baseline
           try {
@@ -146,6 +152,13 @@ jobs:
           } finally {
             Pop-Location
           }
+          Get-FileHash -LiteralPath target/installer/OrangeStreaming-0.2.62-x64.msi
+      - name: Exercise clean installation, busy upgrade, rollback and removal
+        if: github.event_name != 'pull_request'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Test-Path -LiteralPath $env:ORANGE_TEST_MSI_CURRENT -PathType Leaf)) { throw 'Missing current installer' }
+          $env:CARGO_TARGET_DIR = (Resolve-Path target).Path
           $env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.62-x64.msi).Path
           $env:ORANGE_TEST_PER_USER_INSTALL = '1'
           # Only the legacy baseline uses the Mesa runtime. Use its CPU
@@ -244,6 +257,17 @@ jobs:
           set -o pipefail
           cargo test --target "$host" --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture | tee "$RUNNER_TEMP/viewer-freshness.log"
           grep -q 'Viewer freshness .*"stale_rejected":true' "$RUNNER_TEMP/viewer-freshness.log"
+      - name: Retry one failed destination and decode both local receivers
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          test -x "$1"
+          export ORANGE_TEST_PROGRAM_WORKER="$1"
+          set -o pipefail
+          cargo test --target "$host" --locked -p orange-media-worker --test interop recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection -- --ignored --exact --nocapture | tee "$RUNNER_TEMP/manual-retry.log"
+          grep -q 'Manual retry .*"duplicate_rejected":true' "$RUNNER_TEMP/manual-retry.log"
       - name: Verify recording isolation on a full 96 MiB disposable image
         if: "!cancelled() && github.event_name != 'pull_request' && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

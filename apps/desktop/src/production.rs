@@ -1040,6 +1040,19 @@ impl Panel {
                                 json!({"command":"set_enabled","id":row.id,"enabled":disabled}),
                             );
                         }
+                        if !disabled
+                            && d["state"] == "retrying"
+                            && let Some(expected) = dashboard::retry_button(
+                                ui,
+                                d["retry_ticket"].as_u64(),
+                                d["retry_in_ms"].as_u64(),
+                                !self.ending,
+                            )
+                        {
+                            run.send(
+                                json!({"command":"retry_output","id":row.id,"expected":expected}),
+                            );
+                        }
                     });
                     #[cfg(any(windows, target_os = "macos"))]
                     if let Some(session) = s["session_id"].as_str()
