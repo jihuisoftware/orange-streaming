@@ -206,6 +206,8 @@
 
 **0.2.114** · [Media playback ranges](media-trim.md) let a layer play an excerpt of a video or audio file. Poster frames, playback, subtitle timing and media-end automation follow the same selection.
 
+**0.2.115** · [Preview seeking](media-seek.md) gives each draft media layer a timeline, timecode controls and SRT navigation within its selected range. Persistent playback edits still require explicit application. The live programme runs on its own clock.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

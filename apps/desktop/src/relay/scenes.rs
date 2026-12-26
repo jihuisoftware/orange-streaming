@@ -83,6 +83,13 @@ impl Editor {
     ) {
         (&self.saved, self.media.image_store())
     }
+    #[cfg(test)]
+    pub(crate) fn preview_samples(&self, id: u32) -> Option<(u64, &[[u8; 4]])> {
+        Some((
+            self.media.displayed_sample(id)?,
+            self.preview.as_ref()?.pixels.as_chunks::<4>().0,
+        ))
+    }
     pub fn saved_scenes(&self) -> Vec<Scene> {
         self.saved.scenes.clone()
     }
@@ -762,7 +769,7 @@ impl Editor {
             });
         }
         let p = self.preview.as_mut().unwrap();
-        if p.tick != tick {
+        if self.media.take_redraw() || p.tick != tick {
             p.mixer
                 .render_timed(sample, &mut p.pixels, &self.capture.frames.frames, |id| {
                     self.media.displayed_sample(id)

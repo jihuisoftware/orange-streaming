@@ -170,6 +170,13 @@ pub struct Playback {
 }
 
 impl Playback {
+    /// Available source samples for manual preview, including the in point
+    /// but excluding the out point and any padding in the final block.
+    pub fn source_range(&self) -> Option<std::ops::Range<u64>> {
+        let start = self.trim.start();
+        let end = start.checked_add(self.duration)?.min(self.file_duration);
+        (start < end).then_some(start..end)
+    }
     /// The transport uses elapsed samples within the excerpt. The editor
     /// and subtitle tracks address the original file's presentation clock.
     pub fn source_position(&self) -> u64 {

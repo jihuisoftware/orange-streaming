@@ -150,18 +150,31 @@ impl Decoder {
         max_edge: u32,
         samples: usize,
     ) -> Result<Self> {
+        Self::for_position(path, clip, max_edge, samples, 0)
+    }
+    pub(super) fn for_position(
+        path: &Path,
+        clip: &super::Clip,
+        max_edge: u32,
+        samples: usize,
+        position: u64,
+    ) -> Result<Self> {
         let offset = clip.trim.start();
+        let target = offset.checked_add(position).ok_or("定位时间超出范围")?;
         let mut decoder = Self::open_at(
             path,
             clip.file.format.video(),
             max_edge,
             samples,
-            offset.saturating_sub(9600),
+            target.saturating_sub(9600),
         )?;
         decoder.duration = clip
             .trim
             .duration(decoder.file_duration)?
             .max(samples as u64);
+        if position >= decoder.duration || target >= decoder.file_duration {
+            return Err("定位时间超出素材播放区间");
+        }
         decoder.offset = offset;
         Ok(decoder)
     }

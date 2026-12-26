@@ -204,6 +204,11 @@ impl Audition {
             self.reset();
         }
     }
+    pub fn invalidate_seek(&mut self, layer: u32) {
+        // A repaint on the same tick must not restore the pre-seek texture.
+        self.pictures.remove(&layer);
+        self.reset();
+    }
     pub fn reset(&mut self) {
         if let Some(out) = &self.output {
             out.invalidate();
@@ -399,6 +404,32 @@ mod tests {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../crates/capture/tests/media")
             .join(name)
+    }
+    #[test]
+    fn seek_evicts_only_the_target_image_and_invalidates_queued_audio() {
+        let (sink, rx) = fake();
+        let frame = Arc::new(image::RgbaImage::new(2, 2));
+        let mut bus = Audition {
+            output: Some(sink),
+            last: Some(3),
+            pictures: Frames::from([(1, frame.clone()), (2, frame.clone())]),
+            ..Default::default()
+        };
+        bus.output
+            .as_ref()
+            .unwrap()
+            .send(3 * STEP, [800; SAMPLES], 20);
+        let previous = rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        bus.invalidate_seek(1);
+        assert_ne!(
+            previous.epoch,
+            bus.output.as_ref().unwrap().epoch.load(Ordering::Acquire)
+        );
+        let mut frames = Frames::new();
+        bus.render(&mut Players::default(), &mut frames, 3 * STEP);
+        assert!(!frames.contains_key(&1));
+        assert!(Arc::ptr_eq(&frames[&2], &frame));
+        assert!(rx.try_recv().is_err());
     }
     #[test]
     fn repaint_never_advances_pcm_and_preserves_the_video_texture() {

@@ -22,10 +22,11 @@ impl Review {
         track: &mut Subtitles,
         items: &[Cue],
         players: &Players,
-    ) {
+    ) -> Option<u64> {
         if items.is_empty() {
-            return;
+            return None;
         }
+        let mut jump = None;
         if !self
             .source
             .as_ref()
@@ -91,15 +92,17 @@ impl Review {
                 }
             ));
             ui.strong(&cue.text);
-            if end <= 0
-                || playback.is_some_and(|p| {
-                    let from = p.trim.start() as i64;
-                    p.duration > 0
-                        && (end * 48 <= from
-                            || start * 48 >= from.saturating_add(p.duration as i64))
-                })
-            {
+            let span = playback.as_ref().and_then(|p| p.source_range());
+            let target = span.clone().and_then(|r| cue_target(start, end, r));
+            if span.is_some() && target.is_none() {
                 ui.colored_label(ui.visuals().warn_fg_color, "本条时间在视频播放区间外。");
+            }
+            if ui
+                .add_enabled(target.is_some(), egui::Button::new("定位到本条字幕"))
+                .clicked()
+            {
+                jump = target;
+                self.follow = true;
             }
             let shift = paused.and_then(|sample| cue.align_shift(sample));
             if ui
@@ -112,7 +115,24 @@ impl Review {
             {
                 track.shift_ms = ms;
             }
-            ui.weak("先暂停素材，再选择对应字幕。对齐会调整整条字幕轨，最大偏移为 60 秒。");
+            ui.weak("定位只暂停预览。对齐会调整整条字幕轨，最大偏移为 60 秒。");
         });
+        jump
     }
+}
+
+fn cue_target(start_ms: i64, end_ms: i64, range: std::ops::Range<u64>) -> Option<u64> {
+    let first = (start_ms.max(0) as u64).saturating_mul(48).max(range.start);
+    let end = (end_ms.max(0) as u64).saturating_mul(48).min(range.end);
+    (first < end).then_some(first)
+}
+
+#[test]
+fn cue_navigation_clips_shifted_intervals_to_the_selected_video() {
+    let span = 48_000..96_000;
+    assert_eq!(cue_target(600, 1000, span.clone()), None);
+    assert_eq!(cue_target(-120, 1001, span.clone()), Some(48000));
+    assert_eq!(cue_target(1350, 2100, span.clone()), Some(64800));
+    assert_eq!(cue_target(2000, 2100, span), None);
+    assert_eq!(cue_target(-220, -10, 0..5000), None);
 }

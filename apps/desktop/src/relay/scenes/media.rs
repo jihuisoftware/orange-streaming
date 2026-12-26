@@ -1,4 +1,5 @@
 mod review;
+mod seek;
 mod trim;
 use eframe::egui;
 use orange_capture::player::Players;
@@ -37,6 +38,8 @@ pub(super) struct Media {
     players: Players,
     review: review::Review,
     trim: trim::Editor,
+    seek: seek::Panel,
+    redraw: bool,
     pub audition: super::audition::Audition,
     pub independent: bool,
     scene: Option<u32>,
@@ -57,6 +60,8 @@ impl Media {
             players: Players::default(),
             review: Default::default(),
             trim: Default::default(),
+            seek: Default::default(),
+            redraw: false,
             audition: Default::default(),
             independent: false,
             scene: None,
@@ -402,6 +407,21 @@ impl Media {
             }
         }
     }
+    pub fn take_redraw(&mut self) -> bool {
+        std::mem::take(&mut self.redraw)
+    }
+    fn seek_to(&mut self, scene: u32, id: u32, clip: &Clip, at: u64) -> bool {
+        if self.scene != Some(scene) {
+            return false;
+        }
+        if let Err(error) = self.players.seek_preview(id, clip, at) {
+            self.import_error = Some(error);
+            return false;
+        }
+        self.audition.invalidate_seek(id);
+        self.redraw = true;
+        true
+    }
     pub fn displayed_sample(&self, id: u32) -> Option<u64> {
         self.players.displayed_sample(id)
     }
@@ -485,9 +505,13 @@ impl Media {
             .as_ref()
             .ok()
             .and_then(|p| p.subtitle_cues(&track.file.digest))
-        {
-            self.review
+            && let Some(at) = self
+                .review
                 .show(ui, (scene, id), track, cues, &self.players)
+            && self.seek_to(scene, id, clip, at)
+        {
+            self.seek = Default::default();
+            ui.ctx().request_repaint();
         }
         ui.weak("字幕跟随视频播放并随场景包移交。更换视频会移除原字幕。");
     }
@@ -562,6 +586,7 @@ impl Media {
     }
     pub fn stop(&mut self) {
         self.audition.disconnect();
+        self.seek = Default::default();
         self.players = Players::default();
         self.scene = None;
     }
@@ -580,6 +605,7 @@ impl Media {
         frames: &mut orange_program::scene::capture::Frames,
     ) {
         self.unavailable = false;
+        self.seek.retain(scene);
         if scene.clips().next().is_none() && !self.audition.active() {
             self.audition.stop();
             self.players = Players::default();
@@ -602,7 +628,7 @@ impl Media {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(16));
         } else {
-            ui.weak("本地预览静音。切到直播时素材从头播放，隐藏视频画面不会关闭其音轨。");
+            ui.weak("本地预览静音。定位只影响预览，直接切入仍从入点播放。");
             self.players.sample(
                 clock,
                 frames,
@@ -613,6 +639,12 @@ impl Media {
             if let Some(op) = transport(ui, &status, false) {
                 self.audition.reset();
                 self.players.control(status.layer, op);
+            } else if let Some((_, clip)) = scene.clips().find(|(id, _)| *id == status.layer)
+                && let Some(at) = self.seek.show(ui, scene.id, clip, &status)
+                && self.seek_to(scene.id, status.layer, clip, at)
+            {
+                frames.remove(&status.layer);
+                ui.ctx().request_repaint();
             }
         }
         if scene.clips().next().is_some() && ui.small_button("重新载入媒体").clicked() {

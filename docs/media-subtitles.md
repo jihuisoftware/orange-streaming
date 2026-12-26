@@ -5,7 +5,7 @@ Orange Streaming 0.2.113 can display an SRT file with a local MP4. You can prepa
 ## Try it in the studio
 
 1. Save the [three-cue sample](../assets/templates/OrangeLive.srt) locally. Choose **添加绿幕示例** or add your own MP4 using **+ 视频 / 音乐**. Select its unlocked video layer and click **添加 SRT 字幕**.
-2. Open **核对字幕与时间**. The current cue or the next scheduled one appears while **跟随预览** is active. Browse using **上一条**, **下一条** or the cue number. Browsing text does not seek the video. The times include the shift.
+2. Open **核对字幕与时间**. The current cue or the next scheduled one appears while **跟随预览** is active. Browse using **上一条**, **下一条** or the cue number. Use **定位到本条字幕** to [seek and pause the preview](media-seek.md) at the selected line. Browsing alone leaves the playhead unchanged. The times include the shift.
 3. Pause the video at a known line. Select that line and choose **将本条开始对齐到暂停画面** to set the entire track's shift. A negative value moves captions earlier. A positive value delays them. Manual changes and **归零** apply to both canvases. An offset beyond 60 seconds in either direction requires editing the SRT.
 4. Choose **横屏 16:9** and **竖屏 9:16** in turn. Set visibility, size and vertical centre for each canvas. Position is relative to the displayed video rectangle, including aspect fit. For example, if a presenter or card occupies the bottom, move the text near the top on that canvas.
 5. Check both layouts before taking the saved draft live. Keep higher layers, presenter captions and cards clear of the text. Sound routing and mute controls do not hide video subtitles. Stop or restart the video to check timing at the end.
@@ -44,7 +44,7 @@ Run `cargo test --workspace --locked` for parser bounds, storage, timing, compos
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.114/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.115/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording --ignored --exact --test-threads=1 --nocapture
 ```
 

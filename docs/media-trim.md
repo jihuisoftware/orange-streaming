@@ -6,7 +6,7 @@ Orange Streaming 0.2.114 lets each local MP4, WAV, M4A or MP3 layer play a chose
 
 1. Add the media in the scene editor. Select its unlocked layer and click **编辑播放区间…**.
 2. Enter the original file times in **入点** and **出点**. For a nine-second excerpt, use `00:00:03.000` and `00:00:12.000`. The first time is inclusive. The second is the first time outside the selection. **从头** sets the start to zero, and **到片尾** leaves the end open.
-3. Alternatively, pause **预览素材** on a boundary and choose **用暂停位置设入点** or **用暂停位置设出点**. Continue playing between marks. A paused position comes from the decoded preview. Type the original time to extend a selection beyond its current limits.
+3. Alternatively, [seek in the draft](media-seek.md) or pause **预览素材** on a boundary and choose **用暂停位置设入点** or **用暂停位置设出点**. Continue playing between marks. A paused position comes from the decoded preview. Type the original time to extend a selection beyond its current limits.
 4. Review the duration. Click **应用播放区间** to save the selection to the draft and restart local preview at the in point. **取消选段** and Escape discard the pending numbers. **恢复完整素材** clears the selection. Applied changes support undo.
 5. Verify the draft and take the saved scene when ready. Editing the draft leaves an existing live scene unchanged. A missing file or out-of-bounds selection blocks the next take.
 
@@ -44,7 +44,7 @@ Run `cargo test --workspace --locked` for time parsing, range bounds, layer edit
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.114/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.115/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles:: --ignored --test-threads=1 --nocapture
 ```
 

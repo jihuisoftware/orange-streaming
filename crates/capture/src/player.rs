@@ -2,6 +2,8 @@
 //! layer once and shares the same image between all output canvases.
 #[cfg(any(target_os = "macos", test))]
 mod argb;
+mod requests;
+use requests::Requests;
 #[cfg(any(windows, target_os = "macos"))]
 mod decoder;
 #[cfg(target_os = "macos")]
@@ -24,7 +26,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
         mpsc::{self, Receiver, TryRecvError},
     },
     time::{Duration, Instant},
@@ -94,57 +95,70 @@ fn decode(
     clip: Clip,
     samples: usize,
     max_edge: u32,
-    generation: Arc<AtomicU64>,
+    requests: Arc<Requests>,
     tx: &mpsc::SyncSender<(u64, Result<Block>)>,
 ) -> Result<()> {
     let _pin = store.open_clip(&clip.file)?;
     let path = store.media_path(&clip.file)?;
     #[cfg(windows)]
     let _runtime = windows::Runtime::start()?;
-    let mut epoch = 0;
-    let mut run = 0;
-    let mut pos = 0;
-    let mut tail: Option<Block> = None;
-    loop {
-        let requested = generation.load(Ordering::Acquire);
-        if requested == u64::MAX {
-            return Ok(());
-        }
-        if requested != epoch {
-            epoch = requested;
-            run = 0;
-            pos = 0;
-            tail = None;
-        }
-        let mut decoder = decoder::Decoder::for_clip(&path, &clip, max_edge, samples)?;
-        // Carry a fractional final frame across the loop seam. Non-looping
-        // playback discards the prefetched head when it mixes this block.
-        if let Some(mut last) = tail.take() {
-            decoder.head(&mut last.pcm[samples - pos as usize..samples])?;
-            if tx.send((epoch, Ok(last))).is_err() {
-                return Ok(());
-            }
-        }
-        while generation.load(Ordering::Acquire) == epoch {
-            let block = decoder.block(pos, run, samples)?;
-            pos += samples as u64;
-            let last = pos >= block.duration;
-            if last {
-                pos -= block.duration;
-                run += 1;
-                if pos > 0 {
-                    tail = Some(block);
-                    break;
+    while let Some((epoch, initial)) = requests.latest() {
+        let decode_selection = || -> Result<()> {
+            let mut run = 0;
+            let mut pos = initial;
+            let mut tail: Option<Block> = None;
+            while requests.current() == epoch {
+                // Only the first pass starts at the preview seek target.
+                // Subsequent loops need the original in point, including
+                // any head samples used to complete a fractional block.
+                let seek = if run == 0 { initial } else { 0 };
+                let mut decoder =
+                    decoder::Decoder::for_position(&path, &clip, max_edge, samples, seek)?;
+                if let Some(mut last) = tail.take() {
+                    decoder.head(&mut last.pcm[samples - pos as usize..samples])?;
+                    if tx.send((epoch, Ok(last))).is_err() {
+                        return Ok(());
+                    }
+                }
+                while requests.current() == epoch {
+                    let block = decoder.block(pos, run, samples)?;
+                    pos += samples as u64;
+                    let last = pos >= block.duration;
+                    if last {
+                        pos -= block.duration;
+                        run += 1;
+                        if pos > 0 {
+                            tail = Some(block);
+                            break;
+                        }
+                    }
+                    if tx.send((epoch, Ok(block))).is_err() {
+                        return Ok(());
+                    }
+                    if last {
+                        break;
+                    }
                 }
             }
-            if tx.send((epoch, Ok(block))).is_err() {
-                return Ok(());
-            }
-            if last {
+            Ok(())
+        };
+        if let Err(error) = decode_selection()
+            && requests.current() == epoch
+        {
+            if tx.send((epoch, Err(error))).is_err() {
                 break;
             }
+            requests.wait_for_change(epoch);
         }
     }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Selection {
+    position: u64,
+    file_duration: u64,
+    duration: u64,
 }
 struct Player {
     max_edge: u32,
@@ -161,7 +175,8 @@ struct Player {
     /// following another layout across a transition.
     displayed_sample: Option<u64>,
     rx: Receiver<(u64, Result<Block>)>,
-    generation: Arc<AtomicU64>,
+    requests: Arc<Requests>,
+    seeking: Option<Selection>,
     current: Option<Block>,
     last_tick: Option<u64>,
     paused: bool,
@@ -172,28 +187,28 @@ struct Player {
 }
 impl Drop for Player {
     fn drop(&mut self) {
-        self.generation.store(u64::MAX, Ordering::Release);
+        self.requests.stop();
     }
 }
 impl Player {
     fn new(store: &ImageStore, clip: &Clip, samples: usize, max_edge: u32) -> Result<Self> {
         let (tx, rx) = mpsc::sync_channel(3);
-        let generation = Arc::new(AtomicU64::new(0));
-        let epoch = generation.clone();
+        let requests = Arc::new(Requests::default());
+        let control = requests.clone();
         let folder = store.clone();
         let media = clip.clone();
         std::thread::Builder::new()
             .name("scene-decoder".into())
             .spawn(move || {
                 #[cfg(any(windows, target_os = "macos"))]
-                let result = decode(folder, media, samples, max_edge, epoch.clone(), &tx);
+                let result = decode(folder, media, samples, max_edge, control.clone(), &tx);
                 #[cfg(not(any(windows, target_os = "macos")))]
                 let result: Result<()> = {
                     let _ = (folder, media);
                     Err("本机尚未接入媒体解码器")
                 };
                 if let Err(error) = result {
-                    let _ = tx.send((epoch.load(Ordering::Acquire), Err(error)));
+                    let _ = tx.send((control.current(), Err(error)));
                 }
             })
             .map_err(|_| "无法启动解码线程")?;
@@ -208,7 +223,8 @@ impl Player {
             follow: None,
             displayed_sample: None,
             rx,
-            generation,
+            requests,
+            seeking: None,
             current: None,
             last_tick: None,
             paused: false,
@@ -230,7 +246,12 @@ impl Player {
             Transport::Pause => self.paused = true,
             Transport::Play if !self.ended => self.paused = false,
             Transport::Restart | Transport::Play => {
-                self.generation.fetch_add(1, Ordering::AcqRel);
+                self.requests.select(0);
+                if self.seeking.is_some() {
+                    self.failure = None;
+                }
+                self.seeking = None;
+                self.displayed_sample = None;
                 self.last_tick = None;
                 self.current = None;
                 self.paused = false;
@@ -263,8 +284,9 @@ impl Player {
     fn poll(&mut self) -> Result<bool> {
         for _ in 0..5 {
             match self.rx.try_recv() {
-                Ok((epoch, block)) if epoch == self.generation.load(Ordering::Acquire) => {
+                Ok((epoch, block)) if epoch == self.requests.current() => {
                     self.current = Some(block?);
+                    self.seeking = None;
                     self.buffering = false;
                     return Ok(true);
                 }
@@ -321,15 +343,22 @@ impl Player {
     }
     fn status(&self, layer: u32) -> Playback {
         let block = self.current.as_ref();
+        let pending = self.seeking;
         Playback {
             trim: self.clip.trim,
-            file_duration: block.map_or(0, |b| b.file_duration),
+            file_duration: block.map_or_else(
+                || pending.map_or(0, |s| s.file_duration),
+                |b| b.file_duration,
+            ),
             sends: Some(self.clip.sends),
             layer,
             format: self.clip.file.format,
             peak: self.peak,
-            position: block.map_or(0, |b| if self.ended { b.duration } else { b.start }),
-            duration: block.map_or(0, |b| b.duration),
+            position: block.map_or_else(
+                || pending.map_or(0, |s| s.position),
+                |b| if self.ended { b.duration } else { b.start },
+            ),
+            duration: block.map_or_else(|| pending.map_or(0, |s| s.duration), |b| b.duration),
             paused: self.paused,
             finished: self.ended,
             loops: block.map_or(0, |b| b.run),
@@ -378,13 +407,51 @@ impl Players {
     pub fn prepare(&mut self, timeout: Duration) -> Result<()> {
         let end = Instant::now() + timeout;
         for player in self.0.values_mut() {
-            let (_, block) = player
-                .rx
-                .recv_timeout(end.saturating_duration_since(Instant::now()))
-                .map_err(|_| "媒体预加载超时")?;
-            player.current = Some(block?);
-            player.buffering = false;
+            loop {
+                let (epoch, block) = player
+                    .rx
+                    .recv_timeout(end.saturating_duration_since(Instant::now()))
+                    .map_err(|_| "媒体预加载超时")?;
+                if epoch == player.requests.current() {
+                    player.current = Some(block?);
+                    player.seeking = None;
+                    player.buffering = false;
+                    break;
+                }
+            }
         }
+        Ok(())
+    }
+    /// This is deliberately separate from the serialized live transport.
+    /// Seek in original-file samples and hold until the operator resumes.
+    pub fn seek_preview(&mut self, id: u32, clip: &Clip, source: u64) -> Result<()> {
+        let player = self
+            .0
+            .get_mut(&id)
+            .filter(|p| p.follow.is_none() && p.clip.source_key() == clip.source_key())
+            .ok_or("预览素材已更改")?;
+        let status = player.status(id);
+        let range = status.source_range().ok_or("请等待预览素材加载完成")?;
+        if !range.contains(&source) {
+            return Err("请在素材播放区间内定位，不含出点");
+        }
+        let position = source - range.start;
+        player.requests.select(position);
+        player.seeking = Some(Selection {
+            position,
+            duration: status.duration,
+            file_duration: status.file_duration,
+        });
+        player.current = None;
+        player.displayed_sample = None;
+        player.last_tick = None;
+        player.paused = true;
+        player.buffering = true;
+        player.failure = None;
+        player.ended = false;
+        player.delay.clear();
+        player.audio.fill(0);
+        player.peak = 0;
         Ok(())
     }
     pub fn control(&mut self, id: u32, cmd: Transport) {
@@ -601,7 +668,8 @@ mod tests {
             follow: None,
             displayed_sample: None,
             rx,
-            generation: Arc::new(AtomicU64::new(0)),
+            requests: Arc::new(Requests::default()),
+            seeking: None,
             current: None,
             last_tick: None,
             paused: false,
@@ -611,6 +679,85 @@ mod tests {
             failure: None,
         }
     }
+    #[test]
+    fn preview_seek_discards_both_stale_errors_and_stale_blocks() {
+        let mut players = Players(BTreeMap::from([(1, track(false))]));
+        let mut frames = Frames::new();
+        let mut pcm = [0; SAMPLES];
+        players.sample(0, &mut frames, &mut pcm);
+        let clip = players.0[&1].clip.clone();
+        let mut stale = clip.clone();
+        stale.trim.start_ms = 100;
+        assert!(players.seek_preview(1, &stale, 200).is_err());
+        assert!(players.seek_preview(1, &clip, 2500).is_err());
+        assert!(players.seek_preview(1, &clip, u64::MAX).is_err());
+        assert_eq!(players.displayed_sample(1), Some(0));
+        let (tx, rx) = mpsc::sync_channel(3);
+        let p = players.0.get_mut(&1).unwrap();
+        let late = p.rx.recv().unwrap();
+        let mut current = p.rx.recv().unwrap().1.unwrap();
+        current.start = 480;
+        current.run = 0;
+        p.rx = rx;
+        players.seek_preview(1, &clip, 240).unwrap();
+        players.seek_preview(1, &clip, 480).unwrap();
+        assert!(!players.ready());
+        assert!(players.displayed_sample(1).is_none());
+        assert_eq!(players.0[&1].requests.latest(), Some((2, 480)));
+        tx.send(late).unwrap();
+        tx.send((1, Err("obsolete seek"))).unwrap();
+        tx.send((2, Ok(current))).unwrap();
+        pcm.fill(0);
+        players.sample(1920, &mut frames, &mut pcm);
+        assert_eq!(players.displayed_sample(1), Some(480));
+        let status = players.status_for(1, &clip).unwrap();
+        assert!(status.paused && !status.buffering && status.error.is_none());
+        assert!(players.ready());
+        assert_eq!(pcm, [0; SAMPLES]);
+        players.sample(1920 * 20, &mut frames, &mut pcm);
+        assert_eq!(players.displayed_sample(1), Some(480));
+        players.control(1, Transport::Play);
+        players.sample(1920 * 21, &mut frames, &mut pcm);
+        assert_eq!(pcm, [30; SAMPLES]);
+        assert_eq!(players.displayed_sample(1), Some(480));
+        assert!(
+            serde_json::from_str::<Transport>(r#"{"op":"seek_preview","sample":480}"#).is_err()
+        );
+    }
+
+    #[test]
+    fn while_seeking_other_layers_keep_playing_and_restart_supersedes_the_seek() {
+        let mut other = track(true);
+        other.clip.file.digest = "a".repeat(64);
+        let mut players = Players(BTreeMap::from([(1, track(false)), (2, other)]));
+        let clip = players.0[&1].clip.clone();
+        let mut frames = Frames::new();
+        let mut pcm = [0; SAMPLES];
+        players.sample(0, &mut frames, &mut pcm);
+        let (tx, rx) = mpsc::sync_channel(3);
+        let p = players.0.get_mut(&1).unwrap();
+        let first = p.current.as_ref().unwrap().start;
+        assert_eq!(first, 0);
+        let mut restarted = p.rx.recv().unwrap().1.unwrap();
+        restarted.start = 0;
+        p.rx = rx;
+        players.seek_preview(1, &clip, 240).unwrap();
+        pcm.fill(0);
+        players.sample(1920, &mut frames, &mut pcm);
+        assert_eq!(pcm, [20; SAMPLES]);
+        assert!(!frames.contains_key(&1) && frames.contains_key(&2));
+        assert!(players.statuses()[0].buffering);
+        players.control(1, Transport::Restart);
+        assert_eq!(players.0[&1].requests.latest(), Some((2, 0)));
+        tx.send((1, Err("obsolete seek"))).unwrap();
+        tx.send((2, Ok(restarted))).unwrap();
+        pcm.fill(0);
+        players.sample(3840, &mut frames, &mut pcm);
+        assert_eq!(players.displayed_sample(1), Some(0));
+        assert!(!players.statuses()[0].paused);
+        assert_eq!(pcm, [50; SAMPLES]);
+    }
+
     #[test]
     fn stalled_backup_expires_even_while_the_previous_picture_is_present() {
         let mut players = Players(BTreeMap::from([(1, track(true))]));
@@ -839,7 +986,12 @@ mod tests {
                 rate,
                 ..Default::default()
             };
-            for repeat in [true, false] {
+            for (repeat, seek_ms) in [
+                (true, None),
+                (false, None),
+                (true, Some(655)),
+                (false, Some(477)),
+            ] {
                 let mut scene = Scene::new(1, "trim".into());
                 clip.repeat = repeat;
                 scene.add(Input::Media { clip: clip.clone() }).unwrap();
@@ -849,6 +1001,34 @@ mod tests {
                 let step = rate.samples();
                 let mut frames = Frames::new();
                 let mut n = 0;
+                if let Some(ms) = seek_ms {
+                    assert!(players.seek_preview(1, &clip, 388 * 48).is_err());
+                    assert!(players.seek_preview(1, &clip, 656 * 48).is_err());
+                    // Submit more seeks than the bounded channel can hold.
+                    for jump in 0..160 {
+                        players.seek_preview(1, &clip, (390 + jump) * 48).unwrap();
+                    }
+                    players.seek_preview(1, &clip, ms * 48).unwrap();
+                    players.prepare(Duration::from_secs(6)).unwrap();
+                    let status = players.statuses().remove(0);
+                    assert_eq!(status.source_position(), ms * 48);
+                    assert!(status.paused && !status.buffering && status.loops == 0);
+                    let mut held = [0; SAMPLES];
+                    for clock in [0, step as u64 * 5] {
+                        match rate {
+                            Rate::Fps25 => players.sample(clock, &mut frames, &mut held),
+                            Rate::Fps30 => {
+                                let mut bus = [[0i32; 1600]; 1];
+                                players.sample_outputs(clock, &mut frames, &mut bus, None, 0);
+                                assert_eq!(bus[0], [0; 1600]);
+                            }
+                        }
+                        assert_eq!(held, [0; SAMPLES]);
+                        assert_eq!(players.statuses()[0].source_position(), ms * 48);
+                    }
+                    players.control(1, Transport::Play);
+                    n = ms as usize * 48 - first;
+                }
                 for tick in 0..28 {
                     let mut bus = [[0i32; SAMPLES]; 1];
                     let deadline = Instant::now() + Duration::from_secs(4);

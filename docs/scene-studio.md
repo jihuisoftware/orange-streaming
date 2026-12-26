@@ -139,6 +139,10 @@ Mac 本机构建选择回环复验时另建独立的 `rooms` 目录。结果文�
 
 关闭团队窗口会断开本次面板连接。已创建的本机副本独立保存，不随团队撤权自动删除，也不会同步后续变更。请在获准保存内容的设备上操作。
 
+## 定位预览
+
+每路预览素材都有时间轴。可拖到目标位置、输入原片时间，或从字幕条目跳到对应画面。定位会暂停该图层，之后可选取入点、出点或对齐字幕。详见[定位操作](../packaging/windows/studio.md#定位草稿中的素材)和[复验步骤](media-seek.md)。
+
 ## 素材选段
 
 视频和音频图层可以[设置播放区间](media-trim.md)。暂停预览后可以取当前时间作为入点或出点。重播、循环、转场预演和片尾切场按选段执行。移交包包含完整原片，见[操作说明](../packaging/windows/studio.md#设置素材播放区间)。
@@ -175,7 +179,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.114/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.115/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

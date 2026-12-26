@@ -58,7 +58,44 @@ fn compressed_and_pcm_audio_trim_to_identical_logical_lengths() {
             selected > 2000. && outside < 120.,
             "{ext} peaks {selected} {outside}"
         );
-        let report = json!({"format":ext,"samples":817*48,"silent_tail":true,"min_in_range":selected,"max_outside":outside});
+        // Reposition a completed preview. The 400 ms remaining after
+        // this point are exactly ten blocks at the desktop preview rate.
+        let saved = scene.clips().next().unwrap().1;
+        for at in [1400, 1980, 1200, 1617] {
+            players.seek_preview(1, saved, at * 48).unwrap();
+        }
+        assert!(!players.ready());
+        players.prepare(Duration::from_secs(8)).unwrap();
+        let status = players.status_for(1, saved).unwrap();
+        assert!(status.paused && !status.finished && !status.buffering);
+        assert_eq!(status.source_position(), 1617 * 48);
+        let mut held = [0; 1920];
+        players.sample(30 * 1920, &mut frames, &mut held);
+        assert_eq!(held, [0; 1920]);
+        players.control(1, orange_program::scene::media::Transport::Play);
+        let until = Instant::now() + Duration::from_secs(8);
+        let mut resumed = vec![];
+        for tick in 31..=41 {
+            loop {
+                let mut block = [0; 1920];
+                players.sample(tick * 1920, &mut frames, &mut block);
+                let state = players.status_for(1, saved).unwrap();
+                assert!(state.error.is_none(), "{ext}: {:?}", state.error);
+                if !state.buffering {
+                    assert_eq!(state.finished, tick == 41);
+                    resumed.extend_from_slice(&block);
+                    break;
+                }
+                assert!(Instant::now() < until, "preview seek timed out");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        assert!(resumed[400 * 48..].iter().all(|x| *x == 0));
+        for chunk in resumed[..400 * 48].as_chunks::<9600>().0 {
+            assert!(amplitude(chunk, 0, 700.) > 2000. && amplitude(chunk, 0, 1700.) < 120.);
+        }
+        let report = json!({"format":ext,"samples":817*48,"silent_tail":true,"min_in_range":selected,"max_outside":outside,
+            "preview_seek_ms":1617,"resumed_samples":400*48,"silent_hold":true,"latest_of_four":true});
         eprintln!("Audio trim evidence {report}");
     }
 }
