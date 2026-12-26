@@ -1,0 +1,560 @@
+{
+  "schema": 1,
+  "version": "0.2.101",
+  "source": "5601e51cb007bca0867f23b1f1a87ff3f47d39cd",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Short synthetic regression on a Windows development computer. Local recordings, two loopback FFmpeg receivers, synthetic tones, generated test pictures and headless UI tests. No real account, physical capture, installation or endurance acceptance.",
+  "sha256": {
+    "orange-media-worker.exe": "8dc1a0bc0667677ef820786a6f6f891664222987f3635c63156a7e14a669b0de",
+    "orange-avatar-worker.exe": "448e7f288603289e00dc604e9974a3febb72025b334af2f266b36f444419a4ce",
+    "OrangeStreaming-0.2.101-x64.msi": "e7f87d61eb4750078fd5e2f7b8b93f31bfdb6d6a1b37d164e25abe5edb3112e0",
+    "portable.json": "1c4c4c94736247410d10cb563ede18a35edf4fbc030a2b25619ac597a2da0fd5",
+    "orange-team-server.exe": "0ebc2b9078408b43fa3d23bd2bdd3413bce059a81bdcca2de99ec7ec4186d35e",
+    "orange-streaming.exe": "b9fb0d2969d9c7f205e11fa3d4180c1a82447b89e03399e18c0b2cbf02d863ae",
+    "OrangeStreaming-Node-0.2.101-x64.zip": "5f801a9ab5c24525d33ee6f3227ac54f7d4860d714e784ccb87aca5a6405cd79"
+  },
+  "sample": {
+    "file": "assets/templates/TransitionTour.orange-playlist",
+    "sha256": "f5d18e4b791610682e9ceb102663b5fc8be010f46f4d999f6ee4d85b0857ea92",
+    "entries": 16,
+    "rounds": 1,
+    "hold_seconds": 2,
+    "transition_ms": 800
+  },
+  "timebase_hz": 48000,
+  "fps": 25,
+  "frames_per_effect_including_both_endpoints": 21,
+  "grid_samples": 56002,
+  "decoded_frames": 1536,
+  "max_error": 4,
+  "outputs": [
+    {
+      "canvas": "portrait",
+      "output": "recording",
+      "frames": 143,
+      "origin_ms": 0,
+      "effects": [
+        {
+          "effect": "dissolve",
+          "start_ms": 480,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "fade_black",
+          "start_ms": 1800,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_right",
+          "start_ms": 3080,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_left",
+          "start_ms": 4400,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "canvas": "landscape",
+      "output": "wide",
+      "frames": 143,
+      "origin_ms": 0,
+      "effects": [
+        {
+          "effect": "dissolve",
+          "start_ms": 480,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "fade_black",
+          "start_ms": 1800,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_right",
+          "start_ms": 3080,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_left",
+          "start_ms": 4400,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "canvas": "portrait",
+      "output": "tall",
+      "frames": 143,
+      "origin_ms": 0,
+      "effects": [
+        {
+          "effect": "dissolve",
+          "start_ms": 480,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "fade_black",
+          "start_ms": 1800,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_right",
+          "start_ms": 3080,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_left",
+          "start_ms": 4400,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "canvas": "portrait",
+      "output": "recording",
+      "frames": 369,
+      "origin_ms": 0,
+      "effects": [
+        {
+          "effect": "fade_white",
+          "start_ms": 480,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_up",
+          "start_ms": 1800,
+          "positions": 1224,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            56
+          ]
+        },
+        {
+          "effect": "wipe_down",
+          "start_ms": 3080,
+          "positions": 1224,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            56
+          ]
+        },
+        {
+          "effect": "push_left",
+          "start_ms": 4360,
+          "positions": 1208,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "push_right",
+          "start_ms": 5680,
+          "positions": 1208,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "push_up",
+          "start_ms": 6960,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            56
+          ]
+        },
+        {
+          "effect": "push_down",
+          "start_ms": 8280,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            56
+          ]
+        },
+        {
+          "effect": "split_open",
+          "start_ms": 9560,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "split_close",
+          "start_ms": 10880,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "iris_open",
+          "start_ms": 12160,
+          "positions": 1236,
+          "peak_channel_error": 4,
+          "midpoint": [
+            25,
+            54
+          ]
+        },
+        {
+          "effect": "iris_close",
+          "start_ms": 13480,
+          "positions": 1236,
+          "peak_channel_error": 4,
+          "midpoint": [
+            29,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "canvas": "landscape",
+      "output": "wide",
+      "frames": 369,
+      "origin_ms": 0,
+      "effects": [
+        {
+          "effect": "fade_white",
+          "start_ms": 480,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_up",
+          "start_ms": 1800,
+          "positions": 1224,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            56
+          ]
+        },
+        {
+          "effect": "wipe_down",
+          "start_ms": 3080,
+          "positions": 1224,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            56
+          ]
+        },
+        {
+          "effect": "push_left",
+          "start_ms": 4360,
+          "positions": 1208,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "push_right",
+          "start_ms": 5680,
+          "positions": 1208,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "push_up",
+          "start_ms": 6960,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            56
+          ]
+        },
+        {
+          "effect": "push_down",
+          "start_ms": 8280,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            56
+          ]
+        },
+        {
+          "effect": "split_open",
+          "start_ms": 9560,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "split_close",
+          "start_ms": 10880,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "iris_open",
+          "start_ms": 12160,
+          "positions": 1241,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            55
+          ]
+        },
+        {
+          "effect": "iris_close",
+          "start_ms": 13480,
+          "positions": 1241,
+          "peak_channel_error": 4,
+          "midpoint": [
+            31,
+            55
+          ]
+        }
+      ]
+    },
+    {
+      "canvas": "portrait",
+      "output": "tall",
+      "frames": 369,
+      "origin_ms": 0,
+      "effects": [
+        {
+          "effect": "fade_white",
+          "start_ms": 480,
+          "positions": 1344,
+          "peak_channel_error": 4,
+          "midpoint": [
+            0,
+            64
+          ]
+        },
+        {
+          "effect": "wipe_up",
+          "start_ms": 1800,
+          "positions": 1224,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            56
+          ]
+        },
+        {
+          "effect": "wipe_down",
+          "start_ms": 3080,
+          "positions": 1224,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            56
+          ]
+        },
+        {
+          "effect": "push_left",
+          "start_ms": 4360,
+          "positions": 1208,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "push_right",
+          "start_ms": 5680,
+          "positions": 1208,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "push_up",
+          "start_ms": 6960,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            56
+          ]
+        },
+        {
+          "effect": "push_down",
+          "start_ms": 8280,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            24,
+            56
+          ]
+        },
+        {
+          "effect": "split_open",
+          "start_ms": 9560,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "split_close",
+          "start_ms": 10880,
+          "positions": 1216,
+          "peak_channel_error": 4,
+          "midpoint": [
+            32,
+            64
+          ]
+        },
+        {
+          "effect": "iris_open",
+          "start_ms": 12160,
+          "positions": 1236,
+          "peak_channel_error": 4,
+          "midpoint": [
+            25,
+            54
+          ]
+        },
+        {
+          "effect": "iris_close",
+          "start_ms": 13480,
+          "positions": 1236,
+          "peak_channel_error": 4,
+          "midpoint": [
+            29,
+            54
+          ]
+        }
+      ]
+    }
+  ],
+  "audio": {
+    "checks": 135,
+    "shared_min": 4071.347177090555,
+    "shared_max": 4101.171087310527,
+    "peak_ramp_error": 0.0023844256861220714
+  },
+  "regression": {
+    "rust": {
+      "bins": 36,
+      "passed": 519,
+      "failed": 0,
+      "ignored": 175
+    },
+    "node": 4,
+    "format": true,
+    "strict_clippy": [
+      "windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "rehearsal_tests_including_local_mp4": 6,
+    "ffmpeg_loopback_runs": 2,
+    "room_handoff": "Synthetic room carried all 16 effects. Export without the playlist matched the original room package byte for byte.",
+    "sample": "Loaded the included tour into an unmodified default deck. A changed scene was rejected."
+  },
+  "midpoint_definition": "At 400 ms, [positions with incoming weight above 0.5, positions sampled]. Boundary cells are skipped. A 50 percent dissolve and both solid fades have zero positions above 0.5."
+}

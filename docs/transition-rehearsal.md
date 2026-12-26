@@ -2,6 +2,14 @@
 
 Open the independent studio, expand **录制与推流**, choose **本机场景**, and click **转场预演…**. Rehearsal works before a broadcast and while the local scene programme is running. The panel has no media-worker connection. It changes no output, starts no live input and sends no commands. Existing live and preview devices keep their own lifecycle.
 
+## Try all sixteen effects in a fresh room
+
+Save [TransitionTour.orange-playlist](../assets/templates/TransitionTour.orange-playlist) locally. Create a new independent room and keep its two initial scenes unchanged. Before starting any output, open **场景轮播 → 载入轮播设置…** and select the file. Loading it replaces the editable playlist, so use a new room. The file has no media, device bindings, or publishing settings.
+
+In **转场预演…**, load a numbered step to inspect its transition. For an automatic demonstration, start a recording with no destinations and explicitly confirm the playlist. The list alternates full screen and picture-in-picture for one round. The first step cuts to the inset. Subsequent transitions take 800 ms, with a two-second hold between takes. After the final transition the programme stays on the last scene. Stop the recording separately.
+
+The import checks scene fingerprints. If you have edited either scene, use a fresh room or build your own playlist. The preview also offers independent example layouts without importing a file.
+
 ## Trying a transition
 
 1. Select an outgoing and incoming layout. You can use saved scenes, two built-in examples, or load an individual playlist step. A step normally uses the preceding scene as its starting point. The first step starts with the editor's selected scene for rehearsal. You can substitute an outgoing layout for that first step.

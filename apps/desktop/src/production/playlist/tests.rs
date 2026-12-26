@@ -169,3 +169,30 @@ fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
     restored.entries.swap(0, 1);
     assert!(!restored.change_transition(2, &choices, Transition::default()));
 }
+
+#[test]
+fn shipped_transition_tour_loads_on_a_fresh_deck_without_devices() {
+    use orange_program::scene::{Deck, transition::Effect};
+    let deck = Deck::default();
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/templates/TransitionTour.orange-playlist");
+    let mut list = Panel::default();
+    list.load(&file, &deck.scenes).unwrap();
+    assert_eq!(list.rounds, 1);
+    assert_eq!(list.entries.len(), Effect::ALL.len());
+    for (i, (entry, effect)) in list.entries.iter().zip(Effect::ALL).enumerate() {
+        assert_eq!(entry.id, 2 - i as u32 % 2);
+        assert_eq!(entry.transition.effect, effect);
+        assert_eq!(entry.hold, Hold::Seconds { seconds: 2 });
+        assert_eq!(
+            entry.transition.duration_ms,
+            if effect == Effect::Cut { 0 } else { 800 }
+        );
+    }
+    assert!(list.review.is_none());
+    assert!(list.freeze(&deck.scenes, &live()).is_ok());
+    let mut custom = deck.scenes.clone();
+    custom[0].background = [210, 122, 23];
+    assert!(list.load(&file, &custom).is_err());
+    assert_eq!(list.entries.len(), 16);
+}

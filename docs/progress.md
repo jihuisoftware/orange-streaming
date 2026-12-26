@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.101 Transition rehearsal and eleven new effects
+
+[Source 5601e51](https://github.com/jihuisoftware/orange-streaming/commit/5601e51cb007bca0867f23b1f1a87ff3f47d39cd) · [Guide](transition-rehearsal.md) · [Sample playlist](../assets/templates/TransitionTour.orange-playlist) · [Local regression results](evidence/windows-0.2.101-transitions.json)
+
+- The independent studio previews a transition on both saved canvas layouts. Play, loop or scrub by frame, then apply the effect to manual takes or one playlist step. Previewing never switches the programme. F9 is suppressed while the preview window is open. Camera, window, display and avatar layers use placeholders. Video layers can show a verified local MP4 poster. No audio plays in this window.
+- Added white fade, two vertical wipes, four directional pushes, two split reveals and two iris effects. All 16 choices use the existing transition settings. A playlist with any new effect requires version 0.2.101. Export without the playlist to keep the earlier room format.
+- The sample tour loads in a fresh room with the two default scenes. A headless UI test stepped through the preview, applied an effect to manual takes and then to a specific playlist entry, and checked that the saved playlist and editor were unchanged until explicitly saved. The room handoff fixture preserved every effect and produced the original legacy package bytes when the playlist was excluded.
+- Two synthetic local runs exercised all 15 timed effects at 720p25. Independent decoding covered 1,536 frames from two recordings and four loopback streams. The checks compared 56,002 positions across both axes. Peak color channel error was 4. The shared tone stayed within 1% of the reference amplitude across 135 measurements. Separate tests covered 30 fps, odd frame counts, both push directions on each axis and a generated MP4.
+- The workspace passed 519 regular Rust tests with 175 ignored by default. Four Node tests, formatting and strict Clippy checks for Windows and both Mac targets passed. Windows portable, MSI and node packages were built. Real-device, account, long-duration and installation acceptance remain deferred. No result here certifies Mac runtime performance.
+
 ## 2026-12-27 · 0.2.100 Reviewing an approved answer after a show
 
 [Source b62c584](https://github.com/jihuisoftware/orange-streaming/commit/b62c584c5d7fb661fd0b487de04db534d4cfed2e) · [Workflow and reproduction](answer-replay.md) · [Chat and replay evidence](evidence/windows-0.2.100-replay.json) · [Windows regression](evidence/windows-0.2.100.json) · [MSI lifecycle](evidence/windows-0.2.100-install.json)
