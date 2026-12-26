@@ -8,6 +8,8 @@ use super::{Block, Result, SAMPLES};
 use image::RgbaImage;
 use native::{AUDIO, Reader, Sample, VIDEO};
 use std::{path::Path, sync::Arc};
+mod sync_window;
+pub use sync_window::SyncWindow;
 pub(super) fn mono(src: &[u8], rate: usize, channels: usize) -> Result<Vec<i16>> {
     if !(8000..=192000).contains(&rate) || !(1..=16).contains(&channels) {
         return Err("不支持此媒体音轨格式");
@@ -47,6 +49,29 @@ struct Video {
     current: Option<Arc<RgbaImage>>,
 }
 impl Video {
+    // Some indexed recordings return immediate end-of-stream at a particular
+    // native seek, although the preceding keyframe and later frames decode.
+    // Retry from earlier points without moving the requested presentation time.
+    fn open(path: &Path, at: u64, max_edge: u32) -> Result<Self> {
+        for back in [0, 48_000, 96_000] {
+            let seek = at.saturating_sub(back);
+            let mut reader = Reader::open_at(path, VIDEO, seek)?.ok_or("MP4 中没有可用视频轨道")?;
+            if let Some(first) = reader.next()? {
+                return Ok(Self {
+                    origin: 0,
+                    max_edge,
+                    reader,
+                    current: None,
+                    next: Some(first),
+                });
+            }
+            if seek == 0 {
+                break;
+            }
+        }
+        Err("没有可解码的视频帧")
+    }
+
     fn at(&mut self, start: i64) -> Result<Option<Arc<RgbaImage>>> {
         let start = start.saturating_add(self.origin);
         for _ in 0..128 {
@@ -117,15 +142,7 @@ impl Decoder {
     }
     fn open_at(path: &Path, video: bool, max_edge: u32, samples: usize, at: u64) -> Result<Self> {
         let mut video = if video {
-            let mut reader = Reader::open_at(path, VIDEO, at)?.ok_or("MP4 中没有可用视频轨道")?;
-            let next = reader.next()?.ok_or("没有可解码的视频帧")?;
-            Some(Video {
-                origin: 0,
-                max_edge,
-                reader,
-                current: None,
-                next: Some(next),
-            })
+            Some(Video::open(path, at, max_edge)?)
         } else {
             None
         };

@@ -1,5 +1,6 @@
 //! Measure the phase of the one-second flash / 1 kHz reference signal.
 //! A positive offset means the tone arrived after the picture.
+pub mod manual;
 use crate::signal::SAMPLE_RATE;
 use image::RgbaImage;
 use serde::Serialize;

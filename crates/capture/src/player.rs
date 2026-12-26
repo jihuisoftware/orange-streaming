@@ -9,7 +9,7 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 #[cfg(any(windows, target_os = "macos"))]
-pub use decoder::{Review, ReviewFrame, measure_sync, measure_sync_span};
+pub use decoder::{Review, ReviewFrame, SyncWindow, measure_sync, measure_sync_span};
 use image::RgbaImage;
 use orange_program::{
     mix::Delay,

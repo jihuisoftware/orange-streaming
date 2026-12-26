@@ -327,6 +327,112 @@ fn interrupted_files_recover_into_distinct_playable_copies_without_mutating_orig
     }
 }
 
+// The generated upstream has a non-periodic white square and a short
+// sound before or after it. Compare native PTS to independent presentation
+// times, not the H.264 decoding order of the incoming packets.
+fn compare_mark(path: &Path, early: bool) -> Value {
+    use orange_program::calibration::manual::{Mark, PER_MS, suggest_onset};
+    let probe = tool("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_frames",
+            "-show_entries",
+            "frame=pts_time",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(probe.status.success());
+    let times: Value = serde_json::from_slice(&probe.stdout).unwrap();
+    let pts: Vec<u64> = times["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| (v["pts_time"].as_str().unwrap().parse::<f64>().unwrap() * 48000.).round() as u64)
+        .collect();
+    let pixels = decode(
+        path,
+        &[
+            "-an",
+            "-vf",
+            "scale=16:16:flags=neighbor",
+            "-pix_fmt",
+            "gray",
+            "-fps_mode",
+            "passthrough",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    assert_eq!(pixels.len(), pts.len() * 256);
+    let edge = pixels
+        .as_chunks::<256>()
+        .0
+        .iter()
+        .position(|f| f[17] > 180)
+        .unwrap();
+    assert!((20..=30).contains(&edge));
+    let at = pts[edge];
+    let first = (seconds(&packets(path, "a")[0]) * 48000.).round() as i64;
+    let pcm = decode(path, &["-vn", "-ac", "1", "-ar", "48000", "-f", "s16le"]);
+    let onset = first
+        + pcm
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .position(|s| i16::from_le_bytes(*s).unsigned_abs() > 900)
+            .unwrap() as i64;
+    let w = orange_capture::player::SyncWindow::open(path, at + 17000, || true).unwrap();
+    let video_sample = w
+        .frames
+        .iter()
+        .find(|(_, image)| image.get_pixel(30, 18)[0] > 180)
+        .unwrap()
+        .0;
+    let audio_sample = w.start
+        + PER_MS
+            * suggest_onset(&w.peaks, ((video_sample - w.start) / PER_MS) as usize).unwrap() as u64;
+    let mark = Mark {
+        video_sample,
+        audio_sample,
+    };
+    let reference = Mark {
+        video_sample: at,
+        audio_sample: onset.try_into().unwrap(),
+    };
+    let expected: Vec<_> = pts
+        .iter()
+        .copied()
+        .filter(|s| (w.start..w.end).contains(s))
+        .collect();
+    assert_eq!(w.frames.len(), expected.len());
+    assert!(
+        w.frames
+            .iter()
+            .zip(&expected)
+            .all(|((a, _), b)| a.abs_diff(*b) <= 48)
+    );
+    assert!(
+        at.abs_diff(video_sample) <= 48,
+        "independent {at} native {video_sample}"
+    );
+    assert!(
+        mark.audio_sample.abs_diff(reference.audio_sample) <= 4 * 48,
+        "independent {reference:?} native {mark:?}"
+    );
+    assert!(if early {
+        mark.offset_ms() < -150.
+    } else {
+        mark.offset_ms() > 150.
+    });
+    json!({"frames":w.frames.len(),"reference":reference,"mark":mark})
+}
+
 #[test]
 #[ignore = "requires FFmpeg, high profile AVC with B frames and local RTMP ingest"]
 fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
@@ -345,6 +451,11 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
         }),
     );
     for count in 1..=2 {
+        let burst = if count == 1 {
+            "aevalsrc='if(between(t,0.77,0.81),0.25*sin(2*PI*997*t),0)':s=44100"
+        } else {
+            "aevalsrc='if(between(t,1.23,1.27),0.25*sin(2*PI*997*t),0)':s=44100"
+        };
         let mut sender = Process(
             tool("ffmpeg")
                 .args([
@@ -355,11 +466,11 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                     "-f",
                     "lavfi",
                     "-i",
-                    "testsrc2=size=320x180:rate=25",
+                    "testsrc2=size=320x180:rate=25,drawbox=x=0:y=0:w=80:h=60:c=black:t=fill,drawbox=x=0:y=0:w=80:h=60:c=white:t=fill:enable='between(n,25,28)'",
                     "-f",
                     "lavfi",
                     "-i",
-                    "sine=frequency=997:sample_rate=44100",
+                    burst,
                     "-t",
                     "2.5",
                     "-c:v",
@@ -429,6 +540,8 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                 .windows(2)
                 .any(|w| w[0]["pts"].as_i64().unwrap() > w[1]["pts"].as_i64().unwrap())
         );
+        let mark = compare_mark(path, i == 0);
+        eprintln!("External mark {mark}");
         eprintln!("connection {i} {data}");
     }
 }

@@ -1,10 +1,11 @@
 //! Local review has no connection to a room, media worker or programme bus.
 //! Keep native codecs and the optional playback device on one dedicated thread.
+mod alignment;
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::listening::device::Sink;
 use eframe::egui;
-use orange_capture::player::Review;
+use orange_capture::player::{Review, SyncWindow};
 use orange_program::monitor_feed::{RATE, SAMPLES};
 use std::{
     collections::VecDeque,
@@ -45,6 +46,7 @@ impl Peaks {
 #[derive(Clone, Copy, Default)]
 struct Request {
     at: u64,
+    inspect: bool,
     paused: bool,
     sound: bool,
     generation: u64,
@@ -53,6 +55,7 @@ struct Request {
 #[derive(Clone, Default)]
 struct Screen {
     at: u64,
+    window: Option<Arc<SyncWindow>>,
     duration: u64,
     image: Option<Arc<image::RgbaImage>>,
     peak: u16,
@@ -103,6 +106,18 @@ impl Job {
     }
 
     fn play(&self, request: Request) -> Result<()> {
+        if request.inspect {
+            // No audio device or programme connection is needed for frame review.
+            let clip = SyncWindow::open(&self.path, request.at, || self.current(request))?;
+            self.publish(&Screen {
+                at: request.at,
+                duration: clip.duration,
+                window: Some(Arc::new(clip)),
+                generation: request.generation,
+                ..Default::default()
+            });
+            return Ok(());
+        }
         let mut source = Review::open(&self.path, request.at)?;
         let mut frame = Screen {
             at: request.at,
@@ -235,6 +250,7 @@ struct Player {
     request: Request,
     texture: Option<(Arc<image::RgbaImage>, egui::TextureHandle)>,
     drag: Option<u64>,
+    alignment: alignment::Panel,
 }
 
 impl Drop for Player {
@@ -266,18 +282,34 @@ impl Player {
             request: Request::default(),
             texture: None,
             drag: None,
+            alignment: Default::default(),
         };
         player.change(0, false, false);
         Ok(player)
     }
 
     fn change(&mut self, at: u64, paused: bool, sound: bool) {
-        self.request = Request {
+        self.submit(Request {
             at,
             paused,
             sound,
-            generation: self.request.generation + 1,
-        };
+            ..Default::default()
+        });
+    }
+
+    fn inspect(&mut self, at: u64) {
+        self.submit(Request {
+            at,
+            inspect: true,
+            paused: true,
+            ..Default::default()
+        });
+    }
+
+    fn submit(&mut self, mut request: Request) {
+        request.generation = self.request.generation + 1;
+        self.request = request;
+        let at = request.at;
         self.drag = None;
         self.texture = None;
         *self.state.lock().unwrap() = Screen {
@@ -293,6 +325,10 @@ impl Player {
         let frame = self.state.lock().unwrap().clone();
         if !allow_sound && self.request.sound {
             self.change(frame.at.min(frame.duration.saturating_sub(1)), true, false);
+            return;
+        }
+        if self.request.inspect {
+            self.alignment_ui(ui, &frame);
             return;
         }
         if let Some(reason) = frame.error {
@@ -369,11 +405,23 @@ impl Player {
         } else {
             ui.weak("本房间正在输出，仅可静音回放。");
         }
+        if ui
+            .button("逐帧对齐音画")
+            .on_hover_text("静音查看附近两秒的画面和波形，标记拍手等同步事件")
+            .clicked()
+        {
+            self.inspect(frame.at.min(last));
+            return;
+        }
         if let Some((at, paused)) = change {
             self.change(at, paused, sound);
             return;
         }
-        if let Some(image) = frame.image {
+        self.paint_image(ui, frame.image);
+    }
+
+    fn paint_image(&mut self, ui: &mut egui::Ui, image: Option<Arc<image::RgbaImage>>) {
+        if let Some(image) = image {
             if self
                 .texture
                 .as_ref()

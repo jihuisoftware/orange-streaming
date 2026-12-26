@@ -75,6 +75,13 @@ jobs:
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           node tools/test-support/native-trial-report.mjs $file
           if ($LASTEXITCODE -ne 0 -or $child.ExitCode -ne 0) { throw 'The local programme did not pass' }
+      - name: Mark a video frame and audio onset in the local recording player
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-review')).FullName
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::local_recording_review -- --exact --ignored --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'manual_recording_marks')) { throw 'Missing frame alignment verification' }
       - name: Rehearse without publishing before restoring the target
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

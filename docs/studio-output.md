@@ -184,7 +184,7 @@ Windows 独立工作台默认不保存推流目标。在「录制与推流」里
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.89/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.90/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -205,7 +205,7 @@ cargo test --locked -p orange-media-worker --test interop recording::silent_link
 在独立窗口打开「场次与录像」。按标题、日期或编号查找最近 100 场。场次按本机时间显示。可核对每次录制和各分段的状态、大小、画幅与路径，查看目标的分钟级发送质量与中断记录。刷新时重新核对媒体进程是否仍持有场次锁。进程异常退出时，历史记录的结束时间取最近上报时间。
 
 - 输出期间，三列电平来自最近的节目混音块，不能证明平台已收流。录像空间估算按平均写入速率计算。留意剩余容量、待写包数和最慢写入时间。磁盘出现故障时，若推流仍在继续且面板允许改录，可选择其他目录。
-- 已结束场次可「检查结构」和「另存恢复副本」。副本只含完整媒体片段，分片 MP4 将重建索引。原件保持不变，副本登记到对应的场次和分段。手动选择其他录像检查时，副本不关联场次。可在工作台回放副本，也可用独立播放器核对。只有含同步闪光和提示音的 MP4 可以用于音画同步检测。
+- 已结束场次可「检查结构」和「另存恢复副本」。副本只含完整媒体片段，分片 MP4 将重建索引。原件保持不变，副本登记到对应的场次和分段。手动选择其他录像检查时，副本不关联场次。可在工作台回放副本，也可用独立播放器核对。自动检测需要同步闪光和提示音。其他录像可在回放中手动标记。
 - 「导出脱敏诊断」写入新的 JSONL 文件，包含场次编号、时间、质量与故障统计，省略服务器地址、推流码、录制路径和播报内容。已有文件不会被覆盖。
 
 ## 回放已结束场次
@@ -213,9 +213,22 @@ cargo test --locked -p orange-media-worker --test interop recording::silent_link
 打开「场次与录像」或旧房间的「场次记录」。在已保存的 MP4 分段或恢复副本旁点「回放录像」。若文件已移动，在「选择录像文件检查」选中本软件保存的 MP4，结构检查完成后也可以回放。独立回放窗口支持暂停、继续、前后各跳五秒及拖动时间条定位。切换记录、收起或关闭历史窗口会结束回放。结束本场后看不到回放按钮时，先刷新场次。
 
 - 默认静音，显示文件的原声峰值。确认其他房间未采集系统声音后，可勾选「播放声音」用本机默认播放设备试听。默认音量 35%，修改回放音量不会修改节目音轨。发现本房间仍在输出时限制为静音。播放设备异常或改变后，检查设备并重新回放。
-- 回放使用本机解码器，不调用模型、推流服务或外部播放器。窗口保持画幅，预览长边至多 720 像素，声音按 48 kHz 单声道试听。进度以解码时间线为准，有声回放由设备时钟驱动。界面按 40 ms 时间块取样，不能代替原始分辨率、逐帧或立体声校验。
+- 回放使用本机解码器，不调用模型、推流服务或外部播放器。窗口保持画幅，预览长边至多 720 像素，声音按 48 kHz 单声道试听。进度以解码时间线为准，有声回放由设备时钟驱动。普通回放按 40 ms 时间块取样。精确定位可使用下方的逐帧工具。两种模式均不用于校验原始分辨率和立体声。
 - 本软件录制的完整 FLV 可点「转存 MP4 回放副本」。选择能容纳另一份录像的目录。转存只封装 H.264 和 AAC 原始包，不重新编码。原件保留，遇到同名文件自动另编号。从场次分段转存会把副本登记到同一场次。手动检查其他文件时另存的副本不关联场次。FLV 有不完整尾部时，请先「另存恢复副本」，再转存恢复后的完整部分。
 - Windows 使用 [Media Foundation 定位](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-imfsourcereader-setcurrentposition)，Mac 开发路径通过 [AVAssetReader 的读取区间](https://developer.apple.com/documentation/avfoundation/avassetreader/timerange)重新建立读取器。定位后按音视频时间戳推进。外部编码器超长关键帧间隔、受损码流或系统解码器不支持的规格可能无法定位或播放。
+
+### 用拍手录像对齐画面和声音
+
+在选好摄像头和麦克风后，只录像排练。让双手清楚地出现在画面里，在不同时间拍几次手。每次拍手前留出短暂安静，暂时关闭其他音源，避免把伴奏或提示音误当成拍手声。结束录像后，从「场次与录像」或「场次记录」打开 MP4 回放。使用 FLV 时先转存为 MP4 回放副本。
+
+1. 拖到拍手附近，点「逐帧对齐音画」。回放会暂停并关闭声音。程序使用本机解码器读取前后约一秒的画面和单声道波形，不连接输入设备。用「前移 1 秒」「后移 1 秒」换到相邻片段。
+2. 点选上排的画面帧，或用「上一帧」「下一帧」找到双手刚接触的第一帧。下方波形每格竖线相隔 100 ms。点击或拖动到拍手声刚开始的位置，用「−1 ms」「+1 ms」微调。也可点「查找附近起音」试选一个安静后突增的声音，再核对是否为同一次拍手。持续噪声或重叠的音源可能找不到合适位置。
+3. 点「记录这组标记」。同一帧再次记录会更新原标记。同一声音位置不能重复配给其他帧。点列表中的画面时间可回看，点「移除」可删除单组。最多保留 120 组。点「返回静音回放」可从所选帧继续定位。切换录像或关闭回放前，按需点「复制对齐报告」。
+4. 正数表示声音晚。例如，画面在 3.000 秒，声音在 3.120 秒，偏差为 +120 ms。可在场景里给相应采集图层增加约 120 ms 画面延迟，或减小已有的声音延迟。声音较早时可在调音台增加对应音轨延迟。根据多次标记的中位数调整后，再录一次复核。工具不会自动改动节目。若前后差异很大，先检查是否配错动作或采集发生过中断。
+
+报告仅含手动标记、48 kHz 时间基准和统计值。每组保留视频帧和声音的采样位置及有符号偏差。绝对偏差 P95 使用最近秩法，至少九组时再列出最后三分之一与最前三分之一的偏差中位数之差。报告不含录像路径、波形或图片。此处的 P95 只适用于选中的事件，无法证明整场或平台观看端的同步情况。
+
+逐帧视图使用原始显示时间戳，长边最多 384 像素。画面定位精度受源帧率和实际曝光影响，25 fps 的一帧约 40 ms，30 fps 约 33 ms。波形每毫秒汇总原声峰值。1 ms 的微调步长不能代表整套设备的测量精度。单个区间最多解码 128 帧，时间戳重复、倒退或无法定位时会提示重选位置。
 
 ### 本机回放复验
 
@@ -227,6 +240,14 @@ node tools/test-support/recording-review.mjs "$env:ORANGE_OUTPUT_TEST_HOME/revie
 ```
 
 默认测试不打开播放设备。另行验证本机默认播放时钟时，可仅在本次测试进程设置 `ORANGE_TEST_SILENT_CLOCK=1`，播放增益固定为零。真实听感、耳机拔插和 Mac 原生行为需单独确认。
+
+复验会操作工作台中的逐帧按钮、起音查找和复制报告，再以 FFmpeg 对照实际闪帧和音频采样。另可用以下命令生成 25、30 fps 各一份已知时差的录像，先保持同步，再分别将测试音和画面延迟 200 ms。每个标记都与独立解码的闪光时间和起音对比，同时检查定位区间内每一帧的显示时间。
+
+```powershell
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.90/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/marks-$([guid]::NewGuid())").FullName
+cargo test --locked -p orange-media-worker --test interop calibration::mp4_reference_measures_both_directions_and_live_adjustment -- --ignored --exact --nocapture
+```
 
 ## 预载主持人
 
@@ -316,7 +337,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.89/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.90/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```

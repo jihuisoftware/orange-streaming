@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.89 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.90 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 第一次使用请看[一页开播指南](packaging/windows/studio.md#一页开播指南)。已填好推流目标时可选[仅录不推](docs/studio-output.md#已配置平台时仅录像排练)，用实际节目排练和回放，恢复目标后再次检查并确认开播。 Windows 可按房间[加密保存和选择推流目标](docs/studio-output.md#在本房间复用推流目标)，打开房间时不会自动推流。
 
@@ -91,7 +91,7 @@ Windows 顶栏点击「独立场景制作」，可在独立草稿里编辑横竖
 
 在「测试信号」勾选同步提示音，选择仅录制 MP4。录满 10 秒后结束，在「场次记录」点击「检测音画同步」。图表会显示提示音相对白条闪现的每次偏差、中位数和绝对偏差 P95。可打开本地测试信号 MP4，默认快检前 120 秒。勾选「检测完整文件」后最多检查单个文件的前 24 小时，按分钟定位异常和缺失时段。每秒一次的信号只能区分小于半秒的偏差。
 
-测量结果只反映录像内的测试信号。真实摄像头和麦克风可用拍手录像核对。画面先到时在场景中选中对应摄像头、窗口或显示器，增加「画面延迟」。声音先到时在「节目混音」中增加对应音轨的延迟。横竖屏共用采集图层的画面延迟。[校准步骤](packaging/windows/studio.md) · [测量记录](docs/progress.md)
+测量结果只反映录像内的测试信号。摄像头和麦克风可在「回放录像 → 逐帧对齐音画」中[用拍手录像核对](docs/studio-output.md#用拍手录像对齐画面和声音)，分别选取接触帧和波形起音并查看多组偏差。画面先到时在场景中选中对应摄像头、窗口或显示器，增加「画面延迟」。声音先到时在「节目混音」中增加对应音轨的延迟。横竖屏共用采集图层的画面延迟。[校准步骤](packaging/windows/studio.md) · [测量记录](docs/progress.md)
 
 ## 绿幕抠像与图层效果
 
@@ -465,8 +465,8 @@ cargo test --locked -p orange-streaming system_playback_advances_mouth_and_accep
 
 ```powershell
 cargo xtask package-portable
-cargo xtask verify-portable .\target\portable-0.2.89
-.\target\portable-0.2.89\orange-streaming.exe --scene-studio --output
+cargo xtask verify-portable .\target\portable-0.2.90
+.\target\portable-0.2.90\orange-streaming.exe --scene-studio --output
 ```
 
 启动直播间总览时省略两个参数。保留整个目录，版本号见 `Cargo.toml`。同名目录已存在时打包命令不会覆盖。不同版本默认使用同一份本机资料，试用新版前先备份，避免同时编辑同一房间。

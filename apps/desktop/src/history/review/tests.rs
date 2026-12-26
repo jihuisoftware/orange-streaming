@@ -35,7 +35,7 @@ fn invalid_selection_does_not_create_an_output_device() {
     assert_eq!(fs::read(path).unwrap(), b"not an MP4");
 }
 
-fn reach(p: &Player, ready: impl Fn(&Screen) -> bool) -> Screen {
+pub(super) fn reach(p: &Player, ready: impl Fn(&Screen) -> bool) -> Screen {
     let start = Instant::now();
     loop {
         let view = p.state.lock().unwrap().clone();
@@ -110,6 +110,7 @@ pub(crate) fn playback(path: &Path) -> serde_json::Value {
         / reference.as_raw().len() as f64;
     assert!(error < 3.0, "seeked picture differs by {error}");
     drop(sequential);
+    let alignment = super::alignment::tests::review_reference(&ctx, &mut player);
     let native = std::env::var("ORANGE_TEST_SILENT_CLOCK").as_deref() == Ok("1");
     player.gain.store(0, Ordering::Release);
     player.change(SECOND, false, native);
@@ -135,7 +136,7 @@ pub(crate) fn playback(path: &Path) -> serde_json::Value {
     }
     json!({"width":image.width(),"height":image.height(),"duration_48k":duration,"paused_48k":held.at,
         "seek_48k":paused.at,"seek_mean_absolute_error":error,"restarted_48k":replay.at,"decoded_peak":sample.peak,"output_gain":0,
-        "native_device_clock":native,"released":true})
+        "native_device_clock":native,"alignment":alignment,"released":true})
 }
 
 #[test]
@@ -161,12 +162,14 @@ fn live_output_pauses_sound_and_closing_archive_cancels_review() {
         gain: Arc::new(AtomicU8::new(20)),
         request: Request {
             at: 0,
+            inspect: false,
             paused: false,
             sound: true,
             generation: 1,
         },
         texture: None,
         drag: None,
+        alignment: Default::default(),
     };
     let ctx = egui::Context::default();
     let mut archive = super::super::Archive::new(Path::new("unused"), 1);
