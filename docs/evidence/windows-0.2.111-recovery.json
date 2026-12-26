@@ -1,0 +1,409 @@
+{
+  "schema": 1,
+  "receiver_checks": {
+    "order": [
+      "landscape",
+      "portrait"
+    ],
+    "decoded": "First full RGB frame read from each independent FFmpeg process using a monotonic harness timer. The first frame on both outputs matched the protective green scene.",
+    "request_to_decoded_ms": "From immediately before the planned transfer request. The second request also exercises a simulated unavailable target after acknowledgement.",
+    "owner_exit_to_decoded_ms": "From immediately before stopping the owner, including lease expiry.",
+    "video_report_ms": "PostgreSQL time from the prior release or confirmed lease expiry to receiving a status reporting a video write.",
+    "confirmed_ms": "Same database origin to the first scripted controlled observation. Includes validation calls. Human response and actual platform playback remain unmeasured.",
+    "synthetic_database_cases": [
+      "no video",
+      "stale control status",
+      "stale video",
+      "combined age over three seconds",
+      "missing time origin",
+      "unsent lane",
+      "independent receiver classes",
+      "cross-team denial",
+      "idempotent retry after stop"
+    ]
+  },
+  "planned_transfer": {
+    "backup_silent": true,
+    "cancelled": true,
+    "claims_after_stop": 0,
+    "cross_team_refused": true,
+    "draining_refused": true,
+    "early_claim_blocked": true,
+    "expired": true,
+    "fallback_frames": [
+      47,
+      47
+    ],
+    "fallback_release_to_report": [
+      {
+        "confirmed_ms": 3726,
+        "video_report_ms": 3632
+      },
+      {
+        "confirmed_ms": 3778,
+        "video_report_ms": 3632
+      }
+    ],
+    "fallback_release_to_send_ms": 3624,
+    "fallback_request_to_decoded_ms": [
+      3832,
+      3836
+    ],
+    "first_confirmation_preserved": true,
+    "frozen_scene": true,
+    "generations": 3,
+    "idempotent": true,
+    "logical_nodes": 2,
+    "loopback_platform_recognition_rejected": true,
+    "metered_generations": 3,
+    "operator_and_viewer_refused": true,
+    "ordinary_observation_excluded": true,
+    "original_frames": [
+      47,
+      47
+    ],
+    "outputs": 2,
+    "protected_frames": [
+      58,
+      58
+    ],
+    "release_to_report": [
+      {
+        "confirmed_ms": 930,
+        "video_report_ms": 684
+      },
+      {
+        "confirmed_ms": 999,
+        "video_report_ms": 684
+      }
+    ],
+    "release_to_sending_ms": 676,
+    "request_to_decoded_ms": [
+      1454,
+      1456
+    ],
+    "request_to_sending_ms": 1734,
+    "revocation_aborted": true,
+    "same_node_refused": true,
+    "stale_generation_refused": true,
+    "stale_recognition_rejected": true,
+    "stalled_target_simulated": true,
+    "supervisors_survived": true,
+    "unchanged_end": true,
+    "version": "0.2.111"
+  },
+  "dispatch": {
+    "claims_during_wait": 0,
+    "decisions": [
+      "matched",
+      "recovery",
+      "timeout",
+      "fallback"
+    ],
+    "different_tag_denied": true,
+    "frames": {
+      "fallback": [
+        58,
+        58
+      ],
+      "matched": [
+        41,
+        41
+      ],
+      "recovery": [
+        58,
+        58
+      ],
+      "timeout": [
+        47,
+        47
+      ]
+    },
+    "idempotent_retry": true,
+    "logical_nodes": 2,
+    "outputs": 2,
+    "recovery_sending_after_ms": 10040,
+    "running_report_changed": true,
+    "simulated_inventory": true,
+    "stale_claim_after_secs": 0,
+    "timeout_claim_after_secs": 3,
+    "version": "0.2.111"
+  },
+  "revision": "c11aa90b7a949d2fa11f725f543a1570ebf961e6",
+  "version": "0.2.111",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "previous_team_server": "833a4173242adcc5b7258c02192a6b884c6733acb0c19296db4f3a85a5fe2c2e"
+  },
+  "scope": "Windows development PC with a disposable PostgreSQL cluster. The packaged service migrated the previous schema. Model inventories and the nonresponsive transfer target are synthetic. The normal planned move used two live supervisors on one computer. Real local supervisors, two separate FFmpeg receivers and isolated database records exercise assignment and fallback. Recovery uses FFmpeg receivers on loopback. No production database, physical multi-node test, live platform, device or model acceptance.",
+  "sha256": {
+    "orange-avatar-worker.exe": "d77f0fb10fd674ce2c4d050b95a24ee97819d7fbdc632bbfae74c8e9e303290c",
+    "orange-media-worker.exe": "a7515d1a3152883b164a0ab0e1e321bbf24bd327fb150b6380cfecf8f32629db",
+    "portable.json": "baf2eda5abfcb2ad71a8562a737e53dea005063451b673275bbcce99f85ada2a",
+    "orange-team-server.exe": "b1c071da6101dfb5d0817603fd0322b38f944510d6f6d68153fdefdcadb05558",
+    "OrangeStreaming-Node-0.2.111-x64.zip": "0e43042d9f8d97b0befd219e300c7ce243dc419628b8cecbebd7b6f93947c2fa",
+    "orange-streaming.exe": "5c0f23399d8632b9fb253c0c71dc567317c6d208e495b17ea392c56312b66f75",
+    "OrangeStreaming-0.2.111-x64.msi": "92d05e4bb2c87a5300f508d481a06a752a86fd898d2e3af3d63724a6e1a8ef96"
+  },
+  "tests": {
+    "recognition_form": "recovery_needs_a_fresh_positive_identification_at_the_same_receiver",
+    "picture_mapping": "only_committed_pictures_match",
+    "rust": {
+      "bins": 36,
+      "passed": 573,
+      "failed": 0,
+      "ignored": 186
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "isolated_postgres_test": "postgres_membership_revocation_and_draft_isolation",
+    "desktop_button_test": "administrator_must_select_then_confirm_a_different_node_for_this_generation",
+    "preference_test": "preference_is_explicit_and_scoped_to_the_current_booking",
+    "approval_test": "calendar_checks_are_optional_and_never_submit_or_replace_a_pending_booking",
+    "model_filter_test": "a_local_inventory_can_only_report_the_requested_non_remote_subset"
+  },
+  "migration": {
+    "previous_version": "0.2.110",
+    "previous_schema": 19,
+    "updated_schema": 20,
+    "cancelled_show_billing_preserved": true,
+    "backup_restore": true,
+    "revocation_persisted": true
+  },
+  "booking_check": {
+    "adjacent_peak": 0,
+    "after_cancellation_fen": 0,
+    "after_node_drain": 1,
+    "check_writes": 0,
+    "conflicts": [
+      "room_conflict",
+      "target_conflict",
+      "capacity",
+      "budget"
+    ],
+    "drain_rechecked": true,
+    "estimated_fen": 135,
+    "idempotent_booking": true,
+    "idle_supervisors": 2,
+    "missing_chunk_detected": true,
+    "model_reports_checked": [
+      "not_advertised",
+      "unavailable",
+      "missing",
+      "stale",
+      "present"
+    ],
+    "no_model_probe_by_default": true,
+    "other_team_refused": true,
+    "preflight_opened_output": false,
+    "reserved_fen": 135,
+    "same_worker_eligible": 1,
+    "schema": 20,
+    "split_eligible": 0,
+    "stale_draft_refused": true,
+    "unknown_actor_version_excluded": true,
+    "version": "0.2.111",
+    "viewer_refused": true,
+    "with_model": 1,
+    "workers": 2
+  },
+  "orphan_claim_release_ms": 10085,
+  "scene_playout": {
+    "backup": "9fb5abc9299d3ab0b5cbcee5d2b09d4b2865a81c05b05e3cc30479ea98a5c0a3",
+    "backup_0": 197,
+    "backup_1": 197,
+    "backup_preview_samples": [
+      172800,
+      172800
+    ],
+    "damaged_0": 95,
+    "damaged_1": 95,
+    "default_0": 162,
+    "default_1": 162,
+    "default_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 16,
+        "pending": false,
+        "receipt": 7,
+        "revision": 1,
+        "sample_48k": 84480
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 38,
+        "pending": false,
+        "receipt": 8,
+        "revision": 2,
+        "sample_48k": 174720
+      }
+    ],
+    "generations": 2,
+    "host_0": 247,
+    "host_1": 247,
+    "host_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 48,
+        "pending": false,
+        "receipt": 4,
+        "revision": 1,
+        "sample_48k": 157440
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 46,
+        "pending": false,
+        "receipt": 5,
+        "revision": 2,
+        "sample_48k": 247680
+      }
+    ],
+    "hosted": "637c648f5bb67ce2633805eef2b669f2b9756ca91c50f8f07dbc1599e8848274",
+    "lease_expiry_to_report": [
+      {
+        "confirmed_ms": 1045,
+        "video_report_ms": 721
+      },
+      {
+        "confirmed_ms": 1095,
+        "video_report_ms": 721
+      }
+    ],
+    "manual": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 49,
+        "pending": false,
+        "receipt": 1,
+        "revision": 1,
+        "sample_48k": 132480
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 26,
+        "pending": false,
+        "receipt": 2,
+        "revision": 2,
+        "sample_48k": 220800
+      }
+    ],
+    "metered_frames": [
+      170,
+      197
+    ],
+    "metered_generations": 2,
+    "observed_sending_after_ms": 10083,
+    "old_worker_blocked": true,
+    "owner_exit_to_decoded_ms": [
+      9711,
+      9714
+    ],
+    "preflight": {
+      "backup_complete": true,
+      "idle_workers": 2,
+      "logical_nodes": 2,
+      "outputs": 2,
+      "primary_complete": true
+    },
+    "primary": "3ce6a25004d47ff905f7942661cfad8c3bef938b396deae143abc61825ffecc3",
+    "primary_0": 179,
+    "primary_1": 179,
+    "primary_preview_samples": [
+      96000,
+      96000
+    ],
+    "return_after_takeover": {
+      "backup": false,
+      "blocked_by": null,
+      "custom_backup": true,
+      "elapsed_ms": 24,
+      "pending": false,
+      "receipt": 3,
+      "revision": 1,
+      "sample_48k": 197760
+    },
+    "without_default_actor": true
+  },
+  "isolation": {
+    "topology": "two teams, two rooms, four loopback RTMP receivers, one Windows host",
+    "fixture": "FFMPEG_BIN with a fresh cluster and no physical devices or public accounts",
+    "publisher_links": [
+      {
+        "connections": 2,
+        "gap_ms": 8865,
+        "output": 0,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 2,
+        "gap_ms": 8866,
+        "output": 1,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 1,
+        "gap_ms": null,
+        "output": 2,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 1,
+        "gap_ms": null,
+        "output": 3,
+        "peak_concurrent": 1
+      }
+    ],
+    "healthy_room_continuous_packets_at_25_fps": [
+      938,
+      938
+    ],
+    "standby_silent": true,
+    "owner_loss_to_first_decoded_landscape_s": 10.757807,
+    "last_grant_to_expiry_ms": 9231,
+    "expiry_to_first_sender_report_ms": 512,
+    "automatic_receiver_confirmations": 0,
+    "targets": [
+      {
+        "canvas": "landscape",
+        "controlled": null,
+        "destination": "out0",
+        "first_video_report_ms": 518,
+        "loopback": true,
+        "platform": null,
+        "video_reported": true
+      },
+      {
+        "canvas": "portrait",
+        "controlled": null,
+        "destination": "out1",
+        "first_video_report_ms": 518,
+        "loopback": true,
+        "platform": null,
+        "video_reported": true
+      }
+    ]
+  }
+}

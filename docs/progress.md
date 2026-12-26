@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.111 Playback after team recovery
+
+[Source c11aa90](https://github.com/jihuisoftware/orange-streaming/commit/c11aa90b7a949d2fa11f725f543a1570ebf961e6) · [Operator guide and API](recovery.md) · [Checks, timings and package hashes](evidence/windows-0.2.111-recovery.json)
+
+- The console and run history now separate video reports from explicit picture confirmations for each destination, generation and receiver type. Targets that never send video stay visible. Changing the generation, connection, receiver, picture selection or scene revision clears a pending confirmation. Ordinary observations stay available.
+- In the packaged [transfer exercise](node-transfers.md#local-verification), two independent local RTMP receivers decoded the first green backup picture 1.454 and 1.456 seconds after the request, landscape then portrait. A second transfer simulated an acknowledged target disappearing. The corresponding intervals were 3.832 and 3.836 seconds, including the priority hold. The captured backup audio was silent.
+- After stopping the active scene supervisor, the two receivers decoded the protective picture in 9.711 and 9.714 seconds, including lease expiry. From the database recording expiry, the first video reports took 0.721 seconds on both outputs. Scripted confirmations took 1.045 and 1.095 seconds on that database clock. The fixture returned to the primary scene and checked both generations in history.
+- A separate [two-team exercise](team-scenes.md#接管计时与隔离检查) used four local receivers. Each output of the unaffected room delivered 938 consecutive video packets at 25 fps over one connection. The replacement presenter stream yielded a decoded landscape frame after 10.758 seconds. All four targets had at most one publisher at a time. Neither replacement target acquired an automatic playback confirmation.
+- Two disposable PostgreSQL runs exercised the upgrade from schema 19 to 20, backup and restore, rejection of stale reports and tenant isolation. The Windows portable manifest and node executables were checked. An unsigned MSI and node ZIP were built locally. 573 Rust tests passed with 186 ignored by default. Four Node tests and strict Clippy checks for Windows and both Apple targets passed.
+- The receiver probes, supervisors and databases ran on one Windows PC. Remote-player rows were synthetic. These measurements do not establish platform latency or a real operator response time. Physical nodes, devices, authorised accounts, long broadcasts, deployment upgrades and native macOS trials remain deferred.
+
 ## 2026-12-27 · 0.2.110 Planned playout node transfers
 
 [Source da24d35](https://github.com/jihuisoftware/orange-streaming/commit/da24d35513746307a6b9d122ab174b83700fb5ff) · [Operator guide and API](node-transfers.md) · [Local transfer and recovery evidence](evidence/windows-0.2.110-node-transfers.json)
