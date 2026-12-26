@@ -1,0 +1,468 @@
+{
+  "schema": 1,
+  "revision": "6ebdd23dc26f80dd9b356f96a678dce43e7ee8bd",
+  "version": "0.2.97",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Disposable local PostgreSQL, synthetic profiles, upgrade between two schema 16 builds. Same host, two teams and four local receivers. Only the test process's colour window is used for the capture fixture. No platform, physical camera or cross-host takeover claim.",
+  "previous_team_sha256": "ebfe9c16a5d079f6952bd8bf09229a0ec630b3ddee95964be676d96db59183e3",
+  "team_sha256": "c14401a48932de8f86919c7b52bfae505617be2efe8d441f69bc9029a2faf62e",
+  "previous_version": "0.2.96",
+  "membership_and_revocation": true,
+  "orphan_release_ms": 9520,
+  "window": {
+    "blocked_early_return": true,
+    "bound_frames": [
+      211,
+      211
+    ],
+    "changes_48k": [
+      111360,
+      203520,
+      312960
+    ],
+    "takeover_ms": 10006,
+    "unbound_frames": [
+      76,
+      76
+    ],
+    "unbound_output": "backup",
+    "version": "0.2.97"
+  },
+  "scenes": {
+    "without_default_actor": true,
+    "old_worker_blocked": true,
+    "observed_sending_after_ms": 9790,
+    "metered_frames": [
+      170,
+      162
+    ],
+    "metered_generations": 2,
+    "primary_0": 178,
+    "primary_1": 178,
+    "backup_0": 162,
+    "backup_1": 162,
+    "host_0": 244,
+    "host_1": 244,
+    "default_0": 162,
+    "default_1": 162,
+    "damaged_0": 94,
+    "damaged_1": 94,
+    "manual": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 23,
+        "pending": false,
+        "receipt": 3,
+        "revision": 1,
+        "sample_48k": 130560
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 59,
+        "pending": false,
+        "receipt": 4,
+        "revision": 2,
+        "sample_48k": 222720
+      }
+    ],
+    "return_after_takeover": {
+      "backup": false,
+      "blocked_by": null,
+      "custom_backup": true,
+      "elapsed_ms": 22,
+      "pending": false,
+      "receipt": 5,
+      "revision": 1,
+      "sample_48k": 130560
+    },
+    "host_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 15,
+        "pending": false,
+        "receipt": 6,
+        "revision": 1,
+        "sample_48k": 153600
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 42,
+        "pending": false,
+        "receipt": 7,
+        "revision": 2,
+        "sample_48k": 243840
+      }
+    ],
+    "default_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 15,
+        "pending": false,
+        "receipt": 9,
+        "revision": 1,
+        "sample_48k": 84480
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 38,
+        "pending": false,
+        "receipt": 10,
+        "revision": 2,
+        "sample_48k": 174720
+      }
+    ]
+  },
+  "takeover_decode_secs": 12.6704485,
+  "publisher_links": [
+    {
+      "connections": 2,
+      "gap_ms": 10863,
+      "output": 0,
+      "peak_concurrent": 1
+    },
+    {
+      "connections": 2,
+      "gap_ms": 8803,
+      "output": 1,
+      "peak_concurrent": 1
+    },
+    {
+      "connections": 1,
+      "gap_ms": null,
+      "output": 2,
+      "peak_concurrent": 1
+    },
+    {
+      "connections": 1,
+      "gap_ms": null,
+      "output": 3,
+      "peak_concurrent": 1
+    }
+  ],
+  "scheduled_outputs": [
+    {
+      "duration_secs": 5.88,
+      "output": 0,
+      "video_packets": "147",
+      "voiced_samples": 66810
+    },
+    {
+      "duration_secs": 7.96,
+      "output": 1,
+      "video_packets": "199",
+      "voiced_samples": 106479
+    },
+    {
+      "duration_secs": 13.84,
+      "output": 2,
+      "video_packets": "346",
+      "voiced_samples": 67182
+    },
+    {
+      "duration_secs": 15.88,
+      "output": 3,
+      "video_packets": "397",
+      "voiced_samples": 106479
+    }
+  ],
+  "attempts": [
+    {
+      "generation": 2,
+      "lease_wait_ms": null,
+      "restart_ms": 498,
+      "reason": "ended"
+    },
+    {
+      "generation": 1,
+      "lease_wait_ms": 9215,
+      "restart_ms": null,
+      "reason": "lease_expired"
+    }
+  ],
+  "quality": {
+    "failed_over": {
+      "graphics": {
+        "minutes": 2,
+        "samples": 4,
+        "nonlocal_samples": 0,
+        "over_budget_samples": 0,
+        "peak_local_bytes": 0,
+        "peak_nonlocal_bytes": null
+      },
+      "longest_queue_rise": null,
+      "observed_output_ms": 19514,
+      "process_samples": 6,
+      "process_missing": 0,
+      "longest_process_gap_ms": 5007,
+      "dedicated_minutes": 0,
+      "longest_boundary": null,
+      "final_video": [
+        {
+          "destination": 1,
+          "last_frame_ms": 8870,
+          "quiet_ms": 17,
+          "max_gap_ms": 60,
+          "longest_boundary": null
+        },
+        {
+          "destination": 2,
+          "last_frame_ms": 8873,
+          "quiet_ms": 14,
+          "max_gap_ms": 62,
+          "longest_boundary": null
+        }
+      ],
+      "schedule": 17,
+      "room": 8,
+      "rows": 4,
+      "generations": 2,
+      "configured": 2,
+      "generations_without_output": 0,
+      "output_minutes": 2,
+      "missing_minutes": 0,
+      "open_minutes": 1,
+      "resource_minutes": 2,
+      "cpu_us": 10859375,
+      "measured_ms": 18880,
+      "peak_rss_bytes": 184360960,
+      "peak_dedicated_bytes": null,
+      "max_video_gap_ms": 64,
+      "min_send_fps": 24.994105163876444,
+      "queue_peak": 2,
+      "max_age_ms": 0,
+      "video_frames": 869,
+      "media_bytes": 5974104,
+      "skipped_frames": 0,
+      "lagged_packets": 0,
+      "retries": 0
+    },
+    "healthy": {
+      "graphics": {
+        "minutes": 1,
+        "samples": 9,
+        "nonlocal_samples": 0,
+        "over_budget_samples": 0,
+        "peak_local_bytes": 0,
+        "peak_nonlocal_bytes": null
+      },
+      "longest_queue_rise": null,
+      "observed_output_ms": 40244,
+      "process_samples": 10,
+      "process_missing": 0,
+      "longest_process_gap_ms": 5013,
+      "dedicated_minutes": 0,
+      "longest_boundary": null,
+      "final_video": [
+        {
+          "destination": 1,
+          "last_frame_ms": 40232,
+          "quiet_ms": 12,
+          "max_gap_ms": 63,
+          "longest_boundary": null
+        },
+        {
+          "destination": 2,
+          "last_frame_ms": 40235,
+          "quiet_ms": 9,
+          "max_gap_ms": 65,
+          "longest_boundary": null
+        }
+      ],
+      "schedule": 18,
+      "room": 9,
+      "rows": 2,
+      "generations": 1,
+      "configured": 2,
+      "generations_without_output": 0,
+      "output_minutes": 1,
+      "missing_minutes": 0,
+      "open_minutes": 0,
+      "resource_minutes": 1,
+      "cpu_us": 16531250,
+      "measured_ms": 40225,
+      "peak_rss_bytes": 182730752,
+      "peak_dedicated_bytes": null,
+      "max_video_gap_ms": 65,
+      "min_send_fps": 24.998032683681767,
+      "queue_peak": 2,
+      "max_age_ms": 0,
+      "video_frames": 1959,
+      "media_bytes": 5417372,
+      "skipped_frames": 0,
+      "lagged_packets": 0,
+      "retries": 0
+    },
+    "samples": [
+      {
+        "bytes": 1787416,
+        "frames": 213,
+        "generation": 1,
+        "queue_peak": 2,
+        "reads": 613,
+        "room": "failed-over",
+        "slot": 1
+      },
+      {
+        "bytes": 1572110,
+        "frames": 264,
+        "generation": 1,
+        "queue_peak": 2,
+        "reads": 760,
+        "room": "failed-over",
+        "slot": 2
+      },
+      {
+        "bytes": 1365148,
+        "frames": 171,
+        "generation": 2,
+        "queue_peak": 2,
+        "reads": 492,
+        "room": "failed-over",
+        "slot": 1
+      },
+      {
+        "bytes": 1249430,
+        "frames": 221,
+        "generation": 2,
+        "queue_peak": 2,
+        "reads": 636,
+        "room": "failed-over",
+        "slot": 2
+      },
+      {
+        "bytes": 2191507,
+        "frames": 954,
+        "generation": 1,
+        "queue_peak": 2,
+        "reads": 2743,
+        "room": "healthy",
+        "slot": 1
+      },
+      {
+        "bytes": 3225865,
+        "frames": 1005,
+        "generation": 1,
+        "queue_peak": 2,
+        "reads": 2890,
+        "room": "healthy",
+        "slot": 2
+      }
+    ]
+  },
+  "usage": {
+    "shows": 5,
+    "generations": 4,
+    "outputs": 8,
+    "partial": 1,
+    "unmetered": 0,
+    "live": 0,
+    "rejected_checkpoints": 0,
+    "cost_fen": 80
+  },
+  "reconnect_billing": {
+    "reconnected_file_frames": 164,
+    "surviving_frames": 385,
+    "settled": {
+      "cost_fen": 28,
+      "programme_ms": 15400,
+      "output_ms": 25720,
+      "retries": 1,
+      "model_calls": 0,
+      "coverage": "complete"
+    },
+    "partial": {
+      "cost_fen": 37,
+      "programme_ms": 19400,
+      "output_ms": 34760,
+      "retries": 0,
+      "model_calls": 0,
+      "coverage": "partial"
+    }
+  },
+  "preview_comparisons": [
+    {
+      "age_ms": 842,
+      "expected_pts_ms": 7360,
+      "generation": 1,
+      "mean_absolute_rgb_error": 2.836574074074074,
+      "receiver_pts_ms": 7360
+    },
+    {
+      "age_ms": 841,
+      "expected_pts_ms": 9400,
+      "generation": 1,
+      "mean_absolute_rgb_error": 2.2475752314814814,
+      "receiver_pts_ms": 9400
+    },
+    {
+      "age_ms": 655,
+      "expected_pts_ms": 5960,
+      "generation": 1,
+      "mean_absolute_rgb_error": 2.4574652777777777,
+      "receiver_pts_ms": 5960
+    },
+    {
+      "age_ms": 653,
+      "expected_pts_ms": 8000,
+      "generation": 1,
+      "mean_absolute_rgb_error": 3.36875,
+      "receiver_pts_ms": 8000
+    },
+    {
+      "age_ms": 626,
+      "expected_pts_ms": 5600,
+      "generation": 2,
+      "mean_absolute_rgb_error": 2.8325636574074076,
+      "receiver_pts_ms": 5600
+    },
+    {
+      "age_ms": 625,
+      "expected_pts_ms": 7600,
+      "generation": 2,
+      "mean_absolute_rgb_error": 2.244809027777778,
+      "receiver_pts_ms": 7600
+    }
+  ],
+  "version_freeze": [
+    {
+      "size": [
+        320,
+        180
+      ],
+      "selected_mean_absolute_error": 1.9905613425925925,
+      "alternate_mean_absolute_error": 24.113802083333333
+    },
+    {
+      "size": [
+        320,
+        180
+      ],
+      "selected_mean_absolute_error": 1.9833449074074074,
+      "alternate_mean_absolute_error": 24.10763888888889
+    },
+    {
+      "size": [
+        180,
+        320
+      ],
+      "selected_mean_absolute_error": 1.5741666666666667,
+      "alternate_mean_absolute_error": 16.331452546296298
+    }
+  ]
+}
