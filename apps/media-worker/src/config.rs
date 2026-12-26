@@ -34,6 +34,10 @@ pub struct Config {
     pub app: String,
     pub stream_key: String,
     pub destinations: Vec<Destination>,
+    /// Keep the preflighted routes reserved, with every publisher off until
+    /// an explicit, session-bound studio command selects its first routes.
+    #[serde(default)]
+    pub defer_publish: bool,
     #[serde(default)]
     pub control_token: Option<String>,
     #[serde(default)]
@@ -132,6 +136,17 @@ impl Config {
 
     pub fn validate(&self) -> Result<(), &'static str> {
         self.video.validate()?;
+        if self.defer_publish
+            && (self.recording.is_none()
+                || self.destinations.is_empty()
+                || self.session.is_none()
+                || self.control_token.is_none()
+                || self.control_listen.is_none()
+                || self.team_switch.is_some()
+                || self.generated() && self.scene.is_none())
+        {
+            return Err("先录后推只适用于配有录像和目标的独立场景或外部接流");
+        }
         if self
             .host()
             .and_then(|h| h.model_threads)

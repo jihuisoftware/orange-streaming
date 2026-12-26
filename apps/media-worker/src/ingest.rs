@@ -27,6 +27,7 @@ pub struct Room {
     pub voice: Option<crate::live_voice::Voice>,
     pub config: Config,
     pub switches: Vec<output::Switch>,
+    pub publication: Option<crate::publication::Controller>,
     pub publisher: Semaphore,
 }
 

@@ -151,9 +151,16 @@ impl Panel {
             self.draft = None;
             self.checked = None;
             self.error = None;
+            let enabled = s["destinations"]
+                .as_array()
+                .is_some_and(|routes| routes.iter().any(|d| d["enabled"] == true));
             if let Some(number) = self.stop_pending.as_ref().map(|(_, n)| *n) {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("停止写入本地录像，所有推流继续。");
+                    ui.label(if enabled {
+                        "停止写入本地录像，已启用的线路继续推流。"
+                    } else {
+                        "停止录像后节目和采集仍在运行。要全部停止，请点「结束本场」。"
+                    });
                     if ui.button("确认停止录像").clicked() {
                         run.send(json!({"command":"stop_recording","expected_run":number}));
                         self.stop_pending = None;
@@ -166,7 +173,13 @@ impl Panel {
                     rec["state"].as_str(),
                     Some("recording" | "paused" | "waiting_keyframe")
                 )
-                && ui.button("停止录像，继续推流").clicked()
+                && ui
+                    .button(if enabled {
+                        "停止录像，继续推流"
+                    } else {
+                        "停止录像，保留本场"
+                    })
+                    .clicked()
             {
                 self.stop_pending = Some((session.to_owned(), number));
             }

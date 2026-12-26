@@ -132,6 +132,9 @@ export ORANGE_TEST_MEDIA_WORKER="$app/Contents/MacOS/orange-media-worker"
 mkdir "$out/rehearsal"
 ORANGE_OUTPUT_TEST_HOME="$out/rehearsal" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
 test -s "$out/rehearsal/only-record/result.json"
+mkdir "$out/deferred"
+ORANGE_OUTPUT_TEST_HOME="$out/deferred" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::deferred::record_then_select_routes_without_restarting_the_programme -- --ignored --exact --nocapture
+test -s "$out/deferred/staged/verified.json"
 cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 test -s "$out/output/local/sync.json"
@@ -179,6 +182,7 @@ if [ "${ORANGE_TEST_STUDIO_LISTENING:-0}" = 1 ]; then
     test -x "$FFMPEG_BIN/ffmpeg"
     test -x "$FFMPEG_BIN/ffprobe"
     node tools/test-support/recording-review.mjs "$out/output/review" > "$out/recording-review.json"
+    node tools/test-support/staged-output.mjs "$out/deferred" > "$out/staged-output.json"
     mkdir "$out/listening"
     ORANGE_OUTPUT_TEST_HOME="$out/listening" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::listening::session_bound_monitor_playback -- --exact --ignored --nocapture --test-threads=1
     if [ "${ORANGE_TEST_SILENT_CLOCK:-0}" = 1 ]; then

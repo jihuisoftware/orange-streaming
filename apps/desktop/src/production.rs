@@ -11,6 +11,7 @@ pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod monitor;
 mod preload;
+mod publication;
 mod record_live;
 mod rehearsal;
 #[cfg(windows)]
@@ -117,6 +118,8 @@ pub(crate) struct Panel {
     destinations: Vec<Destination>,
     target_revision: u64,
     parked: Vec<Destination>,
+    defer_publish: bool,
+    publication: publication::Desk,
     #[cfg(windows)]
     saved_targets: saved_targets::Local,
     review: Option<Review>,
@@ -246,6 +249,8 @@ impl Panel {
             destinations: vec![],
             target_revision: 0,
             parked: vec![],
+            defer_publish: false,
+            publication: Default::default(),
             #[cfg(windows)]
             saved_targets: Default::default(),
             active: None,
@@ -325,6 +330,9 @@ impl Panel {
         if self.recording.is_none() && self.destinations.is_empty() {
             return Err("请先选择录像目录或添加推流目标");
         }
+        if self.staged() && self.recording.is_none() {
+            return Err("先录后推需要录像目录，请选择目录或取消先录后推");
+        }
         let mut recording = self.recording.clone();
         if let Some(rec) = &mut recording {
             if self.external {
@@ -341,12 +349,16 @@ impl Panel {
             {
                 return Err("请重新生成本场接流码");
             }
-            return Ok(json!({
+            let mut config = json!({
                 "session":{"id":session,"room_id":self.room_id,"revision":1,"title":"外部 RTMP 节目","actor_key":"external"},
                 "listen":"127.0.0.1:0","app":"live","stream_key":key,
                 "control_listen":"127.0.0.1:0","control_token":self.token,
                 "destinations":outputs,"recording":recording
-            }));
+            });
+            if self.staged() {
+                config["defer_publish"] = true.into();
+            }
+            return Ok(config);
         }
         self.profile.validate()?;
         self.host.standby().validate()?;
@@ -374,6 +386,9 @@ impl Panel {
             "standby":self.host.standby(),"video":self.profile,"scene":scene,"captures":scene.bindings(),"scene_host":host,
             "destinations":outputs,"recording":recording,"mix":mix
         });
+        if self.staged() {
+            config["defer_publish"] = true.into();
+        }
         if let Some(backup) = &self.backup.selected {
             config["local_backup"] = json!(backup);
         }
@@ -418,6 +433,7 @@ impl Panel {
             return Err("场景、输出或设备已更改，请重新检查");
         }
         self.active = Some(worker::Run::start(self.exe.clone(), r.frozen, ctx.clone())?);
+        self.publication = Default::default();
         // The active worker owns its frozen choice. Never carry a deletion
         // policy forward to a subsequent recording or session.
         if let Some(rec) = &mut self.recording {
@@ -444,6 +460,9 @@ impl Panel {
             }
         }
         ui.toggle_value(&mut self.open, "录制与推流");
+        if !self.open {
+            self.publication.cancel();
+        }
         #[cfg(windows)]
         if !self.open {
             self.saved_targets.cancel();
@@ -543,6 +562,7 @@ impl Panel {
                         let configured = match (self.recording.is_some(), self.destinations.len()) {
                             (false, 0) => "未选择输出".to_owned(),
                             (true, 0) => "仅录制".to_owned(),
+                            (_, n) if self.staged() => format!("先录后推 · 预留 {n} 路"),
                             (true, n) => format!("录制 + {n} 路推流"),
                             (false, n) => format!("{n} 路推流"),
                         };
@@ -682,6 +702,7 @@ impl Panel {
                 }
                 if !run.stopping() {
                     if status.stale(){
+                        self.publication.cancel();
                         self.viewer=Default::default();
                         self.resume=None;
                         ui.colored_label(ui.visuals().warn_fg_color,if self.external {"状态超时，请在上游和平台核对，请勿使用 F6 遮挡外部输入。"}else{"超过 3 秒未收到媒体状态，暂停显示旧读数。可用 F6 请求遮挡，请核对实际输出。"});
@@ -804,6 +825,7 @@ impl Panel {
         self.rehearsal_switch(ui);
         if !self.rehearsing() {
             self.destination_settings(ui);
+            self.staged_settings(ui);
             #[cfg(windows)]
             if self.manage_saved_targets(ui) {
                 return;
@@ -970,14 +992,19 @@ impl Panel {
                         }
                     }
                 }
+                let output_label = if self.staged() {
+                    "路预留目标"
+                } else {
+                    "路推流"
+                };
                 if self.external {
                     ui.label(format!(
-                        "外部节目 · 保持原始编码 · {} 路推流",
+                        "外部节目 · 保持原始编码 · {} {output_label}",
                         self.destinations.len()
                     ));
                 } else {
                     ui.label(format!(
-                        "{} · {} · {} 个画面采集源 · {} 路推流",
+                        "{} · {} · {} 个画面采集源 · {} {output_label}",
                         r.frozen["scene"]["name"].as_str().unwrap_or("场景"),
                         self.profile.description(),
                         r.frozen["captures"].as_object().map_or(0, |o| o.len()),
@@ -991,7 +1018,9 @@ impl Panel {
                         ui.colored_label(ui.visuals().warn_fg_color, "含本机系统声音与通知");
                     }
                 }
-                if self.rehearsing() {
+                if self.staged() {
+                    ui.strong("先录后推 · 启动时不连接推流平台。预留的线路需在中控另行确认。");
+                } else if self.rehearsing() {
                     ui.strong("本场不向任何目标推流。排练结束后仍保留此选择。");
                 } else {
                     ui.weak("输出期间录制和推流独立运行。关闭时可选择结束本场，或确认在后台继续。确认平台和声音后再开始。");
@@ -1000,6 +1029,10 @@ impl Panel {
                     "确认本机接流并仅录像"
                 } else if self.rehearsing() {
                     "确认仅录像排练"
+                } else if self.staged() && self.external {
+                    "确认接流并录像，暂不推流"
+                } else if self.staged() {
+                    "确认先录像，暂不推流"
                 } else if self.external {
                     "确认启动本机接流"
                 } else if self.destinations.is_empty() {
@@ -1056,6 +1089,13 @@ impl Panel {
             self.record_live.show(ui, run, s, self.external, available);
         }
         let routes = watch::routes(s);
+        let staged = s["publication"]["revision"].is_u64();
+        if staged && !self.ending {
+            self.publication
+                .show(ui, s, &routes, &self.destinations, self.external, run);
+        } else {
+            self.publication.cancel();
+        }
         self.planner.live(ui, capacity::Rates::snapshot(s));
         let selected = watch::links(ui, &routes);
         for row in routes {
@@ -1077,7 +1117,11 @@ impl Panel {
                         }
                         dashboard::target(ui, d, number, orientation);
                         let disabled = d["enabled"] == false;
-                        if ui
+                        if staged {
+                            if !self.ending && !disabled && ui.button("停止此路").clicked() {
+                                self.publication.stop_one(s, row.id, run);
+                            }
+                        } else if ui
                             .button(if disabled {
                                 "重新连接"
                             } else {

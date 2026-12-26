@@ -175,6 +175,9 @@ impl Connection {
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",
                 Some("retry changed") => "这次重试等待已结束，请核对当前连接",
+                Some("publication review required" | "publish selection changed") => {
+                    "节目、线路或确认时限已变化，请重新核对推流目标"
+                }
                 Some("audio input unavailable" | "invalid audio input") => {
                     "新音频设备不可用，请重新选择"
                 }

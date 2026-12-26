@@ -362,6 +362,17 @@ impl Entry {
                 "cue".into(),
                 format!("{} {cue}", v["cue"]["generation"].as_u64().unwrap_or(0)),
             ))
+        } else if let Some(action) = v["studio_publication"].as_str() {
+            let detail = match action {
+                "armed" => "先录后推，等待手动启用目标".to_owned(),
+                "changed" => match v["count"].as_u64()? {
+                    0 => "已停用全部推流目标".to_owned(),
+                    n @ 1..=16 => format!("已启用 {n} 路推流目标，发送状态另计"),
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            Some(("operator".into(), detail))
         } else if let Some(action) = v["studio_handoff"].as_str() {
             let detail = match action {
                 "detached" => "已选择后台继续",

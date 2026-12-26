@@ -35,6 +35,38 @@
 
 点「结束本场」并确认，在「场次与录像」回放 MP4。推流目标不会自动恢复。点「恢复推流设置」后仍需重新检查本场设置并确认。请核对推流混音，必要时再次启用虚拟主持。切换模式会清除旧检查结果和自动删除分段的选择。暂存仅在本窗口和本房间有效。关闭窗口或换房间后请重新填写，Windows 也可手动读取单独保存的目标。
 
+### 先录像，再启用选定的平台
+
+想从开场前一直录到下播后，可以在独立工作台选择「先录像，手动开始推流」。本机场景和外部 RTMP 转推都可以使用。此项默认关闭。两种排练方式的差别如下。
+
+| 操作 | 启动时会交给媒体进程什么 | 以后怎样推流 |
+|---|---|---|
+| 仅录不推，保留目标 | 不交给媒体进程任何平台目标或推流码，检查显示 0 路 | 结束排练，恢复目标，再检查并确认新场次 |
+| 先录像，手动开始推流 | 本场已检查的全部目标、推流码、画幅和证书设置。预留相应输出和编码资源，所有线路初始停用 | 在同一场次选择线路并确认。停推、加入其他线路和重新开推均不需要停录 |
+
+1. 选择录像目录，填好本场所有平台目标，勾选「先录像，手动开始推流」。检查本场设置，核对预留的目标编号、平台、画幅、主机、声音和录像保留策略。选项开启后，如果移除了录像目录，请重新选择或明确取消此选项。
+2. 点击「确认先录像，暂不推流」。本机节目和录像开始运行，节目单、图层和声音不会在启用网络时重头再来。外部节目点「确认接流并录像，暂不推流」，让上游连接本场接流地址，收到节目后才有录像可写。
+3. 核对节目监看和调音台的推流列。在「先录后推」点「选择推流目标」，勾选需要的线路，点「确认开始所选推流」。要加入其他平台，点「调整推流目标」，保留仍需发送的线路，再确认。未改动的线路保持连接。切场、混音、录像状态或上游连接变化可能使正在核对的选择失效，请重新选择。
+4. 点击「停止此路」可单独停推。点击「停止全部推流…」并确认可以让录像继续。停止录像不会关闭正在运行的节目。要停止整个场次和采集，点击「结束本场」并确认。关闭窗口选择后台继续后，接回的是原场次。接回时不回显服务器和密钥，请按编号核对目标。
+5. 新启用的线路在连接成功后从新的关键帧开始，程序不会读取此前的录像补发。图层、音轨和外部输入本身可能有延迟，请预留足够的切换时间。已启用线路可自动重连，外部上游重接时也会恢复转推。停用后播放器可能继续播放已经缓冲的音画。
+
+「已启用」只说明本场允许向这些目标发送。请查看目标详情的发送进度、平台是否要求额外确认，并在观看端核对音画。「场次与录像」保留等待人工启用、线路数量和逐路操作。预留期间其他本机房间不能重复占用相同地址和推流码。改用本场未预留的服务器或密钥需要新开场次。
+
+#### 先录后推复验
+
+使用本地合成节目和三个独立媒体进程分别接收横屏、竖屏和转推。下列命令在已准备好 FFmpeg 的 Windows 项目目录运行，不使用真实平台。第一组实际重建工作台，验证未确认时没有连接、重接后继续录像、选路、停止、恢复和过期操作拒绝。第二组核对先停录后推流、再开录时保持原连接。最后用独立解码器检查第一组五份文件。
+
+```powershell
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/deferred-$([guid]::NewGuid())").FullName
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::deferred:: --include-ignored --test-threads=1 --nocapture
+if ($LASTEXITCODE) { throw "先录后推测试未通过" }
+node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
+```
+
+同一画幅逐包比对视频和音频负载，竖屏视频独立编码，核对画幅、关键帧、解码连续性及音频负载。此测试检查单机回环，无法替代公网观看端验收。
+
 ## 磁盘空间与保留
 
 开播前选定录像目录，展开「磁盘空间与保留」。独立窗口默认预留 128 MiB，可设 32–1048576 MiB。预留是停止阈值，不会提前占用磁盘。当前目录或设置发生变化需重新检查。剩余空间低于阈值时录像停止，健康推流继续。
@@ -47,7 +79,7 @@
 
 每次点击「添加推流目标」新增一个目的地，最多 16 个。可分开填写服务器和推流码，也可用遮罩输入框[拆分完整 RTMP 或 RTMPS 地址](../packaging/windows/platforms.md#目的地配置)。各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。未主动保存时，关闭窗口或切换房间后需要重新填写。
 
-- 推流使用与本地录像相同的节目时钟。相同画幅共享视频编码，录像和推流的混音可分离。若同时启用两者，确认按钮会明确提示「确认开始录像与推流」。
+- 推流使用与本地录像相同的节目时钟。相同画幅共享视频编码，录像和推流的混音可分离。若按默认方式同时启用两者，确认按钮会明确提示「确认开始录像与推流」。
 - 在「录制与推流」中核对每路的发送状态、帧率、码率、漏帧、滞后包和重试次数。超过 3 秒未收到发送进度时，不显示上一次的速率。可停用某一路并重新连接。连接状态只反映媒体进程，需另在平台观看端核验。
 - 「节目监看」默认只显示当前节目画面，可选本场已启用的画幅，也可[开启节目监听](sound-desk.md#独立工作台节目监听)。它来自媒体进程，和未切入的场景草稿分开。切场、遮挡或切换方向后，先等待匹配的新画面。关闭输出面板会停止请求节目缩略图，录像和网络发送继续。显示的共享数量只统计预览与播出都能取得画面且实例相同的来源。
 - [推流中更换录像目录](#推流中更换录像目录)时，停录和重新开录都需要确认。推流目标继续运行。
@@ -184,7 +216,7 @@ Windows 独立工作台默认不保存推流目标。在「录制与推流」里
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.90/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -244,7 +276,7 @@ node tools/test-support/recording-review.mjs "$env:ORANGE_OUTPUT_TEST_HOME/revie
 复验会操作工作台中的逐帧按钮、起音查找和复制报告，再以 FFmpeg 对照实际闪帧和音频采样。另可用以下命令生成 25、30 fps 各一份已知时差的录像，先保持同步，再分别将测试音和画面延迟 200 ms。每个标记都与独立解码的闪光时间和起音对比，同时检查定位区间内每一帧的显示时间。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.90/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/marks-$([guid]::NewGuid())").FullName
 cargo test --locked -p orange-media-worker --test interop calibration::mp4_reference_measures_both_directions_and_live_adjustment -- --ignored --exact --nocapture
 ```
@@ -337,7 +369,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.90/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```

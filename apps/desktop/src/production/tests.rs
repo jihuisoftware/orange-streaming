@@ -2,6 +2,7 @@
 //! explicitly configured disposable roots and loopback test receivers.
 use super::*;
 mod background;
+mod deferred;
 #[cfg(any(windows, target_os = "macos"))]
 mod fanout;
 mod host;

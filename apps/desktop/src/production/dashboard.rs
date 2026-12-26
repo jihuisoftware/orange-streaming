@@ -49,7 +49,9 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
             parts.push(format!("发送 {sending}/{active} 路"));
             warning |= sending < active;
         }
-        if stopped > 0 {
+        if active == 0 && snapshot["publication"]["revision"].is_u64() {
+            parts.push(format!("未启用推流 · 预留 {stopped} 路"));
+        } else if stopped > 0 {
             parts.push(format!("已停用 {stopped} 路"));
         }
         if snapshot["session_id"].is_string()

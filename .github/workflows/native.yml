@@ -89,6 +89,13 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Rehearsal .*"connections_before_confirmation":0')) { throw 'Missing local rehearsal check' }
+      - name: Record before enabling selected studio and relay routes
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-deferred')).FullName
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::deferred::record_then_select_routes_without_restarting_the_programme -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Staged publication .*"connections_before_confirmation":0')) { throw 'Missing staged publishing check' }
       - name: Check full publishing links and destination-specific RTMPS trust
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

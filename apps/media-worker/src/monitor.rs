@@ -31,6 +31,7 @@ pub fn init<'a>(
     ids: impl Iterator<Item = &'a str>,
     session: Option<String>,
     history: Option<orange_sessions::Reporter>,
+    enabled: bool,
 ) {
     let (events, incoming) = mpsc::sync_channel::<Value>(128);
     let outgoing_pictures = Arc::new(Mutex::new(BTreeMap::new()));
@@ -58,7 +59,7 @@ pub fn init<'a>(
         .map(|id| {
             (
                 id.to_owned(),
-                json!({"destination":id,"enabled":true,"state":"waiting_source","media_bytes":0}),
+                json!({"destination":id,"enabled":enabled,"state":if enabled{"waiting_source"}else{"stopped"},"media_bytes":0}),
             )
         })
         .collect();

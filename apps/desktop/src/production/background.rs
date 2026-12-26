@@ -119,6 +119,8 @@ impl Panel {
         self.parked.clear();
         #[cfg(windows)]
         self.saved_targets.cancel();
+        self.publication = Default::default();
+        self.defer_publish = false;
         self.destinations = targets;
         self.target_revision += 1;
         self.planner = Default::default();

@@ -29,6 +29,10 @@ impl Default for Switch {
 }
 
 impl Switch {
+    pub fn enabled(&self) -> bool {
+        *self.enabled.borrow()
+    }
+
     pub fn subscribe(&self) -> Control {
         Control {
             enabled: self.enabled.subscribe(),

@@ -15,6 +15,7 @@ mod native;
 mod output;
 mod playout;
 mod preflight;
+mod publication;
 mod recording;
 mod resources;
 mod rtmp;
@@ -153,6 +154,12 @@ enum Command {
         scene_version: u64,
         generation: u64,
     },
+    PublishSelection {
+        expected: u64,
+        targets: Vec<String>,
+        #[serde(default)]
+        permit: Option<publication::Permit>,
+    },
     SetEnabled {
         id: String,
         enabled: bool,
@@ -208,6 +215,74 @@ fn authenticated_take_roundtrips_window_bindings() {
     };
     request.bind(captures).unwrap();
     assert_eq!(scene, request);
+}
+
+fn snapshot(
+    room: &Room,
+    preview: bool,
+    canvas: Option<orange_program::canvas::Canvas>,
+) -> serde_json::Value {
+    // Read the revision first. A concurrent change can leave this
+    // snapshot behind, but cannot attach a fresh permit to an old cue.
+    let standby = room.local_standby.then(|| room.standby.snapshot());
+    let handoff = room.local_handoff.then(|| room.handoff.snapshot());
+    let mut s = monitor::snapshot(preview, canvas);
+    if let Some(outputs) = s["destinations"].as_array_mut() {
+        for output in outputs {
+            if output["state"] == "retrying"
+                && output["enabled"] == true
+                && let Some(index) = room
+                    .config
+                    .destinations
+                    .iter()
+                    .position(|d| output["destination"] == d.id)
+                && let Some((ticket, remaining)) = room.switches[index].pending()
+            {
+                output["retry_ticket"] = ticket.into();
+                output["retry_in_ms"] = remaining.into();
+            }
+        }
+    }
+    if let Some(state) = standby {
+        if state["pending"] == true
+            || s["preview"]["sample_48k"].as_u64() < state["sample_48k"].as_u64()
+        {
+            s["preview"] = serde_json::Value::Null;
+        }
+        s["standby"] = state;
+    }
+    if let Some(status) = handoff {
+        s["handoff"] = status;
+        if let Some(voice) = &room.voice {
+            s["dialogue_memory"] = voice.memory();
+            s["dictation_timing"] = voice.dictation_timing();
+        }
+    }
+    if room.config.mix.is_some() {
+        s["mix"] = room.mixer.snapshot();
+        s["mix"]["switchable"] = room.local_standby.into();
+    }
+    s["recording"] = room.recorder.status();
+    s["recording_canvas"] =
+        serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
+    if let Some(scenes) = &room.scenes {
+        s["scene"] = scenes.status();
+        if let Some(host) = &room.config.scene_host {
+            s["host"] =
+                serde_json::json!({"name":host.name,"digest":host.asset.content_digest().ok()});
+        }
+        if let (Some(pic), Some(cut)) = (
+            s["preview"]["sample_48k"].as_u64(),
+            s["scene"]["sample_48k"].as_u64(),
+        ) && pic < cut
+        {
+            s["preview"] = serde_json::Value::Null;
+        }
+    }
+    if let Some(p) = &room.script {
+        s["rundown"] = p.snapshot();
+    }
+    s
 }
 
 fn control(
@@ -548,68 +623,20 @@ fn control(
                 serde_json::json!({"error":"not a character programme"})
             }
         }
-        Command::Snapshot { preview, canvas } => {
-            // Read the revision first. A concurrent change can leave this
-            // snapshot behind, but cannot attach a fresh permit to an old cue.
-            let standby = room.local_standby.then(|| room.standby.snapshot());
-            let handoff = room.local_handoff.then(|| room.handoff.snapshot());
-            let mut s = monitor::snapshot(preview, canvas);
-            if let Some(outputs) = s["destinations"].as_array_mut() {
-                for output in outputs {
-                    if output["state"] == "retrying"
-                        && output["enabled"] == true
-                        && let Some(index) = room
-                            .config
-                            .destinations
-                            .iter()
-                            .position(|d| output["destination"] == d.id)
-                        && let Some((ticket, remaining)) = room.switches[index].pending()
-                    {
-                        output["retry_ticket"] = ticket.into();
-                        output["retry_in_ms"] = remaining.into();
-                    }
-                }
-            }
-            if let Some(state) = standby {
-                if state["pending"] == true
-                    || s["preview"]["sample_48k"].as_u64() < state["sample_48k"].as_u64()
-                {
-                    s["preview"] = serde_json::Value::Null;
-                }
-                s["standby"] = state;
-            }
-            if let Some(status) = handoff {
-                s["handoff"] = status;
-                if let Some(voice) = &room.voice {
-                    s["dialogue_memory"] = voice.memory();
-                    s["dictation_timing"] = voice.dictation_timing();
-                }
-            }
-            if room.config.mix.is_some() {
-                s["mix"] = room.mixer.snapshot();
-                s["mix"]["switchable"] = room.local_standby.into();
-            }
-            s["recording"] = room.recorder.status();
-            s["recording_canvas"] =
-                serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
-            if let Some(scenes) = &room.scenes {
-                s["scene"] = scenes.status();
-                if let Some(host) = &room.config.scene_host {
-                    s["host"] = serde_json::json!({"name":host.name,"digest":host.asset.content_digest().ok()});
-                }
-                if let (Some(pic), Some(cut)) = (
-                    s["preview"]["sample_48k"].as_u64(),
-                    s["scene"]["sample_48k"].as_u64(),
-                ) && pic < cut
-                {
-                    s["preview"] = serde_json::Value::Null;
-                }
-            }
-            if let Some(p) = &room.script {
-                s["rundown"] = p.snapshot();
-            }
-            s
-        }
+        Command::Snapshot { preview, canvas } => match &room.publication {
+            Some(controller) => controller.snapshot(|| snapshot(room, preview, canvas)),
+            None => snapshot(room, preview, canvas),
+        },
+        Command::PublishSelection {
+            expected,
+            targets,
+            permit,
+        } => match &room.publication {
+            Some(controller) if !*stop.borrow() => controller
+                .apply(room, expected, targets, permit)
+                .unwrap_or_else(|error| serde_json::json!({"error":error})),
+            _ => serde_json::json!({"error":"publication unavailable"}),
+        },
         Command::Shutdown => {
             stop.send_replace(true);
             serde_json::json!({"stopping":true})
@@ -624,6 +651,9 @@ fn control(
             }
         }
         Command::SetEnabled { id, enabled } => {
+            if room.publication.is_some() {
+                return serde_json::json!({"error":"publication review required"});
+            }
             let Some(i) = room.config.destinations.iter().position(|d| d.id == id) else {
                 return serde_json::json!({"error":"unknown destination ID"});
             };
@@ -1039,6 +1069,11 @@ async fn worker() -> io::Result<()> {
         (serde_json::from_str::<Config>(raw).map_err(invalid)?, None)
     };
     config.validate().map_err(io::Error::other)?;
+    if config.defer_publish && (supervised || !independent()) {
+        return Err(io::Error::other(
+            "deferred publication requires studio control",
+        ));
+    }
     if supervised && config.local_backup.is_some() {
         return Err(io::Error::other("local standby requires desktop control"));
     }
@@ -1129,12 +1164,23 @@ async fn worker() -> io::Result<()> {
         config.destinations.iter().map(|d| d.id.as_str()),
         config.session.as_ref().map(|s| s.id.clone()),
         history.as_ref().map(|s| s.reporter()),
+        !config.defer_publish,
     );
     let switches = config
         .destinations
         .iter()
-        .map(|_| output::Switch::default())
+        .map(|_| {
+            let switch = output::Switch::default();
+            if config.defer_publish {
+                switch.set(false);
+            }
+            switch
+        })
         .collect();
+    let publication = config.defer_publish.then(|| {
+        monitor::report(serde_json::json!({"studio_publication":"armed"}));
+        publication::Controller::default()
+    });
     let (script, voice) = if let Some(source) = config.speaking_host() {
         let profile = source
             .rundown
@@ -1185,6 +1231,7 @@ async fn worker() -> io::Result<()> {
         voice,
         config,
         switches,
+        publication,
         publisher: Semaphore::new(1),
     });
     let background = if independent()

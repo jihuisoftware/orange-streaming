@@ -229,6 +229,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
         peers.into_iter(),
         Some(id.clone()),
         Some(journal.reporter()),
+        true,
     );
     let rec = Arc::new(Recorder::new(Some(journal.reporter())));
     let room = Arc::new(Room {
@@ -244,6 +245,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
         voice: None,
         config,
         switches: vec![Default::default(), Default::default()],
+        publication: None,
         publisher: Semaphore::new(1),
     });
     Fixture {
