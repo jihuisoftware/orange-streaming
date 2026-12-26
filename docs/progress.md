@@ -72,6 +72,14 @@
 - Windows 常规回归 464 项通过、159 项默认跳过。另测默认与硬件编码下的先录后推、16 路回环、B 帧及双声道接流、私有 RTMPS、三类角色固定中文播报、录像恢复、安装包提取和十轮音频共享。Windows 与两种 Mac 目标静态检查通过。真实账号、物理采集、双独立节点长播及本版原生 Mac 验证仍待完成。
 - [原生任务队列 a392fca](https://github.com/jihuisoftware/orange-streaming/commit/a392fca37b482d274815f271ca5f20666ae9cd33)使用 GitHub Actions 的[工作流排队设置](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)。已核对 0.2.90 运行期间 0.2.91 和 0.2.92 同时处于等待状态。拉取请求仍只保留最新版本。
 
+### 0.2.92 跨系统复验
+
+[第二次原生任务](https://github.com/jihuisoftware/orange-streaming/actions/runs/51946928553/attempts/2) · [三个运行环境和两条回读路径](evidence/native-0.2.92.json)
+
+- 北京时间 23:12，0.2.92 的六项托管验证全部通过。Windows 以 0.2.62 为升级起点，复验使用中拦截、安装升级、隔离还原、回退和再升级。首次排队被取消的记录仍保留。
+- Windows x64、Apple 芯片 Mac、Intel Mac 的合成试录平均帧率依次为 25.02、24.47 和 25.04 fps，均有 9 对音画标记，绝对偏差 P95 为 0 ms。Apple 芯片 Mac 有 1 帧处理超过 40 ms，最长 244.184 ms，需在发布硬件复核。三端先录后推的本地录像分别有 382、411 和 391 帧。两台 Mac 均在一次性测试卷上验证了实际写满后的故障隔离。
+- 两台 Mac 编辑的测试场景和带角色旧房间返回 Windows 后均可回读，场景和房间的返回文件摘要分别一致。本次核对只覆盖 0.2.92 的托管环境。此时 0.2.94 已开始运行，0.2.95 和 0.2.96 仍在排队。
+
 ## 2026-12-26 · 0.2.91 先录像，再按目标启停推流
 
 [代码 c190476](https://github.com/jihuisoftware/orange-streaming/commit/c19047655287dd1c1c2da8961f90e360aa6a8434) · [操作和复验方法](studio-output.md#先录像再启用选定的平台) · [逐路收流核对](evidence/windows-0.2.91-staged.json) · [Windows 回归与团队测量](evidence/windows-0.2.91.json)
