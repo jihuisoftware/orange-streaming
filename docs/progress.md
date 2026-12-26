@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.115 Independent media navigation in the preview
+
+[Source 6fe4100](https://github.com/jihuisoftware/orange-streaming/commit/6fe4100f27cfc900532f330c34191fc53ba08112) · [Operator guide and checks](media-seek.md) · [Decoded media, timing and package hashes](evidence/windows-0.2.115-media-seek.json)
+
+- Operators can drag a preview timeline, enter an original file time, step by 40 ms or one second, and jump to the visible start of a shifted SRT cue. The selected draft layer pauses. The playback range and other saved scene data stay unchanged. The desktop uses a local player method, leaving the live command protocol unchanged.
+- The decoder reuses its thread and discards stale blocks and failures. Tests cover invalid targets, a restart superseding an unfinished seek, cached image removal, queued audition audio and continued progress on another layer. WAV checks compare every sample after 160 successive seek requests and a final selection, including a partial loop at both frame rates.
+- The desktop exercise opened a 32-second synthetic MP4 with playback limited to seconds 1 through 29. It checked the actual green and blue preview pixels at 19.300 and 26.300 seconds, a 40 ms step across the subtitle edge and a paused hold at 28.999 seconds. The two sending connections remained unchanged. The live media position continued on the programme clock.
+- The two local receivers and the MP4 recording yielded 276 red frames at 25 fps and 327 at 30 fps across the three files per run. Every decoded frame passed the colour check. The largest measured amplitude at the later section's 1700 Hz marker was 3.62 against a threshold of 120. These checks used synthetic markers on one PC.
+- The MP3, M4A and WAV exercises reopened completed previews, issued four rapid requests and verified the last target at 1.617 seconds. All three paused silently, then delivered 19,200 samples before the selected end. Trimmed and whole-file media-end automation, transitions, recording and subtitle checks also passed.
+- 599 default Rust tests passed, with 192 ignored. Another 10 media tests and 4 studio tests ran explicitly. Four Node tests, two automation checks and strict Clippy for Windows and both Apple targets passed. The portable manifest and node executables were verified. The unsigned Windows MSI was built and hashed.
+- Real devices, authorised accounts, long broadcasts, deployment upgrades and native macOS trials remain deferred.
+
 ## 2026-12-27 · 0.2.114 Media in and out points
 
 [Source 59cafdf](https://github.com/jihuisoftware/orange-streaming/commit/59cafdf60e025d205af0ac8166fc49afc9fce036) · [Playback controls and test steps](media-trim.md) · [Receiver, automation and package checks](evidence/windows-0.2.114-media-trim.json)
