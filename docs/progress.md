@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.106 Operator replies and product announcements
+
+[Source 4ba1839](https://github.com/jihuisoftware/orange-streaming/commit/4ba18392e1a1422b6cad3f0d32db8fdd63640267) · [Operator guide and checks](operator-replies.md) · [Pet Street material](../assets/templates/PetStreet.csv) · [Playback evidence](evidence/windows-0.2.106-operator-replies.json)
+
+- The studio supports a selected question without a language model. The operator writes a reply or chooses a reviewed room entry. The original question stays on the desk. Only the approved text goes to the voice worker. The review clock, approval, withdrawal, interruption and replay controls apply to both drafting methods.
+- By default each chat admits three ordinary messages per account in ten seconds. The operator can disable the limit for an individual chat. A 100-message burst from one account left the first three and another viewer's question in the queue. Tests checked replays, separate rooms, ballots and withdrawal during throttling. The archive identifies the method and reads previous selections after a schema upgrade.
+- The Pet Street CSV imports six drafts. The recording-only fixture approved one demo product. Selecting its script was silent. The operator started a 244,320-sample announcement with the built-in 2D presenter. The decoded recording had 193 frames and a speech peak of 24,414.
+- With simulated YouTube and Twitch input, one selection was withdrawn, one discarded and one approved. The third response ran for 212,640 samples at 48 kHz. The local MP4 and both loopback feeds each decoded 172 frames, with zero peak before approval and a speech peak of 14,330. No conversation turns were added. The archive had exactly one completed, approved replay candidate.
+- A separate test disabled the originating output while the presenter spoke. The worker stopped the response without a withdrawal from the desk. The other receiver stayed connected. Its last half second and the recording's last half second were silent. Stale commands were refused.
+- 557 default Rust tests passed with 184 ignored. The packaged worker passed three opt-in speech tests and eight filtered poll checks. Four Node tests and strict Clippy checks passed on Windows with static checks for both Mac targets. The portable build, unsigned MSI and node ZIP were generated locally and the worker binaries matched across packages.
+- The sandboxed voice run failed. Local Windows speech synthesis passed outside the sandbox with temporary profiles. These checks used no real channel, microphone or model service. Real devices, accounts, endurance, installation, upgrades and native Mac checks remain deferred.
+
 ## 2026-12-27 · 0.2.105 Audience polls and winning scene previews
 
 [Source 5651c48](https://github.com/jihuisoftware/orange-streaming/commit/5651c4848c703217cea09dd0232c039353f20e15) · [Guide](audience-polls.md) · [Pet Street rehearsal](evidence/windows-0.2.105-poll-rehearsal.png) · [Regression evidence](evidence/windows-0.2.105-audience-polls.json)

@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "revision": "4ba18392e1a1422b6cad3f0d32db8fdd63640267",
+  "version": "0.2.106",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "template": {
+    "file": "assets/templates/PetStreet.csv",
+    "bytes": 1272,
+    "sha256": "8be05a757585758310ac7112dc4d39231545dfca50aa7d4ef3cfebb14eca5077",
+    "entries": 6,
+    "approved_on_import": 0,
+    "aliases_checked": 6
+  },
+  "scope": "Windows development machine, packaged local workers and built-in 2D presenter. Installed local Mandarin speech used outside the filesystem sandbox. Controlled YouTube and Twitch events and two FFmpeg listeners on loopback. No platform authorization, language model, microphone or real device acceptance. Installation, upgrades, endurance and native Mac checks remain deferred.",
+  "sha256": {
+    "orange-avatar-worker.exe": "bdd1c55ce9d57ea6c1dcd476d0054a36098759ad5ab1eab92b9a71dd13c788c9",
+    "orange-media-worker.exe": "868d06580b2c37e8a4de1cc4115933fee5c76a4de7ebbbbf32b03df95ec0c909",
+    "OrangeStreaming-Node-0.2.106-x64.zip": "fc7f412a334a98c15d3619afe680aea5e9a43d0762d3e5c895acf4b5dd123b4d",
+    "portable.json": "ccc8898589201cd2594035e9f964ed4dc520dccc0b4b3f527276ef283871879d",
+    "orange-team-server.exe": "ef0ebc3cfd73df9d7bd6d7eef5068d35c9ba32e6bf20fa41864badbb9a2fccde",
+    "OrangeStreaming-0.2.106-x64.msi": "169706d0781a38349e3e119d42b851a80c761562f091b8c915f0fb47c650a504",
+    "orange-streaming.exe": "d3d0493926d081d1e68fb5ff723c60843a18eb215227cec2fd70f2804228f41b"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 557,
+      "failed": 0,
+      "ignored": 184
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "opt_in_speech": 3,
+    "poll_filter_including_ignored": 8,
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true
+  },
+  "announcement": {
+    "approved_entries": 1,
+    "catalogue": "PetStreet.csv",
+    "destinations": 0,
+    "model_configured": false,
+    "os": "windows",
+    "recording": {
+      "approved_peak": 24414,
+      "frames": 193,
+      "preapproval_peak": 0
+    },
+    "samples": 244320,
+    "selection_did_not_speak": true,
+    "start_sample_48k": 111360,
+    "version": "0.2.106"
+  },
+  "selected_comment": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14330,
+        "frames": 172,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14330,
+        "frames": 172,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14330,
+        "frames": 172,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 67200
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.106"
+  },
+  "loss_of_selected_output": {
+    "approved_then_cancelled": true,
+    "desk_withdrawal_sent": false,
+    "duplicate_idempotent": true,
+    "healthy": {
+      "final_half_second_peak": 0,
+      "samples": 189440,
+      "voice_peak": 10119
+    },
+    "healthy_connection_unchanged": true,
+    "os": "windows",
+    "recording": {
+      "final_half_second_peak": 0,
+      "samples": 189440,
+      "voice_peak": 10119
+    },
+    "silenced_sample_48k": 94080,
+    "stale_commands_rejected": true,
+    "version": "0.2.106"
+  },
+  "poll_regression": {
+    "votes": [
+      1,
+      3,
+      2,
+      0
+    ],
+    "retries": 0,
+    "redaction_checked": true,
+    "preview_after_vote": 2,
+    "programme_after_vote": 1,
+    "programme_after_operator_take": 2
+  }
+}
