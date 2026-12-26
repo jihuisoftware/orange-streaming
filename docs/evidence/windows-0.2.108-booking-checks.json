@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "revision": "245045d5e0f774cec7d53a42dc67180906884349",
+  "version": "0.2.108",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "previous_team_server": "9941e88e3561989ee85af40ff94cc4b9188488f6d46d523ecd75784175907e80"
+  },
+  "scope": "Windows development PC with a disposable PostgreSQL cluster. The packaged service migrated the previous schema. Timing and capability checks use synthetic records, local mock model responses and local playout supervisors. Recovery uses FFmpeg receivers on loopback. No production database, physical multi-node test, live platform, device or model acceptance.",
+  "sha256": {
+    "OrangeStreaming-Node-0.2.108-x64.zip": "a9584dc47e760801e2550506ab51652c0382f51c80335a3eb5be9b33c1614702",
+    "orange-avatar-worker.exe": "97d09a0c7fcab2a13b117ee31f7a42cf3e2cb55e62129e9978dfac893abc2db0",
+    "OrangeStreaming-0.2.108-x64.msi": "639a0bdd97b877a5324a67d6d7d40be524c564e206ee55cad0acfea370666ec5",
+    "orange-media-worker.exe": "95d6f60edbe6faeb3262b41725a394b3d76e973eb564ddf844b866a8d00e2902",
+    "portable.json": "d4e19cca9357128efcd096b331f6c8a14a35a579b9af03bb3c4f72cc3644246e",
+    "orange-team-server.exe": "84b7334bb5ab108553384a673be79000d31fe98074156ac1dc22cea94173d374",
+    "orange-streaming.exe": "cde4cdb6c103bbc32b1c7282633918a5ba974e8e38b7c39187fe96c7d210c3d8"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 568,
+      "failed": 0,
+      "ignored": 186
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "isolated_postgres_test": "postgres_membership_revocation_and_draft_isolation",
+    "desktop_button_test": "calendar_checks_are_optional_and_never_submit_or_replace_a_pending_booking",
+    "model_filter_test": "a_local_inventory_can_only_report_the_requested_non_remote_subset"
+  },
+  "migration": {
+    "previous_version": "0.2.107",
+    "previous_schema": 16,
+    "updated_schema": 17,
+    "cancelled_show_billing_preserved": true,
+    "backup_restore": true,
+    "revocation_persisted": true
+  },
+  "booking_check": {
+    "adjacent_peak": 0,
+    "after_cancellation_fen": 0,
+    "after_node_drain": 1,
+    "check_writes": 0,
+    "conflicts": [
+      "room_conflict",
+      "target_conflict",
+      "capacity",
+      "budget"
+    ],
+    "drain_rechecked": true,
+    "estimated_fen": 135,
+    "idempotent_booking": true,
+    "idle_supervisors": 2,
+    "missing_chunk_detected": true,
+    "model_reports_checked": [
+      "not_advertised",
+      "unavailable",
+      "missing",
+      "stale",
+      "present"
+    ],
+    "no_model_probe_by_default": true,
+    "other_team_refused": true,
+    "preflight_opened_output": false,
+    "reserved_fen": 135,
+    "same_worker_eligible": 1,
+    "schema": 17,
+    "split_eligible": 0,
+    "stale_draft_refused": true,
+    "version": "0.2.108",
+    "viewer_refused": true,
+    "with_model": 1,
+    "workers": 2
+  },
+  "orphan_claim_release_ms": 10877,
+  "scene_playout": {
+    "backup": "9fb5abc9299d3ab0b5cbcee5d2b09d4b2865a81c05b05e3cc30479ea98a5c0a3",
+    "backup_0": 163,
+    "backup_1": 163,
+    "backup_preview_samples": [
+      86400,
+      86400
+    ],
+    "damaged_0": 100,
+    "damaged_1": 100,
+    "default_0": 163,
+    "default_1": 163,
+    "default_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 46,
+        "pending": false,
+        "receipt": 7,
+        "revision": 1,
+        "sample_48k": 86400
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 36,
+        "pending": false,
+        "receipt": 8,
+        "revision": 2,
+        "sample_48k": 176640
+      }
+    ],
+    "generations": 2,
+    "host_0": 249,
+    "host_1": 249,
+    "host_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 34,
+        "pending": false,
+        "receipt": 4,
+        "revision": 1,
+        "sample_48k": 155520
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 17,
+        "pending": false,
+        "receipt": 5,
+        "revision": 2,
+        "sample_48k": 245760
+      }
+    ],
+    "hosted": "637c648f5bb67ce2633805eef2b669f2b9756ca91c50f8f07dbc1599e8848274",
+    "manual": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 32,
+        "pending": false,
+        "receipt": 1,
+        "revision": 1,
+        "sample_48k": 130560
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 35,
+        "pending": false,
+        "receipt": 2,
+        "revision": 2,
+        "sample_48k": 220800
+      }
+    ],
+    "metered_frames": [
+      169,
+      163
+    ],
+    "metered_generations": 2,
+    "observed_sending_after_ms": 10165,
+    "old_worker_blocked": true,
+    "preflight": {
+      "backup_complete": true,
+      "idle_workers": 2,
+      "logical_nodes": 2,
+      "outputs": 2,
+      "primary_complete": true
+    },
+    "primary": "3ce6a25004d47ff905f7942661cfad8c3bef938b396deae143abc61825ffecc3",
+    "primary_0": 178,
+    "primary_1": 178,
+    "primary_preview_samples": [
+      86400,
+      86400
+    ],
+    "return_after_takeover": {
+      "backup": false,
+      "blocked_by": null,
+      "custom_backup": true,
+      "elapsed_ms": 34,
+      "pending": false,
+      "receipt": 3,
+      "revision": 1,
+      "sample_48k": 130560
+    },
+    "without_default_actor": true
+  }
+}

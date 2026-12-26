@@ -66,3 +66,10 @@ cargo test --workspace --locked --test tenancy -- postgres_membership_revocation
 ```
 
 The [fixture](../apps/team-server/tests/tenancy/preflight.rs) uses synthetic worker capabilities and stored package metadata to check split grants, missing chunks, model states, pricing and time-window conflicts. It also starts two local playout supervisors with different logical node names. No show is assigned to those processes. The listener must see no connection. Physical node isolation, actual device permissions, live model availability and real platform acceptance remain separate checks.
+
+To include the local scene failover exercise, set these two variables before running the same test command. It starts separate loopback receivers and deliberately stops a test worker. The isolated database is disposable. The scene test verifies the uploaded primary and backup package lengths before booking, then checks switching, takeover and the fallback for a corrupted package.
+
+```powershell
+$env:ORANGE_TEST_SCENE_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/booking-$([guid]::NewGuid())").FullName
+```

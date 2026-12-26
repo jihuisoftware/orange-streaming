@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.108 Team booking checks
+
+[Source 245045d](https://github.com/jihuisoftware/orange-streaming/commit/245045d5e0f774cec7d53a42dc67180906884349) · [Operator and API guide](booking-checks.md) · [Local PostgreSQL and playout evidence](evidence/windows-0.2.108-booking-checks.json)
+
+- Operators can inspect the saved room revision, time window, route conflicts, team concurrency, expected reservation and package layout before scheduling. The check creates no booking, reservation or audit event. The booking transaction still revalidates its inputs. Repeating a successful request returned the original show.
+- Two synthetic registrations on one node split the capture grant and the voice. No single process qualified. Moving both capabilities to the same worker yielded one eligible process. Two playout supervisors on this PC registered as distinct logical nodes. Both were eligible until one entered maintenance. Checking that idle route opened no output connection.
+- Tests rejected a viewer, a different team and a stale draft. A missing scene chunk was reported. The first estimated reservation matched the actual 135 fen and cancellation released it. An overlapping request reported the room, destination, capacity and budget conflicts together. The adjacent window had no overlap.
+- The optional node probe reads only the local tag endpoint and reports configured tags. A mock endpoint exercised list filtering, redirects and the response limit. The database fixture checked five model states. It did not contact a real model service.
+- The previous 0.2.107 server seeded schema 16. The 0.2.108 service migrated that disposable database to schema 17. The upgrade retained the previous booking's billing coverage. The suite also checked backup, restore, membership revocation and team isolation.
+- The packaged scene run checked both uploaded packages before submitting a two-output booking. After the test stopped the active supervisor, the service reported that the replacement was sending 10.165 seconds later. The fixture decoded the primary and backup feeds, verified two metered generations and exercised damaged-source fallback. In a separate test with no workers left, the service released the room and its two destinations after 10.877 seconds. These times describe local control states. They do not measure platform playback recovery.
+- 568 default Rust tests passed with 186 ignored. Four Node tests and strict Clippy checks passed, including static checks of both Apple targets. The Windows portable, unsigned MSI and node packages were generated locally. The node executables matched their portable counterparts.
+- Physical cross-machine recovery, user devices, authorized channels, extended endurance, installer upgrades and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.107 Scene narration on the programme clock
 
 [Source 924aac5](https://github.com/jihuisoftware/orange-streaming/commit/924aac5d9d7d4167c5c9a4fa5e0a88b1c4b6955c) · [Guide and local checks](scene-narration.md) · [Pet Street room](../assets/templates/PetStreet.orange-room) · [Playback evidence](evidence/windows-0.2.107-scene-narration.json)
