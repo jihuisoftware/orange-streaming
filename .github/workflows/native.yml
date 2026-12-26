@@ -13,7 +13,9 @@ permissions:
 
 concurrency:
   group: native-studio-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep a running main build through the MSI rollback and room round trips.
+  # Pull requests can replace an older run with their latest revision.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   RUSTUP_TOOLCHAIN: 1.100.1

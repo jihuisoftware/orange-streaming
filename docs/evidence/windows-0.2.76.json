@@ -1,0 +1,783 @@
+{
+  "schema": 1,
+  "revision": "6b3a054ca0ddf584bb0677c713646fdc2c42c119",
+  "scope": "Windows x64, synthetic media and local receivers. Does not resolve or verify macOS startup failures, real audio devices or external accounts.",
+  "regular": {
+    "passed": 383,
+    "ignored": 147,
+    "clippy": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ]
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "e8dd1d1e909a0139e3ebfc298effdfa3fc6d2cac8df099590397d65ba070771e",
+    "orange-media-worker.exe": "e53780c290e4748cc004188b83e6677b867560c0664288081a2e7590d3d0c022",
+    "portable.json": "d907aa995bbaaad020255b2ce184d3b8c8d9595a9c2e2c95fc5bfb9b4b6c7ec5",
+    "OrangeStreaming-Node-0.2.76-x64.zip": "916c8aa30ea6d4e8cc32c0e3e2259a6c9d47f1eea0cc0356dbf3b560edc11a35",
+    "orange-team-server.exe": "1aa82b5f7be396f0f67a79d87149d00ae34fbb426d66e5e7309065fc484ecbf7",
+    "orange-streaming.exe": "2151531c24ea42ebe3b7067a5dc125034556ed963d7a1e0a9a52cc4b6c618306",
+    "OrangeStreaming-0.2.76-x64.msi": "090e0cbd7b41c7f3d70226d227f83054e254a06a12846b44f11a86b3e30fa1a6"
+  },
+  "isolation": {
+    "running_development_files_unchanged": 4,
+    "portable_matches_msi": 11,
+    "portable_matches_node_executables": 3,
+    "repeat_refused": true,
+    "notices_checked": true,
+    "offline_catalog_roundtrip": true
+  },
+  "shared_audio": {
+    "portable": [
+      {
+        "round": 1,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 46,
+        "max_queued_ms": 83,
+        "max_delivery_gap_us": 20860,
+        "max_read_gap_us": 49674,
+        "max_late_us": 16864
+      },
+      {
+        "round": 2,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 46,
+        "min_queued_ms": 33,
+        "max_queued_ms": 56,
+        "max_delivery_gap_us": 21278,
+        "max_read_gap_us": 36986,
+        "max_late_us": 7725
+      },
+      {
+        "round": 3,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 76,
+        "min_queued_ms": 66,
+        "max_queued_ms": 93,
+        "max_delivery_gap_us": 21453,
+        "max_read_gap_us": 47056,
+        "max_late_us": 15232
+      },
+      {
+        "round": 4,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 86,
+        "min_queued_ms": 66,
+        "max_queued_ms": 93,
+        "max_delivery_gap_us": 22814,
+        "max_read_gap_us": 45265,
+        "max_late_us": 14738
+      },
+      {
+        "round": 5,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 56,
+        "min_queued_ms": 33,
+        "max_queued_ms": 56,
+        "max_delivery_gap_us": 21652,
+        "max_read_gap_us": 37066,
+        "max_late_us": 6346
+      },
+      {
+        "round": 6,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 66,
+        "max_queued_ms": 83,
+        "max_delivery_gap_us": 20942,
+        "max_read_gap_us": 36671,
+        "max_late_us": 4712
+      },
+      {
+        "round": 7,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 86,
+        "min_queued_ms": 63,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 19277,
+        "max_read_gap_us": 39513,
+        "max_late_us": 10966
+      },
+      {
+        "round": 8,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 76,
+        "min_queued_ms": 60,
+        "max_queued_ms": 76,
+        "max_delivery_gap_us": 19076,
+        "max_read_gap_us": 35942,
+        "max_late_us": 15291
+      },
+      {
+        "round": 9,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 66,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 21564,
+        "max_read_gap_us": 37130,
+        "max_late_us": 7795
+      },
+      {
+        "round": 10,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 56,
+        "min_queued_ms": 43,
+        "max_queued_ms": 86,
+        "max_delivery_gap_us": 24968,
+        "max_read_gap_us": 49588,
+        "max_late_us": 16987
+      },
+      {
+        "round": 11,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 86,
+        "min_queued_ms": 63,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 19182,
+        "max_read_gap_us": 36065,
+        "max_late_us": 6181
+      },
+      {
+        "round": 12,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 63,
+        "max_queued_ms": 86,
+        "max_delivery_gap_us": 21672,
+        "max_read_gap_us": 44148,
+        "max_late_us": 14173
+      },
+      {
+        "round": 13,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 46,
+        "max_queued_ms": 70,
+        "max_delivery_gap_us": 19344,
+        "max_read_gap_us": 49646,
+        "max_late_us": 17593
+      },
+      {
+        "round": 14,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 46,
+        "max_queued_ms": 76,
+        "max_delivery_gap_us": 19791,
+        "max_read_gap_us": 50622,
+        "max_late_us": 17785
+      },
+      {
+        "round": 15,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 66,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 19306,
+        "max_read_gap_us": 46239,
+        "max_late_us": 15702
+      },
+      {
+        "round": 16,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 86,
+        "min_queued_ms": 66,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 23803,
+        "max_read_gap_us": 49378,
+        "max_late_us": 18770
+      },
+      {
+        "round": 17,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 66,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 26195,
+        "max_read_gap_us": 50084,
+        "max_late_us": 18276
+      },
+      {
+        "round": 18,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 86,
+        "min_queued_ms": 66,
+        "max_queued_ms": 106,
+        "max_delivery_gap_us": 18992,
+        "max_read_gap_us": 51150,
+        "max_late_us": 18439
+      },
+      {
+        "round": 19,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 60,
+        "max_queued_ms": 103,
+        "max_delivery_gap_us": 30850,
+        "max_read_gap_us": 50287,
+        "max_late_us": 29965
+      },
+      {
+        "round": 20,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 56,
+        "min_queued_ms": 30,
+        "max_queued_ms": 56,
+        "max_delivery_gap_us": 21091,
+        "max_read_gap_us": 51439,
+        "max_late_us": 19731
+      }
+    ],
+    "extracted_msi": [
+      {
+        "round": 1,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 56,
+        "max_queued_ms": 83,
+        "max_delivery_gap_us": 20234,
+        "max_read_gap_us": 36551,
+        "max_late_us": 7179
+      },
+      {
+        "round": 2,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 46,
+        "min_queued_ms": 33,
+        "max_queued_ms": 56,
+        "max_delivery_gap_us": 22561,
+        "max_read_gap_us": 48222,
+        "max_late_us": 18583
+      },
+      {
+        "round": 3,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 76,
+        "min_queued_ms": 66,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 21990,
+        "max_read_gap_us": 36434,
+        "max_late_us": 8747
+      },
+      {
+        "round": 4,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 56,
+        "min_queued_ms": 56,
+        "max_queued_ms": 83,
+        "max_delivery_gap_us": 19718,
+        "max_read_gap_us": 37516,
+        "max_late_us": 7053
+      },
+      {
+        "round": 5,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 60,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 22643,
+        "max_read_gap_us": 38157,
+        "max_late_us": 7464
+      },
+      {
+        "round": 6,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 46,
+        "min_queued_ms": 23,
+        "max_queued_ms": 46,
+        "max_delivery_gap_us": 19238,
+        "max_read_gap_us": 51288,
+        "max_late_us": 19049
+      },
+      {
+        "round": 7,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 86,
+        "min_queued_ms": 60,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 22823,
+        "max_read_gap_us": 38045,
+        "max_late_us": 8736
+      },
+      {
+        "round": 8,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 60,
+        "max_queued_ms": 86,
+        "max_delivery_gap_us": 20012,
+        "max_read_gap_us": 36215,
+        "max_late_us": 10774
+      },
+      {
+        "round": 9,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 56,
+        "max_queued_ms": 93,
+        "max_delivery_gap_us": 19470,
+        "max_read_gap_us": 50514,
+        "max_late_us": 18533
+      },
+      {
+        "round": 10,
+        "verified_samples": 96000,
+        "gaps": 0,
+        "dropped": 0,
+        "space_waits": 0,
+        "space_timeouts": 0,
+        "first_queued_ms": 66,
+        "min_queued_ms": 66,
+        "max_queued_ms": 90,
+        "max_delivery_gap_us": 24626,
+        "max_read_gap_us": 35199,
+        "max_late_us": 5312
+      }
+    ]
+  },
+  "portable_trial": {
+    "mean_fps": 25.023032377178414,
+    "fps_samples": [
+      24.972983554041683,
+      25.157704943856707,
+      24.89550857142402,
+      24.91757792325597,
+      25.165017180447595,
+      25.12666496771755,
+      24.829457439110765,
+      24.95361123671095,
+      25.18876557804051
+    ],
+    "sample_count": 9,
+    "recording_ms": 10000,
+    "capture_wall_ms": 10040,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 13371,
+      "inputs_us": 44780,
+      "composition_us": 120551,
+      "publish_us": 757381
+    }
+  },
+  "msi_trial": {
+    "version": "0.2.76",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "090e0cbd7b41c7f3d70226d227f83054e254a06a12846b44f11a86b3e30fa1a6",
+    "files_checked": 11,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 24.98,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 126311,
+          "frames": 231,
+          "inputs_us": 49851,
+          "over_budget": 0,
+          "peak_us": 12339,
+          "publish_us": 857022
+        },
+        "fps_samples": [
+          24.937062690241017,
+          25.175597370931733,
+          24.83703323930606,
+          25.093911551103897,
+          25.157023366810883,
+          24.96074423753762,
+          24.694984833822016,
+          24.988023240460844,
+          24.992769591757103
+        ],
+        "capture_wall_ms": 10048,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 251,
+          "samples": 479232,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 29.99,
+        "duration_ms": 10000,
+        "bytes": 424040,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 224345,
+          "frames": 276,
+          "inputs_us": 48227,
+          "over_budget": 0,
+          "peak_us": 19850,
+          "publish_us": 1672764
+        },
+        "fps_samples": [
+          30.37198331500401,
+          29.991409879731545,
+          30.022866771204356,
+          29.987117534307263,
+          29.4727878241233,
+          30.094989494907058,
+          29.980614534641894,
+          29.979535968747733,
+          29.990115838273564
+        ],
+        "capture_wall_ms": 10052,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 301,
+          "samples": 479232,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 24.98,
+        "duration_ms": 10000,
+        "bytes": 349893,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 117117,
+          "frames": 231,
+          "inputs_us": 49652,
+          "over_budget": 0,
+          "peak_us": 12205,
+          "publish_us": 821940
+        },
+        "fps_samples": [
+          24.962386004703873,
+          24.964764731058583,
+          25.199641738631836,
+          24.97014319977603,
+          24.914225591605057,
+          24.924168218196137,
+          25.20323989587573,
+          24.944936547066003,
+          24.753585199793324
+        ],
+        "capture_wall_ms": 10055,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  },
+  "viewer_freshness": {
+    "arch": "x86_64",
+    "controlled": 2,
+    "os": "windows",
+    "platform_unchecked": 1,
+    "received_after_ms": 5520,
+    "received_before_ms": 1680,
+    "same_connection": true,
+    "stale_rejected": true,
+    "stalled_ms": 3134,
+    "version": "0.2.76"
+  },
+  "audio_routes": {
+    "arch": "x86_64",
+    "audio": {
+      "monitor": {
+        "media": [
+          1
+        ],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      },
+      "recording": {
+        "media": [],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      },
+      "stream": {
+        "media": [
+          1
+        ],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      }
+    },
+    "hidden_video_warning": true,
+    "os": "windows",
+    "preflight_connections": 0,
+    "recorded_peak": 0,
+    "streamed_peak": 4191,
+    "version": "0.2.76"
+  },
+  "silent_transport": {
+    "healthy_connection": 2,
+    "healthy_frames": 545,
+    "interrupted_connections": [
+      {
+        "closed_ms": 21815,
+        "connection": 4,
+        "controlled": null,
+        "first_report_ms": 20035,
+        "last_progress_ms": 21070,
+        "media_bytes": 59045,
+        "platform": null
+      },
+      {
+        "closed_ms": 19025,
+        "connection": 3,
+        "controlled": null,
+        "first_report_ms": 10024,
+        "last_progress_ms": 18268,
+        "media_bytes": 295636,
+        "platform": null
+      },
+      {
+        "closed_ms": 9005,
+        "connection": 1,
+        "controlled": null,
+        "first_report_ms": 33,
+        "last_progress_ms": 8273,
+        "media_bytes": 295286,
+        "platform": null
+      }
+    ],
+    "os": "windows",
+    "received_parts": [
+      27,
+      45,
+      45
+    ],
+    "recorded_frames": 545,
+    "trials": [
+      {
+        "connect_ms": 2,
+        "decoded_ms": 1053,
+        "detected_ms": 7964,
+        "keyframe_wait_ms": 4,
+        "origin_ms": 10000,
+        "rtt_ms": 0,
+        "send_ms": 982
+      },
+      {
+        "connect_ms": 2,
+        "decoded_ms": 1100,
+        "detected_ms": 7225,
+        "keyframe_wait_ms": 2,
+        "origin_ms": 20000,
+        "rtt_ms": 0,
+        "send_ms": 1041
+      }
+    ],
+    "version": "0.2.76"
+  },
+  "studio": {
+    "arch": "x86_64",
+    "cover": 166400,
+    "cut": 398400,
+    "fps": 30,
+    "loopback": true,
+    "monitor": {
+      "covered": 182400,
+      "cut": 403200,
+      "restored": 278400,
+      "tall": 163200,
+      "wide": 144000
+    },
+    "os": "windows",
+    "restore": 260800,
+    "resumed": 3,
+    "second_recording": "portrait",
+    "tall": 1,
+    "version": "0.2.76",
+    "wide": 2
+  },
+  "rehearsal": {
+    "abs_p95_ms": 0,
+    "connections_before_confirmation": 0,
+    "forwarded_while_record_only": 0,
+    "live_bytes": 278513,
+    "live_canvas": "portrait",
+    "live_connections": 1,
+    "pairs": 6,
+    "receiver_abs_p95_ms": 0,
+    "receiver_audio": 373,
+    "receiver_frames": 200,
+    "receiver_pairs": 7,
+    "version": "0.2.76"
+  },
+  "recovery": {
+    "active_recovery_refused": true,
+    "audio_packets": 91,
+    "copy_registered": true,
+    "discarded_bytes": 0,
+    "frames": 50,
+    "indexed": true,
+    "original_preserved": true,
+    "os": "windows",
+    "reason": "worker_lost",
+    "version": "0.2.76"
+  }
+}
