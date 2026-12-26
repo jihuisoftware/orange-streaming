@@ -1,8 +1,10 @@
-# Orange Streaming · 0.2.98 交付状态
+# Orange Streaming · 0.2.99 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
-本版新增[随房间保存与移交轮播](evidence/windows-0.2.98-handoff.json)。[0.2.97 升级、回退与再升级](evidence/windows-0.2.98-install.json)已在开发机用未签名 MSI 复验。含轮播的新版备份需要 0.2.98 或更新版本，回退前请保留旧版备份。
+本版可在播出时和结束后核对[两路音画连续发送时长](studio-output.md#试播复盘)，并查找单独缺少音频或视频的时段。真实平台是否收到了节目，仍需在各平台观看端核对。
+
+0.2.98 新增[随房间保存与移交轮播](evidence/windows-0.2.98-handoff.json)。[0.2.97 升级、回退与再升级](evidence/windows-0.2.98-install.json)已在开发机用未签名 MSI 复验。含轮播的新版备份需要 0.2.98 或更新版本，回退前请保留旧版备份。
 
 ## 按正式发布条件核对
 

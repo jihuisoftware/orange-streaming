@@ -45,6 +45,8 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
     let before = capacity::Rates::snapshot(&all);
     let rows = watch::routes(&all);
     assert_eq!(rows.len(), 16);
+    let live_pairs = watch::continuity::overlaps(&rows);
+    assert_eq!(live_pairs.len(), 120);
     let mut per_target = vec![];
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row.number, i + 1);
@@ -157,6 +159,30 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
         .min()
         .unwrap();
     assert!(min_overlap > 0);
+    let min_av_overlap = review
+        .pairs
+        .iter()
+        .map(|p| {
+            let t = p.av_overlap.as_ref().unwrap();
+            assert_eq!(t.periods, 1);
+            t.longest_ms
+        })
+        .min()
+        .unwrap();
+    assert!(min_av_overlap >= live_pairs.last().unwrap().2);
+    for lane in &review.lanes {
+        let i = lane
+            .id
+            .strip_prefix("target-")
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+            - 1;
+        let t = lane.tracks.as_ref().unwrap();
+        assert_eq!(t.breaks, 0);
+        assert_eq!(decoded[i]["video"], t.video.packets);
+        assert_eq!(decoded[i]["audio"], t.audio.packets);
+    }
     assert!(
         history
             .outputs
@@ -170,7 +196,7 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
         "destinations":16,"measured":before.measured,"target_kbps":planned.total_kbps,
         "total_kbps":before.total,"non_loopback_kbps":before.network,"rates_kbps":per_target,
         "after_disable":{"target":10,"measured":after.measured,"total_kbps":after.total},
-        "send_pairs":review.pairs.len(),"min_overlap_ms":min_overlap,"unchecked":16,"recordings":1,"decoded":decoded});
+        "send_pairs":review.pairs.len(),"min_overlap_ms":min_overlap,"min_av_overlap_ms":min_av_overlap,"live_pairs":live_pairs.len(),"unchecked":16,"recordings":1,"decoded":decoded});
     fs::write(
         dir.join("result.json"),
         serde_json::to_vec_pretty(&evidence).unwrap(),

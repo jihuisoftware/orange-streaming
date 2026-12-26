@@ -106,6 +106,8 @@ struct Output {
     #[serde(default)]
     tracks: Option<orange_program::viewing::Tracks>,
     #[serde(default)]
+    media_runs: Option<orange_program::viewing::MediaRuns>,
+    #[serde(default)]
     retry_ticket: Option<u64>,
     #[serde(default)]
     retry_in_ms: Option<u64>,
@@ -1366,11 +1368,30 @@ impl Relay {
                 );
             }
             self.planner.live(ui, rates);
-            for target in &snapshot.destinations {
+            use crate::production::continuity;
+            let lane = |target: &Output| {
+                target.current(elapsed)?;
+                continuity::fresh(target.tracks?.aged(elapsed), target.media_runs?)
+            };
+            if snapshot.destinations.len() > 1
+                && snapshot
+                    .destinations
+                    .iter()
+                    .any(|t| t.media_runs.is_some() && t.current(elapsed).is_some())
+            {
+                let live = snapshot
+                    .destinations
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, t)| lane(t).map(|span| (i + 1, span)))
+                    .collect::<Vec<_>>();
+                continuity::show_pairs(ui, continuity::pairs(&live));
+            }
+            for (i, target) in snapshot.destinations.iter().enumerate() {
                 let age = target.progress_age_ms.map(|v| v.saturating_add(elapsed));
                 let connection = target.current(elapsed);
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(&target.destination);
+                    ui.strong(format!("目标 {} · {}", i + 1, target.destination));
                     if !target.transport.is_empty() {
                         ui.label(target.transport.to_ascii_uppercase());
                     }
@@ -1403,6 +1424,7 @@ impl Relay {
                             && let Some(t) = target.tracks
                         {
                             crate::production::dashboard::tracks(ui, t.aged(elapsed));
+                            continuity::show_lane(ui, lane(target));
                         }
                         if age.is_some_and(|n| n > orange_program::viewing::SEND_PROGRESS_MS) {
                             ui.colored_label(ui.visuals().warn_fg_color, "超过 3 秒未收到发送进度");

@@ -53,9 +53,15 @@ const route=(label,read,i)=>{
  return `<tr><th>${label}</th><td>${fmt(q?.retries,0)}</td><td>${fmt(q?.queue_peak,0)}</td><td>${fmt(q?.skipped_frames,0)}</td><td>${fmt(q?.lagged_packets,0)}</td><td>${fmt(decoded?.video_frames??decoded?.video_packets,0)}</td><td>${fmt(decoded?.audio_packets,0)}</td></tr>`;
 };
 let details="";
-const overlap=result?.send_overlap;
-const sending=overlap && [overlap.duration_ms,overlap.longest_ms,overlap.periods].every(n=>Number.isSafeInteger(n)&&n>=0)
- ? `<section><h2>本机双路同时发送</h2><p>累计 ${fmt(overlap.duration_ms/1000,3)} 秒，最长连续 ${fmt(overlap.longest_ms/1000,3)} 秒，共 ${fmt(overlap.periods,0)} 段。</p><small>仅计算两路媒体字节都有进展的共同区间。接收端播放情况需另行核验。</small></section>` : "";
+function durationRow(name,span){
+    if(!span || ![span.duration_ms,span.longest_ms,span.periods].every(n=>Number.isSafeInteger(n)&&n>=0))return "";
+    return `<tr><th>${name}</th><td>${fmt(span.duration_ms/1000,3)}</td><td>${fmt(span.longest_ms/1000,3)}</td><td>${fmt(span.periods,0)}</td></tr>`;
+}
+const avRow=durationRow("两路均有音画",result?.av_overlap);
+const byteRow=durationRow("两路有字节进展",result?.send_overlap);
+const sending=byteRow||avRow ? `<section><h2>本机双路同时发送</h2>
+<table><tr><th>统计依据</th><th>累计 s</th><th>最长连续 s</th><th>段数</th></tr>${avRow}${byteRow}</table>
+<small>${avRow?"音画时长取四条音视频轨道发包时段的交集，字节进展按周期上报统计。":"缺少分轨发包记录，无法推算音画共同持续时间。"}两项均需另行核验实际播放。</small></section>` : "";
 let receiverDetail="";
 const receiverLogs=optional("receiver-logs.json");
 if(Array.isArray(receiverLogs)&&receiverLogs.length===2){

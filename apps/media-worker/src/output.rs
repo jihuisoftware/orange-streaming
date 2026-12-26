@@ -314,11 +314,12 @@ struct Attempt<'a> {
     id: &'a str,
     connection: i64,
     bytes: u64,
+    runs: orange_program::viewing::MediaRuns,
 }
 impl Drop for Attempt<'_> {
     fn drop(&mut self) {
         crate::monitor::report(
-            serde_json::json!({"destination":self.id,"completed_connection":self.connection,"completed_bytes":self.bytes}),
+            serde_json::json!({"destination":self.id,"completed_connection":self.connection,"completed_bytes":self.bytes,"final_runs":self.runs}),
         );
     }
 }
@@ -371,10 +372,12 @@ async fn forward(
     let connection = CONNECTION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (mut headers, mut rx) = feed.subscribe();
     let mut base = None;
+    let origin_clock = crate::monitor::origin();
     let mut attempt = Attempt {
         id: &dest.id,
         connection,
         bytes: 0,
+        runs: Default::default(),
     };
     let mut last_report = Instant::now();
     let mut last_bytes = 0;
@@ -451,6 +454,7 @@ async fn forward(
                     let now=Instant::now();
                     let sent=delivery.get_or_insert_with(||std::sync::Arc::new(crate::monitor::Delivery::new(connection,now)));
                     sent.sent(video,now);
+                    let retired=attempt.runs.sent(video,now.duration_since(origin_clock).as_millis() as u64);
                     let issue=sent.tracks(now).gap();
                     if gap!=issue{
                         use orange_program::viewing::Gap;
@@ -473,7 +477,17 @@ async fn forward(
                         quality.sent(number);
                     }
                     crate::meter::packet(&dest.id,len,frame,quality.skipped_frames-skipped_before);
-                    if first || last_report.elapsed() >= Duration::from_secs(1) {
+                    let regular = first || last_report.elapsed() >= Duration::from_secs(1);
+                    if regular || retired.is_some() {
+                        let mut report=serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes,"media_runs":attempt.runs});
+                        if let Some(retired)=retired {
+                            report["retired_runs"]=serde_json::json!(retired);
+                        }
+                        // Report a split immediately without shortening the rate sample.
+                        if !regular {
+                            crate::monitor::sending(report,sent);
+                            continue;
+                        }
                         let mut stats=quality.counters();
                         stats["connect_ms"]=serde_json::json!(connected.duration_since(started).as_millis());
                         stats["keyframe_wait_ms"]=serde_json::json!(key_wait_ms);
@@ -483,7 +497,8 @@ async fn forward(
                             stats["media_kbps"]=serde_json::json!(((attempt.bytes-last_bytes) as f64*0.008/seconds).round() as u64);
                             stats["video_fps"]=serde_json::json!(frames as f64/seconds);
                         }
-                        crate::monitor::sending(serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes,"quality":stats}),sent);
+                        report["quality"]=stats;
+                        crate::monitor::sending(report,sent);
                         last_bytes=attempt.bytes;
                         frames=0;
                         last_report = Instant::now();

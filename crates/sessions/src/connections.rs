@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS output_connections(
 pub(super) struct Sample {
     pub(super) number: i64,
     pub(super) closed: bool,
+    runs: Option<Box<super::trial::tracks::Update>>,
 }
 impl Sample {
     pub fn read(v: &Value) -> Option<Self> {
@@ -33,7 +34,11 @@ impl Sample {
         } else {
             return None;
         };
-        (number > 0).then_some(Self { number, closed })
+        (number > 0).then(|| Self {
+            number,
+            closed,
+            runs: super::trial::tracks::Update::read(v, closed),
+        })
     }
     pub fn save(
         &self,
@@ -65,6 +70,9 @@ impl Sample {
         )?.execute(
             params![session,id,self.number,(!self.closed).then_some(elapsed),self.closed.then_some(elapsed),bytes],
         )?;
+        if let Some(update) = &self.runs {
+            update.save(tx, session, id, self.number, elapsed)?;
+        }
         Ok(bytes.saturating_sub(previous))
     }
 }

@@ -154,11 +154,23 @@ async fn stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes()
             .all(|v| v.check.request_id != check(2)["check"]["request_id"])
     );
     assert_eq!(log.outputs[0].connections.unchecked, 1);
+    let tracks = log.trial.as_ref().unwrap().lanes[0]
+        .tracks
+        .as_ref()
+        .unwrap();
+    assert_eq!(tracks.breaks, 2);
+    assert_eq!(tracks.simultaneous.periods, 2);
+    assert!(
+        tracks
+            .recent_breaks
+            .iter()
+            .all(|g| g.connection == link && g.resumed_ms - g.last_ms > 3000)
+    );
     println!(
         "Viewer freshness {}",
         json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
         "os":std::env::consts::OS,"same_connection":true,"stale_rejected":true,"stalled_ms":old["progress_age_ms"],
-        "controlled":log.viewing.len(),"platform_unchecked":log.outputs[0].connections.unchecked,
+        "track_runs":tracks,"controlled":log.viewing.len(),"platform_unchecked":log.outputs[0].connections.unchecked,
         "queue_peak":current["quality"]["queue_peak"],"lagged_packets":current["quality"]["lagged_packets"],
         "received_before_ms":before,"received_after_ms":after})
     );
@@ -374,7 +386,20 @@ async fn silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuo
     assert_eq!(diag.matches("\"cause\":\"peer_timeout\"").count(), 2);
     assert_eq!(diag.matches("\"type\":\"output_connection\"").count(), 4);
     assert!(!diag.contains("127.0.0.1") && !diag.contains("unused"));
-    let report = json!({"trials":trials,"healthy_frames":healthy,"recorded_frames":local,"received_parts":segments,
+    let review = record.trial.as_ref().unwrap();
+    assert_eq!(review.pairs[0].av_overlap.as_ref().unwrap().periods, 3);
+    let good = review
+        .lanes
+        .iter()
+        .find(|l| l.id == "a")
+        .unwrap()
+        .tracks
+        .as_ref()
+        .unwrap();
+    assert_eq!(good.simultaneous.periods, 1);
+    assert_eq!(good.video.packets, healthy as u64);
+    assert_eq!(good.breaks, 0);
+    let report = json!({"review":review,"trials":trials,"healthy_frames":healthy,"recorded_frames":local,"received_parts":segments,
         "healthy_connection":a,"interrupted_connections":history,"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS});
     println!("{report}");
     if let Some(root) = evidence("silent-link") {

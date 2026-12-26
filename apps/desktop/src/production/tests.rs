@@ -771,6 +771,9 @@ fn independent_dual_output() {
     assert!(pair.loopback && !pair.distinct_labels);
     assert_eq!(pair.overlap.periods, 2);
     assert!(pair.overlap.longest_ms < pair.overlap.duration_ms);
+    let av = pair.av_overlap.as_ref().unwrap();
+    assert_eq!(av.periods, 2);
+    assert!(av.longest_ms < av.duration_ms);
     let changed = review.lanes.iter().find(|l| l.id == "target-2").unwrap();
     assert_eq!(
         (changed.connections, changed.unchecked, changed.controlled),
@@ -834,6 +837,7 @@ fn independent_dual_output() {
     let saved = rows.iter().find(|r| r["type"] == "send_review").unwrap();
     assert_eq!(saved["stats"]["pairs"][0]["overlap"], json!(pair.overlap));
     assert_eq!(saved["stats"]["pairs"][0]["left"], "output-1");
+    assert_eq!(saved["stats"]["pairs"][0]["av_overlap"], json!(av));
     println!("Connection history {}", json!(connections));
     let healthy = &initial["destinations"][0]["connection"];
     assert!(healthy.is_number());

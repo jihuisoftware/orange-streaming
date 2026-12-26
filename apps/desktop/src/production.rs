@@ -22,6 +22,8 @@ mod saved_targets;
 #[cfg(test)]
 mod tests;
 mod watch;
+#[cfg(windows)]
+pub(crate) use watch::continuity;
 pub(crate) mod worker;
 use crate::relay::scenes::Editor;
 use eframe::egui;
@@ -1144,6 +1146,7 @@ impl Panel {
             self.publication.cancel();
         }
         self.planner.live(ui, capacity::Rates::snapshot(s));
+        watch::continuity::show(ui, &routes);
         let selected = watch::links(ui, &routes);
         for row in routes {
             let number = row.number;

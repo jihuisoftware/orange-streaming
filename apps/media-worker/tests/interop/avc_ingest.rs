@@ -409,11 +409,47 @@ fn exercise(format: &str) {
             .iter()
             .any(|(_, _, k, n)| k == "ingest_integrity" && n.contains("225") && n.contains("124"))
     );
+    let review = log.trial.as_ref().unwrap();
+    assert_eq!(review.lanes.len(), 2);
+    let pair = &review.pairs[0];
+    let av = pair.av_overlap.as_ref().unwrap();
+    // The second publisher joins after the video outage but before the
+    // audio outage. The ordinary byte counter stays live throughout.
+    assert_eq!(pair.overlap.periods, 1);
+    assert_eq!(av.periods, 2);
+    assert!(av.duration_ms + 3000 < pair.overlap.duration_ms);
+    let intervals: Vec<Value> = safe
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .filter(|v| v["type"] == "track_send_interval")
+        .collect();
+    assert_eq!(intervals.len(), 7);
+    let first = check(&dir.path().join("first.flv"), &source, &source_audio, 25);
+    let late = check(&dir.path().join("late.flv"), &source, &source_audio, 175);
+    for (i, receiver) in [&first, &late].into_iter().enumerate() {
+        let tracks = review.lanes[i].tracks.as_ref().unwrap();
+        assert_eq!(tracks.breaks, [2, 1][i]);
+        assert_eq!(tracks.simultaneous.periods, [3, 2][i]);
+        assert_eq!(receiver["video"], tracks.video.packets);
+        assert_eq!(receiver["audio"], tracks.audio.packets);
+        for gap in &tracks.recent_breaks {
+            let duration = gap.resumed_ms - gap.last_ms;
+            assert!((3500..=4600).contains(&duration), "gap {duration}");
+        }
+        for track in ["video", "audio"] {
+            let packets: u64 = intervals
+                .iter()
+                .filter(|v| v["destination"] == format!("output-{}", i + 1) && v["track"] == track)
+                .map(|v| v["stats"]["packets"].as_u64().unwrap())
+                .sum();
+            assert_eq!(receiver[track], packets);
+        }
+    }
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,
+        "intervals":intervals,"review":review,
         "container":format,"input_frames":350,"not_submitted":1,"corrected":225,"skipped":124,"malformed":4,"accepted_idrs":9,"diagnostics_checked":true,
         "track_events":transitions,"observations":stats,"retries":0,"connections_per_target":1,
         "local":check(Path::new(&log.recordings[0].path),&source,&source_audio,25),
-        "first":check(&dir.path().join("first.flv"),&source,&source_audio,25),
-        "late":check(&dir.path().join("late.flv"),&source,&source_audio,175)});
+        "first":first,"late":late});
     println!("AVC recovery {report}");
 }

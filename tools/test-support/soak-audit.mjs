@@ -110,6 +110,39 @@ if(result.send_overlap || major>0 || minor>2 || (minor===2 && patch>=82)){
     assert.deepEqual(pairs[0].overlap,coverage(ms));
     assert.deepEqual(result.send_overlap,coverage(ms));
     report.send_overlap=coverage(ms);
+    if(major>0 || minor>2 || (minor===2 && patch>=99)){
+        // All four payload tracks must span the requested time together.
+        // Match counts to independently demuxed files, not the sending UI.
+        const runs=diag.filter(r=>r.type==="track_send_interval");
+        assert.equal(runs.length,4);
+        for(const dest of destinations){
+            const lane=lanes.find(l=>l.id===dest.id);
+            const connection=diag.find(r=>r.type==="output_connection"&&r.destination===dest.id).stats;
+            const output=report.outputs.find(o=>o.canvas===dest.canvas);
+            assert.equal(lane.tracks.breaks,0);
+            const both=["audio","video"].map(track=>{
+                const row=runs.find(r=>r.destination===dest.id&&r.track===track);
+                assert.equal(row.connection,connection.connection);
+                const {first_ms,last_ms,max_gap_ms,packets}=row.stats;
+                assert.ok([first_ms,last_ms,max_gap_ms,packets].every(Number.isSafeInteger));
+                assert.ok(first_ms>=0 && last_ms>first_ms && last_ms<=connection.closed_ms);
+                assert.ok(max_gap_ms>0 && max_gap_ms<=rows[0].stats.max_gap_ms);
+                assert.ok((packets-1)*max_gap_ms>=last_ms-first_ms);
+                assert.equal(packets,output[track==="audio"?"audio_packets":"video_frames"]);
+                assert.equal(packets,lane.tracks[track].packets);
+                assert.deepEqual(lane.tracks[track].coverage,coverage(last_ms-first_ms));
+                return row.stats;
+            });
+            assert.deepEqual(lane.tracks.simultaneous,coverage(
+                Math.min(...both.map(r=>r.last_ms))-Math.max(...both.map(r=>r.first_ms))));
+        }
+        const common=Math.min(...runs.map(r=>r.stats.last_ms))-Math.max(...runs.map(r=>r.stats.first_ms));
+        assert.ok(common>=run.duration_seconds*1000);
+        assert.deepEqual(pairs[0].av_overlap,coverage(common));
+        assert.deepEqual(result.av_overlap,coverage(common));
+        report.av_overlap=coverage(common);
+        report.track_runs=runs;
+    }
 }
 if(result.receiver_logs || major>0 || minor>2 || (minor===2 && patch>=81)){
     const observed=JSON.parse(read("receiver-logs.json"));

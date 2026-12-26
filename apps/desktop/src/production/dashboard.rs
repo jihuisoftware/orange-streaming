@@ -212,6 +212,7 @@ pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &
         && let Ok(t) = serde_json::from_value(raw.clone())
     {
         tracks(ui, t);
+        super::watch::continuity::lane(ui, d);
     }
     if let Some(rate) = rate(d) {
         ui.label(rate);

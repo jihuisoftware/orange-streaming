@@ -195,6 +195,7 @@ fn db(dir: &Path) -> Result<Connection> {
     db.execute_batch(resources::SCHEMA)?;
     db.execute_batch(connections::SCHEMA)?;
     db.execute_batch(trial::SCHEMA)?;
+    db.execute_batch(trial::tracks::SCHEMA)?;
     db.execute_batch(answers::SCHEMA)?;
     Ok(db)
 }
@@ -634,6 +635,10 @@ pub struct Reporter {
     failed: Arc<std::sync::atomic::AtomicBool>,
 }
 impl Reporter {
+    /// All connections within a session use this single monotonic origin.
+    pub fn origin(&self) -> Instant {
+        self.start
+    }
     pub fn elapsed_ms(&self) -> u64 {
         self.start.elapsed().as_millis() as u64
     }

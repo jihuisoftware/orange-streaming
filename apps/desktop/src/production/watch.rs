@@ -1,5 +1,6 @@
 //! Platform results are manual observations scoped to one local connection.
 //! Never infer successful playback from an RTMP acknowledgement or local receiver.
+pub(crate) mod continuity;
 use eframe::egui;
 use orange_program::viewing::{Gap, Tracks};
 use orange_program::viewing::{Observation, Receiver, current_connection};

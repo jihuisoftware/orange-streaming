@@ -9,6 +9,7 @@ mod delivery;
 pub use delivery::Delivery;
 mod ingest;
 struct Monitor {
+    origin: Instant,
     ingest: ingest::Traffic,
     outgoing_pictures: Arc<Mutex<BTreeMap<orange_program::canvas::Canvas, Value>>>,
     remote_canvases: Vec<orange_program::canvas::Canvas>,
@@ -68,6 +69,9 @@ pub fn init<'a>(
     assert!(
         MONITOR
             .set(Mutex::new(Monitor {
+                origin: history
+                    .as_ref()
+                    .map_or_else(Instant::now, orange_sessions::Reporter::origin),
                 ingest: Default::default(),
                 remote_canvases: Vec::new(),
                 outgoing_pictures,
@@ -107,6 +111,14 @@ pub fn input_audio(payload: &[u8]) {
             .ingest
             .packet(false, Instant::now(), payload);
     }
+}
+pub fn origin() -> Instant {
+    MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock")
+        .origin
 }
 pub fn report(event: Value) {
     report_inner(event, None);
@@ -223,10 +235,14 @@ fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
             && (event["state"] != "sending" || output["connection"] != event["connection"])
         {
             output.as_object_mut().unwrap().remove("viewing");
+            output.as_object_mut().unwrap().remove("media_runs");
             output.as_object_mut().unwrap().remove("connection");
         }
         for (key, value) in event.as_object().expect("event object") {
-            output[key] = value.clone();
+            // A retired interval belongs in history only.
+            if key != "retired_runs" && key != "final_runs" {
+                output[key] = value.clone();
+            }
         }
         if event["state"].is_string() && event.get("error_kind").is_none() {
             output.as_object_mut().unwrap().remove("error_kind");

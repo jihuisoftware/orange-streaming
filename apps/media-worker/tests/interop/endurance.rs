@@ -539,6 +539,12 @@ fn controlled_dual_output_soak() {
     );
     // There is no extrapolation at either end of the sampling window.
     assert!(pair.overlap.longest_ms + 2000 >= seconds * 1000);
+    let av = pair
+        .av_overlap
+        .as_ref()
+        .expect("missing track-level coverage");
+    assert_eq!(av.periods, 1);
+    assert!(av.longest_ms >= seconds * 1000);
     for output in &history.outputs {
         assert!(
             history
@@ -591,7 +597,14 @@ fn controlled_dual_output_soak() {
         );
     }
     let measurements = [0, 1].map(|i| check_soak_file(&root.join(format!("out{i}.flv")), seconds));
-    let result = json!({"verified_seconds":seconds,"send_overlap":pair.overlap,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs,
+    for (id, received) in ["wide", "tall"].into_iter().zip(&measurements) {
+        let lane = review.lanes.iter().find(|l| l.id == id).unwrap();
+        let tracks = lane.tracks.as_ref().unwrap();
+        assert_eq!(tracks.breaks, 0);
+        assert_eq!(tracks.video.packets, received["video_frames"]);
+        assert_eq!(tracks.audio.packets, received["audio_packets"]);
+    }
+    let result = json!({"verified_seconds":seconds,"av_overlap":av,"send_overlap":pair.overlap,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs,
         "gpu_memory_measured":history.resources.iter().any(|m|m.graphics.is_some()||m.peak_dedicated_bytes.is_some())});
     std::fs::write(
         root.join("result.json"),

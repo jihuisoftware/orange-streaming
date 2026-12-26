@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.98
+cargo xtask verify-portable target/portable-0.2.99
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.98/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.99/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -153,6 +153,16 @@ cargo test --workspace --locked --test interop -- endurance::controlled_dual_out
 
 从 0.2.82 起，`soak-audit.mjs` 会逐路对照诊断中的连接编号、首次上报和最后进展，独立计算交集，核对 `send_review` 与 `result.json`。本机无中断用例要求每路只有一次发送连接，交集只有一段。首尾采样允许合计少于目标时长最多 2 秒。报告保留实测毫秒数。此容差只用于回环测试，实际平台连续 4 小时的要求不变。
 
+0.2.99 起另核对四条有效载荷轨道。诊断中每条轨道应只有一段，包数和接收文件解复用的实际包数相同。独立脚本用四轨中最晚的首包和最早的末包计算连续交集，核对 `result.json` 和 `send_review` 的 `av_overlap`。这项基于发包时间，不使用上报采样的 2 秒容差。
+
+### 模拟只有声音或只有画面
+
+使用上面配置的媒体进程、FFmpeg 和本机回环。第一项运行 MP4 和 FLV 两种录制，先让转推只发音频，再让它只发视频并重复送入音频配置。检查两路接收器分别从第 25、175 帧开始，解码核对音视频包数和内容，确认字节进度未断而音画交集分为两段。第二项保持同一连接约 3 秒不送数据。第三项让一路在对端无响应后重连两次，检查健康目标不重连。
+
+```powershell
+cargo test --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes recording::silent_link::silent_transport_recovers_on_fresh_video_and_keeps_other_sends_continuous
+```
+
 ## 生成离线报告
 
 安装有 Node.js 时，在 PowerShell 设置 `$run` 为本次测试输出的独立目录，再运行以下命令。此脚本只用于开发复验，桌面程序无需安装 Node.js。
@@ -234,7 +244,7 @@ Windows 本机使用独立的临时 PostgreSQL 库、两个团队、两个不同
 准备好包含 `initdb`、`pg_ctl`、`createdb`、`psql` 的 PostgreSQL 工具目录、FFmpeg、Node.js 与已运行的本机 Ollama。先确认已安装要测试的本地模型，并完成预热。示例使用免安装版的三份配套程序。在仓库根目录用 PowerShell 运行，工具路径可按本机调整。
 
 ```powershell
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.98/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.99/orange-team-server.exe).Path
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_TEAM_MODEL = "gemma4:26b"
