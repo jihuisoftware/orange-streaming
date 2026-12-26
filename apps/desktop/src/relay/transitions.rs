@@ -98,14 +98,22 @@ impl Panel {
         if !enabled || !(clicked || shortcut) {
             return None;
         }
-        Some(if supported && self.effect != Effect::Cut {
+        Some(if supported {
+            self.selected()
+        } else {
+            Transition::default()
+        })
+    }
+
+    pub(crate) fn selected(&self) -> Transition {
+        if self.effect != Effect::Cut {
             Transition {
                 effect: self.effect,
                 duration_ms: self.duration_ms,
             }
         } else {
             Transition::default()
-        })
+        }
     }
 }
 

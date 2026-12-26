@@ -627,6 +627,12 @@ async fn broadcast_scene<const N: usize>(
         } else {
             0
         };
+        if room.local_standby
+            && let Some(s) = &room.scenes
+        {
+            let permit = room.standby.permit().ok();
+            s.advance_auto(sample, permit.as_ref().map(|p| p.revision()), delay);
+        }
         programme.advance(room.scenes.as_ref(), sample, &mut pcm, delay);
         let standby = room
             .standby

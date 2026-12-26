@@ -1,6 +1,7 @@
 //! Exercise the same independent studio manager used by the UI. Use only
 //! explicitly configured disposable roots and loopback test receivers.
 use super::*;
+mod automatic;
 mod background;
 mod deferred;
 #[cfg(any(windows, target_os = "macos"))]

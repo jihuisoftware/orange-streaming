@@ -89,7 +89,11 @@ impl Panel {
                 if let Some(intent) = &self.intent {
                     if status.loading_slot.as_deref() == Some(&intent.id) {
                         ui.spinner();
-                        ui.label("正在预载素材，原节目继续…");
+                        ui.label(if slot["activating"] == true {
+                            "正在接入待切来源，原节目继续…"
+                        } else {
+                            "正在预载素材，原节目继续…"
+                        });
                     } else if intent.matches(preview, slot, gate) {
                         let secs = slot["remaining_ms"].as_u64().unwrap_or(0).div_ceil(1000);
                         ui.strong(format!("素材已预载 · 还剩 {secs} 秒"));

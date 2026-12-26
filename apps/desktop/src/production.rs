@@ -1,5 +1,6 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
+mod automation;
 mod background;
 pub(crate) mod backup;
 pub(crate) mod capacity;
@@ -134,6 +135,7 @@ pub(crate) struct Panel {
     host: host::Draft,
     speaker: host::Live,
     preload: preload::Panel,
+    automatic: automation::Panel,
     transition: crate::relay::transitions::Panel,
     note: String,
     last_file: Option<String>,
@@ -266,6 +268,7 @@ impl Panel {
             host: Default::default(),
             speaker: Default::default(),
             preload: Default::default(),
+            automatic: Default::default(),
             transition: Default::default(),
             note: String::new(),
             last_file: None,
@@ -474,6 +477,7 @@ impl Panel {
         if !self.open {
             self.publication.cancel();
             self.timer.clear_review();
+            self.automatic.clear();
         }
         #[cfg(windows)]
         if !self.open {
@@ -505,6 +509,9 @@ impl Panel {
                 if !status.stale() {
                     if let Some(timer) = end_timer::status(&status.snapshot) {
                         end_timer::countdown(ui, timer, status.age());
+                    }
+                    if let Some(label) = automation::summary(&status.snapshot) {
+                        ui.strong(label);
                     }
                     let (label, warn) = dashboard::headline(&status.snapshot);
                     if !label.is_empty() {
@@ -624,6 +631,7 @@ impl Panel {
                 self.active = None;
                 self.record_live = Default::default();
                 self.preload = Default::default();
+                self.automatic = Default::default();
                 if self.background.attached {
                     self.background.attached = false;
                     self.background.canvas = None;
@@ -719,6 +727,7 @@ impl Panel {
                 if !run.stopping() {
                     if status.stale(){
                         self.timer.clear_review();
+                        self.automatic.clear();
                         self.publication.cancel();
                         self.viewer=Default::default();
                         self.resume=None;
@@ -1287,18 +1296,45 @@ impl Panel {
             && s["standby"]["pending"] != true
             && !self.ending
             && compatible;
-        let take = self.preload.show(ui, run, status, ready, enabled);
-        if !compatible {
-            ui.label("当前节目未预载此形象");
-        } else if let (Some(ready), Some(expected)) = (ready, version) {
-            ui.horizontal_wrapped(|ui|{
-                let enabled=enabled && !matches!(take,preload::Take::Disabled);
-                if let Some(transition)=self.transition.controls(ui,&ready.name,enabled,true,"切到预览",allow_take){
-                    let mut cmd=json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition});
-                    if let preload::Take::Loaded(id)=take{cmd["preload"]=json!(id);}
+        if self.automatic.active(ui, run, s, !self.ending) {
+            self.preload = Default::default();
+        } else {
+            let take = self.preload.show(ui, run, status, ready, enabled);
+            if !matches!(take, preload::Take::Loaded(_)) || !enabled {
+                self.automatic.clear();
+            }
+            if !compatible {
+                ui.label("当前节目未预载此形象");
+            } else if let (Some(ready), Some(expected)) = (ready, version) {
+                let manual = enabled
+                    && !matches!(take, preload::Take::Disabled)
+                    && !self.automatic.reviewing();
+                let clicked = ui
+                    .horizontal_wrapped(|ui| {
+                        self.transition.controls(
+                            ui,
+                            &ready.name,
+                            manual,
+                            true,
+                            "切到预览",
+                            allow_take,
+                        )
+                    })
+                    .inner;
+                if let Some(transition) = clicked {
+                    let mut cmd = json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition});
+                    if let preload::Take::Loaded(id) = take {
+                        cmd["preload"] = json!(id);
+                    }
                     run.send(cmd);
+                } else if enabled
+                    && s["standby"]["active"] == false
+                    && let preload::Take::Loaded(id) = take
+                {
+                    self.automatic
+                        .schedule(ui, run, s, ready, &id, self.transition.selected());
                 }
-            });
+            }
         }
         ui.separator();
         dashboard::encoders(ui, &s["programme"]);

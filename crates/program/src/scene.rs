@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 mod assets;
+pub mod automation;
 pub mod capture;
 pub mod effects;
 pub mod media;

@@ -917,7 +917,10 @@ fn mouth_pixels(actor: &orange_avatar::Character, w: u32, h: u32, time_ms: u64) 
 fn admin(addr: &str, mut cmd: Value) -> Value {
     cmd["token"] = CONTROL_KEY.into();
     let mut conn = TcpStream::connect(addr).unwrap();
-    let timeout = if cmd["command"] == "take_scene" {
+    let timeout = if matches!(
+        cmd["command"].as_str(),
+        Some("take_scene" | "arm_scene" | "preload_scene")
+    ) {
         16
     } else {
         2

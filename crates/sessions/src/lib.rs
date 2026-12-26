@@ -297,6 +297,13 @@ impl Entry {
         // Only these fields are safe to persist. Never serialize raw monitor or command objects.
         let note = if let Some(source) = v["source"].as_str() {
             Some(("source".into(), source.into()))
+        } else if let Some(msg) = v.get("auto_scene_event") {
+            let event: orange_program::scene::automation::Event =
+                serde_json::from_value(msg.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some(("auto_scene".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(timer) = v.get("end_timer_event") {
             let event: orange_program::end_timer::Event =
                 serde_json::from_value(timer.clone()).ok()?;
@@ -1228,7 +1235,17 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         let detail = r.get::<_, String>(4)?;
         let mut row = serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
             "destination":aliases.get(&r.get::<_,String>(2)?),"kind":kind});
-        if kind == "end_timer" {
+        if kind == "auto_scene" {
+            if let Ok(event) =
+                serde_json::from_str::<orange_program::scene::automation::Event>(&detail)
+                && event.valid()
+            {
+                row["detail"] = event.description().into();
+                row["auto_scene"] = serde_json::to_value(event)?;
+            } else {
+                row["detail"] = "自动切场记录不可读".into();
+            }
+        } else if kind == "end_timer" {
             if let Ok(timer) = serde_json::from_str::<orange_program::end_timer::Event>(&detail)
                 && timer.valid()
             {

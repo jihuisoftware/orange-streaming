@@ -179,6 +179,9 @@ impl Review {
                 "当前场景 · {}",
                 s["scene"]["name"].as_str().unwrap_or("本机节目")
             ));
+            if let Some(summary) = super::automation::summary(s) {
+                ui.colored_label(ui.visuals().warn_fg_color, summary);
+            }
             if s["standby"]["active"] == true {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,

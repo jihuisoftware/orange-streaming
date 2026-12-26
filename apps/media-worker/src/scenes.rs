@@ -1,3 +1,4 @@
+mod automation;
 mod preload;
 mod quality;
 use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
@@ -5,6 +6,7 @@ use orange_program::canvas::Canvas;
 use orange_program::mix::MediaBuses;
 #[cfg(test)]
 use orange_program::monitor_feed::SAMPLES;
+use orange_program::scene::automation::Phase;
 use orange_program::scene::media::{Playback, Transport};
 use orange_program::scene::transition::Transition;
 use orange_program::scene::{Compositor, ImageStore, Input, Pictures, Scene};
@@ -374,6 +376,7 @@ struct State {
     version: u64,
     active: Option<(Scene, u64)>,
     preload: Option<preload::Slot>,
+    automation: automation::Automation,
     pending: Option<Prepared>,
     applying: Option<Applying>,
     last_transition: Transition,
@@ -487,6 +490,9 @@ impl Switcher {
         scene: &Scene,
         transition: Transition,
     ) -> Result<Option<u64>, &'static str> {
+        if state.automation.active() {
+            return Err("automatic take active");
+        }
         let Some((active, _)) = &state.active else {
             return Err("scene not ready");
         };
@@ -573,6 +579,7 @@ impl Switcher {
                 .is_some_and(|feed| feed.latest().is_err())
         {
             state.take_failed = true;
+            self.auto_result(&mut state, Phase::Failed, sample);
             return None;
         }
         state.applying = Some(Applying {
@@ -594,6 +601,7 @@ impl Switcher {
             }
             let next = state.applying.take().unwrap();
             state.version += 1;
+            self.auto_result(&mut state, Phase::Applied, sample);
             state.last_transition = next.transition;
             state.active = Some((next.scene, sample));
         } else if state.active.is_none() {
@@ -643,7 +651,7 @@ impl Switcher {
             .collect::<Vec<_>>();
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
-            "media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "automatic":state.automation.status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }

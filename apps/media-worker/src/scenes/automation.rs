@@ -1,0 +1,489 @@
+//! Keep the approved copy separate from manual takes. It can wait for a
+//! transport indefinitely without ever advancing the incoming media.
+use super::{Prepared, State, Switcher, Value, json};
+use orange_program::scene::automation::{Event, Phase, Request, Trigger};
+use std::sync::Arc;
+
+const CHANGED: &str = "automatic take changed";
+
+pub(super) struct Plan {
+    slot: Arc<str>,
+    gate: u64,
+    prepared: Box<Prepared>,
+    due: Option<u64>,
+    immediate: bool,
+    last_pose: Option<u64>,
+}
+
+#[derive(Default)]
+pub(super) struct Automation {
+    clock: u64,
+    plan: Option<Plan>,
+    last: Option<Event>,
+}
+impl Automation {
+    pub(super) fn active(&self) -> bool {
+        self.plan.is_some()
+    }
+    fn revision(&self) -> u64 {
+        self.last.map_or(0, |e| e.revision)
+    }
+    pub(super) fn status(&self) -> Value {
+        let Some(event) = self.last else {
+            return Value::Null;
+        };
+        let mut value = json!({"event":event});
+        if let Some(plan) = &self.plan {
+            value["name"] = json!(plan.prepared.scene.name);
+            value["captures"] = json!(plan.prepared.scene.bindings().len());
+            value["remaining_ms"] =
+                json!(plan.due.map(|n| n.saturating_sub(self.clock).div_ceil(48)));
+            value["immediate"] = plan.immediate.into();
+        }
+        value
+    }
+}
+
+impl State {
+    pub(super) fn can_arm(&self, req: Request) -> Result<(), &'static str> {
+        if !req.trigger.valid()
+            || req.expected != self.version
+            || req.expected == u64::MAX
+            || self.automation.revision() != req.prior
+            || req.prior == u64::MAX
+            || self.automation.active()
+            || self.pending.is_some()
+            || self.applying.is_some()
+            || self.active.is_none()
+            || self.command.is_some()
+        {
+            return Err(CHANGED);
+        }
+        req.transition.validate()?;
+        if let Trigger::MediaEnd {
+            layer,
+            media_revision,
+        } = req.trigger
+            && (media_revision != self.media_revision
+                || !self.media.iter().any(|m| {
+                    m.layer == layer
+                        && !m.repeat
+                        && !m.finished
+                        && m.error.is_none()
+                        && m.duration > 0
+                }))
+        {
+            return Err("automatic media changed");
+        }
+        Ok(())
+    }
+}
+
+impl Switcher {
+    fn log_auto(&self, state: &mut State, phase: Phase, sample: u64) {
+        let e = state.automation.last.as_mut().expect("scheduled take");
+        e.phase = phase;
+        e.sample_48k = sample;
+        if phase == Phase::Triggered {
+            e.triggered_48k = Some(sample);
+        }
+        if let Some(history) = &self.reporter {
+            history.observe(&json!({"auto_scene_event":e}));
+        }
+    }
+    pub(super) fn auto_result(&self, state: &mut State, phase: Phase, sample: u64) {
+        if state
+            .automation
+            .last
+            .is_some_and(|e| e.phase == Phase::Triggered)
+        {
+            self.log_auto(state, phase, sample);
+        }
+    }
+    pub(super) fn arm_locked(
+        &self,
+        s: &mut State,
+        request: Request,
+        slot: Arc<str>,
+        mut next: Box<Prepared>,
+    ) -> Result<u64, &'static str> {
+        s.can_arm(request)?;
+        let clock = s.automation.clock;
+        let due = match request.trigger {
+            Trigger::After { seconds } => Some(
+                clock
+                    .checked_add(48000 * u64::from(seconds))
+                    .ok_or(CHANGED)?,
+            ),
+            Trigger::MediaEnd { .. } => None,
+        };
+        let revision = request.prior + 1;
+        next.transition = request.transition;
+        s.automation.last = Some(Event {
+            revision,
+            origin_version: request.expected,
+            target: next.scene.id,
+            trigger: request.trigger,
+            transition: request.transition,
+            armed_48k: clock,
+            sample_48k: clock,
+            triggered_48k: None,
+            early: false,
+            phase: Phase::Armed,
+        });
+        s.automation.plan = Some(Plan {
+            slot,
+            gate: request.gate,
+            prepared: next,
+            due,
+            immediate: false,
+            last_pose: None,
+        });
+        s.take_failed = false;
+        self.log_auto(s, Phase::Armed, clock);
+        Ok(revision)
+    }
+
+    // A release can race the last device check and arrive just after the
+    // slot became an armed take. Keep the private reservation ID until fire.
+    pub(super) fn release_armed(&self, slot: &str) {
+        let mut state = self.state.lock().unwrap();
+        if state
+            .automation
+            .plan
+            .as_ref()
+            .is_some_and(|p| p.slot.as_ref() == slot)
+        {
+            let cancelled = state.automation.plan.take();
+            let clock = state.automation.clock;
+            self.log_auto(&mut state, Phase::Cancelled, clock);
+            drop(state);
+            drop(cancelled);
+        }
+    }
+
+    pub fn finish_auto(&self) {
+        let mut state = self.state.lock().unwrap();
+        if state
+            .automation
+            .last
+            .is_some_and(|e| matches!(e.phase, Phase::Armed | Phase::Triggered))
+        {
+            let unused = state.automation.plan.take();
+            let clock = state.automation.clock;
+            self.log_auto(&mut state, Phase::Ended, clock);
+            drop(state);
+            drop(unused);
+        }
+    }
+
+    pub fn control_auto(
+        &self,
+        revision: u64,
+        now: bool,
+        gate: Option<u64>,
+    ) -> Result<(), &'static str> {
+        let mut state = self.state.lock().unwrap();
+        if state.automation.revision() != revision {
+            return Err(CHANGED);
+        }
+        let plan = state.automation.plan.as_mut().ok_or(CHANGED)?;
+        if now {
+            if gate != Some(plan.gate) {
+                return Err("standby changed");
+            }
+            plan.immediate = true;
+        } else {
+            let cancelled = state.automation.plan.take();
+            let clock = state.automation.clock;
+            self.log_auto(&mut state, Phase::Cancelled, clock);
+            drop(state);
+            drop(cancelled);
+        }
+        Ok(())
+    }
+
+    // The caller holds a standby permit through this decision. A manual
+    // media command already admitted for this frame takes precedence.
+    pub fn advance_auto(&self, sample: u64, gate: Option<u64>, delay_ms: u16) {
+        let mut lock = self.state.lock().unwrap();
+        let state = &mut *lock;
+        state.automation.clock = sample;
+        let Some(plan) = state.automation.plan.as_mut() else {
+            return;
+        };
+        let event = state.automation.last.as_mut().unwrap();
+        let cancel = if Some(plan.gate) != gate {
+            Some(Phase::Covered)
+        } else if state.command.is_some() {
+            return;
+        } else if let Trigger::MediaEnd { layer, .. } = event.trigger {
+            match state.media.iter().find(|p| p.layer == layer) {
+                Some(p) if !p.repeat && p.error.is_none() => {
+                    // The current block has already been emitted. Include
+                    // fractional last blocks and drain the mixer delay.
+                    if p.paused || p.buffering {
+                        plan.due = None;
+                    } else if p.finished {
+                        plan.due
+                            .get_or_insert(sample.saturating_add(u64::from(delay_ms) * 48));
+                    } else {
+                        let left = p.duration.saturating_sub(p.position);
+                        plan.due = state
+                            .media_sample
+                            .filter(|_| left <= self.profile.rate.samples() as u64)
+                            .map(|at| {
+                                at.saturating_add(left)
+                                    .saturating_add(u64::from(delay_ms) * 48)
+                            });
+                    }
+                    None
+                }
+                _ => Some(Phase::SourceChanged),
+            }
+        } else {
+            None
+        };
+        if let Some(reason) = cancel {
+            let unused = state.automation.plan.take();
+            self.log_auto(state, reason, sample);
+            drop(lock);
+            drop(unused);
+            return;
+        }
+        if !plan.immediate && plan.due.is_none_or(|d| sample < d) {
+            // A dormant renderer expires after 220 ms. Only warm an
+            // off-air feed; never replace the on-air speaker's pose.
+            if let Some(feed) = &plan.prepared.host
+                && Arc::strong_count(feed) == 1
+                && plan
+                    .last_pose
+                    .is_none_or(|at| sample.saturating_sub(at) >= 4800)
+            {
+                feed.request(orange_avatar::layer::pose(0, 0));
+                plan.last_pose = Some(sample);
+            }
+            return;
+        }
+        event.early = plan.immediate;
+        let next = state.automation.plan.take().unwrap();
+        state.pending = Some(*next.prepared);
+        self.log_auto(state, Phase::Triggered, sample);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scenes::{Scene, Transition};
+    use orange_program::scene::media::{Format, Playback};
+
+    fn media() -> Playback {
+        Playback {
+            sends: None,
+            layer: 4,
+            format: Format::Wav,
+            peak: 0,
+            position: 0,
+            duration: 44760,
+            paused: false,
+            finished: false,
+            loops: 0,
+            buffering: false,
+            repeat: false,
+            error: None,
+            audio: Default::default(),
+        }
+    }
+    fn active() -> Switcher {
+        let s = Switcher::default();
+        s.published(&Scene::new(1, "A".into()), 0);
+        s.advance_auto(1920, Some(2), 0);
+        s
+    }
+    fn arm(s: &Switcher, trigger: Trigger, prior: u64) -> u64 {
+        let b = Scene::new(2, "B".into());
+        let id = "9".repeat(32);
+        let req = Request {
+            expected: 0,
+            gate: 2,
+            prior,
+            trigger,
+            transition: Transition::default(),
+        };
+        let reservation = s.reserve_preload(id.clone(), 0, 2).unwrap();
+        reservation
+            .install(s.load_assets(b.clone()).unwrap())
+            .unwrap();
+        let (permit, next) = s.reserve_auto(&id, req, &b).unwrap();
+        permit.schedule(req, s.activate(next).unwrap()).unwrap()
+    }
+    fn phase(s: &Switcher) -> Phase {
+        let e: Event = serde_json::from_value(s.status()["automatic"]["event"].clone()).unwrap();
+        assert!(e.valid());
+        e.phase
+    }
+    #[test]
+    fn programmed_takes_use_the_clock_keep_their_frozen_target_and_only_fire_once() {
+        let s = active();
+        assert_eq!(arm(&s, Trigger::After { seconds: 2 }, 0), 1);
+        assert!(s.reserve_preload("a".repeat(32), 0, 2).is_err());
+        assert!(
+            s.request(0, Scene::new(3, "C".into()), Transition::default())
+                .is_err()
+        );
+        s.release_preload(None);
+        assert!(s.control_auto(0, true, Some(2)).is_err());
+        assert!(s.control_auto(1, true, Some(3)).is_err());
+        s.advance_auto(96000, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Armed);
+        assert!(s.begin_frame(96000).is_none());
+        s.advance_auto(97920, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Triggered);
+        let next = s.begin_frame(97920).unwrap();
+        assert_eq!(next.scene.id, 2);
+        assert_eq!(s.published(&next.scene, 97920), Some(1));
+        assert_eq!(phase(&s), Phase::Applied);
+        assert_eq!(s.status()["automatic"]["event"]["triggered_48k"], 97920);
+        assert!(s.control_auto(1, false, None).is_err());
+        s.advance_auto(99840, Some(2), 0);
+        assert!(s.begin_frame(99840).is_none());
+    }
+    #[test]
+    fn cancel_and_cover_cannot_be_undone_by_a_stale_command() {
+        let s = active();
+        let trigger = Trigger::After { seconds: 1 };
+        arm(&s, trigger, 0);
+        s.control_auto(1, false, None).unwrap();
+        assert_eq!(phase(&s), Phase::Cancelled);
+        arm(&s, trigger, 1);
+        assert!(s.control_auto(1, false, None).is_err());
+        s.advance_auto(49920, None, 0);
+        assert_eq!(phase(&s), Phase::Covered);
+        s.advance_auto(51840, Some(4), 0);
+        assert!(s.begin_frame(51840).is_none());
+        let other = active();
+        arm(&other, trigger, 0);
+        other.advance_auto(49920, Some(4), 0);
+        assert!(other.begin_frame(49920).is_none());
+        assert_eq!(phase(&other), Phase::Covered);
+    }
+
+    #[test]
+    fn release_during_activation_and_stop_while_waiting_have_terminal_events() {
+        let s = active();
+        let trigger = Trigger::After { seconds: 45 };
+        arm(&s, trigger, 0);
+        s.release_preload(Some(&"a".repeat(32)));
+        assert_eq!(phase(&s), Phase::Armed);
+        s.release_preload(Some(&"9".repeat(32)));
+        assert_eq!(phase(&s), Phase::Cancelled);
+        arm(&s, trigger, 1);
+        s.finish_auto();
+        assert_eq!(phase(&s), Phase::Ended);
+        assert!(s.control_auto(2, true, Some(2)).is_err());
+    }
+
+    #[test]
+    fn cancelling_in_flight_activation_cannot_replace_a_new_reservation() {
+        let s = active();
+        let id = "c".repeat(32);
+        let b = Scene::new(2, "B".into());
+        let spec = Request {
+            expected: 0,
+            gate: 2,
+            prior: 0,
+            trigger: Trigger::After { seconds: 1 },
+            transition: Default::default(),
+        };
+        s.reserve_preload(id.clone(), 0, 2)
+            .unwrap()
+            .install(s.load_assets(b.clone()).unwrap())
+            .unwrap();
+        let mut changed = b.clone();
+        changed.background = [255, 0, 0];
+        assert!(s.reserve_auto(&id, spec, &changed).is_err());
+        assert!(
+            s.reserve_auto(
+                &id,
+                Request {
+                    trigger: Trigger::After { seconds: 0 },
+                    ..spec
+                },
+                &b
+            )
+            .is_err()
+        );
+        let (permit, next) = s.reserve_auto(&id, spec, &b).unwrap();
+        s.release_preload(Some(&id));
+        s.reserve_preload(id.clone(), 0, 2)
+            .unwrap()
+            .install(s.load_assets(b).unwrap())
+            .unwrap();
+        assert!(permit.schedule(spec, next).is_err());
+        assert_eq!(s.status()["preload"]["ready"], true);
+        s.advance_auto(96000, Some(2), 0);
+        assert!(s.begin_frame(96000).is_none());
+    }
+
+    #[test]
+    fn natural_end_waits_for_the_last_partial_block_and_delayed_audio() {
+        let s = active();
+        s.state.lock().unwrap().media.push(media());
+        arm(
+            &s,
+            Trigger::MediaEnd {
+                layer: 4,
+                media_revision: 0,
+            },
+            0,
+        );
+        {
+            let mut state = s.state.lock().unwrap();
+            state.media[0].paused = true;
+            state.media[0].position = 44160;
+            state.media_sample = Some(44160);
+        }
+        s.advance_auto(48000, Some(2), 100);
+        assert!(s.begin_frame(48000).is_none());
+        {
+            let mut state = s.state.lock().unwrap();
+            state.media[0].paused = false;
+            state.media_sample = Some(48000);
+        }
+        s.advance_auto(49920, Some(2), 100);
+        assert!(s.begin_frame(49920).is_none());
+        s.state.lock().unwrap().media[0].finished = true;
+        s.advance_auto(51840, Some(2), 100);
+        assert!(s.begin_frame(51840).is_none());
+        s.advance_auto(53760, Some(2), 100);
+        assert!(s.begin_frame(53760).is_some());
+    }
+
+    #[test]
+    fn repeating_or_failed_sources_never_trigger_media_end() {
+        for failed in [false, true] {
+            let s = active();
+            s.state.lock().unwrap().media.push(media());
+            arm(
+                &s,
+                Trigger::MediaEnd {
+                    layer: 4,
+                    media_revision: 0,
+                },
+                0,
+            );
+            {
+                let mut state = s.state.lock().unwrap();
+                if failed {
+                    state.media[0].error = Some("private".into());
+                } else {
+                    state.media[0].repeat = true;
+                }
+            }
+            s.advance_auto(96000, Some(2), 0);
+            assert_eq!(phase(&s), Phase::SourceChanged);
+            assert!(s.begin_frame(96000).is_none());
+        }
+    }
+}

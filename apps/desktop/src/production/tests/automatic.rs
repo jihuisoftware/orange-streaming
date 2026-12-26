@@ -1,0 +1,362 @@
+//! Drive the independent desk and the real authenticated worker. No public
+//! destination, camera, microphone, user draft or model is involved.
+use super::*;
+use orange_program::scene::{
+    Input, Scene,
+    automation::{Request, Trigger},
+    media::{Clip, Transport},
+    transition::Transition,
+};
+use orange_program::video::Rate;
+use std::path::Path;
+
+fn run(panel: &Panel) -> &worker::Run {
+    panel.active.as_ref().unwrap()
+}
+
+fn arm(
+    p: &Panel,
+    s: &Value,
+    scene: &Scene,
+    trigger: Trigger,
+    transition: Transition,
+) -> (String, Value) {
+    let r = run(p);
+    let slot = nonce().unwrap();
+    let live = &s["scene"];
+    let request = Request {
+        expected: live["version"].as_u64().unwrap(),
+        gate: s["standby"]["revision"].as_u64().unwrap(),
+        prior: live["automatic"]["event"]["revision"].as_u64().unwrap_or(0),
+        trigger,
+        transition,
+    };
+    let response = r
+        .fixture_command(
+            json!({"command":"preload_scene","slot":slot,"expected":request.expected,
+        "gate":request.gate,"scene":scene,"captures":scene.bindings()}),
+        )
+        .unwrap();
+    assert_eq!(response["preloaded"], slot);
+    let cmd = json!({"command":"arm_scene","slot":slot,"plan":request,"scene":scene,"captures":scene.bindings()});
+    let mut stale = cmd.clone();
+    stale["scene"]["name"] = json!("unapproved");
+    assert!(r.fixture_command(stale).is_err());
+    let response = r.fixture_command(cmd.clone()).unwrap();
+    assert_eq!(response["armed"], request.prior + 1);
+    assert!(r.fixture_command(cmd).is_err());
+    let staged = wait(r, |v| {
+        v["scene"]["automatic"]["event"]["revision"] == request.prior + 1
+    });
+    assert_eq!(staged["scene"]["version"], request.expected);
+    assert_eq!(staged["scene"]["automatic"]["event"]["phase"], "armed");
+    assert!(staged["scene"]["preload"].is_null());
+    (slot, staged)
+}
+
+fn events(id: &str, private: &[&str]) -> Vec<Value> {
+    let record = orange_sessions::record(&background::root(), 1, id).unwrap();
+    assert_eq!(record.recordings.len(), 1);
+    assert!(record.recordings[0].complete);
+    let mut bytes = vec![];
+    orange_sessions::export(&background::root(), 1, id, &mut bytes).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    for marker in private
+        .iter()
+        .copied()
+        .chain(["127.0.0.1", "studio-check", "private-target"])
+    {
+        assert!(
+            !text.contains(marker),
+            "unexpected private value in diagnostics"
+        );
+    }
+    text.lines()
+        .filter_map(|l| {
+            let row: Value = serde_json::from_str(l).unwrap();
+            (row["kind"] == "auto_scene").then(|| row["auto_scene"].clone())
+        })
+        .collect()
+}
+
+fn choice(revision: u64, now: bool) -> Value {
+    json!({"command":"automatic_scene","revision":revision,"take_now":now})
+}
+
+#[test]
+#[ignore = "requires matching packaged workers and an isolated profile"]
+fn control_release_cover_and_dormant_presenter() {
+    let (dir, mut editor, mut p) = prepare("auto-operator");
+    p.open = true;
+    let mut cfg = p.config(&editor, &nonce().unwrap()).unwrap();
+    let duck = orange_avatar::Asset::Builtin {
+        id: "orange-duck".into(),
+    };
+    let mut next = Scene::new(8, "private-target".into());
+    next.add(Input::Avatar {
+        digest: duck.content_digest().unwrap().into(),
+    })
+    .unwrap();
+    cfg["scene_host"] = json!({"asset":duck,"name":"自动主持"});
+    p.active = Some(worker::Run::start(p.exe.clone(), cfg, Default::default()).unwrap());
+    let initial = wait(run(&p), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 900
+    });
+    let id = initial["session_id"].as_str().unwrap();
+    let trigger = Trigger::After { seconds: 60 };
+    let (a, first) = arm(&p, &initial, &next, trigger, Transition::default());
+    assert!(
+        run(&p)
+            .fixture_command(
+                json!({"command":"take_scene","expected":0,"scene":next,"captures":{}})
+            )
+            .is_err()
+    );
+    assert_eq!(first["scene"]["host_present"], false);
+    preload::click(&mut p, &mut editor, "取消自动切场");
+    let cancelled = wait(run(&p), |s| {
+        s["scene"]["automatic"]["event"]["phase"] == "cancelled"
+    });
+    let (b, second) = arm(&p, &cancelled, &next, trigger, Transition::default());
+    assert!(run(&p).fixture_command(choice(1, true)).is_err());
+    run(&p)
+        .fixture_command(cover_command(&second).unwrap())
+        .unwrap();
+    let covered = wait(run(&p), |s| {
+        s["standby"]["active"] == true
+            && s["standby"]["pending"] == false
+            && s["scene"]["automatic"]["event"]["phase"] == "covered"
+    });
+    assert!(run(&p).fixture_command(choice(2, true)).is_err());
+    run(&p).fixture_command(json!({"command":"set_standby","expected":covered["standby"]["revision"],"active":false,"scene_version":0})).unwrap();
+    let on = wait(run(&p), |s| {
+        s["standby"]["active"] == false && s["standby"]["pending"] == false
+    });
+    let (c, third) = arm(&p, &on, &next, trigger, Transition::default());
+    assert_eq!(third["scene"]["version"], 0);
+    thread::sleep(Duration::from_millis(1300));
+    assert_eq!(run(&p).state().snapshot["scene"]["host_present"], false);
+    preload::click(&mut p, &mut editor, "立即切入已安排场景");
+    let after = wait(run(&p), |s| {
+        s["scene"]["version"] == 1 && s["scene"]["renderer_pid"].is_number()
+    });
+    assert_eq!(after["scene"]["id"], 8);
+    assert_eq!(after["recording"]["run"], initial["recording"]["run"]);
+    assert!(run(&p).fixture_command(choice(3, false)).is_err());
+    stop(&mut p);
+    let audit = events(id, &[&a, &b, &c]);
+    let states = audit
+        .iter()
+        .map(|e| e["phase"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        states,
+        [
+            "armed",
+            "cancelled",
+            "armed",
+            "covered",
+            "armed",
+            "triggered",
+            "applied"
+        ]
+    );
+    assert_eq!(audit.last().unwrap()["early"], true);
+    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,
+        "events":audit,"one_recording":true,"stale_commands_rejected":true,"manual_while_waiting_rejected":true,
+        "host_hidden_until_take":true,"host_visible_after_take":true});
+    fs::write(dir.join("verified.json"), summary.to_string()).unwrap();
+    println!("Auto operator {summary}");
+}
+
+fn colour(dir: &Path, id: u32, rgb: [u8; 3]) -> Editor {
+    let mut deck = Deck::default();
+    let mut target = Scene::new(id, format!("画面 {id}"));
+    target.background = rgb;
+    deck.selected = id;
+    deck.scenes[(id - 1) as usize] = target;
+    Editor::with_assets(deck, Ok(ImageStore::new(dir))).independent()
+}
+
+fn tone(dir: &Path) -> Scene {
+    let file = dir.join("fixture.wav");
+    let tool = path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
+    let output = Command::new(tool)
+        .args([
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=733:sample_rate=48000:duration=4.83",
+            "-c:a",
+            "pcm_s16le",
+            "-n",
+        ])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let asset = ImageStore::new(&background::root())
+        .import_clip(&file)
+        .unwrap();
+    let mut next = Scene::new(5, "private-target".into());
+    next.background = [15, 35, 215];
+    next.add(Input::Media {
+        clip: Clip::new(asset),
+    })
+    .unwrap();
+    next
+}
+
+fn media(run: &worker::Run, live: &Value, transport: Transport) {
+    run.fixture_command(
+        json!({"command":"media_control","layer":1,"version":live["scene"]["version"],
+        "revision":live["scene"]["media_revision"],"transport":transport}),
+    )
+    .unwrap();
+}
+
+#[test]
+#[ignore = "requires FFmpeg, two local receivers and matching packaged workers"]
+fn dual_outputs_follow_the_programme_clock_and_real_media_end() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        exercise(rate);
+    }
+}
+
+fn exercise(rate: Rate) {
+    let fps = rate.fps();
+    let step = rate.samples() as u64;
+    let (dir, _, mut panel) = prepare(&format!("auto-{fps}"));
+    let red = colour(&dir, 1, [215, 30, 15]);
+    let blue = tone(&dir);
+    let mut green = colour(&dir, 2, [15, 215, 30]);
+    let leases = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let addrs = leases
+        .each_ref()
+        .map(|x| x.local_addr().unwrap().to_string());
+    drop(leases);
+    let mut wide = listen(&dir, &addrs[0], "wide");
+    let mut tall = listen(&dir, &addrs[1], "tall");
+    panel.destinations = vec![
+        destination(&addrs[0], Canvas::Landscape),
+        destination(&addrs[1], Canvas::Portrait),
+    ];
+    panel.profile.rate = rate;
+    panel.open = true;
+    begin(&mut panel, &red);
+    let first = wait(run(&panel), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1500
+            && s["destinations"]
+                .as_array()
+                .is_some_and(|d| d.len() == 2 && d.iter().all(|v| v["state"] == "sending"))
+    });
+    let session = first["session_id"].as_str().unwrap();
+    let transition = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 400,
+    };
+    let (slot, armed) = arm(
+        &panel,
+        &first,
+        &blue,
+        Trigger::After { seconds: 3 },
+        transition,
+    );
+    let start = armed["scene"]["automatic"]["event"]["armed_48k"]
+        .as_u64()
+        .unwrap();
+    let _cleanup = background::Cleanup;
+    background::detach(&mut panel);
+    drop(panel);
+    thread::sleep(Duration::from_millis(3600));
+    let mut panel = background::reopen(&mut green);
+    let active = wait(run(&panel), |s| {
+        s["scene"]["version"] == 1
+            && s["scene"]["media"][0]["position"].as_u64().unwrap_or(0) > 36000
+    });
+    assert_eq!(active["session_id"], session);
+    assert_eq!(
+        active["scene"]["automatic"]["event"]["triggered_48k"],
+        start + 144000
+    );
+    assert_eq!(
+        active["scene"]["sample_48k"],
+        start + 144000 + transition.samples()
+    );
+    media(run(&panel), &active, Transport::Pause);
+    let held = wait(run(&panel), |s| s["scene"]["media"][0]["paused"] == true);
+    let position = held["scene"]["media"][0]["position"].as_u64().unwrap();
+    assert!(position > 0 && position < 160000);
+    let ctx = egui::Context::default();
+    let click = |p: &mut Panel, editor: &mut Editor, label: &str| {
+        preload::click_in(&ctx, p, editor, label, &["studio-check"])
+    };
+    click(&mut panel, &mut green, "预载预览素材");
+    let cached = preload::ready(run(&panel));
+    click(&mut panel, &mut green, "图层 #1 播完");
+    click(&mut panel, &mut green, "安排切场…");
+    assert!(panel.automatic.reviewing());
+    click(&mut panel, &mut green, "确认自动切场");
+    let pending = wait(run(&panel), |s| {
+        s["scene"]["automatic"]["event"]["revision"] == 2
+    });
+    assert_eq!(
+        pending["scene"]["automatic"]["event"]["trigger"]["kind"],
+        "media_end"
+    );
+    thread::sleep(Duration::from_millis(1250));
+    let paused = run(&panel).state().snapshot;
+    assert_eq!(paused["scene"]["media"][0]["position"], position);
+    assert_eq!(paused["scene"]["automatic"]["event"]["phase"], "armed");
+    media(run(&panel), &paused, Transport::Play);
+    let resumed = wait(run(&panel), |s| {
+        s["scene"]["media"][0]["position"]
+            .as_u64()
+            .is_some_and(|n| n > position)
+    });
+    let block = &resumed["scene"]["media"][0];
+    let duration = block["duration"].as_u64().unwrap();
+    let anchor =
+        resumed["scene"]["media_sample"].as_u64().unwrap() - block["position"].as_u64().unwrap();
+    let expected = (anchor + duration).div_ceil(step) * step;
+    let done = wait(run(&panel), |s| s["scene"]["version"] == 2);
+    assert_eq!(done["scene"]["id"], 2);
+    assert_eq!(
+        done["scene"]["automatic"]["event"]["triggered_48k"],
+        expected
+    );
+    assert_eq!(done["scene"]["sample_48k"], expected);
+    assert_eq!(done["recording"]["run"], first["recording"]["run"]);
+    for i in 0..2 {
+        assert_eq!(
+            done["destinations"][i]["connection"],
+            first["destinations"][i]["connection"]
+        );
+        assert_eq!(done["destinations"][i]["quality"]["skipped_frames"], 0);
+    }
+    thread::sleep(Duration::from_millis(1600));
+    stop(&mut panel);
+    finish(&mut wide);
+    finish(&mut tall);
+    let audit = events(
+        session,
+        &[
+            &slot,
+            cached["scene"]["preload"]["id"].as_str().unwrap(),
+            "fixture.wav",
+        ],
+    );
+    assert_eq!(audit.len(), 6);
+    for (i, e) in audit.iter().enumerate() {
+        assert_eq!(e["revision"], 1 + i / 3);
+        assert_eq!(e["phase"], ["armed", "triggered", "applied"][i % 3]);
+    }
+    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":fps,"events":audit,
+        "background":true,"same_connections":true,"skipped_frames":[0,0],"media_samples":duration,
+        "held_position":position,"resume_anchor":anchor,"expected_switch_48k":expected});
+    fs::write(dir.join("verified.json"), summary.to_string()).unwrap();
+    println!("Automatic output {summary}");
+}

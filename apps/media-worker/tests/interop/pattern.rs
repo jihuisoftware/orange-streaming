@@ -129,8 +129,22 @@ pub(super) fn start_executable(
     destinations: Value,
     source: Value,
 ) -> (Process, String) {
+    start_local(executable, dir, destinations, source, false)
+}
+
+pub(super) fn start_local(
+    executable: &Path,
+    dir: &Path,
+    destinations: Value,
+    source: Value,
+    independent: bool,
+) -> (Process, String) {
+    let mut command = Command::new(executable);
+    if independent {
+        command.arg("--studio-output");
+    }
     let mut worker = Process(
-        Command::new(executable)
+        command
             .env("HOME", dir)
             .env("LOCALAPPDATA", dir)
             .stdin(Stdio::piped())

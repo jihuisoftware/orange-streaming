@@ -96,6 +96,17 @@ enum Command {
         #[serde(default)]
         expected_run: Option<u64>,
     },
+    ArmScene {
+        slot: String,
+        plan: orange_program::scene::automation::Request,
+        scene: orange_program::scene::Scene,
+        #[serde(default, deserialize_with = "config::read_bindings")]
+        captures: orange_program::scene::capture::Bindings,
+    },
+    AutomaticScene {
+        revision: u64,
+        take_now: bool,
+    },
     PreloadScene {
         expected: u64,
         gate: u64,
@@ -454,7 +465,23 @@ fn control(
             Ok(()) => serde_json::json!({"stopping_recording":true}),
             Err(error) => serde_json::json!({"error":error}),
         },
-        Command::PreloadScene { .. }
+        Command::AutomaticScene { revision, take_now } => {
+            let permit = room.standby.permit().ok();
+            let outcome = room
+                .scenes
+                .as_ref()
+                .filter(|_| independent() && room.local_standby && !*stop.borrow())
+                .ok_or("automatic take unavailable")
+                .and_then(|s| {
+                    s.control_auto(revision, take_now, permit.as_ref().map(|p| p.revision()))
+                });
+            match outcome {
+                Ok(()) => serde_json::json!({"schedule_revision":revision}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::ArmScene { .. }
+        | Command::PreloadScene { .. }
         | Command::ReleasePreload { .. }
         | Command::TakeScene {
             preload: Some(_), ..
@@ -749,6 +776,7 @@ async fn management(
             cmd,
             Command::TakeScene { .. }
                 | Command::PreloadScene { .. }
+                | Command::ArmScene { .. }
                 | Command::ReplaceBackup { .. }
         )
     {
@@ -779,7 +807,10 @@ async fn management(
     }
     let deadline = if matches!(
         cmd,
-        Command::TakeScene { .. } | Command::PreloadScene { .. } | Command::ReplaceBackup { .. }
+        Command::TakeScene { .. }
+            | Command::ArmScene { .. }
+            | Command::PreloadScene { .. }
+            | Command::ReplaceBackup { .. }
     ) {
         15
     } else {
@@ -834,6 +865,44 @@ async fn management_reply(
             s.release_preload(Some(&slot));
         }
         return socket.write_all(b"{\"released\":true}\n").await;
+    }
+    if let Command::ArmScene {
+        slot,
+        plan,
+        mut scene,
+        captures,
+    } = cmd
+    {
+        let run = async {
+            if !independent() || !room.local_standby || *stop.borrow() {
+                return Err("automatic take unavailable");
+            }
+            let switcher = room.scenes.as_ref().ok_or("not a scene programme")?;
+            scene.bind(captures)?;
+            let (reservation, assets) = {
+                let permit = room.standby.permit()?;
+                if permit.revision() != plan.gate {
+                    return Err("standby changed");
+                }
+                switcher.reserve_auto(&slot, plan, &scene)?
+            };
+            let worker = room.clone();
+            let ready = tokio::task::spawn_blocking(move || {
+                worker.scenes.as_ref().unwrap().activate(assets)
+            })
+            .await
+            .map_err(|_| "automatic take unavailable")??;
+            let permit = room.standby.permit()?;
+            if permit.revision() != plan.gate || *stop.borrow() {
+                return Err("standby changed");
+            }
+            reservation.schedule(plan, ready)
+        };
+        let result = match run.await {
+            Ok(r) => serde_json::json!({"armed":r}),
+            Err(e) => serde_json::json!({"error":e}),
+        };
+        return socket.write_all(format!("{result}\n").as_bytes()).await;
     }
     if let Command::PreloadScene {
         expected,
@@ -1456,6 +1525,9 @@ async fn worker() -> io::Result<()> {
     }
     if let Some(job) = native_session {
         let _ = job.await;
+    }
+    if let Some(scenes) = &room.scenes {
+        scenes.finish_auto();
     }
     if let Some(script) = &room.script {
         script.shutdown();

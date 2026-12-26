@@ -434,7 +434,7 @@ impl Studio {
                 });
                 if self.production.may_keep(){
                     ui.separator();
-                    ui.label("后台继续会保留已启用的摄像头、窗口、屏幕、麦克风和系统声音采集，录像、推流和节目单继续运行。评论连接和监听会断开。请用原用户重新打开本房间接管或下播。");
+                    ui.label("后台继续会保留已启用的摄像头、窗口、屏幕、麦克风和系统声音采集，录像、推流、已确认的自动切场和定时结束继续执行。未确认的预载会释放，评论连接和监听会断开。请用原用户重新打开本房间接管或下播。");
                     ui.checkbox(&mut self.keep_consent,"我确认关闭窗口后继续采集和输出");
                     if ui.add_enabled(self.keep_consent,egui::Button::new("后台继续并关闭窗口")).clicked(){
                         self.keep_consent=false;

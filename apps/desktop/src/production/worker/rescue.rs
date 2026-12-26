@@ -27,6 +27,7 @@ struct Row {
     checked: Instant,
     headline: String,
     timer: Option<orange_program::end_timer::Status>,
+    automatic: Option<String>,
     warning: bool,
     source: &'static str,
     inputs: Vec<&'static str>,
@@ -85,6 +86,7 @@ impl Row {
             key,
             checked: Instant::now(),
             timer: crate::production::end_timer::status(&state),
+            automatic: crate::production::automation::summary(&state),
             headline,
             warning,
             source,
@@ -362,6 +364,9 @@ impl Panel {
                         ui.colored_label(ui.visuals().warn_fg_color, &row.headline);
                     } else if !row.headline.is_empty() {
                         ui.label(&row.headline);
+                    }
+                    if !stale && let Some(label) = &row.automatic {
+                        ui.label(label);
                     }
                     if !stale && let Some(timer) = row.timer {
                         crate::production::end_timer::countdown(ui, timer, row.checked.elapsed());

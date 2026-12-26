@@ -26,6 +26,7 @@ enum Programme {
     Scene {
         version: u64,
         media: u64,
+        automatic: Option<(u64, orange_program::scene::automation::Phase, bool)>,
         mix: u64,
         standby: u64,
         handoff: Option<u64>,
@@ -69,6 +70,16 @@ impl Context {
                 Programme::Scene {
                     version: scene["version"].as_u64()?,
                     media: scene["media_revision"].as_u64()?,
+                    automatic: if scene["automatic"].is_null() {
+                        None
+                    } else {
+                        let plan = &scene["automatic"];
+                        Some((
+                            plan["event"]["revision"].as_u64()?,
+                            serde_json::from_value(plan["event"]["phase"].clone()).ok()?,
+                            plan["immediate"] == true,
+                        ))
+                    },
                     mix: mix["version"].as_u64()?,
                     standby: s["standby"]["revision"].as_u64()?,
                     handoff: s["handoff"]["revision"].as_u64(),
@@ -217,6 +228,11 @@ mod tests {
             ("scene", "pending", json!(true)),
             ("scene", "version", json!(4)),
             ("scene", "media_revision", json!(2)),
+            (
+                "scene",
+                "automatic",
+                json!({"event":{"revision":1,"phase":"armed"}}),
+            ),
             ("standby", "revision", json!(6)),
             ("mix", "version", json!(3)),
             ("handoff", "revision", json!(1)),

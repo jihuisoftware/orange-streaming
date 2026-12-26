@@ -2,6 +2,7 @@
 //! subscriptions and never advances the media clock. Only an explicit take
 //! matching the exact scene, bindings and live revisions can consume it.
 use super::{Prepared, Scene, Stage, Switcher, Transition, Value, json};
+use orange_program::scene::automation::Request;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -15,11 +16,12 @@ pub(super) struct Slot {
     gate: u64,
     deadline: Instant,
     ready: Option<Box<Prepared>>,
+    activating: bool,
 }
 impl Slot {
     pub(super) fn status(&self) -> Value {
         json!({"id":self.id.as_ref(),"expected":self.expected,"gate":self.gate,
-            "ready":self.ready.is_some(),"remaining_ms":self.deadline.saturating_duration_since(Instant::now()).as_millis()})
+            "activating":self.activating,"ready":self.ready.is_some(),"remaining_ms":self.deadline.saturating_duration_since(Instant::now()).as_millis()})
     }
     fn valid(&self, gate: u64) -> bool {
         gate == self.gate && Instant::now() < self.deadline
@@ -47,6 +49,25 @@ impl Drop for Loading<'_> {
     }
 }
 impl Loading<'_> {
+    pub fn schedule(
+        mut self,
+        request: Request,
+        prepared: Box<Prepared>,
+    ) -> Result<u64, &'static str> {
+        let mut s = self.switcher.state.lock().unwrap();
+        if !s.preload.as_ref().is_some_and(|slot| {
+            Arc::ptr_eq(&slot.id, &self.id) && slot.valid(request.gate) && slot.ready.is_none()
+        }) {
+            return Err(EXPIRED);
+        }
+        let rev = self
+            .switcher
+            .arm_locked(&mut s, request, self.id.clone(), prepared)?;
+        s.preload = None;
+        self.done = true;
+        Ok(rev)
+    }
+
     pub fn install(mut self, prepared: Box<Prepared>) -> Result<(), &'static str> {
         let mut s = self.switcher.state.lock().unwrap();
         let slot = s
@@ -75,6 +96,7 @@ impl Switcher {
             || s.version != expected
             || s.applying.is_some()
             || s.pending.is_some()
+            || s.automation.active()
             || s.preload.is_some()
         {
             return Err("scene change pending");
@@ -85,6 +107,7 @@ impl Switcher {
             expected,
             gate,
             ready: None,
+            activating: false,
             deadline: Instant::now() + Duration::from_secs(20),
         });
         Ok(Loading {
@@ -115,6 +138,9 @@ impl Switcher {
     }
     pub fn release_preload(&self, id: Option<&str>) {
         self.discard_if(|slot| id.is_none_or(|id| slot.id.as_ref() == id));
+        if let Some(id) = id {
+            self.release_armed(id);
+        }
     }
 
     pub fn consume_preload(
@@ -146,6 +172,41 @@ impl Switcher {
             s.preload.take().unwrap().ready.unwrap()
         };
         prepared.transition = transition;
+        self.activate(prepared).map(Stage::Ready)
+    }
+    // Move the cached assets out while opening the explicitly authorised
+    // inputs. Keep the ticket in the slot until installation, so a cancelled
+    // request, timeout or background handoff can invalidate late work.
+    pub fn reserve_auto(
+        &self,
+        id: &str,
+        spec: Request,
+        scene: &Scene,
+    ) -> Result<(Loading<'_>, Box<Prepared>), &'static str> {
+        let mut s = self.state.lock().unwrap();
+        s.can_arm(spec)?;
+        let slot = s
+            .preload
+            .as_mut()
+            .filter(|p| {
+                p.id.as_ref() == id
+                    && p.valid(spec.gate)
+                    && p.expected == spec.expected
+                    && p.ready.as_ref().is_some_and(|v| v.scene == *scene)
+            })
+            .ok_or(EXPIRED)?;
+        let prepared = slot.ready.take().unwrap();
+        slot.activating = true;
+        Ok((
+            Loading {
+                switcher: self,
+                id: slot.id.clone(),
+                done: false,
+            },
+            prepared,
+        ))
+    }
+    pub fn activate(&self, mut prepared: Box<Prepared>) -> Result<Box<Prepared>, &'static str> {
         prepared
             .inputs
             .sync_in(prepared.scene.bindings(), self.scope.as_ref());
@@ -164,7 +225,7 @@ impl Switcher {
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
-        Ok(Stage::Ready(prepared))
+        Ok(prepared)
     }
 }
 

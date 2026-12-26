@@ -1050,3 +1050,133 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
         }
     }
 }
+
+#[test]
+#[ignore = "dedicated non-activating test window, Windows Graphics Capture and FFmpeg"]
+fn planned_take_rechecks_the_window_and_never_uses_a_stale_picture() {
+    use super::profiles::{ID, wait, worker};
+    use orange_program::scene::Scene;
+    let window = TestWindow::open();
+    let home = tempfile::tempdir().unwrap();
+    let mut start = Scene::new(1, "实况".into());
+    start.background = [15, 35, 215];
+    let mut next = Scene::new(2, "private-target".into());
+    next.add(Input::Capture {
+        source: Kind::Window,
+        target: Some(window.target()),
+        stretch: true,
+        standby_on_loss: false,
+    })
+    .unwrap();
+    let cfg = json!({"session":{"id":ID,"room_id":1,"revision":1,"title":"定时画面","actor_key":"scene"},
+        "recording":{"directory":home.path(),"canvas":"landscape","container":"mp4","segment_seconds":60},
+        "scene":start,"captures":{}});
+    let (mut proc, addr) =
+        super::pattern::start_local(&worker(), home.path(), json!([]), cfg, true);
+    wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) >= 720
+    });
+    let arm = |slot: String, prior: u64| {
+        let request = json!({"command":"preload_scene","slot":slot,"expected":0,"gate":0,
+            "session_id":ID,"scene":next,"captures":next.bindings()});
+        assert_eq!(admin(&addr, request)["preloaded"], slot);
+        let cmd = json!({"command":"arm_scene","session_id":ID,"slot":slot,"plan":{"expected":0,"gate":0,"prior":prior,
+            "transition":{"effect":"cut","duration_ms":0},"trigger":{"kind":"after","seconds":2}},
+            "scene":next,"captures":next.bindings()});
+        let mut stale = cmd.clone();
+        stale["session_id"] = json!("0".repeat(32));
+        assert_eq!(admin(&addr, stale)["error"], "stale session");
+        let ack = admin(&addr, cmd);
+        assert_eq!(ack["armed"], prior + 1, "{ack}");
+        let view = wait(&addr, |s| {
+            s["scene"]["automatic"]["event"]["phase"] == "armed"
+        });
+        assert_eq!(view["scene"]["automatic"]["captures"], 1);
+        assert!(
+            view["scene"]["capture_sources"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!view.to_string().contains(CLASS));
+    };
+    arm("b".repeat(32), 0);
+    window.change(2);
+    let missing = wait(&addr, |s| {
+        s["scene"]["automatic"]["event"]["phase"] == "failed"
+    });
+    assert_eq!(missing["scene"]["take_failed"], true);
+    assert_eq!(missing["scene"]["version"], 0);
+    window.change(3);
+    std::thread::sleep(Duration::from_millis(320));
+    arm("c".repeat(32), 1);
+    window.change(5);
+    let on = wait(&addr, |s| {
+        s["scene"]["automatic"]["event"]["phase"] == "applied"
+    });
+    let cut = on["scene"]["sample_48k"].as_u64().unwrap();
+    assert_eq!(on["scene"]["version"], 1);
+    assert_eq!(
+        on["scene"]["automatic"]["event"]["armed_48k"]
+            .as_u64()
+            .unwrap()
+            + 96000,
+        cut
+    );
+    assert_eq!(
+        on["scene"]["capture_sources"],
+        json!([{"kind":"window","layer":1}])
+    );
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(
+        admin(&addr, json!({"command":"shutdown","session_id":ID}))["stopping"],
+        true
+    );
+    wait_exit(&mut proc);
+    let root = home.path().join("Orange Streaming/SceneStudio");
+    let log = orange_sessions::record(&root, 1, ID).unwrap();
+    assert_eq!(log.recordings.len(), 1);
+    assert!(log.recordings[0].complete);
+    let mut bytes = vec![];
+    orange_sessions::export(&root, 1, ID, &mut bytes).unwrap();
+    let exported = String::from_utf8(bytes).unwrap();
+    for marker in [CLASS, "private-target", "test-only", CONTROL_KEY] {
+        assert!(!exported.contains(marker));
+    }
+    let out = tool("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+        .arg(&log.recordings[0].path)
+        .args([
+            "-an",
+            "-vf",
+            "scale=32:32:flags=area",
+            "-fps_mode",
+            "passthrough",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let (frames, extra) = out.stdout.as_chunks::<3072>();
+    assert!(extra.is_empty() && frames.len() as u64 > cut / 1920 + 15);
+    for (i, frame) in frames.iter().enumerate() {
+        let p = 3 * (16 * 32 + 16);
+        let rgb = &frame[p..p + 3];
+        let correct = if 1920 * (i as u64) < cut {
+            rgb[2] > 155 && rgb[0] < 70 && rgb[1] < 90
+        } else {
+            rgb[1] > 155 && rgb[0] < 95 && rgb[2] < 95
+        };
+        assert!(correct, "unexpected colour {i}: {rgb:?}");
+    }
+    println!(
+        "Scheduled window {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"os":"windows",
+        "frames":frames.len(),"first_failed_at":missing["scene"]["automatic"]["event"]["sample_48k"],
+        "green_frame":cut/1920,"original_preserved":true,"stale_session_rejected":true,"stale_picture_frames":0})
+    );
+}

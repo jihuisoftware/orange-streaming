@@ -153,7 +153,7 @@ impl Connection {
             .map_err(|_| BROKEN)?;
         let take = matches!(
             cmd["command"].as_str(),
-            Some("take_scene" | "preload_scene" | "replace_backup")
+            Some("take_scene" | "preload_scene" | "arm_scene" | "replace_backup")
         );
         let snapshot = cmd["command"] == "snapshot";
         cmd["token"] = json!(self.token);
@@ -180,6 +180,11 @@ impl Connection {
                 }
                 Some("audio input unavailable" | "invalid audio input") => {
                     "新音频设备不可用，请重新选择"
+                }
+                Some("automatic take changed") => "自动切场已变化，请核对当前场景和安排",
+                Some("automatic take active") => "请先取消正在等待的自动切场",
+                Some("automatic media changed") => {
+                    "图层播放状态已变化，请核对循环、播放进度和媒体来源"
                 }
                 Some("preload changed") => "预载已过期或内容不匹配，原节目保持不变",
                 Some("preloaded host unavailable") => "预载角色画面不可用，原节目保持不变",
@@ -654,11 +659,12 @@ impl ControlLoop {
             if let Some(cmd) = command.take() {
                 if matches!(
                     cmd["command"].as_str(),
-                    Some("take_scene" | "preload_scene" | "replace_backup")
+                    Some("take_scene" | "preload_scene" | "arm_scene" | "replace_backup")
                 ) {
                     // Loading a large clip must not block an emergency cover, an
                     // input disconnect or a shutdown on the operator channel.
-                    let preload = cmd["command"] == "preload_scene";
+                    let preload =
+                        cmd["command"] == "preload_scene" || cmd["command"] == "arm_scene";
                     if taking {
                         let mut view = state.lock().unwrap();
                         if preload {

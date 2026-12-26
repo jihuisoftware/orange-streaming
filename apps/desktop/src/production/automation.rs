@@ -1,0 +1,266 @@
+//! Automate a single approved take, not the mutable editor. All timing,
+//! cancellation and the final source check are owned by the media worker.
+use super::worker::Run;
+use eframe::egui;
+use orange_program::scene::{
+    Scene,
+    automation::{Event, Phase, Request, Trigger},
+    transition::Transition,
+};
+use serde_json::{Value, json};
+
+#[derive(Clone, PartialEq, Eq)]
+struct Review {
+    session: String,
+    slot: String,
+    request: Request,
+}
+pub(super) struct Panel {
+    seconds: u32,
+    layer: Option<u32>,
+    review: Option<Review>,
+    error: Option<&'static str>,
+}
+impl Default for Panel {
+    fn default() -> Self {
+        Self {
+            seconds: 10,
+            layer: None,
+            review: None,
+            error: None,
+        }
+    }
+}
+fn event(snapshot: &Value) -> Option<Event> {
+    serde_json::from_value::<Event>(snapshot["scene"]["automatic"].get("event")?.clone())
+        .ok()
+        .filter(|e| e.valid())
+}
+pub(crate) fn summary(snapshot: &Value) -> Option<String> {
+    let e = event(snapshot)?;
+    if e.phase != Phase::Armed {
+        return None;
+    }
+    let state = &snapshot["scene"]["automatic"];
+    let when = if state["immediate"] == true {
+        "即将切入".to_owned()
+    } else if let Some(ms) = state["remaining_ms"].as_u64() {
+        format!("剩余 {} 秒", ms.div_ceil(1000))
+    } else {
+        e.trigger.label()
+    };
+    let devices = state["captures"].as_u64().unwrap_or_default();
+    let inputs = if devices > 0 {
+        format!(" · 正在预采集 {devices} 个图层")
+    } else {
+        String::new()
+    };
+    Some(format!("自动切场 → 场景 #{} · {when}{inputs}", e.target))
+}
+
+impl Panel {
+    pub(super) fn reviewing(&self) -> bool {
+        self.review.is_some()
+    }
+    pub(super) fn clear(&mut self) {
+        self.review = None;
+        self.error = None;
+    }
+    pub(super) fn active(
+        &mut self,
+        ui: &mut egui::Ui,
+        run: &Run,
+        s: &Value,
+        enabled: bool,
+    ) -> bool {
+        let Some(e) = event(s) else {
+            return false;
+        };
+        if e.phase != Phase::Armed {
+            if e.phase != Phase::Applied
+                && e.phase != Phase::Triggered
+                && s["scene"]["version"] == e.origin_version
+            {
+                ui.weak(e.phase.label());
+            }
+            return false;
+        }
+        self.clear();
+        let state = &s["scene"]["automatic"];
+        let label = state["name"].as_str().unwrap_or("待切场景");
+        ui.group(|ui| {
+            ui.strong(summary(s).unwrap_or_default());
+            ui.label(format!(
+                "{} · {} · 已锁定，不随预览修改",
+                label,
+                e.transition.effect.label()
+            ));
+            if let Trigger::MediaEnd { layer, .. } = e.trigger {
+                let playback = s["scene"]["media"]
+                    .as_array()
+                    .and_then(|v| v.iter().find(|m| m["layer"] == layer));
+                if playback.is_some_and(|m| m["paused"] == true) {
+                    ui.weak("媒体暂停中，继续播放后再等待片尾。");
+                }
+                if playback.is_some_and(|m| m["buffering"] == true) {
+                    ui.weak("媒体缓冲中，等待播放恢复。");
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                let valid =
+                    enabled && s["standby"]["active"] == false && state["immediate"] != true;
+                let early = egui::Button::new("立即切入已安排场景");
+                let cancel = egui::Button::new("取消自动切场");
+                let action = if ui.add_enabled(valid, early).clicked() {
+                    Some(true)
+                } else if ui.add_enabled(enabled, cancel).clicked() {
+                    Some(false)
+                } else {
+                    None
+                };
+                if let Some(take_now) = action {
+                    run.send(json!({
+                        "command":"automatic_scene", "revision":e.revision, "take_now":take_now
+                    }));
+                }
+            });
+        });
+        true
+    }
+
+    fn plan(&self, s: &Value, slot: &str, transition: Transition) -> Option<Review> {
+        let live = &s["scene"];
+        let pre = &live["preload"];
+        if s["source"] != "publishing"
+            || live["pending"] != false
+            || live["media_pending"] != false
+            || s["standby"]["active"] != false
+            || s["standby"]["pending"] != false
+            || pre["id"] != slot
+            || pre["ready"] != true
+            || pre["expected"] != live["version"]
+            || pre["gate"] != s["standby"]["revision"]
+            || !pre["remaining_ms"].as_u64().is_some_and(|ms| ms > 500)
+        {
+            return None;
+        }
+        let trigger = if let Some(layer) = self.layer {
+            if !live["media"].as_array()?.iter().any(|m| {
+                m["layer"] == layer
+                    && m["finished"] == false
+                    && m["repeat"] == false
+                    && m["error"].is_null()
+                    && m["duration"].as_u64().is_some_and(|n| n > 0)
+            }) {
+                return None;
+            }
+            Trigger::MediaEnd {
+                layer,
+                media_revision: live["media_revision"].as_u64()?,
+            }
+        } else {
+            Trigger::After {
+                seconds: self.seconds,
+            }
+        };
+        Some(Review {
+            session: s["session_id"].as_str()?.to_owned(),
+            slot: slot.to_owned(),
+            request: Request {
+                expected: live["version"].as_u64()?,
+                gate: s["standby"]["revision"].as_u64()?,
+                prior: event(s).map_or(0, |e| e.revision),
+                trigger,
+                transition,
+            },
+        })
+    }
+
+    pub(super) fn schedule(
+        &mut self,
+        ui: &mut egui::Ui,
+        run: &Run,
+        s: &Value,
+        scene: &Scene,
+        slot: &str,
+        transition: Transition,
+    ) {
+        if self.review.is_some() && self.review != self.plan(s, slot, transition) {
+            self.review = None;
+            self.error = Some("场景、媒体或转场已变化，请重新核对。");
+        }
+        if let Some(review) = self.review.clone() {
+            ui.group(|ui| {
+                let when = review.request.trigger.label();
+                ui.strong(format!("{when}后切入「{}」", scene.name));
+                ui.label(format!(
+                    "{} · {} ms",
+                    transition.effect.label(),
+                    transition.duration_ms
+                ));
+                if !scene.bindings().is_empty() {
+                    let color = ui.visuals().warn_fg_color;
+                    ui.colored_label(color, "确认后立即接入待切采集设备，切入前不发送该画面。");
+                }
+                ui.weak("将同时切换横竖画面和素材声音，后续预览修改不影响本次安排。");
+                ui.weak("转入后台后仍会执行，进入备用会取消。");
+                ui.horizontal(|ui| {
+                    if ui.button("确认自动切场").clicked() {
+                        let cmd = json!({
+                            "command":"arm_scene", "slot":slot, "plan":review.request,
+                            "scene":scene, "captures":scene.bindings()
+                        });
+                        if run.preload(slot, cmd) {
+                            self.clear();
+                        } else {
+                            self.error = Some("操作繁忙，请稍后重试。");
+                        }
+                    }
+                    if ui.button("返回预览").clicked() {
+                        self.clear();
+                    }
+                });
+            });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("自动切场");
+                ui.selectable_value(&mut self.layer, None, "倒计时");
+                if self.layer.is_none() {
+                    ui.add(
+                        egui::DragValue::new(&mut self.seconds)
+                            .range(1..=orange_program::end_timer::MAX_SECONDS)
+                            .suffix(" 秒"),
+                    );
+                }
+                if let Some(items) = s["scene"]["media"].as_array() {
+                    for media in items {
+                        if let Some(layer) = media["layer"].as_u64() {
+                            let enabled = media["repeat"] == false
+                                && media["finished"] == false
+                                && media["error"].is_null();
+                            ui.add_enabled_ui(enabled, |ui| {
+                                ui.selectable_value(
+                                    &mut self.layer,
+                                    Some(layer as u32),
+                                    format!("图层 #{layer} 播完"),
+                                )
+                                .on_disabled_hover_text("请选择未播完、关闭循环的媒体。");
+                            });
+                        }
+                    }
+                }
+                let review = self.plan(s, slot, transition);
+                if ui
+                    .add_enabled(review.is_some(), egui::Button::new("安排切场…"))
+                    .clicked()
+                {
+                    self.error = None;
+                    self.review = review;
+                }
+            });
+        }
+        if let Some(msg) = self.error {
+            ui.colored_label(ui.visuals().warn_fg_color, msg);
+        }
+    }
+}
