@@ -22,6 +22,10 @@ Times below are seconds relative to the first completed take. They assume each n
 
 The playlist completes on the last take. The final card still appears and expires. The last shot and recording continue until you change or stop them.
 
+## Add narration
+
+Version 0.2.107 or later can [read the four cards aloud](scene-narration.md). Choose the lines during review and confirm speech separately. Without that approval the room still plays the visual cards silently.
+
 ## Run a poll in this room
 
 In 0.2.105 or later, try the [Pet Street poll](audience-polls.md#rehearse-in-pet-street). It uses the same four scenes. Start it separately after the scene playlist finishes, or rehearse it on its own.
@@ -59,7 +63,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a new scratch directory and adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.106/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.107/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/scene-cards-104).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::tests::scene_cards:: --include-ignored --test-threads=1 --nocapture

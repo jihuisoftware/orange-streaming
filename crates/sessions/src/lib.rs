@@ -302,6 +302,10 @@ impl Entry {
         } else if let Some(msg) = v.get("scene_card_event") {
             let action = match msg["action"].as_str()? {
                 "armed" => "已安排",
+                "narration_started" => "开始朗读",
+                "narration_finished" => "朗读完毕",
+                "narration_stopped" => "取消朗读",
+                "narration_busy" => "主持通道被占用，取消本次朗读",
                 "shown" => "显示",
                 "hidden" => "手动撤下",
                 "take" => "切场撤下",

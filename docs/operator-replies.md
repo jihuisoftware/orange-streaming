@@ -2,6 +2,8 @@
 
 A virtual presenter in the independent studio can read an operator-written answer or a line from the room's approved material. Both paths use the configured speech voice, presenter, lip sync and optional captions. Neither requires a language model. Ordinary scene recording and streaming still work without a presenter.
 
+Use [scene narration](scene-narration.md) to schedule spoken cards. Live inserts take priority over a card reading.
+
 ## Rehearse a product announcement
 
 1. In **独立场景制作**, prepare a local scene with the presenter. In the host settings, choose the character and an installed Mandarin voice. Save an approved product or knowledge entry with its name, facts and optional script.
@@ -48,7 +50,7 @@ The [voice worker](../apps/media-worker/src/live_voice.rs) reserves a turn witho
 Run `cargo test --locked --workspace` for the standard regressions. The opt-in [speech fixtures](../apps/desktop/src/production/chat/tests/studio/manual.rs) use local Mandarin synthesis, the built-in duck presenter, a fresh scratch profile, packaged workers and FFmpeg. They need no microphone, platform authorization or model. On Windows, adjust the FFmpeg directory to match your installation.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.106/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.107/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/operator-replies-106).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::tests::studio::manual:: --ignored --test-threads=1 --nocapture

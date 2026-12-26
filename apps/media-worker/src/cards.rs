@@ -64,6 +64,7 @@ pub(crate) struct Images {
 pub struct Frame {
     pub(crate) images: Arc<Images>,
     pub(crate) elapsed: u64,
+    pub(crate) duration: Option<u64>,
 }
 impl Frame {
     pub fn paint(&self, canvas: Canvas, rgba: &mut [u8]) {
@@ -71,7 +72,7 @@ impl Frame {
             Canvas::Landscape => &self.images.wide,
             Canvas::Portrait => &self.images.tall,
         };
-        graphic.paint(rgba, self.elapsed, self.images.duration);
+        graphic.paint(rgba, self.elapsed, self.duration);
     }
 }
 struct Poll {
@@ -438,6 +439,7 @@ impl Controller {
             s.event(what);
         }
         (!in_gap).then_some(Frame {
+            duration: images.duration,
             images,
             elapsed: at,
         })

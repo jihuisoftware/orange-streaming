@@ -298,3 +298,85 @@ fn portable_settings_carry_no_text_and_linked_lists_reject_an_old_worker() {
         *v.pointer_mut(field).unwrap() = old;
     }
 }
+
+#[test]
+fn narration_needs_separate_permission_and_never_follows_a_saved_list() {
+    let (mut p, scenes, _, mut s) = linked();
+    s["card"]["narrator"] = json!("system");
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.text_confirmed = true;
+    p.speech.selected[0] = true;
+    assert!(
+        p.submit(&scenes, &s, |_| panic!("unapproved voice"))
+            .is_err()
+    );
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.text_confirmed = true;
+    p.speech.selected[0] = true;
+    p.speech.selected[2] = true;
+    p.speech.confirmed = true;
+    let path = tempfile::tempdir().unwrap();
+    let file = path.path().join("visual.orange-playlist");
+    p.save(&file, &scenes).unwrap();
+    let raw = std::fs::read_to_string(&file).unwrap();
+    assert!(!raw.contains("narration") && !raw.contains("speech") && !raw.contains("private"));
+    p.submit(&scenes, &s, |cmd| {
+        assert_eq!(
+            cmd["playlist"]["narration"],
+            json!({"items":[1,3],"host_revision":null})
+        );
+        true
+    })
+    .unwrap();
+    assert!(!p.speech.confirmed && !p.speech.selected.contains(&true));
+    p.load(&file, &scenes).unwrap();
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.text_confirmed = true;
+    p.submit(&scenes, &s, |cmd| {
+        cmd["playlist"].get("narration").is_none()
+    })
+    .unwrap();
+
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.speech.selected[1] = true;
+    p.speech.confirmed = true;
+    p.text_confirmed = true;
+    s["card"]["narrator"] = Value::Null;
+    assert!(
+        p.submit(&scenes, &s, |_| panic!("changed speaker"))
+            .is_err()
+    );
+    p.clear_review();
+    assert!(!p.speech.selected.contains(&true));
+}
+
+#[test]
+fn visible_host_and_an_unchanged_handoff_are_required_for_presenter_readings() {
+    let (mut p, mut scenes, _, mut s) = linked();
+    let asset = "f".repeat(64);
+    s["host"] = json!({"digest":asset});
+    s["card"]["narrator"] = "host".into();
+    s["handoff"] = json!({"pending":false,"human":false,"revision":4});
+    scenes[0]
+        .add(orange_program::scene::Input::Avatar { digest: asset })
+        .unwrap();
+    for index in [1, 0, 2] {
+        p.review = Some(p.freeze(&scenes, &s).unwrap());
+        p.speech.selected[index] = true;
+        p.speech.confirmed = true;
+        p.text_confirmed = true;
+        if index == 2 {
+            s["handoff"]["revision"] = 5.into();
+        }
+        let result = p.submit(&scenes, &s, |cmd| {
+            assert_eq!(index, 0);
+            assert_eq!(
+                cmd["playlist"]["narration"],
+                json!({"items":[1],"host_revision":4})
+            );
+            true
+        });
+        assert_eq!(result.is_ok(), index == 0);
+        p.clear_review();
+    }
+}

@@ -115,6 +115,9 @@ enum Command {
     StartPlaylist {
         playlist: scenes::playlist::Request,
     },
+    MuteNarration {
+        run: u64,
+    },
     HideSceneCard {
         run: u64,
         version: u64,
@@ -323,6 +326,11 @@ fn snapshot(
     }
     if let Some(c) = &room.cards {
         s["card"] = c.snapshot();
+        if room.config.host().is_none() {
+            s["card"]["narrator"] = "system".into();
+        } else if room.local_handoff && room.config.speaking_host().is_some() {
+            s["card"]["narrator"] = "host".into();
+        }
     }
     s["recording"] = room.recorder.status();
     s["recording_canvas"] =
@@ -454,6 +462,9 @@ fn control(
             };
             match room.handoff.change(expected, human, || {
                 if human {
+                    if let Some(s) = &room.scenes {
+                        let _ = s.mute_narration(None);
+                    }
                     voice.cancel();
                 }
                 if let Some(p) = &room.script {
@@ -549,6 +560,18 @@ fn control(
             match outcome {
                 Ok(()) => serde_json::json!({"schedule_revision":revision}),
                 Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::MuteNarration { run } => {
+            match room
+                .scenes
+                .as_ref()
+                .filter(|_| room.cards.is_some())
+                .ok_or("playlist unavailable")
+                .and_then(|s| s.mute_narration(Some(run)))
+            {
+                Ok(()) => serde_json::json!({"muted":true}),
+                Err(error) => serde_json::json!({"error":error}),
             }
         }
         Command::HideSceneCard { run, version } => {
@@ -758,7 +781,12 @@ fn control(
                     script.hold();
                 }
             }) {
-                Some(next) => serde_json::json!({"interrupted":true,"generation":next}),
+                Some(next) => {
+                    if let Some(s) = &room.scenes {
+                        let _ = s.mute_narration(None);
+                    }
+                    serde_json::json!({"interrupted":true,"generation":next})
+                }
                 None => serde_json::json!({"error":"cue changed"}),
             }
         }
@@ -766,6 +794,9 @@ fn control(
             if let Some(v) = &room.voice {
                 if let Some(script) = &room.script {
                     script.hold();
+                }
+                if let Some(s) = &room.scenes {
+                    let _ = s.mute_narration(None);
                 }
                 let generation = v.interrupt();
                 serde_json::json!({"interrupted":true,"generation":generation})
@@ -1051,6 +1082,10 @@ async fn management_reply(
             if permit.revision() != playlist.gate || *stop.borrow() {
                 return Err("standby changed");
             }
+            let _host_guard = playlist
+                .speech_revision()
+                .map(|rev| room.handoff.role_command(rev))
+                .transpose()?;
             s.start_playlist(playlist)
         }
         .await;

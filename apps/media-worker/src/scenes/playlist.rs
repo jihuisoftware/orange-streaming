@@ -11,6 +11,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 mod cue;
+mod speech;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +44,10 @@ pub(crate) struct Request {
     card_epoch: Option<u64>,
     #[serde(skip)]
     prepared: Vec<Arc<crate::cards::Images>>,
+    #[serde(default)]
+    narration: Option<speech::Consent>,
+    #[serde(skip)]
+    book: speech::Library,
 }
 
 impl Request {
@@ -51,6 +56,7 @@ impl Request {
             return Err(INVALID);
         }
         self.validate_cues()?;
+        self.check_narration(actor)?;
         for item in &mut self.items {
             item.scene.bind(std::mem::take(&mut item.captures))?;
             item.transition.validate()?;
@@ -65,6 +71,7 @@ impl Request {
 }
 
 struct Run {
+    book: speech::Library,
     images: Vec<Arc<crate::cards::Images>>,
     gate: u64,
     items: Arc<[Item]>,
@@ -135,6 +142,10 @@ impl Playlist {
         self.describe_cue(&mut view, sample);
         if let Some(run) = &self.active {
             let item = run.item();
+            if run.book.active() {
+                view["narration"] =
+                    json!({"preparing":run.book.pending.is_some(),"run":run.event.run});
+            }
             view["target_name"] = json!(item.scene.name);
             if !run.images.is_empty() {
                 view["linked"] = true.into();
@@ -192,6 +203,7 @@ impl Switcher {
             || request.automatic != s.automation.revision()
             || request.prior != s.playlist.revision()
             || !request.cards.is_empty()
+            || request.narration.is_some() != request.book.pending.is_some()
             || request
                 .card_epoch
                 .is_some_and(|e| e != s.playlist.card_epoch || request.prepared.is_empty())
@@ -218,6 +230,7 @@ impl Switcher {
         s.playlist
             .clear_cue("replaced", sample, self.reporter.as_ref());
         s.playlist.active = Some(Run {
+            book: request.book,
             images: request.prepared,
             gate: request.gate,
             items,
@@ -329,6 +342,11 @@ impl Switcher {
             self.end_playlist(s, Phase::SourceChanged);
             return;
         }
+        // A natural advance waits for a line that has started. Explicit
+        // Next still takes precedence, including during a long narration.
+        if !run.early && s.playlist.cue.as_ref().is_some_and(|c| c.speaking()) {
+            return;
+        }
         if !run.due(sample) {
             return;
         }
@@ -361,6 +379,7 @@ impl Switcher {
             return None;
         }
         Some(Job {
+            script: r.book.pending.clone(),
             ticket: r.ticket.clone(),
             gate: r.gate,
             items: r.items.clone(),
@@ -400,6 +419,7 @@ impl Switcher {
 }
 #[derive(Clone)]
 struct Job {
+    script: Option<Arc<speech::Script>>,
     gate: u64,
     ticket: Arc<()>,
     items: Arc<[Item]>,
@@ -418,7 +438,15 @@ pub(crate) async fn load(room: Arc<Room>, stopped: tokio::sync::watch::Receiver<
         let stopping = stopped.clone();
         let loading = tokio::task::spawn_blocking(move || {
             let switcher = worker.scenes.as_ref()?;
-            if !switcher.current(&task) {
+            if !switcher.current(&task)
+                || !switcher.prepare_narration(&task, || {
+                    !*stopping.borrow()
+                        && worker
+                            .standby
+                            .permit()
+                            .is_ok_and(|p| p.revision() == task.gate)
+                })
+            {
                 return None;
             }
             let scene = task.items[task.index].scene.clone();

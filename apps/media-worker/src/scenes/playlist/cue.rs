@@ -1,5 +1,5 @@
 //! A card cue belongs to one successfully published visit. It is not
-//! an independent deck. Only the rasterized pixels enter the frame loop.
+//! an independent deck. Only prepared pixels and PCM reach the frame loop.
 use super::{Playlist, Run, Switcher, Value, json};
 use crate::cards::{Frame, Images};
 use serde::Deserialize;
@@ -56,6 +56,7 @@ impl super::Request {
         if self.cards.is_empty() {
             return Ok(());
         }
+        self.stage_narration(room)?;
         let controller = room.cards.as_ref().ok_or("card unavailable")?;
         self.prepared = controller
             .playlist_images(
@@ -75,9 +76,14 @@ pub(super) struct Live {
     gate: u64,
     pub(super) due: u64,
     images: Arc<Images>,
+    duration: u64,
+    reading: Option<super::speech::Reading>,
     visible: bool,
 }
 impl Live {
+    pub(super) fn speaking(&self) -> bool {
+        self.reading.as_ref().is_some_and(|r| r.started())
+    }
     fn new(run: &Run, sample: u64, version: u64) -> Option<Self> {
         let cue = run.item().cue?;
         let images = run
@@ -91,6 +97,8 @@ impl Live {
             version,
             gate: run.gate,
             due: sample + u64::from(cue.delay_seconds) * 48000,
+            duration: images.duration?,
+            reading: run.book.get(run.event.index),
             images,
             visible: false,
         })
@@ -99,8 +107,9 @@ impl Live {
         let elapsed = sample.saturating_sub(self.due);
         json!({"run":self.run,"round":self.round,"index":self.index,"version":self.version,
         "visible":self.visible,"due_sample_48k":self.due,
+        "reading":self.reading.as_ref().map(|r|json!({"started":r.started(),"remaining_ms":r.remaining().div_ceil(48)})),
         "remaining_ms":if sample<self.due{(self.due-sample).div_ceil(48)}else{
-            self.images.duration.unwrap_or(0).saturating_sub(elapsed).div_ceil(48)
+            self.duration.saturating_sub(elapsed).div_ceil(48)
         }})
     }
 }
@@ -114,6 +123,23 @@ impl Playlist {
             );
         }
     }
+    pub(super) fn stop_reading(
+        &mut self,
+        reason: &str,
+        sample: u64,
+        reporter: Option<&orange_sessions::Reporter>,
+    ) {
+        if let Some(cue) = &mut self.cue
+            && cue.reading.take().is_some()
+        {
+            if reason != "narration_finished" {
+                // A cancelled line no longer needs to extend the graphic.
+                cue.duration = cue.images.duration.unwrap_or(cue.duration);
+            }
+            self.note(reason, sample, reporter);
+        }
+    }
+
     pub(in crate::scenes) fn clear_cue(
         &mut self,
         reason: &str,
@@ -121,6 +147,7 @@ impl Playlist {
         reporter: Option<&orange_sessions::Reporter>,
     ) {
         if self.cue.is_some() {
+            self.stop_reading("narration_stopped", sample, reporter);
             self.note(reason, sample, reporter);
             self.cue = None;
         }
@@ -182,24 +209,39 @@ impl Switcher {
             .clear_cue("detached", sample, self.reporter.as_ref());
         if let Some(active) = &mut s.playlist.active {
             active.images.clear();
+            active.book = Default::default();
         }
     }
 
+    #[cfg(test)]
     pub fn card_frame(&self, sample: u64, gate: Option<u64>, occupied: bool) -> Option<Frame> {
+        self.linked_frame::<1920>(sample, gate, occupied, None, 0)
+            .map(|v| v.0)
+    }
+    /// Resolve picture and sound together. A busy presenter suppresses the
+    /// rest of this line, without hiding the card or delaying the next take.
+    pub fn linked_frame<const N: usize>(
+        &self,
+        sample: u64,
+        gate: Option<u64>,
+        occupied: bool,
+        pcm: Option<&mut [i16; N]>,
+        delay_ms: u16,
+    ) -> Option<(Frame, Option<u8>)> {
         let mut s = self.state.lock().unwrap();
         let list = &mut s.playlist;
         let cue = list.cue.as_ref()?;
-        let now = list
+        let paused = list
             .active
             .as_ref()
             .filter(|r| r.event.run == cue.run)
-            .and_then(|r| r.paused)
-            .unwrap_or(sample);
+            .and_then(|r| r.paused);
+        let now = paused.unwrap_or(sample);
         let reason = if gate != Some(cue.gate) {
             Some("covered")
         } else if occupied {
             Some("overridden")
-        } else if now.saturating_sub(cue.due) >= cue.images.duration? {
+        } else if now.saturating_sub(cue.due) >= cue.duration {
             Some("expired")
         } else {
             None
@@ -214,6 +256,36 @@ impl Switcher {
             list.cue.as_mut()?.visible = true;
             list.note("shown", sample, self.reporter.as_ref());
         }
-        Some(Frame { images, elapsed })
+        let reporter = self.reporter.as_ref();
+        let mut mouth = None;
+        if let Some(line) = list.cue.as_mut()?.reading.as_mut() {
+            if pcm.is_none() {
+                list.stop_reading("narration_busy", sample, reporter);
+            } else if paused.is_none()
+                && let Some(out) = pcm
+            {
+                let first = !line.started();
+                let required = elapsed + line.remaining() as u64 + u64::from(delay_ms) * 48;
+                mouth = Some(line.render(out, delay_ms));
+                let done = line.remaining() == 0;
+                if first {
+                    let cue = list.cue.as_mut()?;
+                    cue.duration = cue.duration.max(required);
+                    list.note("narration_started", sample, reporter);
+                }
+                if done {
+                    list.stop_reading("narration_finished", sample + N as u64, reporter);
+                }
+            }
+        }
+        let duration = Some(list.cue.as_ref()?.duration);
+        Some((
+            Frame {
+                images,
+                elapsed,
+                duration,
+            },
+            mouth,
+        ))
     }
 }

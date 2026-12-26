@@ -395,6 +395,7 @@ fn check_private(diag: &str) {
 }
 mod dual;
 mod manual;
+mod narration;
 
 fn next_row(desk: &Desk, target: usize) -> RowId {
     desk.rows()

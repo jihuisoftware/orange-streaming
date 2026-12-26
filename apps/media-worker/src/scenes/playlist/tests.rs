@@ -27,6 +27,8 @@ fn list(rounds: u32, prior: u64) -> Request {
         card_epoch: None,
         cards: vec![],
         prepared: vec![],
+        narration: None,
+        book: Default::default(),
     }
 }
 fn snapshot(s: &Switcher) -> Value {
@@ -345,4 +347,194 @@ async fn override_cover_dismissal_stop_and_background_never_restore_the_old_card
     let pending = rendered().await;
     s.detach_cards();
     assert!(s.start_playlist(pending).is_err());
+}
+
+#[test]
+fn spoken_positions_must_be_linked_unique_in_range_and_match_the_active_host() {
+    let make = |items| super::speech::Consent {
+        items,
+        host_revision: None,
+    };
+    for invalid in [vec![], vec![0], vec![3], vec![1, 1], vec![2, 1]] {
+        let mut r = linked_request();
+        r.narration = Some(make(invalid));
+        assert!(r.validate(None).is_err());
+    }
+    let mut r = linked_request();
+    r.narration = Some(make(vec![1]));
+    r.items[0].cue = None;
+    assert!(r.validate(None).is_err());
+    r.narration = Some(make(vec![2]));
+    r.validate(None).unwrap();
+    let actor = "f".repeat(64);
+    assert!(r.check_narration(Some(&actor)).is_err());
+    r.narration.as_mut().unwrap().host_revision = Some(0);
+    assert!(r.check_narration(Some(&actor)).is_err());
+    r.items[1]
+        .scene
+        .add(Input::Avatar {
+            digest: actor.clone(),
+        })
+        .unwrap();
+    r.check_narration(Some(&actor)).unwrap();
+    assert!(r.check_narration(None).is_err());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn late_speech_cannot_revive_a_muted_or_superseded_approval() {
+    for op in ["mute", "stop", "detach", "failed"] {
+        let s = current();
+        let mut r = rendered().await;
+        r.narration = Some(super::speech::Consent {
+            items: vec![1],
+            host_revision: None,
+        });
+        r.book = super::speech::Library::pending_fixture();
+        let run = s.start_playlist(r).unwrap();
+        let job = s.job().unwrap();
+        assert_eq!(snapshot(&s)["narration"]["preparing"], true);
+        assert!(!s.status().to_string().contains("private-card"));
+        match op {
+            "failed" => {
+                assert!(!s.finish_narration(&job, None));
+                assert_eq!(snapshot(&s)["event"]["phase"], "narration_failed");
+                assert!(tick(&s, 3840).is_none());
+                assert_eq!(s.status()["id"], 1);
+                continue;
+            }
+            "detach" => s.detach_cards(),
+            "mute" => s.mute_narration(Some(run)).unwrap(),
+            "stop" => {
+                s.control_playlist(run, revision(&s), Operation::Stop, None)
+                    .unwrap();
+                let mut fresh = rendered().await;
+                fresh.prior = revision(&s);
+                s.start_playlist(fresh).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        let late = Some(vec![Some(Arc::from(vec![1234i16; 1920])), None]);
+        assert_eq!(s.finish_narration(&job, late), op != "stop");
+        loaded(&s);
+        apply(&s, 3840, 2);
+        assert!(snapshot(&s)["narration"].is_null());
+        assert!(snapshot(&s)["card"]["reading"].is_null());
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+async fn speaking() -> (Switcher, u64) {
+    let s = current();
+    let mut request = rendered().await;
+    request.book = super::speech::Library::fixture();
+    let run = s.start_playlist(request).unwrap();
+    loaded(&s);
+    apply(&s, 3840, 2);
+    loaded(&s);
+    (s, run)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn mouth_delay_pause_and_extension_follow_the_card_until_the_last_sample() {
+    let (s, run) = speaking().await;
+    let start = 3840;
+    let due = start + 48000;
+    let mut heard = Vec::new();
+    let mut voice = [0; 1920];
+    for i in 0..118 {
+        let at = due + i * 1920;
+        assert!(tick(&s, at).is_none(), "unexpected scene cut {i}");
+        voice.fill(0);
+        let (frame, mouth) = s
+            .linked_frame(at, Some(4), false, Some(&mut voice), 70)
+            .unwrap();
+        assert_eq!(frame.duration, Some(207360));
+        if i == 0 {
+            assert!(mouth.unwrap() > 0);
+            assert!(voice.iter().all(|v| *v == 0));
+        }
+        if i == 9 {
+            s.control_playlist(run, revision(&s), Operation::Pause, Some(4))
+                .unwrap();
+        }
+        if (10..20).contains(&i) {
+            assert_eq!(mouth, None);
+            assert!(voice.iter().all(|v| *v == 0));
+            assert_eq!(frame.elapsed, 9 * 1920);
+            if i == 19 {
+                s.control_playlist(run, revision(&s), Operation::Resume, Some(4))
+                    .unwrap();
+            }
+        } else {
+            heard.extend(voice);
+        }
+    }
+    assert_eq!(heard.len(), 207360);
+    assert!(heard[..3360].iter().all(|v| *v == 0));
+    assert!(heard[3360..].iter().all(|v| *v == 7000));
+    assert!(snapshot(&s)["card"]["reading"].is_null());
+    apply(&s, due + 118 * 1920, 3);
+    assert!(snapshot(&s)["card"]["reading"].is_object());
+    s.mute_narration(Some(run)).unwrap();
+    assert!(snapshot(&s)["card"]["reading"].is_null());
+    assert!(snapshot(&s)["card"].is_object());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn release_audio_on_preemption_mute_and_early_take_without_replaying_old_lines() {
+    for op in [
+        "busy", "mute", "take", "cover", "detach", "graphic", "dismiss", "stop",
+    ] {
+        let (s, run) = speaking().await;
+        let at = 3840 + 48000;
+        tick(&s, at);
+        let mut voice = [0; 1920];
+        s.linked_frame(at, Some(4), false, Some(&mut voice), 0)
+            .unwrap();
+        assert_eq!(voice, [7000; 1920]);
+        assert!(s.mute_narration(Some(run + 1)).is_err());
+        match op {
+            "busy" => {
+                assert!(
+                    s.linked_frame::<1920>(at + 1920, Some(4), false, None, 0)
+                        .is_some()
+                );
+            }
+            "mute" => s.mute_narration(Some(run)).unwrap(),
+            "take" => {
+                s.control_playlist(run, revision(&s), Operation::Next, Some(4))
+                    .unwrap();
+                apply(&s, at + 1920, 3);
+            }
+            "cover" => {
+                assert!(
+                    s.linked_frame(at + 1920, None, false, Some(&mut voice), 0)
+                        .is_none()
+                );
+            }
+            "detach" => s.detach_cards(),
+            "graphic" => {
+                assert!(
+                    s.linked_frame(at + 1920, Some(4), true, Some(&mut voice), 0)
+                        .is_none()
+                );
+            }
+            "dismiss" => s.dismiss_card(run, 1).unwrap(),
+            "stop" => s
+                .control_playlist(run, revision(&s), Operation::Stop, None)
+                .unwrap(),
+            _ => unreachable!(),
+        }
+        voice.fill(0);
+        let graphic = s.linked_frame(at + 3840, Some(4), false, Some(&mut voice), 0);
+        assert_eq!(voice, [0; 1920]);
+        assert_eq!(graphic.is_some(), matches!(op, "mute" | "busy"));
+        if matches!(op, "mute" | "busy" | "detach") {
+            apply(&s, 3840 + 5 * 48000, 3);
+            assert_eq!(snapshot(&s)["card"]["reading"].is_object(), op == "busy");
+        }
+    }
 }

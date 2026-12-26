@@ -190,6 +190,8 @@
 
 **0.2.106** · [Operator replies](operator-replies.md) combine the moderated inbox with approved product and knowledge entries. The presenter can speak the reviewed wording without model inference. The same material can fill an independent announcement during recording. Chat limits apply per account and source, and the journal records the drafting method.
 
+**0.2.107** · [Scene narration](scene-narration.md) adds optional local speech to scene playlists. An operator approves specific card appearances. The worker prepares speech before the first take and uses the programme clock for both orientations and the audio mix. Handing control to a human cancels the remaining lines.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

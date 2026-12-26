@@ -240,6 +240,7 @@ pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) {
 }
 
 struct HostBlock<const N: usize> {
+    reserved: bool,
     pcm: [i16; N],
     mouth: u8,
     scripted: Option<crate::playout::Block<N>>,
@@ -247,6 +248,7 @@ struct HostBlock<const N: usize> {
 impl<const N: usize> HostBlock<N> {
     fn silent() -> Self {
         Self {
+            reserved: true,
             pcm: [0; N],
             mouth: 0,
             scripted: None,
@@ -291,6 +293,7 @@ fn host_audio<const N: usize>(
             track.release(&mut pcm);
         }
         Ok(HostBlock {
+            reserved: manual.is_some() || scripted.is_some() || pcm.iter().any(|v| *v != 0),
             pcm,
             mouth,
             scripted,
@@ -404,6 +407,7 @@ async fn produce<const N: usize>(
                 pcm,
                 mouth,
                 scripted,
+                ..
             },
         ) = host_audio::<N>(
             &room,
@@ -674,9 +678,10 @@ async fn broadcast_scene<const N: usize>(
         let (
             revision,
             HostBlock {
-                pcm: role_pcm,
-                mouth,
+                pcm: mut role_pcm,
+                mut mouth,
                 scripted,
+                reserved,
             },
         ) = host_audio::<N>(
             room,
@@ -688,6 +693,28 @@ async fn broadcast_scene<const N: usize>(
             levels.effects.presenter_ms,
         )?;
         previous_pid = pid;
+        // One decision drives the mix, the presenter's mouth and both canvases.
+        let card = room
+            .cards
+            .as_ref()
+            .and_then(|c| c.frame(room, sample, standby));
+        let linked = room.scenes.as_ref().and_then(|s| {
+            s.linked_frame(
+                sample,
+                (!standby.active).then_some(standby.revision()),
+                card.is_some() || room.cards.as_ref().is_some_and(|c| c.occupied()),
+                (room.voice.is_none() || !reserved).then_some(&mut role_pcm),
+                levels.effects.presenter_ms,
+            )
+        });
+        let card = card.or_else(|| {
+            linked.map(|(graphic, level)| {
+                if let Some(level) = level {
+                    mouth = level;
+                }
+                graphic
+            })
+        });
         programme.host_pose(sample, mouth);
         let mixed = if room.scenes.is_some() {
             inputs.mix_scene(sample, &pcm, &role_pcm)
@@ -701,19 +728,6 @@ async fn broadcast_scene<const N: usize>(
             .and_then(|b| b.caption.as_ref())
             .or(track.caption.as_ref());
         let paint_start = Instant::now();
-        let card = room
-            .cards
-            .as_ref()
-            .and_then(|c| c.frame(room, sample, standby));
-        // Manual graphics and deck gaps reserve the same visual lane.
-        let linked = room.scenes.as_ref().and_then(|s| {
-            s.card_frame(
-                sample,
-                (!standby.active).then_some(standby.revision()),
-                card.is_some() || room.cards.as_ref().is_some_and(|c| c.occupied()),
-            )
-        });
-        let card = card.or(linked);
         for variant in &mut variants {
             if !standby.active {
                 programme.paint(variant.canvas, picture_time, &mut variant.rgba);

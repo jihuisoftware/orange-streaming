@@ -3,6 +3,7 @@
 mod cue;
 pub(crate) mod preset;
 mod room;
+mod speech;
 #[cfg(test)]
 mod tests;
 use super::{Editor, worker::Run};
@@ -49,6 +50,7 @@ impl Entry {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Review {
+    narrator: Option<speech::Narrator>,
     session: String,
     payload: Value,
 }
@@ -57,6 +59,7 @@ pub(super) struct Panel {
     entries: Vec<Entry>,
     cards: cue::Library,
     text_confirmed: bool,
+    speech: speech::Permission,
     room: Option<room::Room>,
     rounds: u32,
     review: Option<Review>,
@@ -68,6 +71,7 @@ impl Default for Panel {
             entries: vec![],
             cards: Default::default(),
             text_confirmed: false,
+            speech: Default::default(),
             room: None,
             rounds: 1,
             review: None,
@@ -96,8 +100,15 @@ pub(super) fn summary(s: &Value) -> Option<String> {
         "正在转场".to_owned()
     } else if list["paused"] == true {
         "轮播暂停".to_owned()
+    } else if list["narration"]["preparing"] == true {
+        "正在合成朗读".to_owned()
     } else if list["ready"] != true {
         "准备中".to_owned()
+    } else if list["remaining_ms"] == 0
+        && list["card"]["reading"]["started"] == true
+        && list["immediate"] != true
+    {
+        "等待朗读结束".to_owned()
     } else if let Some(ms) = list["remaining_ms"].as_u64() {
         format!("剩余 {} 秒", ms.div_ceil(1000))
     } else {
@@ -138,6 +149,7 @@ impl Panel {
     }
     pub(super) fn clear_review(&mut self) {
         self.text_confirmed = false;
+        self.speech = Default::default();
         self.review = None;
     }
     fn check(&self) -> Result<(), &'static str> {
@@ -195,6 +207,11 @@ impl Panel {
             return Err("列表内容过大，请精简文字或减少场景");
         }
         Ok(Review {
+            narrator: if self.has_links() {
+                speech::Narrator::current(s)
+            } else {
+                None
+            },
             session: s["session_id"].as_str().ok_or(invalid)?.into(),
             payload,
         })
@@ -210,10 +227,11 @@ impl Panel {
             return Err("请先确认随场信息卡文字");
         }
         self.text_confirmed = false;
-        let approved = self.review.take().ok_or("请先核对场景轮播")?;
+        let mut approved = self.review.take().ok_or("请先核对场景轮播")?;
         if approved != self.freeze(scenes, s)? {
             return Err("列表、设备或本场状态已改变，请重新核对");
         }
+        self.authorize_speech(scenes, &mut approved.payload, approved.narrator)?;
         if !send(approved.payload) {
             return Err("控制通路忙，请稍后重试");
         }
@@ -443,12 +461,14 @@ impl Panel {
             self.files(ui, scenes);
         }
     }
-    fn check_list(&self, ui: &mut egui::Ui, scenes: &[Scene]) {
+    fn check_list(&mut self, ui: &mut egui::Ui, scenes: &[Scene]) {
         ui.strong(if self.rounds == 0 {
             "持续循环，直到停止轮播或下播".to_owned()
         } else {
             format!("共 {} 轮", self.rounds)
         });
+        self.speech_options(ui, scenes);
+        let narrator = self.narrator();
         let mut sources = [0usize; 3];
         for e in &self.entries {
             if let Ok(scene) = e.scene(scenes) {
@@ -498,6 +518,19 @@ impl Panel {
                             }
                         ));
                         self.cards.review(ui, *entry);
+                        if narrator.is_some_and(|n| n.available(*entry, scenes)) {
+                            ui.push_id(("narration", index), |ui| {
+                                if ui
+                                    .checkbox(
+                                        &mut self.speech.selected[index],
+                                        format!("朗读第 {} 项正文", index + 1),
+                                    )
+                                    .changed()
+                                {
+                                    self.speech.confirmed = false;
+                                }
+                            });
+                        }
                         for layer in &scene.layers {
                             if layer.needs_capture()
                                 && let orange_program::scene::Input::Capture { source, .. } =
@@ -534,6 +567,7 @@ impl Panel {
         self.cards.update(cards);
         if let Some((run, s)) = live {
             cue::live(ui, s, run);
+            speech::live(ui, &s["scene"]["playlist"], run);
         }
         if let Some((run, s)) = live
             && let Some(e) = event(s)
@@ -574,7 +608,8 @@ impl Panel {
                         );
                     }
                     self.check_list(ui, &scenes);
-                    let ready = self.confirm_cards(ui, snapshot);
+                    let display = self.confirm_cards(ui, snapshot);
+                    let ready = self.confirm_speech(ui, snapshot) && display;
                     ui.horizontal_wrapped(|ui| {
                         if ui
                             .add_enabled(ready, egui::Button::new("确认开始轮播"))
@@ -605,7 +640,7 @@ impl Panel {
                         {
                             match self.freeze(&scenes, snapshot) {
                                 Ok(review) => {
-                                    self.text_confirmed = false;
+                                    self.clear_review();
                                     self.review = Some(review);
                                     self.note.clear();
                                 }

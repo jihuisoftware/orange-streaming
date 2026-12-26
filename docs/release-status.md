@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.106 交付状态
+# Orange Streaming · 0.2.107 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.107 adds [scene narration](scene-narration.md). Choose which saved cards to read during a playlist. The studio can use the system Mandarin voice or the visible presenter's voice. Each run requires its own approval. Real broadcast acceptance remains deferred.
 
 Version 0.2.106 adds [operator replies and product announcements](operator-replies.md). A presenter can speak a reviewed response without a language model. Every selected comment still requires operator approval. The inbox limits bursts per account and chat, and the archive distinguishes operator and model drafts. Public platform acceptance remains deferred.
 

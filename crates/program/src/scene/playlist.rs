@@ -69,6 +69,7 @@ pub enum Phase {
     Cancelled,
     Covered,
     SourceChanged,
+    NarrationFailed,
     Failed,
     Ended,
 }
@@ -86,6 +87,7 @@ impl Phase {
             Self::Cancelled => "已停止轮播",
             Self::Covered => "已进入备用，轮播停止",
             Self::SourceChanged => "原媒体循环或失效，轮播停止",
+            Self::NarrationFailed => "随场朗读准备失败，请检查本机中文语音。尚未切场。",
             Self::Failed => "待切场景或来源不可用，轮播停止",
             Self::Ended => "本场结束，轮播停止",
         }

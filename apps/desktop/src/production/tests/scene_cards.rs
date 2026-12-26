@@ -58,7 +58,55 @@ fn pixels(file: &Path, portrait: bool, origin: u64, applied: &[u64]) -> Value {
 #[test]
 #[ignore = "shipped example, two local FFmpeg listeners and the packaged studio worker"]
 fn shipped_pet_street_room_times_four_cards_after_confirmed_takes() {
-    let (dir, _, mut p) = prepare("scene-cards");
+    exercise(false);
+}
+
+#[test]
+#[ignore = "Windows or Mac speech, two local FFmpeg receivers and the packaged worker"]
+fn read_the_pet_street_cards_without_a_presenter_or_model() {
+    exercise(true);
+}
+
+fn audio(file: &Path, origin: u64, starts: &[u64], spoken: bool) -> Value {
+    let raw =
+        Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(file)
+            .args(["-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+            .output()
+            .unwrap();
+    assert!(raw.status.success());
+    let samples = raw.stdout.as_chunks::<2>().0;
+    let peak = |slice: &[[u8; 2]]| {
+        slice
+            .iter()
+            .map(|v| i16::from_le_bytes(*v).unsigned_abs())
+            .max()
+            .unwrap()
+    };
+    let mut voice = Vec::new();
+    for sample in starts {
+        let at = (sample - origin) as usize;
+        let before = peak(&samples[at - 41000..at - 11000]);
+        let during = peak(&samples[at + 5000..at + 144000]);
+        assert!(
+            before <= 2 && if spoken { during > 650 } else { during <= 2 },
+            "{before} / {during}"
+        );
+        voice.push([before, during]);
+    }
+    if !spoken {
+        assert!(peak(samples) <= 2);
+    }
+    json!({"samples":samples.len(),"before_and_during_peak":voice})
+}
+
+fn exercise(spoken: bool) {
+    let (dir, _, mut p) = prepare(if spoken {
+        "spoken-street"
+    } else {
+        "scene-cards"
+    });
     let home = background::root();
     let (room, deck) = crate::scene_studio::transfer::tests::install_pet_street(&home);
     assert_eq!(room, 2);
@@ -95,13 +143,22 @@ fn shipped_pet_street_room_times_four_cards_after_confirmed_takes() {
                 .is_some_and(|v| v.iter().all(|d| d["state"] == "sending"))
     });
     let session = initial["session_id"].as_str().unwrap().to_owned();
-    for name in [
+    let mut controls = vec![
         "场景轮播",
         "核对轮播…",
         "确认开始轮播",
         "已核对全部随场卡片，同意在所有输出中显示",
-        "确认开始轮播",
-    ] {
+    ];
+    if spoken {
+        assert_eq!(initial["card"]["narrator"], "system");
+        controls.extend([
+            "朗读全部可用卡片正文",
+            "确认开始轮播",
+            "确认本次轮播可公开朗读所选正文",
+        ]);
+    }
+    controls.push("确认开始轮播");
+    for name in controls {
         assert!(p.active.as_ref().unwrap().state().snapshot["scene"]["playlist"].is_null());
         preload::click_in(&ctx, &mut p, &mut editor, name, &["studio-check"]);
     }
@@ -115,6 +172,7 @@ fn shipped_pet_street_room_times_four_cards_after_confirmed_takes() {
         });
         let card = &state["scene"]["playlist"]["card"];
         assert_eq!(card["index"], i);
+        assert_eq!(card["reading"]["started"] == true, spoken);
         let at = state["scene"]["sample_48k"].as_u64().unwrap();
         let due = card["due_sample_48k"].as_u64().unwrap();
         assert_eq!(due, at + 48000);
@@ -171,7 +229,13 @@ fn shipped_pet_street_room_times_four_cards_after_confirmed_takes() {
         .filter(|e| e.2 == "scene_card")
         .map(|e| e.3.clone())
         .collect::<Vec<_>>();
-    assert_eq!(notes.len(), 12);
+    assert_eq!(notes.len(), if spoken { 20 } else { 12 });
+    for action in ["开始朗读", "朗读完毕"] {
+        assert_eq!(
+            notes.iter().filter(|s| s.contains(action)).count(),
+            if spoken { 4 } else { 0 }
+        );
+    }
     let clips = movies(&dir);
     assert_eq!(clips.len(), 1);
     let origin = |index: usize| {
@@ -181,7 +245,10 @@ fn shipped_pet_street_room_times_four_cards_after_confirmed_takes() {
             * 48
     };
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"room":room,"applied_48k":applied,
-        "due_48k":starts,"events":notes,"stale_dismiss_rejected":true,"confirmation_required":true,
+        "due_48k":starts,"spoken":spoken,"events":notes,
+        "audio":{"recording":audio(&clips[0],0,&starts,spoken),
+        "landscape":audio(&dir.join("wide.flv"),origin(0),&starts,spoken),
+        "portrait":audio(&dir.join("tall.flv"),origin(1),&starts,spoken)},"stale_dismiss_rejected":true,"confirmation_required":true,
         "retries":0,"lost":0,"text_redacted":true,"recording_continued":true,
         "local":pixels(&clips[0],false,0,&applied),"wide":pixels(&dir.join("wide.flv"),false,origin(0),&applied),
         "tall":pixels(&dir.join("tall.flv"),true,origin(1),&applied)});
