@@ -15,6 +15,8 @@ concurrency:
   group: native-studio-${{ github.ref }}
   # Keep a running main build through the MSI rollback and room round trips.
   # Pull requests can replace an older run with their latest revision.
+  # Keep each main revision queued while a previous machine is in use.
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
