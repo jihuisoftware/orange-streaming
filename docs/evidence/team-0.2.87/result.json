@@ -1,0 +1,402 @@
+{
+  "cycles_per_room": 10,
+  "fps": [
+    24.966458612844892,
+    24.966458612844892,
+    24.984791793401723,
+    24.986458446179615
+  ],
+  "interval_seconds": 60,
+  "isolated_cycles": 5,
+  "observed_ms": 600005,
+  "os": "windows",
+  "physical_hosts": 1,
+  "public_platforms": 0,
+  "receiver_end": [
+    [
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 28801024,
+        "audio_start": 0,
+        "backup": 231,
+        "changes": 20,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 14769,
+        "quiet_samples": 2217984,
+        "video": 15000,
+        "video_start": 0,
+        "voiced": 2285
+      },
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 28801024,
+        "audio_start": 0,
+        "backup": 231,
+        "changes": 20,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 14769,
+        "quiet_samples": 2217984,
+        "video": 15000,
+        "video_start": 0,
+        "voiced": 2285
+      }
+    ],
+    [
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 28819456,
+        "audio_start": 0,
+        "backup": 231,
+        "changes": 20,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 14780,
+        "quiet_samples": 2328576,
+        "video": 15011,
+        "video_start": 0,
+        "voiced": 2267
+      },
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 28819456,
+        "audio_start": 0,
+        "backup": 231,
+        "changes": 20,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 14780,
+        "quiet_samples": 2328576,
+        "video": 15011,
+        "video_start": 0,
+        "voiced": 2267
+      }
+    ]
+  ],
+  "receiver_start": [
+    [
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 36864,
+        "audio_start": 0,
+        "backup": 0,
+        "changes": 0,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 20,
+        "quiet_samples": 36864,
+        "video": 20,
+        "video_start": 0,
+        "voiced": 0
+      },
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 36864,
+        "audio_start": 0,
+        "backup": 0,
+        "changes": 0,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 20,
+        "quiet_samples": 36864,
+        "video": 20,
+        "video_start": 0,
+        "voiced": 0
+      }
+    ],
+    [
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 36864,
+        "audio_start": 0,
+        "backup": 0,
+        "changes": 0,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 20,
+        "quiet_samples": 36864,
+        "video": 20,
+        "video_start": 0,
+        "voiced": 0
+      },
+      {
+        "audio_rounding_samples": 8,
+        "audio_samples": 34816,
+        "audio_start": 0,
+        "backup": 0,
+        "changes": 0,
+        "end_io": 0,
+        "on_backup": false,
+        "primary": 19,
+        "quiet_samples": 34816,
+        "video": 19,
+        "video_start": 0,
+        "voiced": 0
+      }
+    ]
+  ],
+  "rooms": [
+    {
+      "calls": 10,
+      "cost_fen": 1370,
+      "node": 1,
+      "output_ms": 1200480,
+      "programme_ms": 600240,
+      "quality": {
+        "configured": 2,
+        "cpu_us": 257750000,
+        "dedicated_minutes": 0,
+        "final_video": [
+          {
+            "destination": 1,
+            "last_frame_ms": 601073,
+            "longest_boundary": {
+              "destination": 1,
+              "duration_ms": 50,
+              "from_ms": 479979,
+              "generation": 1,
+              "to_ms": 480029
+            },
+            "max_gap_ms": 113,
+            "quiet_ms": 17
+          },
+          {
+            "destination": 2,
+            "last_frame_ms": 601076,
+            "longest_boundary": {
+              "destination": 2,
+              "duration_ms": 50,
+              "from_ms": 479982,
+              "generation": 1,
+              "to_ms": 480032
+            },
+            "max_gap_ms": 133,
+            "quiet_ms": 14
+          }
+        ],
+        "generations": 1,
+        "generations_without_output": 0,
+        "lagged_packets": 0,
+        "longest_boundary": {
+          "destination": 1,
+          "duration_ms": 50,
+          "from_ms": 479979,
+          "generation": 1,
+          "to_ms": 480029
+        },
+        "longest_process_gap_ms": 5016,
+        "longest_queue_rise": {
+          "destination": 1,
+          "final_mean": 0.956,
+          "first_minute": 3,
+          "generation": 1,
+          "initial_mean": 0.954,
+          "last_minute": 4
+        },
+        "max_age_ms": 17,
+        "max_video_gap_ms": 133,
+        "measured_ms": 601071,
+        "media_bytes": 46438512,
+        "min_send_fps": 24.906870688071095,
+        "missing_minutes": 0,
+        "observed_output_ms": 601090,
+        "open_minutes": 0,
+        "output_minutes": 11,
+        "peak_dedicated_bytes": null,
+        "peak_rss_bytes": 187453440,
+        "process_missing": 0,
+        "process_samples": 122,
+        "queue_peak": 2,
+        "resource_minutes": 11,
+        "retries": 0,
+        "room": 1,
+        "rows": 22,
+        "schedule": 2,
+        "skipped_frames": 0,
+        "video_frames": 30012
+      },
+      "room": 1,
+      "team": 1,
+      "tracks": [
+        {
+          "publisher": {
+            "connections": 1,
+            "gap_ms": null,
+            "output": 0,
+            "peak_concurrent": 1
+          },
+          "receiver": {
+            "audio_rounding_samples": 8,
+            "audio_samples": 28809216,
+            "audio_start": 0,
+            "backup": 231,
+            "changes": 20,
+            "end_io": 1,
+            "on_backup": false,
+            "primary": 14775,
+            "quiet_samples": 2226176,
+            "video": 15006,
+            "video_start": 0,
+            "voiced": 2285
+          }
+        },
+        {
+          "publisher": {
+            "connections": 1,
+            "gap_ms": null,
+            "output": 1,
+            "peak_concurrent": 1
+          },
+          "receiver": {
+            "audio_rounding_samples": 8,
+            "audio_samples": 28809216,
+            "audio_start": 0,
+            "backup": 231,
+            "changes": 20,
+            "end_io": 1,
+            "on_backup": false,
+            "primary": 14775,
+            "quiet_samples": 2226176,
+            "video": 15006,
+            "video_start": 0,
+            "voiced": 2285
+          }
+        }
+      ]
+    },
+    {
+      "calls": 10,
+      "cost_fen": 1371,
+      "node": 2,
+      "output_ms": 1201360,
+      "programme_ms": 600680,
+      "quality": {
+        "configured": 2,
+        "cpu_us": 267093750,
+        "dedicated_minutes": 0,
+        "final_video": [
+          {
+            "destination": 1,
+            "last_frame_ms": 601089,
+            "longest_boundary": {
+              "destination": 1,
+              "duration_ms": 53,
+              "from_ms": 419965,
+              "generation": 1,
+              "to_ms": 420018
+            },
+            "max_gap_ms": 113,
+            "quiet_ms": 18
+          },
+          {
+            "destination": 2,
+            "last_frame_ms": 601093,
+            "longest_boundary": {
+              "destination": 2,
+              "duration_ms": 53,
+              "from_ms": 419968,
+              "generation": 1,
+              "to_ms": 420021
+            },
+            "max_gap_ms": 124,
+            "quiet_ms": 14
+          }
+        ],
+        "generations": 1,
+        "generations_without_output": 0,
+        "lagged_packets": 0,
+        "longest_boundary": {
+          "destination": 1,
+          "duration_ms": 53,
+          "from_ms": 419965,
+          "generation": 1,
+          "to_ms": 420018
+        },
+        "longest_process_gap_ms": 5014,
+        "longest_queue_rise": {
+          "destination": 1,
+          "final_mean": 0.956,
+          "first_minute": 6,
+          "generation": 1,
+          "initial_mean": 0.952,
+          "last_minute": 7
+        },
+        "max_age_ms": 30,
+        "max_video_gap_ms": 124,
+        "measured_ms": 601086,
+        "media_bytes": 148649244,
+        "min_send_fps": 24.939030501453246,
+        "missing_minutes": 0,
+        "observed_output_ms": 601107,
+        "open_minutes": 0,
+        "output_minutes": 11,
+        "peak_dedicated_bytes": null,
+        "peak_rss_bytes": 188321792,
+        "process_missing": 0,
+        "process_samples": 122,
+        "queue_peak": 2,
+        "resource_minutes": 11,
+        "retries": 0,
+        "room": 2,
+        "rows": 22,
+        "schedule": 1,
+        "skipped_frames": 0,
+        "video_frames": 30034
+      },
+      "room": 2,
+      "team": 2,
+      "tracks": [
+        {
+          "publisher": {
+            "connections": 1,
+            "gap_ms": null,
+            "output": 0,
+            "peak_concurrent": 1
+          },
+          "receiver": {
+            "audio_rounding_samples": 8,
+            "audio_samples": 28829696,
+            "audio_start": 0,
+            "backup": 231,
+            "changes": 20,
+            "end_io": 1,
+            "on_backup": false,
+            "primary": 14786,
+            "quiet_samples": 2338816,
+            "video": 15017,
+            "video_start": 0,
+            "voiced": 2267
+          }
+        },
+        {
+          "publisher": {
+            "connections": 1,
+            "gap_ms": null,
+            "output": 1,
+            "peak_concurrent": 1
+          },
+          "receiver": {
+            "audio_rounding_samples": 8,
+            "audio_samples": 28829696,
+            "audio_start": 0,
+            "backup": 231,
+            "changes": 20,
+            "end_io": 1,
+            "on_backup": false,
+            "primary": 14786,
+            "quiet_samples": 2338816,
+            "video": 15017,
+            "video_start": 0,
+            "voiced": 2267
+          }
+        }
+      ]
+    }
+  ],
+  "samples": 120,
+  "scope": "one host, two logical nodes, two teams, synthetic scenes and local RTMP receivers",
+  "seconds": 600,
+  "simultaneous_cycles": 5,
+  "version": "0.2.87"
+}
