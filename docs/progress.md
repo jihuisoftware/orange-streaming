@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.107 Scene narration on the programme clock
+
+[Source 924aac5](https://github.com/jihuisoftware/orange-streaming/commit/924aac5d9d7d4167c5c9a4fa5e0a88b1c4b6955c) · [Guide and local checks](scene-narration.md) · [Pet Street room](../assets/templates/PetStreet.orange-room) · [Playback evidence](evidence/windows-0.2.107-scene-narration.json)
+
+- During scene playlist review the operator can request a reading of each selected card body. The worker uses the local Mandarin voice or the active presenter's settings. Speech requires separate confirmation for every run. Neither the text permission nor the audio permission transfers to a saved room.
+- The desktop fixture imported Pet Street into two clean profiles and ran it with and without speech. For each run it decoded an MP4 and two local RTMP captures. All four readings started when their cards appeared, 1,000 ms after their respective takes. In the spoken run, the MP4 and both received streams each contained 1,281 decoded frames. All three tracks in the visual-only run were silent. Neither run lost events or reconnected.
+- The presenter fixture used a two-second hold and three-second card. The next take waited 10.44 seconds for the first sentence, including the initial delay and a pause. The recording continued through the pause. PCM peaks before, during and after the pause were 29,518, 0 and 30,634. Human takeover cancelled the next sentence. Returning control did not replay it.
+- Tests covered early cuts, cancellation, stale approvals, superseded preparation, voice offset, a busy presenter and background handoff. 563 default Rust tests passed, with 186 ignored. Six additional playback checks passed with the packaged worker. Four Node tests passed on Windows. Strict Clippy checks passed for Windows and both Apple targets. The portable build, unsigned MSI and node ZIP were generated locally. The node binaries matched their portable counterparts.
+- The local demo video in `target/examples/PetStreet-0.2.107.mp4` is a 960 × 540 copy of the 51.24-second spoken recording with the original AAC packets. The application files and demo stay local. All playout checks used local assets and synthetic scenarios. Live accounts, physical capture devices, long runs, upgrades, installation and native Mac playback remain deferred.
+
 ## 2026-12-27 · 0.2.106 Operator replies and product announcements
 
 [Source 4ba1839](https://github.com/jihuisoftware/orange-streaming/commit/4ba18392e1a1422b6cad3f0d32db8fdd63640267) · [Operator guide and checks](operator-replies.md) · [Pet Street material](../assets/templates/PetStreet.csv) · [Playback evidence](evidence/windows-0.2.106-operator-replies.json)

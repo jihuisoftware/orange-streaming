@@ -1,0 +1,494 @@
+{
+  "schema": 1,
+  "revision": "924aac5d9d7d4167c5c9a4fa5e0a88b1c4b6955c",
+  "version": "0.2.107",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "template": {
+    "file": "assets/templates/PetStreet.orange-room",
+    "bytes": 3599403,
+    "sha256": "298c9ec96be52a674741ba49a1cf08f77e23ef08e8f43644ddd4b374a32cc8f3"
+  },
+  "scope": "Windows development PC with installed local Mandarin speech. Packaged workers, private recording and two FFmpeg loopback receivers. The Pet Street fixtures use a static room with no presenter. A separate test uses the built-in duck presenter and no human audio input. No model, real account, camera or microphone. Hardware, live platforms, endurance, installation, upgrade and native Mac checks remain deferred.",
+  "sha256": {
+    "OrangeStreaming-Node-0.2.107-x64.zip": "ec6da2974afe2ea37f6a13cd7eb095c0949e3de5c1975267da643beaec2e1298",
+    "OrangeStreaming-0.2.107-x64.msi": "2c24f859bdd389cbf2370ac848c0c65dfbb9695bc2ae320fdabaa18ab8b31755",
+    "orange-avatar-worker.exe": "225b919f54c1ea02051f99e5901df80ff5c9af5c7ecd61b26054dc846f5eb875",
+    "orange-media-worker.exe": "3688ffca23542932ad76cc661db1dbbb80b6b42da3c8ee22a4958f656e209bc7",
+    "portable.json": "ea0f4ded804d28ebcddfb24d39969889f64cbceabc3bc19a6f13909abc568367",
+    "orange-team-server.exe": "9941e88e3561989ee85af40ff94cc4b9188488f6d46d523ecd75784175907e80",
+    "orange-streaming.exe": "6e81bb328f0876efbc3d0b78431c39e83ca4ba4ff1e4154d91d916ebed1e9745"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 563,
+      "failed": 0,
+      "ignored": 186
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "opt_in_scene_narration": 3,
+    "operator_reply_regressions": 3,
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true
+  },
+  "voice_block_durations_ms": [
+    5800,
+    6240,
+    6440,
+    6120
+  ],
+  "spoken": {
+    "applied_48k": [
+      94080,
+      660480,
+      1322880,
+      1985280
+    ],
+    "audio": {
+      "landscape": {
+        "before_and_during_peak": [
+          [
+            0,
+            28490
+          ],
+          [
+            0,
+            30884
+          ],
+          [
+            0,
+            28027
+          ],
+          [
+            0,
+            22533
+          ]
+        ],
+        "samples": 2456576
+      },
+      "portrait": {
+        "before_and_during_peak": [
+          [
+            0,
+            28490
+          ],
+          [
+            0,
+            30884
+          ],
+          [
+            0,
+            28027
+          ],
+          [
+            0,
+            22533
+          ]
+        ],
+        "samples": 2456576
+      },
+      "recording": {
+        "before_and_during_peak": [
+          [
+            0,
+            28490
+          ],
+          [
+            0,
+            30884
+          ],
+          [
+            0,
+            28027
+          ],
+          [
+            0,
+            22533
+          ]
+        ],
+        "samples": 2456576
+      }
+    },
+    "confirmation_required": true,
+    "due_48k": [
+      142080,
+      708480,
+      1370880,
+      2033280
+    ],
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 计时结束 · 50360 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 朗读完毕 · 48480 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 开始朗读 · 42360 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 显示 · 42360 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 已安排 · 41360 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 计时结束 · 38560 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 朗读完毕 · 35000 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 开始朗读 · 28560 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 显示 · 28560 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 已安排 · 27560 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 计时结束 · 24760 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 朗读完毕 · 21000 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 开始朗读 · 14760 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 14760 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 13760 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 计时结束 · 10960 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 朗读完毕 · 8760 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 开始朗读 · 2960 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2960 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1960 ms"
+    ],
+    "fps": 25,
+    "local": {
+      "before_during_after": [
+        [
+          37,
+          528,
+          35
+        ],
+        [
+          4,
+          520,
+          5
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1281,
+      "origin_48k": 0,
+      "portrait": false
+    },
+    "lost": 0,
+    "os": "windows",
+    "recording_continued": true,
+    "retries": 0,
+    "room": 2,
+    "spoken": true,
+    "stale_dismiss_rejected": true,
+    "tall": {
+      "before_during_after": [
+        [
+          5,
+          291,
+          5
+        ],
+        [
+          0,
+          285,
+          0
+        ],
+        [
+          0,
+          297,
+          0
+        ],
+        [
+          0,
+          289,
+          0
+        ]
+      ],
+      "frames": 1281,
+      "origin_48k": 0,
+      "portrait": true
+    },
+    "text_redacted": true,
+    "version": "0.2.107",
+    "wide": {
+      "before_during_after": [
+        [
+          37,
+          528,
+          35
+        ],
+        [
+          4,
+          520,
+          5
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1281,
+      "origin_48k": 0,
+      "portrait": false
+    }
+  },
+  "silent": {
+    "applied_48k": [
+      78720,
+      645120,
+      1307520,
+      1969920
+    ],
+    "audio": {
+      "landscape": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2441216
+      },
+      "portrait": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2441216
+      },
+      "recording": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2441216
+      }
+    },
+    "confirmation_required": true,
+    "due_48k": [
+      126720,
+      693120,
+      1355520,
+      2017920
+    ],
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 计时结束 · 50040 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 显示 · 42040 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 已安排 · 41040 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 计时结束 · 38240 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 显示 · 28240 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 已安排 · 27240 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 计时结束 · 24440 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 14440 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 13440 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 计时结束 · 10640 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2640 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1640 ms"
+    ],
+    "fps": 25,
+    "local": {
+      "before_during_after": [
+        [
+          39,
+          528,
+          46
+        ],
+        [
+          1,
+          520,
+          5
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1273,
+      "origin_48k": 0,
+      "portrait": false
+    },
+    "lost": 0,
+    "os": "windows",
+    "recording_continued": true,
+    "retries": 0,
+    "room": 2,
+    "spoken": false,
+    "stale_dismiss_rejected": true,
+    "tall": {
+      "before_during_after": [
+        [
+          5,
+          291,
+          5
+        ],
+        [
+          0,
+          285,
+          0
+        ],
+        [
+          0,
+          297,
+          0
+        ],
+        [
+          0,
+          289,
+          0
+        ]
+      ],
+      "frames": 1273,
+      "origin_48k": 0,
+      "portrait": true
+    },
+    "text_redacted": true,
+    "version": "0.2.107",
+    "wide": {
+      "before_during_after": [
+        [
+          39,
+          528,
+          46
+        ],
+        [
+          1,
+          520,
+          5
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1273,
+      "origin_48k": 0,
+      "portrait": false
+    }
+  },
+  "presenter": {
+    "configured_card_seconds": 3,
+    "configured_hold_seconds": 2,
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 取消朗读 · 13720 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 开始朗读 · 12920 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 12920 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 11920 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 切场撤下 · 11920 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 朗读完毕 · 11920 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 开始朗读 · 2480 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2480 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1480 ms"
+    ],
+    "memory_turns": 0,
+    "os": "windows",
+    "pause_ms": 3400,
+    "peak_after_resume": 30634,
+    "peak_after_return": 0,
+    "peak_before_pause": 29518,
+    "peak_last_shot": 29542,
+    "peak_while_paused": 0,
+    "recording_continued": true,
+    "stale_approval_refused": true,
+    "stale_mute_refused": true,
+    "takes_48k": [
+      71040,
+      572160
+    ],
+    "version": "0.2.107"
+  },
+  "operator_regressions": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "redaction_checked": true,
+    "healthy_connection_after_source_loss": true,
+    "product_recording": {
+      "approved_peak": 24206,
+      "frames": 193,
+      "preapproval_peak": 0
+    }
+  },
+  "local_example": {
+    "file": "target/examples/PetStreet-0.2.107.mp4",
+    "bytes": 10878464,
+    "sha256": "311174e0e57c12698f992ca1265b1ca5d8e563c7c125158cf38df4ed59791a05",
+    "audio_packets_match": true,
+    "duration": "51.240000",
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 960,
+        "height": 540,
+        "avg_frame_rate": "25/1",
+        "nb_frames": "1281"
+      },
+      {
+        "codec_name": "aac",
+        "sample_rate": "48000",
+        "avg_frame_rate": "0/0",
+        "nb_frames": "2399"
+      }
+    ]
+  }
+}
