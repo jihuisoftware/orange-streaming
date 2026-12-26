@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.93 内测操作指南
+# Orange Streaming · Windows 0.2.94 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 
@@ -221,7 +221,7 @@ Get-Content -Raw -Encoding UTF8 -LiteralPath $report | ConvertFrom-Json | Select
 
 ## 观众评论与观看核验
 
-添加推流目标时选择对应平台。节目发送后，可按本次连接登记实际观看结果。独立工作台可使用已授权的 YouTube Live 或 Twitch 频道读取评论，筛选、略过或选答。评论回答必须人工确认。工作台不向聊天室回帖。请参阅[平台指南](platforms.md#独立工作台的观看核验与评论)。
+添加推流目标时选择对应平台。节目发送后，可按本次连接登记实际观看结果。独立工作台可同时连接已授权的 YouTube Live 和 Twitch 聊天室。按目标查看，或从合并列表筛选、略过与选答。关闭一路评论不会停止其他聊天室或推流。评论回答必须人工确认。工作台不向聊天室回帖。请参阅[平台指南](platforms.md#独立工作台的观看核验与评论)。
 
 ## 独立窗口中的虚拟主持
 

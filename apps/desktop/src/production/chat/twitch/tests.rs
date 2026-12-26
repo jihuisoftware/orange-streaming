@@ -1,5 +1,5 @@
 //! Localhost-only OAuth, Helix and EventSub contract. No channel credentials.
-use super::super::Desk;
+use super::super::Source;
 use super::*;
 use axum::{
     Form, Json, Router,
@@ -376,7 +376,7 @@ fn device_login_refresh_migration_moderation_restart_and_revocation() {
     let service = Service::new(true);
     let mut feed = service.subscribe();
     let start = Instant::now();
-    let mut desk = Desk::default();
+    let mut desk = Source::default();
     let mut selected = false;
     let mut cleared = false;
     let mut login = false;
@@ -406,11 +406,11 @@ fn device_login_refresh_migration_moderation_restart_and_revocation() {
             && !selected
         {
             assert_eq!(desk.inbox.accepted, 3);
-            desk.inbox.choose(0);
+            desk.inbox.choose(0, 1);
             service.flags.deleted.store(true, SeqCst);
             selected = true;
         }
-        if desk.inbox.withdraw && desk.inbox.pending.len() == 1 {
+        if desk.inbox.withdraw.is_some() && desk.inbox.pending.len() == 1 {
             removed = true;
         }
         if desk.inbox.gaps == 1 && desk.status == "正在读取" {
@@ -432,7 +432,7 @@ fn device_login_refresh_migration_moderation_restart_and_revocation() {
 #[test]
 fn replayed_moderation_cannot_withdraw_a_newer_message() {
     let t = chrono::Utc::now();
-    let mut desk = Desk {
+    let mut desk = Source {
         start: t.timestamp() - 100,
         ..Default::default()
     };
@@ -446,7 +446,7 @@ fn replayed_moderation_cannot_withdraw_a_newer_message() {
         }))
     };
     desk.apply(question("new", t));
-    desk.inbox.choose(0);
+    desk.inbox.choose(0, 1);
     desk.apply(question("pending", t));
     let old = t - chrono::Duration::seconds(5);
     desk.apply(Update::Twitch(Notice::Event(Event::Ban {
@@ -457,9 +457,9 @@ fn replayed_moderation_cannot_withdraw_a_newer_message() {
     desk.apply(Update::Twitch(Notice::Clear(old.timestamp())));
     desk.apply(question("replayed", old));
     assert_eq!(desk.inbox.pending.len(), 1);
-    assert!(!desk.inbox.withdraw);
+    assert!(desk.inbox.withdraw.is_none());
     desk.apply(Update::Twitch(Notice::Clear(t.timestamp())));
-    assert!(desk.inbox.pending.is_empty() && desk.inbox.withdraw);
+    assert!(desk.inbox.pending.is_empty() && desk.inbox.withdraw.is_some());
 }
 
 #[test]
@@ -499,15 +499,13 @@ fn disconnect_during_device_login_drops_polling() {
 
 #[test]
 fn authorization_code_only_paints_while_held_and_disconnect_clears_it() {
-    use super::super::{Destination, Platform};
+    use super::super::Platform;
     let ctx = egui::Context::default();
-    let destinations = [Destination {
-        platform: Platform::Twitch,
-        ..Default::default()
-    }];
+
     let (tx, rx) = mpsc::channel(2);
-    let mut desk = Desk {
+    let mut desk = Source {
         target: 1,
+        platform: Platform::Twitch,
         feed: Some(Feed::new(rx).0),
         login: "owner".into(),
         ..Default::default()
@@ -527,8 +525,7 @@ fn authorization_code_only_paints_while_held_and_disconnect_clears_it() {
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default()
-                    .show(ctx, |ui| desk.source(ui, &Value::Null, &[1], &destinations));
+                egui::CentralPanel::default().show(ctx, |ui| desk.source(ui, &Value::Null, &[]));
             },
         )
         .shapes

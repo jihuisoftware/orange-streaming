@@ -189,20 +189,20 @@ fn slow_status_and_rate_limit_do_not_block_chat_or_moderation() {
     let fixture = Service::new(false);
     fixture.flags.limited.store(true, SeqCst);
     let mut feed = fixture.subscribe();
-    let mut desk = super::Desk::default();
+    let mut desk = super::Source::default();
     let deadline = std::time::Instant::now() + Duration::from_secs(8);
     loop {
         assert!(std::time::Instant::now() < deadline);
         if let Ok(update) = feed.try_recv() {
             desk.apply(update);
             if desk.inbox.pending.len() == 2 {
-                desk.inbox.choose(0);
+                desk.inbox.choose(0, 1);
                 fixture.flags.deleted.store(true, SeqCst);
                 assert!(feed.check.ask(1));
             }
         }
         feed.check.tick(Some(1));
-        if desk.inbox.withdraw && feed.check.current().is_some() {
+        if desk.inbox.withdraw.is_some() && feed.check.current().is_some() {
             break;
         }
         std::thread::sleep(Duration::from_millis(15));
@@ -314,10 +314,10 @@ fn owner_can_check_upcoming_video_before_chat_opens() {
 #[test]
 #[ignore = "controlled HTTP fixture, includes real retry delays"]
 fn refresh_limit_cursor_loss_and_revocation() {
-    use super::{Desk, Update};
+    use super::{Source, Update};
     use std::time::Instant;
     let fixture = Service::new(true);
-    let mut desk = Desk::default();
+    let mut desk = Source::default();
     let mut rx = fixture.subscribe();
     let end = Instant::now() + Duration::from_secs(25);
     let mut retries = 0;

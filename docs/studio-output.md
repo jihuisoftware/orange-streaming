@@ -34,7 +34,7 @@
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.93/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.94/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
 ```
 
@@ -79,7 +79,7 @@ cargo test --locked -p orange-media-worker --test interop recording::avc_ingest:
 使用本地合成节目和三个独立媒体进程分别接收横屏、竖屏和转推。下列命令在已准备好 FFmpeg 的 Windows 项目目录运行，不使用真实平台。第一组实际重建工作台，验证未确认时没有连接、重接后继续录像、选路、停止、恢复和过期操作拒绝。第二组核对先停录后推流、再开录时保持原连接。最后用独立解码器检查第一组五份文件。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.93/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.94/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/deferred-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::deferred:: --include-ignored --test-threads=1 --nocapture
@@ -238,7 +238,7 @@ Windows 独立工作台默认不保存推流目标。在「录制与推流」里
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.93/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.94/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -298,7 +298,7 @@ node tools/test-support/recording-review.mjs "$env:ORANGE_OUTPUT_TEST_HOME/revie
 复验会操作工作台中的逐帧按钮、起音查找和复制报告，再以 FFmpeg 对照实际闪帧和音频采样。另可用以下命令生成 25、30 fps 各一份已知时差的录像，先保持同步，再分别将测试音和画面延迟 200 ms。每个标记都与独立解码的闪光时间和起音对比，同时检查定位区间内每一帧的显示时间。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.93/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.94/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/marks-$([guid]::NewGuid())").FullName
 cargo test --locked -p orange-media-worker --test interop calibration::mp4_reference_measures_both_directions_and_live_adjustment -- --ignored --exact --nocapture
 ```
@@ -391,7 +391,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.93/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.94/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```
@@ -439,6 +439,13 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::tests
 
 ## 评论选答与观看核验
 
+### 同时管理多个聊天室
+
+1. 开播前为每条推流目标选好平台。向两个目标实际发送后，在「观众评论」里先选一个目标并完成频道核对，再选另一个目标连接。YouTube 以视频编号区分，Twitch 以频道登录名区分。重复使用已连接的视频编号或同名 Twitch 频道会有提示。
+2. 切换目标只改变正在配置、查询状态和手动断开的那一路。未选中的聊天室继续读取。默认按本机处理顺序合并，支持按昵称、正文筛选和按目标单独查看。单路最多保留 80 条，超过一页可翻页。撤回、清屏、断线和停用某个目标不清空其他来源。
+3. 选答绑定评论所在的目标和该目标的当前发送连接，不使用正在配置的目标。各平台共用一个主持人和一套场内编号。正在生成、待审和播报时，不能再选另一条。核对目标及编号后再批准。已批准的回答进入公共节目，各推流目标及相应录像都可能收到。不会在聊天室回帖。
+4. 离开工作台并保持后台播出时，关闭所有评论源并尝试取消在途选答。重新接回后按需重新授权。历史保留本场选答编号、目标和连接，评论正文和频道授权不随工作台移交。
+
 首条问题提交后才加载大型本机模型，可能在回答就绪前超时。建议提前在「本机问答模型 · 可选预热」中准备模型，也可在播出时打开「本机模型问答」预热。打开「观众评论」后核对上次预热的名称与时间，点「选用该模型」填入选答栏。预热不会提交评论。服务重启或内存紧张时，可能需要再次预热。
 
 [平台操作指南](../packaging/windows/platforms.md#独立工作台的观看核验与评论)说明如何标注推流平台、选择本场视频、筛选评论、提交本机模型审核和登记观看结果。不同目标各自记录发送连接和观看核验。选答以本场临时编号追踪，不把外部评论编号或昵称交给模型。对话请求包含选中的正文、角色设定与匹配的已审核资料，不带其他轮次的问题与回答。接管、失去形象或进入备用时，角色问答受原有播出控制约束。评论回答始终需要人工批准。
@@ -466,9 +473,12 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::chat:
 cargo test --locked -p orange-streaming --bin orange-streaming production::chat::twitch::tests -- --test-threads=1
 $env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"
 cargo test --locked -p orange-streaming --bin orange-streaming production::chat::tests::studio:: -- --ignored --test-threads=1 --nocapture
+node tools/test-support/dual-chat.mjs $env:ORANGE_OUTPUT_TEST_HOME
 ```
 
 最后一组分别让 YouTube、Twitch 模拟聊天室撤回第一条待审问题，批准第二条的修改稿，然后撤销模拟授权。测试验证本地录制和本机 RTMP 收流的音画，保存一条「受控接收端」观察，并检查历史和脱敏诊断。结果位于本轮测试目录内的 `audience/verified.json` 与 `audience-twitch/verified.json`。[Windows 复验数据](evidence/windows-0.2.53-studio-chat.json)。这类观察不能替代真实平台核验。
+
+同组的 `concurrent_rooms_keep_moderation_and_recorded_origins_separate` 让两个模拟聊天室投递相同的消息及作者编号。先丢弃第一路的回答，再审核第二路。第一路迟到的删除不能取消第二路的待审回答，第二路删除自己的问题则必须取消。随后撤销第二路授权，在第一路批准一段中文回答。核对横屏、竖屏、录像中的批准前静音和批准后发声，以及三次选答的历史归属、连接编号和脱敏导出。测试摘要保存在 `audience-dual/verified.json`。 最后的 Node 脚本针对默认 720p、25 fps 及 48 kHz 单声道测试设置。它用 FFmpeg 解码三份文件，逐包核对横屏视频和两路音频与本地录像的负载，检查竖屏时间戳、三份解码音频的一致性，以及音频首次超过 32 的采样点与本机播报起点之差是否在 100 ms 内。该距离包含合成语音的起始静音和编解码延迟，不能用于判断公网播放延迟。
 
 ## 平台和数据
 

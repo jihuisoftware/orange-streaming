@@ -20,8 +20,9 @@ fn draw(ctx: &Context, p: &mut Panel, events: Vec<Event>) -> egui::FullOutput {
             assert!(s.result.is_none(), "worker stopped");
             assert!(s.note.is_none(), "{:?}", s.note);
             p.speaker.guard_voice(ctx, Some(&s.snapshot));
-            egui::CentralPanel::default()
-                .show(ctx, |ui| p.speaker.show(ui, run, &s.snapshot, false));
+            egui::CentralPanel::default().show(ctx, |ui| {
+                p.speaker.show(ui, run, &s.snapshot, false, &p.chat)
+            });
         },
     )
 }

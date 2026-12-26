@@ -374,12 +374,26 @@ impl Live {
             }
         });
     }
-    pub(crate) fn show(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, review_required: bool) {
+    pub(in crate::production) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        run: &Run,
+        s: &Value,
+        review_required: bool,
+        chat: &crate::production::chat::Desk,
+    ) {
         self.poll(s);
         self.sync_review(s);
-        ui.group(|ui| self.controls(ui, run, s, review_required));
+        ui.group(|ui| self.controls(ui, run, s, review_required, chat.reviewable(&s["cue"])));
     }
-    fn controls(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, review_required: bool) {
+    fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        run: &Run,
+        s: &Value,
+        review_required: bool,
+        reviewable: bool,
+    ) {
         let state = &s["handoff"];
         let human = state["human"] == true;
         let waiting = self.waiting.is_some() || state["pending"] == true;
@@ -482,7 +496,11 @@ impl Live {
             if phase == "cancelled" && cue["silenced"] == false {
                 ui.label("已收到打断请求，等待本机停声");
             } else if let Some(number) = cue["comment"]["number"].as_u64() {
-                ui.strong(format!("观众选答 #{number} · {}", cue_state(phase)));
+                let origin = cue["comment"]["target"]
+                    .as_u64()
+                    .map(|t| format!("目标 {t} · "))
+                    .unwrap_or_default();
+                ui.strong(format!("{origin}观众选答 #{number} · {}", cue_state(phase)));
             } else {
                 ui.label(cue_state(phase));
             }
@@ -522,6 +540,14 @@ impl Live {
         }
         if let Some((_, generation, text)) = &mut self.review {
             ui.label("回答草稿 · 核对后再播");
+            if !reviewable {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "评论已撤回或来源断开，禁止批准这条回答。",
+                );
+            } else if !cue["comment"].is_null() {
+                ui.weak("批准后将向节目中的所有观众播报，也可能进入录像。");
+            }
             ui.add(
                 egui::TextEdit::multiline(text)
                     .desired_width(f32::INFINITY)
@@ -531,7 +557,10 @@ impl Live {
             let mut action = None;
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(!text.trim().is_empty(), egui::Button::new("批准并播报"))
+                    .add_enabled(
+                        reviewable && !text.trim().is_empty(),
+                        egui::Button::new("批准并播报"),
+                    )
                     .clicked()
                 {
                     action = Some(

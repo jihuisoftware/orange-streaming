@@ -439,7 +439,7 @@ impl Panel {
         if let Some(rec) = &mut self.recording {
             rec.keep_recent = None;
         }
-        self.chat = Default::default();
+        self.chat = chat::Desk::new(&self.destinations, 0);
         self.viewer = Default::default();
         #[cfg(any(windows, target_os = "macos"))]
         {
@@ -1178,7 +1178,7 @@ impl Panel {
         if self.external {
             external::show(ui, s, run);
             if s["source"] == "publishing" {
-                self.chat.show(ui, s, run, &self.destinations, None);
+                self.chat.show(ui, s, run, None);
             }
             self.outputs(ui, s);
             return;
@@ -1287,17 +1287,13 @@ impl Panel {
                 self.background
                     .review
                     .unwrap_or_else(|| self.host.review_required()),
+                &self.chat,
             );
         }
         #[cfg(any(windows, target_os = "macos"))]
         self.viewer.player.question(self.speaker.monitoring_pause());
-        self.chat.show(
-            ui,
-            s,
-            run,
-            &self.destinations,
-            self.host.enabled.then_some(&self.speaker),
-        );
+        self.chat
+            .show(ui, s, run, self.host.enabled.then_some(&self.speaker));
         self.outputs(ui, s);
         ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。更换音频设备请先在调音台预览，再确认接入本场。平台观看状态需另行核对。");
     }

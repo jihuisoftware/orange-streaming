@@ -16,6 +16,7 @@ struct Identity {
 }
 pub(super) struct Row {
     pub serial: u64,
+    pub received: std::time::Instant,
     key: Identity,
     pub author: String,
     pub text: String,
@@ -23,6 +24,7 @@ pub(super) struct Row {
 }
 #[derive(Default)]
 pub(super) struct Inbox {
+    pub room: String,
     pub pending: VecDeque<Row>,
     pub accepted: u64,
     pub discarded: u64,
@@ -31,23 +33,33 @@ pub(super) struct Inbox {
     seen: HashMap<Key, i64>,
     swept: i64,
     bans: HashMap<Key, i64>,
-    selected: Option<Identity>,
-    pub withdraw: bool,
+    selected: Option<(Identity, u64)>,
+    pub withdraw: Option<u64>,
 }
-fn key(s: &str) -> Key {
-    Sha256::digest(s.as_bytes()).into()
+fn key(room: &str, s: &str) -> Key {
+    // Keep replay and moderation markers across reconnects without sharing
+    // a ban or message ID with another room on the same destination.
+    Sha256::new()
+        .chain_update(room.as_bytes())
+        .chain_update([0])
+        .chain_update(s.as_bytes())
+        .finalize()
+        .into()
 }
 impl Inbox {
-    pub fn choose(&mut self, i: usize) {
+    pub fn selected(&self, number: u64) -> bool {
+        self.selected.is_some_and(|(_, id)| id == number)
+    }
+    pub fn choose(&mut self, i: usize, number: u64) {
         if let Some(row) = self.pending.remove(i) {
-            self.selected = Some(row.key);
-            self.withdraw = false;
+            self.selected = Some((row.key, number));
         }
     }
     pub fn clear(&mut self) {
         self.pending.clear();
-        self.withdraw |= self.selected.is_some();
-        self.selected = None;
+        if let Some((_, number)) = self.selected.take() {
+            self.withdraw = Some(number);
+        }
     }
     pub fn clear_through(&mut self, at: i64) {
         self.remove(|k| k.at <= at);
@@ -61,9 +73,11 @@ impl Inbox {
         let before = self.pending.len();
         self.pending.retain(|row| !check(row.key));
         self.discarded += (before - self.pending.len()) as u64;
-        if self.selected.is_some_and(check) {
+        if let Some((k, number)) = self.selected
+            && check(k)
+        {
             self.selected = None;
-            self.withdraw = true;
+            self.withdraw = Some(number);
         }
     }
     pub fn apply(&mut self, mut events: Vec<Event>, start: i64, now: i64) {
@@ -90,8 +104,8 @@ impl Inbox {
                 } => {
                     let at = at.timestamp();
                     let k = Identity {
-                        message: key(&id),
-                        author: key(&author_id),
+                        message: key(&self.room, &id),
+                        author: key(&self.room, &author_id),
                         at,
                     };
                     if at < start
@@ -110,6 +124,7 @@ impl Inbox {
                     }
                     self.pending.push_back(Row {
                         serial: self.accepted,
+                        received: std::time::Instant::now(),
                         key: k,
                         author,
                         text,
@@ -118,7 +133,7 @@ impl Inbox {
                     self.accepted += 1;
                 }
                 Event::Remove(id) => {
-                    let id = key(&id);
+                    let id = key(&self.room, &id);
                     self.seen.insert(id, now + MAX_AGE + 60);
                     self.remove(|k| k.message == id);
                 }
@@ -127,7 +142,7 @@ impl Inbox {
                     at,
                     seconds,
                 } => {
-                    let author = key(&author_id);
+                    let author = key(&self.room, &author_id);
                     let until =
                         seconds.map_or(i64::MAX, |n| at.timestamp().saturating_add(i64::from(n)));
                     self.bans

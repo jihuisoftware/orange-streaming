@@ -1,0 +1,353 @@
+//! Per-target connection controls and a single, locally ordered moderation view.
+use super::*;
+
+const PAGE: usize = 80;
+
+impl Desk {
+    pub(in crate::production) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        run: &Run,
+        speaker: Option<&Live>,
+    ) {
+        if self.sources.is_empty() {
+            return;
+        }
+        let active = self.sources.values().filter(|v| v.feed.is_some()).count();
+        let count = self
+            .sources
+            .values()
+            .map(|v| v.inbox.pending.len())
+            .sum::<usize>();
+        let label = format!("观众评论 · {count} 条待选 · {active} 路已连接或授权中");
+        egui::CollapsingHeader::new(label)
+            .id_salt("studio-chat")
+            .show(ui, |ui| {
+                self.connections(ui, s);
+                if !self.note.is_empty() {
+                    ui.label(&self.note);
+                }
+                if !self.sources.values().any(|v| v.feed.is_some()) {
+                    return;
+                }
+                if let Some(host) = speaker {
+                    if let Some((name, age)) = host.last_warm() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(format!(
+                                "{} 秒前预热过 {name}，服务可能已卸载模型。",
+                                age.as_secs()
+                            ));
+                            if self.model.trim() != name && ui.button("选用该模型").clicked() {
+                                self.model = name.to_owned();
+                            }
+                        });
+                    } else {
+                        ui.weak("首次载入模型可能导致回答超时。可先在「本机模型问答」中预热。");
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.model)
+                            .char_limit(256)
+                            .hint_text("选答用的本地 Ollama 模型名称"),
+                    );
+                    ui.weak("只将选中的问题交给本机模型。评论回答必须先审核，未批准不会播出。");
+                } else {
+                    ui.weak("本场未启用虚拟主持，可查看和略过评论。");
+                }
+
+                if let Some((id, pick)) = self.audience(ui, s, speaker) {
+                    if pick {
+                        if let Some(speaker) = speaker
+                            && let Err(e) = self.pick(id, s, run, speaker)
+                        {
+                            self.note = e.into();
+                        }
+                    } else {
+                        self.skip(id);
+                    }
+                }
+            });
+    }
+
+    pub(super) fn connections(&mut self, ui: &mut egui::Ui, s: &Value) {
+        let mut other_rooms = vec![];
+        if self.sources.len() > 1 {
+            ui.weak("选择要管理的目标。切换目标时，其他聊天室继续接收评论。");
+            ui.horizontal_wrapped(|ui| {
+                for (&target, src) in &self.sources {
+                    let label = format!(
+                        "目标 {target} · {} · {} ({})",
+                        src.platform.name(),
+                        src.status,
+                        src.inbox.pending.len()
+                    );
+                    if ui
+                        .selectable_value(&mut self.focused, target, label)
+                        .changed()
+                        && self.only_focused
+                    {
+                        self.page = 0;
+                    }
+                }
+            });
+            other_rooms.extend(
+                self.sources
+                    .values()
+                    .filter(|src| src.target != self.focused && src.feed.is_some())
+                    .map(|src| (src.platform, src.room())),
+            );
+            if !other_rooms.is_empty() && ui.button("断开全部评论源").clicked() {
+                self.disconnect_all();
+                return;
+            }
+        }
+        let single = self.sources.len() == 1;
+        let Some(source) = self.sources.get_mut(&self.focused) else {
+            return;
+        };
+        ui.push_id(("studio-room", self.focused), |ui| {
+            if single {
+                ui.label(format!(
+                    "目标 {} · {} · {}",
+                    source.target,
+                    source.platform.name(),
+                    source.status
+                ));
+            }
+            source.source(ui, s, &other_rooms);
+            if let Some(feed) = &mut source.feed {
+                if source.last.is_some() || source.waiting_for_chat {
+                    feed.check.show(ui, connection(s, source.target));
+                }
+                let age = source
+                    .last
+                    .map(|t| format!("{} 秒前更新", t.elapsed().as_secs()))
+                    .unwrap_or_else(|| "等待首批评论".into());
+                ui.weak(format!(
+                    "{age} · 收到 {} 条 · 过滤或移除 {} 条 · 读取中断 {} 次 · 请求撤回 {} 次",
+                    source.inbox.accepted,
+                    source.inbox.discarded,
+                    source.inbox.gaps,
+                    source.withdrawals
+                ));
+            }
+            if !source.note.is_empty() {
+                ui.label(&source.note);
+            }
+        });
+    }
+
+    pub(super) fn rows(&self) -> Vec<(RowId, &inbox::Row)> {
+        let filter = self.filter.trim().to_lowercase();
+        let mut rows = Vec::new();
+        for (&target, src) in &self.sources {
+            if self.only_focused && self.focused != target {
+                continue;
+            }
+            for row in &src.inbox.pending {
+                if filter.is_empty()
+                    || row.text.to_lowercase().contains(&filter)
+                    || row.author.to_lowercase().contains(&filter)
+                {
+                    rows.push((
+                        RowId {
+                            target,
+                            serial: row.serial,
+                        },
+                        row,
+                    ));
+                }
+            }
+        }
+        rows.sort_by_key(|(id, row)| (row.received, id.target, id.serial));
+        rows
+    }
+
+    pub(super) fn audience(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        speaker: Option<&Live>,
+    ) -> Option<(RowId, bool)> {
+        ui.horizontal_wrapped(|ui| {
+            if self.sources.len() > 1
+                && ui
+                    .checkbox(&mut self.only_focused, format!("只看目标 {}", self.focused))
+                    .changed()
+            {
+                self.page = 0;
+            }
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.filter)
+                        .char_limit(256)
+                        .hint_text("按昵称或正文筛选"),
+                )
+                .changed()
+            {
+                self.page = 0;
+            }
+        });
+        let ready = speaker.is_some_and(|v| v.selection_revision(s).is_some())
+            && !self.model.trim().is_empty()
+            && self.model.trim().len() <= 256
+            && !self.busy();
+        let mut page = self.page;
+        let rows = self.rows();
+        let pages = rows.len().div_ceil(PAGE);
+        page = page.min(pages.saturating_sub(1));
+        if pages > 1 {
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(page > 0, egui::Button::new("上一页"))
+                    .clicked()
+                {
+                    page -= 1;
+                }
+                ui.weak(format!("第 {} / {pages} 页 · {} 条", page + 1, rows.len()));
+                if ui
+                    .add_enabled(page + 1 < pages, egui::Button::new("下一页"))
+                    .clicked()
+                {
+                    page += 1;
+                }
+            });
+        }
+        let mut action = None;
+        let time = now();
+        egui::ScrollArea::vertical()
+            .max_height(260.)
+            .id_salt((
+                "studio-audience",
+                self.only_focused.then_some(self.focused),
+                page,
+            ))
+            .show(ui, |ui| {
+                for &(id, row) in rows.iter().skip(page * PAGE).take(PAGE) {
+                    let source = &self.sources[&id.target];
+                    let can = ready && source.feed.is_some() && connection(s, id.target).is_some();
+                    ui.push_id((id.target, id.serial), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(format!("目标 {} · {}", id.target, source.platform.name()));
+                            ui.strong(&row.author);
+                            ui.weak(format!("{} 秒前", (time - row.at).max(0)));
+                            if ui
+                                .add_enabled(can, egui::Button::new("生成待审回答"))
+                                .clicked()
+                            {
+                                action = Some((id, true));
+                            }
+                            if ui.button("略过").clicked() {
+                                action = Some((id, false));
+                            }
+                        });
+                        ui.label(&row.text);
+                        ui.separator();
+                    });
+                }
+            });
+        self.page = page;
+        action
+    }
+}
+
+impl Source {
+    pub(super) fn source(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        other_rooms: &[(Platform, String)],
+    ) {
+        let name = format!("目标 {} · {}", self.target, self.platform.name());
+        ui.horizontal_wrapped(|ui| {
+            if self.feed.is_some() {
+                let label = if self.platform == Platform::Twitch {
+                    &self.login
+                } else {
+                    &self.video
+                };
+                ui.label(format!("{name} · {label}"));
+                if ui.button("断开并清空评论").clicked() {
+                    self.stop("已断开");
+                }
+                return;
+            }
+            let twitch = self.platform == Platform::Twitch;
+            let (valid, title) = if twitch {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.client)
+                        .hint_text("公开应用 Client ID")
+                        .char_limit(64)
+                        .desired_width(225.),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.login)
+                        .hint_text("本人频道登录名")
+                        .char_limit(25)
+                        .desired_width(145.),
+                );
+                (
+                    twitch::valid(&self.client, &self.login),
+                    "获取 Twitch 授权码",
+                )
+            } else {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.video)
+                        .hint_text("11 位视频编号")
+                        .char_limit(11)
+                        .desired_width(155.),
+                );
+                (
+                    orange_youtube::valid_video(&self.video),
+                    if cfg!(windows) {
+                        "选择授权文件并连接"
+                    } else {
+                        "使用环境授权连接"
+                    },
+                )
+            };
+            let duplicate = valid && other_rooms.contains(&(self.platform, self.room()));
+            if duplicate {
+                ui.label("该聊天室已在另一目标连接");
+            }
+            let enabled = valid
+                && !duplicate
+                && connection(s, self.target).is_some()
+                && !self.inbox.full
+                && self.inbox.withdraw.is_none();
+            if ui.add_enabled(enabled, egui::Button::new(title)).clicked() {
+                self.note.clear();
+                let result = if twitch {
+                    twitch::start(self.client.clone(), self.login.clone(), ui.ctx().clone())
+                } else {
+                    collector::connect(self.video.clone(), ui.ctx().clone())
+                };
+                match result {
+                    Ok(feed) => self.connect(feed),
+                    Err(e) => self.status = e,
+                }
+            }
+        });
+        if let Some((code, expires)) = &self.code {
+            let left = expires
+                .saturating_duration_since(tokio::time::Instant::now())
+                .as_secs();
+            ui.label("请用本人频道登录 Twitch，仅授权读取聊天。授权码只在官方网页输入，直播中请勿共享此窗口。");
+            ui.horizontal_wrapped(|ui| {
+                ui.hyperlink_to("打开 Twitch 激活页", "https://www.twitch.tv/activate");
+                let reveal = ui.button("按住查看授权码");
+                if left > 0 && reveal.is_pointer_button_down_on() {
+                    ui.strong(code);
+                }
+                ui.label(format!("剩余 {left} 秒"));
+            });
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        } else if self.feed.is_none() {
+            if self.platform == Platform::Twitch {
+                ui.weak("填写 Twitch 公开客户端的 Client ID 和本人频道登录名。请勿输入密钥。只读本频道新评论，不补读断线消息。");
+            }
+            ui.weak("请先确认目标正在发送，并核对频道与推流目标。");
+        }
+    }
+}

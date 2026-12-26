@@ -1,5 +1,6 @@
 use super::*;
 mod contract;
+mod multiple;
 mod studio;
 use serde_json::Value;
 fn text(id: &str, author: &str, body: &str) -> Value {
@@ -27,7 +28,7 @@ fn duplicates_deletion_and_bans_do_not_reappear_on_page_replay() {
     let t = now();
     inbox.apply(page(vec![a.clone(), a.clone(), b.clone()]).events, t - 1, t);
     assert_eq!(inbox.pending.len(), 2);
-    inbox.choose(0);
+    inbox.choose(0, 1);
     let deletion = json!({"id":"one","snippet":{"type":"tombstone","liveChatId":"fixture-chat"}});
     let ban = json!({"snippet":{"type":"userBannedEvent","liveChatId":"fixture-chat","publishedAt":timestamp(),"userBannedDetails":{"banType":"permanent","bannedUserDetails":{"channelId":"second"}}}});
     inbox.apply(
@@ -42,7 +43,7 @@ fn duplicates_deletion_and_bans_do_not_reappear_on_page_replay() {
         t - 1,
         t,
     );
-    assert!(inbox.withdraw);
+    assert!(inbox.withdraw.is_some());
     assert!(inbox.pending.is_empty());
     assert_eq!(inbox.accepted, 2);
 }
