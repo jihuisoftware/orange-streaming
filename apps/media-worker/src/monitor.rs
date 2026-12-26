@@ -5,6 +5,8 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
+mod delivery;
+pub use delivery::Delivery;
 mod ingest;
 struct Monitor {
     ingest: ingest::Traffic,
@@ -21,7 +23,7 @@ struct Monitor {
     source_error: Value,
     source: String,
     outputs: BTreeMap<String, Value>,
-    send_progress: BTreeMap<String, (i64, Instant)>,
+    send_progress: BTreeMap<String, Arc<Delivery>>,
     events: mpsc::SyncSender<Value>,
 }
 
@@ -87,16 +89,42 @@ pub fn init<'a>(
     );
 }
 
-pub fn input_media(video: bool, payload: &[u8]) {
+pub fn input_video(health: crate::ingest::video::Health, picture: Option<&[u8]>) {
+    if let Some(state) = MONITOR.get() {
+        let mut monitor = state.lock().expect("initialized monitor");
+        monitor.ingest.integrity = health;
+        if let Some(data) = picture {
+            monitor.ingest.packet(true, Instant::now(), data);
+        }
+    }
+}
+
+pub fn input_audio(payload: &[u8]) {
     if let Some(state) = MONITOR.get() {
         state
             .lock()
             .expect("monitor lock")
             .ingest
-            .packet(video, Instant::now(), payload);
+            .packet(false, Instant::now(), payload);
     }
 }
-pub fn report(mut event: Value) {
+pub fn report(event: Value) {
+    report_inner(event, None);
+}
+pub fn sending(event: Value, delivery: &Arc<Delivery>) {
+    report_inner(event, Some(delivery));
+}
+pub fn track_event(id: &str, connection: i64, state: &str) {
+    let m = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    if let Some(history) = &m.history {
+        history.observe(&json!({"destination":id,"track_event":state,"link_number":connection}));
+    }
+}
+fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
     let mut monitor = MONITOR
         .get()
         .expect("initialized monitor")
@@ -171,17 +199,18 @@ pub fn report(mut event: Value) {
     if let Some(id) = event["destination"].as_str() {
         if event["state"] == "sending"
             && event["media_bytes"].as_u64().is_some_and(|n| n > 0)
-            && let Some(connection) = event["connection"].as_i64().filter(|n| *n > 0)
+            && let Some(sent) = delivery
+            && event["connection"] == sent.id
         {
             monitor
                 .send_progress
-                .insert(id.to_owned(), (connection, Instant::now()));
+                .insert(id.to_owned(), Arc::clone(sent));
         } else if event["state"].is_string()
             || event["enabled"] == false
             || monitor
                 .send_progress
                 .get(id)
-                .is_some_and(|(c, _)| event["completed_connection"] == *c)
+                .is_some_and(|sent| event["completed_connection"] == sent.id)
         {
             monitor.send_progress.remove(id);
         }
@@ -216,6 +245,11 @@ pub fn report(mut event: Value) {
         history.observe(&event);
         if let Some(end) = event.get("ingest_end") {
             history.observe(&json!({"ingest_end":end}));
+            let h = monitor.ingest.integrity;
+            if h.corrected != 0 || h.discarded != 0 {
+                history.observe(&json!({"ingest_integrity":{"corrected":h.corrected,
+                    "discarded":h.discarded,"malformed":h.malformed}}));
+            }
         }
     }
     // Live operators may inspect the answer in the authenticated snapshot. Keep text out of logs.
@@ -226,18 +260,22 @@ pub fn report(mut event: Value) {
     }
     let _ = monitor.events.try_send(event);
 }
-fn progress_age(output: &Value, progress: Option<&(i64, Instant)>, now: Instant) -> Option<u64> {
-    let &(id, at) = progress?;
-    (output["state"] == "sending" && output["enabled"] == true && output["connection"] == id)
-        .then(|| now.saturating_duration_since(at).as_millis() as u64)
+fn tracks(
+    output: &Value,
+    delivery: Option<&Arc<Delivery>>,
+    now: Instant,
+) -> Option<orange_program::viewing::Tracks> {
+    let sent = delivery?;
+    (output["state"] == "sending" && output["enabled"] == true && output["connection"] == sent.id)
+        .then(|| sent.tracks(now))
 }
 
-fn current(output: &Value, progress: Option<&(i64, Instant)>, now: Instant) -> Option<i64> {
+fn current(output: &Value, progress: Option<&Arc<Delivery>>, now: Instant) -> Option<i64> {
     orange_program::viewing::current_connection(
         output["enabled"] == true,
         output["state"].as_str()?,
         output["connection"].as_i64()?,
-        progress_age(output, progress, now),
+        tracks(output, progress, now).and_then(|t| t.latest_ms()),
     )
 }
 
@@ -319,8 +357,9 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
         .iter()
         .map(|(id, output)| {
             let mut out = output.clone();
-            if let Some(age) = progress_age(output, m.send_progress.get(id), now) {
-                out["progress_age_ms"] = json!(age);
+            if let Some(t) = tracks(output, m.send_progress.get(id), now) {
+                out["progress_age_ms"] = json!(t.latest_ms());
+                out["tracks"] = json!(t);
             }
             out
         })
@@ -441,7 +480,8 @@ mod tests {
     #[test]
     fn observations_and_questions_require_fresh_bytes_on_the_same_connection() {
         let at = Instant::now();
-        let progress = (8, at);
+        let progress = Arc::new(Delivery::new(8, at));
+        progress.sent(true, at);
         let mut output = json!({"enabled":true,"state":"sending","connection":8});
         let check = |o: &Value, ms| current(o, Some(&progress), at + Duration::from_millis(ms));
         assert_eq!(current(&output, None, at), None);
@@ -454,8 +494,10 @@ mod tests {
         assert_eq!(check(&output, 0), None);
         output["state"] = "sending".into();
         output["connection"] = 9.into();
-        assert_eq!(progress_age(&output, Some(&progress), at), None);
+        assert_eq!(tracks(&output, Some(&progress), at), None);
         assert_eq!(check(&output, 1), None);
-        assert_eq!(current(&output, Some(&(9, at)), at), Some(9));
+        let next = Arc::new(Delivery::new(9, at));
+        next.sent(true, at);
+        assert_eq!(current(&output, Some(&next), at), Some(9));
     }
 }

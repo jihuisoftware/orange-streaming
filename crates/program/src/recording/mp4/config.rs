@@ -130,49 +130,21 @@ fn dimensions(sps: &[u8]) -> Result<(u16, u16)> {
     }
     Ok((width as u16, height as u16))
 }
-fn nal<'a>(data: &mut &'a [u8]) -> Result<&'a [u8]> {
-    let len = u16::from_be_bytes(data.get(..2).ok_or(BAD)?.try_into().unwrap()) as usize;
-    let unit = data.get(2..2 + len).ok_or(BAD)?;
-    *data = &data[2 + len..];
-    Ok(unit)
-}
 
 pub(super) struct Config<'a> {
     pub avcc: &'a [u8],
     pub asc: &'a [u8],
     pub width: u16,
     pub height: u16,
-    pub nal_size: usize,
+    pub format: crate::recording::avc::Format,
     pub rate: u32,
     pub channels: u16,
 }
 impl<'a> Config<'a> {
     pub fn read(video: &'a [u8], audio: &'a [u8]) -> Result<Self> {
-        if !video.starts_with(&[0x17, 0]) || video.len() > 65536 {
-            return Err(BAD);
-        }
-        let avcc = video.get(5..).ok_or(BAD)?;
-        if avcc.len() < 10 || avcc[0] != 1 || avcc[4] & 3 == 2 {
-            return Err(BAD);
-        }
-        let mut rest = &avcc[6..];
-        let n = avcc[5] & 31;
-        if n == 0 {
-            return Err(BAD);
-        }
-        let (width, height) = dimensions(nal(&mut rest)?)?;
-        for _ in 1..n {
-            nal(&mut rest)?;
-        }
-        let (&pps, mut rest) = rest.split_first().ok_or(BAD)?;
-        if pps == 0 {
-            return Err(BAD);
-        }
-        for _ in 0..pps {
-            if nal(&mut rest)?.first().is_none_or(|b| b & 31 != 8) {
-                return Err(BAD);
-            }
-        }
+        let (format, sps) = crate::recording::avc::Format::read(video)?;
+        let avcc = &video[5..];
+        let (width, height) = dimensions(sps)?;
         let error = "MP4 需要常用采样率的 AAC-LC 音频";
         if !(4..=66).contains(&audio.len()) || audio[0] >> 4 != 10 || audio[1] != 0 {
             return Err(error);
@@ -194,7 +166,7 @@ impl<'a> Config<'a> {
             asc,
             width,
             height,
-            nal_size: usize::from((avcc[4] & 3) + 1),
+            format,
             rate,
             channels,
         })

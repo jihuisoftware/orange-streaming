@@ -8,6 +8,7 @@ pub(super) struct Traffic {
     video: u64,
     audio: u64,
     keys: u64,
+    pub integrity: crate::ingest::video::Health,
     bytes: u64,
     last_video: Option<Instant>,
     last_audio: Option<Instant>,
@@ -62,6 +63,9 @@ impl Traffic {
             |at: Option<Instant>| at.map(|t| now.saturating_duration_since(t).as_millis() as u64);
         json!({"connections":self.opened,"elapsed_ms":age(self.start),"error":self.last_error,"end":self.end,
             "video_packets":self.video,"audio_packets":self.audio,"keyframes":self.keys,
+            "video_ready":self.integrity.ready,"video_generation":self.integrity.generation,
+            "video_tag_corrections":self.integrity.corrected,"discarded_video_packets":self.integrity.discarded,
+            "malformed_video_packets":self.integrity.malformed,
             "bytes":self.bytes,"video_age_ms":age(self.last_video),"audio_age_ms":age(self.last_audio)})
     }
 }

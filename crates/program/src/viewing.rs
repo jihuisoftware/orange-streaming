@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+mod tracks;
+pub use tracks::{Gap, Tracks};
 
 /// A transport state alone does not establish that this connection is still
 /// sending. Use the same progress window in the operator UI and at commit.

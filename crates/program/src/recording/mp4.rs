@@ -96,7 +96,7 @@ pub struct Mux {
     duration: DurationPatch,
     video: Track,
     audio: Track,
-    nal_size: usize,
+    format: super::avc::Format,
     rate: u32,
     anchor: Option<u32>,
     sequence: u32,
@@ -118,7 +118,7 @@ impl Mux {
                 step: 1024,
                 ..Default::default()
             },
-            nal_size: cfg.nal_size,
+            format: cfg.format,
             rate: cfg.rate,
             anchor: None,
             sequence: 0,
@@ -126,23 +126,7 @@ impl Mux {
             index: Vec::new(),
         })
     }
-    fn video_key(&self, mut data: &[u8]) -> Result<bool> {
-        let mut idr = false;
-        while !data.is_empty() {
-            let size = data
-                .get(..self.nal_size)
-                .ok_or(INVALID)?
-                .iter()
-                .fold(0usize, |n, b| (n << 8) | usize::from(*b));
-            data = &data[self.nal_size..];
-            if size == 0 || size > data.len() {
-                return Err(INVALID);
-            }
-            idr |= data[0] & 31 == 5;
-            data = &data[size..];
-        }
-        Ok(idr)
-    }
+
     fn flush(&mut self, out: &mut Vec<u8>) {
         if self.anchor.take().is_none() {
             return;
@@ -178,7 +162,7 @@ impl Mux {
         let (dts, key, cts, data) = match kind {
             9 if payload.len() > 5 && payload[0] & 15 == 7 => {
                 let body = &payload[5..];
-                let key = self.video_key(body)?;
+                let key = self.format.picture(body)? == super::avc::Picture::Idr;
                 if self.video.last.is_none() && !key {
                     return Err("MP4 录像首帧缺少 IDR");
                 }

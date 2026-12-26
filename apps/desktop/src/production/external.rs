@@ -11,6 +11,9 @@ pub(super) fn status(s: &Value) -> &'static str {
             _ => "等待本机 RTMP 输入",
         };
     }
+    if stats["video_ready"] == false && stats["keyframes"].as_u64().is_some_and(|n| n > 0) {
+        return "正在等待新的 H.264 关键帧";
+    }
     if stats["keyframes"] == 0 {
         return "上游已连接，等待视频关键帧";
     }
@@ -20,6 +23,22 @@ pub(super) fn status(s: &Value) -> &'static str {
     "正在接收外部节目"
 }
 
+pub(crate) fn integrity(ui: &mut egui::Ui, input: &Value, publishing: bool) {
+    let corrected = input["video_tag_corrections"].as_u64().unwrap_or(0);
+    let skipped = input["discarded_video_packets"].as_u64().unwrap_or(0);
+    let malformed = input["malformed_video_packets"].as_u64().unwrap_or(0);
+    if corrected + skipped > 0 {
+        ui.label(format!(
+            "上游视频 · 已修正 {corrected} 个标签 · 跳过 {skipped} 包 · 其中格式异常 {malformed} 包"
+        ));
+    }
+    if publishing && input["video_ready"] == false {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            "等待包含 IDR 的视频帧。若长时间没有画面，请检查上游 H.264 配置和关键帧间隔。",
+        );
+    }
+}
 pub(super) fn show(ui: &mut egui::Ui, s: &Value, run: &worker::Run) {
     let Some((addr, key)) = run.input() else {
         ui.label("正在启动本机接收器…");
@@ -37,6 +56,7 @@ pub(super) fn show(ui: &mut egui::Ui, s: &Value, run: &worker::Run) {
         }
     });
     let input = &s["ingest"];
+    integrity(ui, input, s["source"] == "publishing");
     if s["source"] == "publishing" {
         ui.weak(format!(
             "第 {} 次接入 · 视频 {} 包 · 音频 {} 包 · 关键帧 {} · 已收 {:.2} MiB",

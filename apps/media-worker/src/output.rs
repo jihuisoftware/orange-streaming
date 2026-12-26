@@ -380,6 +380,8 @@ async fn forward(
     let mut last_bytes = 0;
     let mut frames = 0u64;
     let mut startup = true;
+    let mut delivery = None;
+    let mut gap = None;
     let mut buf = [0; 8192];
     status(&dest.id, "waiting_keyframe", 0);
     let mut draining = false;
@@ -442,8 +444,25 @@ async fn forward(
                     if elapsed >= 1000 {startup=false;}
                     let first = attempt.bytes == 0;
                     let len = data.len();
-                    let frame=(video && data.get(1)==Some(&1)).then_some(ts);
+                    let frame=packet.video_number.map(|_|ts);
+                    let media=frame.is_some() || !video && data.get(1)==Some(&1);
                     publisher.media(video,elapsed,data).await?;
+                    if !media {continue;}
+                    let now=Instant::now();
+                    let sent=delivery.get_or_insert_with(||std::sync::Arc::new(crate::monitor::Delivery::new(connection,now)));
+                    sent.sent(video,now);
+                    let issue=sent.tracks(now).gap();
+                    if gap!=issue{
+                        use orange_program::viewing::Gap;
+                        let state=match issue {
+                            Some(Gap::Video)=>"video",
+                            Some(Gap::Audio)=>"audio",
+                            Some(Gap::Both)=>"both",
+                            None=>"resumed",
+                        };
+                        crate::monitor::track_event(&dest.id,connection,state);
+                        gap=issue;
+                    }
                     if first {
                         quality.backoff.reset();
                     }
@@ -464,7 +483,7 @@ async fn forward(
                             stats["media_kbps"]=serde_json::json!(((attempt.bytes-last_bytes) as f64*0.008/seconds).round() as u64);
                             stats["video_fps"]=serde_json::json!(frames as f64/seconds);
                         }
-                        crate::monitor::report(serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes,"quality":stats}));
+                        crate::monitor::sending(serde_json::json!({"destination":dest.id,"state":"sending","connection":connection,"media_bytes":attempt.bytes,"quality":stats}),sent);
                         last_bytes=attempt.bytes;
                         frames=0;
                         last_report = Instant::now();

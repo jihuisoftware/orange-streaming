@@ -32,6 +32,7 @@ enum Programme {
     },
     External {
         connection: u64,
+        video_generation: u64,
     },
 }
 
@@ -45,11 +46,13 @@ impl Context {
                 let input = &s["ingest"];
                 if input["video_age_ms"].as_u64()? > orange_program::viewing::SEND_PROGRESS_MS
                     || input["keyframes"].as_u64()? == 0
+                    || input["video_ready"] != true
                 {
                     return None;
                 }
                 Programme::External {
                     connection: input["connections"].as_u64()?,
+                    video_generation: input["video_generation"].as_u64()?,
                 }
             }
             "scene" => {
@@ -230,11 +233,17 @@ mod tests {
     fn external_start_requires_current_input_and_fresh_keyed_video() {
         let mut s = scene();
         s["mode"] = json!("external");
-        s["ingest"] = json!({"connections":2,"video_age_ms":100,"keyframes":1});
+        s["ingest"] = json!({"connections":2,"video_age_ms":100,"keyframes":1,"video_ready":true,"video_generation":0});
         let p = Permit {
             issued_ms: 200,
             context: Context::read(&s).unwrap(),
         };
+        s["ingest"]["video_ready"] = false.into();
+        assert!(Context::read(&s).is_none());
+        s["ingest"]["video_ready"] = true.into();
+        s["ingest"]["video_generation"] = 1.into();
+        assert!(!confirmed(Some(p.clone()), Context::read(&s), 250));
+        s["ingest"]["video_generation"] = 0.into();
         s["ingest"]["connections"] = 3.into();
         assert!(!confirmed(Some(p), Context::read(&s), 250));
         s["ingest"]["video_age_ms"] = 3001.into();

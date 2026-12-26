@@ -16,6 +16,28 @@
 
 外部输入不启用本机场景、调音台、角色、编码器、F6 遮挡和画幅切换。画面、声音与切换在上游处理。编辑器里的画面仍是草稿，接收数据和目标状态不能代替到平台观看端检查。默认的「本机场景」模式可直接开播，不需要外部编码器。
 
+### 外部 H.264 画面中断和恢复
+
+本机接流会检查上游发来的 H.264 配置、长度字段和视频单元类型。录制与转推出口从包含 IDR 的视频包开始。上游错误地把普通帧标成关键帧，或把 IDR 标成普通帧时，程序修正封装标签，保留原有 H.264 数据和显示时间偏移。
+
+- 看到「等待包含 IDR 的视频帧」时，请在上游检查 H.264 编码设置和关键帧间隔。开场缺少配置或关键帧时，依赖先前画面的包会被跳过。配置改变或视频包长度异常后，需等到新的 IDR 才恢复画面。配置本身损坏时还需上游重发有效配置。音频仍可能继续。
+- 等待恢复期间，「先录后推」不能启用新的发送线路。恢复后请重新选择。正在发送的目标无需手动重连。若发送端或接收端已断开，仍按原来的重试规则处理。
+- 中控分别显示已修正标签、跳过的视频包和其中格式异常的包数。上游结束或断开时，有修正或丢弃的接入会在场次记录中写入「上游视频检查」。这些检查无法识别所有码流损坏或保证平台播放器可解码。
+
+每个推流目标分别显示视频和音频最近一次发包的时间。超过 3 秒只有一种媒体在发送时，中控会提示另一种停顿。重复的编码参数、元数据和响应包不会刷新媒体时间。即使声音内容为静音，正常发送的 AAC 包仍会更新音频进度。
+
+出现单路音频或视频停顿时，独立工作台优先显示本机发送告警。最近一次人工登记保留在详情中。确认上游和编码器恢复后，请到平台播放器再次核对。两种媒体都没有进度时仍按发送超时规则限制观看登记。更换连接后，旧连接的发送时间和登记结果均不计入新连接。
+
+#### 复验错误标签和单轨停顿
+
+准备已解压的 FFmpeg 和本版媒体程序。测试在本机生成 H.264 和 AAC，故意反转关键帧标签、截短视频单元、暂停音频和重复发送参数包。两个独立接收器分别从开始和视频中断时接入，核对本地录像及接收文件中保留的每个视频包和音频包。
+
+```powershell
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.92/orange-media-worker.exe).Path
+cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
+```
+
 ## 从本机录像开始
 
 1. Windows 在工作台顶栏打开「独立场景制作」，再点击「录制与推流」。也可直接运行 `orange-streaming.exe --scene-studio --output`。Mac 开发包直接进入场景制作，仍需原生验收。
@@ -57,7 +79,7 @@
 使用本地合成节目和三个独立媒体进程分别接收横屏、竖屏和转推。下列命令在已准备好 FFmpeg 的 Windows 项目目录运行，不使用真实平台。第一组实际重建工作台，验证未确认时没有连接、重接后继续录像、选路、停止、恢复和过期操作拒绝。第二组核对先停录后推流、再开录时保持原连接。最后用独立解码器检查第一组五份文件。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.92/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/deferred-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::deferred:: --include-ignored --test-threads=1 --nocapture
@@ -216,7 +238,7 @@ Windows 独立工作台默认不保存推流目标。在「录制与推流」里
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.92/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -276,7 +298,7 @@ node tools/test-support/recording-review.mjs "$env:ORANGE_OUTPUT_TEST_HOME/revie
 复验会操作工作台中的逐帧按钮、起音查找和复制报告，再以 FFmpeg 对照实际闪帧和音频采样。另可用以下命令生成 25、30 fps 各一份已知时差的录像，先保持同步，再分别将测试音和画面延迟 200 ms。每个标记都与独立解码的闪光时间和起音对比，同时检查定位区间内每一帧的显示时间。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.92/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/marks-$([guid]::NewGuid())").FullName
 cargo test --locked -p orange-media-worker --test interop calibration::mp4_reference_measures_both_directions_and_live_adjustment -- --ignored --exact --nocapture
 ```
@@ -369,7 +391,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.91/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.92/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```

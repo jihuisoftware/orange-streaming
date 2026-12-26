@@ -1,3 +1,4 @@
+pub(crate) mod video;
 use crate::config::Config;
 use crate::output;
 use crate::rtmp::{Feed, Message, Result, handshake};
@@ -79,6 +80,7 @@ pub async fn receive(
     let mut events = VecDeque::from(initial);
     let mut permit = None;
     let feed = Feed::new(room.recorder.clone(), None);
+    let mut video = video::Video::default();
     let mut outputs = output::Group::new();
     events.extend(session.handle_input(&remaining).map_err(io::Error::other)?);
     let mut buf = [0; 16384];
@@ -141,14 +143,27 @@ pub async fn receive(
                         Event::VideoDataReceived {
                             timestamp, data, ..
                         } if permit.is_some() => {
-                            feed.send(Message::Video(timestamp.value, data.clone()))?;
-                            crate::monitor::input_media(true, &data);
+                            let accepted = video.accept(data)?;
+                            if let Some(packet) = &accepted {
+                                feed.external_video(
+                                    timestamp.value,
+                                    packet.data.clone(),
+                                    packet.picture,
+                                )?;
+                            }
+                            crate::monitor::input_video(
+                                video.health,
+                                accepted
+                                    .as_ref()
+                                    .filter(|p| p.picture)
+                                    .map(|p| p.data.as_ref()),
+                            );
                         }
                         Event::AudioDataReceived {
                             timestamp, data, ..
                         } if permit.is_some() => {
                             feed.send(Message::Audio(timestamp.value, data.clone()))?;
-                            crate::monitor::input_media(false, &data);
+                            crate::monitor::input_audio(&data);
                         }
                         _ => (),
                     },

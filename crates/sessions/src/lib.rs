@@ -306,6 +306,26 @@ impl Entry {
                 _ => return None,
             };
             Some(("ingest_end".into(), reason.into()))
+        } else if let Some(stats) = v.get("ingest_integrity") {
+            let corrected = stats["corrected"].as_u64()?;
+            let discarded = stats["discarded"].as_u64()?;
+            let malformed = stats["malformed"].as_u64()?;
+            Some((
+                "ingest_integrity".into(),
+                format!(
+                    "修正视频标签 {corrected} 次，跳过 {discarded} 包，其中格式异常 {malformed} 包"
+                ),
+            ))
+        } else if let Some(state) = v["track_event"].as_str() {
+            let link = v["link_number"].as_i64().filter(|n| *n > 0)?;
+            let label = match state {
+                "video" => "视频发送停顿，音频仍有进度",
+                "audio" => "音频发送停顿，视频仍有进度",
+                "both" => "音视频发送停顿",
+                "resumed" => "音频和视频均已恢复发送",
+                _ => return None,
+            };
+            Some(("track_progress".into(), format!("连接 {link} · {label}")))
         } else if v["publish_cutoff"] == true {
             Some((
                 "publish_end".into(),

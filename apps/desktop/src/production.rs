@@ -6,7 +6,7 @@ pub(crate) mod capacity;
 mod chat;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
-mod external;
+pub(crate) mod external;
 pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod monitor;

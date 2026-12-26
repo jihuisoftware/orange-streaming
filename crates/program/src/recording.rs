@@ -2,6 +2,7 @@
 use crate::canvas::Canvas;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+pub mod avc;
 pub mod mp4;
 pub mod recovery;
 pub const MIN_RESERVE_MIB: u32 = 32;

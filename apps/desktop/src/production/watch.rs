@@ -1,6 +1,7 @@
 //! Platform results are manual observations scoped to one local connection.
 //! Never infer successful playback from an RTMP acknowledgement or local receiver.
 use eframe::egui;
+use orange_program::viewing::{Gap, Tracks};
 use orange_program::viewing::{Observation, Receiver, current_connection};
 use serde::Deserialize;
 use serde_json::Value;
@@ -19,6 +20,7 @@ pub(super) enum Status {
     Disabled,
     Waiting,
     Pending,
+    Interrupted(Gap),
     Observed { picture: bool, sound: bool },
 }
 impl Status {
@@ -27,6 +29,9 @@ impl Status {
             Self::Disabled => "已停用",
             Self::Waiting => "等待发送",
             Self::Pending => "待核验",
+            Self::Interrupted(Gap::Audio) => "音频发送停顿",
+            Self::Interrupted(Gap::Video) => "视频发送停顿",
+            Self::Interrupted(Gap::Both) => "发送停顿",
             Self::Observed {
                 picture: true,
                 sound: true,
@@ -48,7 +53,9 @@ impl Status {
     fn problem(self) -> bool {
         matches!(
             self,
-            Self::Observed { picture: false, .. } | Self::Observed { sound: false, .. }
+            Self::Interrupted(_)
+                | Self::Observed { picture: false, .. }
+                | Self::Observed { sound: false, .. }
         )
     }
 }
@@ -110,6 +117,12 @@ pub(super) fn routes(snapshot: &Value) -> Vec<Route<'_>> {
             Status::Disabled
         } else if connection <= 0 {
             Status::Waiting
+        } else if let Some(gap) = d
+            .get("tracks")
+            .and_then(|v| Tracks::deserialize(v).ok())
+            .and_then(Tracks::gap)
+        {
+            Status::Interrupted(gap)
         } else if let Some(o) = observations
             .iter()
             .find(|o| o.check.receiver == Receiver::PlatformPlayer)
@@ -138,18 +151,28 @@ pub(super) fn headline(routes: &[Route<'_>]) -> Option<(String, bool)> {
     let mut good = 0;
     let mut problem = 0;
     let mut pending = 0;
+    let mut audio = 0;
+    let mut video = 0;
     for row in routes {
         match row.status {
             Status::Disabled | Status::Waiting => continue,
+            Status::Interrupted(Gap::Video) => video += 1,
+            Status::Interrupted(Gap::Audio) => audio += 1,
             Status::Pending => pending += 1,
             status if status.problem() => problem += 1,
             _ => good += 1,
         }
     }
-    if good + problem + pending == 0 {
+    if good + problem + pending + audio + video == 0 {
         return None;
     }
     let mut parts = Vec::new();
+    if video > 0 {
+        parts.push(format!("视频发送停顿 {video}"));
+    }
+    if audio > 0 {
+        parts.push(format!("音频发送停顿 {audio}"));
+    }
     if problem > 0 {
         parts.push(format!("音画异常 {problem}"));
     }
@@ -159,7 +182,10 @@ pub(super) fn headline(routes: &[Route<'_>]) -> Option<(String, bool)> {
     if good > 0 {
         parts.push(format!("音画正常 {good}"));
     }
-    Some((format!("平台核验 · {}", parts.join(" · ")), problem > 0))
+    Some((
+        format!("平台核验 · {}", parts.join(" · ")),
+        problem + audio + video > 0,
+    ))
 }
 
 pub(super) fn links(ui: &mut egui::Ui, routes: &[Route<'_>]) -> Option<usize> {
@@ -177,17 +203,22 @@ pub(super) fn links(ui: &mut egui::Ui, routes: &[Route<'_>]) -> Option<usize> {
         } else {
             ui.strong("平台核验 · 暂无正在发送的连接");
         }
-        ui.weak("仅统计当前连接最近一次人工核验。请确认平台已开播，再到观看端检查音画。重连后请重新核验。");
+        ui.weak(
+            "发送停顿来自本机数据，其余音画结果取当前连接的最近一次人工核验。重连后请重新核验。",
+        );
         if routes.len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 for row in routes {
                     let mut label = egui::RichText::new(format!(
-                        "目标 {} · {}", row.number, row.status.label()
+                        "目标 {} · {}",
+                        row.number,
+                        row.status.label()
                     ));
                     if row.status.problem() {
                         label = label.color(ui.visuals().warn_fg_color);
                     }
-                    if ui.small_button(label)
+                    if ui
+                        .small_button(label)
                         .on_hover_text("定位到该目标的发送详情和观看记录")
                         .clicked()
                     {
@@ -205,6 +236,29 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn single_track_stalls_take_priority_over_a_previous_platform_check() {
+        let mut out = output(1);
+        out["viewing"] = json!([observation(1, 1, Receiver::PlatformPlayer, true)]);
+        let mut state = json!({"session_id":"test","destinations":[out]});
+        for (v, a, expected) in [(20, 3400, Gap::Audio), (3200, 0, Gap::Video)] {
+            state["destinations"][0]["tracks"] =
+                json!({"video_age_ms":v,"audio_age_ms":a,"elapsed_ms":4000});
+            let list = routes(&state);
+            assert_eq!(list[0].status, Status::Interrupted(expected));
+            assert_eq!(list[0].observations.len(), 1);
+            let (title, warning) = headline(&list).unwrap();
+            assert!(warning && title.contains("发送停顿") && !title.contains("音画正常"));
+        }
+        state["destinations"][0]["tracks"]["video_age_ms"] = 5.into();
+        assert!(matches!(
+            routes(&state)[0].status,
+            Status::Observed {
+                picture: true,
+                sound: true
+            }
+        ));
+    }
     fn output(n: usize) -> Value {
         json!({"destination":format!("target-{n}"),"enabled":true,"state":"sending",
             "connection":5,"progress_age_ms":3000,"viewing":[]})

@@ -175,6 +175,24 @@ pub(crate) fn retry_button(
     .inner
 }
 
+pub(crate) fn tracks(ui: &mut egui::Ui, t: orange_program::viewing::Tracks) {
+    use orange_program::viewing::Gap;
+    let age = |v: Option<u64>| {
+        v.map(|ms| format!("{:.1} 秒前", ms as f64 / 1000.))
+            .unwrap_or_else(|| "尚无数据".into())
+    };
+    ui.weak(format!(
+        "最近发包 · 视频 {} · 音频 {}",
+        age(t.video_age_ms),
+        age(t.audio_age_ms)
+    ));
+    let warning = match t.gap() {
+        Some(Gap::Audio) => "超过 3 秒没有发送音频。请检查音频来源和上游 AAC 音轨。",
+        Some(Gap::Video) => "超过 3 秒没有发送视频。请检查视频来源和编码器。",
+        _ => return,
+    };
+    ui.colored_label(ui.visuals().warn_fg_color, warning);
+}
 pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &str) {
     let current = super::watch::connection(d).is_some();
     let label = match d["state"].as_str() {
@@ -189,6 +207,12 @@ pub(super) fn target(ui: &mut egui::Ui, d: &Value, number: usize, orientation: &
         _ => "等待画面",
     };
     ui.label(format!("目标 {number} · {orientation} · {label}"));
+    if current
+        && let Some(raw) = d.get("tracks")
+        && let Ok(t) = serde_json::from_value(raw.clone())
+    {
+        tracks(ui, t);
+    }
     if let Some(rate) = rate(d) {
         ui.label(rate);
     } else if d["enabled"] != false && d["state"] == "sending" {

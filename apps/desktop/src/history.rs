@@ -646,6 +646,8 @@ fn label(value: &str) -> &str {
         "worker_error" => "后台错误",
         "source" => "节目源",
         "ingest_end" => "上游接流结束",
+        "ingest_integrity" => "上游视频检查",
+        "track_progress" => "音视频发送",
         "publish_end" => "推流收尾",
         "native" => "角色节目",
         "test_pattern" => "测试信号",

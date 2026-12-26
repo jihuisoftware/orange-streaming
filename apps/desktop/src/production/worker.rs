@@ -406,6 +406,13 @@ impl Run {
                 if let Some(age) = output["progress_age_ms"].as_u64() {
                     output["progress_age_ms"] = age.saturating_add(elapsed).into();
                 }
+                if let Some(tracks) = output.get_mut("tracks") {
+                    for field in ["elapsed_ms", "video_age_ms", "audio_age_ms"] {
+                        if let Some(age) = tracks[field].as_u64() {
+                            tracks[field] = age.saturating_add(elapsed).into();
+                        }
+                    }
+                }
                 if let Some(left) = output["retry_in_ms"].as_u64() {
                     output["retry_in_ms"] = left.saturating_sub(elapsed).into();
                 }

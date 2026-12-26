@@ -103,6 +103,8 @@ struct Output {
     #[serde(default)]
     progress_age_ms: Option<u64>,
     #[serde(default)]
+    tracks: Option<orange_program::viewing::Tracks>,
+    #[serde(default)]
     retry_ticket: Option<u64>,
     #[serde(default)]
     retry_in_ms: Option<u64>,
@@ -135,6 +137,8 @@ impl Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    ingest: Value,
     #[serde(default)]
     resources: Option<orange_program::resources::Minute>,
     #[serde(skip, default = "Instant::now")]
@@ -870,6 +874,13 @@ impl Relay {
         ui.separator();
         if let Some(snapshot) = &self.snapshot {
             let local_only = snapshot.destinations.is_empty();
+            if !generated {
+                crate::production::external::integrity(
+                    ui,
+                    &snapshot.ingest,
+                    snapshot.source == "publishing",
+                );
+            }
             ui.label(match (snapshot.source.as_str(), source) {
                 ("publishing", _) if covered => "正在进行备用画面控制，请核对中控确认状态",
                 ("publishing", _) if local_only => "本地节目 · 未连接推流平台",
@@ -1365,6 +1376,11 @@ impl Relay {
                         target.media_bytes as f64 / 1048576.0
                     ));
                     if target.enabled && target.state == "sending" {
+                        if connection.is_some()
+                            && let Some(t) = target.tracks
+                        {
+                            crate::production::dashboard::tracks(ui, t.aged(elapsed));
+                        }
                         if age.is_some_and(|n| n > orange_program::viewing::SEND_PROGRESS_MS) {
                             ui.colored_label(ui.visuals().warn_fg_color, "超过 3 秒未收到发送进度");
                         } else if connection.is_some()

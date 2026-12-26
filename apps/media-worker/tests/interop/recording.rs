@@ -1,6 +1,8 @@
 use super::pattern::{start_source, wait_exit};
 use super::*;
 const ID: &str = "aaaabbbbccccdddd1111222233334444";
+#[path = "avc_ingest.rs"]
+mod avc_ingest;
 #[path = "mp4.rs"]
 mod mp4;
 #[cfg(any(windows, target_os = "macos"))]

@@ -109,12 +109,16 @@ impl Feed {
     }
 
     pub fn send(&self, msg: Message) -> Result<()> {
-        self.dispatch(msg, true)
+        self.dispatch(msg, true, true)
+    }
+
+    pub fn external_video(&self, ts: u32, data: Bytes, picture: bool) -> Result<()> {
+        self.dispatch(Message::Video(ts, data), true, picture)
     }
 
     pub fn audio(&self, stream: &[Message], recording: Option<&[Message]>) -> Result<()> {
         for packet in stream {
-            self.dispatch(packet.clone(), recording.is_none())?;
+            self.dispatch(packet.clone(), recording.is_none(), false)?;
         }
         if let Some(packets) = recording {
             let headers = self.headers.lock().expect("feed header lock");
@@ -124,7 +128,7 @@ impl Feed {
         }
         Ok(())
     }
-    fn dispatch(&self, msg: Message, include_recorder: bool) -> Result<()> {
+    fn dispatch(&self, msg: Message, include_recorder: bool, picture: bool) -> Result<()> {
         match &msg {
             Message::Video(_, p) if p.len() < 5 || p[0] & 0x0f != 7 || p[1] > 2 => {
                 return Err(io::Error::new(
@@ -148,10 +152,11 @@ impl Feed {
         if include_recorder {
             self.recorder.send(self.canvas, &headers, &msg);
         }
-        let video_number = matches!(&msg,Message::Video(_,p) if p.get(1)==Some(&1)).then(|| {
-            self.video_number
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        });
+        let video_number = (picture && matches!(&msg,Message::Video(_,p) if p.get(1)==Some(&1)))
+            .then(|| {
+                self.video_number
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            });
         if matches!(&msg,Message::Video(_,p) if p.starts_with(&[0x17,1])) {
             // Serialized with subscribe() by the header lock. An IDR already
             // delivered to all subscribers satisfies every pending request.
