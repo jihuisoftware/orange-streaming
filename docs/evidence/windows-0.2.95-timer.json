@@ -1,0 +1,224 @@
+{
+  "schema": 1,
+  "revision": "69b8b46e9c4aba9258a7df35b25483730010ea80",
+  "version": "0.2.95",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Packaged Windows x64 workers on a development host. Synthetic scenes with loopback RTMP listeners and local MP4 files, no platform accounts, cameras or microphones. Timer intervals use the worker's journal clock, not viewer playback time.",
+  "idle": {
+    "journal": {
+      "events": [
+        {
+          "action": {
+            "kind": "armed",
+            "seconds": 3
+          },
+          "elapsed_ms": 0,
+          "revision": 1
+        },
+        {
+          "action": {
+            "kind": "elapsed"
+          },
+          "elapsed_ms": 3007,
+          "revision": 1
+        }
+      ],
+      "last_interval_ms": 3007,
+      "reason": "timer_stop",
+      "segments": []
+    },
+    "no_recording": true,
+    "os": "windows",
+    "version": "0.2.95"
+  },
+  "cancelled": {
+    "armed_ms": 3000,
+    "continued_ms": 3258,
+    "duration_ms": 4600,
+    "events": 2,
+    "os": "windows",
+    "reason": "operator_stop",
+    "version": "0.2.95"
+  },
+  "detached": {
+    "detached": true,
+    "duplicate_rejected": true,
+    "journal": {
+      "events": [
+        {
+          "action": {
+            "kind": "armed",
+            "seconds": 60
+          },
+          "elapsed_ms": 0,
+          "revision": 1
+        },
+        {
+          "action": {
+            "kind": "cancelled"
+          },
+          "elapsed_ms": 2169,
+          "revision": 2
+        },
+        {
+          "action": {
+            "kind": "armed",
+            "seconds": 6
+          },
+          "elapsed_ms": 2221,
+          "revision": 3
+        },
+        {
+          "action": {
+            "kind": "elapsed"
+          },
+          "elapsed_ms": 8227,
+          "revision": 3
+        }
+      ],
+      "last_interval_ms": 6006,
+      "reason": "timer_stop",
+      "segments": [
+        8200
+      ]
+    },
+    "os": "windows",
+    "request_to_closed_ms": 6076,
+    "stale_rejected": true,
+    "timer_expired_without_controller": true,
+    "version": "0.2.95"
+  },
+  "external": {
+    "after_attach_ms": 4978,
+    "before_detach_ms": 6000,
+    "controller_confirmed": true,
+    "journal": {
+      "events": [
+        {
+          "action": {
+            "kind": "armed",
+            "seconds": 50
+          },
+          "elapsed_ms": 0,
+          "revision": 1
+        },
+        {
+          "action": {
+            "kind": "armed",
+            "seconds": 6
+          },
+          "elapsed_ms": 2981,
+          "revision": 2
+        },
+        {
+          "action": {
+            "kind": "elapsed"
+          },
+          "elapsed_ms": 8986,
+          "revision": 2
+        }
+      ],
+      "last_interval_ms": 6005,
+      "reason": "timer_stop",
+      "segments": [
+        7840
+      ]
+    },
+    "os": "windows",
+    "version": "0.2.95",
+    "waiting_ms": 804
+  },
+  "paused": {
+    "controller_confirmed": true,
+    "deferred_connections": 0,
+    "journal": {
+      "events": [
+        {
+          "action": {
+            "kind": "armed",
+            "seconds": 6
+          },
+          "elapsed_ms": 0,
+          "revision": 1
+        },
+        {
+          "action": {
+            "kind": "elapsed"
+          },
+          "elapsed_ms": 6002,
+          "revision": 1
+        }
+      ],
+      "last_interval_ms": 6002,
+      "reason": "timer_stop",
+      "segments": [
+        1840
+      ]
+    },
+    "os": "windows",
+    "paused_remaining_ms": 4120,
+    "version": "0.2.95"
+  },
+  "legacy_room": {
+    "standby_rejoined": true,
+    "stale_session_rejected": true,
+    "obsolete_cancel_rejected": true,
+    "cancelled_timer_before_manual_stop": true,
+    "recording_complete": true
+  },
+  "independent": {
+    "version": "0.2.95",
+    "decoded_files": 7,
+    "detached": {
+      "frames": 206,
+      "aac": 384,
+      "peak": 4163,
+      "end_gap_ms": 48
+    },
+    "wide": {
+      "frames": 206,
+      "aac": 384,
+      "peak": 4163,
+      "end_gap_ms": 48
+    },
+    "tall": {
+      "frames": 206,
+      "aac": 384,
+      "peak": 4163,
+      "end_gap_ms": 48
+    },
+    "sender": {
+      "frames": 220,
+      "aac": 410,
+      "peak": 4163,
+      "end_gap_ms": 53.33333333333394
+    },
+    "relay": {
+      "frames": 197,
+      "aac": 367,
+      "peak": 4163,
+      "end_gap_ms": 50.66666666666697
+    },
+    "paused": {
+      "frames": 47,
+      "aac": 86,
+      "peak": 4138,
+      "end_gap_ms": 45.33333333333326
+    },
+    "cancelled": {
+      "frames": 116,
+      "aac": 215,
+      "peak": 4163,
+      "end_gap_ms": 53.33333333333303
+    },
+    "wide_video_matched": 206,
+    "wide_audio_matched": 384,
+    "tall_audio_matched": 384,
+    "relay_video_matched": 197,
+    "relay_audio_matched": 367
+  }
+}

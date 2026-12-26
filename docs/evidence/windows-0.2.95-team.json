@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "revision": "69b8b46e9c4aba9258a7df35b25483730010ea80",
+  "version": "0.2.95",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "one host, two logical nodes, two teams, synthetic scenes and local RTMP receivers",
+  "public_platforms": 0,
+  "physical_hosts": 1,
+  "model": "gemma4:26b",
+  "requested_model_threads": 12,
+  "requested_seconds": 600,
+  "interval_seconds": 60,
+  "isolated_cycles": 5,
+  "simultaneous_cycles": 5,
+  "server_sha256": "202e7a0d51a9cf107930d36eabe8a0943c4719458a8e6d7a31ca359afc7066f9",
+  "verification": {
+    "version": "0.2.95",
+    "scope": "one host, two logical nodes and four local receivers",
+    "elapsed_ms": 600004,
+    "rounds": 10,
+    "samples": 120,
+    "max_poll_gap_ms": 5009,
+    "result_sha256": "e26922b9fd549b14983d89033af1c7322bb418d90029dbaf2bb101e40c1fc9d5",
+    "observations_sha256": "07830abf8144bcb99ada3d6eb6ce4266c8020de5775de2d3be1588920e8916a0",
+    "rooms": [
+      {
+        "lanes": [
+          {
+            "frames": 15006,
+            "fps": 24.951500323331178,
+            "voiced_blocks": 2230,
+            "backup_frames": 233,
+            "shutdown_io": 1
+          },
+          {
+            "frames": 15006,
+            "fps": 24.951500323331178,
+            "voiced_blocks": 2230,
+            "backup_frames": 233,
+            "shutdown_io": 1
+          }
+        ],
+        "quality_sha256": "31cb19b8b3caf0552aadffe536c61a8a923181ce19d53227c6268a6b269a4239",
+        "cpu_pct_one_core": 48.18638991276416,
+        "peak_rss_bytes": 211742720,
+        "peak_dedicated_bytes": null,
+        "dedicated_minutes": 0,
+        "graphics": {
+          "minutes": 11,
+          "samples": 121,
+          "nonlocal_samples": 0,
+          "over_budget_samples": 0,
+          "peak_local_bytes": 0,
+          "peak_nonlocal_bytes": null
+        },
+        "longest_queue_rise": {
+          "generation": 1,
+          "destination": 1,
+          "first_minute": 0,
+          "last_minute": 2,
+          "initial_mean": 0.949,
+          "final_mean": 0.951
+        },
+        "queue_peak": 2,
+        "max_age_ms": 60,
+        "draft_p95_ms": 8571,
+        "interrupt_to_observed_quiet_p95_ms": 993,
+        "cost_fen": 1370
+      },
+      {
+        "lanes": [
+          {
+            "frames": 14997,
+            "fps": 24.951500323331178,
+            "voiced_blocks": 2253,
+            "backup_frames": 234,
+            "shutdown_io": 1
+          },
+          {
+            "frames": 14997,
+            "fps": 24.951500323331178,
+            "voiced_blocks": 2253,
+            "backup_frames": 234,
+            "shutdown_io": 1
+          }
+        ],
+        "quality_sha256": "f32552cc3a9b38a6a56c3fd8edb3f884ff74e63f8f1c125344beeaf50ea46c05",
+        "cpu_pct_one_core": 49.52605955042721,
+        "peak_rss_bytes": 202776576,
+        "peak_dedicated_bytes": null,
+        "dedicated_minutes": 0,
+        "graphics": {
+          "minutes": 11,
+          "samples": 121,
+          "nonlocal_samples": 0,
+          "over_budget_samples": 0,
+          "peak_local_bytes": 0,
+          "peak_nonlocal_bytes": null
+        },
+        "longest_queue_rise": {
+          "generation": 1,
+          "destination": 1,
+          "first_minute": 2,
+          "last_minute": 3,
+          "initial_mean": 0.948,
+          "final_mean": 0.952
+        },
+        "queue_peak": 2,
+        "max_age_ms": 29,
+        "draft_p95_ms": 7742,
+        "interrupt_to_observed_quiet_p95_ms": 1109,
+        "cost_fen": 1370
+      }
+    ]
+  },
+  "details": [
+    {
+      "room_slot": 1,
+      "measured_ms": 601473,
+      "observed_output_ms": 601488,
+      "video_frames": 30012,
+      "skipped_frames": 0,
+      "lagged_packets": 0,
+      "open_minutes": 0,
+      "missing_minutes": 0,
+      "retries": 0,
+      "process_missing": 0,
+      "max_video_gap_ms": 170,
+      "process_samples": 122,
+      "receivers": [
+        {
+          "connections": 1,
+          "peak_concurrent": 1,
+          "video": 15006,
+          "audio_samples": 28809216,
+          "changes": 20,
+          "primary": 14773,
+          "backup": 233,
+          "io_notices_at_end": 1
+        },
+        {
+          "connections": 1,
+          "peak_concurrent": 1,
+          "video": 15006,
+          "audio_samples": 28809216,
+          "changes": 20,
+          "primary": 14773,
+          "backup": 233,
+          "io_notices_at_end": 1
+        }
+      ]
+    },
+    {
+      "room_slot": 2,
+      "measured_ms": 601104,
+      "observed_output_ms": 601121,
+      "video_frames": 29994,
+      "skipped_frames": 0,
+      "lagged_packets": 0,
+      "open_minutes": 0,
+      "missing_minutes": 0,
+      "retries": 0,
+      "process_missing": 0,
+      "max_video_gap_ms": 205,
+      "process_samples": 122,
+      "receivers": [
+        {
+          "connections": 1,
+          "peak_concurrent": 1,
+          "video": 14997,
+          "audio_samples": 28791808,
+          "changes": 20,
+          "primary": 14763,
+          "backup": 234,
+          "io_notices_at_end": 1
+        },
+        {
+          "connections": 1,
+          "peak_concurrent": 1,
+          "video": 14997,
+          "audio_samples": 28791808,
+          "changes": 20,
+          "primary": 14763,
+          "backup": 234,
+          "io_notices_at_end": 1
+        }
+      ]
+    }
+  ]
+}
