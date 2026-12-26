@@ -1,0 +1,358 @@
+{
+  "schema": 1,
+  "version": "0.2.113",
+  "revision": "e67372853511b3a7266043d09e8e89f5852383db",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "srt_sha256": "54051f77c6cf79d61c80999b35e07f521b712d9aa23b896e3328ee832e18cbb5"
+  },
+  "scope": "Windows PC, local synthetic video, isolated media stores, two independent local FFmpeg receivers and one recording. No physical input, external service, language model, long run, installation, platform or native macOS acceptance.",
+  "sha256": {
+    "orange-avatar-worker.exe": "7bfce9c1a6e15bb0380fa9158a329583bab4f7fb1431087a0ef6ec9059fb63b5",
+    "orange-media-worker.exe": "9ebfe46278635815fb0977a63b11bae30fdb929ff3c8cbc023ed96e5a0fab394",
+    "portable.json": "f644eea49facc2e25e594003b082d32539d22bf31b9eb160600abcc23b6a2a33",
+    "OrangeStreaming-Node-0.2.113-x64.zip": "75a7f2deb6a7d4d7a2d49d1082701c36d55ff3f636ac2388c7ea1f916959272a",
+    "orange-team-server.exe": "8a3adbd21478bee723ef607a1711134f6208f269c8c19783ce9752e32a4e2669",
+    "OrangeStreaming-0.2.113-x64.msi": "5764503a6b0277fd2b459e20d325ab71108c78ba091495a9ac825c2edbe60839",
+    "orange-streaming.exe": "27d2844f37fc1a91fbf6942a9670c0e9681818e2ea1592d69a395aa3bbeeadc9"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 586,
+      "failed": 0,
+      "ignored": 187
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "interop": {
+      "passed": 7,
+      "filters": [
+        "media::",
+        "effects::keyed_clip_roundtrips_into_both_outputs_and_local_recording",
+        "transitions::four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock"
+      ],
+      "subtitle_test": "media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording",
+      "test_source_sha256": "a141fb02af39fedd876cdee2a9a3656e7434b130b0a1bb7ff9695efcd449d5dc",
+      "test_source": "apps/media-worker/tests/interop/subtitles.rs",
+      "source_note": "The application revision identifies the packaged binaries. The fixture committed with this report measures the final subtitle end using the exact clip duration."
+    },
+    "editor": "subtitle_import_is_persisted_and_layout_changes_can_be_undone",
+    "layers": "a_static_texture_repaints_at_cue_boundaries_in_each_layout_and_respects_occlusion",
+    "transfer": "scenes_and_decks_preserve_one_verified_sidecar_without_source_paths"
+  },
+  "method": {
+    "timeline": "Video packet DTS in milliseconds plus the RTMP source origin when applicable. The end of the second pass uses the duration in samples instead of the time of a later poll. The expected text edges use the scene take and observed MP4 cursor at 48 kHz with a positive 80 ms subtitle shift.",
+    "detection": "Decode each stream at 192 by 192 using area scaling. Synthetic red, blue and green video contains no white. A visible cue needs at least 10 pixels with all channels above 165. Check location in the upper part of landscape video or lower part of portrait video.",
+    "spans": "Each pair starts at the first visible frame and ends at the first subsequent frame without text. The seven intervals cover three cues, one loop and a restart. The last cue extends past the media end and must disappear even when holding the final image.",
+    "tolerance": "Each detected edge within one video frame rounded up plus 1 ms. The two RTMP outputs must have identical subtitle intervals. This measures rendered pixels and local timestamps, without OCR or a network latency estimate."
+  },
+  "subtitles": [
+    {
+      "clip_ms": 3000,
+      "expected_ms": [
+        [
+          520,
+          2080
+        ],
+        [
+          2560,
+          3240
+        ],
+        [
+          3720,
+          3960
+        ],
+        [
+          4360,
+          5080
+        ],
+        [
+          5560,
+          6240
+        ],
+        [
+          6720,
+          6960
+        ],
+        [
+          7920,
+          8640
+        ]
+      ],
+      "fps": 25,
+      "looped": true,
+      "missing_asset_blocked": true,
+      "pause_ms": 840,
+      "receivers": [
+        {
+          "frames": 222,
+          "portrait": false,
+          "spans_ms": [
+            [
+              520,
+              2080
+            ],
+            [
+              2560,
+              3240
+            ],
+            [
+              3720,
+              3960
+            ],
+            [
+              4360,
+              5080
+            ],
+            [
+              5560,
+              6240
+            ],
+            [
+              6720,
+              6960
+            ],
+            [
+              7920,
+              8640
+            ]
+          ],
+          "worst_edge_error_ms": 0
+        },
+        {
+          "frames": 222,
+          "portrait": true,
+          "spans_ms": [
+            [
+              520,
+              2080
+            ],
+            [
+              2560,
+              3240
+            ],
+            [
+              3720,
+              3960
+            ],
+            [
+              4360,
+              5080
+            ],
+            [
+              5560,
+              6240
+            ],
+            [
+              6720,
+              6960
+            ],
+            [
+              7920,
+              8640
+            ]
+          ],
+          "worst_edge_error_ms": 0
+        }
+      ],
+      "recording": {
+        "frames": 222,
+        "portrait": false,
+        "spans_ms": [
+          [
+            520,
+            2080
+          ],
+          [
+            2560,
+            3240
+          ],
+          [
+            3720,
+            3960
+          ],
+          [
+            4360,
+            5080
+          ],
+          [
+            5560,
+            6240
+          ],
+          [
+            6720,
+            6960
+          ],
+          [
+            7920,
+            8640
+          ]
+        ],
+        "worst_edge_error_ms": 0
+      },
+      "restarted": true,
+      "round_trip": true,
+      "same_connections": true,
+      "shift_ms": 80
+    },
+    {
+      "clip_ms": 3000,
+      "expected_ms": [
+        [
+          533,
+          2087
+        ],
+        [
+          2567,
+          3247
+        ],
+        [
+          3727,
+          3967
+        ],
+        [
+          4367,
+          5087
+        ],
+        [
+          5567,
+          6247
+        ],
+        [
+          6727,
+          6967
+        ],
+        [
+          7867,
+          8587
+        ]
+      ],
+      "fps": 30,
+      "looped": true,
+      "missing_asset_blocked": true,
+      "pause_ms": 833,
+      "receivers": [
+        {
+          "frames": 265,
+          "portrait": false,
+          "spans_ms": [
+            [
+              533,
+              2100
+            ],
+            [
+              2566,
+              3266
+            ],
+            [
+              3733,
+              3966
+            ],
+            [
+              4366,
+              5100
+            ],
+            [
+              5566,
+              6266
+            ],
+            [
+              6733,
+              6966
+            ],
+            [
+              7866,
+              8600
+            ]
+          ],
+          "worst_edge_error_ms": 19
+        },
+        {
+          "frames": 265,
+          "portrait": true,
+          "spans_ms": [
+            [
+              533,
+              2100
+            ],
+            [
+              2566,
+              3266
+            ],
+            [
+              3733,
+              3966
+            ],
+            [
+              4366,
+              5100
+            ],
+            [
+              5566,
+              6266
+            ],
+            [
+              6733,
+              6966
+            ],
+            [
+              7866,
+              8600
+            ]
+          ],
+          "worst_edge_error_ms": 19
+        }
+      ],
+      "recording": {
+        "frames": 265,
+        "portrait": false,
+        "spans_ms": [
+          [
+            533,
+            2100
+          ],
+          [
+            2566,
+            3266
+          ],
+          [
+            3733,
+            3966
+          ],
+          [
+            4366,
+            5100
+          ],
+          [
+            5566,
+            6266
+          ],
+          [
+            6733,
+            6966
+          ],
+          [
+            7866,
+            8600
+          ]
+        ],
+        "worst_edge_error_ms": 19
+      },
+      "restarted": true,
+      "round_trip": true,
+      "same_connections": true,
+      "shift_ms": 80
+    }
+  ]
+}

@@ -159,7 +159,11 @@ fn verify(rate: Rate) -> Value {
     let second = position(&looped) - at(&looped);
     command(2, json!({"op":"repeat","enabled":false}));
     let finished = wait(&addr, |s| s["media"][0]["finished"] == true);
-    let end = position(&finished);
+    // The first poll after the clip ends can be several frames late.
+    // Compare the last text edge against the actual end of the second pass.
+    let duration = looped["media"][0]["duration"].as_u64().unwrap();
+    let end = second + duration;
+    assert!(position(&finished) >= end);
     let mut missing = scene.clone();
     if let Input::Media { clip } = &mut missing.layers[0].input {
         clip.subtitles.as_mut().unwrap().file.digest = "0".repeat(64);
@@ -227,7 +231,7 @@ fn verify(rate: Rate) -> Value {
     );
     assert_eq!(received[0]["spans_ms"], received[1]["spans_ms"]);
     json!({"fps":rate.fps(),"expected_ms":expected,"receivers":received,"recording":recording,
-        "pause_ms":ms(shifted-start),"missing_asset_blocked":true,"same_connections":true,"restarted":true,
+        "clip_ms":ms(duration),"pause_ms":ms(shifted-start),"missing_asset_blocked":true,"same_connections":true,"restarted":true,
         "looped":true,"round_trip":true,"shift_ms":80})
 }
 

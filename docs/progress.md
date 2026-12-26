@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.113 Timed subtitles on MP4 layers
+
+[Source e673728](https://github.com/jihuisoftware/orange-streaming/commit/e67372853511b3a7266043d09e8e89f5852383db) · [Operator guide and test steps](media-subtitles.md) · [Sample SRT](../assets/templates/OrangeLive.srt) · [Frame intervals and package hashes](evidence/windows-0.2.113-media-subtitles.json)
+
+- Import a UTF-8 SRT file on an MP4 layer. Review cues by number, align the entire track to a paused preview frame and adjust position, size and visibility separately on each canvas. A different media file detaches the old subtitles. Scene and room packages carry the original SRT, checked by digest and deduplicated.
+- A fresh media library received the transferred scene. The source library was removed before the packaged worker ran. The fixture applied an 80 ms delay and used different vertical positions, paused during a cue, resumed, looped, held the final picture, refused a take with a missing file and restarted the clip. The landscape and portrait RTMP connections stayed open. A separate landscape recording covered the same timeline.
+- At 25 fps, each of the three files decoded to 222 frames. The seven visible intervals matched across all three files. The largest measured difference from the intended text boundaries was 0 ms. The pause added 840 ms to the clip timeline.
+- At 30 fps, each of the three files decoded to 265 frames. The seven visible intervals matched across all three files. The largest measured difference from the intended text boundaries was 19 ms. The pause added 833 ms to the clip timeline.
+- Timings come from decoded white text on synthetic coloured footage. The final test uses the clip duration to locate the last cue boundary independently of the status polling interval. A matching interval establishes text visibility and placement. Font legibility and real platform latency still need separate review.
+- 586 default Rust tests passed with 187 ignored. Seven additional media, compositing and transition tests passed, plus four Node checks. Strict Clippy passed for Windows and both Apple targets. The portable manifest and node executables were verified locally. An unsigned MSI was built and hashed.
+- Physical devices, authorised accounts, long runs, installation and native macOS scene exchange remain deferred.
+
 ## 2026-12-27 · 0.2.112 Team presenter controls and explicit rundown restart
 
 [Source 3265943](https://github.com/jihuisoftware/orange-streaming/commit/3265943c865deb6dcfdc0fa6d88e0b7cbf0150c3) · [Operator guide and API](team-programme.md) · [Packaged regression and checksums](evidence/windows-0.2.112-team-programme.json)
