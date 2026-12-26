@@ -526,6 +526,19 @@ fn controlled_dual_output_soak() {
     let history = orange_sessions::record(&data, 1, ID).unwrap();
     assert_eq!(history.lost, 0);
     assert_eq!(history.outputs.len(), 2);
+    let review = history.trial.as_ref().unwrap();
+    assert_eq!(review.pairs.len(), 1);
+    let pair = &review.pairs[0];
+    assert!(pair.loopback && !pair.distinct_labels);
+    assert_eq!(pair.overlap.periods, 1);
+    assert!(
+        review
+            .lanes
+            .iter()
+            .all(|l| l.connections == 1 && l.unchecked == 1)
+    );
+    // There is no extrapolation at either end of the sampling window.
+    assert!(pair.overlap.longest_ms + 2000 >= seconds * 1000);
     for output in &history.outputs {
         assert!(
             history
@@ -578,7 +591,7 @@ fn controlled_dual_output_soak() {
         );
     }
     let measurements = [0, 1].map(|i| check_soak_file(&root.join(format!("out{i}.flv")), seconds));
-    let result = json!({"verified_seconds":seconds,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs});
+    let result = json!({"verified_seconds":seconds,"send_overlap":pair.overlap,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs});
     std::fs::write(
         root.join("result.json"),
         serde_json::to_vec_pretty(&result).unwrap(),

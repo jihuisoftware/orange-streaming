@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS output_connections(
 );";
 
 pub(super) struct Sample {
-    number: i64,
-    closed: bool,
+    pub(super) number: i64,
+    pub(super) closed: bool,
 }
 impl Sample {
     pub fn read(v: &Value) -> Option<Self> {
@@ -116,7 +116,7 @@ pub struct Summary {
     pub recent: Vec<Transmission>,
 }
 
-fn each(
+pub(super) fn each(
     tx: &Transaction<'_>,
     session: &str,
     id: &str,

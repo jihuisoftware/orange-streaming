@@ -9,6 +9,7 @@ pub mod profile;
 pub mod storage;
 pub use answers::Answer;
 pub mod timeline;
+pub mod trial;
 use orange_program::{recording::Run as RecordingRun, rundown::Rundown};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -193,6 +194,7 @@ fn db(dir: &Path) -> Result<Connection> {
     db.execute_batch(timeline::SCHEMA)?;
     db.execute_batch(resources::SCHEMA)?;
     db.execute_batch(connections::SCHEMA)?;
+    db.execute_batch(trial::SCHEMA)?;
     db.execute_batch(answers::SCHEMA)?;
     Ok(db)
 }
@@ -601,6 +603,7 @@ impl Reporter {
 #[derive(Clone)]
 struct Output {
     timeline: timeline::Timeline,
+    progress: trial::Tracker,
     state: String,
     total: u64,
     attempt: u64,
@@ -673,6 +676,14 @@ impl Journal {
                 "INSERT INTO broadcast_targets(session,id,host) VALUES(?1,?2,?3)",
                 params![spec.id, target.id, target.host],
             )?;
+            tx.execute(
+                "INSERT INTO progress_sources(session,id,loopback) VALUES(?1,?2,?3)",
+                params![
+                    spec.id,
+                    target.id,
+                    orange_program::output::is_loopback(&target.host)
+                ],
+            )?;
             if let Some(canvas) = target.canvas {
                 tx.execute(
                     "INSERT INTO broadcast_canvases(session,id,canvas) VALUES(?1,?2,?3)",
@@ -693,6 +704,7 @@ impl Journal {
                 target.id.clone(),
                 Output {
                     timeline: Default::default(),
+                    progress: Default::default(),
                     state: "waiting_source".into(),
                     total: 0,
                     attempt: 0,
@@ -850,6 +862,7 @@ pub fn register_copy(
     Ok(())
 }
 pub struct Record {
+    pub trial: Option<trial::Review>,
     pub resources: Vec<orange_program::resources::Minute>,
     pub unreadable_resources: u64,
     pub capture: CaptureSummary,
@@ -977,6 +990,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         params![room, id],
         |r| {
             Ok(Record {
+                trial: None,
                 resources: vec![],
                 unreadable_resources: 0,
                 capture: CaptureSummary::default(),
@@ -1007,6 +1021,7 @@ pub fn record(dir: &Path, room: i64, id: &str) -> Result<Record> {
         record.rundown = serde_json::from_str(&contents)?;
     }
     record.answers = answers::recent(&tx, id)?;
+    record.trial = trial::load(&tx, id, record.lost)?;
     (record.resources, record.unreadable_resources) = resources::recent(&tx, id)?;
     record.capture = CaptureSummary::read(&tx, id)?;
     record.viewing = tx
@@ -1079,7 +1094,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         "SELECT revision,mode,started,ended,reason,lost FROM broadcasts WHERE room_id=?1 AND id=?2",params![room,id],
         |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
     let has_checks: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM viewer_checks WHERE session=?1)",
+        "SELECT EXISTS(SELECT 1 FROM output_connections WHERE session=?1 AND media_bytes>0 AND platform_seq IS NOT NULL)",
         [id],
         |r| r.get(0),
     )?;
@@ -1114,6 +1129,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         connections::export(&tx, id, &target, &alias, out)?;
     }
     answers::export(&tx, id, &aliases, out)?;
+    trial::export(&tx, id, lost as u64, &aliases, out)?;
     resources::export(&tx, id, out)?;
     each_recording_run(&tx, id, |run| {
         writeln!(
@@ -1203,6 +1219,7 @@ fn write_events(
                     _ => e.bytes.unwrap_or(0).saturating_sub(o.attempt),
                 };
                 o.timeline.observe(&tx, id, target, &e, added)?;
+                o.progress.observe(&tx, id, target, &e, added)?;
                 if let Some(state) = e.state {
                     if state == "connecting" {
                         o.attempt = 0;
@@ -1236,6 +1253,7 @@ fn write_events(
                 event(&tx, id, e.at, target, &kind, &detail)?;
                 if kind == "source" && matches!(detail.as_str(), "idle" | "failed") {
                     for (key, o) in &mut outputs {
+                        o.progress.stop();
                         o.advance(e.at);
                         o.timeline.stop(
                             &tx,

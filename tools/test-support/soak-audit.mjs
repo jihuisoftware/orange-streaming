@@ -75,6 +75,42 @@ for(const [i,canvas] of ["landscape","portrait"].entries()){
 const files=["run.json","metrics.jsonl","diagnostics.jsonl","out0.flv","out1.flv","out0.log","out1.log","out0.sync.json","out1.sync.json","result.json"];
 const resourceRows=diag.filter(r=>r.type==="process_minute");
 const [major,minor,patch]=run.worker_version.split(".").map(Number);
+if(result.send_overlap || major>0 || minor>2 || (minor===2 && patch>=82)){
+    // This fixture requires one uninterrupted connection per receiver.
+    // Recompute the intersection independently of the in-app summary.
+    assert.equal(report.viewer_confirmation,"unverified");
+    const rows=diag.filter(r=>r.type==="send_review");
+    assert.equal(rows.length,1);
+    const {lanes,pairs,max_gap_ms,lost_observations}=rows[0].stats;
+    assert.equal(max_gap_ms,3000);
+    assert.equal(lost_observations,0);
+    assert.equal(lanes.length,2);
+    assert.equal(pairs.length,1);
+    assert.equal(pairs[0].loopback,true);
+    assert.equal(pairs[0].distinct_labels,false);
+    assert.deepEqual([pairs[0].left,pairs[0].right].sort(),destinations.map(d=>d.id).sort());
+    const spans=diag.filter(r=>r.type==="send_interval");
+    assert.equal(spans.length,2);
+    const coverage=ms=>({duration_ms:ms,longest_ms:ms,periods:1});
+    for(const {id} of destinations){
+        const lane=lanes.find(l=>l.id===id);
+        assert.ok(lane.loopback && lane.connections===1 && lane.unchecked===1);
+        assert.equal(lane.platform_av+lane.platform_incomplete+lane.controlled,0);
+        const s=spans.find(r=>r.destination===id).stats;
+        const c=diag.find(r=>r.type==="output_connection"&&r.destination===id).stats;
+        assert.equal(s.connection,c.connection);
+        assert.equal(s.start_ms,c.first_report_ms);
+        assert.equal(s.end_ms,c.last_progress_ms);
+        assert.ok(s.end_ms>s.start_ms && s.end_ms-s.start_ms<=(s.reports-1)*max_gap_ms);
+        assert.deepEqual(lane.coverage,coverage(s.end_ms-s.start_ms));
+    }
+    const [a,b]=spans.map(r=>r.stats);
+    const ms=Math.min(a.end_ms,b.end_ms)-Math.max(a.start_ms,b.start_ms);
+    assert.ok(ms>0 && ms+2000>=1000*run.duration_seconds);
+    assert.deepEqual(pairs[0].overlap,coverage(ms));
+    assert.deepEqual(result.send_overlap,coverage(ms));
+    report.send_overlap=coverage(ms);
+}
 if(result.receiver_logs || major>0 || minor>2 || (minor===2 && patch>=81)){
     const observed=JSON.parse(read("receiver-logs.json"));
     assert.deepEqual(observed,result.receiver_logs);

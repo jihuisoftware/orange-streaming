@@ -139,6 +139,22 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
             .unwrap();
     assert_eq!(history.lost, 0);
     assert_eq!(history.outputs.len(), 16);
+    let review = history.trial.as_ref().unwrap();
+    assert_eq!(review.pairs.len(), 120);
+    assert!(review.lanes.iter().all(|l| l.unchecked == 1));
+    assert!(
+        review
+            .pairs
+            .iter()
+            .all(|p| p.loopback && p.overlap.periods == 1)
+    );
+    let min_overlap = review
+        .pairs
+        .iter()
+        .map(|p| p.overlap.longest_ms)
+        .min()
+        .unwrap();
+    assert!(min_overlap > 0);
     assert!(
         history
             .outputs
@@ -151,7 +167,7 @@ fn all_targets_report_fresh_rates_and_decode_in_their_requested_orientation() {
         "destinations":16,"measured":before.measured,"target_kbps":planned.total_kbps,
         "total_kbps":before.total,"non_loopback_kbps":before.network,"rates_kbps":per_target,
         "after_disable":{"target":10,"measured":after.measured,"total_kbps":after.total},
-        "unchecked":16,"recordings":1,"decoded":decoded});
+        "send_pairs":review.pairs.len(),"min_overlap_ms":min_overlap,"unchecked":16,"recordings":1,"decoded":decoded});
     fs::write(
         dir.join("result.json"),
         serde_json::to_vec_pretty(&evidence).unwrap(),

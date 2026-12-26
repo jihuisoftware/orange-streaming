@@ -53,6 +53,9 @@ const route=(label,read,i)=>{
  return `<tr><th>${label}</th><td>${fmt(q?.retries,0)}</td><td>${fmt(q?.queue_peak,0)}</td><td>${fmt(q?.skipped_frames,0)}</td><td>${fmt(q?.lagged_packets,0)}</td><td>${fmt(decoded?.video_frames??decoded?.video_packets,0)}</td><td>${fmt(decoded?.audio_packets,0)}</td></tr>`;
 };
 let details="";
+const overlap=result?.send_overlap;
+const sending=overlap && [overlap.duration_ms,overlap.longest_ms,overlap.periods].every(n=>Number.isSafeInteger(n)&&n>=0)
+ ? `<section><h2>本机双路同时发送</h2><p>累计 ${fmt(overlap.duration_ms/1000,3)} 秒，最长连续 ${fmt(overlap.longest_ms/1000,3)} 秒，共 ${fmt(overlap.periods,0)} 段。</p><small>仅计算两路媒体字节都有进展的共同区间。接收端播放情况需另行核验。</small></section>` : "";
 let receiverDetail="";
 const receiverLogs=optional("receiver-logs.json");
 if(Array.isArray(receiverLogs)&&receiverLogs.length===2){
@@ -137,7 +140,7 @@ const page=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="
 <table><tr><th>画幅</th><th>重试</th><th>队列峰值</th><th>漏帧</th><th>积压丢包</th><th>视频包</th><th>音频包</th></tr>${route("横屏",wide,0)}${route("竖屏",tall,1)}</table>
 <small>重试、队列和丢包为最后一次轮询所见的累计值。${fault?"竖屏音视频包只统计恢复后文件。":""}破折号表示尚无数据。</small></section>
 <section><h2>媒体进程工作集</h2>${chart([r=>r.process.rss_bytes/1048576],0,Math.max(32,Math.ceil(peak/16)*16),"MiB")}<small>外部测试程序以句柄采样。CPU 以进程用户态和内核态时间之和除以采样间隔计算。该采样未测量显存。</small></section>
-${receiverDetail}${resourceDetail}
+${sending}${receiverDetail}${resourceDetail}
 ${details}${inspect}<footer>本机控制接收端的观测只代表本次运行，真实平台、设备和多节点耐久需要独立核验。该页面为生成时的静态快照。</footer></main></html>`;
 writeFileSync(join(root,"report.html"),page);
 console.log(JSON.stringify({status,samples:rows.length,seconds:time/1000,peakMiB:peak,singleCorePercent:core,wide:wide(last),portrait:tall(last)}))

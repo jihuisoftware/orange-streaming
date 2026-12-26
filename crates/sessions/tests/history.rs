@@ -232,6 +232,24 @@ fn checks_track_actual_connections_not_destination_totals_or_the_last_200_events
         (203, 1, 1, 201)
     );
     assert_eq!(main.recent.len(), 200);
+    let main_review = log
+        .trial
+        .as_ref()
+        .unwrap()
+        .lanes
+        .iter()
+        .find(|l| l.id == "private-main")
+        .unwrap();
+    assert_eq!(
+        (
+            main_review.connections,
+            main_review.platform_av,
+            main_review.platform_incomplete,
+            main_review.unchecked,
+            main_review.controlled
+        ),
+        (203, 1, 1, 201, 2)
+    );
     assert_eq!(main.recent[0].connection, 210);
     assert!(main.recent[0].first_report_ms.is_none());
     assert!(main.recent[0].last_progress_ms.is_none());

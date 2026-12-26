@@ -317,6 +317,7 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     stop(&mut panel);
     let first = state["session_id"].as_str().unwrap();
     let record = orange_sessions::record(&background::root(), 1, first).unwrap();
+    assert!(record.trial.is_none());
     let live_resources: orange_program::resources::Minute =
         serde_json::from_value(state["resources"].clone()).unwrap();
     assert!(live_resources.valid() && live_resources.rss_bytes.is_some_and(|n| n > 0));
@@ -402,6 +403,11 @@ fn only_record_then_restore_requires_a_fresh_launch() {
         orange_sessions::record(&background::root(), 1, live["session_id"].as_str().unwrap())
             .unwrap();
     assert_eq!(second.outputs.len(), 1);
+    let review = second.trial.as_ref().unwrap();
+    assert_eq!(review.lanes.len(), 1);
+    assert!(review.pairs.is_empty());
+    let live_ms = review.lanes[0].coverage.duration_ms;
+    assert!(live_ms > 0);
     let target = &second.outputs[0];
     assert_eq!(target.canvas, "portrait");
     assert_eq!(target.connections.total, 1);
@@ -416,7 +422,7 @@ fn only_record_then_restore_requires_a_fresh_launch() {
                 && note == "本机已写出结束指令")
     );
     let result = json!({"version":env!("CARGO_PKG_VERSION"),"connections_before_confirmation":0,"forwarded_while_record_only":0,
-        "publisher_stop_received":true,
+        "publisher_stop_received":true,"live_progress_ms":live_ms,
         "rehearsal_resources":last,
         "estimated_recording_bytes_per_hour":estimate.recording_bytes,
         "measured_media_kbps":rates.total,"non_loopback_kbps":rates.network,
@@ -753,6 +759,17 @@ fn independent_dual_output() {
     let log = orange_sessions::record(&background::root(), 1, session).unwrap();
     assert_eq!(log.lost, 0);
     assert_eq!(log.outputs.len(), 2);
+    let review = log.trial.as_ref().unwrap();
+    assert_eq!(review.pairs.len(), 1);
+    let pair = &review.pairs[0];
+    assert!(pair.loopback && !pair.distinct_labels);
+    assert_eq!(pair.overlap.periods, 2);
+    assert!(pair.overlap.longest_ms < pair.overlap.duration_ms);
+    let changed = review.lanes.iter().find(|l| l.id == "target-2").unwrap();
+    assert_eq!(
+        (changed.connections, changed.unchecked, changed.controlled),
+        (2, 2, 1)
+    );
     let mut connections = vec![];
     for output in &log.outputs {
         let summary = &output.connections;
@@ -803,6 +820,14 @@ fn independent_dual_output() {
             .count(),
         3
     );
+    let rows: Vec<Value> = diagnostics
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows[0]["viewer_confirmation"], "unverified");
+    let saved = rows.iter().find(|r| r["type"] == "send_review").unwrap();
+    assert_eq!(saved["stats"]["pairs"][0]["overlap"], json!(pair.overlap));
+    assert_eq!(saved["stats"]["pairs"][0]["left"], "output-1");
     println!("Connection history {}", json!(connections));
     let healthy = &initial["destinations"][0]["connection"];
     assert!(healthy.is_number());
@@ -815,7 +840,7 @@ fn independent_dual_output() {
     let evidence = json!({"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"version":env!("CARGO_PKG_VERSION"),
         "measured_media_kbps":rates.total,"non_loopback_kbps":rates.network,"after_disable_kbps":after_disable.total,
         "monitor":{"wide":wide_at,"tall":tall_at,"covered":standby_at,"restored":restored_at,"cut":cut_at},
-        "loopback":true,"fps":30,"cover":covered["standby"]["sample_48k"],"restore":restored["standby"]["sample_48k"],
+        "loopback":true,"send_review":review,"fps":30,"cover":covered["standby"]["sample_48k"],"restore":restored["standby"]["sample_48k"],
         "cut":cut["scene"]["sample_48k"],"wide":healthy,"tall":initial["destinations"][1]["connection"],
         "resumed":resumed["destinations"][1]["connection"],"second_recording":restarted["recording"]["canvas"]});
     println!("{evidence}");

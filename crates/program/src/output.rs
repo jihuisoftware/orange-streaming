@@ -50,6 +50,15 @@ impl Platform {
     }
 }
 
+/// Only explicit loopback addresses. No DNS lookup or claims about platform ownership.
+pub fn is_loopback(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|addr| addr.to_canonical().is_loopback())
+}
+
 pub fn server_url(server: &str, stream_key: &str) -> Result<Url, &'static str> {
     let mut url = Url::parse(server).map_err(|_| "invalid output server URL")?;
     if !matches!(url.scheme(), "rtmp" | "rtmps")

@@ -341,12 +341,7 @@ impl Destination {
     /// Recognise only explicit loopback targets. Preflight never resolves DNS.
     pub fn loopback(&self) -> bool {
         self.url().is_ok_and(|url| {
-            let host = url.host_str().unwrap_or_default();
-            host.eq_ignore_ascii_case("localhost")
-                || host
-                    .trim_matches(['[', ']'])
-                    .parse::<std::net::IpAddr>()
-                    .is_ok_and(|addr| addr.to_canonical().is_loopback())
+            orange_program::output::is_loopback(url.host_str().unwrap_or_default())
         })
     }
 }

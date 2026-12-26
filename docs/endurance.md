@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.81
+cargo xtask verify-portable target/portable-0.2.82
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.81/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.82/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -134,6 +134,10 @@ cargo test --workspace --locked --test interop -- endurance::controlled_dual_out
 `sync-soak-*` 是当前测试独立目录。测试中的 `metrics.jsonl` 记录进程 CPU 累计时间、工作集、节目帧号和两路质量。长测约 5 秒一次。可在该次目录下新建空文件 `stop.request` 请求提前停止。提前停止、测试进程异常退出、仅有采样或尚未完成解码的运行都不计作通过。
 
 完成后要求两路从关键帧开始，视频和音频时间戳各自连续，无重试、漏帧、积压丢包或场次观测丢失。使用 FFprobe 流式检查包时钟，用 FFmpeg 流式解码画面和 PCM，按 48 kHz 时间轴核对提示音和闪帧。两路偏差绝对值 P95 应不超过 100 ms，另检查首尾差和前后段中位数变化是否小于 10 ms。查看 `out0.sync.json`、`out1.sync.json` 核对每分钟分布和异常点。结果写入 `result.json`。资源持续增长仍需单独评估。
+
+### 核对两路同时发送时长
+
+从 0.2.82 起，`soak-audit.mjs` 会逐路对照诊断中的连接编号、首次上报和最后进展，独立计算交集，核对 `send_review` 与 `result.json`。本机无中断用例要求每路只有一次发送连接，交集只有一段。首尾采样允许合计少于目标时长最多 2 秒。报告保留实测毫秒数。此容差只用于回环测试，实际平台连续 4 小时的要求不变。
 
 ## 生成离线报告
 

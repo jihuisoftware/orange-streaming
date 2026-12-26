@@ -7,6 +7,7 @@ pub(crate) mod review;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timeline;
+mod trial;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Default)]
@@ -401,6 +402,9 @@ impl History {
                 }
             }
             crate::resources::history(ui, &r.resources);
+            if !r.outputs.is_empty() {
+                ui.push_id(("trial", id), |ui| trial::show(ui, r.trial.as_ref()));
+            }
             if r.unreadable_resources > 0 {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
