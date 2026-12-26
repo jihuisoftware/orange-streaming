@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.114 Media in and out points
+
+[Source 59cafdf](https://github.com/jihuisoftware/orange-streaming/commit/59cafdf60e025d205af0ac8166fc49afc9fce036) · [Playback controls and test steps](media-trim.md) · [Receiver, automation and package checks](evidence/windows-0.2.114-media-trim.json)
+
+- Each MP4, WAV, MP3 and M4A layer can use original source timecodes or marks taken from a paused preview. The original file remains in the library and travels in scene and room packages. Applying the edit updates the draft. Preflight, preview, transition posters, restart, repeat and automatic scene changes use the new range. SRT cues keep the source clock.
+- A transferred five-second video played from 1.200 to 4.157 seconds. Two loopback receivers and a recording covered 660 decoded frames at 25 fps and 789 at 30 fps in total. All three outputs showed the selected green picture and 700 Hz signal, with zero red marker frames. The out-of-range 1700 Hz marker stayed below the test threshold. The colour and tone guard bands are documented in the evidence.
+- Seven rendered subtitle intervals covered pause, resume, loop, held end and restart. The two receiver timelines matched at each rate. Across both receivers and the recording, the largest measured edge differences were 6 ms at 25 fps and 29 ms at 30 fps. An out-of-bounds take and a missing subtitle file left the on-air scene and both connections intact.
+- Separate MP3, M4A and WAV checks measured 39,216 samples per excerpt with a silent tail. The sample-by-sample WAV test covered repeated fractional loop seams and non-looping playback at both rates. A silent MP4 and the transition rehearsal checked that reused files with different in points show the corresponding pictures.
+- The desktop test selected 158,160 samples from a 231,840-sample WAV and switched on the calculated programme frame after a background handoff, pause and resume. At 25 and 30 fps the recordings matched all 292 and 356 landscape video packets respectively. Decoded audio matched across the two receivers and the recording. The checker also passed the original whole-file scenario.
+- 592 default Rust tests passed, with 191 ignored. Another 10 media tests and 3 desktop tests passed explicitly. Four Node tests, both automation checks and strict Clippy for Windows and both Apple targets passed. The Windows portable manifest and node executables were verified. The unsigned MSI was built and hashed.
+- These results used synthetic media on one Windows PC. Physical devices and networks, authorised accounts, endurance, installation and native Mac playback remain deferred.
+
 ## 2026-12-27 · 0.2.113 Timed subtitles on MP4 layers
 
 [Source e673728](https://github.com/jihuisoftware/orange-streaming/commit/e67372853511b3a7266043d09e8e89f5852383db) · [Operator guide and test steps](media-subtitles.md) · [Sample SRT](../assets/templates/OrangeLive.srt) · [Frame intervals and package hashes](evidence/windows-0.2.113-media-subtitles.json)
