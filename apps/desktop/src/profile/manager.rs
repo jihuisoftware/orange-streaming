@@ -330,7 +330,7 @@ impl Manager {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
                     format!(
-                        "{} 份轮播与场景版本不匹配，恢复后请先核对引用。",
+                        "{} 份轮播与场景或卡组版本不匹配，恢复后请先核对引用。",
                         data.stale_playlists
                     ),
                 );

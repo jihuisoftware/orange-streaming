@@ -92,6 +92,13 @@ impl Panel {
             ..Default::default()
         }
     }
+    pub(crate) fn saved_cards(&self) -> &[orange_program::scene::card::Spec] {
+        self.room
+            .as_ref()
+            .and_then(|r| r.saved.as_ref().ok())
+            .and_then(Option::as_ref)
+            .map_or(&[], |d| d.cards.as_slice())
+    }
     pub(crate) fn dirty(&self) -> bool {
         match self
             .room

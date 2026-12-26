@@ -141,6 +141,9 @@ impl Panel {
             let message = "已保存的轮播引用了已修改或删除的场景。请核对后重新保存，否则移交时不会附带此列表。";
             ui.colored_label(ui.visuals().warn_fg_color, message);
         }
+        if let Err(e) = self.check_links() {
+            ui.colored_label(ui.visuals().warn_fg_color, e);
+        }
         if dirty {
             ui.weak("轮播修改尚未保存到本房间。");
         }

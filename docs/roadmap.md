@@ -184,6 +184,8 @@
 
 **0.2.103** · [Card decks](card-decks.md) connect pre-show preparation with timed on-air graphics. The independent studio supports reusable lists, single-card recall, timed rotation, review, backup and optional room handoff. The worker runs the confirmed list against the programme clock.
 
+**0.2.104** · [Scene cards](scene-cards.md) connect the scene playlist to a saved deck. The worker schedules one card per visit after the transition completes, with explicit text approval and a manual override. The [Pet Street room](../assets/templates/PetStreet.orange-room) demonstrates four shots and two orientations. Reading comments, choosing responses and integration with the Pet Street app are outside this example.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

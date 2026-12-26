@@ -10,6 +10,7 @@ use orange_program::scene::{
 use serde::Deserialize;
 use std::sync::Arc;
 
+mod cue;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +25,8 @@ pub(crate) struct Item {
     captures: Bindings,
     hold: Hold,
     transition: Transition,
+    #[serde(default)]
+    cue: Option<cue::Cue>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +37,12 @@ pub(crate) struct Request {
     pub automatic: u64,
     pub rounds: u32,
     items: Vec<Item>,
+    #[serde(default)]
+    cards: Vec<orange_program::scene::card::Spec>,
+    #[serde(default)]
+    card_epoch: Option<u64>,
+    #[serde(skip)]
+    prepared: Vec<Arc<crate::cards::Images>>,
 }
 
 impl Request {
@@ -41,6 +50,7 @@ impl Request {
         if !(1..=MAX_SCENES).contains(&self.items.len()) || self.rounds > MAX_ROUNDS {
             return Err(INVALID);
         }
+        self.validate_cues()?;
         for item in &mut self.items {
             item.scene.bind(std::mem::take(&mut item.captures))?;
             item.transition.validate()?;
@@ -55,6 +65,7 @@ impl Request {
 }
 
 struct Run {
+    images: Vec<Arc<crate::cards::Images>>,
     gate: u64,
     items: Arc<[Item]>,
     event: Event,
@@ -104,6 +115,9 @@ impl Run {
 #[derive(Default)]
 pub(super) struct Playlist {
     active: Option<Run>,
+    cue: Option<cue::Live>,
+    cue_revision: u64,
+    card_epoch: u64,
     last: Option<Event>,
 }
 impl Playlist {
@@ -118,9 +132,14 @@ impl Playlist {
             return Value::Null;
         };
         let mut view = json!({"event":e,"active":self.busy()});
+        self.describe_cue(&mut view, sample);
         if let Some(run) = &self.active {
             let item = run.item();
             view["target_name"] = json!(item.scene.name);
+            if !run.images.is_empty() {
+                view["linked"] = true.into();
+                view["next_delay_seconds"] = json!(item.cue.map(|c| c.delay_seconds));
+            }
             view["captures"] = json!(item.scene.bindings().len());
             view["ready"] = run.ready.is_some().into();
             view["paused"] = run.paused.is_some().into();
@@ -153,6 +172,10 @@ impl Switcher {
     pub(super) fn end_playlist(&self, s: &mut State, phase: Phase) {
         if s.playlist.busy() {
             self.log_playlist(s, phase);
+            if phase != Phase::Complete {
+                s.playlist
+                    .clear_cue("stopped", s.automation.clock, self.reporter.as_ref());
+            }
             s.playlist.active = None;
         }
     }
@@ -168,6 +191,10 @@ impl Switcher {
             || request.expected != s.version
             || request.automatic != s.automation.revision()
             || request.prior != s.playlist.revision()
+            || !request.cards.is_empty()
+            || request
+                .card_epoch
+                .is_some_and(|e| e != s.playlist.card_epoch || request.prepared.is_empty())
         {
             return Err(CHANGED);
         }
@@ -188,7 +215,10 @@ impl Switcher {
             transition: first.transition,
             wait: None,
         };
+        s.playlist
+            .clear_cue("replaced", sample, self.reporter.as_ref());
         s.playlist.active = Some(Run {
+            images: request.prepared,
             gate: request.gate,
             items,
             event,
@@ -232,6 +262,7 @@ impl Switcher {
         {
             return Err(CHANGED);
         }
+        let mut shift = 0;
         let phase = match operation {
             Operation::Pause if active.paused.is_none() => {
                 active.paused = Some(clock);
@@ -239,6 +270,7 @@ impl Switcher {
             }
             Operation::Resume => {
                 let at = active.paused.take().ok_or(CHANGED)?;
+                shift = clock.saturating_sub(at);
                 if matches!(active.event.wait, Some(Hold::Seconds { .. })) {
                     active.deadline = active
                         .deadline
@@ -252,6 +284,11 @@ impl Switcher {
             }
             _ => return Err(CHANGED),
         };
+        if shift > 0
+            && let Some(c) = &mut s.playlist.cue
+        {
+            c.due = c.due.saturating_add(shift);
+        }
         self.log_playlist(&mut s, phase);
         Ok(())
     }
@@ -307,6 +344,8 @@ impl Switcher {
             return;
         }
         self.log_playlist(s, Phase::Applied);
+        s.playlist
+            .applied(sample, s.version, self.reporter.as_ref());
         if !s.playlist.active.as_mut().unwrap().advance(sample) {
             self.end_playlist(s, Phase::Complete);
         } else {

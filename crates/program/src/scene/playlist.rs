@@ -4,6 +4,16 @@ use super::{MAX_SCENES, Scene, transition::Transition};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_ROUNDS: u32 = 999;
+pub const MAX_CARD_DELAY: u16 = 3600;
+
+pub fn delay_fits(seconds: u16, hold: Hold, last: bool) -> bool {
+    seconds <= MAX_CARD_DELAY
+        && (last
+            || match hold {
+                Hold::Seconds { seconds: duration } => u32::from(seconds) < duration,
+                Hold::MediaEnd { .. } => true,
+            })
+}
 pub const MAX_COMMAND: u64 = MAX_SCENES as u64 * 64 * 1024 + 8192;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

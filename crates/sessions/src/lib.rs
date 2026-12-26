@@ -299,6 +299,30 @@ impl Entry {
         // Only these fields are safe to persist. Never serialize raw monitor or command objects.
         let note = if let Some(source) = v["source"].as_str() {
             Some(("source".into(), source.into()))
+        } else if let Some(msg) = v.get("scene_card_event") {
+            let action = match msg["action"].as_str()? {
+                "armed" => "已安排",
+                "shown" => "显示",
+                "hidden" => "手动撤下",
+                "take" => "切场撤下",
+                "expired" => "计时结束",
+                "covered" => "进入备用",
+                "overridden" => "独立信息卡优先",
+                "detached" => "后台交接",
+                "stopped" => "轮播停止",
+                "replaced" => "新轮播替换",
+                _ => return None,
+            };
+            Some((
+                "scene_card".into(),
+                format!(
+                    "轮播 #{} · 第 {} 轮 · 第 {} 项 · {action} · {} ms",
+                    msg["run"].as_u64()?,
+                    msg["round"].as_u64()?,
+                    msg["index"].as_u64()?,
+                    msg["sample_48k"].as_u64()? / 48
+                ),
+            ))
         } else if let Some(msg) = v.get("card_event") {
             let action = match msg["action"].as_str()? {
                 "shown" => "显示",

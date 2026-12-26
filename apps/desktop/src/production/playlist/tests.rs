@@ -128,6 +128,7 @@ fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
         .iter()
         .enumerate()
         .map(|(i, _)| Entry {
+            cue: None,
             id: 1 + i as u32 % 2,
             hold: Hold::Seconds {
                 seconds: i as u32 + 2,
@@ -195,4 +196,105 @@ fn shipped_transition_tour_loads_on_a_fresh_deck_without_devices() {
     custom[0].background = [210, 122, 23];
     assert!(list.load(&file, &custom).is_err());
     assert_eq!(list.entries.len(), 16);
+}
+
+fn linked() -> (
+    Panel,
+    Vec<Scene>,
+    Vec<orange_program::scene::card::Spec>,
+    Value,
+) {
+    let scenes = orange_program::scene::Deck::default().scenes;
+    let cards: Vec<_> = ["private-alpha", "private-beta", "unused-private"]
+        .map(|text| orange_program::scene::card::Spec {
+            text: text.into(),
+            seconds: 8,
+            ..Default::default()
+        })
+        .into();
+    let mut panel = Panel::default();
+    panel.sync_cards(&cards);
+    for i in [0, 1, 0] {
+        let mut e = Entry::new(scenes[i].id);
+        e.cue = Some(cue::Link {
+            digest: cue::digest(&cards[i]),
+            delay_seconds: 1,
+        });
+        panel.entries.push(e);
+    }
+    let mut state = live();
+    state["card"] = json!({"revision":0});
+    state["scene"]["card_sync"] = json!({"version":1,"epoch":7,"revision":1});
+    (panel, scenes, cards, state)
+}
+
+#[test]
+fn linked_cards_require_consent_and_only_approved_used_text_reaches_the_worker() {
+    let (mut p, scenes, mut cards, s) = linked();
+    let review = p.freeze(&scenes, &s).unwrap();
+    assert_eq!(review.payload["playlist"]["cards"], json!(&cards[..2]));
+    assert!(!review.payload.to_string().contains("unused-private"));
+    assert_eq!(review.payload["playlist"]["items"][2]["cue"]["card"], 1);
+    assert_eq!(review.payload["playlist"]["card_epoch"], 7);
+    p.review = Some(review.clone());
+    assert!(p.submit(&scenes, &s, |_| panic!("no consent")).is_err());
+    p.text_confirmed = true;
+    let mut stale = s.clone();
+    stale["scene"]["card_sync"]["epoch"] = 8.into();
+    assert!(
+        p.submit(&scenes, &stale, |_| panic!("controller changed"))
+            .is_err()
+    );
+    cards.reverse();
+    p.sync_cards(&cards);
+    assert_eq!(p.freeze(&scenes, &s).unwrap(), review);
+    p.review = Some(review.clone());
+    p.text_confirmed = true;
+    cards[2].seconds = 7;
+    p.sync_cards(&cards);
+    assert!(p.submit(&scenes, &s, |_| panic!("replaced text")).is_err());
+    assert!(p.freeze(&scenes, &s).is_err());
+    p.entries[0].cue = None;
+    p.entries[2].cue = None;
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.text_confirmed = true;
+    assert!(
+        p.submit(&scenes, &s, |v| v["playlist"]["cards"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1)
+            .is_ok()
+    );
+}
+
+#[test]
+fn portable_settings_carry_no_text_and_linked_lists_reject_an_old_worker() {
+    let (mut p, scenes, cards, s) = linked();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cards.orange-playlist");
+    p.save(&path, &scenes).unwrap();
+    let value = std::fs::read_to_string(&path).unwrap();
+    assert!(!value.contains("private-"));
+    let mut v: Value = serde_json::from_str(&value).unwrap();
+    assert_eq!(v["version"], 2);
+    let mut other = Panel::default();
+    other.load(&path, &scenes).unwrap();
+    assert!(other.freeze(&scenes, &s).is_err());
+    other.sync_cards(&cards);
+    assert!(other.freeze(&scenes, &s).is_ok());
+    assert!(other.freeze(&scenes, &live()).is_err());
+    p.entries[0].cue.as_mut().unwrap().delay_seconds = 10;
+    assert!(p.freeze(&scenes, &s).is_err());
+    for (field, bad) in [
+        ("/version", json!(1)),
+        ("/items/0/entry/cue/digest", json!("A".repeat(64))),
+        ("/items/0/entry/cue/delay_seconds", json!(3601)),
+    ] {
+        let old = v.pointer(field).unwrap().clone();
+        *v.pointer_mut(field).unwrap() = bad;
+        std::fs::write(&path, v.to_string()).unwrap();
+        assert!(other.load(&path, &scenes).is_err());
+        *v.pointer_mut(field).unwrap() = old;
+    }
 }

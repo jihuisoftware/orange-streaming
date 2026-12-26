@@ -11,6 +11,7 @@ fn entry(id: u32) -> Item {
     Item {
         scene: Scene::new(id, format!("private-{id}")),
         captures: Bindings::new(),
+        cue: None,
         hold: Hold::Seconds { seconds: 1 },
         transition: Transition::default(),
     }
@@ -23,6 +24,9 @@ fn list(rounds: u32, prior: u64) -> Request {
         automatic: 0,
         rounds,
         items: vec![entry(2), entry(3)],
+        card_epoch: None,
+        cards: vec![],
+        prepared: vec![],
     }
 }
 fn snapshot(s: &Switcher) -> Value {
@@ -200,4 +204,145 @@ fn aborted_jobs_never_arm_a_new_run_even_with_identical_content() {
     s.start_playlist(list(0, revision(&s))).unwrap();
     s.finish_auto();
     assert_eq!(snapshot(&s)["event"]["phase"], "ended");
+}
+
+fn linked_request() -> Request {
+    let mut r = list(1, 0);
+    r.card_epoch = Some(0);
+    r.cards.push(orange_program::scene::card::Spec {
+        text: "private-card".into(),
+        seconds: 3,
+        ..Default::default()
+    });
+    for item in &mut r.items {
+        item.cue = Some(cue::Cue {
+            card: 1,
+            delay_seconds: 1,
+        });
+        item.hold = Hold::Seconds { seconds: 5 };
+    }
+    r
+}
+
+#[test]
+fn reject_out_of_range_dangling_or_untimed_cards_before_loading() {
+    linked_request().validate(None).unwrap();
+    for invalid in [0, 2, 255] {
+        let mut r = linked_request();
+        r.items[0].cue.as_mut().unwrap().card = invalid;
+        assert!(r.validate(None).is_err());
+    }
+    let mut r = linked_request();
+    r.items[0].cue.as_mut().unwrap().delay_seconds = 5;
+    assert!(r.validate(None).is_err());
+    let mut r = linked_request();
+    r.cards[0].seconds = 0;
+    assert!(r.validate(None).is_err());
+    let mut r = linked_request();
+    r.cards.push(r.cards[0].clone());
+    assert!(r.validate(None).is_err());
+    let mut r = linked_request();
+    r.card_epoch = None;
+    assert!(r.validate(None).is_err());
+    let mut r = linked_request();
+    r.items[1].cue.as_mut().unwrap().delay_seconds = 10;
+    r.validate(None).unwrap();
+    r.rounds = 2;
+    assert!(r.validate(None).is_err());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+async fn rendered() -> Request {
+    let mut r = linked_request();
+    r.validate(None).unwrap();
+    r.prepared = crate::cards::Controller::default()
+        .playlist_images(std::mem::take(&mut r.cards), Default::default())
+        .await
+        .unwrap();
+    r
+}
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn delay_and_fade_follow_the_paused_programme_and_retire_on_the_next_take() {
+    let s = current();
+    let run = s.start_playlist(rendered().await).unwrap();
+    loaded(&s);
+    let start = 3840;
+    apply(&s, start, 2);
+    loaded(&s);
+    let pause = start + 19200;
+    tick(&s, pause);
+    s.control_playlist(run, revision(&s), Operation::Pause, Some(4))
+        .unwrap();
+    tick(&s, pause + 480000);
+    assert!(s.card_frame(pause + 480000, Some(4), false).is_none());
+    assert_eq!(snapshot(&s)["card"]["remaining_ms"], 600);
+    s.control_playlist(run, revision(&s), Operation::Resume, Some(4))
+        .unwrap();
+    let due = start + 480000 + 48000;
+    assert!(s.card_frame(due - 1, Some(4), false).is_none());
+    tick(&s, due + 1920);
+    assert_eq!(
+        s.card_frame(due + 1920, Some(4), false).unwrap().elapsed,
+        1920
+    );
+    s.control_playlist(run, revision(&s), Operation::Pause, Some(4))
+        .unwrap();
+    tick(&s, due + 19200);
+    assert_eq!(
+        s.card_frame(due + 19200, Some(4), false).unwrap().elapsed,
+        1920
+    );
+    s.control_playlist(run, revision(&s), Operation::Resume, Some(4))
+        .unwrap();
+    s.control_playlist(run, revision(&s), Operation::Next, Some(4))
+        .unwrap();
+    apply(&s, due + 21120, 3);
+    assert!(s.dismiss_card(run, 1).is_err());
+    assert!(s.card_frame(due + 21120, Some(4), false).is_none());
+    assert!(s.card_frame(due + 21120 + 48000, Some(4), false).is_some());
+    assert!(
+        s.card_frame(due + 21120 + 48000 * 4, Some(4), false)
+            .is_none()
+    );
+    assert!(snapshot(&s)["card"].is_null());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn override_cover_dismissal_stop_and_background_never_restore_the_old_card() {
+    for mode in ["override", "cover", "dismiss", "stop", "background"] {
+        let s = current();
+        let run = s.start_playlist(rendered().await).unwrap();
+        loaded(&s);
+        apply(&s, 3840, 2);
+        loaded(&s);
+        let at = 3840 + 48000;
+        tick(&s, at);
+        assert!(s.card_frame(at, Some(4), false).is_some());
+        match mode {
+            "override" => assert!(s.card_frame(at + 1920, Some(4), true).is_none()),
+            "cover" => assert!(s.card_frame(at + 1920, None, false).is_none()),
+            "dismiss" => s.dismiss_card(run, 1).unwrap(),
+            "stop" => s
+                .control_playlist(run, revision(&s), Operation::Stop, None)
+                .unwrap(),
+            "background" => s.detach_cards(),
+            _ => unreachable!(),
+        }
+        assert!(s.card_frame(at + 3840, Some(4), false).is_none());
+        assert!(snapshot(&s)["card"].is_null());
+        if mode == "background" || mode == "override" {
+            let next = 3840 + 5 * 48000;
+            apply(&s, next, 3);
+            assert_eq!(
+                s.card_frame(next + 48000, Some(4), false).is_some(),
+                mode == "override"
+            );
+        }
+    }
+    let s = current();
+    let pending = rendered().await;
+    s.detach_cards();
+    assert!(s.start_playlist(pending).is_err());
 }

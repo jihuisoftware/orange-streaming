@@ -1,4 +1,6 @@
 use super::*;
+mod pet_street;
+pub(crate) use pet_street::install_pet_street;
 mod playlist;
 use crate::scene_studio::tests::{duck, edit, fixture, local_camera, no_native_data};
 use orange_program::{

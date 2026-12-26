@@ -115,6 +115,10 @@ enum Command {
     StartPlaylist {
         playlist: scenes::playlist::Request,
     },
+    HideSceneCard {
+        run: u64,
+        version: u64,
+    },
     EditPlaylist {
         run: u64,
         revision: u64,
@@ -513,6 +517,18 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
+        Command::HideSceneCard { run, version } => {
+            match room
+                .scenes
+                .as_ref()
+                .filter(|_| room.cards.is_some())
+                .ok_or("playlist unavailable")
+                .and_then(|s| s.dismiss_card(run, version))
+            {
+                Ok(()) => serde_json::json!({"dismissed":true}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
         Command::EditPlaylist {
             run,
             revision,
@@ -826,6 +842,7 @@ async fn management(
                 && let Some(s) = &room.scenes
             {
                 s.release_preload(None);
+                s.detach_cards();
             }
             Ok::<_, &'static str>(reply)
         })
@@ -975,7 +992,7 @@ async fn management_reply(
         return socket.write_all(b"{\"released\":true}\n").await;
     }
     if let Command::StartPlaylist { mut playlist } = cmd {
-        let result = (|| {
+        let result = async {
             if !independent() || !room.local_standby || *stop.borrow() {
                 return Err("playlist unavailable");
             }
@@ -986,12 +1003,14 @@ async fn management_reply(
                     .as_ref()
                     .and_then(|h| h.asset.content_digest().ok()),
             )?;
+            playlist.rasterize(&room).await?;
             let permit = room.standby.permit()?;
             if permit.revision() != playlist.gate || *stop.borrow() {
                 return Err("standby changed");
             }
             s.start_playlist(playlist)
-        })();
+        }
+        .await;
         let response = match result {
             Ok(run) => serde_json::json!({"playlist_run":run}),
             Err(error) => serde_json::json!({"error":error}),

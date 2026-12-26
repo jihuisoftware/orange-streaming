@@ -589,6 +589,9 @@ impl Switcher {
             self.end_playlist(&mut state, orange_program::scene::playlist::Phase::Failed);
             return None;
         }
+        state
+            .playlist
+            .clear_cue("take", sample, self.reporter.as_ref());
         state.applying = Some(Applying {
             scene: next.scene.clone(),
             transition: next.transition,
@@ -659,7 +662,7 @@ impl Switcher {
             .collect::<Vec<_>>();
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
-            "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }

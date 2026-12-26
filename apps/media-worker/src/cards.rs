@@ -51,14 +51,14 @@ struct Rotation {
     clock: rotation::Clock,
     slides: Vec<Arc<Images>>,
 }
-struct Images {
+pub(crate) struct Images {
     wide: Graphic,
     tall: Graphic,
-    duration: Option<u64>,
+    pub(crate) duration: Option<u64>,
 }
 pub struct Frame {
-    images: Arc<Images>,
-    elapsed: u64,
+    pub(crate) images: Arc<Images>,
+    pub(crate) elapsed: u64,
 }
 impl Frame {
     pub fn paint(&self, canvas: Canvas, rgba: &mut [u8]) {
@@ -251,6 +251,32 @@ impl Controller {
             rotation,
         });
         Ok(s.revision)
+    }
+    pub(crate) fn occupied(&self) -> bool {
+        self.state.lock().unwrap().current.is_some()
+    }
+    pub(crate) async fn playlist_images(
+        &self,
+        specs: Vec<Spec>,
+        resolution: Resolution,
+    ) -> Result<Vec<Arc<Images>>> {
+        if specs.len() > orange_program::scene::card::deck::MAX_CARDS {
+            return Err("invalid playlist card");
+        }
+        let permit = self
+            .preparation
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| "card unavailable")?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            specs
+                .iter()
+                .map(|spec| Self::prepare(spec, resolution).map(Arc::new))
+                .collect()
+        })
+        .await
+        .map_err(|_| "card unavailable")?
     }
     fn prepare(spec: &Spec, resolution: Resolution) -> Result<Images> {
         let build = |canvas| Graphic::build(spec, canvas, resolution).map_err(|_| "invalid card");

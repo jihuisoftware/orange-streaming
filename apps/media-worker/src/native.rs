@@ -705,6 +705,15 @@ async fn broadcast_scene<const N: usize>(
             .cards
             .as_ref()
             .and_then(|c| c.frame(room, sample, standby));
+        // Manual graphics and deck gaps reserve the same visual lane.
+        let linked = room.scenes.as_ref().and_then(|s| {
+            s.card_frame(
+                sample,
+                (!standby.active).then_some(standby.revision()),
+                card.is_some() || room.cards.as_ref().is_some_and(|c| c.occupied()),
+            )
+        });
+        let card = card.or(linked);
         for variant in &mut variants {
             if !standby.active {
                 programme.paint(variant.canvas, picture_time, &mut variant.rgba);

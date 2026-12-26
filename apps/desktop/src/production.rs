@@ -293,6 +293,7 @@ impl Panel {
         self.room_id = id;
         self.playlist = playlist::Panel::for_room(path);
         self.card_deck = card_deck::Panel::for_room(path);
+        self.playlist.sync_cards(self.card_deck.saved_cards());
         #[cfg(windows)]
         {
             self.saved_targets = saved_targets::Local::for_room(path, id);
@@ -848,7 +849,8 @@ impl Panel {
                 &mut self.playlist,
                 true,
             );
-            self.playlist.show(ui, editor, None, true);
+            self.playlist
+                .show(ui, editor, None, true, self.card_deck.saved_cards());
             self.card_deck.show(
                 ui,
                 self.profile.resolution,
@@ -1378,8 +1380,13 @@ impl Panel {
             &mut self.playlist,
             list_enabled && scene["playlist"]["active"] != true,
         );
-        if self.playlist.show(ui, editor, Some((run, s)), list_enabled)
-            || self.automatic.active(ui, run, s, !self.ending)
+        if self.playlist.show(
+            ui,
+            editor,
+            Some((run, s)),
+            list_enabled,
+            self.card_deck.saved_cards(),
+        ) || self.automatic.active(ui, run, s, !self.ending)
         {
             self.preload = Default::default();
         } else {

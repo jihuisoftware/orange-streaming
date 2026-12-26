@@ -1,5 +1,6 @@
 //! Independent scene playlists. The list is edited by scene number. Only a
 //! confirmed copy goes to this room's worker, never to a portable template.
+mod cue;
 pub(crate) mod preset;
 mod room;
 #[cfg(test)]
@@ -20,6 +21,8 @@ struct Entry {
     id: u32,
     hold: Hold,
     transition: Transition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cue: Option<cue::Link>,
 }
 impl Entry {
     fn new(id: u32) -> Self {
@@ -27,6 +30,7 @@ impl Entry {
             id,
             hold: Hold::Seconds { seconds: 10 },
             transition: Transition::default(),
+            cue: None,
         }
     }
     fn scene(self, scenes: &[Scene]) -> Result<&Scene, &'static str> {
@@ -51,6 +55,8 @@ struct Review {
 
 pub(super) struct Panel {
     entries: Vec<Entry>,
+    cards: cue::Library,
+    text_confirmed: bool,
     room: Option<room::Room>,
     rounds: u32,
     review: Option<Review>,
@@ -60,6 +66,8 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             entries: vec![],
+            cards: Default::default(),
+            text_confirmed: false,
             room: None,
             rounds: 1,
             review: None,
@@ -125,7 +133,11 @@ impl Panel {
         true
     }
 
+    pub(super) fn sync_cards(&mut self, cards: &[orange_program::scene::card::Spec]) {
+        self.cards.update(cards);
+    }
     pub(super) fn clear_review(&mut self) {
+        self.text_confirmed = false;
         self.review = None;
     }
     fn check(&self) -> Result<(), &'static str> {
@@ -135,7 +147,7 @@ impl Panel {
         if self.entries.len() > MAX_SCENES || self.rounds > MAX_ROUNDS {
             return Err("请检查场景数量和轮数");
         }
-        Ok(())
+        self.check_links()
     }
     fn freeze(&self, scenes: &[Scene], s: &Value) -> Result<Review, &'static str> {
         self.check()?;
@@ -167,12 +179,13 @@ impl Panel {
             }
             items.push(json!({"scene":scene,"captures":captures,"hold":step.hold,"transition":step.transition}));
         }
-        let payload = json!({"command":"start_playlist","playlist":{
+        let mut payload = json!({"command":"start_playlist","playlist":{
             "items":items,"rounds":self.rounds,"expected":live["version"].as_u64().ok_or(invalid)?,
             "gate":s["standby"]["revision"].as_u64().ok_or(invalid)?,
             "automatic":live["automatic"]["event"]["revision"].as_u64().unwrap_or(0),
             "prior":live["playlist"]["event"]["revision"].as_u64().unwrap_or(0)
         }});
+        self.attach(s, &mut payload)?;
         if serde_json::to_vec(&payload)
             .map_err(|_| "无法核对轮播内容")?
             .len() as u64
@@ -193,6 +206,10 @@ impl Panel {
         s: &Value,
         send: impl FnOnce(Value) -> bool,
     ) -> Result<(), &'static str> {
+        if self.has_links() && !self.text_confirmed {
+            return Err("请先确认随场信息卡文字");
+        }
+        self.text_confirmed = false;
         let approved = self.review.take().ok_or("请先核对场景轮播")?;
         if approved != self.freeze(scenes, s)? {
             return Err("列表、设备或本场状态已改变，请重新核对");
@@ -213,6 +230,9 @@ impl Panel {
             let taking = list["taking"] == true;
             let kind = if taking { "切入中" } else { "下一项" };
             ui.label(format!("{kind} · {name} · {}", e.transition.effect.label()));
+            if let Some(delay) = list["next_delay_seconds"].as_u64() {
+                ui.weak(format!("下一项切入 {delay} 秒后显示信息卡"));
+            }
             let captures = list["captures"].as_u64().unwrap_or(0);
             if captures > 0 {
                 let label = format!("待切画面含 {captures} 个采集图层，准备时会提前接入。");
@@ -266,6 +286,7 @@ impl Panel {
         len: usize,
         entry: &mut Entry,
         scenes: &[Scene],
+        cards: &cue::Library,
         last: bool,
     ) -> Option<Edit> {
         let mut action = None;
@@ -285,6 +306,7 @@ impl Panel {
                             .changed()
                         {
                             entry.hold = Hold::Seconds { seconds: 10 };
+                            entry.cue = None;
                         }
                     }
                 });
@@ -340,6 +362,7 @@ impl Panel {
         } else {
             ui.weak("最后一轮切入此项后保留画面，直播继续。");
         }
+        cards.row(ui, entry, last);
         if let Err(msg) = entry.scene(scenes) {
             ui.colored_label(ui.visuals().error_fg_color, msg);
         }
@@ -382,6 +405,9 @@ impl Panel {
                 }
             });
         }
+        if !self.entries.is_empty() {
+            ui.weak("可从本房间已保存的卡组选择随场信息卡。更换场景时会清除该项关联。");
+        }
         let mut action = None;
         let len = self.entries.len();
         egui::ScrollArea::vertical()
@@ -390,9 +416,15 @@ impl Panel {
             .show(ui, |ui| {
                 for (i, entry) in self.entries.iter_mut().enumerate() {
                     ui.push_id(i, |ui| {
-                        if let Some(edit) =
-                            Self::row(ui, i, len, entry, scenes, self.rounds == 1 && i + 1 == len)
-                        {
+                        if let Some(edit) = Self::row(
+                            ui,
+                            i,
+                            len,
+                            entry,
+                            scenes,
+                            &self.cards,
+                            self.rounds == 1 && i + 1 == len,
+                        ) {
                             action = Some(edit);
                         }
                     });
@@ -465,6 +497,7 @@ impl Panel {
                                 )
                             }
                         ));
+                        self.cards.review(ui, *entry);
                         for layer in &scene.layers {
                             if layer.needs_capture()
                                 && let orange_program::scene::Input::Capture { source, .. } =
@@ -496,7 +529,12 @@ impl Panel {
         editor: &Editor,
         live: Option<(&Run, &Value)>,
         enabled: bool,
+        cards: &[orange_program::scene::card::Spec],
     ) -> bool {
+        self.cards.update(cards);
+        if let Some((run, s)) = live {
+            cue::live(ui, s, run);
+        }
         if let Some((run, s)) = live
             && let Some(e) = event(s)
         {
@@ -526,7 +564,7 @@ impl Panel {
                     && self.freeze(&scenes, snapshot).ok() != self.review
                 {
                     self.clear_review();
-                    self.note = "场景或设备发生变化，原确认已失效。".into();
+                    self.note = "场景、设备或随场卡片状态发生变化，请重新核对。".into();
                 }
                 if let (Some((run, snapshot)), true) = (live, self.review.is_some()) {
                     if self.changed_scenes(&scenes) {
@@ -536,8 +574,12 @@ impl Panel {
                         );
                     }
                     self.check_list(ui, &scenes);
+                    let ready = self.confirm_cards(ui, snapshot);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("确认开始轮播").clicked() {
+                        if ui
+                            .add_enabled(ready, egui::Button::new("确认开始轮播"))
+                            .clicked()
+                        {
                             match self.submit(&scenes, snapshot, |cmd| run.try_command(cmd)) {
                                 Ok(()) => {
                                     sent = true;
@@ -563,6 +605,7 @@ impl Panel {
                         {
                             match self.freeze(&scenes, snapshot) {
                                 Ok(review) => {
+                                    self.text_confirmed = false;
                                     self.review = Some(review);
                                     self.note.clear();
                                 }

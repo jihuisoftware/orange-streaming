@@ -40,7 +40,31 @@ fn requires_new_effect(t: Transition) -> bool {
 }
 
 impl Preset {
+    pub(crate) fn needs_cards(&self) -> bool {
+        self.items.iter().any(|i| i.entry.cue.is_some())
+    }
+    pub(crate) fn check_cards(
+        &self,
+        deck: Option<&orange_program::scene::card::deck::Deck>,
+    ) -> Result<(), &'static str> {
+        if !self.needs_cards() {
+            return Ok(());
+        }
+        let deck = deck.ok_or("随场信息卡需要匹配的卡组")?;
+        deck.validate()?;
+        let mut library = cue::Library::default();
+        library.update(&deck.cards);
+        for link in self.items.iter().filter_map(|i| i.entry.cue) {
+            if library.get(link).is_none() {
+                return Err("随场信息卡与卡组不匹配");
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self.needs_cards() {
+            return "0.2.104";
+        }
         if self
             .items
             .iter()
@@ -61,7 +85,7 @@ impl Preset {
             });
         }
         Ok(Self {
-            version: 1,
+            version: if panel.has_links() { 2 } else { 1 },
             rounds: panel.rounds,
             items,
         })
@@ -99,15 +123,30 @@ impl Preset {
                     step.id,
                     step.transition.effect.label()
                 ));
+                if let Some(cue) = step.cue {
+                    ui.weak(format!("随场卡片 · 切入后 {} 秒显示", cue.delay_seconds));
+                }
             }
         });
     }
     fn validate(&self) -> Result<(), &'static str> {
-        if self.version != 1 || self.rounds > MAX_ROUNDS || !(1..=MAX_SCENES).contains(&self.len())
+        let required = if self.needs_cards() { 2 } else { 1 };
+        if self.version != required
+            || self.rounds > MAX_ROUNDS
+            || !(1..=MAX_SCENES).contains(&self.len())
         {
             return Err("轮播设置的版本、数量或轮数无效");
         }
-        for r in &self.items {
+        for (index, r) in self.items.iter().enumerate() {
+            if let Some(link) = r.entry.cue
+                && !orange_program::scene::playlist::delay_fits(
+                    link.delay_seconds,
+                    r.entry.hold,
+                    self.rounds == 1 && index + 1 == self.items.len(),
+                )
+            {
+                return Err("随场卡片延时与停留时间不符");
+            }
             if r.entry.id == 0
                 || r.entry.transition.validate().is_err()
                 || !r.entry.hold.valid()
@@ -188,6 +227,37 @@ impl Preset {
         self.write(&folder.join(ROOM_FILE), false)
     }
     #[cfg(test)]
+    pub(crate) fn linked_example(
+        scenes: &[Scene],
+        deck: &orange_program::scene::card::deck::Deck,
+    ) -> Self {
+        let mut list = Panel::default();
+        list.cards.update(&deck.cards);
+        let effects = [
+            Effect::Cut,
+            Effect::PushUp,
+            Effect::PushLeft,
+            Effect::IrisOpen,
+        ];
+        for ((scene, spec), effect) in scenes.iter().zip(&deck.cards).zip(effects) {
+            list.entries.push(Entry {
+                id: scene.id,
+                hold: Hold::Seconds {
+                    seconds: u32::from(spec.seconds) + 3,
+                },
+                transition: Transition {
+                    effect,
+                    duration_ms: if effect == Effect::Cut { 0 } else { 800 },
+                },
+                cue: Some(cue::Link {
+                    digest: cue::digest(spec),
+                    delay_seconds: 1,
+                }),
+            });
+        }
+        Self::snapshot(&list, scenes).unwrap()
+    }
+    #[cfg(test)]
     pub(crate) fn fixture(scenes: &[Scene], ids: &[u32], rounds: u32) -> Self {
         let mut entries: Vec<_> = ids.iter().map(|&id| Entry::new(id)).collect();
         for (index, entry) in entries.iter_mut().enumerate() {
@@ -265,7 +335,11 @@ impl Panel {
                     .into();
             }
         });
-        if self
+        if self.has_links() {
+            ui.weak(
+                "随场卡需用 0.2.104 或更新版本。轮播文件只含卡片摘要和延时，请另行导出配套卡组。",
+            );
+        } else if self
             .entries
             .iter()
             .any(|e| requires_new_effect(e.transition))

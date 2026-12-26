@@ -1,6 +1,6 @@
 # Preparing and rotating live cards
 
-The independent studio can prepare up to 12 cards before recording or streaming. The list belongs to one local room. It works without a model, avatar, chat connection or camera. It is separate from the [scene playlist](studio-output.md#场景轮播) and the [live comment editor](live-cards.md).
+The independent studio can prepare up to 12 cards before recording or streaming. The list belongs to one local room. It works without a model, avatar, chat connection or camera. Run the deck on its own or [attach saved cards to scene playlist items](scene-cards.md). The [live comment editor](live-cards.md) stays separate.
 
 ## Try the Pet Street example
 
@@ -27,7 +27,7 @@ The sample alternates upper and lower cards in four colors. Two rounds last 93 s
 
 The [storage layer](../apps/desktop/src/production/chat/cards/deck/storage.rs) reads bounded files, validates each item and uses a temporary file for atomic replacement. Reopening, restoring and importing do not arm a show. Unsaved changes block a room switch and prompt before closing. An unreadable original or concurrent edit prevents replacement. Export the draft to a new file and reopen the room to reconcile the changes.
 
-Profile backups include saved decks. The restore preview shows counts without revealing text. A room handoff excludes the deck by default. Select **同时移交已保存的卡组和文字原文** to include a snapshot of the saved text. The recipient can inspect the list before import. Files containing a deck require version 0.2.103 or later. Without a deck the exporter retains the previous room format. No deck is embedded in a single scene file.
+Profile backups include saved decks. The restore preview shows counts without revealing text. A room handoff excludes the deck by default. Select **同时移交已保存的卡组和文字原文** to include a snapshot of the saved text. The recipient can inspect the list before import. Files containing a deck require version 0.2.103 or later. Files with scene card links require 0.2.104 or later. Without a deck the exporter retains the previous room format. No deck is embedded in a single scene file.
 
 ## Implementation and local checks
 
@@ -42,7 +42,7 @@ cargo test --locked --workspace --bin orange-streaming -- chat::cards::deck:: ca
 The optional Windows test exercises the packaged worker, synthetic messages, an MP4 recorder and two FFmpeg listeners on loopback. Use an empty scratch directory.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.103/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.104/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/card-deck-103).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::deck::tests:: --include-ignored --test-threads=1 --nocapture

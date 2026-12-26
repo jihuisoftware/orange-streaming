@@ -270,7 +270,7 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                 }
                 let draft = src.join("draft.json");
                 let cards = src.join(crate::production::card_deck::storage::FILE);
-                if exists(&cards, false)? {
+                let card_deck = if exists(&cards, false)? {
                     if fs::metadata(&cards)?.len()
                         > crate::production::card_deck::storage::MAX_BYTES
                     {
@@ -282,7 +282,10 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                     )?;
                     files.contents.card_decks += 1;
                     files.contents.prepared_cards += deck.cards.len() as u64;
-                }
+                    Some(deck)
+                } else {
+                    None
+                };
                 let playlist = src.join(crate::production::playlist::preset::ROOM_FILE);
                 let list = if exists(&playlist, false)? {
                     if fs::metadata(&playlist)?.len()
@@ -304,13 +307,15 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                     let deck: Deck = serde_json::from_reader(io::BufReader::new(file))?;
                     files.contents.saved_scenes += deck.scenes.len() as u64;
                     if let Some(list) = &list
-                        && list.check(&deck.scenes).is_err()
+                        && (list.check(&deck.scenes).is_err()
+                            || list.check_cards(card_deck.as_ref()).is_err())
                     {
                         files.contents.stale_playlists += 1;
                     }
                     check_scene(&check, deck)?;
                 } else if let Some(list) = &list
-                    && list.check(&Deck::default().scenes).is_err()
+                    && (list.check(&Deck::default().scenes).is_err()
+                        || list.check_cards(card_deck.as_ref()).is_err())
                 {
                     files.contents.stale_playlists += 1;
                 }

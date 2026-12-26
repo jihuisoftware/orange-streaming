@@ -16,6 +16,8 @@ mod rooms;
 mod rotation;
 #[cfg(windows)]
 mod saved;
+#[cfg(any(windows, target_os = "macos"))]
+mod scene_cards;
 mod timed;
 use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};

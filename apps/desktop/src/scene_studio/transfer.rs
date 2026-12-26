@@ -104,6 +104,7 @@ impl Header {
         self.deck.validate()?;
         if let Some(list) = &self.playlist {
             list.check(&self.deck.scenes)?;
+            list.check_cards(self.cards.as_ref())?;
         }
         if let Some(cards) = &self.cards {
             cards.validate()?;
@@ -454,6 +455,17 @@ impl Outgoing {
             ),
             Err(_) => (None, Some("无法读取已保存的卡组，本次只移交其他房间内容。")),
         };
+        let (playlist, playlist_note) = if playlist
+            .as_ref()
+            .is_some_and(|p| p.check_cards(available_cards.as_ref()).is_err())
+        {
+            (
+                None,
+                Some("已保存的轮播与卡组不匹配，请重选随场卡并保存后再移交轮播。"),
+            )
+        } else {
+            (playlist, playlist_note)
+        };
         let mut presenter = Plan::load(&folder.join("presenter.json"))?;
         let selected = studio.editor.programme_host().cloned();
         if let Some(actor) = &selected {
@@ -483,9 +495,10 @@ impl Outgoing {
         })
     }
 }
-fn describe_cards(ui: &mut egui::Ui, deck: &CardDeck) {
+fn describe_cards(ui: &mut egui::Ui, deck: &CardDeck, linked: bool) {
+    let minimum = if linked { "0.2.104" } else { "0.2.103" };
     ui.label(format!(
-        "含 {} 张信息卡原文，需用 0.2.103 或更新版本打开。导入不会启动轮播。",
+        "含 {} 张信息卡原文，需用 {minimum} 或更新版本打开。导入不会启动轮播。",
         deck.cards.len()
     ));
     ui.collapsing("核对卡组文字与时长", |ui| {
@@ -546,7 +559,11 @@ impl Panel {
         self.note.clear();
         match source {
             Ok(room) => {
-                self.include_playlist = room.header.playlist.is_some();
+                self.include_playlist = room
+                    .header
+                    .playlist
+                    .as_ref()
+                    .is_some_and(|list| !list.needs_cards());
                 self.outgoing = Some(Box::new(room));
             }
             Err(e) => self.note = e.to_string(),
@@ -661,11 +678,28 @@ impl Panel {
             if let Some(deck) = &source.available_cards {
                 ui.checkbox(&mut self.include_cards, "同时移交已保存的卡组和文字原文");
                 if self.include_cards {
-                    describe_cards(ui, deck);
+                    describe_cards(
+                        ui,
+                        deck,
+                        self.include_playlist
+                            && source
+                                .header
+                                .playlist
+                                .as_ref()
+                                .is_some_and(|list| list.needs_cards()),
+                    );
                 }
             }
             if let Some(list) = &source.header.playlist {
-                ui.checkbox(&mut self.include_playlist, "包含本房间保存的轮播");
+                let ready = !list.needs_cards() || self.include_cards;
+                if !ready {
+                    self.include_playlist = false;
+                    ui.weak("此轮播关联了信息卡。请先勾选移交卡组，再决定是否同时移交轮播。");
+                }
+                ui.add_enabled(
+                    ready,
+                    egui::Checkbox::new(&mut self.include_playlist, "包含本房间保存的轮播"),
+                );
                 if self.include_playlist {
                     list.describe(ui, &source.header.deck.scenes);
                     if !self.include_cards {
@@ -716,7 +750,15 @@ impl Panel {
         if let Some(import) = &mut self.incoming {
             import.header.describe(ui);
             if let Some(deck) = &import.header.cards {
-                describe_cards(ui, deck);
+                describe_cards(
+                    ui,
+                    deck,
+                    import
+                        .header
+                        .playlist
+                        .as_ref()
+                        .is_some_and(|list| list.needs_cards()),
+                );
             }
             if let Some(list) = &import.header.playlist {
                 list.describe(ui, &import.header.deck.scenes);
