@@ -12,7 +12,7 @@ pub(crate) mod external;
 pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod monitor;
-mod playlist;
+pub(crate) mod playlist;
 mod preload;
 mod publication;
 mod record_live;
@@ -283,7 +283,7 @@ impl Panel {
         self.planner = Default::default();
         self.timer = Default::default();
         self.room_id = id;
-        self.playlist = Default::default();
+        self.playlist = playlist::Panel::for_room(path);
         #[cfg(windows)]
         {
             self.saved_targets = saved_targets::Local::for_room(path, id);
@@ -310,6 +310,9 @@ impl Panel {
     #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn preferred_actor(&self) -> Option<&str> {
         self.host.preferred_actor()
+    }
+    pub(crate) fn unsaved_playlist(&self) -> bool {
+        self.playlist.dirty()
     }
     pub fn unsaved_host(&self) -> bool {
         self.host.dirty()
@@ -478,6 +481,10 @@ impl Panel {
             }
         }
         ui.toggle_value(&mut self.open, "录制与推流");
+        if self.unsaved_playlist() {
+            ui.weak("轮播未保存")
+                .on_hover_text("在本机场景的「场景轮播」中保存到房间或撤销修改。");
+        }
         if !self.open {
             self.publication.cancel();
             self.timer.clear_review();

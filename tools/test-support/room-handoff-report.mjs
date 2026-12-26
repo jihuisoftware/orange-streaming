@@ -23,8 +23,12 @@ for (const row of [send,edit,verify]) {
     assert.equal(row.rebind_voices,1);
     assert.equal(row.scenes,4);
 }
-function check(phase,received) {
-    const path = join(root,phase,"room.orange-room");
+const withPlaylist = Boolean(send.playlist);
+for (const row of [send,edit,verify]) {
+    assert.equal(Boolean(row.playlist), withPlaylist);
+}
+function check(phase,received,playlist=false) {
+    const path = join(root,phase,playlist ? "playlist.orange-room" : "room.orange-room");
     assert.ok(statSync(path).size < 16 * 1024 * 1024);
     const bytes = readFileSync(path);
     assert.equal(hash(bytes),received.sha256);
@@ -37,12 +41,13 @@ function check(phase,received) {
         return value;
     };
     const field = () => take(take(4).readUInt32LE());
-    assert.equal(take(8).toString(),"ORROOM01");
+    assert.equal(take(8).toString(),playlist ? "ORROOM02" : "ORROOM01");
     const data = field();
     assert.equal(hash(data),take(32).toString("hex"));
     const manifest = JSON.parse(data.toString("utf8"));
     assert.deepEqual(manifest.video,{resolution:"p1080",rate:"fps30",bitrate_kbps:5400,encoder:null});
-    assert.deepEqual(manifest.actors,[received.actor_digest]);
+    assert.deepEqual(manifest.actors,[send.actor_digest]);
+    assert.equal(Object.hasOwn(manifest, "playlist"), playlist);
     assert.equal(manifest.presenter.confirm_voice.length,1);
     for (const profile of Object.values(manifest.presenter.sheet.presenters)) {
         assert.equal(profile.voice.id,"");
@@ -65,6 +70,38 @@ function check(phase,received) {
 }
 const original = check("send",send);
 const edited = check("edit",verify);
+let playlist;
+if (withPlaylist) {
+    const sent = check("send",send.playlist,true);
+    const returned = check("edit",verify.playlist,true);
+    const ids = [[1,2,1,4],[2,4,2,1]];
+    assert.equal(send.playlist.sha256,edit.playlist.sha256);
+    assert.notEqual(edit.playlist.sha256,verify.playlist.sha256);
+    for(const row of [send,edit,verify]) {
+        assert.equal(row.playlist.output_started,false);
+        assert.equal(row.playlist.room_reopened,true);
+        assert.equal(row.playlist.bindings,0);
+        assert.equal(row.playlist.entries,4);
+        assert.equal(row.playlist.rounds,row === verify ? 3 : 2);
+    }
+    for(const [idx,manifest] of [sent,returned].entries()) {
+        const {playlist:order, ...rest} = manifest;
+        assert.deepEqual(rest,idx ? edited : original);
+        // The fixture uses only integer fields. Check each fingerprint
+        // independently against the portable scene, including repeated IDs.
+        const items = ids[idx].map((id,i) => {
+            const scene = manifest.deck.scenes.find(s => s.id===id);
+            assert.ok(scene);
+            const transition = i===1 ? {effect:"dissolve",duration_ms:400} : {effect:"cut",duration_ms:0};
+            return {entry:{id,hold:{kind:"seconds",seconds:i+1},transition},
+                scene_sha256:hash(Buffer.from(JSON.stringify(scene),"utf8"))};
+        });
+        assert.deepEqual(order,{version:1,rounds:idx+2,items});
+    }
+    playlist={entries:4,rounds:[2,3],scene_ids:ids,
+        sha256:[send.playlist.sha256,verify.playlist.sha256],
+        sizes:[send.playlist.bytes,verify.playlist.bytes],bindings:0,output_started:false};
+}
 const selected = original.deck.scenes.find(scene => scene.id===original.deck.selected);
 selected.layers[6].input.text = "你好，欢迎回到直播间";
 selected.layers[7].portrait.crop = {x:80,y:50,w:810,h:900};
@@ -73,7 +110,7 @@ original.presenter.opening = "移交后试播";
 assert.deepEqual(original,edited);
 const result = {
     version:send.version, stages:[send,edit,verify].map(({os,arch}) => ({os,arch})),
-    mac_native_edit:edit.os==="macos",sha256:[send.sha256,verify.sha256],
+    mac_native_edit:edit.os==="macos",sha256:[send.sha256,verify.sha256],playlist,
     sizes:[send.bytes,verify.bytes], scenes:4, distinct_images:2, distinct_media:1, bundled_actors:1,
     changed:["opening","text","portrait_camera_crop","landscape_avatar_x"],
 };

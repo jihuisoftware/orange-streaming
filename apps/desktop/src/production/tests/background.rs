@@ -23,7 +23,13 @@ pub(super) fn detach(panel: &mut Panel) {
 }
 
 pub(super) fn reopen(editor: &mut Editor) -> Panel {
+    reopen_room(editor, 1)
+}
+pub(super) fn reopen_room(editor: &mut Editor, room: i64) -> Panel {
     let mut next = Panel::new(editor).unwrap();
+    if room != 1 {
+        next.bind_room(room, &root().join("rooms").join(room.to_string()));
+    }
     next.exe = path("ORANGE_TEST_MEDIA_WORKER");
     let ctx = egui::Context::default();
     let until = Instant::now() + Duration::from_secs(6);
@@ -50,7 +56,13 @@ pub(super) fn reopen(editor: &mut Editor) -> Panel {
 pub(super) struct Cleanup;
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        if let Ok(Some(link)) = worker::Attachment::discover(root(), 1)
+        drop(RoomCleanup(1));
+    }
+}
+pub(super) struct RoomCleanup(pub i64);
+impl Drop for RoomCleanup {
+    fn drop(&mut self) {
+        if let Ok(Some(link)) = worker::Attachment::discover(root(), self.0)
             && let Ok(run) = link.attach(Default::default())
         {
             run.stop();

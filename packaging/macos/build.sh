@@ -174,6 +174,9 @@ if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     node tools/test-support/automatic-scenes.mjs "$out/auto-take" > "$out/automatic-scenes.json"
     ORANGE_OUTPUT_TEST_HOME="$out/rotation" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rotation::two_passes_run_in_background_with_exact_media_boundaries -- --ignored --exact --nocapture
     node tools/test-support/scene-playlist.mjs "$out/rotation" > "$out/scene-playlist.json"
+    mkdir "$out/restored-lists"
+    ORANGE_OUTPUT_TEST_HOME="$out/restored-lists" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture
+    node tools/test-support/scene-playlist.mjs "$out/restored-lists" restored > "$out/restored-playlists.json"
     cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::independent_dual_output -- --exact --ignored --nocapture --test-threads=1
     test -s "$out/output/dual/result.json"
     cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::passthrough::external_relay_reconnects_and_preserves_original_packets -- --exact --ignored --nocapture

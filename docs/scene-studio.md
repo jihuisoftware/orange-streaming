@@ -92,6 +92,10 @@ Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-str
 
 ## 房间移交
 
+**随房间移交轮播**　独立工作台会预选「包含本房间保存的轮播」。展开清单可核对顺序、轮数和等待条件。编辑中未保存的修改不会打包。已保存的版本与场景内容不一致时，面板会提示本次不包含轮播。需要一起移交时，先回到「录制与推流 → 场景轮播」核对并保存，再重新打开导出面板。
+
+带轮播的房间包需用 0.2.98 或更新版本接收。给旧版使用时取消勾选即可导出原格式，不影响本地保存的列表。没有保存轮播的房间、旧 Windows 房间仍按原格式导出。收件人导入时可以展开核对，只有校验通过才会创建新房间。
+
 房间包 `.orange-room` 适合将旧 Windows 房间带到独立工作台，也可用于 Windows 和 Mac 之间的整房间移交。只需交换一个场景时，继续使用 `.orange-scene`。
 
 1. **从旧 Windows 房间导出**　选择房间并保存修改，点顶栏「导出房间包」。在独立工作台，点「房间移交 → 导出当前房间」。核对房间名、场景、节目和视频规格。导出使用打开移交面板时已保存的内容。
@@ -109,7 +113,7 @@ Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-str
 - 本窗口空闲时可确认切换。未保存的节目单、试录、文件处理或正在播出会阻止切换。目标房间已被占用或者草稿损坏时，保留原房间。
 - 已经[转入后台](studio-output.md#后台继续和接回)的房间可点「接回后台」。原编辑窗口仍打开时草稿锁会阻止重复接管。工作台只连接原媒体进程，不重新开播。草稿损坏或无法重开时，可使用[资料管理中的后台控制](studio-output.md#草稿无法打开时管理后台播出)。
 - 使用「新窗口打开」可以并行输出。每个房间有独立的草稿锁、媒体进程、会话、采集授权与控制凭据。房间列表按场次记录刷新时长和发送状态。状态滞后时请在对应窗口与观看端核对。「场次与录像」按当前编号查询。两个窗口共享同一台电脑的编码、设备和磁盘资源，实际容量需在目标机测量。
-- 1 号房间继续使用 `SceneStudio` 根目录的 `draft.json` 和 `presenter.json`。新房间使用 `rooms/<编号>/`。同一操作系统用户的房间共享内容寻址素材库和场次数据库。目录清单 `rooms.json` 在首次新建或更名时生成。使用「保存本房间视频规格」写入本房间的 `video.json`，不会保存平台密钥。备份时先结束后台输出并退出所有窗口。
+- 1 号房间继续使用 `SceneStudio` 根目录的 `draft.json`、`presenter.json` 和可选的 `playlist.json`。新房间使用 `rooms/<编号>/`。同一操作系统用户的房间共享内容寻址素材库和场次数据库。目录清单 `rooms.json` 在首次新建或更名时生成。使用「保存本房间视频规格」写入本房间的 `video.json`，不会保存平台密钥。备份时先结束后台输出并退出所有窗口。
 - 这些是单用户的本机房间，与原 Windows 房间和团队服务分开，不提供跨用户访问控制。
 
 ### 两个房间与四路回环复验
@@ -148,6 +152,27 @@ Mac 本机构建选择回环复验时另建独立的 `rooms` 目录。结果文�
 独立编辑器的「调音台」可以连接麦克风与系统声音，预演三路混音，试录并保存 WAV。若使用「解除全部预览绑定」，请留意它只影响画面来源。音频输入及试听需使用「断开预览音频」。[声音设置、回声防护和试录](sound-desk.md)
 
 Mac 开发包暂以 macOS 14.0 为最低构建目标。独立工作台、媒体进程和角色进程均有 Mac 构建路径，已接入媒体输入、H.264、AAC、录像、RTMP 输出和[本机外部接流](studio-output.md#外部-rtmp-接流)。两端共用独立工作台的本机多房间管理。已接入[本机按键语音提问](studio-output.md#中文语音提问)的权限和离线识别路径。两端共用团队工作台，已接入 Windows 旧房间的内容移交。Mac 端启动、权限、编码、实际画面与声音仍需原生验证。
+
+## 轮播随房间移交复验
+
+在 Windows 工作区根目录准备 FFmpeg 和免安装版。第一组会把合成的旧房间包和带轮播的新房间包分别送出、修改和回读。这里用 `rehearsal` 在 Windows 模拟中间编辑步骤。GitHub 原生任务另在 Apple 芯片与 Intel Mac 上执行编辑，再交回 Windows 核对。下面的同机结果不能用于判定 Mac 通过。
+
+```powershell
+$exchange = "target/interop/room-playlist-098"
+node tools/test-support/native-handoff.mjs send windows $exchange
+node tools/test-support/native-handoff.mjs edit rehearsal $exchange
+node tools/test-support/native-handoff.mjs verify rehearsal $exchange
+```
+
+第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
+
+```powershell
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.98/orange-media-worker.exe).Path
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
+cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture
+node tools/test-support/scene-playlist.mjs $env:ORANGE_OUTPUT_TEST_HOME restored
+```
 
 ## 旧房间移交复验
 

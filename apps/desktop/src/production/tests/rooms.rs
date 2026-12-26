@@ -338,3 +338,10 @@ fn two_rooms(rescue: bool) {
     )
     .unwrap();
 }
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "temporary source and target profiles, real workers and two local FFmpeg listeners"]
+fn restored_playlists_require_confirmation_then_follow_the_transferred_media() {
+    super::rotation::restored_rotation();
+}

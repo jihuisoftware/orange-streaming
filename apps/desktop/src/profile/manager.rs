@@ -316,6 +316,19 @@ impl Manager {
                 "主持人设置 {} · 视频规格 {}",
                 data.presenter_sheets, data.video_profiles
             ));
+            ui.label(format!(
+                "场景轮播 {} 份 · {} 项",
+                data.playlists, data.playlist_entries
+            ));
+            if data.stale_playlists > 0 {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!(
+                        "{} 份轮播与场景版本不匹配，恢复后请先核对引用。",
+                        data.stale_playlists
+                    ),
+                );
+            }
             match backup.available {
                 Some(free) if free < data.payload_bytes => {
                     ui.colored_label(

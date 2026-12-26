@@ -1,4 +1,5 @@
 use super::*;
+mod playlist;
 use crate::scene_studio::tests::{duck, edit, fixture, local_camera, no_native_data};
 use orange_program::{
     presenter::Presenter,
@@ -79,6 +80,7 @@ fn fixture_header(base: &Path) -> Header {
             encoder: Some(ENCODER.into()),
         },
         actors: BTreeSet::new(),
+        playlist: None,
     }
 }
 
@@ -88,6 +90,7 @@ fn original(base: &Path) -> Outgoing {
         profile: base.into(),
         store: ImageStore::new(base),
         selected: None,
+        playlist_note: None,
     }
 }
 
@@ -319,7 +322,7 @@ fn native_room_handoff() {
     fs::create_dir(&dir).unwrap();
     let package = dir.join(FILE);
     let input = || PathBuf::from(std::env::var_os("ORANGE_ROOM_IN").unwrap());
-    let report = match stage.as_str() {
+    let mut report = match stage.as_str() {
         #[cfg(windows)]
         "send" => {
             legacy(&package);
@@ -329,6 +332,9 @@ fn native_room_handoff() {
         "verify" => receive(&input(), None, true),
         _ => panic!("invalid handoff stage"),
     };
+    if std::env::var_os("ORANGE_ROOM_WITH_PLAYLIST").is_some() {
+        report["playlist"] = playlist::exchange(&stage, &dir);
+    }
     eprintln!("{report}");
     fs::write(
         dir.join("room.json"),
@@ -398,3 +404,5 @@ fn handoff_is_available_before_recording_and_skips_hardware_and_unknown_roles() 
     header.presenter.preferred_actor = Some("../folder".into());
     assert!(header.validate().is_err());
 }
+
+pub(crate) use playlist::move_to as move_playlist;

@@ -188,3 +188,49 @@ fn studio_room_catalog_and_shared_media_restore_together() -> Result<()> {
     assert!(run("--verify-backup", &root, &backup).is_err());
     Ok(())
 }
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn backup_restores_per_room_playlists_and_flags_stale_refs_without_losing_them() -> Result<()> {
+    use crate::production::playlist::preset::{Preset, ROOM_FILE};
+    use crate::scene_studio::rooms::Catalog;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("用户");
+    let studio = root.join("SceneStudio");
+    fs::create_dir_all(&studio)?;
+    let (catalog, id) = Catalog::edit(&studio, None, "副本")?;
+    let second = catalog.path(&studio, id)?;
+    fs::create_dir_all(&second)?;
+    let mut deck = Deck::default();
+    let first = Preset::fixture(&deck.scenes, &[1, 2, 1], 3);
+    let other = Preset::fixture(&deck.scenes, &[2, 1], 0);
+    first.install(&studio, &deck.scenes)?;
+    other.install(&second, &deck.scenes)?;
+    deck.scenes[0].background = [222, 23, 77];
+    fs::write(second.join("draft.json"), serde_json::to_vec(&deck)?)?;
+    let target = tmp.path().join("backup");
+    run("--backup-profile", &root, &target)?;
+    run("--verify-backup", &root, &target)?;
+    let output = tmp.path().join("summary.json");
+    inspect(&target, &output)?;
+    let info: serde_json::Value = serde_json::from_slice(&fs::read(&output)?)?;
+    assert_eq!(info["contents"]["playlists"], 2);
+    assert_eq!(info["contents"]["playlist_entries"], 5);
+    assert_eq!(info["contents"]["stale_playlists"], 1);
+    assert!(!info.to_string().contains("scene_sha256"));
+    fs::rename(&root, tmp.path().join("original"))?;
+    run("--restore-profile", &root, &target)?;
+    assert_eq!(Preset::read_room(&studio)?, Some(first));
+    assert_eq!(Preset::read_room(&second)?, Some(other.clone()));
+    assert!(other.check(&deck.scenes).is_err());
+    let file = target.join("SceneStudio").join(ROOM_FILE);
+    let mut raw: serde_json::Value = serde_json::from_slice(&fs::read(&file)?)?;
+    raw["items"][0]["scene_sha256"] = "not a digest".into();
+    fs::write(file, serde_json::to_vec(&raw)?)?;
+    assert!(run("--verify-backup", &root, &target).is_err());
+    fs::write(second.join(ROOM_FILE), b"{}")?;
+    let invalid = tmp.path().join("invalid");
+    assert!(run("--backup-profile", &root, &invalid).is_err());
+    assert!(!invalid.exists());
+    Ok(())
+}

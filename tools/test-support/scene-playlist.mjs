@@ -5,7 +5,7 @@ import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import {readFileSync,readdirSync} from "node:fs";
 
-assert.equal(process.argv.length,3);
+assert.ok(process.argv.length===3 || (process.argv.length===4 && process.argv[3]==="restored"));
 const root=process.argv[2];
 const version=readFileSync("Cargo.toml","utf8").match(/^version = "([0-9.]+)"/m)[1];
 const tool=name=>join(process.env.FFMPEG_BIN??"",name+(process.platform==="win32"?".exe":""));
@@ -18,6 +18,9 @@ function verify(fps){
     assert.equal(result.version,version);
     assert.equal(result.fps,fps);
     assert.equal(result.rounds,2);
+    const restored=process.argv[3]==="restored";
+    assert.equal(result.restored,restored);
+    assert.equal(result.room,restored?(fps===25?2:3):1);
     assert.ok(result.same_connections && result.same_recording);
     assert.ok(result.before_detach===1 && result.after_rejoin>=4);
     assert.deepEqual(result.skipped_frames,[0,0]);
@@ -34,7 +37,7 @@ function verify(fps){
         assert.deepEqual(row.map(e=>e.phase),["loading","ready","triggered","applied"]);
         for(const e of row){
             assert.equal(e.index,1+i%4);
-            assert.equal(e.target,11+i%4);
+            assert.equal(e.target,(restored?2:11)+i%4);
             assert.equal(e.round,Math.floor(i/4)+1);
             assert.equal(e.run,1);
             assert.equal(e.sample_48k%block,0);
@@ -118,7 +121,7 @@ function verify(fps){
         assert.ok(same(local.audio,copy.audio));
         assert.ok(local.pcm.equals(copy.pcm));
     }
-    return {fps,starts,clip_frames:clipFrames,fade_frames:fade,matched_pcm_samples:local.pcm.length/2,
+    return {fps,room:result.room,restored,starts,clip_frames:clipFrames,fade_frames:fade,matched_pcm_samples:local.pcm.length/2,
         matched_wide_video_packets:wide.video.length,recording:local.summary,wide:wide.summary,tall:tall.summary};
 }
 console.log(JSON.stringify({version,decoded_files:6,playlists:[25,30].map(verify)}));

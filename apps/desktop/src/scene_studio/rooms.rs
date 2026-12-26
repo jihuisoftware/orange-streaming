@@ -326,7 +326,7 @@ impl Panel {
         let mut switch = None;
         egui::Window::new("独立工作台 · 房间管理").open(&mut visible)
         .default_width(500.).resizable(true).vscroll(true).show(ctx,|ui|{
-            ui.label("各房间单独保存场景、主持人节目单和场次记录。同一房间只能在一个窗口编辑。");
+            ui.label("各房间单独保存场景、轮播设置、主持人节目单和场次记录。同一房间只能在一个窗口编辑。");
             ui.horizontal_wrapped(|ui|{
                 ui.label("当前房间");
                 ui.add(egui::TextEdit::singleline(&mut self.rename).char_limit(48).desired_width(210.));
@@ -350,7 +350,7 @@ impl Panel {
             });
             if !can_switch{
                 self.confirm=None;
-                ui.weak("本窗口正在播出或仍有待处理内容，请用新窗口打开其他房间。");
+                ui.weak("请先结束输出并处理未保存的场景、轮播或主持草稿，也可用新窗口打开其他房间。");
             }
             if !self.message.is_empty(){ui.colored_label(ui.visuals().warn_fg_color,&self.message);}
             if self.activity.failed{ui.weak("暂时无法读取其他房间的播出状态。");}
@@ -488,5 +488,71 @@ mod tests {
         );
         assert!(desk.switch_room(1).is_err());
         assert_eq!(desk.rooms.id, 2);
+    }
+
+    #[test]
+    fn saved_playlists_reopen_only_in_their_own_room_and_edits_require_a_choice() {
+        use crate::production::playlist::preset::{Preset, ROOM_FILE};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let (_, second) = Catalog::edit(root, None, "另一个房间").unwrap();
+        let mut studio = Studio::new(root).unwrap();
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        interact(
+            &ctx,
+            &mut studio,
+            &["录制与推流", "场景轮播", "按场景顺序填入", "持续循环"],
+            "保存本房间轮播",
+        );
+        assert!(studio.production.unsaved_playlist());
+        assert!(!root.join(ROOM_FILE).exists());
+        assert!(studio.switch_room(second).is_err());
+        interact(
+            &ctx,
+            &mut studio,
+            &["保存本房间轮播"],
+            "已保存到本房间，重开后仍需确认轮播。",
+        );
+        let preset = Preset::read_room(root).unwrap().unwrap();
+        assert_eq!(preset.len(), 2);
+        assert_eq!(preset.rounds(), 0);
+        assert!(studio.can_switch());
+        interact(&ctx, &mut studio, &["持续循环"], "撤销轮播修改");
+        assert!(studio.production.unsaved_playlist());
+        interact(
+            &ctx,
+            &mut studio,
+            &["撤销轮播修改"],
+            "房间已保存 · 场景轮播 · 2 项 · 持续循环",
+        );
+        assert!(studio.can_switch());
+        studio.switch_room(second).unwrap();
+        assert!(Preset::read_room(&root.join("rooms/2")).unwrap().is_none());
+        studio.switch_room(1).unwrap();
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        interact(
+            &ctx,
+            &mut studio,
+            &["录制与推流", "场景轮播"],
+            "房间已保存 · 场景轮播 · 2 项 · 持续循环",
+        );
+        assert!(!studio.production.busy() && !studio.production.unsaved_playlist());
+        interact(
+            &ctx,
+            &mut studio,
+            &["清除已保存轮播…", "保留轮播"],
+            "清除已保存轮播…",
+        );
+        assert_eq!(Preset::read_room(root).unwrap(), Some(preset));
+        interact(
+            &ctx,
+            &mut studio,
+            &["清除已保存轮播…", "确认清除轮播"],
+            "已清除本房间轮播。",
+        );
+        assert!(!root.join(ROOM_FILE).exists());
+        assert!(studio.can_switch());
     }
 }

@@ -5,7 +5,7 @@ use super::{
 };
 #[cfg(test)]
 pub(crate) mod tests;
-use crate::production::{self, host::Plan};
+use crate::production::{self, host::Plan, playlist::preset::Preset};
 use orange_program::{scene::Input, video::Profile};
 use orange_sessions::Result;
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,14 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"ORROOM01";
+// The old header is byte-for-byte unchanged without a saved playlist.
+// Older readers must reject a packet they cannot restore completely.
+const WITH_PLAYLIST: &[u8; 8] = b"ORROOM02";
+fn playlist_field<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Preset>, D::Error> {
+    Preset::deserialize(d).map(Some)
+}
 const MAX_HEADER: usize = 3 * 1024 * 1024;
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +37,12 @@ struct Header {
     presenter: Plan,
     video: Profile,
     actors: BTreeSet<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "playlist_field"
+    )]
+    playlist: Option<Preset>,
 }
 fn builtin(digest: &str) -> bool {
     BUILTINS
@@ -72,6 +86,9 @@ impl Header {
             return Err("房间名称无效，请先修改名称".into());
         }
         self.deck.validate()?;
+        if let Some(list) = &self.playlist {
+            list.check(&self.deck.scenes)?;
+        }
         self.video.validate()?;
         if self.video.encoder.is_some()
             || !self.presenter.valid()
@@ -92,7 +109,7 @@ impl Header {
     fn read(input: &mut impl Read) -> Result<Self> {
         let mut magic = [0; 8];
         input.read_exact(&mut magic)?;
-        if &magic != MAGIC {
+        if &magic != MAGIC && &magic != WITH_PLAYLIST {
             return Err("房间包格式或版本不支持".into());
         }
         let data = field(input, MAX_HEADER)?;
@@ -102,13 +119,20 @@ impl Header {
             return Err("房间清单校验失败".into());
         }
         let header: Self = serde_json::from_slice(&data)?;
+        if (&magic == WITH_PLAYLIST) != header.playlist.is_some() {
+            return Err("房间版本与轮播清单不一致".into());
+        }
         header.validate()?;
         Ok(header)
     }
     fn write(&self, out: &mut impl Write) -> Result<()> {
         self.validate()?;
         let data = serde_json::to_vec(self)?;
-        out.write_all(MAGIC)?;
+        out.write_all(if self.playlist.is_some() {
+            WITH_PLAYLIST
+        } else {
+            MAGIC
+        })?;
         put(out, &data, MAX_HEADER)?;
         out.write_all(&Sha256::digest(&data))?;
         Ok(())
@@ -197,6 +221,7 @@ pub(crate) struct Outgoing {
     store: ImageStore,
     profile: PathBuf,
     selected: Option<Asset>,
+    playlist_note: Option<&'static str>,
 }
 impl Outgoing {
     fn export(mut self, path: &Path, embed: bool, cancel: &AtomicBool) -> Result<()> {
@@ -297,6 +322,9 @@ impl Incoming {
             .presenter
             .save(&staging.path().join("presenter.json"))?;
         production::save_video(&staging.path().join("video.json"), &header.video)?;
+        if let Some(list) = &header.playlist {
+            list.install(staging.path(), &header.deck.scenes)?;
+        }
         let images = root.join("scene-images");
         if crate::profile::exists(&images, true)? {
             crate::profile::exists(&images.join("media"), true)?;
@@ -355,10 +383,12 @@ impl Outgoing {
                 presenter,
                 video,
                 actors: Default::default(),
+                playlist: None,
             },
             store: ImageStore::new(profile),
             profile: profile.into(),
             selected: Some(actor.asset),
+            playlist_note: None,
         })
     }
     fn studio(studio: &Studio) -> Result<Self> {
@@ -371,6 +401,16 @@ impl Outgoing {
         for name in ["draft.json", "presenter.json", "video.json"] {
             crate::profile::exists(&folder.join(name), false)?;
         }
+        let deck = Draft::read(&studio.draft.path).map_err(|e| e.to_string())?;
+        let (playlist, playlist_note) = match Preset::read_room(&folder) {
+            Ok(Some(list)) if list.check(&deck.scenes).is_ok() => (Some(list), None),
+            Ok(Some(_)) => (
+                None,
+                Some("房间保存的轮播与当前场景不匹配，本次不会打包轮播。请先核对并重新保存。"),
+            ),
+            Ok(None) => (None, None),
+            Err(_) => (None, Some("无法读取已保存的轮播，本次只导出其他房间内容。")),
+        };
         let mut presenter = Plan::load(&folder.join("presenter.json"))?;
         let selected = studio.editor.programme_host().cloned();
         if let Some(actor) = &selected {
@@ -379,7 +419,8 @@ impl Outgoing {
         Ok(Self {
             header: Header {
                 title: catalog.name(studio.rooms.id)?.to_owned(),
-                deck: Draft::read(&studio.draft.path).map_err(|e| e.to_string())?,
+                deck,
+                playlist,
                 video: production::load_video(&folder.join("video.json"))?,
                 presenter,
                 actors: Default::default(),
@@ -387,6 +428,12 @@ impl Outgoing {
             store: ImageStore::new(root),
             profile: root.parent().ok_or("房间资料路径无效")?.into(),
             selected,
+            playlist_note: playlist_note.or_else(|| {
+                studio
+                    .production
+                    .unsaved_playlist()
+                    .then_some("编辑中的轮播尚未保存。移交只使用已保存的设置。")
+            }),
         })
     }
 }
@@ -404,6 +451,7 @@ pub(crate) struct Panel {
     visible: bool,
     busy: Option<Work>,
     outgoing: Option<Box<Outgoing>>,
+    include_playlist: bool,
     incoming: Option<Box<Incoming>>,
     embed: bool,
     note: String,
@@ -425,7 +473,10 @@ impl Panel {
         self.outgoing = None;
         self.note.clear();
         match source {
-            Ok(room) => self.outgoing = Some(Box::new(room)),
+            Ok(room) => {
+                self.include_playlist = room.header.playlist.is_some();
+                self.outgoing = Some(Box::new(room));
+            }
             Err(e) => self.note = e.to_string(),
         }
     }
@@ -529,6 +580,18 @@ impl Panel {
         }
         if let Some(source) = &self.outgoing {
             source.header.describe(ui);
+            if let Some(note) = source.playlist_note {
+                ui.colored_label(ui.visuals().warn_fg_color, note);
+            }
+            if let Some(list) = &source.header.playlist {
+                ui.checkbox(&mut self.include_playlist, "包含本房间保存的轮播");
+                if self.include_playlist {
+                    list.describe(ui, &source.header.deck.scenes);
+                    ui.weak("含轮播的房间包需要 0.2.98 或更新版本。接收端仍须自行确认开播和轮播。");
+                } else {
+                    ui.weak("将导出兼容旧版的房间包，不包含轮播。原房间的轮播设置不变。");
+                }
+            }
             ui.label("使用打开移交窗口时已保存的草稿。包括隐藏图层原件、开场词、节目单、未审核资料与角色设定，请先确认有权移交。");
             if !source.header.custom_roles().is_empty() {
                 ui.checkbox(&mut self.embed, "同时打包引用的自定义角色原件");
@@ -546,7 +609,10 @@ impl Panel {
                 if path.extension().is_none() {
                     path.set_extension("orange-room");
                 }
-                let source = self.outgoing.take().unwrap();
+                let mut source = self.outgoing.take().unwrap();
+                if !self.include_playlist {
+                    source.header.playlist = None;
+                }
                 let embed = self.embed;
                 self.run(ui.ctx(), move |stop| {
                     source.export(&path, embed, stop)?;
@@ -560,6 +626,10 @@ impl Panel {
         };
         if let Some(import) = &mut self.incoming {
             import.header.describe(ui);
+            if let Some(list) = &import.header.playlist {
+                list.describe(ui, &import.header.deck.scenes);
+                ui.weak("轮播将保存在新房间中，打开后不会自动启动。");
+            }
             ui.label(format!(
                 "文件大小 {:.2} MiB · 包内自定义角色 {} 个 · 需确认本机音色 {} 个",
                 import.size as f64 / 1048576.,

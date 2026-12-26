@@ -271,6 +271,7 @@ impl Studio {
             && !self.production.busy()
             && !self.editor.pending()
             && !self.production.unsaved_host()
+            && !self.production.unsaved_playlist()
             && self.loading.is_none()
     }
     fn switch_room(&mut self, id: i64) -> Result<()> {
@@ -387,6 +388,7 @@ impl Studio {
             && !self.discard
             && (self.editor.pending()
                 || self.production.unsaved_host()
+                || self.production.unsaved_playlist()
                 || self.loading.is_some()
                 || self.production.busy())
         {
@@ -413,8 +415,12 @@ impl Studio {
                         "选择结束本场将停止录像和所有推流，等待录像收尾。",
                     );
                 }
+                if self.production.unsaved_playlist(){
+                    ui.colored_label(ui.visuals().warn_fg_color,"轮播设置尚未保存到本房间。可返回「本机场景 → 场景轮播」保存。");
+                }
                 if self.editor.pending()
                     || self.production.unsaved_host()
+                    || self.production.unsaved_playlist()
                     || self.loading.is_some()
                 {
                     ui.label(

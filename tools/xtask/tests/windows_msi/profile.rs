@@ -12,10 +12,11 @@ pub struct Fixture {
     actor: String,
     identity: Vec<u8>,
     studio_targets: Vec<u8>,
+    playlist: Option<Vec<u8>>,
 }
 
 impl Fixture {
-    pub fn seed(data: &Path) -> Result<Self> {
+    pub fn seed(data: &Path, with_playlist: bool) -> Result<Self> {
         let root = data.join("Orange Streaming");
         let studio = root.join("SceneStudio");
         fs::create_dir_all(&studio)?;
@@ -24,6 +25,31 @@ impl Fixture {
         let scene = ImageStore::new(&root).import_scene_from(&template[..])?;
         ImageStore::new(&studio).import_scene_from(&template[..])?;
         deck.append(scene)?;
+        let playlist = if with_playlist {
+            // Supply the portable 0.2.97 order format as inert fixture data.
+            // The old executable is never expected to create a room playlist.
+            use sha2::{Digest, Sha256};
+            let mut items = Vec::new();
+            for id in [1u32, 2, 1] {
+                let scene = deck
+                    .scenes
+                    .iter()
+                    .find(|s| s.id == id)
+                    .ok_or("missing fixture scene")?;
+                let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(scene)?));
+                items.push(
+                    serde_json::json!({"entry":{"id":id,"hold":{"kind":"seconds","seconds":3},
+                    "transition":{"effect":"cut","duration_ms":0}},"scene_sha256":digest}),
+                );
+            }
+            let bytes = serde_json::to_vec_pretty(
+                &serde_json::json!({"version":1,"rounds":2,"items":items}),
+            )?;
+            fs::write(studio.join("playlist.json"), &bytes)?;
+            Some(bytes)
+        } else {
+            None
+        };
         let deck = serde_json::to_string(&deck)?;
         let presenter = serde_json::to_vec(&serde_json::json!({
             "version":1,"name":"中文主持人","opening":"工作台开场白","sheet":Rundown::default()
@@ -62,6 +88,7 @@ impl Fixture {
             actor,
             identity,
             studio_targets,
+            playlist,
         })
     }
 
@@ -96,6 +123,11 @@ impl Fixture {
             })?;
         let keys: [String; 2] =
             serde_json::from_slice(&orange_credentials::transform(&identity, false)?)?;
+        if let Some(playlist) = &self.playlist
+            && fs::read(studio.join("playlist.json"))? != *playlist
+        {
+            return Err("changed room playlist".into());
+        }
         if identity != self.identity
             || keys.iter().any(|k| k.len() != 32)
             || saved != self.deck
@@ -158,6 +190,13 @@ pub fn recover(trial: &Trial, data: &Path, inspect: bool, recordings: usize) -> 
         }
         let v: serde_json::Value = serde_json::from_slice(&fs::read(report)?)?;
         let c = &v["contents"];
+        if data
+            .join("Orange Streaming/SceneStudio/playlist.json")
+            .is_file()
+            && (c["playlists"] != 1 || c["playlist_entries"] != 3 || c["stale_playlists"] != 0)
+        {
+            return Err("room playlist did not survive the installed backup check".into());
+        }
         if c["sessions"].as_u64().unwrap_or(0) < recordings as u64
             || c["recording_entries"] != recordings
             || c["character_packs"] != 1

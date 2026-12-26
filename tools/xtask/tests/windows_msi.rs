@@ -679,7 +679,7 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
         let fixture = if numbers(&old.version)? >= vec![0, 2, 33]
             && numbers(&new.version)? >= vec![0, 2, 34]
         {
-            let fixture = profile::Fixture::seed(&data)?;
+            let fixture = profile::Fixture::seed(&data, numbers(&new.version)? >= vec![0, 2, 98])?;
             launch(&trial.folder.join("orange-streaming.exe"), &data, true)?;
             fixture.check(&data)?;
             Some(fixture)
@@ -928,6 +928,11 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
                 "Rollback and second upgrade retained room, DPAPI identity, scene libraries, actor and independent presenter"
             );
             eprintln!("Retained recording entries {}", samples.len());
+            if numbers(&new.version)? >= vec![0, 2, 98] && fixture.is_some() {
+                eprintln!(
+                    "Retained playlist 3 entries and 2 rounds through rollback and second upgrade"
+                );
+            }
         }
         Ok(())
     })();

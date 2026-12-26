@@ -27,7 +27,7 @@ assert.deepEqual(host, expected(stage), "wrong operating system or CPU");
 const digest = path => createHash("sha256").update(readFileSync(path)).digest("hex");
 const sceneFiles = ["studio.orange-scene", "result.json", ...["", "copper-fox-", "studio-fox-", "seed-san-"]
     .flatMap(prefix => ["wide", "tall"].map(canvas => prefix + canvas + ".png"))];
-const roomFiles = ["room.orange-room", "room.json"];
+const roomFiles = ["room.orange-room", "playlist.orange-room", "room.json"];
 const receipt = step => join(root, step + ".json");
 const files = step => {
     const hashes = {};
@@ -62,6 +62,12 @@ function check(step) {
     assert.equal(room.seen_edits, step === "verify");
     const sender = {send:"send", edit:"send", verify:"edit"}[step];
     assert.equal(room.sha256, digest(join(root, "room", sender, "room.orange-room")));
+    assert.equal(room.playlist.sha256, digest(join(root, "room", sender, "playlist.orange-room")));
+    assert.equal(room.playlist.rounds, step === "verify" ? 3 : 2);
+    assert.equal(room.playlist.entries, 4);
+    assert.equal(room.playlist.bindings, 0);
+    assert.equal(room.playlist.output_started, false);
+    assert.equal(room.playlist.room_reopened, true);
     return manifest;
 }
 
@@ -88,7 +94,7 @@ run("scene_studio::tests::native_scene_exchange", {
     ...(prior && {ORANGE_EXCHANGE_IN:join(root,"scene",prior,"studio.orange-scene")})
 });
 run("scene_studio::transfer::tests::native_room_handoff", {
-    ORANGE_ROOM_STAGE:stage, ORANGE_ROOM_OUT:join(root,"room",stage),
+    ORANGE_ROOM_STAGE:stage, ORANGE_ROOM_OUT:join(root,"room",stage), ORANGE_ROOM_WITH_PLAYLIST:"1",
     ...(prior && {ORANGE_ROOM_IN:join(root,"room",prior,"room.orange-room")})
 });
 writeFileSync(receipt(stage), JSON.stringify({commit,version,stage,os:host[0],arch:host[1],files:files(stage)}), {flag:"wx"});
@@ -97,12 +103,14 @@ if (stage === "verify") {
     execFileSync(process.execPath, ["tools/test-support/scene-exchange-report.mjs",join(root,"scene")], {stdio:"inherit"});
     const room = JSON.parse(execFileSync(process.execPath, ["tools/test-support/room-handoff-report.mjs",join(root,"room")], {encoding:"utf8"}));
     assert.equal(room.mac_native_edit, cpu !== "rehearsal");
+    assert.deepEqual(room.playlist.rounds, [2,3]);
     const route = room.stages.map(s => s.os + "/" + s.arch).join(" -> ");
     console.log(JSON.stringify({route, commit, version, scene:summary.files["scene/studio.orange-scene"],room}));
     if (env.GITHUB_STEP_SUMMARY) writeFileSync(env.GITHUB_STEP_SUMMARY,
         "### Native handoff · " + version + "\n\n" + route + "\n\n" +
-        "Validated 24 previews, Chinese text, both layouts, a four-scene room and its actor. Device bindings stayed local.\n\n" +
+        "Validated 24 previews, Chinese text, both layouts and a four-scene room with its actor, with and without a playlist. Device bindings stayed local.\n\n" +
         "Returned scene SHA-256 `" + summary.files["scene/studio.orange-scene"] + "`\n\n" +
-        "Returned room SHA-256 `" + room.sha256[1] + "`\n", {flag:"a"});
+        "Returned room SHA-256 `" + room.sha256[1] + "`\n\n" +
+        "Returned room with playlist SHA-256 `" + room.playlist.sha256[1] + "`\n", {flag:"a"});
 }
 console.log([stage,...host,version,commit].join(" "));

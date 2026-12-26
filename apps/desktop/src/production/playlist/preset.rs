@@ -1,5 +1,5 @@
-//! Standalone order file. No room, capture identities, paths, scene names
-//! or output credentials are persisted. A file never starts a programme.
+//! The portable format contains an order and scene content fingerprints.
+//! Device choices, paths, names and runtime authorizations are never copied.
 use super::*;
 use sha2::{Digest, Sha256};
 use std::{
@@ -8,14 +8,17 @@ use std::{
     path::Path,
 };
 
-#[derive(Serialize, Deserialize)]
+pub(crate) const ROOM_FILE: &str = "playlist.json";
+pub(crate) const MAX_BYTES: u64 = 128 * 1024;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Preset {
+pub(crate) struct Preset {
     version: u8,
     rounds: u32,
     items: Vec<Reference>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Reference {
     entry: Entry,
@@ -28,55 +31,193 @@ fn digest(scene: &Scene) -> Result<String, &'static str> {
     Ok(format!("{:x}", Sha256::digest(&data)))
 }
 
-impl Panel {
-    pub(super) fn save(&self, path: &Path, scenes: &[Scene]) -> Result<(), &'static str> {
-        self.check()?;
-        let mut items = Vec::new();
-        for &entry in &self.entries {
+impl Preset {
+    pub(super) fn snapshot(panel: &Panel, scenes: &[Scene]) -> Result<Self, &'static str> {
+        panel.check()?;
+        let mut items = Vec::with_capacity(panel.entries.len());
+        for &entry in &panel.entries {
             items.push(Reference {
                 entry,
                 scene_sha256: digest(entry.scene(scenes)?)?,
             });
         }
-        let data = serde_json::to_vec_pretty(&Preset {
+        Ok(Self {
             version: 1,
-            rounds: self.rounds,
+            rounds: panel.rounds,
             items,
         })
-        .map_err(|_| "无法导出轮播设置")?;
-        let mut file = File::create_new(path).map_err(|_| "创建失败，请换用未占用的新文件名")?;
-        file.write_all(&data)
-            .and_then(|_| file.sync_all())
-            .map_err(|_| "文件未完整写入，请重新导出")
     }
-    pub(super) fn load(&mut self, path: &Path, scenes: &[Scene]) -> Result<(), &'static str> {
-        const MAX: u64 = 128 * 1024;
-        let mut raw = Vec::new();
-        File::open(path)
-            .map_err(|_| "无法打开轮播设置")?
-            .take(MAX + 1)
-            .read_to_end(&mut raw)
-            .map_err(|_| "无法读取轮播设置")?;
-        if raw.len() as u64 > MAX {
-            return Err("轮播设置文件过大");
-        }
-        let preset: Preset = serde_json::from_slice(&raw).map_err(|_| "无法识别轮播设置文件")?;
-        if preset.version != 1
-            || preset.rounds > MAX_ROUNDS
-            || !(1..=MAX_SCENES).contains(&preset.items.len())
+    pub(crate) fn len(&self) -> usize {
+        self.items.len()
+    }
+    pub(crate) fn rounds(&self) -> u32 {
+        self.rounds
+    }
+    pub(crate) fn description(&self) -> String {
+        let count = if self.rounds() == 0 {
+            "持续循环".into()
+        } else {
+            format!("{} 轮", self.rounds)
+        };
+        format!("场景轮播 · {} 项 · {count}", self.len())
+    }
+    pub(crate) fn describe(&self, ui: &mut egui::Ui, scenes: &[Scene]) {
+        ui.collapsing(self.description(), |ui| {
+            for (i, item) in self.items.iter().enumerate() {
+                let step = item.entry;
+                let name = scenes
+                    .iter()
+                    .find(|s| s.id == step.id)
+                    .map_or("场景已删除", |s| s.name.as_str());
+                let hold = if i + 1 == self.len() && self.rounds == 1 {
+                    "保留末项".into()
+                } else {
+                    step.hold.label()
+                };
+                ui.label(format!(
+                    "{}. #{} {name} · {} · {hold}",
+                    i + 1,
+                    step.id,
+                    step.transition.effect.label()
+                ));
+            }
+        });
+    }
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.version != 1 || self.rounds > MAX_ROUNDS || !(1..=MAX_SCENES).contains(&self.len())
         {
             return Err("轮播设置的版本、数量或轮数无效");
         }
-        let mut entries = Vec::new();
-        for r in preset.items {
-            if digest(r.entry.scene(scenes)?)? != r.scene_sha256 {
+        for r in &self.items {
+            if r.entry.id == 0
+                || r.entry.transition.validate().is_err()
+                || !r.entry.hold.valid()
+                || r.scene_sha256.len() != 64
+                || !r
+                    .scene_sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err("轮播设置含有无效的场景、摘要、等待或转场参数");
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn check(&self, scenes: &[Scene]) -> Result<(), &'static str> {
+        self.validate()?;
+        for item in &self.items {
+            if digest(item.entry.scene(scenes)?)? != item.scene_sha256 {
                 return Err("房间中的场景与文件不一致，请核对房间和场景版本");
             }
-            entries.push(r.entry);
         }
-        self.entries = entries;
-        self.rounds = preset.rounds;
-        self.clear_review();
+        Ok(())
+    }
+    pub(super) fn differs(&self, panel: &Panel) -> bool {
+        self.rounds != panel.rounds
+            || !self
+                .items
+                .iter()
+                .map(|r| r.entry)
+                .eq(panel.entries.iter().copied())
+    }
+    pub(super) fn apply(&self, panel: &mut Panel) {
+        panel.entries = self.items.iter().map(|r| r.entry).collect();
+        panel.rounds = self.rounds;
+        panel.clear_review();
+    }
+    fn read(path: &Path) -> Result<Self, &'static str> {
+        let mut raw = Vec::new();
+        File::open(path)
+            .map_err(|_| "无法打开轮播设置")?
+            .take(MAX_BYTES + 1)
+            .read_to_end(&mut raw)
+            .map_err(|_| "无法读取轮播设置")?;
+        if raw.len() as u64 > MAX_BYTES {
+            return Err("轮播设置文件过大");
+        }
+        let preset: Self = serde_json::from_slice(&raw).map_err(|_| "无法识别轮播设置文件")?;
+        preset.validate()?;
+        Ok(preset)
+    }
+    pub(crate) fn read_room(folder: &Path) -> Result<Option<Self>, &'static str> {
+        let path = folder.join(ROOM_FILE);
+        if !crate::profile::exists(&path, false).map_err(|_| "房间轮播路径无效")? {
+            return Ok(None);
+        }
+        Self::read(&path).map(Some)
+    }
+    pub(super) fn write(&self, path: &Path, replace: bool) -> Result<(), &'static str> {
+        self.validate()?;
+        let mut draft = tempfile::NamedTempFile::new_in(path.parent().ok_or("请选择轮播文件目录")?)
+            .map_err(|_| "无法创建轮播临时文件")?;
+        let data = serde_json::to_vec_pretty(self).map_err(|_| "无法导出轮播设置")?;
+        draft
+            .write_all(&data)
+            .and_then(|_| draft.as_file().sync_all())
+            .map_err(|_| "文件未完整写入，请重新保存")?;
+        if replace {
+            draft.persist(path).map_err(|_| "无法替换本房间轮播设置")?;
+        } else {
+            draft
+                .persist_noclobber(path)
+                .map_err(|_| "创建失败，请换用未占用的新文件名")?;
+        }
+        Ok(())
+    }
+    pub(crate) fn install(&self, folder: &Path, scenes: &[Scene]) -> Result<(), &'static str> {
+        self.check(scenes)?;
+        self.write(&folder.join(ROOM_FILE), false)
+    }
+    #[cfg(test)]
+    pub(crate) fn fixture(scenes: &[Scene], ids: &[u32], rounds: u32) -> Self {
+        let mut entries: Vec<_> = ids.iter().map(|&id| Entry::new(id)).collect();
+        for (index, entry) in entries.iter_mut().enumerate() {
+            entry.hold = Hold::Seconds {
+                seconds: 1 + index as u32,
+            };
+            if index == 1 {
+                entry.transition = Transition {
+                    effect: Effect::Dissolve,
+                    duration_ms: 400,
+                };
+            }
+        }
+        Self::snapshot(
+            &Panel {
+                entries,
+                rounds,
+                ..Default::default()
+            },
+            scenes,
+        )
+        .unwrap()
+    }
+}
+
+#[cfg(test)]
+impl crate::production::Panel {
+    pub(crate) fn playlist_copy(&self, scenes: &[Scene]) -> Result<Preset, &'static str> {
+        Preset::snapshot(&self.playlist, scenes)
+    }
+    pub(crate) fn store_playlist(
+        &mut self,
+        preset: Preset,
+        scenes: &[Scene],
+    ) -> Result<(), &'static str> {
+        preset.check(scenes)?;
+        preset.apply(&mut self.playlist);
+        self.playlist.save_room(scenes)
+    }
+}
+
+impl Panel {
+    pub(super) fn save(&self, path: &Path, scenes: &[Scene]) -> Result<(), &'static str> {
+        Preset::snapshot(self, scenes)?.write(path, false)
+    }
+    pub(super) fn load(&mut self, path: &Path, scenes: &[Scene]) -> Result<(), &'static str> {
+        let preset = Preset::read(path)?;
+        preset.check(scenes)?;
+        preset.apply(self);
         Ok(())
     }
     pub(super) fn files(&mut self, ui: &mut egui::Ui, scenes: &[Scene]) {
@@ -106,5 +247,25 @@ impl Panel {
             }
         });
         ui.weak("设置只适用于内容匹配的房间。载入成功后替换当前列表，仍要单独确认开播和轮播。");
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+impl Preset {
+    pub(crate) fn playback(scenes: &[Scene], steps: &[Value]) -> Self {
+        let entries = steps
+            .iter()
+            .cloned()
+            .map(|s| serde_json::from_value(s).unwrap())
+            .collect();
+        Self::snapshot(
+            &Panel {
+                entries,
+                rounds: 2,
+                ..Default::default()
+            },
+            scenes,
+        )
+        .unwrap()
     }
 }

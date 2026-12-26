@@ -91,6 +91,9 @@ struct Contents {
     character_packs: u64,
     presenter_sheets: u64,
     video_profiles: u64,
+    playlists: u64,
+    playlist_entries: u64,
+    stale_playlists: u64,
 }
 
 #[derive(Default)]
@@ -264,6 +267,18 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                     locks.push(lock);
                 }
                 let draft = src.join("draft.json");
+                let playlist = src.join(crate::production::playlist::preset::ROOM_FILE);
+                let list = if exists(&playlist, false)? {
+                    if fs::metadata(&playlist)?.len()
+                        > crate::production::playlist::preset::MAX_BYTES
+                    {
+                        return Err("房间轮播设置过大".into());
+                    }
+                    files.file(base, output, &playlist, false)?;
+                    crate::production::playlist::preset::Preset::read_room(&dst)?
+                } else {
+                    None
+                };
                 if exists(&draft, false)? {
                     files.file(base, output, &draft, false)?;
                     let file = File::open(dst.join("draft.json"))?;
@@ -272,7 +287,20 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                     }
                     let deck: Deck = serde_json::from_reader(io::BufReader::new(file))?;
                     files.contents.saved_scenes += deck.scenes.len() as u64;
+                    if let Some(list) = &list
+                        && list.check(&deck.scenes).is_err()
+                    {
+                        files.contents.stale_playlists += 1;
+                    }
                     check_scene(&check, deck)?;
+                } else if let Some(list) = &list
+                    && list.check(&Deck::default().scenes).is_err()
+                {
+                    files.contents.stale_playlists += 1;
+                }
+                if let Some(list) = list {
+                    files.contents.playlists += 1;
+                    files.contents.playlist_entries += list.len() as u64;
                 }
                 let video = src.join("video.json");
                 if exists(&video, false)? {

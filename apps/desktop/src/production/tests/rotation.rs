@@ -29,11 +29,14 @@ fn cut(scene: &Scene, seconds: u32) -> Value {
         "transition":{"effect":"cut","duration_ms":0}})
 }
 fn events(session: &str) -> Vec<Value> {
-    let record = orange_sessions::record(&background::root(), 1, session).unwrap();
+    room_events(1, session)
+}
+fn room_events(room: i64, session: &str) -> Vec<Value> {
+    let record = orange_sessions::record(&background::root(), room, session).unwrap();
     assert_eq!(record.recordings.len(), 1);
     assert!(record.recordings[0].complete);
     let mut export = vec![];
-    orange_sessions::export(&background::root(), 1, session, &mut export).unwrap();
+    orange_sessions::export(&background::root(), room, session, &mut export).unwrap();
     let text = String::from_utf8(export).unwrap();
     for marker in [
         "private-playlist",
@@ -67,6 +70,9 @@ fn events(session: &str) -> Vec<Value> {
 #[ignore = "packaged workers and disposable profile; no camera or platform"]
 fn operator_can_hold_advance_and_abort_without_leaking_a_late_load() {
     let (dir, mut editor, mut p) = prepare("playlist-controls");
+    let storage = dir.join("operator-draft");
+    fs::create_dir(&storage).unwrap();
+    p.bind_room(1, &storage);
     p.open = true;
     let ctx = egui::Context::default();
     ctx.style_mut(|v| v.animation_time = 0.);
@@ -90,6 +96,19 @@ fn operator_can_hold_advance_and_abort_without_leaking_a_late_load() {
     });
     assert_eq!(state(&second)["event"]["index"], 2);
     assert_eq!(state(&second)["event"]["rounds"], 0);
+    assert!(p.unsaved_playlist());
+    click(&mut p, &mut editor, "保存编辑区轮播到本房间");
+    assert!(!p.unsaved_playlist());
+    let saved = crate::production::playlist::preset::Preset::read_room(&storage)
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved.rounds(), 0);
+    saved.check(&editor.saved_scenes()).unwrap();
+    assert_eq!(
+        state(&current(&p).state().snapshot)["event"]["run"],
+        state(&second)["event"]["run"]
+    );
     let stale = command(&second, "next");
     let manual =
         json!({"command":"take_scene","expected":1,"scene":editor.ready().unwrap(),"captures":{}});
@@ -189,7 +208,7 @@ fn operator_can_hold_advance_and_abort_without_leaking_a_late_load() {
         );
     }
     let proof = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
-        "events":history,"held_ms":state(&held)["remaining_ms"],"same_recording":true,"stale_rejected":true,
+        "events":history,"held_ms":state(&held)["remaining_ms"],"same_recording":true,"saved_while_running":true,"stale_rejected":true,
         "failed_target_not_published":true,"kept_scene":22,"total_frames_min":stable["recording"]["duration_ms"].as_u64().unwrap()/40});
     fs::write(dir.join("verified.json"), proof.to_string()).unwrap();
     println!("Playlist controls {proof}");
@@ -201,7 +220,7 @@ fn slide(id: u32, rgb: [u8; 3]) -> Scene {
     s
 }
 
-fn items(dir: &Path) -> Vec<Value> {
+fn items(dir: &Path, library: &Path) -> Vec<Value> {
     let file = dir.join("private-tone.wav");
     let result =
         Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
@@ -221,11 +240,7 @@ fn items(dir: &Path) -> Vec<Value> {
             .output()
             .unwrap();
     assert!(result.status.success());
-    let clip = Clip::new(
-        ImageStore::new(&background::root())
-            .import_clip(&file)
-            .unwrap(),
-    );
+    let clip = Clip::new(ImageStore::new(library).import_clip(&file).unwrap());
     let tone = |id, rgb| {
         let mut s = slide(id, rgb);
         s.add(Input::Media { clip: clip.clone() }).unwrap();
@@ -247,16 +262,107 @@ fn items(dir: &Path) -> Vec<Value> {
 #[ignore = "packaged workers, FFmpeg and isolated loopback receivers"]
 fn two_passes_run_in_background_with_exact_media_boundaries() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        exercise(rate);
+        exercise(rate, None);
     }
 }
-fn exercise(rate: Rate) {
-    let fps = rate.fps();
-    let (dir, _, mut p) = prepare(&format!("playlist-{fps}"));
+
+/// Create two independent imported rooms with the same media, then restore
+/// their complete profile into the isolated output worker's empty directory.
+#[cfg(any(windows, target_os = "macos"))]
+pub(super) fn restored_rotation() {
+    use crate::production::playlist::preset::Preset;
+    let home = path("ORANGE_OUTPUT_TEST_HOME");
+    let root = background::root();
+    let target = root.parent().unwrap();
+    assert!(
+        !target.exists(),
+        "supply an empty, disposable output profile"
+    );
+    let author = tempfile::tempdir().unwrap();
+    let received = tempfile::tempdir().unwrap();
+    let from = author.path().join("SceneStudio");
+    let to = received.path().join("User");
+    fs::create_dir_all(&from).unwrap();
     let mut deck = Deck::default();
     deck.scenes[0] = slide(1, [215, 30, 15]);
-    let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
-    p.profile.rate = rate;
+    let mut steps = vec![];
+    for (idx, item) in items(author.path(), &from).into_iter().enumerate() {
+        let mut scene: Scene = serde_json::from_value(item["scene"].clone()).unwrap();
+        if idx == 0 {
+            scene.id = 2;
+            deck.scenes[1] = scene;
+        } else {
+            deck.append(scene).unwrap();
+        }
+        steps.push(json!({"id":idx+2,"hold":item["hold"],"transition":item["transition"]}));
+    }
+    deck.selected = 1;
+    deck.validate().unwrap();
+    let order = Preset::playback(&deck.scenes, &steps);
+    let mut rooms = Vec::new();
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let packet = home.join(format!("studio-{}.orange-room", rate.fps()));
+        let id = crate::scene_studio::transfer::tests::move_playlist(
+            &from,
+            &to.join("SceneStudio"),
+            &deck,
+            order.clone(),
+            rate,
+            &packet,
+        );
+        rooms.push((rate, id));
+    }
+    drop(author);
+    let backup = home.join("backup");
+    crate::profile::run("--backup-profile", &to, &backup).unwrap();
+    crate::profile::run("--verify-backup", &to, &backup).unwrap();
+    let report = home.join("backup.json");
+    crate::profile::inspect(&backup, &report).unwrap();
+    let info: Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
+    assert_eq!(info["contents"]["playlists"], 2);
+    assert_eq!(info["contents"]["playlist_entries"], 8);
+    assert_eq!(info["contents"]["stale_playlists"], 0);
+    assert_eq!(info["contents"]["media_files"], 1);
+    drop(received);
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    crate::profile::run("--restore-profile", target, &backup).unwrap();
+    for (rate, id) in rooms {
+        let folder = root.join("rooms").join(id.to_string());
+        let restored: Deck =
+            serde_json::from_slice(&fs::read(folder.join("draft.json")).unwrap()).unwrap();
+        assert_eq!(restored, deck);
+        assert_eq!(Preset::read_room(&folder).unwrap().as_ref(), Some(&order));
+        exercise(rate, Some((id, restored)));
+    }
+    println!(
+        "Restored playlists {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"source_removed":true,"info":info["contents"],"rooms":[2,3]})
+    );
+}
+
+fn exercise(rate: Rate, imported: Option<(i64, Deck)>) {
+    let fps = rate.fps();
+    let (dir, _, mut p) = prepare(&format!("playlist-{fps}"));
+    let (room, first, mut editor) = if let Some((id, deck)) = imported {
+        p.bind_room(id, &background::root().join("rooms").join(id.to_string()));
+        assert_eq!(p.profile.rate, rate);
+        assert!(!p.busy() && !p.unsaved_playlist());
+        p.open = true;
+        (
+            id,
+            2,
+            Editor::with_assets(deck, Ok(ImageStore::new(&background::root()))).independent(),
+        )
+    } else {
+        let mut deck = Deck::default();
+        deck.scenes[0] = slide(1, [215, 30, 15]);
+        p.profile.rate = rate;
+        (
+            1,
+            11,
+            Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent(),
+        )
+    };
     let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     let addresses = ports
         .each_ref()
@@ -268,7 +374,7 @@ fn exercise(rate: Rate) {
         destination(&addresses[0], Canvas::Landscape),
         destination(&addresses[1], Canvas::Portrait),
     ];
-    let playlist = items(&dir);
+    let playlist = (room == 1).then(|| items(&dir, &background::root()));
     begin(&mut p, &editor);
     let before = wait(current(&p), |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1350
@@ -277,25 +383,36 @@ fn exercise(rate: Rate) {
                 .is_some_and(|ds| ds.len() == 2 && ds.iter().all(|d| d["state"] == "sending"))
     });
     let session = before["session_id"].as_str().unwrap();
-    let request = start(&before, playlist, 2);
-    let receipt = current(&p).fixture_command(request).unwrap();
-    let run = receipt["playlist_run"].as_u64().unwrap();
+    assert!(state(&before).is_null());
+    let run = if let Some(playlist) = playlist {
+        let request = start(&before, playlist, 2);
+        let receipt = current(&p).fixture_command(request).unwrap();
+        receipt["playlist_run"].as_u64().unwrap()
+    } else {
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        for label in ["场景轮播", "核对轮播…", "确认开始轮播"] {
+            assert!(state(&current(&p).state().snapshot).is_null());
+            preload::click_in(&ctx, &mut p, &mut editor, label, &["studio-check"]);
+        }
+        1
+    };
     let active = wait(current(&p), |s| {
-        s["scene"]["id"] == 11 && phase(s) == "ready"
+        s["scene"]["id"] == first && phase(s) == "ready"
     });
     assert_eq!(state(&active)["event"]["run"], run);
-    let _cleanup = background::Cleanup;
+    let _cleanup = background::RoomCleanup(room);
     background::detach(&mut p);
     drop(p);
     thread::sleep(Duration::from_millis(7300));
-    let mut p = background::reopen(&mut editor);
+    let mut p = background::reopen_room(&mut editor, room);
     let resumed = current(&p).state().snapshot;
     assert_eq!(resumed["session_id"], session);
     assert!(resumed["scene"]["version"].as_u64().unwrap() >= 4);
     assert_eq!(state(&resumed)["event"]["run"], run);
     let done = wait(current(&p), |s| phase(s) == "complete");
     assert_eq!(done["scene"]["version"], 8);
-    assert_eq!(done["scene"]["id"], 14);
+    assert_eq!(done["scene"]["id"], first + 3);
     assert_eq!(state(&done)["active"], false);
     let live = wait(current(&p), |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0)
@@ -313,7 +430,7 @@ fn exercise(rate: Rate) {
     stop(&mut p);
     finish(&mut wide);
     finish(&mut tall);
-    let audit = events(session);
+    let audit = room_events(room, session);
     let applied = audit
         .iter()
         .filter(|v| v["phase"] == "applied")
@@ -327,7 +444,7 @@ fn exercise(rate: Rate) {
     let step = rate.samples() as u64;
     let clip = 116640_u64.div_ceil(step) * step;
     for (i, e) in trigger.iter().enumerate() {
-        assert_eq!(e["target"], 11 + i % 4);
+        assert_eq!(e["target"], first + i % 4);
         assert_eq!(e["round"], i / 4 + 1);
         let start = e["sample_48k"].as_u64().unwrap();
         let extra = if i % 4 == 2 { 19200 } else { 0 };
@@ -339,7 +456,7 @@ fn exercise(rate: Rate) {
         }
     }
     let proof = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":fps,"rounds":2,
-        "events":audit,"before_detach":active["scene"]["version"],"after_rejoin":resumed["scene"]["version"],
+        "room":room,"restored":room!=1,"events":audit,"before_detach":active["scene"]["version"],"after_rejoin":resumed["scene"]["version"],
         "same_recording":true,"same_connections":true,"skipped_frames":[0,0],"clip_samples":116640});
     fs::write(dir.join("verified.json"), proof.to_string()).unwrap();
     println!("Playlist dual {fps} fps, {} events, 8 takes", audit.len());

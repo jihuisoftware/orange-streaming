@@ -1,6 +1,7 @@
 //! Independent scene playlists. The list is edited by scene number. Only a
 //! confirmed copy goes to this room's worker, never to a portable template.
-mod preset;
+pub(crate) mod preset;
+mod room;
 #[cfg(test)]
 mod tests;
 use super::{Editor, worker::Run};
@@ -50,6 +51,7 @@ struct Review {
 
 pub(super) struct Panel {
     entries: Vec<Entry>,
+    room: Option<room::Room>,
     rounds: u32,
     review: Option<Review>,
     note: String,
@@ -58,6 +60,7 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             entries: vec![],
+            room: None,
             rounds: 1,
             review: None,
             note: String::new(),
@@ -492,6 +495,7 @@ impl Panel {
         {
             if s["scene"]["playlist"]["active"] == true {
                 self.active(ui, run, s, e);
+                self.save_while_running(ui, editor);
                 return true;
             } else if s["scene"]["version"] == e.version {
                 ui.weak(e.phase.label());
@@ -518,6 +522,12 @@ impl Panel {
                     self.note = "场景或设备发生变化，原确认已失效。".into();
                 }
                 if let (Some((run, snapshot)), true) = (live, self.review.is_some()) {
+                    if self.changed_scenes(&scenes) {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            "部分场景与房间保存的版本不同。请重新核对本次将要使用的内容。",
+                        );
+                    }
                     self.check_list(ui, &scenes);
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("确认开始轮播").clicked() {
@@ -535,6 +545,7 @@ impl Panel {
                     });
                 } else {
                     self.edit(ui, &scenes, editor.ready().map(|s| s.id), live.is_none());
+                    self.storage(ui, &scenes);
                     if let Some((_, snapshot)) = live {
                         if ui
                             .add_enabled(
