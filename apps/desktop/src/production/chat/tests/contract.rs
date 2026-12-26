@@ -24,7 +24,38 @@ pub(super) struct Flags {
     pub revoked: AtomicBool,
     pub refreshes: AtomicUsize,
     pub pages: AtomicUsize,
+    pub lookups: AtomicUsize,
+    pub waiting: AtomicBool,
+    limited: AtomicBool,
     pub faults: bool,
+}
+async fn videos(
+    State(f): State<Arc<Flags>>,
+    headers: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    assert_eq!(headers["authorization"], "Bearer test-access");
+    assert_eq!(q["id"], VIDEO);
+    assert_eq!(q["part"], "snippet,liveStreamingDetails");
+    let waiting = f.waiting.load(SeqCst);
+    if q.contains_key("fields") {
+        f.lookups.fetch_add(1, SeqCst);
+        assert!(q["fields"].contains("liveBroadcastContent"));
+        if f.limited.load(SeqCst) {
+            while f.pages.load(SeqCst) < 2 {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [("Retry-After", "75")],
+                Json(json!({"error":"busy"})),
+            )
+                .into_response();
+        }
+    }
+    Json(
+        json!({"items":[{"id":VIDEO,"snippet":{"channelId":"ours","liveBroadcastContent":if waiting{"upcoming"}else{"live"}},"liveStreamingDetails":if waiting{json!({})}else{json!({"activeLiveChatId":"fixture-chat"})}}]}),
+    ).into_response()
 }
 async fn messages(
     State(f): State<Arc<Flags>>,
@@ -131,7 +162,7 @@ impl Service {
                     Json(json!({"access_token":"test-access","expires_in":3600}))
                 }))
                 .route("/channels",get(||async{Json(json!({"items":[{"id":"ours"}]}))}))
-                .route("/videos",get(||async{Json(json!({"items":[{"id":VIDEO,"snippet":{"channelId":"ours"},"liveStreamingDetails":{"activeLiveChatId":"fixture-chat"}}]}))}))
+                .route("/videos",get(videos))
                 .route("/liveChat/messages",get(messages)).with_state(f);
                 tokio::select!{_ = end=>{},_ = async{axum::serve(listener,app).await.unwrap();}=>{}}
             })
@@ -151,6 +182,133 @@ impl Service {
         })
         .unwrap()
     }
+}
+
+#[test]
+fn slow_status_and_rate_limit_do_not_block_chat_or_moderation() {
+    let fixture = Service::new(false);
+    fixture.flags.limited.store(true, SeqCst);
+    let mut feed = fixture.subscribe();
+    let mut desk = super::Desk::default();
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    loop {
+        assert!(std::time::Instant::now() < deadline);
+        if let Ok(update) = feed.try_recv() {
+            desk.apply(update);
+            if desk.inbox.pending.len() == 2 {
+                desk.inbox.choose(0);
+                fixture.flags.deleted.store(true, SeqCst);
+                assert!(feed.check.ask(1));
+            }
+        }
+        feed.check.tick(Some(1));
+        if desk.inbox.withdraw && feed.check.current().is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert_eq!(desk.inbox.pending.len(), 1);
+    assert_eq!(
+        feed.check.current(),
+        Some(super::status::Report::Limited(75))
+    );
+    assert!(!feed.check.ask(1));
+    assert_eq!(fixture.flags.lookups.load(SeqCst), 1);
+}
+#[test]
+fn status_button_requires_a_fresh_send_and_forgets_the_old_connection() {
+    use eframe::egui;
+    let service = Service::new(false);
+    let mut feed = service.subscribe();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while !matches!(feed.try_recv(), Ok(super::Update::Page(_))) {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let ctx = egui::Context::default();
+    let mut frame = |connection, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(350., 300.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| feed.check.show(ui, connection));
+            },
+        )
+        .shapes
+        .into_iter()
+        .filter_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some((
+                text.galley.job.text.clone(),
+                text.visual_bounding_rect().center(),
+            )),
+            _ => None,
+        })
+        .collect::<HashMap<_, _>>()
+    };
+    let click = |pos, pressed| {
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            },
+        ]
+    };
+    frame(None, vec![]);
+    let button = frame(None, vec![])["查询开播状态"];
+    frame(None, click(button, true));
+    frame(None, click(button, false));
+    assert!(frame(Some(2), vec![]).contains_key("查询开播状态"));
+    frame(Some(2), click(button, true));
+    frame(Some(2), click(button, false));
+    let live =
+        |rows: &HashMap<String, egui::Pos2>| rows.keys().any(|s| s.contains("平台显示直播中"));
+    while !live(&frame(Some(2), vec![])) {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert_eq!(service.flags.lookups.load(SeqCst), 1);
+    assert!(!live(&frame(Some(3), vec![])));
+}
+
+#[test]
+fn owner_can_check_upcoming_video_before_chat_opens() {
+    let fixture = Service::new(false);
+    fixture.flags.waiting.store(true, SeqCst);
+    let mut feed = fixture.subscribe();
+    let deadline = std::time::Instant::now() + Duration::from_secs(7);
+    while !matches!(
+        feed.try_recv(),
+        Ok(super::Update::Retry("awaiting_live_chat", _, _))
+    ) {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert_eq!(fixture.flags.lookups.load(SeqCst), 0);
+    assert!(feed.check.ask(3));
+    loop {
+        feed.check.tick(Some(3));
+        if let Some(value) = feed.check.current() {
+            assert_eq!(
+                value,
+                super::status::Report::Broadcast(orange_youtube::broadcast::State::Upcoming)
+            );
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert_eq!(fixture.flags.lookups.load(SeqCst), 1);
+    assert_eq!(fixture.flags.refreshes.load(SeqCst), 1);
+    assert_eq!(fixture.flags.pages.load(SeqCst), 0);
 }
 
 #[test]

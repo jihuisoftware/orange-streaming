@@ -1,5 +1,6 @@
 //! Read-only YouTube chat transport shared by studio and scheduled collectors.
 //! Connection credentials and provider cursors never enter a media configuration.
+pub mod broadcast;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub fn valid_video(video: &str) -> bool {
     video.len() == 11

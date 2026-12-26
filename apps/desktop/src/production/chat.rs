@@ -2,6 +2,7 @@
 //! and never include message text in a draft, scene bundle or journal.
 mod collector;
 mod inbox;
+mod status;
 mod twitch;
 use twitch::Notice;
 #[cfg(test)]
@@ -28,6 +29,7 @@ pub(super) struct Desk {
     cleared: i64,
     target: usize,
     feed: Option<Feed>,
+    waiting_for_chat: bool,
     inbox: Inbox,
     filter: String,
     status: &'static str,
@@ -48,6 +50,7 @@ impl Default for Desk {
             cleared: 0,
             target: 0,
             feed: None,
+            waiting_for_chat: false,
             inbox: Inbox::default(),
             filter: String::new(),
             status: "未连接",
@@ -88,6 +91,7 @@ impl Desk {
     }
     fn stop(&mut self, message: &'static str) {
         self.feed = None;
+        self.waiting_for_chat = false;
         self.code = None;
         self.status = message;
         self.inbox.clear();
@@ -96,6 +100,7 @@ impl Desk {
         self.pending = None;
     }
     fn apply(&mut self, update: Update) {
+        self.waiting_for_chat = matches!(&update, Update::Retry("awaiting_live_chat", _, _));
         match update {
             Update::Twitch(notice) => match notice {
                 Notice::Code(code, expires) => {
@@ -144,7 +149,7 @@ impl Desk {
                 }
             }
             Update::Retry(reason, ms, reset) => {
-                self.status = reason;
+                self.status = collector::explanation(reason);
                 self.inbox.gaps += u64::from(reset);
                 self.note = format!("将在至少 {} 秒后重试", ms.div_ceil(1000));
             }
@@ -152,6 +157,9 @@ impl Desk {
         }
     }
     pub(super) fn tick(&mut self, s: &Value, run: &Run) {
+        if let Some(feed) = &mut self.feed {
+            feed.check.tick(connection(s, self.target));
+        }
         if self.feed.is_some()
             && (run.stopping() || destination(s, self.target).is_none_or(|d| d["enabled"] == false))
         {
@@ -250,6 +258,11 @@ impl Desk {
             .id_salt("studio-chat")
             .show(ui, |ui| {
                 self.source(ui, s, &targets, destinations);
+                if let Some(feed) = &mut self.feed
+                    && (self.last.is_some() || self.waiting_for_chat)
+                {
+                    feed.check.show(ui, connection(s, self.target));
+                }
                 if !self.note.is_empty() {
                     ui.label(&self.note);
                 }
@@ -264,7 +277,20 @@ impl Desk {
                     "{age} · 收到 {} 条 · 过滤或移除 {} 条 · 读取中断 {} 次",
                     self.inbox.accepted, self.inbox.discarded, self.inbox.gaps
                 ));
-                if speaker.is_some() {
+                if let Some(host) = speaker {
+                    if let Some((name, age)) = host.last_warm() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(format!(
+                                "{} 秒前预热过 {name}，服务可能已卸载模型。",
+                                age.as_secs()
+                            ));
+                            if self.model.trim() != name && ui.button("选用该模型").clicked() {
+                                self.model = name.to_owned();
+                            }
+                        });
+                    } else {
+                        ui.weak("首次载入模型可能导致回答超时。可先在「本机模型问答」中预热。");
+                    }
                     ui.add(
                         egui::TextEdit::singleline(&mut self.model)
                             .char_limit(256)

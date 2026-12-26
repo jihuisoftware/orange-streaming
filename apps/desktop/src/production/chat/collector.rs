@@ -1,9 +1,10 @@
 //! Only this background thread talks to the chat service. Dropping the
 //! receiver cancels a pending page or backoff without blocking playout.
+use super::status::{self, Report};
 use eframe::egui;
 use orange_youtube::{Google, Keys, Lease, Page};
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 pub(super) enum Update {
     Page(Page),
@@ -11,8 +12,24 @@ pub(super) enum Update {
     Retry(&'static str, u64, bool),
     Stop(&'static str),
 }
-pub(super) type Feed = mpsc::Receiver<Update>;
-fn explanation(code: &str) -> &'static str {
+pub(super) struct Feed {
+    updates: mpsc::Receiver<Update>,
+    pub(super) check: status::Check,
+}
+impl Feed {
+    #[cfg(test)]
+    pub(super) fn blocking_recv(&mut self) -> Option<Update> {
+        self.updates.blocking_recv()
+    }
+    pub(super) fn new(updates: mpsc::Receiver<Update>) -> (Self, status::Queries) {
+        let (check, queries) = status::channel();
+        (Self { updates, check }, queries)
+    }
+    pub(super) fn try_recv(&mut self) -> Result<Update, mpsc::error::TryRecvError> {
+        self.updates.try_recv()
+    }
+}
+pub(super) fn explanation(code: &str) -> &'static str {
     match code {
         "rate_limited" => "评论请求受到限流",
         "api_quota" => "评论接口配额不足，恢复后请重新连接",
@@ -28,10 +45,18 @@ fn explanation(code: &str) -> &'static str {
         _ => "评论服务返回异常，请检查授权和直播状态",
     }
 }
-async fn pages(mut google: Google, video: String, tx: &mpsc::Sender<Update>, ctx: &egui::Context) {
+async fn pages(
+    mut google: Google,
+    video: &str,
+    tx: &mpsc::Sender<Update>,
+    ctx: &egui::Context,
+    reader: watch::Sender<Option<orange_youtube::broadcast::Reader>>,
+) {
     let mut cursor = Lease::default();
     loop {
-        let (update, delay, stop) = match google.page(&video, &cursor).await {
+        let page = google.page(video, &cursor).await;
+        reader.send_replace(google.broadcast_reader());
+        let (update, delay, stop) = match page {
             Ok(page) => {
                 cursor.chat = Some(page.chat.clone());
                 cursor.channel = Some(page.channel.clone());
@@ -47,7 +72,7 @@ async fn pages(mut google: Google, video: String, tx: &mpsc::Sender<Update>, ctx
                 }
                 cursor.failures = (cursor.failures + 1).min(20);
                 (
-                    Update::Retry(explanation(e.reason), e.wait_ms.max(1000) as u64, e.reset),
+                    Update::Retry(e.reason, e.wait_ms.max(1000) as u64, e.reset),
                     e.wait_ms,
                     false,
                 )
@@ -73,6 +98,7 @@ pub(super) fn start(
         return Err("请填写 11 位 YouTube 视频编号");
     }
     let (tx, rx) = mpsc::channel(2);
+    let (feed, queries) = Feed::new(rx);
     std::thread::Builder::new()
         .name("studio-comments".into())
         .spawn(move || {
@@ -90,15 +116,37 @@ pub(super) fn start(
                     ctx.request_repaint();
                     return;
                 };
+                let (reader, current) = watch::channel(None::<orange_youtube::broadcast::Reader>);
+                let lookup = || {
+                    let reader = current.borrow().clone();
+                    let video = video.as_str();
+                    async move {
+                        let Some(reader) = reader else {
+                            return Report::Authorization;
+                        };
+                        match reader.lookup(video).await {
+                            Ok(state) => Report::Broadcast(state),
+                            Err(e) => match e.reason {
+                                "not_owned_video" => Report::WrongChannel,
+                                "authorization_required" | "token_expired" => Report::Authorization,
+                                "rate_limited" | "api_quota" => {
+                                    Report::Limited((e.wait_ms.max(0) as u64).div_ceil(1000))
+                                }
+                                _ => Report::Unavailable,
+                            },
+                        }
+                    }
+                };
                 tokio::select! {
                     biased;
                     _=tx.closed()=>{},
-                    _=pages(google,video,&tx,&ctx)=>{}
+                    _=pages(google,&video,&tx,&ctx,reader)=>{},
+                    _=queries.serve(&ctx,lookup)=>{}
                 }
             });
         })
         .map_err(|_| "无法启动评论采集线程")?;
-    Ok(rx)
+    Ok(feed)
 }
 pub(super) fn connect(video: String, ctx: egui::Context) -> Result<Feed, &'static str> {
     #[cfg(windows)]

@@ -25,6 +25,8 @@ pub(in crate::production::chat) struct Signals {
     polls: AtomicUsize,
     validated: AtomicUsize,
     subscriptions: AtomicUsize,
+    lookups: AtomicUsize,
+    refreshed_lookup: AtomicBool,
     resumed: AtomicBool,
     restart: bool,
 }
@@ -81,6 +83,24 @@ async fn validate(State(s): State<Arc<Signals>>, headers: HeaderMap) -> Json<Val
     )
 }
 
+async fn streams(
+    State(s): State<Arc<Signals>>,
+    headers: HeaderMap,
+    axum::extract::Query(query): axum::extract::Query<HashMap<String, String>>,
+) -> Json<Value> {
+    s.lookups.fetch_add(1, SeqCst);
+    assert_eq!(headers["client-id"], "sampleapp");
+    assert_eq!(query["user_id"], "777");
+    assert_eq!(query.len(), 1);
+    let key = headers["authorization"].to_str().unwrap();
+    assert!(matches!(key, "Bearer test-access" | "Bearer rotated"));
+    if key == "Bearer rotated" {
+        s.refreshed_lookup.store(true, SeqCst);
+    }
+    Json(
+        json!({"data":[{"id":"private-transmission","user_id":"777","user_login":"owner","type":"live"}]}),
+    )
+}
 async fn subscribe(
     State(s): State<Arc<Signals>>,
     headers: HeaderMap,
@@ -243,6 +263,7 @@ impl Service {
                     .route("/token", post(token))
                     .route("/validate", get(validate))
                     .route("/subscriptions", post(subscribe))
+                    .route("/streams", get(streams))
                     .with_state(s.clone());
                 tokio::select! {
                     _=end=>{},
@@ -273,12 +294,49 @@ impl Service {
             login: "owner".into(),
             oauth: self.api.clone(),
             subscriptions: format!("{}/subscriptions", self.api),
+            streams: format!("{}/streams", self.api),
             gateway: self.gateway.clone(),
         }
     }
     pub fn subscribe(&self) -> Feed {
         let client = self.client();
         spawn(Default::default(), move || Ok(client)).unwrap()
+    }
+}
+
+#[test]
+fn status_uses_rotated_token_and_only_queries_on_request() {
+    let service = Service::new(true);
+    let mut feed = service.subscribe();
+    let until = Instant::now() + Duration::from_secs(15);
+    // The second EventSub session cannot subscribe before the rotated
+    // token has been accepted. Wait for this signal instead of sleeping.
+    service.flags.deleted.store(true, SeqCst);
+    while service.flags.subscriptions.load(SeqCst) < 8 {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert_eq!(service.flags.lookups.load(SeqCst), 0);
+    assert!(feed.check.ask(8));
+    assert!(!feed.check.ask(8));
+    loop {
+        feed.check.tick(Some(8));
+        if let Some(report) = feed.check.current() {
+            assert_eq!(
+                report,
+                super::super::status::Report::Broadcast(orange_youtube::broadcast::State::Live)
+            );
+            break;
+        }
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(service.flags.refreshed_lookup.load(SeqCst));
+    assert_eq!(service.flags.lookups.load(SeqCst), 1);
+    service.flags.revoked.store(true, SeqCst);
+    while !matches!(feed.try_recv(), Ok(Update::Stop(_))) {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -450,7 +508,7 @@ fn authorization_code_only_paints_while_held_and_disconnect_clears_it() {
     let (tx, rx) = mpsc::channel(2);
     let mut desk = Desk {
         target: 1,
-        feed: Some(rx),
+        feed: Some(Feed::new(rx).0),
         login: "owner".into(),
         ..Default::default()
     };

@@ -61,6 +61,10 @@ impl Model {
     pub fn name(&self) -> &str {
         self.name.trim()
     }
+    pub(super) fn last_warm(&self) -> Option<(&str, Duration)> {
+        let (name, _, at) = self.warmed.as_ref()?;
+        (name == self.name() && self.can_ask()).then(|| (name.as_str(), at.elapsed()))
+    }
     pub fn can_ask(&self) -> bool {
         let name = self.name();
         self.task.is_none()
@@ -226,6 +230,10 @@ fn warm_receipt_cannot_cross_model_or_cancelled_request() {
     picker.task = Some(Task::Warm("local".into(), Instant::now()));
     picker.receive(Reply::Warmed("local".into()));
     assert!(picker.warmed.is_some() && picker.can_ask());
+    assert_eq!(picker.last_warm().unwrap().0, "local");
+    picker.name = "different".into();
+    assert!(picker.last_warm().is_none());
+    picker.name = "local".into();
     picker.change_budget(1);
     assert_eq!(picker.threads(), Some(1));
     assert!(picker.warmed.is_none());

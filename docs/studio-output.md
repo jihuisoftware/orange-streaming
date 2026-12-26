@@ -171,7 +171,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.82/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.83/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -333,11 +333,22 @@ cargo test --locked -p orange-streaming --bin orange-streaming production::tests
 
 ## 评论选答与观看核验
 
+首条问题提交后才加载大型本机模型，可能在回答就绪前超时。建议提前在「本机问答模型 · 可选预热」中准备模型，也可在播出时打开「本机模型问答」预热。打开「观众评论」后核对上次预热的名称与时间，点「选用该模型」填入选答栏。预热不会提交评论。服务重启或内存紧张时，可能需要再次预热。
+
 [平台操作指南](../packaging/windows/platforms.md#独立工作台的观看核验与评论)说明如何标注推流平台、选择本场视频、筛选评论、提交本机模型审核和登记观看结果。不同目标各自记录发送连接和观看核验。选答以本场临时编号追踪，不把外部评论编号或昵称交给模型。对话请求包含选中的正文、角色设定与匹配的已审核资料，不带其他轮次的问题与回答。接管、失去形象或进入备用时，角色问答受原有播出控制约束。评论回答始终需要人工批准。
 
 Twitch 目标使用[设备授权](../packaging/windows/platforms.md#在独立工作台连接-twitch)，手动输入本人频道的登录名与公开应用的 Client ID。频道必须与授权账号一致。收到平台的连接迁移要求时继续接收旧连接的事件，直到新连接就绪。普通断线时清空评论并重新订阅。家庭或办公室共享屏幕时，请先让工作台和授权浏览器离开采集范围。
 
 YouTube 在 Windows 使用已授权账户的 DPAPI 文件。Mac 开发路径需要从受控启动环境提供 `ORANGE_YOUTUBE_CLIENT_ID`、`ORANGE_YOUTUBE_REFRESH_TOKEN` 及适用的 `ORANGE_YOUTUBE_CLIENT_SECRET`，仅在点击连接后调用。Windows 的授权文件不能随场景迁移至 Mac。未在 Mac 或真实频道完成授权验收。
+
+### 查询平台开播状态
+
+在「观众评论」中连接本人的 YouTube 视频或 Twitch 频道。确认平台、目标编号和视频编号或频道登录名后，点击「查询开播状态」。YouTube 已核对所有权且正在等待聊天室开放时也可查询。没有开启自动轮询，不会代为开播或下播。
+
+- [YouTube 视频资源](https://developers.google.com/youtube/v3/docs/videos)返回待开播、直播中或没有直播标记。若有实际结束时间，优先显示已结束。
+- [Twitch Get Streams](https://dev.twitch.tv/docs/api/reference/streams)按授权用户编号查询。仅当返回的用户编号和登录名匹配且类型为直播时显示直播中。空列表仅表示本次未查到直播。
+- 同一评论连接每次查询至少间隔 30 秒。遇到限流按返回的等待时间延后。查询等待超过 10 秒会取消，状态结果在 60 秒后过期。停用目标、失去发送进展、更换推流连接或断开评论连接会清除本次结果。查询不会占用评论队列。
+- 这是所选视频或频道的状态。请另行检查频道中的实际画面和声音，确认是否为本机节目。查询结果仅在工作台临时显示，不会自动登记平台观看结果。抖音、哔哩哔哩和自定义目标请在对应后台核对。
 
 ### 受控评论复验
 

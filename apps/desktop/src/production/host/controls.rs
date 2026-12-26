@@ -141,6 +141,9 @@ impl Live {
     pub(crate) fn model_threads(&self) -> usize {
         self.model.threads().unwrap_or(0)
     }
+    pub(in crate::production) fn last_warm(&self) -> Option<(&str, Duration)> {
+        self.model.last_warm()
+    }
     #[cfg(test)]
     pub(in crate::production) fn set_test_threads(&mut self, n: usize) {
         self.model.change_budget(n);

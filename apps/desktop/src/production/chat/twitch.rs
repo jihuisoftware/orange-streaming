@@ -92,6 +92,7 @@ fn spawn(
     make: impl FnOnce() -> Result<Client> + Send + 'static,
 ) -> std::result::Result<Feed, &'static str> {
     let (tx, rx) = mpsc::channel(64);
+    let (feed, queries) = Feed::new(rx);
     std::thread::Builder::new()
         .name("studio-eventsub".into())
         .spawn(move || {
@@ -106,7 +107,7 @@ fn spawn(
                 tokio::select! {
                     biased;
                     _=out.tx.closed()=>{},
-                    result=async{run(make()?,&out).await}=>{
+                    result=async{run(make()?,&out,queries).await}=>{
                         let reason=match result{
                             Err(Stop(message))=>message,
                             _=>"Twitch 连接中断，请重新连接",
@@ -118,10 +119,10 @@ fn spawn(
             })
         })
         .map_err(|_| "无法启动 Twitch 采集线程")?;
-    Ok(rx)
+    Ok(feed)
 }
 
-async fn run(client: Client, out: &Output) -> Result<()> {
+async fn run(client: Client, out: &Output, queries: super::status::Queries) -> Result<()> {
     let token = client.authorize(out).await?;
     let identity = client.validate(&token.access).await?;
     out.send(Notice::Authorized).await?;
@@ -129,7 +130,8 @@ async fn run(client: Client, out: &Output) -> Result<()> {
     tokio::select! {
         biased;
         result=client.maintain(token,&identity,tx)=>result,
-        result=sessions(&client,&identity,out,rx)=>result
+        result=sessions(&client,&identity,out,rx.clone())=>result,
+        _=queries.serve(&out.ctx,||client.broadcast(&identity,rx.borrow().clone()))=>Err(Lost)
     }
 }
 

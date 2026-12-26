@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.82 内测操作指南
+# Orange Streaming · Windows 0.2.83 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 

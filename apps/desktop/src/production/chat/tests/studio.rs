@@ -107,6 +107,8 @@ fn exercise(platform: Platform, case: &str) {
     fs::write(dir.join("presenter.json"), plan.to_string()).unwrap();
     panel.host_profile(&dir);
     panel.host.enabled = true;
+    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
+    let warm_ms = panel.speaker.warm_test(&model).as_millis();
     let addr = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -148,13 +150,28 @@ fn exercise(platform: Platform, case: &str) {
     };
     panel.chat.target = 1;
     panel.chat.feed = Some(feed);
-    panel.chat.model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
-    let first = pump(&mut panel, |desk, s| {
+    let (prepared, _) = panel.speaker.last_warm().unwrap();
+    assert_eq!(prepared, model);
+    panel.chat.model = prepared.to_owned();
+    pump(&mut panel, |desk, s| {
         desk.inbox.pending.len() == 2
             && (platform != Platform::Twitch || desk.inbox.accepted == 3)
             && s["scene"]["renderer_pid"].is_number()
             && s["scene"]["pending"] == false
     });
+    let status_check = &mut panel.chat.feed.as_mut().unwrap().check;
+    assert!(status_check.ask(stream));
+    assert!(!status_check.ask(stream));
+    let first = pump(&mut panel, |desk, _| {
+        desk.feed.as_ref().unwrap().check.current().is_some()
+    });
+    assert_eq!(
+        panel.chat.feed.as_ref().unwrap().check.current(),
+        Some(status::Report::Broadcast(
+            orange_youtube::broadcast::State::Live
+        ))
+    );
+    assert!(first["destinations"][0]["viewing"].is_null());
     panel
         .chat
         .pick(0, &first, panel.active.as_ref().unwrap(), &panel.speaker)
@@ -232,6 +249,7 @@ fn exercise(platform: Platform, case: &str) {
     let record = orange_sessions::record(&home, 1, &id).unwrap();
     assert_eq!(record.outputs[0].platform, platform.key());
     assert_eq!(record.viewing.len(), 1);
+    assert_eq!(record.outputs[0].connections.unchecked, 1);
     assert_eq!(record.answers.len(), 2);
     assert_eq!(record.answers[0].number, 2);
     assert_eq!(record.answers[0].state, "finished");
@@ -273,6 +291,7 @@ fn exercise(platform: Platform, case: &str) {
         "example_123",
         "test-access",
         "private-device",
+        "private-transmission",
         "private-refresh",
         "ACTIVATE",
         "sampleapp",
@@ -282,7 +301,7 @@ fn exercise(platform: Platform, case: &str) {
         assert!(!diag.contains(marker), "private value in export");
     }
     let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"platform":platform.key(),"contract":"loopback","selections":2,"withdrawn":1,"approvals":1,
-        "viewer":"controlled_receiver","stream_connection":stream,"speech_at":at,"live_decode":observed,"output":output,"recording":recording,"private_fields_excluded":true});
+        "model_warm_ms":warm_ms,"platform_status":"simulated_live","platform_viewer_unchecked":true,"viewer":"controlled_receiver","stream_connection":stream,"speech_at":at,"live_decode":observed,"output":output,"recording":recording,"private_fields_excluded":true});
     fs::write(
         dir.join("verified.json"),
         serde_json::to_vec_pretty(&summary).unwrap(),

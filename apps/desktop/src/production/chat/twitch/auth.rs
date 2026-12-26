@@ -1,4 +1,6 @@
+use super::super::status::Report;
 use super::*;
+use orange_youtube::broadcast::State as Broadcast;
 use reqwest::{RequestBuilder, StatusCode, redirect::Policy};
 use serde_json::json;
 
@@ -8,6 +10,7 @@ pub(super) struct Client {
     pub(super) login: String,
     pub(super) oauth: String,
     pub(super) subscriptions: String,
+    pub(super) streams: String,
     pub(super) gateway: String,
 }
 
@@ -22,7 +25,7 @@ pub(super) struct Identity {
 }
 
 async fn request(builder: RequestBuilder) -> Result<(StatusCode, Value)> {
-    let mut response = builder.send().await.map_err(|_| Lost)?;
+    let response = builder.send().await.map_err(|_| Lost)?;
     let status = response.status();
     match status.as_u16() {
         401 | 403 => return Err(REVOKED),
@@ -30,6 +33,10 @@ async fn request(builder: RequestBuilder) -> Result<(StatusCode, Value)> {
         500..=599 => return Err(Lost),
         _ => {}
     }
+    Ok((status, bounded_json(response).await?))
+}
+
+async fn bounded_json(mut response: reqwest::Response) -> Result<Value> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| Lost)? {
         if bytes.len() + chunk.len() > 65536 {
@@ -37,7 +44,27 @@ async fn request(builder: RequestBuilder) -> Result<(StatusCode, Value)> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    Ok((status, serde_json::from_slice(&bytes).map_err(|_| INVALID)?))
+    serde_json::from_slice(&bytes).map_err(|_| INVALID)
+}
+
+fn broadcast_state(body: &Value, owner: &str, login: &str) -> Report {
+    match body["data"].as_array().map(Vec::as_slice) {
+        Some([]) => Report::Broadcast(Broadcast::Inactive),
+        Some([item])
+            if item["user_id"] != owner
+                || item["user_login"]
+                    .as_str()
+                    .is_none_or(|s| !s.eq_ignore_ascii_case(login)) =>
+        {
+            Report::WrongChannel
+        }
+        Some([item])
+            if item["type"] == "live" && item["id"].as_str().is_some_and(|s| !s.is_empty()) =>
+        {
+            Report::Broadcast(Broadcast::Live)
+        }
+        _ => Report::Unavailable,
+    }
 }
 
 fn credential(value: &Value) -> Result<String> {
@@ -74,8 +101,40 @@ impl Client {
             login,
             oauth: "https://id.twitch.tv/oauth2".into(),
             subscriptions: "https://api.twitch.tv/helix/eventsub/subscriptions".into(),
+            streams: "https://api.twitch.tv/helix/streams".into(),
             gateway: GATEWAY.into(),
         })
+    }
+
+    pub(super) async fn broadcast(&self, identity: &Identity, access: String) -> Report {
+        let Ok(response) = self
+            .http
+            .get(&self.streams)
+            .query(&[("user_id", identity.user.as_str())])
+            .header("Client-Id", &self.app)
+            .bearer_auth(access)
+            .send()
+            .await
+        else {
+            return Report::Unavailable;
+        };
+        match response.status().as_u16() {
+            200 => match bounded_json(response).await {
+                Ok(value) => broadcast_state(&value, &identity.user, &self.login),
+                Err(_) => Report::Unavailable,
+            },
+            401 | 403 => Report::Authorization,
+            429 => {
+                let reset = response
+                    .headers()
+                    .get("ratelimit-reset")
+                    .and_then(|h| h.to_str().ok())
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .map(|timestamp| timestamp.saturating_sub(super::super::now() as u64));
+                Report::Limited(reset.unwrap_or(60))
+            }
+            _ => Report::Unavailable,
+        }
     }
 
     pub(super) fn reconnect<'a>(&self, url: &'a str) -> Result<&'a str> {
@@ -258,5 +317,31 @@ impl Client {
             create(KINDS[3])
         )?;
         Ok([a, b, c, d])
+    }
+}
+
+#[test]
+fn status_rejects_wrong_owner_ambiguous_and_incomplete_results() {
+    let stream = json!({"id":"42","user_id":"777","user_login":"Owner","type":"live"});
+    let check = |body| broadcast_state(&body, "777", "owner");
+    assert_eq!(
+        check(json!({"data":[stream]})),
+        Report::Broadcast(Broadcast::Live)
+    );
+    assert_eq!(
+        check(json!({"data":[]})),
+        Report::Broadcast(Broadcast::Inactive)
+    );
+    assert_eq!(check(json!({"data":[stream,stream]})), Report::Unavailable);
+    assert_eq!(check(json!({"error":"unavailable"})), Report::Unavailable);
+    for (field, value, result) in [
+        ("id", "", Report::Unavailable),
+        ("type", "", Report::Unavailable),
+        ("user_login", "other", Report::WrongChannel),
+        ("user_id", "778", Report::WrongChannel),
+    ] {
+        let mut item = stream.clone();
+        item[field] = json!(value);
+        assert_eq!(check(json!({"data":[item]})), result);
     }
 }
