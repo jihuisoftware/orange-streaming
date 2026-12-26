@@ -1,0 +1,1405 @@
+{
+  "schema": 1,
+  "revision": "32edb7fe9b9b37d9290dc2491ad24db77fea892b",
+  "scope": "Windows x64, local loopback output, synthetic input tones and installed Mandarin synthesis. No live platform, physical microphone, production installer signing or public audience. Stop times cover local programme processing only.",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "threads": 18,
+    "os": "10.0.26300.0"
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "a84f881343b24b34a4819bf74b794e7e6fdd327720231d12c20453dabde49851",
+    "orange-media-worker.exe": "239bfeeb803069c8826d414afe89966ea55053773810dd82a0f84b2c0ef99940",
+    "portable.json": "82752ff525d7e5c362a8ce97ceccc7494d9635df455e201edbd1bf24b04df722",
+    "orange-team-server.exe": "2ddcaf84d66ffc1841d9adf0a83607bc74cb01626b4f0b1f21816cfc9bb92fef",
+    "OrangeStreaming-0.2.84-x64.msi": "284e11857fd8034040be9f6beef5ff84d308e6ebdb707732ac70d129dd4b6de4",
+    "OrangeStreaming-Node-0.2.84-x64.zip": "4066571fc6431ab9a024c053102cfd4b0fef6f0545b20d90ba80b101cce9f3e2",
+    "orange-streaming.exe": "9f484cf7948cf8f9857a198d89efe9221a3d5bd4efc38a60ddfe0261cb3074d0"
+  },
+  "isolation": {
+    "running_development_files_unchanged": 4,
+    "portable_matches_msi": 11,
+    "portable_matches_node_executables": 3,
+    "repeat_refused": true,
+    "notices_checked": true,
+    "offline_catalog_roundtrip": true
+  },
+  "regular": {
+    "passed": 421,
+    "ignored": 154,
+    "clippy": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ]
+  },
+  "portable_trial": {
+    "mean_fps": 25.023750892140548,
+    "fps_samples": [
+      24.971935386461833,
+      25.154835267272546,
+      25.166478676297427,
+      24.704423920009052,
+      24.92250595996807,
+      25.198857755161693,
+      24.925467865987127,
+      25.20534601511235,
+      24.963907182994827
+    ],
+    "sample_count": 9,
+    "recording_ms": 10040,
+    "capture_wall_ms": 10089,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 231,
+      "over_budget": 0,
+      "peak_us": 12968,
+      "inputs_us": 49784,
+      "composition_us": 122941,
+      "publish_us": 851750
+    }
+  },
+  "shared_audio": [
+    {
+      "round": 1,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 76,
+      "min_queued_ms": 53,
+      "max_queued_ms": 80,
+      "max_delivery_gap_us": 22940,
+      "max_read_gap_us": 37741,
+      "max_late_us": 9565
+    },
+    {
+      "round": 2,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 86,
+      "min_queued_ms": 66,
+      "max_queued_ms": 96,
+      "max_delivery_gap_us": 19927,
+      "max_read_gap_us": 47167,
+      "max_late_us": 16354
+    },
+    {
+      "round": 3,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 53,
+      "max_queued_ms": 86,
+      "max_delivery_gap_us": 20393,
+      "max_read_gap_us": 47240,
+      "max_late_us": 16753
+    },
+    {
+      "round": 4,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 50,
+      "max_queued_ms": 86,
+      "max_delivery_gap_us": 22412,
+      "max_read_gap_us": 49322,
+      "max_late_us": 16981
+    },
+    {
+      "round": 5,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 76,
+      "min_queued_ms": 53,
+      "max_queued_ms": 90,
+      "max_delivery_gap_us": 25339,
+      "max_read_gap_us": 46462,
+      "max_late_us": 15305
+    },
+    {
+      "round": 6,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 76,
+      "min_queued_ms": 56,
+      "max_queued_ms": 80,
+      "max_delivery_gap_us": 24062,
+      "max_read_gap_us": 49447,
+      "max_late_us": 17898
+    },
+    {
+      "round": 7,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 56,
+      "min_queued_ms": 33,
+      "max_queued_ms": 56,
+      "max_delivery_gap_us": 21641,
+      "max_read_gap_us": 37407,
+      "max_late_us": 6709
+    },
+    {
+      "round": 8,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 46,
+      "max_queued_ms": 83,
+      "max_delivery_gap_us": 19046,
+      "max_read_gap_us": 48939,
+      "max_late_us": 16601
+    },
+    {
+      "round": 9,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 60,
+      "max_queued_ms": 83,
+      "max_delivery_gap_us": 19461,
+      "max_read_gap_us": 47148,
+      "max_late_us": 15334
+    },
+    {
+      "round": 10,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 63,
+      "max_queued_ms": 90,
+      "max_delivery_gap_us": 19629,
+      "max_read_gap_us": 36252,
+      "max_late_us": 7281
+    }
+  ],
+  "msi_trial": {
+    "version": "0.2.84",
+    "os": "windows",
+    "arch": "x64",
+    "source": "extracted MSI",
+    "msi_sha256": "284e11857fd8034040be9f6beef5ff84d308e6ebdb707732ac70d129dd4b6de4",
+    "files_checked": 11,
+    "profile_untouched": true,
+    "no_clobber": true,
+    "missing_worker_rejected": true,
+    "cases": [
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.02,
+        "duration_ms": 10040,
+        "bytes": 352008,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 140302,
+          "frames": 233,
+          "inputs_us": 57623,
+          "over_budget": 0,
+          "peak_us": 12912,
+          "publish_us": 964009
+        },
+        "fps_samples": [
+          24.919901685237104,
+          25.179208172008856,
+          24.750606699246717,
+          25.21330700158989,
+          25.15602540990776,
+          24.98126155570706,
+          24.803669416694017,
+          24.989874103013456,
+          25.209808632342675
+        ],
+        "capture_wall_ms": 10071,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1280,
+          "height": 720,
+          "frames": 252,
+          "samples": 481280,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "portrait",
+        "video": {
+          "bitrate_kbps": 5000,
+          "encoder": null,
+          "rate": "fps30",
+          "resolution": "p1080"
+        },
+        "mean_fps": 30.05,
+        "duration_ms": 10066,
+        "bytes": 428852,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 231115,
+          "frames": 278,
+          "inputs_us": 55142,
+          "over_budget": 0,
+          "peak_us": 20244,
+          "publish_us": 1874954
+        },
+        "fps_samples": [
+          30.417092914799365,
+          29.967057214004647,
+          29.90347832436728,
+          30.062282260586652,
+          30.060894645194654,
+          29.997173492136433,
+          30.08359941144834,
+          29.932364828433673,
+          30.061276518167197
+        ],
+        "capture_wall_ms": 10099,
+        "abs_p95_ms": 0,
+        "kept": true,
+        "independent": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 303,
+          "samples": 482304,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        }
+      },
+      {
+        "canvas": "landscape",
+        "video": {
+          "bitrate_kbps": 2500,
+          "encoder": null,
+          "rate": "fps25",
+          "resolution": "p720"
+        },
+        "mean_fps": 25.03,
+        "duration_ms": 10080,
+        "bytes": 353365,
+        "preview_pictures": 51,
+        "pairs": 9,
+        "frame_work": {
+          "composition_us": 138582,
+          "frames": 231,
+          "inputs_us": 56443,
+          "over_budget": 0,
+          "peak_us": 12472,
+          "publish_us": 941414
+        },
+        "fps_samples": [
+          25.313364853015997,
+          24.99055107263943,
+          25.21536344939965,
+          24.99039119458568,
+          24.998327611882765,
+          24.79305428305734,
+          24.953596292334776,
+          25.233969853752644,
+          24.736887522989843
+        ],
+        "capture_wall_ms": 10112,
+        "abs_p95_ms": 0,
+        "kept": false,
+        "independent": null
+      }
+    ]
+  },
+  "dialogue": {
+    "scope": "Loopback worker without desktop F8 pre-recognition. Synthetic Mandarin questions, real local inference. Cancellation before speech checked independently by decoding RTMP audio.",
+    "handoff": [
+      {
+        "handoff_ms": 42,
+        "levels": [
+          [
+            1020.6363167038987,
+            4.710477245762871
+          ],
+          [
+            1126.246442688914,
+            2397.683949486174
+          ],
+          [
+            1021.0142681300177,
+            4.276014982291941
+          ],
+          [
+            1020.8158620058343,
+            4.6886366507413495
+          ]
+        ],
+        "model": "gemma4:26b",
+        "response_to_speaking_ms": 4474,
+        "review": true
+      },
+      {
+        "handoff_ms": 33,
+        "levels": [
+          [
+            1020.7799818270506,
+            4.715251910884729
+          ],
+          [
+            1123.2084419352918,
+            2411.1913709788046
+          ],
+          [
+            1020.8158620058343,
+            4.6886366507413495
+          ],
+          [
+            1020.6248714299473,
+            4.603254388845994
+          ]
+        ],
+        "model": "gemma4:26b",
+        "response_to_speaking_ms": 883,
+        "review": false
+      }
+    ],
+    "early_stops": {
+      "decoded_samples": 1999872,
+      "duration_ms": 41630,
+      "measurements": [
+        {
+          "index": 1,
+          "interrupt_ms": 64,
+          "phase": "thinking"
+        },
+        {
+          "index": 2,
+          "interrupt_ms": 41,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 3,
+          "interrupt_ms": 28,
+          "phase": "thinking"
+        },
+        {
+          "index": 4,
+          "interrupt_ms": 27,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 5,
+          "interrupt_ms": 35,
+          "phase": "thinking"
+        },
+        {
+          "index": 6,
+          "interrupt_ms": 28,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 7,
+          "interrupt_ms": 20,
+          "phase": "thinking"
+        },
+        {
+          "index": 8,
+          "interrupt_ms": 27,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 9,
+          "interrupt_ms": 53,
+          "phase": "thinking"
+        },
+        {
+          "index": 10,
+          "interrupt_ms": 30,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 11,
+          "interrupt_ms": 56,
+          "phase": "thinking"
+        },
+        {
+          "index": 12,
+          "interrupt_ms": 40,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 13,
+          "interrupt_ms": 51,
+          "phase": "thinking"
+        },
+        {
+          "index": 14,
+          "interrupt_ms": 14,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 15,
+          "interrupt_ms": 20,
+          "phase": "thinking"
+        },
+        {
+          "index": 16,
+          "interrupt_ms": 14,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 17,
+          "interrupt_ms": 55,
+          "phase": "thinking"
+        },
+        {
+          "index": 18,
+          "interrupt_ms": 33,
+          "phase": "synthesizing"
+        },
+        {
+          "index": 19,
+          "interrupt_ms": 52,
+          "phase": "thinking"
+        },
+        {
+          "index": 20,
+          "interrupt_ms": 37,
+          "phase": "synthesizing"
+        }
+      ],
+      "model": "gemma4:26b",
+      "peak": 0
+    },
+    "summary": {
+      "actor": "orange-duck",
+      "input": "voice",
+      "interrupt_gate_passed": true,
+      "interrupt_ms_p50": 43,
+      "interrupt_ms_p95": 47,
+      "model": "gemma4:26b",
+      "onset_gate_passed": true,
+      "onset_ms_p50": 2571,
+      "onset_ms_p95": 2953,
+      "turns": 30
+    },
+    "samples": [
+      {
+        "actor": "orange-duck",
+        "asr_ms": 224,
+        "index": 1,
+        "input": "voice",
+        "interrupt_ms": 43,
+        "model": "gemma4:26b",
+        "onset_ms": 1606,
+        "playback_start_ms": 1472,
+        "question_index": 0,
+        "synthesis_start_ms": 1285
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 456,
+        "index": 2,
+        "input": "voice",
+        "interrupt_ms": 26,
+        "model": "gemma4:26b",
+        "onset_ms": 2307,
+        "playback_start_ms": 2030,
+        "question_index": 1,
+        "synthesis_start_ms": 1846
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 605,
+        "index": 3,
+        "input": "voice",
+        "interrupt_ms": 25,
+        "model": "gemma4:26b",
+        "onset_ms": 2721,
+        "playback_start_ms": 2492,
+        "question_index": 2,
+        "synthesis_start_ms": 2334
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 448,
+        "index": 4,
+        "input": "voice",
+        "interrupt_ms": 29,
+        "model": "gemma4:26b",
+        "onset_ms": 2235,
+        "playback_start_ms": 2098,
+        "question_index": 3,
+        "synthesis_start_ms": 1923
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 278,
+        "index": 5,
+        "input": "voice",
+        "interrupt_ms": 44,
+        "model": "gemma4:26b",
+        "onset_ms": 2525,
+        "playback_start_ms": 2432,
+        "question_index": 4,
+        "synthesis_start_ms": 2256
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 545,
+        "index": 6,
+        "input": "voice",
+        "interrupt_ms": 45,
+        "model": "gemma4:26b",
+        "onset_ms": 2553,
+        "playback_start_ms": 2414,
+        "question_index": 5,
+        "synthesis_start_ms": 2240
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 528,
+        "index": 7,
+        "input": "voice",
+        "interrupt_ms": 45,
+        "model": "gemma4:26b",
+        "onset_ms": 2629,
+        "playback_start_ms": 2413,
+        "question_index": 6,
+        "synthesis_start_ms": 2232
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 501,
+        "index": 8,
+        "input": "voice",
+        "interrupt_ms": 45,
+        "model": "gemma4:26b",
+        "onset_ms": 2426,
+        "playback_start_ms": 2304,
+        "question_index": 7,
+        "synthesis_start_ms": 2145
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 575,
+        "index": 9,
+        "input": "voice",
+        "interrupt_ms": 44,
+        "model": "gemma4:26b",
+        "onset_ms": 2953,
+        "playback_start_ms": 2833,
+        "question_index": 8,
+        "synthesis_start_ms": 2654
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 501,
+        "index": 10,
+        "input": "voice",
+        "interrupt_ms": 30,
+        "model": "gemma4:26b",
+        "onset_ms": 2719,
+        "playback_start_ms": 2549,
+        "question_index": 9,
+        "synthesis_start_ms": 2370
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 437,
+        "index": 11,
+        "input": "voice",
+        "interrupt_ms": 28,
+        "model": "gemma4:26b",
+        "onset_ms": 2647,
+        "playback_start_ms": 2509,
+        "question_index": 0,
+        "synthesis_start_ms": 2333
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 525,
+        "index": 12,
+        "input": "voice",
+        "interrupt_ms": 29,
+        "model": "gemma4:26b",
+        "onset_ms": 2611,
+        "playback_start_ms": 2472,
+        "question_index": 1,
+        "synthesis_start_ms": 2311
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 551,
+        "index": 13,
+        "input": "voice",
+        "interrupt_ms": 47,
+        "model": "gemma4:26b",
+        "onset_ms": 2518,
+        "playback_start_ms": 2350,
+        "question_index": 2,
+        "synthesis_start_ms": 2181
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 433,
+        "index": 14,
+        "input": "voice",
+        "interrupt_ms": 29,
+        "model": "gemma4:26b",
+        "onset_ms": 2162,
+        "playback_start_ms": 2026,
+        "question_index": 3,
+        "synthesis_start_ms": 1858
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 286,
+        "index": 15,
+        "input": "voice",
+        "interrupt_ms": 28,
+        "model": "gemma4:26b",
+        "onset_ms": 2571,
+        "playback_start_ms": 2433,
+        "question_index": 4,
+        "synthesis_start_ms": 2248
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 516,
+        "index": 16,
+        "input": "voice",
+        "interrupt_ms": 43,
+        "model": "gemma4:26b",
+        "onset_ms": 2682,
+        "playback_start_ms": 2545,
+        "question_index": 5,
+        "synthesis_start_ms": 2371
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 474,
+        "index": 17,
+        "input": "voice",
+        "interrupt_ms": 29,
+        "model": "gemma4:26b",
+        "onset_ms": 2394,
+        "playback_start_ms": 2257,
+        "question_index": 6,
+        "synthesis_start_ms": 2088
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 499,
+        "index": 18,
+        "input": "voice",
+        "interrupt_ms": 29,
+        "model": "gemma4:26b",
+        "onset_ms": 2450,
+        "playback_start_ms": 2312,
+        "question_index": 7,
+        "synthesis_start_ms": 2130
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 556,
+        "index": 19,
+        "input": "voice",
+        "interrupt_ms": 29,
+        "model": "gemma4:26b",
+        "onset_ms": 2891,
+        "playback_start_ms": 2675,
+        "question_index": 8,
+        "synthesis_start_ms": 2508
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 463,
+        "index": 20,
+        "input": "voice",
+        "interrupt_ms": 28,
+        "model": "gemma4:26b",
+        "onset_ms": 2408,
+        "playback_start_ms": 2270,
+        "question_index": 9,
+        "synthesis_start_ms": 2093
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 453,
+        "index": 21,
+        "input": "voice",
+        "interrupt_ms": 43,
+        "model": "gemma4:26b",
+        "onset_ms": 2801,
+        "playback_start_ms": 2665,
+        "question_index": 0,
+        "synthesis_start_ms": 2508
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 527,
+        "index": 22,
+        "input": "voice",
+        "interrupt_ms": 43,
+        "model": "gemma4:26b",
+        "onset_ms": 2631,
+        "playback_start_ms": 2493,
+        "question_index": 1,
+        "synthesis_start_ms": 2327
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 561,
+        "index": 23,
+        "input": "voice",
+        "interrupt_ms": 44,
+        "model": "gemma4:26b",
+        "onset_ms": 2597,
+        "playback_start_ms": 2427,
+        "question_index": 2,
+        "synthesis_start_ms": 2267
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 442,
+        "index": 24,
+        "input": "voice",
+        "interrupt_ms": 41,
+        "model": "gemma4:26b",
+        "onset_ms": 2143,
+        "playback_start_ms": 2022,
+        "question_index": 3,
+        "synthesis_start_ms": 1873
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 291,
+        "index": 25,
+        "input": "voice",
+        "interrupt_ms": 44,
+        "model": "gemma4:26b",
+        "onset_ms": 2482,
+        "playback_start_ms": 2392,
+        "question_index": 4,
+        "synthesis_start_ms": 2229
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 534,
+        "index": 26,
+        "input": "voice",
+        "interrupt_ms": 44,
+        "model": "gemma4:26b",
+        "onset_ms": 2796,
+        "playback_start_ms": 2660,
+        "question_index": 5,
+        "synthesis_start_ms": 2495
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 478,
+        "index": 27,
+        "input": "voice",
+        "interrupt_ms": 46,
+        "model": "gemma4:26b",
+        "onset_ms": 2626,
+        "playback_start_ms": 2504,
+        "question_index": 6,
+        "synthesis_start_ms": 2316
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 494,
+        "index": 28,
+        "input": "voice",
+        "interrupt_ms": 44,
+        "model": "gemma4:26b",
+        "onset_ms": 2513,
+        "playback_start_ms": 2378,
+        "question_index": 7,
+        "synthesis_start_ms": 2200
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 680,
+        "index": 29,
+        "input": "voice",
+        "interrupt_ms": 30,
+        "model": "gemma4:26b",
+        "onset_ms": 3122,
+        "playback_start_ms": 2986,
+        "question_index": 8,
+        "synthesis_start_ms": 2814
+      },
+      {
+        "actor": "orange-duck",
+        "asr_ms": 503,
+        "index": 30,
+        "input": "voice",
+        "interrupt_ms": 62,
+        "model": "gemma4:26b",
+        "onset_ms": 2911,
+        "playback_start_ms": 2704,
+        "question_index": 9,
+        "synthesis_start_ms": 2520
+      }
+    ]
+  },
+  "voice_gap_negative_test": true,
+  "studio": {
+    "after_disable_kbps": 430,
+    "arch": "x86_64",
+    "cover": 166400,
+    "cut": 398400,
+    "fps": 30,
+    "loopback": true,
+    "measured_media_kbps": 460,
+    "monitor": {
+      "covered": 182400,
+      "cut": 403200,
+      "restored": 278400,
+      "tall": 153600,
+      "wide": 144000
+    },
+    "non_loopback_kbps": 0,
+    "os": "windows",
+    "restore": 262400,
+    "resumed": 3,
+    "second_recording": "portrait",
+    "send_review": {
+      "lanes": [
+        {
+          "connections": 1,
+          "controlled": 0,
+          "coverage": {
+            "duration_ms": 13256,
+            "longest_ms": 13256,
+            "periods": 1
+          },
+          "id": "target-1",
+          "loopback": true,
+          "platform": "custom",
+          "platform_av": 0,
+          "platform_incomplete": 0,
+          "retries": 0,
+          "unchecked": 1
+        },
+        {
+          "connections": 2,
+          "controlled": 1,
+          "coverage": {
+            "duration_ms": 12239,
+            "longest_ms": 9198,
+            "periods": 2
+          },
+          "id": "target-2",
+          "loopback": true,
+          "platform": "custom",
+          "platform_av": 0,
+          "platform_incomplete": 0,
+          "retries": 0,
+          "unchecked": 2
+        }
+      ],
+      "lost_observations": 0,
+      "max_gap_ms": 3000,
+      "pairs": [
+        {
+          "distinct_labels": false,
+          "left": "target-1",
+          "loopback": true,
+          "overlap": {
+            "duration_ms": 11859,
+            "longest_ms": 9198,
+            "periods": 2
+          },
+          "right": "target-2"
+        }
+      ]
+    },
+    "tall": 2,
+    "version": "0.2.84",
+    "wide": 1
+  },
+  "local_fanout": {
+    "after_disable": {
+      "measured": 15,
+      "target": 10,
+      "total_kbps": 3959
+    },
+    "decoded": [
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 333,
+        "height": 1280,
+        "peak": 4163,
+        "video": 179,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      },
+      {
+        "audio": 346,
+        "height": 720,
+        "peak": 4163,
+        "video": 186,
+        "width": 1280
+      },
+      {
+        "audio": 346,
+        "height": 1280,
+        "peak": 4163,
+        "video": 186,
+        "width": 720
+      }
+    ],
+    "destinations": 16,
+    "measured": 16,
+    "min_overlap_ms": 6141,
+    "non_loopback_kbps": 0,
+    "os": "windows",
+    "rates_kbps": [
+      263,
+      265,
+      263,
+      265,
+      263,
+      265,
+      263,
+      265,
+      263,
+      265,
+      263,
+      265,
+      263,
+      265,
+      263,
+      265
+    ],
+    "recordings": 1,
+    "send_pairs": 120,
+    "target_kbps": 41536,
+    "total_kbps": 4224,
+    "unchecked": 16,
+    "version": "0.2.84"
+  },
+  "recovery": {
+    "active_recovery_refused": true,
+    "audio_packets": 91,
+    "copy_registered": true,
+    "discarded_bytes": 0,
+    "frames": 50,
+    "indexed": true,
+    "original_preserved": true,
+    "os": "windows",
+    "reason": "worker_lost",
+    "version": "0.2.84"
+  },
+  "external_recovery": {
+    "os": "windows",
+    "preserved_payloads": true,
+    "rounds": [
+      {
+        "fps": 25,
+        "height": 360,
+        "input": {
+          "audio_age_ms": 182,
+          "audio_packets": 236,
+          "bytes": 1217955,
+          "connections": 1,
+          "elapsed_ms": null,
+          "end": "publisher",
+          "error": null,
+          "keyframes": 5,
+          "video_age_ms": 183,
+          "video_packets": 125
+        },
+        "recording": {
+          "audio": 235,
+          "video": 125
+        },
+        "targets": [
+          {
+            "audio": 188,
+            "video": 100
+          },
+          {
+            "audio": 188,
+            "video": 100
+          }
+        ],
+        "width": 640
+      },
+      {
+        "fps": 30,
+        "height": 640,
+        "input": {
+          "audio_age_ms": 265,
+          "audio_packets": 236,
+          "bytes": 1385143,
+          "connections": 2,
+          "elapsed_ms": null,
+          "end": "publisher",
+          "error": null,
+          "keyframes": 5,
+          "video_age_ms": 265,
+          "video_packets": 150
+        },
+        "recording": {
+          "audio": 235,
+          "video": 150
+        },
+        "targets": [
+          {
+            "audio": 188,
+            "video": 120
+          },
+          {
+            "audio": 188,
+            "video": 120
+          }
+        ],
+        "width": 360
+      }
+    ],
+    "version": "0.2.84"
+  },
+  "script": [
+    {
+      "actor": "orange-duck",
+      "cursor": 113280,
+      "dictated": false,
+      "first_ack_ms": 28,
+      "insert": 345600,
+      "insert_return": 476160,
+      "insert_stop": {
+        "observed_ms": 102,
+        "sample": 710400
+      },
+      "insert_takeover": 407040,
+      "os": "windows",
+      "reviewed": false,
+      "script_paused": 168960,
+      "script_return": 282240,
+      "script_stop": {
+        "observed_ms": 101,
+        "sample": 587520
+      },
+      "script_takeover": 211200,
+      "second_ack_ms": 46,
+      "version": "0.2.84"
+    },
+    {
+      "actor": "studio-fox",
+      "cursor": 113280,
+      "dictated": false,
+      "first_ack_ms": 32,
+      "insert": 343680,
+      "insert_return": 476160,
+      "insert_stop": {
+        "observed_ms": 51,
+        "sample": 706560
+      },
+      "insert_takeover": 405120,
+      "os": "windows",
+      "reviewed": false,
+      "script_paused": 168960,
+      "script_return": 282240,
+      "script_stop": {
+        "observed_ms": 51,
+        "sample": 585600
+      },
+      "script_takeover": 211200,
+      "second_ack_ms": 9,
+      "version": "0.2.84"
+    },
+    {
+      "actor": "seed-san",
+      "cursor": 113280,
+      "dictated": false,
+      "first_ack_ms": 10,
+      "insert": 345600,
+      "insert_return": 478080,
+      "insert_stop": {
+        "observed_ms": 51,
+        "sample": 708480
+      },
+      "insert_takeover": 407040,
+      "os": "windows",
+      "reviewed": false,
+      "script_paused": 170880,
+      "script_return": 282240,
+      "script_stop": {
+        "observed_ms": 50,
+        "sample": 587520
+      },
+      "script_takeover": 211200,
+      "second_ack_ms": 11,
+      "version": "0.2.84"
+    }
+  ],
+  "script_decode": [
+    {
+      "actor": "orange-duck",
+      "frames": 404,
+      "peaks": [
+        14118,
+        11873,
+        19194,
+        17722,
+        19283
+      ],
+      "silent": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "actor": "studio-fox",
+      "frames": 402,
+      "peaks": [
+        14118,
+        11873,
+        19280,
+        17722,
+        19264
+      ],
+      "silent": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "actor": "seed-san",
+      "frames": 403,
+      "peaks": [
+        14118,
+        11873,
+        19194,
+        17724,
+        19283
+      ],
+      "silent": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "team": {
+    "topology": "Two teams, two rooms, four local receivers. One Windows host, temporary PostgreSQL and certificates.",
+    "node_binaries_match_portable": true,
+    "capture": {
+      "blocked_early_return": true,
+      "bound_frames": [
+        213,
+        213
+      ],
+      "changes_48k": [
+        111360,
+        205440,
+        314880
+      ],
+      "takeover_ms": 9958,
+      "unbound_frames": [
+        70,
+        70
+      ],
+      "unbound_output": "backup",
+      "version": "0.2.84"
+    },
+    "takeover_decode_secs": 12.68,
+    "lease_wait_ms": 9145,
+    "restart_ms": 494,
+    "links": [
+      {
+        "connections": 2,
+        "gap_ms": 10853,
+        "output": 0,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 2,
+        "gap_ms": 8749,
+        "output": 1,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 1,
+        "gap_ms": null,
+        "output": 2,
+        "peak_concurrent": 1
+      },
+      {
+        "connections": 1,
+        "gap_ms": null,
+        "output": 3,
+        "peak_concurrent": 1
+      }
+    ],
+    "healthy_video_packets": [
+      941,
+      991
+    ],
+    "desktop_checks": [
+      "presenter::tests::native_presenter_edits_survive_room_changes_and_speak",
+      "team::tests::native_panel_reads_live_team_and_room",
+      "team::nodes::tests::native_admin_drains_registered_spare",
+      "team::preview::tests::native_viewer_tracks_remote_programme_through_takeover"
+    ]
+  }
+}

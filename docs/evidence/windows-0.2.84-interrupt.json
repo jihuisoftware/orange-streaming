@@ -1,0 +1,1682 @@
+{
+  "schema": 1,
+  "revision": "32edb7fe9b9b37d9290dc2491ad24db77fea892b",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "threads": 18,
+    "os": "10.0.26300.0"
+  },
+  "scope": "30 local operator interruptions per frame rate during actual microphone-free Mandarin speech. PCM monitor isolates the role. FLV recording and independent RTMP capture contain two media tones plus the role. Separate handoff trials cover sustained tones on two RTMP outputs and a recording. No physical capture or public platform.",
+  "measurement": "Each 20 ms window spans an integer number of cycles of both tones. voice_peak_rms is the highest RMS after subtracting the two tone components in a 600 ms window. tail_ms is the end of the last post-stop window above 650 RMS, or zero if none. stop_us is measured by the worker and poll_after_ack_us includes local controller polling. PCM timebase is 48000 Hz.",
+  "handoff": {
+    "controller_p95_ms": 60,
+    "recording": {
+      "frames": 951,
+      "origin_ms": 0,
+      "tail_max_ms": 40,
+      "tail_ms": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "tail_p95_ms": 40,
+      "tone_max": 1439.893336159824,
+      "tone_min": 1423.6389792446994,
+      "tone_windows": 600
+    },
+    "server_p95_ms": 55,
+    "tall": {
+      "frames": 951,
+      "origin_ms": 0,
+      "tail_max_ms": 40,
+      "tail_ms": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "tail_p95_ms": 40,
+      "tone_max": 1439.893336159824,
+      "tone_min": 1423.6389792446994,
+      "tone_windows": 600
+    },
+    "trials": [
+      {
+        "applied_sample": 34560,
+        "controller_ms": 58,
+        "request_sample": 32640,
+        "server_ms": 49
+      },
+      {
+        "applied_sample": 94080,
+        "controller_ms": 43,
+        "request_sample": 92160,
+        "server_ms": 38
+      },
+      {
+        "applied_sample": 157440,
+        "controller_ms": 43,
+        "request_sample": 155520,
+        "server_ms": 31
+      },
+      {
+        "applied_sample": 218880,
+        "controller_ms": 42,
+        "request_sample": 216960,
+        "server_ms": 37
+      },
+      {
+        "applied_sample": 280320,
+        "controller_ms": 60,
+        "request_sample": 278400,
+        "server_ms": 54
+      },
+      {
+        "applied_sample": 336000,
+        "controller_ms": 57,
+        "request_sample": 334080,
+        "server_ms": 47
+      },
+      {
+        "applied_sample": 397440,
+        "controller_ms": 43,
+        "request_sample": 395520,
+        "server_ms": 39
+      },
+      {
+        "applied_sample": 455040,
+        "controller_ms": 42,
+        "request_sample": 453120,
+        "server_ms": 40
+      },
+      {
+        "applied_sample": 520320,
+        "controller_ms": 58,
+        "request_sample": 518400,
+        "server_ms": 52
+      },
+      {
+        "applied_sample": 583680,
+        "controller_ms": 45,
+        "request_sample": 581760,
+        "server_ms": 36
+      },
+      {
+        "applied_sample": 641280,
+        "controller_ms": 44,
+        "request_sample": 639360,
+        "server_ms": 38
+      },
+      {
+        "applied_sample": 704640,
+        "controller_ms": 43,
+        "request_sample": 702720,
+        "server_ms": 40
+      },
+      {
+        "applied_sample": 766080,
+        "controller_ms": 42,
+        "request_sample": 764160,
+        "server_ms": 40
+      },
+      {
+        "applied_sample": 827520,
+        "controller_ms": 42,
+        "request_sample": 825600,
+        "server_ms": 29
+      },
+      {
+        "applied_sample": 890880,
+        "controller_ms": 43,
+        "request_sample": 888960,
+        "server_ms": 29
+      },
+      {
+        "applied_sample": 946560,
+        "controller_ms": 44,
+        "request_sample": 944640,
+        "server_ms": 39
+      },
+      {
+        "applied_sample": 1004160,
+        "controller_ms": 42,
+        "request_sample": 1002240,
+        "server_ms": 40
+      },
+      {
+        "applied_sample": 1069440,
+        "controller_ms": 57,
+        "request_sample": 1067520,
+        "server_ms": 55
+      },
+      {
+        "applied_sample": 1130880,
+        "controller_ms": 43,
+        "request_sample": 1128960,
+        "server_ms": 36
+      },
+      {
+        "applied_sample": 1194240,
+        "controller_ms": 72,
+        "request_sample": 1192320,
+        "server_ms": 57
+      },
+      {
+        "applied_sample": 1248000,
+        "controller_ms": 59,
+        "request_sample": 1246080,
+        "server_ms": 54
+      },
+      {
+        "applied_sample": 1309440,
+        "controller_ms": 56,
+        "request_sample": 1307520,
+        "server_ms": 50
+      },
+      {
+        "applied_sample": 1368960,
+        "controller_ms": 44,
+        "request_sample": 1367040,
+        "server_ms": 37
+      },
+      {
+        "applied_sample": 1432320,
+        "controller_ms": 42,
+        "request_sample": 1430400,
+        "server_ms": 37
+      },
+      {
+        "applied_sample": 1493760,
+        "controller_ms": 44,
+        "request_sample": 1491840,
+        "server_ms": 41
+      },
+      {
+        "applied_sample": 1553280,
+        "controller_ms": 56,
+        "request_sample": 1551360,
+        "server_ms": 45
+      },
+      {
+        "applied_sample": 1616640,
+        "controller_ms": 58,
+        "request_sample": 1614720,
+        "server_ms": 51
+      },
+      {
+        "applied_sample": 1676160,
+        "controller_ms": 43,
+        "request_sample": 1674240,
+        "server_ms": 29
+      },
+      {
+        "applied_sample": 1737600,
+        "controller_ms": 44,
+        "request_sample": 1735680,
+        "server_ms": 37
+      },
+      {
+        "applied_sample": 1800960,
+        "controller_ms": 44,
+        "request_sample": 1799040,
+        "server_ms": 34
+      }
+    ],
+    "wide": {
+      "frames": 951,
+      "origin_ms": 0,
+      "tail_max_ms": 40,
+      "tail_ms": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "tail_p95_ms": 40,
+      "tone_max": 1439.893336159824,
+      "tone_min": 1423.6389792446994,
+      "tone_windows": 600
+    }
+  },
+  "cuts": [
+    {
+      "actor": "copper-fox",
+      "signals": {
+        "cut": 238080,
+        "frames": 151,
+        "interrupt": 103680,
+        "levels": [
+          [
+            1452.8349623597624,
+            3867.0286440718996
+          ],
+          [
+            1430.5202306127046,
+            4.366590457160787
+          ],
+          [
+            1493.0590694652526,
+            3086.9757841281776
+          ],
+          [
+            1430.6014421137118,
+            4.365923279687939
+          ]
+        ],
+        "pixels": 414,
+        "speaking": 203.97826086956522,
+        "start": 30720,
+        "stopped": 3.398550724637681
+      }
+    },
+    {
+      "actor": "orange-duck",
+      "signals": {
+        "cut": 234240,
+        "frames": 149,
+        "interrupt": 103680,
+        "levels": [
+          [
+            1452.8349623597624,
+            3867.0286440718996
+          ],
+          [
+            1430.5202306127046,
+            4.366590457160787
+          ],
+          [
+            1497.3745226612405,
+            3088.177330020225
+          ],
+          [
+            1430.7228196306253,
+            4.340658832092649
+          ]
+        ],
+        "pixels": 136,
+        "speaking": 235.3014705882353,
+        "start": 30720,
+        "stopped": 2.5955882352941178
+      }
+    },
+    {
+      "actor": "seed-san",
+      "signals": {
+        "cut": 236160,
+        "frames": 151,
+        "interrupt": 103680,
+        "levels": [
+          [
+            1452.8349623597624,
+            3867.0286440718996
+          ],
+          [
+            1430.5202306127046,
+            4.366590457160787
+          ],
+          [
+            1494.0489037072102,
+            3091.9002315254784
+          ],
+          [
+            1430.5883846695076,
+            4.384298614876156
+          ]
+        ],
+        "pixels": 24,
+        "speaking": 235.79166666666666,
+        "start": 30720,
+        "stopped": 1.5
+      }
+    }
+  ],
+  "takeovers": [
+    {
+      "ack_ms": [
+        21,
+        35
+      ],
+      "audio": [
+        [
+          1476.1356986832839,
+          1956.1469688296445
+        ],
+        [
+          1430.652323084058,
+          4.383151692644929
+        ],
+        [
+          1468.9953186375888,
+          2487.195675143412
+        ],
+        [
+          1398.998278967663,
+          1590.0352841780245
+        ],
+        [
+          1430.6425410774386,
+          4.352048913396651
+        ],
+        [
+          1430.545099804184,
+          4.188183351444402
+        ]
+      ],
+      "cursor_after": 120960,
+      "cursor_before": 61440,
+      "events": [
+        "交还角色 · 6600 ms",
+        "真人接管 · 5520 ms",
+        "交还角色 · 2880 ms",
+        "真人接管 · 1400 ms"
+      ],
+      "frames": 187,
+      "mixed": true,
+      "name": "copper-fox"
+    },
+    {
+      "ack_ms": [
+        46,
+        43
+      ],
+      "audio": [
+        [
+          1481.981287265497,
+          1955.7440069397587
+        ],
+        [
+          1430.5524516450562,
+          4.381966395685833
+        ],
+        [
+          1474.972551704075,
+          2485.588561183203
+        ],
+        [
+          1398.9802110031662,
+          1589.3836082301743
+        ],
+        [
+          1430.6885193347173,
+          4.366833931327151
+        ],
+        [
+          1430.6618276712684,
+          4.145902252387575
+        ]
+      ],
+      "cursor_after": 120960,
+      "cursor_before": 61440,
+      "events": [
+        "交还角色 · 6520 ms",
+        "真人接管 · 5440 ms",
+        "交还角色 · 2800 ms",
+        "真人接管 · 1320 ms"
+      ],
+      "frames": 185,
+      "mixed": true,
+      "name": "orange-duck"
+    },
+    {
+      "ack_ms": [
+        30,
+        35
+      ],
+      "audio": [
+        [
+          1481.981287265497,
+          1955.7440069397587
+        ],
+        [
+          1430.5524516450562,
+          4.381966395685833
+        ],
+        [
+          1469.003612569415,
+          2487.217626285244
+        ],
+        [
+          1398.9570254395394,
+          1589.9705646473494
+        ],
+        [
+          1430.6404023594328,
+          4.345925496391179
+        ],
+        [
+          1430.5742752176955,
+          4.1597577272410575
+        ]
+      ],
+      "cursor_after": 120960,
+      "cursor_before": 61440,
+      "events": [
+        "交还角色 · 6600 ms",
+        "真人接管 · 5520 ms",
+        "交还角色 · 2880 ms",
+        "真人接管 · 1320 ms"
+      ],
+      "frames": 187,
+      "mixed": true,
+      "name": "seed-san"
+    },
+    {
+      "ack_ms": [
+        35,
+        40
+      ],
+      "audio": [
+        [
+          60.303277931666024,
+          1956.3601531292786
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          439.0187041778033,
+          2484.562409372327
+        ],
+        [
+          94.30812706706386,
+          1591.2668633831404
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "cursor_after": 120960,
+      "cursor_before": 61440,
+      "events": [
+        "交还角色 · 6360 ms",
+        "真人接管 · 5280 ms",
+        "交还角色 · 2680 ms",
+        "真人接管 · 1400 ms"
+      ],
+      "frames": 181,
+      "mixed": false,
+      "name": "orange-duck"
+    }
+  ],
+  "interruptions": [
+    {
+      "event_count": 30,
+      "network": {
+        "max_tail_rms": 51.9829685981758,
+        "min_amplitude": [
+          3927.2654326207053,
+          4011.5763009253415
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "os": "windows",
+      "ramps": 30,
+      "rate": "fps25",
+      "recording": {
+        "max_tail_rms": 51.9829685981758,
+        "min_amplitude": [
+          3927.2654326207053,
+          4011.5763009253415
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "rows": [
+        {
+          "frame_sample": 53760,
+          "generation": 2,
+          "last_amplitude": 7961,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9367
+          },
+          "poll_after_ack_us": 53860,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9367
+          },
+          "release_samples": 144,
+          "silent_sample": 53904,
+          "stop_us": 34613
+        },
+        {
+          "frame_sample": 90240,
+          "generation": 4,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "poll_after_ack_us": 54256,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "release_samples": 144,
+          "silent_sample": 90384,
+          "stop_us": 33610
+        },
+        {
+          "frame_sample": 126720,
+          "generation": 6,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 53372,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 126864,
+          "stop_us": 51885
+        },
+        {
+          "frame_sample": 163200,
+          "generation": 8,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "poll_after_ack_us": 81746,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "release_samples": 144,
+          "silent_sample": 163344,
+          "stop_us": 56864
+        },
+        {
+          "frame_sample": 199680,
+          "generation": 10,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "poll_after_ack_us": 55205,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "release_samples": 144,
+          "silent_sample": 199824,
+          "stop_us": 49009
+        },
+        {
+          "frame_sample": 238080,
+          "generation": 12,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9250
+          },
+          "poll_after_ack_us": 54067,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9250
+          },
+          "release_samples": 144,
+          "silent_sample": 238224,
+          "stop_us": 52610
+        },
+        {
+          "frame_sample": 276480,
+          "generation": 14,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9253
+          },
+          "poll_after_ack_us": 55547,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9253
+          },
+          "release_samples": 144,
+          "silent_sample": 276624,
+          "stop_us": 52167
+        },
+        {
+          "frame_sample": 314880,
+          "generation": 16,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "poll_after_ack_us": 53852,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "release_samples": 144,
+          "silent_sample": 315024,
+          "stop_us": 38978
+        },
+        {
+          "frame_sample": 351360,
+          "generation": 18,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "poll_after_ack_us": 54480,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "release_samples": 144,
+          "silent_sample": 351504,
+          "stop_us": 50963
+        },
+        {
+          "frame_sample": 387840,
+          "generation": 20,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 53601,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 387984,
+          "stop_us": 36909
+        },
+        {
+          "frame_sample": 424320,
+          "generation": 22,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "poll_after_ack_us": 55129,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "release_samples": 144,
+          "silent_sample": 424464,
+          "stop_us": 53644
+        },
+        {
+          "frame_sample": 460800,
+          "generation": 24,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "poll_after_ack_us": 54307,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "release_samples": 144,
+          "silent_sample": 460944,
+          "stop_us": 36540
+        },
+        {
+          "frame_sample": 497280,
+          "generation": 26,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9259
+          },
+          "poll_after_ack_us": 55660,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9259
+          },
+          "release_samples": 144,
+          "silent_sample": 497424,
+          "stop_us": 34869
+        },
+        {
+          "frame_sample": 533760,
+          "generation": 28,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 55003,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 533904,
+          "stop_us": 54744
+        },
+        {
+          "frame_sample": 570240,
+          "generation": 30,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9264
+          },
+          "poll_after_ack_us": 57213,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9264
+          },
+          "release_samples": 144,
+          "silent_sample": 570384,
+          "stop_us": 34274
+        },
+        {
+          "frame_sample": 608640,
+          "generation": 32,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "poll_after_ack_us": 56137,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "release_samples": 144,
+          "silent_sample": 608784,
+          "stop_us": 34107
+        },
+        {
+          "frame_sample": 645120,
+          "generation": 34,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "poll_after_ack_us": 56470,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "release_samples": 144,
+          "silent_sample": 645264,
+          "stop_us": 56205
+        },
+        {
+          "frame_sample": 683520,
+          "generation": 36,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "poll_after_ack_us": 55986,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "release_samples": 144,
+          "silent_sample": 683664,
+          "stop_us": 51150
+        },
+        {
+          "frame_sample": 721920,
+          "generation": 38,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9263
+          },
+          "poll_after_ack_us": 56532,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9263
+          },
+          "release_samples": 144,
+          "silent_sample": 722064,
+          "stop_us": 54300
+        },
+        {
+          "frame_sample": 760320,
+          "generation": 40,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "poll_after_ack_us": 55088,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "release_samples": 144,
+          "silent_sample": 760464,
+          "stop_us": 51712
+        },
+        {
+          "frame_sample": 798720,
+          "generation": 42,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9253
+          },
+          "poll_after_ack_us": 55906,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9253
+          },
+          "release_samples": 144,
+          "silent_sample": 798864,
+          "stop_us": 51518
+        },
+        {
+          "frame_sample": 835200,
+          "generation": 44,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9259
+          },
+          "poll_after_ack_us": 57441,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9259
+          },
+          "release_samples": 144,
+          "silent_sample": 835344,
+          "stop_us": 37051
+        },
+        {
+          "frame_sample": 873600,
+          "generation": 46,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "poll_after_ack_us": 55144,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "release_samples": 144,
+          "silent_sample": 873744,
+          "stop_us": 50748
+        },
+        {
+          "frame_sample": 910080,
+          "generation": 48,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 55702,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 910224,
+          "stop_us": 33979
+        },
+        {
+          "frame_sample": 948480,
+          "generation": 50,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9240
+          },
+          "poll_after_ack_us": 55095,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9240
+          },
+          "release_samples": 144,
+          "silent_sample": 948624,
+          "stop_us": 35284
+        },
+        {
+          "frame_sample": 986880,
+          "generation": 52,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 55891,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 987024,
+          "stop_us": 36297
+        },
+        {
+          "frame_sample": 1023360,
+          "generation": 54,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "poll_after_ack_us": 54993,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9251
+          },
+          "release_samples": 144,
+          "silent_sample": 1023504,
+          "stop_us": 49727
+        },
+        {
+          "frame_sample": 1059840,
+          "generation": 56,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "poll_after_ack_us": 55481,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9256
+          },
+          "release_samples": 144,
+          "silent_sample": 1059984,
+          "stop_us": 38618
+        },
+        {
+          "frame_sample": 1098240,
+          "generation": 58,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "poll_after_ack_us": 55981,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9272
+          },
+          "release_samples": 144,
+          "silent_sample": 1098384,
+          "stop_us": 37129
+        },
+        {
+          "frame_sample": 1134720,
+          "generation": 60,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "poll_after_ack_us": 55541,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9288
+          },
+          "release_samples": 144,
+          "silent_sample": 1134864,
+          "stop_us": 47594
+        }
+      ],
+      "stop_us_max": 56864,
+      "stop_us_p50": 47594,
+      "stop_us_p95": 56205,
+      "tones_hz": [
+        3000,
+        5200
+      ],
+      "turns": 30,
+      "version": "0.2.84"
+    },
+    {
+      "event_count": 30,
+      "network": {
+        "max_tail_rms": 57.24126474413271,
+        "min_amplitude": [
+          3929.239029412241,
+          4026.430838668672
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "os": "windows",
+      "ramps": 30,
+      "rate": "fps30",
+      "recording": {
+        "max_tail_rms": 57.24126474413271,
+        "min_amplitude": [
+          3929.239029412241,
+          4026.430838668672
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "rows": [
+        {
+          "frame_sample": 54400,
+          "generation": 2,
+          "last_amplitude": 7961,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9377
+          },
+          "poll_after_ack_us": 55211,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9377
+          },
+          "release_samples": 144,
+          "silent_sample": 54544,
+          "stop_us": 36696
+        },
+        {
+          "frame_sample": 92800,
+          "generation": 4,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9269
+          },
+          "poll_after_ack_us": 56703,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9269
+          },
+          "release_samples": 144,
+          "silent_sample": 92944,
+          "stop_us": 35336
+        },
+        {
+          "frame_sample": 131200,
+          "generation": 6,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9284
+          },
+          "poll_after_ack_us": 54823,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9284
+          },
+          "release_samples": 144,
+          "silent_sample": 131344,
+          "stop_us": 38137
+        },
+        {
+          "frame_sample": 169600,
+          "generation": 8,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9269
+          },
+          "poll_after_ack_us": 56295,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9269
+          },
+          "release_samples": 144,
+          "silent_sample": 169744,
+          "stop_us": 29127
+        },
+        {
+          "frame_sample": 211200,
+          "generation": 10,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9967
+          },
+          "poll_after_ack_us": 53737,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9967
+          },
+          "release_samples": 144,
+          "silent_sample": 211344,
+          "stop_us": 31688
+        },
+        {
+          "frame_sample": 249600,
+          "generation": 12,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 55023,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 249744,
+          "stop_us": 38825
+        },
+        {
+          "frame_sample": 288000,
+          "generation": 14,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 54910,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 288144,
+          "stop_us": 36773
+        },
+        {
+          "frame_sample": 326400,
+          "generation": 16,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 55051,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 326544,
+          "stop_us": 31469
+        },
+        {
+          "frame_sample": 364800,
+          "generation": 18,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 53370,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 364944,
+          "stop_us": 34647
+        },
+        {
+          "frame_sample": 403200,
+          "generation": 20,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "poll_after_ack_us": 55372,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "release_samples": 144,
+          "silent_sample": 403344,
+          "stop_us": 37628
+        },
+        {
+          "frame_sample": 441600,
+          "generation": 22,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 55127,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 441744,
+          "stop_us": 36959
+        },
+        {
+          "frame_sample": 480000,
+          "generation": 24,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 56257,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 480144,
+          "stop_us": 34614
+        },
+        {
+          "frame_sample": 518400,
+          "generation": 26,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 54993,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 518544,
+          "stop_us": 35273
+        },
+        {
+          "frame_sample": 556800,
+          "generation": 28,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 55314,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 556944,
+          "stop_us": 38401
+        },
+        {
+          "frame_sample": 595200,
+          "generation": 30,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "poll_after_ack_us": 53716,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "release_samples": 144,
+          "silent_sample": 595344,
+          "stop_us": 36079
+        },
+        {
+          "frame_sample": 633600,
+          "generation": 32,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "poll_after_ack_us": 56227,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "release_samples": 144,
+          "silent_sample": 633744,
+          "stop_us": 33996
+        },
+        {
+          "frame_sample": 672000,
+          "generation": 34,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "poll_after_ack_us": 55733,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "release_samples": 144,
+          "silent_sample": 672144,
+          "stop_us": 33728
+        },
+        {
+          "frame_sample": 710400,
+          "generation": 36,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "poll_after_ack_us": 54205,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "release_samples": 144,
+          "silent_sample": 710544,
+          "stop_us": 34617
+        },
+        {
+          "frame_sample": 748800,
+          "generation": 38,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "poll_after_ack_us": 55373,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "release_samples": 144,
+          "silent_sample": 748944,
+          "stop_us": 33345
+        },
+        {
+          "frame_sample": 787200,
+          "generation": 40,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 58235,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 787344,
+          "stop_us": 38281
+        },
+        {
+          "frame_sample": 825600,
+          "generation": 42,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "poll_after_ack_us": 55101,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9964
+          },
+          "release_samples": 144,
+          "silent_sample": 825744,
+          "stop_us": 40309
+        },
+        {
+          "frame_sample": 864000,
+          "generation": 44,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 56771,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 864144,
+          "stop_us": 38081
+        },
+        {
+          "frame_sample": 902400,
+          "generation": 46,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 57032,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 902544,
+          "stop_us": 35216
+        },
+        {
+          "frame_sample": 940800,
+          "generation": 48,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 54485,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 940944,
+          "stop_us": 35119
+        },
+        {
+          "frame_sample": 979200,
+          "generation": 50,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9967
+          },
+          "poll_after_ack_us": 55331,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9967
+          },
+          "release_samples": 144,
+          "silent_sample": 979344,
+          "stop_us": 34296
+        },
+        {
+          "frame_sample": 1017600,
+          "generation": 52,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "poll_after_ack_us": 54007,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9217
+          },
+          "release_samples": 144,
+          "silent_sample": 1017744,
+          "stop_us": 37526
+        },
+        {
+          "frame_sample": 1056000,
+          "generation": 54,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 57707,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 1056144,
+          "stop_us": 36323
+        },
+        {
+          "frame_sample": 1094400,
+          "generation": 56,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "poll_after_ack_us": 55431,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "release_samples": 144,
+          "silent_sample": 1094544,
+          "stop_us": 35069
+        },
+        {
+          "frame_sample": 1132800,
+          "generation": 58,
+          "last_amplitude": 7492,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "poll_after_ack_us": 56965,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9238
+          },
+          "release_samples": 144,
+          "silent_sample": 1132944,
+          "stop_us": 35555
+        },
+        {
+          "frame_sample": 1171200,
+          "generation": 60,
+          "last_amplitude": 1054,
+          "network": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "poll_after_ack_us": 54026,
+          "recording": {
+            "tail_ms": 0,
+            "voice_peak_rms": 9948
+          },
+          "release_samples": 144,
+          "silent_sample": 1171344,
+          "stop_us": 34603
+        }
+      ],
+      "stop_us_max": 40309,
+      "stop_us_p50": 35273,
+      "stop_us_p95": 38825,
+      "tones_hz": [
+        3000,
+        5200
+      ],
+      "turns": 30,
+      "version": "0.2.84"
+    }
+  ]
+}
