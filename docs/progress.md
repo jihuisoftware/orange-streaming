@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.104 Scene cards and the Pet Street room
+
+[Source f6d0e2f](https://github.com/jihuisoftware/orange-streaming/commit/f6d0e2fcc1dbc7cfa9dfe1c99330620b5566bc50) · [Operator guide and local tests](scene-cards.md) · [Pet Street room](../assets/templates/PetStreet.orange-room) · [Regression evidence](evidence/windows-0.2.104-scene-cards.json)
+
+- A playlist item can display a saved card after a completed transition. The operator reviews all referenced text and approves display on every output. Pausing freezes the delay or display time. A manual card or independent rotation takes priority. Early cuts retire the old card. Background handoff keeps the approved scenes and drops their cards.
+- The new room has four shots with independent landscape and portrait crops from one illustration. Each uses a different saved card. An isolated import and export reproduced the entire file byte for byte. Tests rejected missing and edited cards, refused stale approval and checked that sharing a linked playlist requires explicit permission to include the saved deck. The example contains scripted questions only.
+- The desktop fixture ran the imported room through the portable Windows worker at 25 fps. The four completed takes occurred at 0, 11800, 25600, 39400 ms relative to the first take. Each card started 1,000 ms later. All 12 history events matched their expected times exactly. The last card expired at 48.4 seconds with recording still active. A delayed command targeting an earlier scene was refused.
+- FFmpeg decoded 1272 local MP4 frames, 1272 landscape frames and 1272 portrait frames from the recording and two loopback listeners. Pixel samples checked all four appearances before, during and after display on every output. There were no reconnects or lost history events. Separate regressions covered moderated cards, rotation gaps, pause, early advance and cover.
+- 544 regular Rust tests passed with 179 ignored by default. The additional local runs covered the shipped room and 9 card tests including loopback cases. Four Node tests and strict Clippy checks for Windows and both Apple targets passed. The Windows portable build, unsigned MSI and node ZIP were generated locally. The three node executables matched their portable counterparts.
+- Real accounts, hardware, endurance, installation, upgrades and native Mac checks remain deferred. The synthetic run measures local behaviour only.
+
 ## 2026-12-27 · 0.2.103 Reusable card decks and timed rotation
 
 [Source c23ea41](https://github.com/jihuisoftware/orange-streaming/commit/c23ea41d790373e7b95daac7a2cf6a790419c493) · [Guide and local tests](card-decks.md) · [Pet Street sample](../assets/templates/PetStreet.orange-cards) · [Regression evidence](evidence/windows-0.2.103-card-decks.json)

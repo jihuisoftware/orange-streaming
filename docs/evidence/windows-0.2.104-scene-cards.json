@@ -1,0 +1,338 @@
+{
+  "schema": 1,
+  "revision": "f6d0e2fcc1dbc7cfa9dfe1c99330620b5566bc50",
+  "version": "0.2.104",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "template": {
+    "file": "assets/templates/PetStreet.orange-room",
+    "bytes": 3599403,
+    "sha256": "298c9ec96be52a674741ba49a1cf08f77e23ef08e8f43644ddd4b374a32cc8f3",
+    "master_sha256": "9a8875121b5d0226f5258f9974859cfbd583440d40eaf5b963e71c6b08b17548",
+    "deck_sha256": "d2cbaa0719c6092a81cc9fe6dedea25cd66f459dadc5db6428878bed30a7ead7",
+    "views": 4,
+    "orientations": 2,
+    "rounds": 1,
+    "master_copies": 1,
+    "reproduced_byte_for_byte": true,
+    "deck_export_opt_in": true,
+    "auto_started": false
+  },
+  "scope": "Windows development PC. The actual starter room was imported into an isolated profile. The desktop test harness used the portable media worker, a local recording and two FFmpeg listeners on loopback. Additional card tests used synthetic inputs and mock chat. Real capture devices, public platforms, long runs, installation and native Mac validation remain deferred.",
+  "sha256": {
+    "orange-avatar-worker.exe": "d5e9ad8939248834dd96073ecc2aa3ad40cd3f540967a95efa3c16f0e255d001",
+    "orange-media-worker.exe": "ae108cbe0b1e3cb808e73bdf6ddf27c1ac27346c422adeb56090bc09934f8312",
+    "portable.json": "e2bb9b999f6d28ef8d199972ec3a09049c396d031ccabd924a758fd63f577287",
+    "orange-team-server.exe": "aa6c44b71c12ac4ff8ab6ade66e2d5811e0b99df37afb40b825cde3397c0458e",
+    "OrangeStreaming-Node-0.2.104-x64.zip": "54ca0b7fb851ed260842840c21472719c282ea1054815a033142307297e1a66b",
+    "OrangeStreaming-0.2.104-x64.msi": "db5d409260644752f6d50201b78a05bd7f0946440561cee43ef4e59a932867dd",
+    "orange-streaming.exe": "2e1d65c123bb55626bd5e7bb8bec019ea8dbd2d98f74bcbb77cd3b67f5e3f5f9"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 544,
+      "failed": 0,
+      "ignored": 179
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "pet_street_playback": 1,
+    "card_tests_including_loopback": 9,
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true
+  },
+  "take_offsets_ms": [
+    0,
+    11800,
+    25600,
+    39400
+  ],
+  "card_delays_ms": [
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "maximum_event_error_ms": 0,
+  "playback": {
+    "applied_48k": [
+      78720,
+      645120,
+      1307520,
+      1969920
+    ],
+    "confirmation_required": true,
+    "due_48k": [
+      126720,
+      693120,
+      1355520,
+      2017920
+    ],
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 计时结束 · 50040 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 显示 · 42040 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 已安排 · 41040 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 计时结束 · 38240 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 显示 · 28240 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 已安排 · 27240 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 计时结束 · 24440 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 14440 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 13440 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 计时结束 · 10640 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2640 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1640 ms"
+    ],
+    "fps": 25,
+    "local": {
+      "before_during_after": [
+        [
+          39,
+          528,
+          46
+        ],
+        [
+          1,
+          520,
+          5
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1272,
+      "origin_48k": 0,
+      "portrait": false
+    },
+    "lost": 0,
+    "os": "windows",
+    "recording_continued": true,
+    "retries": 0,
+    "room": 2,
+    "stale_dismiss_rejected": true,
+    "tall": {
+      "before_during_after": [
+        [
+          5,
+          291,
+          5
+        ],
+        [
+          0,
+          285,
+          0
+        ],
+        [
+          0,
+          297,
+          0
+        ],
+        [
+          0,
+          289,
+          0
+        ]
+      ],
+      "frames": 1272,
+      "origin_48k": 0,
+      "portrait": true
+    },
+    "text_redacted": true,
+    "version": "0.2.104",
+    "wide": {
+      "before_during_after": [
+        [
+          39,
+          528,
+          46
+        ],
+        [
+          1,
+          520,
+          5
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1272,
+      "origin_48k": 0,
+      "portrait": false
+    }
+  },
+  "regression": {
+    "rotation": {
+      "cards": 2,
+      "cover_cancelled": true,
+      "delay_seconds": 1,
+      "early_next": true,
+      "events": [
+        "#3 · 进入备用 · 第 1 轮 · 第 2/2 张 · 19666 ms",
+        "#3 · 提前切入 · 第 1 轮 · 第 2/2 张 · 19366 ms",
+        "#3 · 继续信息卡轮播 · 第 1 轮 · 第 1/2 张 · 19066 ms",
+        "#3 · 暂停信息卡轮播 · 第 1 轮 · 第 1/2 张 · 18000 ms",
+        "#3 · 显示 · 第 1 轮 · 第 1/2 张 · 17233 ms",
+        "#1 · 信息卡轮播结束 · 第 2 轮 · 第 2/2 张 · 16600 ms",
+        "#1 · 显示 · 第 2 轮 · 第 2/2 张 · 13600 ms",
+        "#1 · 进入空档 · 第 2 轮 · 第 1/2 张 · 12600 ms",
+        "#1 · 显示 · 第 2 轮 · 第 1/2 张 · 9600 ms",
+        "#1 · 进入空档 · 第 1 轮 · 第 2/2 张 · 8600 ms",
+        "#1 · 显示 · 第 1 轮 · 第 2/2 张 · 5600 ms",
+        "#1 · 进入空档 · 第 1 轮 · 第 1/2 张 · 4600 ms",
+        "#1 · 显示 · 第 1 轮 · 第 1/2 张 · 1600 ms"
+      ],
+      "fps": 30,
+      "frozen_on_air": true,
+      "os": "windows",
+      "paused_remaining_ms": 2267,
+      "recording": {
+        "frames": 606,
+        "origin_48k": 0,
+        "portrait": false,
+        "verified_blank_frames": 99,
+        "verified_lower_frames": 148,
+        "verified_upper_frames": 148
+      },
+      "recording_advanced_while_paused": true,
+      "retries": 0,
+      "rounds": 2,
+      "scheduled_samples": 720000,
+      "stale_next_refused": true,
+      "start_sample": 76800,
+      "tall": {
+        "frames": 606,
+        "origin_48k": 0,
+        "portrait": true,
+        "verified_blank_frames": 99,
+        "verified_lower_frames": 148,
+        "verified_upper_frames": 148
+      },
+      "text_redacted": true,
+      "version": "0.2.104",
+      "wide": {
+        "frames": 606,
+        "origin_48k": 0,
+        "portrait": false,
+        "verified_blank_frames": 99,
+        "verified_lower_frames": 148,
+        "verified_upper_frames": 148
+      }
+    },
+    "manual": {
+      "cleared_on_cover": true,
+      "controller_expired": true,
+      "events": 8,
+      "fps": 25,
+      "lost": 0,
+      "model": false,
+      "os": "windows",
+      "privacy_checked": true,
+      "recording": {
+        "frames": 404,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            151,
+            47
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            82,
+            48
+          ]
+        ]
+      },
+      "retries": 0,
+      "role": false,
+      "starts_48k": [
+        76800,
+        232320,
+        449280,
+        560640
+      ],
+      "tall": {
+        "frames": 404,
+        "origin_sample": 0,
+        "portrait": true,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            153,
+            46
+          ],
+          [
+            141,
+            66
+          ],
+          [
+            156,
+            45
+          ],
+          [
+            72,
+            67
+          ]
+        ]
+      },
+      "version": "0.2.104",
+      "wide": {
+        "frames": 404,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            151,
+            47
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            82,
+            48
+          ]
+        ]
+      },
+      "withdrawal_scoped": true
+    }
+  }
+}
