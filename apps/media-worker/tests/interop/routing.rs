@@ -13,6 +13,8 @@ use orange_program::{
 };
 
 const ID: &str = "c0a0000000001234567890abcdef1234";
+#[path = "interrupt.rs"]
+mod interrupt;
 const FREQ: [u32; 3] = [500, 1000, 1500];
 fn exe() -> PathBuf {
     std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")

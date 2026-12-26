@@ -542,7 +542,7 @@ fn control(
                 if let Some(script) = &room.script {
                     script.hold();
                 }
-                let generation = v.cancel();
+                let generation = v.interrupt();
                 serde_json::json!({"interrupted":true,"generation":generation})
             } else {
                 serde_json::json!({"error":"not a character programme"})

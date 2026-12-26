@@ -479,10 +479,26 @@ impl Live {
         }
         let cue = &s["cue"];
         if let Some(phase) = cue["state"].as_str() {
-            if let Some(number) = cue["comment"]["number"].as_u64() {
+            if phase == "cancelled" && cue["silenced"] == false {
+                ui.label("已收到打断请求，等待本机停声");
+            } else if let Some(number) = cue["comment"]["number"].as_u64() {
                 ui.strong(format!("观众选答 #{number} · {}", cue_state(phase)));
             } else {
                 ui.label(cue_state(phase));
+            }
+            if phase == "cancelled"
+                && cue["silenced"] == true
+                && let Some(us) = cue["stop_us"].as_u64()
+            {
+                let kind = if cue["had_audio"] == true {
+                    "上一段角色语音已停"
+                } else {
+                    "取消时上一帧无角色声音"
+                };
+                ui.weak(format!(
+                    "{kind} · 本机处理 {:.1} ms，不含平台缓冲",
+                    us as f64 / 1000.
+                ));
             }
             if let Some(e) = cue["error"].as_str() {
                 ui.colored_label(ui.visuals().warn_fg_color, e);

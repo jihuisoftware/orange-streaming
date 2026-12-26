@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 use crate::apple_speech as orange_voice;
+mod release;
 mod timing;
 use crate::monitor;
 use orange_dialogue::{Dialogue, Exchange, Reply};
@@ -92,7 +93,7 @@ struct State {
     last_selection: u64,
     timings: timing::Timings,
     turn: Option<Turn>,
-    pending_stop: Option<u64>,
+    pending_stop: Option<release::Request>,
     history: Vec<Exchange>,
     memory_revision: u64,
     accepted: VecDeque<(String, u64, [u8; 32])>,
@@ -359,7 +360,7 @@ impl Voice {
             .and_then(|t| t.comment)
             .is_some_and(|c| c.number == number)
         {
-            self.cancel_locked(&mut s);
+            self.cancel_locked(&mut s, false);
         }
     }
     /// A delayed key press must never cancel a newer answer or discard
@@ -373,12 +374,15 @@ impl Voice {
             return None;
         }
         hold();
-        Some(self.cancel_locked(&mut s))
+        Some(self.cancel_locked(&mut s, true))
+    }
+    pub fn interrupt(&self) -> u64 {
+        self.cancel_locked(&mut self.state.lock().expect("live voice"), true)
     }
     pub fn cancel(&self) -> u64 {
-        self.cancel_locked(&mut self.state.lock().expect("live voice"))
+        self.cancel_locked(&mut self.state.lock().expect("live voice"), false)
     }
-    fn cancel_locked(&self, s: &mut State) -> u64 {
+    fn cancel_locked(&self, s: &mut State, smooth: bool) -> u64 {
         if let Some(old) = &s.turn
             && old.comment.is_some()
         {
@@ -386,9 +390,9 @@ impl Voice {
         }
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         s.abandon();
-        s.pending_stop = Some(id);
+        s.pending_stop = Some(release::Request::new(id, smooth));
         self.jobs.send_replace(None);
-        monitor::report(json!({"cue":{"generation":id,"state":"cancelled"}}));
+        monitor::report(json!({"cue":{"generation":id,"state":"cancelled","silenced":false}}));
         id
     }
 }
@@ -584,7 +588,8 @@ impl Timing {
 pub struct Track {
     timing: Option<Timing>,
     pub caption: Option<crate::captions::Cue>,
-    silence: Option<(u64, u64)>,
+    previous: Option<i16>,
+    silence: Option<release::Boundary>,
     onset: Option<u64>,
     id: u64,
     clip: Option<Clip>,
@@ -614,8 +619,11 @@ impl Track {
             monitor::report(json!({"cue":{"generation":id,"state":"expired"}}));
         }
         let Some(turn) = &mut s.turn else {
+            let previous = self.previous;
             *self = Self::default();
-            self.silence = s.pending_stop.map(|id| (id, sample));
+            self.silence = s
+                .pending_stop
+                .map(|request| request.boundary(sample, previous));
             return (block, 0, None);
         };
         if turn.review_required && turn.approved.is_none() {
@@ -708,14 +716,23 @@ impl Track {
         }
         (block, self.mouth.round() as u8, Some(self.id))
     }
-    pub fn encoded(&mut self, voice: &Voice, audible: bool, silent: bool) {
+    pub fn release(&mut self, pcm: &mut [i16]) {
+        if let Some(boundary) = &mut self.silence {
+            boundary.apply(pcm);
+        }
+    }
+    pub fn encoded(&mut self, voice: &Voice, audible: bool, pcm: &[i16]) {
+        self.previous = if audible && pcm.iter().any(|&v| v != 0) {
+            pcm.last().copied()
+        } else {
+            None
+        };
         let mut s = voice.state.lock().expect("live voice");
-        if let Some((id, sample)) = self.silence.take()
-            && s.pending_stop == Some(id)
-            && silent
+        if let Some(boundary) = self.silence.take()
+            && boundary.matches(s.pending_stop)
         {
             s.pending_stop = None;
-            monitor::report(json!({"programme_silence":{"generation":id,"sample_48k":sample}}));
+            monitor::report(boundary.receipt(audible));
         }
         if let Some(sample) = self.onset
             && audible

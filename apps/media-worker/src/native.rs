@@ -284,7 +284,12 @@ fn host_audio<const N: usize>(
             .script
             .as_ref()
             .and_then(|p| p.block(manual, on_air, sample, captions, delay_ms));
-        let (pcm, mouth) = scripted.as_ref().map_or((pcm, mouth), |b| (b.pcm, b.mouth));
+        let (mut pcm, mouth) = scripted.as_ref().map_or((pcm, mouth), |b| (b.pcm, b.mouth));
+        // Never ramp a new script over a cancelled answer or carry sound
+        // through a human takeover, missing renderer or standby frame.
+        if scripted.is_none() {
+            track.release(&mut pcm);
+        }
         Ok(HostBlock {
             pcm,
             mouth,
@@ -475,7 +480,7 @@ async fn produce<const N: usize>(
         track.encoded(
             voice,
             delivery.any && renderer.is_some() && audible,
-            !audible || role_pcm.iter().all(|&v| v == 0),
+            role_pcm,
         );
         if renderer.is_some()
             && let (Some(player), Some(block)) = (&room.script, &scripted)
@@ -718,11 +723,7 @@ async fn broadcast_scene<const N: usize>(
             ],
         );
         if let Some(voice) = &room.voice {
-            track.encoded(
-                voice,
-                delivery.any && ready && audible,
-                !audible || role_pcm.iter().all(|&v| v == 0),
-            );
+            track.encoded(voice, delivery.any && ready && audible, &role_pcm);
         }
         if let (Some(player), Some(block)) = (&room.script, &scripted) {
             player.encoded(block);

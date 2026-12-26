@@ -171,7 +171,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.83/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.84/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -293,6 +293,24 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 ```
 
 设置 `ORANGE_TEST_F8_RTMP=1` 时还会并行发送至本机回环接收器，去掉此项即可只录制。`ORANGE_TEST_DESK_THREADS` 通过测试面板设置本场预算，需在本机可选范围内。独立解码工具核对录像及可选回环文件的时间长度、每轮首音附近的声音和审核前的静音，并按最近秩法复算 P50 与 P95。审核前静音区间起于上一轮停声采样点，止于批准后的首音，两端各留 200 ms 编码余量。测试输入不包含真实房间或账号内容。[0.2.48 基线](evidence/windows-0.2.48-dictation.json) · [0.2.51 仅录制](evidence/windows-0.2.51-dictation.json) · [0.2.51 录制与回环](evidence/windows-0.2.51-rtmp-dictation.json)
+
+### 混播打断与停声复验
+
+点击「打断并暂停」或按键打断当前播报时，工作台先等待媒体进程确认停声。若上一帧角色音轨以非零采样结束，用最后一个采样在 48 kHz 下衰减 144 点，约 3 ms。已取消的语句、字幕和口型不再续播。真人接管、紧急遮挡、撤回及移除角色直接切断旧语音。其他音轨维持原路由，紧急遮挡仍按备用静音策略执行。
+
+「场次与录像」中的「角色停声」事件记录本机处理时间、上一帧是否有角色声音、淡出点数和停声采样点。计时从媒体进程接受取消到该块完成本机处理。未发声的取消要与播放中的打断分开统计。编码器、网络和第三方播放器仍可能有缓冲，请另验实际收流。
+
+Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
+
+```powershell
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.84/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
+cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
+```
+
+25 和 30 fps 各运行 30 次。监听通路单独检查角色音频的末尾波形。推流与录像在语音之外混入两条素材测试音，逐段解码并核对 AAC 时间戳。在停声采样点前 200 ms 至后 400 ms 的每个 20 ms 窗口提取两条测试音，再分析剩余信号。记录最晚仍超过 650 RMS 的窗口终点相对停声点的偏移。另用调音台单元测试将测试音直接接到麦克风输入和素材通路，逐点复核路由。均不代替真实话筒测试。
+
+松键复验的 `interruption` 字段按轮记录打断耗时、淡出和停声位置。统计打断 P95 时只取上一帧有声音的回合，另检查录像与回环流从停声后 250 ms 至下一次首音前 200 ms 有没有残留声音。
 
 ### 热机问答和打断延迟
 

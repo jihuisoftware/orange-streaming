@@ -329,6 +329,22 @@ impl Entry {
                 }
                 .into(),
             ))
+        } else if let Some(stop) = v.get("programme_silence") {
+            let kind = if stop["had_audio"].as_bool()? {
+                "上一帧有角色声音"
+            } else {
+                "上一帧无角色声音"
+            };
+            Some((
+                "voice_stop".into(),
+                format!(
+                    "打断 #{} · {kind} · 本机处理 {:.3} ms · 淡出 {} 点 · 节目采样 {}",
+                    stop["generation"].as_u64()?,
+                    stop["stop_us"].as_u64()? as f64 / 1000.,
+                    stop["release_samples"].as_u64()?,
+                    stop["sample_48k"].as_u64()?
+                ),
+            ))
         } else if v["cue"]["state"] == "thinking" && v["cue"]["comment"].is_object() {
             let tag = &v["cue"]["comment"];
             Some((

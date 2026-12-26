@@ -19,6 +19,32 @@ fn target(key: &str) -> Target {
 }
 
 #[test]
+fn role_release_history_keeps_only_the_timing_and_local_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = spec(4, 814);
+    let mut run = Journal::begin(dir.path(), &session, "scene", "", &[]).unwrap();
+    let events = run.reporter();
+    for (id, active, length) in [(5, true, 144), (7, false, 0)] {
+        events.observe(&json!({"programme_silence":{
+            "generation":id,"sample_48k":48000+length,"release_samples":length,
+            "had_audio":active,"stop_us":37601,"utterance":"private-speech",
+            "question":"private-question","model":"private-model"
+        }}));
+    }
+    events.observe(&json!({"programme_silence":{"generation":8,"stop_us":"private-text"}}));
+    run.close("operator_stop").unwrap();
+    let mut output = vec![];
+    export(dir.path(), 4, &session.id, &mut output).unwrap();
+    let diagnostic = String::from_utf8(output).unwrap();
+    assert_eq!(diagnostic.matches("\"voice_stop\"").count(), 2);
+    assert!(diagnostic.contains(
+        "打断 #5 · 上一帧有角色声音 · 本机处理 37.601 ms · 淡出 144 点 · 节目采样 48144"
+    ));
+    assert!(diagnostic.contains("打断 #7 · 上一帧无角色声音"));
+    assert!(!diagnostic.contains("private-"));
+}
+
+#[test]
 fn shutdown_notes_distinguish_socket_loss_without_logging_the_peer_or_credentials() {
     let dir = tempfile::tempdir().unwrap();
     let session = spec(4, 813);

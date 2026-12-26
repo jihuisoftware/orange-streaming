@@ -162,6 +162,9 @@ pub fn report(mut event: Value) {
     {
         monitor.cue["silenced"] = true.into();
         monitor.cue["silenced_sample_48k"] = event["programme_silence"]["sample_48k"].clone();
+        monitor.cue["stop_us"] = event["programme_silence"]["stop_us"].clone();
+        monitor.cue["release_samples"] = event["programme_silence"]["release_samples"].clone();
+        monitor.cue["had_audio"] = event["programme_silence"]["had_audio"].clone();
     }
     let idle = monitor.source == "idle";
     if let Some(id) = event["destination"].as_str() {

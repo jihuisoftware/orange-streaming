@@ -63,10 +63,23 @@ for (const actor of ["orange-duck","studio-fox","seed-san"]) {
     const streamPeaks=[];
     let previous=0, priorSample=0;
     const direct=[], recognition=[], peaks=[];
-    const rows=[];
+    const rows=[], interrupts=[];
     for(let i=0;i<r.samples.length;i++){
         const s=r.samples[i];
         assert.ok(s.generation>previous && s.onset_sample_48k>priorSample);
+        if(s.interruption){
+            const t=s.interruption;
+            assert.ok(t.generation>previous && t.generation<s.generation);
+            assert.ok(Number.isSafeInteger(t.stop_us)&&t.stop_us>=0);
+            assert.ok([0,144].includes(t.release_samples));
+            assert.equal(typeof t.had_audio,"boolean");
+            if(!t.had_audio)assert.equal(t.release_samples,0);
+            assert.ok(t.silent_sample>priorSample && t.silent_sample+24000<s.onset_sample_48k);
+            const start=t.silent_sample+12000, end=s.onset_sample_48k-9600;
+            const filePeak=peak(start,end), streamPeak=stream?.peak(start,end);
+            assert.ok(filePeak<=2 && (!stream || streamPeak<=2),"speech leaked between interrupted turns");
+            interrupts.push([t.generation,t.stop_us,t.silent_sample,t.release_samples,t.had_audio,filePeak,streamPeak??null]);
+        }
         previous=s.generation;
         priorSample=s.onset_sample_48k;
         assert.ok(s.transcription_ms>0 && s.onset_ms>=s.transcription_ms);
@@ -107,7 +120,18 @@ for (const actor of ["orange-duck","studio-fox","seed-san"]) {
         assert.equal(receiver.verified_onsets,r.samples.length);
     }
     const reviewed=rows.pop();
+    const sounded=interrupts.filter(r=>r[4]).map(r=>r[1]);
+    const interruption=interrupts.length?{
+        columns:["generation","stop_us","silent_sample","release_samples","had_audio","gap_peak","receiver_gap_peak"],
+        active:sounded.length,active_p95_us:sounded.length?pct(sounded,95):null,
+        rows:interrupts,
+    }:undefined;
+    const [major,minor,patch]=version.split(".").map(Number);
+    if(major>0 || minor>2 || (minor===2 && patch>=84)){
+        assert.ok(interrupts.length>0 && interrupts.at(-1)[2]===r.review_pause,"review interruption is missing");
+    }
     actors.push({actor,receiver,frames:frames.length/64,pcm_samples:pcm.length/2,rejected_stale:r.rejected_stale,
+        interruption,
         direct_count:direct.length,transcription_p95_ms:pct(recognition,95),onset_p50_ms:pct(direct,50),onset_p95_ms:pct(direct,95),
         synthetic_3s_gate:direct.length===30?pct(direct,95)<=3000:null,preapproval_peak:before,
         phase_p95_ms:extended?Object.fromEntries(phases.map(name=>[name,pct(r.samples.slice(0,-1).map(s=>s[name]),95)])):undefined,

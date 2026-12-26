@@ -275,6 +275,21 @@ fn exercise(actor: &str, model: &str) {
                 assert_eq!(stamp["onset_ms"], total);
                 let mut row = stamp.clone();
                 row["hold_ms"] = json!(held_ms);
+                if trial > 0 && before["cue"]["silenced"] == true {
+                    let prior = &before["cue"];
+                    let sample = prior["silenced_sample_48k"].as_u64().unwrap();
+                    assert!(
+                        sample
+                            > results.last().unwrap()["onset_sample_48k"]
+                                .as_u64()
+                                .unwrap()
+                    );
+                    row["interruption"] = json!({
+                        "generation":prior["generation"],"silent_sample":sample,
+                        "stop_us":prior["stop_us"],"release_samples":prior["release_samples"],
+                        "had_audio":prior["had_audio"]
+                    });
+                }
                 if sink.is_some() {
                     assert_eq!(s["destinations"][0]["state"], "sending");
                 }
