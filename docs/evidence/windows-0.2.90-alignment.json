@@ -1,0 +1,784 @@
+{
+  "schema": 1,
+  "revision": "9cc887e7a6ba5ef0cadd8581d46c0193e22d0a60",
+  "version": "0.2.90",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Windows user-interface click tests with synthetic signals, local recordings and FFmpeg checks. No physical camera or microphone. Intended offsets are test inputs, not broadcast latency. Window comparisons overlap in time.",
+  "windows": {
+    "25": {
+      "comparisons": 17,
+      "frames": 850,
+      "max_offset_difference_ms": 0.041666666666666664,
+      "offset_counts": {
+        "0": 6,
+        "200": 6,
+        "-200": 5
+      },
+      "cancelled": true,
+      "first_frames": 25,
+      "last_frames": 25,
+      "manual": {
+        "abs_p95_ms": 200,
+        "beyond_100ms": 11,
+        "change_ms": -200,
+        "marks": [
+          {
+            "audio_sample": 48000,
+            "offset_ms": 0,
+            "video_sample": 48000
+          },
+          {
+            "audio_sample": 96000,
+            "offset_ms": 0,
+            "video_sample": 96000
+          },
+          {
+            "audio_sample": 144000,
+            "offset_ms": 0,
+            "video_sample": 144000
+          },
+          {
+            "audio_sample": 192000,
+            "offset_ms": 0,
+            "video_sample": 192000
+          },
+          {
+            "audio_sample": 240000,
+            "offset_ms": 0,
+            "video_sample": 240000
+          },
+          {
+            "audio_sample": 288000,
+            "offset_ms": 0,
+            "video_sample": 288000
+          },
+          {
+            "audio_sample": 345600,
+            "offset_ms": 200,
+            "video_sample": 336000
+          },
+          {
+            "audio_sample": 393600,
+            "offset_ms": 200,
+            "video_sample": 384000
+          },
+          {
+            "audio_sample": 441600,
+            "offset_ms": 200,
+            "video_sample": 432000
+          },
+          {
+            "audio_sample": 489600,
+            "offset_ms": 200,
+            "video_sample": 480000
+          },
+          {
+            "audio_sample": 537600,
+            "offset_ms": 200,
+            "video_sample": 528000
+          },
+          {
+            "audio_sample": 585600,
+            "offset_ms": 200,
+            "video_sample": 576000
+          },
+          {
+            "audio_sample": 624000,
+            "offset_ms": -200,
+            "video_sample": 633600
+          },
+          {
+            "audio_sample": 672000,
+            "offset_ms": -200,
+            "video_sample": 681600
+          },
+          {
+            "audio_sample": 720000,
+            "offset_ms": -200,
+            "video_sample": 729600
+          },
+          {
+            "audio_sample": 768000,
+            "offset_ms": -200,
+            "video_sample": 777600
+          },
+          {
+            "audio_sample": 816000,
+            "offset_ms": -200,
+            "video_sample": 825600
+          }
+        ],
+        "median_ms": 0,
+        "sample_rate": 48000,
+        "source": "manual_recording_marks"
+      },
+      "windows": [
+        {
+          "end": 96731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 48000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 720
+        },
+        {
+          "end": 144731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 96000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 48720
+        },
+        {
+          "end": 192731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 144000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 96720
+        },
+        {
+          "end": 240731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 192000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 144720
+        },
+        {
+          "end": 288731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 240000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 192720
+        },
+        {
+          "end": 336731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 288000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 240720
+        },
+        {
+          "end": 384731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 336000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 288720
+        },
+        {
+          "end": 432731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 384000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 336720
+        },
+        {
+          "end": 480731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 432000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 384720
+        },
+        {
+          "end": 528731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 480000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 432720
+        },
+        {
+          "end": 576731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 528000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 480720
+        },
+        {
+          "end": 624731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 576000,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 528720
+        },
+        {
+          "end": 682331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 633600,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 586320
+        },
+        {
+          "end": 730331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 681600,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 634320
+        },
+        {
+          "end": 778331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 729600,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 682320
+        },
+        {
+          "end": 826331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 777600,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 730320
+        },
+        {
+          "end": 874331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 825600,
+          "frames": 50,
+          "peak_bins": 2001,
+          "start": 778320
+        }
+      ],
+      "reference_detector": {
+        "pairs": 17,
+        "missing": 0,
+        "abs_p95_ms": 200,
+        "change_ms": -200
+      }
+    },
+    "30": {
+      "comparisons": 17,
+      "frames": 1020,
+      "max_offset_difference_ms": 0.041666666666666664,
+      "offset_counts": {
+        "0": 6,
+        "200": 6,
+        "-200": 5
+      },
+      "cancelled": true,
+      "first_frames": 30,
+      "last_frames": 30,
+      "manual": {
+        "abs_p95_ms": 200,
+        "beyond_100ms": 11,
+        "change_ms": -200,
+        "marks": [
+          {
+            "audio_sample": 48000,
+            "offset_ms": 0,
+            "video_sample": 48000
+          },
+          {
+            "audio_sample": 96000,
+            "offset_ms": 0,
+            "video_sample": 96000
+          },
+          {
+            "audio_sample": 144000,
+            "offset_ms": 0,
+            "video_sample": 144000
+          },
+          {
+            "audio_sample": 192000,
+            "offset_ms": 0,
+            "video_sample": 192000
+          },
+          {
+            "audio_sample": 240000,
+            "offset_ms": 0,
+            "video_sample": 240000
+          },
+          {
+            "audio_sample": 288000,
+            "offset_ms": 0,
+            "video_sample": 288000
+          },
+          {
+            "audio_sample": 345600,
+            "offset_ms": 200,
+            "video_sample": 336000
+          },
+          {
+            "audio_sample": 393600,
+            "offset_ms": 200,
+            "video_sample": 384000
+          },
+          {
+            "audio_sample": 441600,
+            "offset_ms": 200,
+            "video_sample": 432000
+          },
+          {
+            "audio_sample": 489600,
+            "offset_ms": 200,
+            "video_sample": 480000
+          },
+          {
+            "audio_sample": 537600,
+            "offset_ms": 200,
+            "video_sample": 528000
+          },
+          {
+            "audio_sample": 585600,
+            "offset_ms": 200,
+            "video_sample": 576000
+          },
+          {
+            "audio_sample": 624000,
+            "offset_ms": -200,
+            "video_sample": 633600
+          },
+          {
+            "audio_sample": 672000,
+            "offset_ms": -200,
+            "video_sample": 681600
+          },
+          {
+            "audio_sample": 720000,
+            "offset_ms": -200,
+            "video_sample": 729600
+          },
+          {
+            "audio_sample": 768000,
+            "offset_ms": -200,
+            "video_sample": 777600
+          },
+          {
+            "audio_sample": 816000,
+            "offset_ms": -200,
+            "video_sample": 825600
+          }
+        ],
+        "median_ms": 0,
+        "sample_rate": 48000,
+        "source": "manual_recording_marks"
+      },
+      "windows": [
+        {
+          "end": 96731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 48000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 720
+        },
+        {
+          "end": 144731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 96000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 48720
+        },
+        {
+          "end": 192731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 144000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 96720
+        },
+        {
+          "end": 240731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 192000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 144720
+        },
+        {
+          "end": 288731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 240000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 192720
+        },
+        {
+          "end": 336731,
+          "ffmpeg_offset_ms": 0.041666666666666664,
+          "ffmpeg_video_sample": 288000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 240720
+        },
+        {
+          "end": 384731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 336000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 288720
+        },
+        {
+          "end": 432731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 384000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 336720
+        },
+        {
+          "end": 480731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 432000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 384720
+        },
+        {
+          "end": 528731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 480000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 432720
+        },
+        {
+          "end": 576731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 528000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 480720
+        },
+        {
+          "end": 624731,
+          "ffmpeg_offset_ms": 200.04166666666666,
+          "ffmpeg_video_sample": 576000,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 528720
+        },
+        {
+          "end": 682331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 633600,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 586320
+        },
+        {
+          "end": 730331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 681600,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 634320
+        },
+        {
+          "end": 778331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 729600,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 682320
+        },
+        {
+          "end": 826331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 777600,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 730320
+        },
+        {
+          "end": 874331,
+          "ffmpeg_offset_ms": -199.95833333333334,
+          "ffmpeg_video_sample": 825600,
+          "frames": 60,
+          "peak_bins": 2001,
+          "start": 778320
+        }
+      ],
+      "reference_detector": {
+        "pairs": 17,
+        "missing": 0,
+        "abs_p95_ms": 200,
+        "change_ms": -200
+      }
+    }
+  },
+  "test_case": {
+    "initial_result": "Native video reader returned EOF on the first read after seeking inside a 25 fps recording. No video in the requested interval.",
+    "sha256": "318a007d21d8dae6d4e7ec37d6a038a8233c7890e357a086f02f0d1b5a1ba260",
+    "requested_sample": 528720,
+    "first_seek_sample": 519120,
+    "direct_video_at_seek": null,
+    "audio_after_seek": 511999,
+    "after_fix": {
+      "frames": 50,
+      "first_sample": 529920,
+      "last_sample": 624000
+    },
+    "basis": "48 kHz media clock. Rechecked same recording after adding bounded retries from earlier timestamps. Repeated on fresh recordings with both playback and inspection readers."
+  },
+  "review": {
+    "audio_packets": 359,
+    "copy_registered": true,
+    "frames": 193,
+    "original_preserved": true,
+    "os": "windows",
+    "playback": {
+      "alignment": {
+        "bins": 2000,
+        "cancelled": true,
+        "frames": 50,
+        "paused": true,
+        "report": {
+          "abs_p95_ms": 0,
+          "beyond_100ms": 0,
+          "change_ms": null,
+          "marks": [
+            {
+              "audio_sample": 144000,
+              "offset_ms": 0,
+              "video_sample": 144000
+            }
+          ],
+          "median_ms": 0,
+          "sample_rate": 48000,
+          "source": "manual_recording_marks"
+        }
+      },
+      "decoded_peak": 4163,
+      "duration_48k": 370560,
+      "height": 405,
+      "native_device_clock": false,
+      "output_gain": 0,
+      "paused_48k": 24468,
+      "released": true,
+      "restarted_48k": 2235,
+      "seek_48k": 264000,
+      "seek_mean_absolute_error": 0,
+      "width": 720
+    },
+    "version": "0.2.90",
+    "decoded_both": true,
+    "tracks": {
+      "video": {
+        "matched_packets": 193,
+        "max_delta_us": 0
+      },
+      "audio": {
+        "matched_packets": 359,
+        "max_delta_us": 667
+      }
+    },
+    "independent_mark": {
+      "video_sample": 144000,
+      "audio_sample": 144002,
+      "offset_ms": 0.041666666666666664
+    }
+  },
+  "b_frames": [
+    {
+      "audio_packets": 109,
+      "end": 2.52,
+      "end_delta_ms": 67.98195464852606,
+      "first_audio": 0.057007,
+      "frames": 63,
+      "last_audio": 2.564762,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "2.520000",
+          "height": 180,
+          "r_frame_rate": "25/1",
+          "width": 320
+        },
+        {
+          "channels": 2,
+          "codec_name": "aac",
+          "duration": "2.587982",
+          "r_frame_rate": "0/0",
+          "sample_rate": "44100"
+        }
+      ],
+      "alignment": {
+        "frames": 50,
+        "mark": {
+          "audio_sample": 40800,
+          "offset_ms": -230,
+          "video_sample": 51840
+        },
+        "reference": {
+          "audio_sample": 40810,
+          "offset_ms": -229.79166666666666,
+          "video_sample": 51840
+        }
+      }
+    },
+    {
+      "audio_packets": 109,
+      "end": 2.52,
+      "end_delta_ms": 67.98195464852606,
+      "first_audio": 0.057007,
+      "frames": 63,
+      "last_audio": 2.564762,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "2.520000",
+          "height": 180,
+          "r_frame_rate": "25/1",
+          "width": 320
+        },
+        {
+          "channels": 2,
+          "codec_name": "aac",
+          "duration": "2.587982",
+          "r_frame_rate": "0/0",
+          "sample_rate": "44100"
+        }
+      ],
+      "alignment": {
+        "frames": 50,
+        "mark": {
+          "audio_sample": 62880,
+          "offset_ms": 230,
+          "video_sample": 51840
+        },
+        "reference": {
+          "audio_sample": 62890,
+          "offset_ms": 230.20833333333334,
+          "video_sample": 51840
+        }
+      }
+    }
+  ],
+  "timeline": {
+    "after": {
+      "audio_packets": 3845,
+      "last_video_s": 82.04,
+      "video_packets": 2052
+    },
+    "elapsed_ms": 145235,
+    "full_p95_ms": 160,
+    "gpu_memory_measured": true,
+    "healthy": {
+      "audio_packets": 6806,
+      "last_video_s": 145.2,
+      "video_packets": 3631
+    },
+    "minutes": [
+      {
+        "abs_p95_ms": 0,
+        "beyond_100ms": 0,
+        "max_ms": 0,
+        "median_ms": 0,
+        "min_ms": 0,
+        "minute": 0,
+        "missed": 0,
+        "pairs": 59
+      },
+      {
+        "abs_p95_ms": 0,
+        "beyond_100ms": 0,
+        "max_ms": 0,
+        "median_ms": 0,
+        "min_ms": 0,
+        "minute": 1,
+        "missed": 0,
+        "pairs": 60
+      },
+      {
+        "abs_p95_ms": 160,
+        "beyond_100ms": 21,
+        "max_ms": 160,
+        "median_ms": 160,
+        "min_ms": 0,
+        "minute": 2,
+        "missed": 0,
+        "pairs": 25
+      }
+    ],
+    "pairs": 144,
+    "quick_p95_ms": 0,
+    "receiver_restart_to_data_ms": 409,
+    "receivers": "local_loopback",
+    "sender_gap": {
+      "cause": "closed",
+      "connect_ms": 1038,
+      "end_ms": 63197,
+      "keyframe_wait_ms": 10,
+      "outcome": "resumed",
+      "retries": 2,
+      "start_ms": 57100,
+      "was_sending": true
+    }
+  },
+  "hardware_review": {
+    "audio_packets": 359,
+    "copy_registered": true,
+    "frames": 193,
+    "original_preserved": true,
+    "os": "windows",
+    "playback": {
+      "alignment": {
+        "bins": 2000,
+        "cancelled": true,
+        "frames": 50,
+        "paused": true,
+        "report": {
+          "abs_p95_ms": 0,
+          "beyond_100ms": 0,
+          "change_ms": null,
+          "marks": [
+            {
+              "audio_sample": 144000,
+              "offset_ms": 0,
+              "video_sample": 144000
+            }
+          ],
+          "median_ms": 0,
+          "sample_rate": 48000,
+          "source": "manual_recording_marks"
+        }
+      },
+      "decoded_peak": 4163,
+      "duration_48k": 370560,
+      "height": 405,
+      "native_device_clock": true,
+      "output_gain": 0,
+      "paused_48k": 24761,
+      "released": true,
+      "restarted_48k": 2217,
+      "seek_48k": 264000,
+      "seek_mean_absolute_error": 0,
+      "width": 720
+    },
+    "version": "0.2.90",
+    "decoded_both": true,
+    "tracks": {
+      "video": {
+        "matched_packets": 193,
+        "max_delta_us": 0
+      },
+      "audio": {
+        "matched_packets": 359,
+        "max_delta_us": 667
+      }
+    },
+    "independent_mark": {
+      "video_sample": 144000,
+      "audio_sample": 144002,
+      "offset_ms": 0.041666666666666664
+    }
+  }
+}
