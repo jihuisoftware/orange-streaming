@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.102 Live cards for announcements and moderated questions
+
+[Source 426baf4](https://github.com/jihuisoftware/orange-streaming/commit/426baf4c6dcc623ebd9e43a88ae72f04284187af) · [Workflow and reproduction](live-cards.md) · [Local regression evidence](evidence/windows-0.2.102-live-cards.json)
+
+- A local scene programme can display an announcement, a product or knowledge note, or a selected viewer question without a model, avatar or microphone. Operators can edit the text and preview both canvas layouts before approving. The card appears over the shared programme, including recordings and newly enabled destinations. The original room workflow and external relay remain available.
+- A manual card can stay up until removal or run for 3 to 120 seconds. A question can run for 3 to 30 seconds and requires an active connection and fresh controller observations. A deletion in a different chat with the same provider ID does not withdraw it. Standby and background handoff clear cards. The history stores action, revision, timing and optional origin metadata. The approved pixels remain in recorded video.
+- Local Windows tests used synthetic chat events and two loopback receivers. Four card displays and four removals were logged without lost observations or reconnects. The recording, landscape stream and portrait stream each decoded to 405 frames. The checks located the text and accent regions for all four cards and confirmed that a lapse in controller updates, moderator withdrawal and emergency cover removed the relevant cards. The staged publishing and recording restart checks also passed.
+- The regular workspace suite passed 527 tests with 176 ignored by default. Four Node tests and strict static checks for Windows and both Mac targets passed. The Windows portable package, MSI and node bundle were built locally. Real account, physical device, installation, long-duration and Mac runtime acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.101 Transition rehearsal and eleven new effects
 
 [Source 5601e51](https://github.com/jihuisoftware/orange-streaming/commit/5601e51cb007bca0867f23b1f1a87ff3f47d39cd) · [Guide](transition-rehearsal.md) · [Sample playlist](../assets/templates/TransitionTour.orange-playlist) · [Local regression results](evidence/windows-0.2.101-transitions.json)

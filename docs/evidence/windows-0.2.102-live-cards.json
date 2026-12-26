@@ -1,0 +1,290 @@
+{
+  "schema": 1,
+  "revision": "426baf4c6dcc623ebd9e43a88ae72f04284187af",
+  "version": "0.2.102",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Local feature regression using two synthetic chat sources, a dark scene, generated text, a local MP4 and two FFmpeg RTMP listeners. No account access, model, avatar, microphone, device test, installation or endurance run.",
+  "sha256": {
+    "orange-media-worker.exe": "2ba71aba933a97246b9fde38fdec9293e7c3321d64626999e44607166b1c3fce",
+    "orange-avatar-worker.exe": "36e0da5a5965482de5a0e50319b371848710928a80f18c6947311b1d0ea3e30b",
+    "OrangeStreaming-Node-0.2.102-x64.zip": "7cda99e2089863aeb7b07d64a869779decc71dec3e0286849165f02471086456",
+    "portable.json": "fde5431e214a9f8474688ea400e4cab011196f43361deac3820671f575375189",
+    "orange-team-server.exe": "412b3033c2c99726779a8ce54ba8fe6d0677a5367bf5643723265894f7488a37",
+    "orange-streaming.exe": "b80d5d2a4d8469a2eb7ca77262ff2d6c99cae594483b98fc434f0237660a4efe",
+    "OrangeStreaming-0.2.102-x64.msi": "8b10abc9cb548ab310f4dd84aac6ede1d35222591ab74052fdc7d3b3ebcc1329"
+  },
+  "regular": {
+    "bins": 36,
+    "passed": 527,
+    "failed": 0,
+    "ignored": 176,
+    "node": 4,
+    "format": true,
+    "clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ]
+  },
+  "live_cards": {
+    "cleared_on_cover": true,
+    "controller_expired": true,
+    "events": 8,
+    "fps": 25,
+    "lost": 0,
+    "model": false,
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 405,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          147,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "retries": 0,
+    "role": false,
+    "starts_48k": [
+      78720,
+      234240,
+      451200,
+      560640
+    ],
+    "tall": {
+      "frames": 405,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          153,
+          46
+        ],
+        [
+          141,
+          65
+        ],
+        [
+          156,
+          45
+        ],
+        [
+          72,
+          67
+        ]
+      ]
+    },
+    "version": "0.2.102",
+    "wide": {
+      "frames": 405,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          147,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "withdrawal_scoped": true
+  },
+  "card_sequence": [
+    "Three-second lower announcement with a rejected stale command",
+    "Upper question renewed past three seconds, then removed by its own source",
+    "Indefinite lower announcement removed by standby",
+    "Upper question withdrawn after the controller stopped renewing it"
+  ],
+  "staged": {
+    "background_reopened": true,
+    "changes": 5,
+    "connections_before_confirmation": 0,
+    "duration_ms": 15080,
+    "local": [
+      {
+        "audio": 719,
+        "frames": 385,
+        "image_blocks": 385,
+        "indexed": true,
+        "peak": 4163
+      }
+    ],
+    "onward": [
+      {
+        "audio": 155,
+        "frames": 84,
+        "image_blocks": 84,
+        "indexed": true,
+        "peak": 4161
+      }
+    ],
+    "onward_live_ms": 2880,
+    "onward_origin_ms": 3000,
+    "os": "windows",
+    "pre_roll_ms": 3760,
+    "preflight_targets": 2,
+    "relay_pre_roll_ms": 2040,
+    "resumed_origin_ms": 12200,
+    "selection_states": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "session_unchanged": true,
+    "stale_review_rejected": true,
+    "tall": [
+      {
+        "audio": 149,
+        "frames": 81,
+        "image_blocks": 81,
+        "indexed": true,
+        "peak": 4161
+      }
+    ],
+    "tall_live_ms": 3040,
+    "tall_origin_ms": 7280,
+    "version": "0.2.102",
+    "while_off_ms": 1360,
+    "wide": [
+      {
+        "audio": 301,
+        "frames": 162,
+        "image_blocks": 162,
+        "indexed": true,
+        "peak": 4161
+      },
+      {
+        "audio": 147,
+        "frames": 80,
+        "image_blocks": 80,
+        "indexed": true,
+        "peak": 4146
+      }
+    ],
+    "wide_origin_ms": 4040
+  },
+  "independent": {
+    "version": "0.2.102",
+    "decoded_files": 5,
+    "local_video": 385,
+    "local_audio": 719,
+    "recording_only_frames": 42,
+    "routes": {
+      "wide": {
+        "matched_audio": 301,
+        "first_audio": 190,
+        "audio_origin_ms": 4040,
+        "matched_video": 162,
+        "first_video": 101,
+        "video_origin_ms": 4040
+      },
+      "tall": {
+        "matched_audio": 149,
+        "first_audio": 342,
+        "audio_origin_ms": 7280
+      },
+      "onward": {
+        "matched_audio": 155,
+        "first_audio": 140,
+        "audio_origin_ms": 3000,
+        "matched_video": 84,
+        "first_video": 75,
+        "video_origin_ms": 3000
+      },
+      "resumed": {
+        "matched_audio": 147,
+        "first_audio": 572,
+        "audio_origin_ms": 12201,
+        "matched_video": 80,
+        "first_video": 305,
+        "video_origin_ms": 12200
+      }
+    }
+  },
+  "restart": {
+    "connections": 1,
+    "last_recording_ms": 4680,
+    "pre_roll_ms": 2840,
+    "receivers": [
+      {
+        "audio": 224,
+        "frames": 121,
+        "image_blocks": 121,
+        "indexed": true,
+        "peak": 4148
+      }
+    ],
+    "recordings": [
+      {
+        "audio": 136,
+        "frames": 74,
+        "image_blocks": 74,
+        "indexed": true,
+        "peak": 4163
+      },
+      {
+        "audio": 232,
+        "frames": 125,
+        "image_blocks": 125,
+        "indexed": true,
+        "peak": 4161
+      }
+    ],
+    "retries": 0,
+    "session_unchanged": true,
+    "version": "0.2.102"
+  }
+}
