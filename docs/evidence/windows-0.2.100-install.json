@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "version": "0.2.100",
+  "revision": "b62c584c5d7fb661fd0b487de04db534d4cfed2e",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Unsigned per-user MSI on one Windows development computer. Test data includes a seeded playlist. These checks do not cover a clean machine or a signed installer.",
+  "previous_msi_sha256": "89ee78504395744917232d896c44886ed33e803314132a504f1305caac2178e8",
+  "current_msi_sha256": "619280b821576659f7e25408f9be92e8ee41465f890a6b09315f3f24dc8ef4a3",
+  "elapsed_seconds": 116.56,
+  "phases": [
+    {
+      "phase": "baseline-install",
+      "duration_ms": 1312,
+      "status": "returned"
+    },
+    {
+      "phase": "rooms-window",
+      "duration_ms": 2303,
+      "status": "returned"
+    },
+    {
+      "phase": "manager-window",
+      "duration_ms": 1280,
+      "status": "returned"
+    },
+    {
+      "phase": "installed-programme",
+      "duration_ms": 11993,
+      "status": "returned"
+    },
+    {
+      "phase": "scene-window",
+      "duration_ms": 1491,
+      "status": "returned"
+    },
+    {
+      "phase": "refuse-upgrade",
+      "duration_ms": 496,
+      "status": "expected_block"
+    },
+    {
+      "phase": "decode-guard-recording",
+      "duration_ms": 108,
+      "status": "returned"
+    },
+    {
+      "phase": "upgrade",
+      "duration_ms": 4167,
+      "status": "returned"
+    },
+    {
+      "phase": "rooms-window",
+      "duration_ms": 2128,
+      "status": "returned"
+    },
+    {
+      "phase": "manager-window",
+      "duration_ms": 1283,
+      "status": "returned"
+    },
+    {
+      "phase": "installed-programme",
+      "duration_ms": 12039,
+      "status": "returned"
+    },
+    {
+      "phase": "--backup-profile",
+      "duration_ms": 258,
+      "status": "returned"
+    },
+    {
+      "phase": "--verify-backup",
+      "duration_ms": 109,
+      "status": "returned"
+    },
+    {
+      "phase": "--restore-profile",
+      "duration_ms": 106,
+      "status": "returned"
+    },
+    {
+      "phase": "inspect-backup",
+      "duration_ms": 163,
+      "status": "returned"
+    },
+    {
+      "phase": "--restore-profile",
+      "duration_ms": 257,
+      "status": "returned"
+    },
+    {
+      "phase": "scene-window",
+      "duration_ms": 1490,
+      "status": "returned"
+    },
+    {
+      "phase": "refuse-removal",
+      "duration_ms": 415,
+      "status": "expected_block"
+    },
+    {
+      "phase": "decode-guard-recording",
+      "duration_ms": 108,
+      "status": "returned"
+    },
+    {
+      "phase": "uninstall",
+      "duration_ms": 1086,
+      "status": "returned"
+    },
+    {
+      "phase": "reinstall",
+      "duration_ms": 3015,
+      "status": "returned"
+    },
+    {
+      "phase": "rooms-window",
+      "duration_ms": 2075,
+      "status": "returned"
+    },
+    {
+      "phase": "manager-window",
+      "duration_ms": 1281,
+      "status": "returned"
+    },
+    {
+      "phase": "installed-programme",
+      "duration_ms": 12039,
+      "status": "returned"
+    },
+    {
+      "phase": "uninstall",
+      "duration_ms": 1117,
+      "status": "returned"
+    },
+    {
+      "phase": "rollback",
+      "duration_ms": 3128,
+      "status": "returned"
+    },
+    {
+      "phase": "rooms-window",
+      "duration_ms": 2096,
+      "status": "returned"
+    },
+    {
+      "phase": "manager-window",
+      "duration_ms": 1283,
+      "status": "returned"
+    },
+    {
+      "phase": "installed-programme",
+      "duration_ms": 12193,
+      "status": "returned"
+    },
+    {
+      "phase": "scene-window",
+      "duration_ms": 1320,
+      "status": "returned"
+    },
+    {
+      "phase": "reupgrade",
+      "duration_ms": 4369,
+      "status": "returned"
+    },
+    {
+      "phase": "rooms-window",
+      "duration_ms": 2002,
+      "status": "returned"
+    },
+    {
+      "phase": "manager-window",
+      "duration_ms": 1282,
+      "status": "returned"
+    },
+    {
+      "phase": "installed-programme",
+      "duration_ms": 12190,
+      "status": "returned"
+    },
+    {
+      "phase": "uninstall",
+      "duration_ms": 1102,
+      "status": "returned"
+    }
+  ],
+  "programme_trials": [
+    {
+      "version": "0.2.99",
+      "passed": true,
+      "ms": 10040,
+      "target_count": 0,
+      "mean_fps": 25.032236886153576,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "peak_us": 13292,
+      "over_budget": 0
+    },
+    {
+      "version": "0.2.100",
+      "passed": true,
+      "ms": 10040,
+      "target_count": 0,
+      "mean_fps": 24.997482850829567,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "peak_us": 13338,
+      "over_budget": 0
+    },
+    {
+      "version": "0.2.100",
+      "passed": true,
+      "ms": 10000,
+      "target_count": 0,
+      "mean_fps": 25.030405874962806,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "peak_us": 13062,
+      "over_budget": 0
+    },
+    {
+      "version": "0.2.99",
+      "passed": true,
+      "ms": 10000,
+      "target_count": 0,
+      "mean_fps": 25.026362051417134,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "peak_us": 12950,
+      "over_budget": 0
+    },
+    {
+      "version": "0.2.100",
+      "passed": true,
+      "ms": 10000,
+      "target_count": 0,
+      "mean_fps": 25.005653018788376,
+      "pairs": 9,
+      "abs_p95_ms": 0,
+      "peak_us": 13236,
+      "over_budget": 0
+    }
+  ],
+  "guard_recordings": [
+    {
+      "audio_packets": 116,
+      "bytes": 89417,
+      "frames": 63,
+      "test": "busy-upgrade",
+      "installed": "0.2.99",
+      "file_size_samples": [
+        33307,
+        53321,
+        87836
+      ]
+    },
+    {
+      "audio_packets": 106,
+      "bytes": 83227,
+      "frames": 58,
+      "test": "busy-uninstall",
+      "installed": "0.2.100",
+      "file_size_samples": [
+        34391,
+        46108,
+        80623
+      ]
+    }
+  ],
+  "profile": {
+    "after_first_upgrade": {
+      "contents": {
+        "character_packs": 1,
+        "entries": 12,
+        "image_files": 4,
+        "local_rooms": 1,
+        "media_files": 2,
+        "payload_bytes": 924521,
+        "playlist_entries": 3,
+        "playlists": 1,
+        "presenter_sheets": 1,
+        "recording_copies": 0,
+        "recording_entries": 1,
+        "saved_scenes": 6,
+        "sessions": 1,
+        "stale_playlists": 0,
+        "studio_rooms": 1,
+        "video_profiles": 0
+      },
+      "includes_recording_files": false,
+      "includes_studio_targets": false,
+      "os": "windows",
+      "schema": 1,
+      "source_version": "0.2.100",
+      "version": "0.2.100"
+    },
+    "overwrite_refused": true,
+    "isolated_restore_verified": true,
+    "targets_excluded_from_backup_and_restore": true,
+    "dpapi_identity_rechecked": true,
+    "scene_libraries_and_actor_rechecked": true,
+    "recording_references_and_file_hashes_after_reupgrade": 2,
+    "playlist_entries_after_reupgrade": 3,
+    "playlist_rounds_after_reupgrade": 2
+  },
+  "remaining_install_markers": 0
+}

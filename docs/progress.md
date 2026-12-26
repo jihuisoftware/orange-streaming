@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.100 Reviewing an approved answer after a show
+
+[Source b62c584](https://github.com/jihuisoftware/orange-streaming/commit/b62c584c5d7fb661fd0b487de04db534d4cfed2e) · [Workflow and reproduction](answer-replay.md) · [Chat and replay evidence](evidence/windows-0.2.100-replay.json) · [Windows regression](evidence/windows-0.2.100.json) · [MSI lifecycle](evidence/windows-0.2.100-install.json)
+
+- Operators can review a specific answer after a session ends. The archive records the programme sample range, shows 200 selections per page, and summarizes the full show. Corrections preserve the previous entry. A receiver change clears the pending assessment, timecode and attachment. Local recording checks do not affect live player status.
+- Three Windows tests used a local model, Mandarin speech synthesis, mock YouTube and Twitch chat services and local RTMP listeners. In the two-chat case the operator fixture rejected one draft, cancelled another and approved an edited answer. The wrong destination was refused. Retrying the same request produced one controlled observation and zero platform reviews. No real channel or human listening test was involved.
+- The independent decoder matched 648 landscape video packets to the recording, counted 648 portrait frames and matched 1,213 AAC packets on each receiver. The three audio tracks decoded to identical samples. Speech first exceeded the test threshold 71.42 ms after the scheduled cue. This measures a local test signal and includes leading silence.
+- A synthetic profile went from 0.2.100 to 0.2.99 and back through backup and restore. SQLite integrity checks and row comparisons passed for eight tables, including seven selections, three programme ranges, one replay observation and two live viewer checks.
+- The regular workspace run passed 507 tests with 173 ignored. Two Node tests, formatting and strict Clippy checks passed on the Windows host, including checks for both Mac compilation targets. Additional tests covered 16 local destinations, staged publication, independent recording, external relay, 10 shared audio runs and restored playlists at 25 and 30 fps.
+- The portable package, MSI and node bundle were built locally. The unsigned per-user installer test upgraded from 0.2.99, reinstalled, rolled back and upgraded again. Upgrade and uninstall were blocked during recording. Both recordings continued to grow and decoded afterward. All five installed trials recorded nine pairs of markers each, with zero measured absolute P95 offset. The test installation was removed.
+- [Native CI for this version](https://github.com/jihuisoftware/orange-streaming/actions/runs/51982674834) was queued at the time of this entry. Physical devices, real accounts and an operator review of an actual platform replay remain unverified. The four-hour dual-platform and 24-hour physical-node trials, clean-machine installation, release signing and Mac hardware acceptance remain open.
+
 ## 2026-12-27 · 0.2.99 双路音画连续发送与中断复盘
 
 [代码 852d395](https://github.com/jihuisoftware/orange-streaming/commit/852d395d3a63a67b3cf6ef306ae688e08f9cff00) · [工作台说明](studio-output.md#试播复盘) · [故障复验](endurance.md#模拟只有声音或只有画面) · [分轨发送与恢复](evidence/windows-0.2.99-tracks.json) · [Windows 回归及备份往返](evidence/windows-0.2.99.json)

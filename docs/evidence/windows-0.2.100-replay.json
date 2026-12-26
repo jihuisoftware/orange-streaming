@@ -1,0 +1,252 @@
+{
+  "schema": 1,
+  "version": "0.2.100",
+  "revision": "b62c584c5d7fb661fd0b487de04db534d4cfed2e",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scope": "Development PC. Synthetic YouTube and Twitch chat APIs with reused fixture identities, a local model, native Mandarin speech synthesis, a built-in 2D presenter, local recordings and FFmpeg receivers. The test supplies an edited, approved answer. The replay entry exercises storage with fixture input. No human listening, channel authorization, or platform playback claim.",
+  "local_model": "gemma4:26b",
+  "threads": 6,
+  "channel_fixtures": [
+    {
+      "approvals": 1,
+      "contract": "loopback",
+      "live_decode": {
+        "approved_peak": 14351,
+        "frames": 521,
+        "preapproval_peak": 0
+      },
+      "model_warm_ms": 25,
+      "os": "windows",
+      "output": {
+        "approved_peak": 14351,
+        "frames": 531,
+        "preapproval_peak": 0
+      },
+      "platform": "youtube",
+      "platform_status": "simulated_live",
+      "platform_viewer_unchecked": true,
+      "private_fields_excluded": true,
+      "recording": {
+        "approved_peak": 14351,
+        "frames": 531,
+        "preapproval_peak": 0
+      },
+      "selections": 2,
+      "speech_at": 739200,
+      "stream_connection": 1,
+      "version": "0.2.100",
+      "viewer": "controlled_receiver",
+      "withdrawn": 1
+    },
+    {
+      "approvals": 1,
+      "contract": "loopback",
+      "live_decode": {
+        "approved_peak": 14238,
+        "frames": 380,
+        "preapproval_peak": 0
+      },
+      "model_warm_ms": 25,
+      "os": "windows",
+      "output": {
+        "approved_peak": 14238,
+        "frames": 389,
+        "preapproval_peak": 0
+      },
+      "platform": "twitch",
+      "platform_status": "simulated_live",
+      "platform_viewer_unchecked": true,
+      "private_fields_excluded": true,
+      "recording": {
+        "approved_peak": 14238,
+        "frames": 389,
+        "preapproval_peak": 0
+      },
+      "selections": 2,
+      "speech_at": 491520,
+      "stream_connection": 1,
+      "version": "0.2.100",
+      "viewer": "controlled_receiver",
+      "withdrawn": 1
+    }
+  ],
+  "dual_chat": {
+    "connections": [
+      2,
+      1
+    ],
+    "contract": "loopback",
+    "controlled_replay": {
+      "at_utc": "2026-12-26 17:31:42.757",
+      "connection": 2,
+      "destination": "output-1",
+      "generation": 5,
+      "has_evidence": true,
+      "loopback": true,
+      "number": 3,
+      "picture": true,
+      "position_ms": 20200,
+      "previous": null,
+      "receiver": "controlled_receiver",
+      "reply": "complete",
+      "sequence": 1,
+      "type": "answer_replay"
+    },
+    "events": [
+      {
+        "approved": false,
+        "number": 1,
+        "state": "rejected",
+        "target": 1
+      },
+      {
+        "approved": false,
+        "number": 2,
+        "state": "cancelled",
+        "target": 2
+      },
+      {
+        "approved": true,
+        "number": 3,
+        "state": "finished",
+        "target": 1
+      }
+    ],
+    "initial_pending": 4,
+    "late_removal_isolated": true,
+    "model_warm_ms": 44628,
+    "one_authorization_revoked_while_other_in_review": true,
+    "os": "windows",
+    "platform_viewer_unchecked": true,
+    "platforms": [
+      "youtube",
+      "twitch"
+    ],
+    "private_fields_excluded": true,
+    "programme": {
+      "samples": 210722,
+      "start_sample_48k": 969600
+    },
+    "recording": {
+      "approved_peak": 14351,
+      "frames": 648,
+      "height": 720,
+      "preapproval_peak": 0,
+      "width": 1280
+    },
+    "review_totals": {
+      "completed_approved": 1,
+      "controlled_reviewed": 1,
+      "platform_picture_and_full_reply": 0,
+      "platform_reviewed": 0,
+      "selections": 3
+    },
+    "same_message_ids": true,
+    "simultaneous_rooms": 2,
+    "skipped_frames": [
+      0,
+      0
+    ],
+    "speech_at": 969600,
+    "tall": {
+      "approved_peak": 14351,
+      "frames": 648,
+      "height": 1280,
+      "preapproval_peak": 0,
+      "width": 720
+    },
+    "version": "0.2.100",
+    "wide": {
+      "approved_peak": 14351,
+      "frames": 648,
+      "height": 720,
+      "preapproval_peak": 0,
+      "width": 1280
+    },
+    "wrong_source_refused": true
+  },
+  "independent": {
+    "version": "0.2.100",
+    "decoded_files": 3,
+    "wide_packets_matched": 648,
+    "tall_frames": 648,
+    "aac_packets_matched": [
+      1213,
+      1213
+    ],
+    "identical_pcm_samples": 1242112,
+    "onset_sample": 973028,
+    "onset_minus_cue_ms": 71.41666666666667
+  },
+  "profile_transfer": {
+    "scope": "Windows portable programs. Restore the current synthetic profile in 0.2.99, back it up again, then restore that backup in 0.2.100. Verified SQLite integrity and compared every row of the listed tables at all three locations.",
+    "previous_desktop_sha256": "139114baf321bbdb4abfb0e74cebd2af0fb42f76ceeb4d3f9291eb9a87fcf829",
+    "current_desktop_sha256": "1af5ff33f534e8d488ba97017bc67cafdbada0427b710dac62d0b328da3c8dcb",
+    "older_reader": {
+      "contents": {
+        "character_packs": 0,
+        "entries": 1,
+        "image_files": 0,
+        "local_rooms": 0,
+        "media_files": 0,
+        "payload_bytes": 237568,
+        "playlist_entries": 0,
+        "playlists": 0,
+        "presenter_sheets": 0,
+        "recording_copies": 0,
+        "recording_entries": 3,
+        "saved_scenes": 0,
+        "sessions": 3,
+        "stale_playlists": 0,
+        "studio_rooms": 1,
+        "video_profiles": 0
+      },
+      "includes_recording_files": false,
+      "includes_studio_targets": false,
+      "os": "windows",
+      "schema": 1,
+      "source_version": "0.2.100",
+      "version": "0.2.99"
+    },
+    "current_reader": {
+      "contents": {
+        "character_packs": 0,
+        "entries": 1,
+        "image_files": 0,
+        "local_rooms": 0,
+        "media_files": 0,
+        "payload_bytes": 237568,
+        "playlist_entries": 0,
+        "playlists": 0,
+        "presenter_sheets": 0,
+        "recording_copies": 0,
+        "recording_entries": 3,
+        "saved_scenes": 0,
+        "sessions": 3,
+        "stale_playlists": 0,
+        "studio_rooms": 1,
+        "video_profiles": 0
+      },
+      "includes_recording_files": false,
+      "includes_studio_targets": false,
+      "os": "windows",
+      "schema": 1,
+      "source_version": "0.2.99",
+      "version": "0.2.100"
+    },
+    "identical_rows": {
+      "answer_replays": 1,
+      "answer_programme": 3,
+      "studio_answers": 7,
+      "output_track_runs": 8,
+      "output_connections": 4,
+      "progress_spans": 4,
+      "viewer_checks": 2,
+      "broadcast_targets": 4
+    }
+  }
+}
