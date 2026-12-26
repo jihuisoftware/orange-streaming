@@ -69,6 +69,7 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
     let mut response = client
         .post(url.clone())
         .bearer_auth(token)
+        .header(orange_program::resources::GRAPHICS_HEADER, "1")
         .json(&op)
         .send()
         .await

@@ -2,6 +2,7 @@
 //! compositor have independent lifetimes and must not be charged to this process.
 use std::time::{Duration, Instant};
 use windows::{Win32::System::Performance::*, core::PCWSTR};
+pub(crate) mod segments;
 
 struct Query(PDH_HQUERY);
 impl Drop for Query {

@@ -140,7 +140,7 @@ for(let n=0;n<2;n++){
     assert.equal(r.cost_fen,Math.round((r.programme_ms*3600+r.output_ms*1800)/3600000)+17*rounds);
     summaries.push({lanes,quality_sha256:hash(csv),cpu_pct_one_core:quality.cpu_us/(10*quality.measured_ms),
         peak_rss_bytes:quality.peak_rss_bytes,peak_dedicated_bytes:quality.peak_dedicated_bytes,
-        dedicated_minutes:quality.dedicated_minutes,longest_queue_rise:quality.longest_queue_rise,
+        dedicated_minutes:quality.dedicated_minutes,graphics:quality.graphics,longest_queue_rise:quality.longest_queue_rise,
         queue_peak:quality.queue_peak,max_age_ms:quality.max_age_ms,draft_p95_ms:pct(drafts[n]),
         interrupt_to_observed_quiet_p95_ms:pct(quiet[n]),cost_fen:r.cost_fen});
 }

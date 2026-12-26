@@ -138,7 +138,8 @@ if(resourceRows.length || major>0 || minor>2 || (minor===2 && patch>=80)){
     const minutes=JSON.parse(read("process-minutes.json"));
     assert.ok(minutes.length>0 && resourceRows.every(r=>r.unreadable===false));
     assert.deepEqual(minutes,resourceRows.map(r=>r.stats));
-    const dedicated=[];
+    const dedicated=[], local=[], nonlocal=[];
+    let gpuSamples=0,nonlocalSamples=0,pressure=0;
     let cpuUs=0,measured=0,last=0,peak=0,longest=0;
     for(const [index,row] of minutes.entries()){
         assert.equal(row.minute,index);
@@ -149,6 +150,29 @@ if(resourceRows.length || major>0 || minor>2 || (minor===2 && patch>=80)){
         if(row.peak_dedicated_bytes!=null){
             assert.ok(Number.isSafeInteger(row.peak_dedicated_bytes) && row.peak_dedicated_bytes>=0);
             dedicated.push(row.peak_dedicated_bytes);
+        }
+        if(row.graphics!=null){
+            const g=row.graphics;
+            const safe=n=>Number.isSafeInteger(n)&&n>=0;
+            assert.ok(safe(g.samples)&&g.samples>0&&g.samples<=row.samples+row.missing);
+            assert.ok(safe(g.over_budget_samples)&&g.over_budget_samples<=g.samples);
+            assert.ok(safe(g.nonlocal_samples)&&g.nonlocal_samples<=g.samples);
+            assert.ok(safe(g.peak_local_bytes));
+            assert.equal(g.peak_nonlocal_bytes!=null,g.nonlocal_samples>0);
+            if(g.nonlocal_samples){assert.ok(safe(g.peak_nonlocal_bytes));nonlocal.push(g.peak_nonlocal_bytes)}
+            if(g.latest){
+                const m=g.latest;
+                assert.ok(safe(m.adapters)&&m.adapters>0);
+                assert.ok(safe(m.local_bytes)&&m.local_bytes<=g.peak_local_bytes&&safe(m.local_budget_bytes));
+                assert.ok(m.local_bytes>0||m.local_budget_bytes>0);
+                assert.equal(m.nonlocal_bytes!=null,m.nonlocal_budget_bytes!=null);
+                if(m.nonlocal_bytes!=null)assert.ok(safe(m.nonlocal_bytes)&&safe(m.nonlocal_budget_bytes)&&g.nonlocal_samples>0&&m.nonlocal_bytes<=g.peak_nonlocal_bytes);
+                assert.equal(typeof m.over_budget,"boolean");
+                if(m.over_budget)assert.ok(g.over_budget_samples>0);
+                else assert.ok(g.over_budget_samples<g.samples&&m.local_bytes<=m.local_budget_bytes&&m.nonlocal_bytes<=m.nonlocal_budget_bytes);
+            }
+            local.push(g.peak_local_bytes);gpuSamples+=g.samples;nonlocalSamples+=g.nonlocal_samples;
+            pressure+=g.over_budget_samples;
         }
         measured+=row.measured_ms;
         cpuUs+=row.cpu_us;
@@ -166,6 +190,13 @@ if(resourceRows.length || major>0 || minor>2 || (minor===2 && patch>=80)){
         worker_rss_peak_bytes:peak,handle_rss_peak_bytes:report.sampled_peak_bytes,
         dedicated_minutes:dedicated.length,peak_dedicated_bytes:dedicated.length?Math.max(...dedicated):null
     };
+    if(local.length)report.process.graphics={minutes:local.length,samples:gpuSamples,nonlocal_samples:nonlocalSamples,
+        over_budget_samples:pressure,peak_local_bytes:Math.max(...local),peak_nonlocal_bytes:nonlocal.length?Math.max(...nonlocal):null};
+    report.gpu_memory_measured=local.length+dedicated.length>0;
+    if(major>0 || minor>2 || (minor===2 && patch>=88)){
+        assert.equal(result.gpu_memory_measured,report.gpu_memory_measured);
+        assert.equal(run.independent_gpu_counter,false);
+    }
     files.push("process-minutes.json");
 }
 for(const name of files){

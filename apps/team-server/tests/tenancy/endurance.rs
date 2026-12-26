@@ -324,6 +324,7 @@ impl<'a> Room<'a> {
             .client
             .post(format!("{}/quality.csv", self.api))
             .bearer_auth(&self.f.token)
+            .header(orange_program::resources::GRAPHICS_HEADER, "1")
             .json(&json!({"show":id}))
             .send()
             .await

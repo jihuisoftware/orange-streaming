@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.87
+cargo xtask verify-portable target/portable-0.2.88
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.87/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.88/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -42,6 +42,20 @@ node tools/test-support/rtmp-stop.mjs $env:ORANGE_TEST_PROGRAM_WORKER "target/in
 - 本机历史保留每分钟一行，界面读取最近 1,440 行，完整诊断 JSONL 另含 `process_minute` 记录。读取异常行时标记 `unreadable`，不复制原始内容。团队服务按排期和代次分别保留节点上报的分钟记录，界面每场最多返回最近 1,440 行。发生崩溃时最后一次上报之后的消耗可能没有记录。
 
 下方持续发送测试还会把场次记录与导出的资源汇总逐条比对，写入 `process-minutes.json`。外部测试进程通过系统句柄另存 `metrics.jsonl`，两者采样时点不同。若显存为空，报告需保留该限制。多进程总占用、实际跨机拓扑和完整 24 小时试验仍需单独测量。
+
+### GPU 内存段与预算
+
+Windows 工作台会在有新读数时显示媒体进程的 GPU 本地段和非本地段用量、系统预算。历史按分钟显示峰值、采样次数和其中超预算的次数。诊断的 `process_minute.stats.graphics` 保留同样的数字，不包含显卡名称或进程编号。
+
+- 独立线程每隔约 4 秒通过 [DXGI](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo) 读取各硬件适配器节点 0 的进程用量与预算。媒体采样只取尚未消费的最新读数，超过 8 秒丢弃。本地段查询失败或适配器变化时暂不显示，并重新枚举。无非本地段数据时仍能查看本地段。
+- [本地段与非本地段](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ne-dxgi1_4-dxgi_memory_segment_group)由显卡的访问方式区分。集成显卡的本地段可能使用系统内存。不要与专用显存、驻留集相加。系统返回用量为 0 且预算有效时保留 0，用量与预算同时为 0 的空读数不计。独立角色、模型服务、采集代理和桌面进程不在统计范围内。
+- 多适配器显示同类段的合计。只要任何一个已测内存段的用量超过该段当时的[系统预算](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info)，本次采样就记录一次超预算。它不会自动修改分辨率或停止推流。请对照实际帧率和视频帧发送间隔排查。
+
+本机可用以下测试复核硬件计数。需要支持 Direct3D 11 和 DXGI 1.4 的 Windows 显卡。测试创建两张 2048 × 2048 的离屏渲染目标，检查进程用量在分配时是否增长。不读取显示器、摄像头或其他窗口。
+
+```powershell
+cargo test --workspace --locked --bin orange-media-worker meter::gpu::segments::tests::dxgi_observes_this_process_allocating_and_releasing_render_targets -- --ignored --exact --nocapture
+```
 
 ## 多路容量与发送速率复验
 
@@ -220,7 +234,7 @@ Windows 本机使用独立的临时 PostgreSQL 库、两个团队、两个不同
 准备好包含 `initdb`、`pg_ctl`、`createdb`、`psql` 的 PostgreSQL 工具目录、FFmpeg、Node.js 与已运行的本机 Ollama。先确认已安装要测试的本地模型，并完成预热。示例使用免安装版的三份配套程序。在仓库根目录用 PowerShell 运行，工具路径可按本机调整。
 
 ```powershell
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.87/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.88/orange-team-server.exe).Path
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_TEAM_MODEL = "gemma4:26b"

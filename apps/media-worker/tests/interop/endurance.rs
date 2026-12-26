@@ -210,7 +210,7 @@ fn timeline_observes_outage_while_healthy_receiver_keeps_clock() {
     independent(&file, &full);
     let report = json!({"elapsed_ms":elapsed.as_millis(),"receivers":"local_loopback","healthy":wide,"after":tall,
         "sender_gap":gap,"receiver_restart_to_data_ms":recovered,"quick_p95_ms":quick.abs_p95_ms,"full_p95_ms":full.abs_p95_ms,
-        "pairs":full.pairs.len(),"minutes":full.minutes,"gpu_memory_measured":false});
+        "pairs":full.pairs.len(),"minutes":full.minutes,"gpu_memory_measured":result.resources.iter().any(|m|m.graphics.is_some()||m.peak_dedicated_bytes.is_some())});
     std::fs::write(
         root.join("result.json"),
         serde_json::to_vec_pretty(&report).unwrap(),
@@ -433,7 +433,7 @@ fn controlled_dual_output_soak() {
     let mut warm = Vec::new();
     std::fs::write(root.join("run.json"),serde_json::to_vec_pretty(&json!({
         "duration_seconds":seconds,"scope":"one local room, two loopback receivers, colour bars and test tone",
-        "worker_version":env!("CARGO_PKG_VERSION"),"fps":25,"long_edge":1280,"gpu_memory_measured":false,"encoder":encoder
+        "worker_version":env!("CARGO_PKG_VERSION"),"fps":25,"long_edge":1280,"independent_gpu_counter":false,"encoder":encoder
     })).unwrap()).unwrap();
     loop {
         let state = admin(&addr, json!({"command":"snapshot"}));
@@ -591,7 +591,8 @@ fn controlled_dual_output_soak() {
         );
     }
     let measurements = [0, 1].map(|i| check_soak_file(&root.join(format!("out{i}.flv")), seconds));
-    let result = json!({"verified_seconds":seconds,"send_overlap":pair.overlap,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs});
+    let result = json!({"verified_seconds":seconds,"send_overlap":pair.overlap,"wall_ms":wall,"samples":samples,"peak_sampled_rss":peak,"after_minute":warm.first(),"final_rss":warm.last(),"receivers":measurements,"receiver_logs":receiver_logs,
+        "gpu_memory_measured":history.resources.iter().any(|m|m.graphics.is_some()||m.peak_dedicated_bytes.is_some())});
     std::fs::write(
         root.join("result.json"),
         serde_json::to_vec_pretty(&result).unwrap(),

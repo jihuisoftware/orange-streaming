@@ -944,7 +944,29 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         json!({"operation":"runs","id":first["id"]}),
     )
     .await;
-    let runs = history["attempts"].as_array().unwrap();
+    let legacy = history["attempts"].as_array().unwrap();
+    assert!(legacy.iter().all(|run| {
+        run["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m.get("graphics").is_none())
+    }));
+    let extended = client
+        .post(&url)
+        .bearer_auth(&a.token)
+        .header(orange_program::resources::GRAPHICS_HEADER, "1")
+        .json(&json!({"operation":"runs","id":first["id"]}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    let runs = extended["data"]["attempts"].as_array().unwrap();
+    assert_eq!(runs.len(), legacy.len());
     assert_eq!(
         call(
             &client,
@@ -991,6 +1013,7 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         client
             .post(&csv_url)
             .bearer_auth(key)
+            .header(orange_program::resources::GRAPHICS_HEADER, "1")
             .json(&json!({"show":show}))
             .send()
     };

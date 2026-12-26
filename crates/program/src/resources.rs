@@ -1,6 +1,11 @@
 //! Per-media-worker process measurements. These counters never enter billing.
 //! Attribute each interval to the minute containing its last millisecond.
 use serde::{Deserialize, Serialize};
+mod graphics;
+pub use graphics::{Graphics, GraphicsMinute};
+/// Opt-in for clients able to read the extended process-minute and CSV
+/// formats. Older clients reject unknown resource fields.
+pub const GRAPHICS_HEADER: &str = "x-orange-gpu-segments";
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -17,6 +22,8 @@ pub struct Minute {
     pub peak_rss_bytes: Option<u64>,
     pub dedicated_bytes: Option<u64>,
     pub peak_dedicated_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<GraphicsMinute>,
 }
 
 impl Minute {
@@ -31,6 +38,9 @@ impl Minute {
             && (self.samples == 0) == self.peak_rss_bytes.is_none()
             && self.rss_bytes <= self.peak_rss_bytes
             && self.dedicated_bytes <= self.peak_dedicated_bytes
+            && self
+                .graphics
+                .is_none_or(|g| g.valid(u64::from(self.samples) + u64::from(self.missing)))
     }
     pub fn fresh(&self, now_ms: u64) -> bool {
         self.valid()
@@ -64,6 +74,16 @@ impl Accumulator {
         reading: Option<Reading>,
         dedicated_bytes: Option<u64>,
     ) -> Option<Minute> {
+        self.with_graphics(elapsed_ms, observed_at_ms, reading, dedicated_bytes, None)
+    }
+    pub fn with_graphics(
+        &mut self,
+        elapsed_ms: u64,
+        observed_at_ms: u64,
+        reading: Option<Reading>,
+        dedicated_bytes: Option<u64>,
+        graphics: Option<Graphics>,
+    ) -> Option<Minute> {
         if self.previous.is_some_and(|(at, _)| elapsed_ms <= at) {
             return None;
         }
@@ -96,6 +116,7 @@ impl Accumulator {
         row.peak_rss_bytes = row.peak_rss_bytes.max(row.rss_bytes);
         row.dedicated_bytes = dedicated_bytes;
         row.peak_dedicated_bytes = row.peak_dedicated_bytes.max(dedicated_bytes);
+        GraphicsMinute::update(&mut row.graphics, graphics);
         Some(*row)
     }
 }

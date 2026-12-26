@@ -78,6 +78,8 @@ pub struct Sampler {
     aggregate: Accumulator,
     #[cfg(windows)]
     gpu: super::meter::gpu::Memory,
+    #[cfg(windows)]
+    graphics: super::meter::gpu::segments::Sampler,
 }
 
 impl Sampler {
@@ -88,6 +90,8 @@ impl Sampler {
             aggregate: Default::default(),
             #[cfg(windows)]
             gpu: super::meter::gpu::Memory::start(),
+            #[cfg(windows)]
+            graphics: super::meter::gpu::segments::Sampler::start(),
         }
     }
     pub fn sample(&mut self) {
@@ -103,7 +107,14 @@ impl Sampler {
         let gpu = self.gpu.latest();
         #[cfg(not(windows))]
         let gpu = None;
-        if let Some(minute) = self.aggregate.push(elapsed, observed, read(), gpu) {
+        #[cfg(windows)]
+        let graphics = self.graphics.latest();
+        #[cfg(not(windows))]
+        let graphics = None;
+        if let Some(minute) = self
+            .aggregate
+            .with_graphics(elapsed, observed, read(), gpu, graphics)
+        {
             crate::monitor::resources(minute);
             if let Some(h) = &self.history {
                 h.resources(minute);

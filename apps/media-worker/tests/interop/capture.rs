@@ -170,6 +170,21 @@ fn selected_window_resize_hide_restore_close_and_record() {
     orange_sessions::export(&dir.path().join("Orange Streaming"), 1, id, &mut bytes).unwrap();
     let report = String::from_utf8(bytes).unwrap();
     let series = quality_events(&report);
+    let exported: Vec<_> = report
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["type"] == "process_minute")
+        .map(|row| row["stats"].clone())
+        .collect();
+    assert!(!exported.is_empty());
+    assert_eq!(json!(exported), json!(history.resources));
+    if let Some(root) = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE") {
+        std::fs::write(
+            PathBuf::from(root).join("window-resources.json"),
+            serde_json::to_vec_pretty(&exported).unwrap(),
+        )
+        .unwrap();
+    }
     assert_eq!(series.iter().filter(|e| e["change"] == "start").count(), 2);
     assert_eq!(series.iter().filter(|e| e["change"] == "end").count(), 2);
     let tail = series.last().unwrap();

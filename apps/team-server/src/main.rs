@@ -74,6 +74,31 @@ async fn rejected_upload(
     response
 }
 
+fn graphics_requested(headers: &HeaderMap) -> bool {
+    headers
+        .get(orange_program::resources::GRAPHICS_HEADER)
+        .is_some_and(|h| h == "1")
+}
+
+fn legacy_resources(reply: &mut orange_program::team::Reply) {
+    use orange_program::team::Reply;
+    match reply {
+        Reply::CueQueued(c) | Reply::Console(c) => {
+            if let Some(m) = c.resources.as_mut() {
+                m.graphics = None;
+            }
+        }
+        Reply::Runs { attempts, .. } => {
+            for run in attempts {
+                for m in &mut run.resources {
+                    m.graphics = None;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 async fn api(
     State(pool): State<Pool>,
     headers: HeaderMap,
@@ -91,7 +116,12 @@ async fn api(
     }
     .await;
     let response = match result {
-        Ok(reply) => Json(reply).into_response(),
+        Ok(mut reply) => {
+            if !graphics_requested(&headers) {
+                legacy_resources(&mut reply);
+            }
+            Json(reply).into_response()
+        }
         Err(status) => status.into_response(),
     };
     ([(header::CACHE_CONTROL, "no-store")], response)

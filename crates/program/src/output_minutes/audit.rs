@@ -9,8 +9,22 @@ const ORDER: &str = "发送质量 CSV 代次、分钟或目标顺序不完整";
 const SCOPE: &str = "发送质量 CSV 含不同场次或不一致的执行信息";
 const HEADER: &str = "room,schedule,generation,node,started_unix,minute,duration_ms,closed,destination,video_frames,media_bytes,target_fps,first_video_ms,last_video_ms,max_video_gap_ms,retries,skipped_frames,lagged_packets,queue_reads,queue_peak,queue_mean,max_age_ms,measured_ms,cpu_us,rss_bytes,peak_rss_bytes,dedicated_bytes,peak_dedicated_bytes,process_samples,process_missing,longest_gap_ms,configured,csv_rows";
 
+const GRAPHICS: &str = "gpu_samples,gpu_nonlocal_samples,gpu_over_budget_samples,gpu_peak_local_bytes,gpu_peak_nonlocal_bytes";
+
+#[derive(Debug, Default, Serialize)]
+pub struct GraphicsSummary {
+    pub minutes: u64,
+    pub samples: u64,
+    pub nonlocal_samples: u64,
+    pub over_budget_samples: u64,
+    pub peak_local_bytes: u64,
+    pub peak_nonlocal_bytes: Option<u64>,
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct Audit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<GraphicsSummary>,
     pub longest_queue_rise: Option<super::queue::Rise>,
     pub observed_output_ms: u64,
     pub process_samples: u64,
@@ -80,13 +94,18 @@ struct Row {
     longest_gap_ms: Option<u64>,
     configured: u64,
     csv_rows: u64,
+    gpu_samples: Option<u64>,
+    gpu_nonlocal_samples: Option<u64>,
+    gpu_over_budget_samples: Option<u64>,
+    gpu_peak_local_bytes: Option<u64>,
+    gpu_peak_nonlocal_bytes: Option<u64>,
 }
 fn add(total: &mut u64, n: u64) -> Result<()> {
     *total = total.checked_add(n).ok_or(INVALID)?;
     Ok(())
 }
 impl Row {
-    fn resources(&self) -> [Option<u64>; 9] {
+    fn resources(&self) -> [Option<u64>; 14] {
         [
             self.measured_ms,
             self.cpu_us,
@@ -97,7 +116,50 @@ impl Row {
             self.process_samples,
             self.process_missing,
             self.longest_gap_ms,
+            self.gpu_samples,
+            self.gpu_nonlocal_samples,
+            self.gpu_over_budget_samples,
+            self.gpu_peak_local_bytes,
+            self.gpu_peak_nonlocal_bytes,
         ]
+    }
+    fn add_graphics(&self, out: &mut Audit) -> Result<()> {
+        let Some(samples) = self.gpu_samples else {
+            return if self.gpu_nonlocal_samples.is_some()
+                || self.gpu_over_budget_samples.is_some()
+                || self.gpu_peak_local_bytes.is_some()
+                || self.gpu_peak_nonlocal_bytes.is_some()
+            {
+                Err(INVALID)
+            } else {
+                Ok(())
+            };
+        };
+        let nonlocal = self.gpu_nonlocal_samples.ok_or(INVALID)?;
+        let over = self.gpu_over_budget_samples.ok_or(INVALID)?;
+        let local = self.gpu_peak_local_bytes.ok_or(INVALID)?;
+        let total = self
+            .process_samples
+            .ok_or(INVALID)?
+            .checked_add(self.process_missing.ok_or(INVALID)?)
+            .ok_or(INVALID)?;
+        if samples == 0
+            || samples > total
+            || nonlocal > samples
+            || over > samples
+            || (over > 0 && local == 0 && self.gpu_peak_nonlocal_bytes.unwrap_or(0) == 0)
+            || (nonlocal > 0) != self.gpu_peak_nonlocal_bytes.is_some()
+        {
+            return Err(INVALID);
+        }
+        let g = out.graphics.get_or_insert_with(GraphicsSummary::default);
+        g.minutes += 1;
+        add(&mut g.samples, samples)?;
+        add(&mut g.nonlocal_samples, nonlocal)?;
+        add(&mut g.over_budget_samples, over)?;
+        g.peak_local_bytes = g.peak_local_bytes.max(local);
+        g.peak_nonlocal_bytes = g.peak_nonlocal_bytes.max(self.gpu_peak_nonlocal_bytes);
+        Ok(())
     }
     fn complete(&self) -> bool {
         self.destination.is_none_or(|n| n == self.configured)
@@ -179,11 +241,11 @@ impl Row {
 
 pub fn verify(input: impl Read) -> Result<Audit> {
     let mut reader = csv::Reader::from_reader(input);
-    if !reader
-        .headers()
-        .map_err(|_| INVALID)?
-        .iter()
-        .eq(HEADER.split(','))
+    let fields = reader.headers().map_err(|_| INVALID)?;
+    if !fields.iter().eq(HEADER.split(','))
+        && !fields
+            .iter()
+            .eq(HEADER.split(',').chain(GRAPHICS.split(',')))
     {
         return Err(INVALID);
     }
@@ -256,6 +318,7 @@ pub fn verify(input: impl Read) -> Result<Audit> {
                 }
                 if row.resources().iter().any(Option::is_some) {
                     out.resource_minutes += 1;
+                    row.add_graphics(&mut out)?;
                     add(
                         &mut out.process_samples,
                         row.process_samples.ok_or(INVALID)?,
@@ -344,6 +407,52 @@ pub fn verify(input: impl Read) -> Result<Audit> {
     }
     out.longest_queue_rise = queues.best;
     Ok(out)
+}
+
+#[test]
+fn graphics_csv_recognizes_legacy_and_extended_headers_and_checks_repeated_values() {
+    let lane = "7,21,1,4,123,0,10000,t,1,201,3600,25,0,10000,50,0,0,0,222,2,0.250,12,10000,200000,120,125,,,2,0,5000,2,2";
+    let other = lane.replace("t,1,201", "t,2,201");
+    let legacy = format!("{HEADER}\n{lane}\n{other}\n");
+    assert!(verify(legacy.as_bytes()).unwrap().graphics.is_none());
+    let file = |a: &str, b: &str| format!("{HEADER},{GRAPHICS}\n{lane},{a}\n{other},{b}\n");
+    let valid = "2,1,1,512,0";
+    let stats = verify(file(valid, valid).as_bytes())
+        .unwrap()
+        .graphics
+        .unwrap();
+    assert_eq!(
+        (
+            stats.samples,
+            stats.minutes,
+            stats.over_budget_samples,
+            stats.nonlocal_samples
+        ),
+        (2, 1, 1, 1)
+    );
+    assert_eq!(
+        (stats.peak_local_bytes, stats.peak_nonlocal_bytes),
+        (512, Some(0))
+    );
+    assert!(verify(file("2,0,1,0,", "2,0,1,0,").as_bytes()).is_err());
+    let empty = ",,,,";
+    assert!(
+        verify(file(empty, empty).as_bytes())
+            .unwrap()
+            .graphics
+            .is_none()
+    );
+    assert!(verify(file(valid, "2,1,1,511,0").as_bytes()).is_err());
+    for bad in [
+        ",1,0,5,0",
+        "3,0,0,5,",
+        "2,3,0,5,1",
+        "2,0,3,5,",
+        "2,1,0,5,",
+        "1,0,0,4,0",
+    ] {
+        assert!(verify(file(bad, bad).as_bytes()).is_err());
+    }
 }
 
 #[test]

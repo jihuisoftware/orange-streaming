@@ -24,10 +24,10 @@ if(Array.isArray(readings)&&readings.length){
  const measured=readings.reduce((n,r)=>n+r.measured_ms,0);
  const cpu=readings.reduce((n,r)=>n+r.cpu_us,0);
  const memory=n=>numeric(n)?fmt(n/1048576):"—";
- const lines=readings.map(r=>`<tr><td>${fmt(r.minute+1,0)}</td><td>${fmt(r.samples,0)}</td><td>${fmt(r.missing,0)}</td><td>${fmt(r.measured_ms/1000)}</td><td>${fmt(r.cpu_us/(r.measured_ms*10))}</td><td>${memory(r.rss_bytes)}</td><td>${memory(r.peak_rss_bytes)}</td><td>${memory(r.peak_dedicated_bytes)}</td><td>${fmt(r.longest_gap_ms,0)}</td></tr>`).join("");
+ const lines=readings.map(r=>`<tr><td>${fmt(r.minute+1,0)}</td><td>${fmt(r.samples,0)}</td><td>${fmt(r.missing,0)}</td><td>${fmt(r.measured_ms/1000)}</td><td>${fmt(r.cpu_us/(r.measured_ms*10))}</td><td>${memory(r.rss_bytes)}</td><td>${memory(r.peak_rss_bytes)}</td><td>${memory(r.peak_dedicated_bytes)}</td><td>${memory(r.graphics?.peak_local_bytes)}</td><td>${memory(r.graphics?.peak_nonlocal_bytes)}</td><td>${r.graphics?fmt(r.graphics.over_budget_samples,0)+"/"+fmt(r.graphics.samples,0):"—"}</td><td>${fmt(r.longest_gap_ms,0)}</td></tr>`).join("");
  resourceDetail=`<section><h2>场次记录中的媒体进程资源</h2>
- <p>有效观测 ${fmt(measured/1000)} 秒，平均 CPU ${fmt(cpu/(10*measured))}%。按进程自行采样计算，采样起止时间与独立测试程序略有差异。内存单位为 MiB，未取得的显存读数用破折号表示。</p>
- <div style="max-height:340px;overflow:auto"><table><tr><th>分钟</th><th>采样</th><th>缺失</th><th>已测秒数</th><th>CPU %</th><th>末次内存</th><th>内存峰值</th><th>专用显存峰值</th><th>最长间隔 ms</th></tr>${lines}</table></div></section>`;
+ <p>有效观测 ${fmt(measured/1000)} 秒，平均 CPU ${fmt(cpu/(10*measured))}%。按进程自行采样计算，采样起止时间与独立测试程序略有差异。内存单位为 MiB，未取得的显存读数用破折号表示。GPU 本地段可能使用系统内存，不应与专用显存或进程内存相加。</p>
+ <div style="max-height:340px;overflow:auto"><table><tr><th>分钟</th><th>采样</th><th>缺失</th><th>已测秒数</th><th>CPU %</th><th>末次内存</th><th>内存峰值</th><th>专用显存峰值</th><th>GPU 本地段峰值</th><th>GPU 非本地段峰值</th><th>超预算/采样</th><th>最长间隔 ms</th></tr>${lines}</table></div></section>`;
 }
 const labels=["#69dbbd","#ffb86f"];
 function chart(series,min,max,unit){

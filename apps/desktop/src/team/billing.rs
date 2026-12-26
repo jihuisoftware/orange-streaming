@@ -411,9 +411,11 @@ pub(super) async fn csv(
     let mut url = endpoint(base).map_err(|e| e.text)?;
     url.set_path(route);
     let client = client_for(&url, Duration::from_secs(120)).map_err(|e| e.text)?;
-    let mut resp = client
-        .post(url)
-        .bearer_auth(token)
+    let mut request = client.post(url).bearer_auth(token);
+    if quality_show.is_some() {
+        request = request.header(orange_program::resources::GRAPHICS_HEADER, "1");
+    }
+    let mut resp = request
         .json(&query)
         .send()
         .await

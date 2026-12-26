@@ -14,6 +14,26 @@ fn cpu(value: Option<f64>) -> String {
 }
 
 const SCOPE: &str = "只统计媒体进程。CPU 为该分钟已采样区间的平均值，100% 相当于一个逻辑核心。内存按驻留集或工作集采样。专用显存仅在系统提供本进程计数时显示。不含独立角色、模型或桌面进程。";
+const SEGMENTS: &str = "DXGI 只统计媒体进程在各硬件适配器节点 0 的用量与系统预算。集成显卡的本地段可能使用系统内存，不能与专用显存或进程内存相加。预算按单个适配器和内存段判断。";
+
+fn segments(g: orange_program::resources::Graphics) -> String {
+    let mut line = format!(
+        "GPU 本地段 {} / 预算 {}",
+        memory(Some(g.local_bytes)),
+        memory(Some(g.local_budget_bytes))
+    );
+    if g.nonlocal_bytes.is_some() {
+        line.push_str(&format!(
+            " · 非本地段 {} / 预算 {}",
+            memory(g.nonlocal_bytes),
+            memory(g.nonlocal_budget_bytes)
+        ));
+    }
+    if g.adapters > 1 {
+        line.push_str(&format!(" · 合计 {} 个适配器", g.adapters));
+    }
+    line
+}
 
 fn current(row: &Minute, now: u64) -> Option<String> {
     if !row.fresh(now) || row.rss_bytes.is_none() {
@@ -39,8 +59,20 @@ pub(crate) fn live(ui: &mut egui::Ui, row: Option<&Minute>) {
     if let Some(text) = current(row, now) {
         ui.weak(text).on_hover_text(SCOPE);
     } else {
-        ui.weak("媒体进程 · 暂无新资源读数")
+        ui.weak("媒体进程 · 暂无新的 CPU 和内存读数")
             .on_hover_text("请核对连接和节点时钟。超过 15 秒或时间在未来的读数会暂时隐藏。");
+    }
+    if row.fresh(now)
+        && let Some(g) = row.graphics.and_then(|m| m.latest)
+    {
+        ui.weak(segments(g)).on_hover_text(SEGMENTS);
+        if g.over_budget {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "有 GPU 内存段超过系统预算，请检查画面流畅度。",
+            )
+            .on_hover_text(SEGMENTS);
+        }
     }
 }
 
@@ -68,6 +100,14 @@ pub(crate) fn history(ui: &mut egui::Ui, rows: &[Minute]) {
                 "已测 {:.1} 秒 · 平均 CPU {} · 最近内存 {} · 专用显存峰值 {}",
                 time as f64/1000., cpu(mean), memory(last.rss_bytes), memory(gpu_peak)
             ));
+            let mut gpu=rows.iter().filter_map(|r|r.graphics).peekable();
+            if gpu.peek().is_some(){
+                let local=gpu.clone().map(|g|g.peak_local_bytes).max();
+                let other=gpu.clone().filter_map(|g|g.peak_nonlocal_bytes).max();
+                let n:u64=gpu.clone().map(|g|u64::from(g.samples)).sum();
+                let pressure:u64=gpu.map(|g|u64::from(g.over_budget_samples)).sum();
+                ui.label(format!("GPU 本地段峰值 {} · 非本地段峰值 {} · 超预算 {pressure}/{n} 次",memory(local),memory(other))).on_hover_text(SEGMENTS);
+            }
             if rows.iter().any(|m|m.missing>0 || m.longest_gap_ms>10_000)
                 || rows.windows(2).any(|p|p[0].minute+1!=p[1].minute)
             {
@@ -89,6 +129,10 @@ pub(crate) fn history(ui: &mut egui::Ui, rows: &[Minute]) {
                             memory(r.peak_rss_bytes), memory(r.peak_dedicated_bytes),
                             r.samples, r.missing, r.longest_gap_ms as f64/1000.
                         );
+                        let line=if let Some(g)=r.graphics{
+                            format!("{line} · GPU 本地段峰值 {} · 非本地段峰值 {} · 超预算 {}/{} 次",
+                                memory(Some(g.peak_local_bytes)),memory(g.peak_nonlocal_bytes),g.over_budget_samples,g.samples)
+                        }else{line};
                         ui.add(egui::Label::new(line).extend());
                     }
                 });
@@ -155,6 +199,23 @@ fn chart(ui: &mut egui::Ui, rows: &[Minute], peak: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distinguish_local_budget_from_dedicated_memory() {
+        let mut reading = orange_program::resources::Graphics {
+            adapters: 2,
+            local_bytes: 1 << 20,
+            local_budget_bytes: 8 << 20,
+            nonlocal_bytes: None,
+            nonlocal_budget_bytes: None,
+            over_budget: true,
+        };
+        let text = segments(reading);
+        assert!(text.contains("本地段 1.0 MiB / 预算 8.0 MiB") && text.contains("2 个适配器"));
+        assert!(!text.contains("专用显存") && !text.contains("非本地"));
+        reading.nonlocal_bytes = Some(0);
+        reading.nonlocal_budget_bytes = Some(4 << 20);
+        assert!(segments(reading).contains("非本地段 0.0 MiB / 预算 4.0 MiB"));
+    }
     #[test]
     fn a_stale_or_unavailable_sample_is_not_zero() {
         let mut m = Minute {

@@ -93,7 +93,7 @@ fn worker_minutes_replace_partial_snapshots_and_do_not_cross_rooms() {
     let mut samples = Accumulator::default();
     let mut record_sample = |ms: u64, bytes: u64| {
         let m = samples
-            .push(
+            .with_graphics(
                 ms,
                 1 + ms,
                 Some(Reading {
@@ -101,6 +101,14 @@ fn worker_minutes_replace_partial_snapshots_and_do_not_cross_rooms() {
                     rss_bytes: bytes,
                 }),
                 None,
+                Some(orange_program::resources::Graphics {
+                    adapters: 1,
+                    local_bytes: bytes,
+                    local_budget_bytes: 175,
+                    nonlocal_bytes: None,
+                    nonlocal_budget_bytes: None,
+                    over_budget: bytes > 175,
+                }),
             )
             .unwrap();
         report.resources(m);
@@ -115,6 +123,11 @@ fn worker_minutes_replace_partial_snapshots_and_do_not_cross_rooms() {
     let stored = record(dir, 1, &first.id).unwrap();
     assert_eq!(stored.resources, [baseline, next]);
     assert_eq!(stored.resources[0].cpu_percent(), Some(50.));
+    let gpu = stored.resources[0].graphics.unwrap();
+    assert_eq!(
+        (gpu.samples, gpu.over_budget_samples, gpu.peak_local_bytes),
+        (2, 1, 200)
+    );
     assert!(record(dir, 2, &first.id).is_err());
     let mut bytes = vec![];
     export(dir, 1, &first.id, &mut bytes).unwrap();
@@ -127,6 +140,10 @@ fn worker_minutes_replace_partial_snapshots_and_do_not_cross_rooms() {
         .collect();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[1]["stats"], json!(next));
+    assert_eq!(
+        rows[0]["stats"]["graphics"]["latest"]["local_budget_bytes"],
+        175
+    );
     let db = rusqlite::Connection::open(dir.join("studio.sqlite3")).unwrap();
     db.execute(
         "UPDATE process_minutes SET stats=?1 WHERE session=?2 AND minute=1",

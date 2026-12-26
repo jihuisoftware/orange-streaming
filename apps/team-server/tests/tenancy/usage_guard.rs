@@ -395,13 +395,66 @@ async fn quality_archive(
     db.execute(
         "INSERT INTO os_process_minutes(schedule,generation,minute,elapsed_ms,stats)
         VALUES ($1,2,77,4680000,jsonb_build_object('measured_ms',60000,'cpu_us',400,'rss_bytes',12345,'peak_rss_bytes',12345,'samples',12,'missing',0,'longest_gap_ms',5000)),
-               ($1,2,0,60000,jsonb_build_object('measured_ms',60000,'cpu_us',900,'rss_bytes',23456,'peak_rss_bytes',23456,'samples',12,'missing',0,'longest_gap_ms',5000))",
+               ($1,2,0,60000,jsonb_build_object('minute',0,'elapsed_ms',60000,'observed_at_ms',946684860000,'measured_ms',60000,'cpu_us',900,'rss_bytes',23456,'peak_rss_bytes',23456,'samples',12,'missing',0,'longest_gap_ms',5000,
+                'graphics',jsonb_build_object('samples',10,'nonlocal_samples',6,'over_budget_samples',2,'peak_local_bytes',4000,'peak_nonlocal_bytes',0,'latest',null)))",
         &[&show],
     )
     .await
     .unwrap();
     let rows = download().await;
     assert_eq!(rows.len(), 2885);
+    assert!(!rows[2].contains_key("gpu_samples"));
+    let extended = client
+        .post(format!("{url}/quality.csv"))
+        .bearer_auth(key)
+        .header(orange_program::resources::GRAPHICS_HEADER, "1")
+        .json(&json!({"show":show}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let audit = orange_program::output_minutes::audit::verify(extended.as_ref()).unwrap();
+    let gpu = audit.graphics.unwrap();
+    assert_eq!(
+        (
+            gpu.minutes,
+            gpu.samples,
+            gpu.nonlocal_samples,
+            gpu.over_budget_samples
+        ),
+        (1, 10, 6, 2)
+    );
+    assert_eq!(
+        (gpu.peak_local_bytes, gpu.peak_nonlocal_bytes),
+        (4000, Some(0))
+    );
+    let invalid =
+        String::from_utf8_lossy(&extended).replacen(",10,6,2,4000,0", ",10,6,2,4001,0", 1);
+    assert!(orange_program::output_minutes::audit::verify(invalid.as_bytes()).is_err());
+    let new_history = client
+        .post(url)
+        .bearer_auth(key)
+        .header(orange_program::resources::GRAPHICS_HEADER, "1")
+        .json(&json!({"operation":"runs","id":show}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(
+        new_history["data"]["attempts"][0]["resources"][0]["graphics"]["samples"],
+        10
+    );
+    eprintln!(
+        "Graphics export checked: scoped opt-in, two destinations, ten readings, two over budget, stale format preserved."
+    );
     assert_eq!(rows[0]["media_bytes"], "100");
     assert_eq!(rows[0]["closed"], "f");
     assert_eq!(rows[2]["media_bytes"], "300");
@@ -413,6 +466,11 @@ async fn quality_archive(
     assert!(gap["destination"].is_empty() && gap["queue_peak"].is_empty());
     assert_eq!(gap["rss_bytes"], "12345");
     let report = ok(client, url, key, json!({"operation":"runs","id":show})).await;
+    assert!(
+        report["attempts"][0]["resources"][0]
+            .get("graphics")
+            .is_none()
+    );
     let q = &report["attempts"][0]["output_quality"];
     assert_eq!(q["minutes"], 1441);
     assert_eq!(q["missing"], 1);

@@ -103,6 +103,13 @@ pub(crate) async fn download(
         crate::schedule::one(&tx,team,id).await?;
         // COPY interpolates only typed integers. No host, label, runner,
         // script, observation, destination identifier or URL is selected.
+        let extra=if crate::graphics_requested(&headers){
+            ", m.stats#>>'{graphics,samples}' AS gpu_samples,
+               m.stats#>>'{graphics,nonlocal_samples}' AS gpu_nonlocal_samples,
+               m.stats#>>'{graphics,over_budget_samples}' AS gpu_over_budget_samples,
+               m.stats#>>'{graphics,peak_local_bytes}' AS gpu_peak_local_bytes,
+               m.stats#>>'{graphics,peak_nonlocal_bytes}' AS gpu_peak_nonlocal_bytes"
+        }else{""};
         let sql=format!("COPY (
             WITH output AS (SELECT * FROM os_output_minutes WHERE schedule={id}),
             resource AS (SELECT * FROM os_process_minutes WHERE schedule={id}),
@@ -125,7 +132,7 @@ pub(crate) async fn download(
                 m.stats->>'dedicated_bytes' AS dedicated_bytes,m.stats->>'peak_dedicated_bytes' AS peak_dedicated_bytes,
                 m.stats->>'samples' AS process_samples,m.stats->>'missing' AS process_missing,
                 m.stats->>'longest_gap_ms' AS longest_gap_ms,
-                cardinality(r.targets) AS configured,count(*) OVER () AS csv_rows
+                cardinality(r.targets) AS configured,count(*) OVER () AS csv_rows{extra}
             FROM os_schedules s JOIN os_playout_runs x ON x.schedule=s.id
             JOIN os_routes r ON r.id=s.route AND r.team=s.team AND r.room=s.room
             LEFT JOIN samples m ON m.schedule=x.schedule AND m.generation=x.generation
