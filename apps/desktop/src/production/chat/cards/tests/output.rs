@@ -53,7 +53,11 @@ fn pump_for(desk: &mut Desk, run: &Run, ms: u64) {
 
 // Inspect the two safe areas independently. The programme is otherwise
 // dark. Count bright glyphs and saturated accents, not just a changed frame.
-fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
+pub(in crate::production::chat::cards) fn card_pixels(
+    file: &Path,
+    portrait: bool,
+    origin: u64,
+) -> (usize, impl Fn(u64, bool) -> [usize; 2]) {
     let (w, h) = if portrait { (180, 320) } else { (320, 180) };
     let raw =
         Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
@@ -74,15 +78,17 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
             .output()
             .unwrap();
     assert!(raw.status.success());
-    let frames = raw.stdout.chunks_exact(w * h * 3).collect::<Vec<_>>();
-    let counts = |sample: u64, upper: bool| {
+    let stride = w * h * 3;
+    let frames = raw.stdout.len() / stride;
+    let counts = move |sample: u64, upper: bool| {
         let i = ((sample - origin) / 1920) as usize;
         let (from, to) = if upper {
             (h / 5, h * 45 / 100)
         } else {
             (h * 52 / 100, h * 78 / 100)
         };
-        let area = &frames[i][from * w * 3..to * w * 3];
+        let frame = &raw.stdout[i * stride..(i + 1) * stride];
+        let area = &frame[from * w * 3..to * w * 3];
         let mut white = 0;
         let mut accent = 0;
         for &[r, g, b] in area.as_chunks::<3>().0 {
@@ -97,12 +103,20 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
         }
         [white, accent]
     };
+    (frames, counts)
+}
+
+fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
+    let (frames, counts) = card_pixels(file, portrait, origin);
     let mut samples = vec![];
     for (n, start) in marks.into_iter().enumerate() {
         let upper = n == 1 || n == 3;
         let at = start + 24000;
         let found = counts(at, upper);
-        assert!(found[0] > 10 && found[1] > 4, "{n} {w}x{h} {found:?}");
+        assert!(
+            found[0] > 10 && found[1] > 4,
+            "{n} portrait={portrait} {found:?}"
+        );
         assert_eq!(counts(at, !upper), [0, 0]);
         samples.push(found);
     }
@@ -124,7 +138,7 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
             assert_eq!(visible, 0, "unexpected graphic {i} {at}");
         }
     }
-    json!({"portrait":portrait,"frames":frames.len(),"origin_sample":origin,"text_and_accent_pixels":samples,"quiet_checks":5,"renewed_after_three_seconds":true})
+    json!({"portrait":portrait,"frames":frames,"origin_sample":origin,"text_and_accent_pixels":samples,"quiet_checks":5,"renewed_after_three_seconds":true})
 }
 
 #[test]

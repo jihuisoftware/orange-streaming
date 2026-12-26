@@ -1256,7 +1256,7 @@ impl Panel {
         &mut self,
         ui: &mut egui::Ui,
         status: &worker::State,
-        editor: &Editor,
+        editor: &mut Editor,
         allow_take: bool,
     ) {
         let s = &status.snapshot;
@@ -1338,7 +1338,7 @@ impl Panel {
         } else {
             self.host.studio_materials()
         };
-        self.chat.graphics(ui, s, run, materials);
+        self.chat.graphics(ui, s, run, materials, editor);
         let card_resolution =
             serde_json::from_value(s["programme"]["profile"]["resolution"].clone())
                 .unwrap_or(self.profile.resolution);

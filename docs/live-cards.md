@@ -6,6 +6,8 @@ Live cards let an operator put an announcement, a product note or a selected que
 
 To prepare a reusable list before going live, see [card decks](card-decks.md). The saved deck is independent of the live comment editor.
 
+[Audience polls](audience-polls.md) use the same graphic layer. Replacing an open poll with a manual card cancels voting.
+
 ## Working with a card
 
 1. Start a local scene recording or broadcast. Under the programme monitor, choose **直播信息卡 → 编辑上屏文字…**. Enter a title of up to 16 characters and a body of 1 to 72 characters. A title is optional.
@@ -29,7 +31,7 @@ The [operator guide](../packaging/windows/studio.md#直播信息卡) includes th
 Use a local FFmpeg installation and a new scratch directory. The fixture supplies synthetic messages, a dark test scene and two loopback RTMP receivers. It does not contact either platform or require AI.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.104/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.105/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/cards-102).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::tests:: --include-ignored --test-threads=1 --nocapture

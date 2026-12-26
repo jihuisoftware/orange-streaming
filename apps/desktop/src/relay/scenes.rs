@@ -86,6 +86,25 @@ impl Editor {
     pub fn saved_scenes(&self) -> Vec<Scene> {
         self.saved.scenes.clone()
     }
+    /// Select an operator-reviewed saved scene. The ordinary editor still
+    /// saves and renders the draft before it is eligible for a separate take.
+    pub(crate) fn preview_saved(&mut self, expected: &Scene) -> Result<(), &'static str> {
+        if !self.host.independent || self.pending() || self.media.busy() || !self.error.is_empty() {
+            return Err("请先完成当前场景的编辑、保存或文件操作。");
+        }
+        if !self.saved.scenes.contains(expected) {
+            return Err("关联场景已修改或删除，请在左侧自行核对并选择场景。");
+        }
+        if self.deck.selected != expected.id {
+            self.deck.selected = expected.id;
+            self.select_top();
+            self.capture.cancel();
+            self.preview = None;
+            self.render_error = None;
+        }
+        Ok(())
+    }
+
     pub fn ready(&self) -> Option<&Scene> {
         (self.error.is_empty()
             && self.capture.frames.issues.is_empty()

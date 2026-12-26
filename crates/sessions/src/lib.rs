@@ -341,7 +341,11 @@ impl Entry {
                 "complete" => "信息卡轮播结束",
                 _ => return None,
             };
-            let origin = if let Some(index) = msg["item"]["index"].as_u64() {
+            let origin = if !msg["poll"].is_null() {
+                let summary: orange_program::scene::card::poll::Summary =
+                    serde_json::from_value(msg["poll"].clone()).ok()?;
+                summary.label()?
+            } else if let Some(index) = msg["item"]["index"].as_u64() {
                 let total = msg["item"]["total"].as_u64()?;
                 let round = msg["item"]["round"].as_u64()?;
                 if index == 0

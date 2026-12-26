@@ -5,7 +5,10 @@ use crate::{Room, monitor};
 use orange_program::scene::card::deck::{Deck, Edit};
 use orange_program::{
     canvas::Canvas,
-    scene::card::{Graphic, Origin, Spec},
+    scene::card::{
+        Graphic, Origin, Spec,
+        poll::{Board, Summary},
+    },
     video::Resolution,
 };
 use serde::Deserialize;
@@ -34,13 +37,15 @@ pub struct Show {
 enum Content {
     One(Spec),
     Rotation(Deck),
+    Poll(Board),
 }
 impl Content {
     fn validate(&self, origin: Option<Origin>) -> Result<()> {
         match self {
             Self::One(spec) => spec.validate(origin),
             Self::Rotation(d) if origin.is_none() => d.validate(),
-            Self::Rotation(_) => Err("live comments cannot be scheduled"),
+            Self::Poll(board) if origin.is_none() => board.graphic().map(|_| ()),
+            Self::Poll(_) | Self::Rotation(_) => Err("live comments cannot be scheduled"),
         }
     }
 }
@@ -69,7 +74,13 @@ impl Frame {
         graphic.paint(rgba, self.elapsed, self.images.duration);
     }
 }
+struct Poll {
+    summary: Summary,
+    sources: Vec<Origin>,
+}
+
 struct Active {
+    poll: Option<Poll>,
     id: String,
     origin: Option<Origin>,
     gate: u64,
@@ -78,6 +89,23 @@ struct Active {
     start: Option<u64>,
     images: Arc<Images>,
     rotation: Option<Rotation>,
+}
+
+impl Active {
+    fn leased(&self) -> bool {
+        self.origin.is_some()
+            || self
+                .poll
+                .as_ref()
+                .is_some_and(|p| p.summary.counts.is_none())
+    }
+    fn online(&self) -> bool {
+        self.origin.is_none_or(Controller::sending)
+            && self
+                .poll
+                .as_ref()
+                .is_none_or(|p| p.sources.iter().copied().all(Controller::sending))
+    }
 }
 
 #[derive(Default)]
@@ -101,7 +129,7 @@ impl State {
             });
             monitor::report(
                 json!({"card_event":{"item":item,"action":action,"revision":self.revision,
-                "sample_48k":self.sample,"origin":card.origin,"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
+                "sample_48k":self.sample,"origin":card.origin,"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
     }
@@ -137,9 +165,13 @@ impl Controller {
         let s = self.state.lock().unwrap();
         let mut value = json!({"revision":s.revision,"now_ms":self.created.elapsed().as_millis() as u64,"last":s.last});
         value["deck_version"] = json!(1);
+        value["poll_version"] = json!(1);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
             value["origin"] = json!(c.origin);
+            if let Some(poll) = &c.poll {
+                value["poll"] = json!(poll.summary);
+            }
             value["start_sample_48k"] = json!(c.start);
             if let Some(r) = &c.rotation
                 && let Some(cur) = r.clock.cursor()
@@ -174,15 +206,28 @@ impl Controller {
         edit.spec
             .validate(edit.origin)
             .map_err(|_| "invalid card")?;
-        if let Some(origin) = edit.origin
-            && !room
-                .config
+        let eligible = |origin: Origin| {
+            room.config
                 .destinations
                 .iter()
                 .any(|d| d.id == origin.destination() && d.platform.studio_comments())
-        {
+        };
+        if edit.origin.is_some_and(|o| !eligible(o)) {
             return Err("card source changed");
         }
+        let poll = if let Content::Poll(board) = &edit.spec {
+            if board.sources.is_empty() != room.config.destinations.is_empty()
+                || !board.sources.iter().copied().all(eligible)
+            {
+                return Err("card source changed");
+            }
+            Some(Poll {
+                summary: board.summary(),
+                sources: board.sources.clone(),
+            })
+        } else {
+            None
+        };
         let resolution = room.config.video.resolution;
         // One bounded preparation per room, even after a control timeout.
         let permit = controller
@@ -194,6 +239,10 @@ impl Controller {
             let _permit = permit;
             match edit.spec {
                 Content::One(spec) => Ok((Arc::new(Self::prepare(&spec, resolution)?), None)),
+                Content::Poll(board) => Ok((
+                    Arc::new(Self::prepare(&board.graphic()?, resolution)?),
+                    None,
+                )),
                 Content::Rotation(deck) => {
                     let slides = deck
                         .cards
@@ -225,8 +274,10 @@ impl Controller {
         {
             return Err("card changed");
         }
-        if let Some(origin) = edit.origin
-            && !Self::sending(origin)
+        if edit.origin.is_some_and(|o| !Self::sending(o))
+            || poll
+                .as_ref()
+                .is_some_and(|p| !p.sources.iter().copied().all(Self::sending))
         {
             return Err("card source changed");
         }
@@ -241,6 +292,7 @@ impl Controller {
         s.revision += 1;
         s.last = None;
         s.current = Some(Active {
+            poll,
             id: edit.id,
             origin: edit.origin,
             scene: edit.scene,
@@ -295,7 +347,7 @@ impl Controller {
             return false;
         };
         if let Some(issued) = renew {
-            if c.origin.is_none() || !self.fresh(issued) || c.renewed.elapsed() >= LEASE {
+            if !c.leased() || !self.fresh(issued) || c.renewed.elapsed() >= LEASE {
                 return false;
             }
             // A delayed or replayed heartbeat must not buy another lease.
@@ -347,12 +399,12 @@ impl Controller {
             Some("covered")
         } else if !ready {
             Some("scene_changed")
+        } else if card.leased() && card.renewed.elapsed() >= LEASE {
+            Some("controller_lost")
+        } else if !card.online() {
+            Some("source_lost")
         } else if card.rotation.is_none() && card.images.duration.is_some_and(|n| elapsed >= n) {
             Some("expired")
-        } else if card.origin.is_some() && card.renewed.elapsed() >= LEASE {
-            Some("controller_lost")
-        } else if card.origin.is_some_and(|o| !Self::sending(o)) {
-            Some("source_lost")
         } else {
             None
         };
@@ -412,6 +464,7 @@ mod tests {
             state: Mutex::new(State {
                 revision: 1,
                 current: Some(Active {
+                    poll: None,
                     id: "first".into(),
                     origin: Some(Origin {
                         target: 1,

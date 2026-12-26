@@ -29,6 +29,7 @@ fn now() -> i64 {
 #[derive(Default)]
 pub(super) struct Desk {
     cards: cards::Panel,
+    polls: cards::poll::Panel,
     sources: BTreeMap<usize, Source>,
     focused: usize,
     page: usize,
@@ -66,6 +67,9 @@ struct Source {
     withdrawals: u64,
     status: &'static str,
     last: Option<Instant>,
+    // A fresh feed must never inherit an existing poll, even for the same room.
+    poll_epoch: u64,
+    reading: bool,
     note: String,
 }
 impl Default for Source {
@@ -85,6 +89,8 @@ impl Default for Source {
             withdrawals: 0,
             status: "未连接",
             last: None,
+            poll_epoch: 0,
+            reading: false,
             note: String::new(),
         }
     }
@@ -114,12 +120,15 @@ impl Source {
             self.inbox.room = room;
             self.cleared = 0;
         }
+        self.poll_epoch += 1;
+        self.reading = false;
         self.feed = Some(feed);
         self.status = "正在核对频道";
         self.note.clear();
     }
 
     fn stop(&mut self, message: &'static str) {
+        self.reading = false;
         self.feed = None;
         self.waiting_for_chat = false;
         self.code = None;
@@ -130,6 +139,14 @@ impl Source {
     }
     fn apply(&mut self, update: Update) {
         self.waiting_for_chat = matches!(&update, Update::Retry("awaiting_live_chat", _, _));
+        match &update {
+            Update::Page(_) | Update::Twitch(Notice::Ready) => self.reading = true,
+            Update::Retry(..) | Update::Twitch(Notice::Gap(_)) => {
+                self.reading = false;
+                self.poll_epoch += 1;
+            }
+            _ => {}
+        }
         match update {
             Update::Twitch(notice) => match notice {
                 Notice::Code(code, expires) => {
@@ -255,6 +272,7 @@ impl Desk {
     pub(super) fn release(&mut self, run: &Run) -> Result<(), &'static str> {
         self.disconnect_all();
         self.cards.release();
+        self.polls = Default::default();
         self.withdraw(|cmd| run.try_command(cmd))
     }
 
@@ -283,7 +301,7 @@ impl Desk {
     }
 
     pub(super) fn editing_card(&self) -> bool {
-        self.cards.editing()
+        self.cards.editing() || self.polls.reviewing()
     }
     pub(super) fn graphics(
         &mut self,
@@ -291,8 +309,17 @@ impl Desk {
         s: &Value,
         run: &Run,
         materials: &[orange_program::materials::Card],
+        editor: &mut crate::relay::scenes::Editor,
     ) {
         self.cards.show(ui, &self.sources, s, run, materials);
+        self.polls.show(
+            ui,
+            &mut self.sources,
+            s,
+            run,
+            self.cards.can_draft(s),
+            editor,
+        );
     }
     fn poll(&mut self, s: &Value, stopping: bool, mut send: impl FnMut(Value) -> bool) {
         for source in self.sources.values_mut() {
@@ -303,6 +330,7 @@ impl Desk {
             self.page = 0;
             self.only_focused = false;
         }
+        self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&self.sources, s, &mut send);
         if let Err(reason) = self.withdraw(send) {
             self.note = reason.into();

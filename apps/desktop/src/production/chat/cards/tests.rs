@@ -3,7 +3,7 @@ use super::*;
 use orange_youtube::Event;
 use tokio::sync::mpsc;
 
-fn connect(desk: &mut Desk, target: usize) -> mpsc::Sender<super::super::Update> {
+pub(super) fn connect(desk: &mut Desk, target: usize) -> mpsc::Sender<super::super::Update> {
     let (tx, rx) = mpsc::channel(16);
     let source = desk.sources.get_mut(&target).unwrap();
     source.video = format!("synthetic-room-{target}");
@@ -22,7 +22,7 @@ fn connect(desk: &mut Desk, target: usize) -> mpsc::Sender<super::super::Update>
     );
     tx
 }
-fn synthetic() -> Value {
+pub(super) fn synthetic() -> Value {
     json!({"session_id":"fixture","source":"publishing","mode":"scene",
         "programme":{"profile":{"resolution":"p720"}},
         "card":{"revision":2,"now_ms":2350},
@@ -148,7 +148,7 @@ fn deleted_message_cannot_be_approved_while_the_draft_is_open() {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-mod output;
+pub(super) mod output;
 
 #[test]
 fn only_approved_material_enters_a_manual_draft_and_long_copy_requires_editing() {

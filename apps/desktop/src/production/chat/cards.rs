@@ -2,6 +2,7 @@
 //! workflow. The worker receives only the approved card, never a row handle,
 //! author, provider message ID or draft.
 pub(crate) mod deck;
+pub(super) mod poll;
 use super::{RowId, Source, connection, now};
 use crate::production::{nonce, worker::Run};
 use eframe::egui;
@@ -419,7 +420,11 @@ impl Panel {
                 self.message.clear();
             }
             if let Some(id) = card["id"].as_str() {
-                let kind = if card["rotation"].is_object() {
+                let kind = if card["poll"]["counts"].is_array() {
+                    "投票结果"
+                } else if card["poll"].is_object() {
+                    "投票中"
+                } else if card["rotation"].is_object() {
                     "卡组"
                 } else if card["origin"].is_object() {
                     "观众提问"

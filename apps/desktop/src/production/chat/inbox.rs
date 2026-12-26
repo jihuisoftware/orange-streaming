@@ -1,4 +1,5 @@
 //! Per-broadcast moderation queue. Raw provider IDs never leave this module.
+mod votes;
 use orange_youtube::Event;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
@@ -24,6 +25,7 @@ pub(super) struct Row {
 }
 #[derive(Default)]
 pub(super) struct Inbox {
+    votes: Option<votes::Ballots>,
     pub room: String,
     pub pending: VecDeque<Row>,
     pub accepted: u64,
@@ -64,6 +66,7 @@ impl Inbox {
         }
     }
     pub fn clear(&mut self) {
+        self.end_poll();
         self.pending.clear();
         if let Some((_, number, _)) = self.selected.take() {
             self.withdraw = Some(number);
@@ -78,6 +81,9 @@ impl Inbox {
         self.discarded += (before - self.pending.len()) as u64;
     }
     fn remove(&mut self, check: impl Fn(Identity) -> bool) {
+        if let Some(votes) = &mut self.votes {
+            votes.remove(&check);
+        }
         let before = self.pending.len();
         self.pending.retain(|row| !check(row.key));
         self.discarded += (before - self.pending.len()) as u64;
@@ -110,6 +116,7 @@ impl Inbox {
                     text,
                     at,
                 } => {
+                    let at_ms = at.timestamp_millis();
                     let at = at.timestamp();
                     let k = Identity {
                         message: key(&self.room, &id),
@@ -126,18 +133,26 @@ impl Inbox {
                         continue;
                     }
                     self.seen.insert(k.message, at + MAX_AGE);
-                    if self.pending.len() >= MAX_PENDING {
-                        self.pending.pop_front();
-                        self.discarded += 1;
+                    // Count exact ballots without flooding the moderation queue
+                    // or retaining the author's name. Keep normal dedup limits.
+                    if !self
+                        .votes
+                        .as_mut()
+                        .is_some_and(|v| v.receive(k, at_ms, &text))
+                    {
+                        if self.pending.len() >= MAX_PENDING {
+                            self.pending.pop_front();
+                            self.discarded += 1;
+                        }
+                        self.pending.push_back(Row {
+                            serial: self.accepted,
+                            received: std::time::Instant::now(),
+                            key: k,
+                            author,
+                            text,
+                            at,
+                        });
                     }
-                    self.pending.push_back(Row {
-                        serial: self.accepted,
-                        received: std::time::Instant::now(),
-                        key: k,
-                        author,
-                        text,
-                        at,
-                    });
                     self.accepted += 1;
                 }
                 Event::Remove(id) => {

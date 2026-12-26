@@ -186,6 +186,8 @@
 
 **0.2.104** · [Scene cards](scene-cards.md) connect the scene playlist to a saved deck. The worker schedules one card per visit after the transition completes, with explicit text approval and a manual override. The [Pet Street room](../assets/templates/PetStreet.orange-room) demonstrates four shots and two orientations. Reading comments, choosing responses and integration with the Pet Street app are outside this example.
 
+**0.2.105** · [Audience polls](audience-polls.md) let operators collect numbered votes from selected chats, check totals per source and preview the leading scene without changing the programme. Rehearsal works with local recording alone. A published result contains only the approved wording and aggregate counts. The platform acceptance gate remains open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -1,6 +1,7 @@
 //! A programme-wide graphic, independent of scene layers and presenter
 //! captions. Rasterize once per approval, never on the frame thread.
 pub mod deck;
+pub mod poll;
 use crate::{canvas::Canvas, video::Resolution};
 use ab_glyph::{Font, ScaleFont};
 use image::{Rgba, RgbaImage};

@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.104 交付状态
+# Orange Streaming · 0.2.105 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.105 adds [audience polls](audience-polls.md) to the independent studio. Use chat from selected YouTube and Twitch destinations or rehearse offline with a clearly labelled simulated poll. The operator can preview the winning scene and approve publication of the results separately. Real platform checks remain deferred.
 
 Version 0.2.104 adds [scene cards](scene-cards.md). A confirmed playlist can show a saved card after each transition. Try the [Pet Street room](../assets/templates/PetStreet.orange-room) with a local recording. Its illustrations and prompts are static. The room starts no capture, chat or output on import.
 
