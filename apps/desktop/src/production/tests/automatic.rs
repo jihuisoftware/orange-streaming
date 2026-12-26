@@ -222,16 +222,30 @@ fn media(run: &worker::Run, live: &Value, transport: Transport) {
 #[ignore = "requires FFmpeg, two local receivers and matching packaged workers"]
 fn dual_outputs_follow_the_programme_clock_and_real_media_end() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        exercise(rate);
+        exercise(rate, false);
     }
 }
 
-fn exercise(rate: Rate) {
+#[test]
+#[ignore = "requires FFmpeg, two local receivers and matching packaged workers"]
+fn media_end_honours_both_trim_points_after_pause_and_background_reopen() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        exercise(rate, true)
+    }
+}
+fn exercise(rate: Rate, trimmed: bool) {
     let fps = rate.fps();
     let step = rate.samples() as u64;
-    let (dir, _, mut panel) = prepare(&format!("auto-{fps}"));
+    let prefix = if trimmed { "trim" } else { "auto" };
+    let (dir, _, mut panel) = prepare(&format!("{prefix}-{fps}"));
     let red = colour(&dir, 1, [215, 30, 15]);
-    let blue = tone(&dir);
+    let mut blue = tone(&dir);
+    if trimmed && let Input::Media { clip } = &mut blue.layers[0].input {
+        clip.trim = orange_program::scene::media::Trim {
+            start_ms: 500,
+            end_ms: Some(3795),
+        };
+    }
     let mut green = colour(&dir, 2, [15, 215, 30]);
     let leases = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     let addrs = leases
@@ -319,6 +333,11 @@ fn exercise(rate: Rate) {
     });
     let block = &resumed["scene"]["media"][0];
     let duration = block["duration"].as_u64().unwrap();
+    if trimmed {
+        assert_eq!(duration, 3295 * 48);
+        assert_eq!(block["trim"]["start_ms"], 500);
+        assert_eq!(block["trim"]["end_ms"], 3795);
+    }
     let anchor =
         resumed["scene"]["media_sample"].as_u64().unwrap() - block["position"].as_u64().unwrap();
     let expected = (anchor + duration).div_ceil(step) * step;
@@ -354,9 +373,17 @@ fn exercise(rate: Rate) {
         assert_eq!(e["revision"], 1 + i / 3);
         assert_eq!(e["phase"], ["armed", "triggered", "applied"][i % 3]);
     }
-    let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":fps,"events":audit,
+    let mut summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":fps,"events":audit,
         "background":true,"same_connections":true,"skipped_frames":[0,0],"media_samples":duration,
         "held_position":position,"resume_anchor":anchor,"expected_switch_48k":expected});
+    if trimmed {
+        summary["trim"] = block["trim"].clone();
+        summary["file_samples"] = block["file_duration"].clone();
+    }
     fs::write(dir.join("verified.json"), summary.to_string()).unwrap();
-    println!("Automatic output {summary}");
+    if trimmed {
+        println!("Trim automation {summary}");
+    } else {
+        println!("Automatic output {summary}");
+    }
 }

@@ -59,7 +59,27 @@ pub fn video_poster(
     Err("当前平台不能读取视频首帧")
 }
 
+/// A range-aware transition poster must never reveal the original intro.
+pub fn clip_poster(store: &ImageStore, clip: &Clip) -> Result<Arc<RgbaImage>> {
+    if clip.trim.full() {
+        return video_poster(store, &clip.file);
+    }
+    if !clip.file.format.video() {
+        return Err("请使用 MP4 视频素材");
+    }
+    let _pin = store.open_clip(&clip.file)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        #[cfg(windows)]
+        let _runtime = windows::Runtime::start()?;
+        decoder::Decoder::for_clip(&store.media_path(&clip.file)?, clip, 480, SAMPLES)?.poster()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    Err("当前平台不能读取视频首帧")
+}
+
 struct Block {
+    file_duration: u64,
     frame: Option<Arc<RgbaImage>>,
     has_audio: bool,
     pcm: [i16; SAMPLES],
@@ -96,8 +116,7 @@ fn decode(
             pos = 0;
             tail = None;
         }
-        let mut decoder =
-            decoder::Decoder::open(&path, clip.file.format.video(), max_edge, samples)?;
+        let mut decoder = decoder::Decoder::for_clip(&path, &clip, max_edge, samples)?;
         // Carry a fractional final frame across the loop seam. Non-looping
         // playback discards the prefetched head when it mixes this block.
         if let Some(mut last) = tail.take() {
@@ -303,6 +322,8 @@ impl Player {
     fn status(&self, layer: u32) -> Playback {
         let block = self.current.as_ref();
         Playback {
+            trim: self.clip.trim,
+            file_duration: block.map_or(0, |b| b.file_duration),
             sends: Some(self.clip.sends),
             layer,
             format: self.clip.file.format,
@@ -342,7 +363,7 @@ impl Players {
                 && p.max_edge == max_edge
                 && scene
                     .clips()
-                    .any(|(i, clip)| *id == i && clip.file == p.clip.file)
+                    .any(|(i, clip)| *id == i && clip.source_key() == p.clip.source_key())
         });
         for (id, clip) in scene.clips() {
             if let Some(player) = self.0.get_mut(&id) {
@@ -390,6 +411,12 @@ impl Players {
     pub fn displayed_sample(&self, layer: u32) -> Option<u64> {
         self.0.get(&layer)?.displayed_sample
     }
+    pub fn status_for(&self, layer: u32, clip: &Clip) -> Option<Playback> {
+        self.0
+            .get(&layer)
+            .filter(|p| p.clip.source_key() == clip.source_key())
+            .map(|p| p.status(layer))
+    }
     pub fn statuses(&self) -> Vec<Playback> {
         self.0.iter().map(|(&id, p)| p.status(id)).collect()
     }
@@ -403,7 +430,7 @@ impl Players {
             let Some(old) = previous.0.values_mut().find(|old| {
                 old.samples == next.samples
                     && old.max_edge == next.max_edge
-                    && old.clip.file == next.clip.file
+                    && old.clip.source_key()==next.clip.source_key()
                     && old.clip.repeat == next.clip.repeat
                     && old.follow.is_none()
                     && !old.paused
@@ -514,7 +541,8 @@ impl Players {
             {
                 frames.insert(id, image.clone());
             }
-            let displayed = (!source.ended && block.frame.is_some()).then_some(block.start);
+            let displayed = (!source.ended && block.frame.is_some())
+                .then_some(player.clip.trim.start() + block.start);
             let gain = player.clip.audio.gain();
             if !source.paused
                 && (!source.ended || source.audio.iter().any(|&s| s != 0))
@@ -522,7 +550,7 @@ impl Players {
             {
                 let mut peak = 0;
                 for (n, bus) in summed.iter_mut().enumerate() {
-                    if !sends[n] || !heard.insert((n, &player.clip.file)) {
+                    if !sends[n] || !heard.insert((n, player.clip.source_key())) {
                         continue;
                     }
                     for (out, &sample) in bus[skip[n]..].iter_mut().zip(&source.audio[skip[n]..]) {
@@ -555,6 +583,7 @@ mod tests {
             start,
             run,
             duration: 2500,
+            file_duration: 2500,
             frame: Some(Arc::new(RgbaImage::new(1, 1))),
         };
         for b in [block(0, 0, 10), block(0, 1920, 20), block(1, 1340, 30)] {
@@ -753,6 +782,113 @@ mod tests {
         assert_eq!(pcm, [44; SAMPLES]);
         assert_eq!(players.displayed_sample(1), Some(0));
     }
+    #[test]
+    fn different_excerpts_have_distinct_decoders_and_mixer_identities() {
+        let mut a = Players(BTreeMap::from([(1, track(true))]));
+        let mut b = Players(BTreeMap::from([(2, track(true))]));
+        b.0.get_mut(&2).unwrap().clip.trim.start_ms = 100;
+        a.sample(0, &mut Frames::new(), &mut [0; SAMPLES]);
+        b.continue_from(&mut a);
+        assert!(a.0[&1].follow.is_none());
+        assert!(b.0[&2].last_tick.is_none());
+        a.0.insert(2, b.0.remove(&2).unwrap());
+        let mut pcm = [0; SAMPLES];
+        a.sample(1920, &mut Frames::new(), &mut pcm);
+        assert_eq!(pcm, [30; SAMPLES]);
+        assert_eq!(a.displayed_sample(1), Some(1920));
+        assert_eq!(a.displayed_sample(2), Some(4800));
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn trimmed_wav_seams_preserve_only_selected_samples_at_both_rates() {
+        use orange_program::{
+            scene::{Input, media::Trim},
+            video::Rate,
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ImageStore::new(tmp.path());
+        let file = tmp.path().join("range.wav");
+        let mut wav = b"RIFF".to_vec();
+        let size = 96000u32;
+        wav.extend_from_slice(&(size + 36).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend_from_slice(&48000u32.to_le_bytes());
+        wav.extend_from_slice(&size.to_le_bytes());
+        wav.extend_from_slice(b"\x02\0\x10\0data");
+        wav.extend_from_slice(&size.to_le_bytes());
+        let first = 389 * 48;
+        let duration = 267 * 48;
+        let signal = |n: usize| 1000 + (n % 317) as i16;
+        for i in 0..48000 {
+            let value = if (first..first + duration).contains(&i) {
+                signal(i - first)
+            } else {
+                -18000
+            };
+            wav.extend_from_slice(&value.to_le_bytes());
+        }
+        std::fs::write(&file, wav).unwrap();
+        let mut clip = Clip::new(store.import_clip(&file).unwrap());
+        clip.trim = Trim {
+            start_ms: 389,
+            end_ms: Some(656),
+        };
+        for rate in [Rate::Fps25, Rate::Fps30] {
+            let profile = orange_program::video::Profile {
+                rate,
+                ..Default::default()
+            };
+            for repeat in [true, false] {
+                let mut scene = Scene::new(1, "trim".into());
+                clip.repeat = repeat;
+                scene.add(Input::Media { clip: clip.clone() }).unwrap();
+                let mut players = Players::default();
+                players.sync_profile(&store, &scene, &profile).unwrap();
+                players.prepare(Duration::from_secs(6)).unwrap();
+                let step = rate.samples();
+                let mut frames = Frames::new();
+                let mut n = 0;
+                for tick in 0..28 {
+                    let mut bus = [[0i32; SAMPLES]; 1];
+                    let deadline = Instant::now() + Duration::from_secs(4);
+                    loop {
+                        bus[0].fill(0);
+                        let clock = tick * step as u64;
+                        match rate {
+                            Rate::Fps25 => {
+                                players.sample_outputs(clock, &mut frames, &mut bus, None, 0)
+                            }
+                            Rate::Fps30 => {
+                                let mut tmp = [[0i32; 1600]; 1];
+                                players.sample_outputs(clock, &mut frames, &mut tmp, None, 0);
+                                bus[0][..1600].copy_from_slice(&tmp[0]);
+                            }
+                        }
+                        if !players.statuses()[0].buffering {
+                            break;
+                        }
+                        assert!(Instant::now() < deadline, "decoder timeout");
+                        std::thread::sleep(Duration::from_millis(4));
+                    }
+                    let p = players.statuses().remove(0);
+                    assert_eq!(p.duration, duration as u64);
+                    assert_eq!(p.file_duration, 48000);
+                    assert_eq!(p.source_position(), first as u64 + p.position);
+                    for &got in &bus[0][..step] {
+                        let expected = if repeat || n < duration {
+                            i32::from(signal(n % duration))
+                        } else {
+                            0
+                        };
+                        assert_eq!(got, expected, "{rate:?} repeat={repeat}, sample {n}");
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+
     #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn wav_loop_at_fractional_video_frame_never_pads_audio() {

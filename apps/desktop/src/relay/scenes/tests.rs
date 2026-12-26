@@ -183,6 +183,96 @@ fn music_import_preview_controls_and_saved_settings_use_no_output_device() {
 }
 
 #[test]
+fn applying_paused_in_and_out_points_keeps_the_original_and_supports_undo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = orange_program::scene::ImageStore::new(tmp.path());
+    let source = library
+        .import_scene_from(
+            &include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/templates/OrangeLive.orange-scene"
+            ))[..],
+        )
+        .unwrap();
+    let original = source.clips().next().unwrap().1.file.clone();
+    let path = library.media_path(&original).unwrap();
+    let mut ui = Ui::new();
+    ui.editor.media.use_store(library.clone());
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, None, move || Some(path));
+    ui.settle_media();
+    let id = ui
+        .store
+        .scenes()
+        .unwrap()
+        .current()
+        .clips()
+        .next()
+        .unwrap()
+        .0;
+    let pause_at = |ui: &mut Ui, ms: u64| {
+        let until = Instant::now() + Duration::from_secs(7);
+        while ui.editor.media.displayed_sample(id).unwrap_or(0) < ms * 48 {
+            ui.draw(vec![]);
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        ui.click("暂停");
+        ui.draw(vec![]);
+        ui.editor.media.displayed_sample(id).unwrap() / 48
+    };
+    let first = pause_at(&mut ui, 160);
+    ui.click("编辑播放区间…");
+    ui.click("用暂停位置设入点");
+    assert!(
+        ui.store
+            .scenes()
+            .unwrap()
+            .current()
+            .clips()
+            .next()
+            .unwrap()
+            .1
+            .trim
+            .full()
+    );
+    ui.click("继续");
+    let last = pause_at(&mut ui, first + 320);
+    ui.click("用暂停位置设出点");
+    ui.click("应用播放区间");
+    let saved = ui.store.scenes().unwrap();
+    let clip = saved.current().clips().next().unwrap().1;
+    assert_eq!(u64::from(clip.trim.start_ms), first);
+    assert_eq!(u64::from(clip.trim.end_ms.unwrap()), last);
+    assert_eq!(clip.file, original);
+    let until = Instant::now() + Duration::from_secs(5);
+    while ui.editor.media.displayed_sample(id).is_none() {
+        ui.draw(vec![]);
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let n = ui.editor.media.displayed_sample(id).unwrap();
+    assert!((first * 48..last * 48).contains(&n));
+    ui.click("恢复完整素材");
+    assert!(
+        ui.store
+            .scenes()
+            .unwrap()
+            .current()
+            .clips()
+            .next()
+            .unwrap()
+            .1
+            .trim
+            .full()
+    );
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    ui.editor.stop_preview();
+    assert!(library.open_clip(&original).is_ok());
+}
+#[test]
 fn subtitle_import_is_persisted_and_layout_changes_can_be_undone() {
     let dir = tempfile::tempdir().unwrap();
     let store = orange_program::scene::ImageStore::new(dir.path());

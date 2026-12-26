@@ -239,7 +239,7 @@ impl Audition {
                     .clips
                     .iter()
                     .zip(&clips)
-                    .any(|((id, c), (other, d))| id != other || c.file != d.file)
+                    .any(|((id, c), (other, d))| id != other || c.source_key() != d.source_key())
             {
                 self.stop();
             }

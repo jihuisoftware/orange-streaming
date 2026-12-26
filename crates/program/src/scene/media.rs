@@ -2,8 +2,10 @@
 //! from a scene, a controller command or a portable package.
 use super::{Input, Scene, assets::valid_digest};
 use crate::mix::Fader;
+mod trim;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, path::Path};
+pub use trim::Trim;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -87,6 +89,8 @@ impl Sends {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clip {
+    #[serde(default, skip_serializing_if = "Trim::full")]
+    pub trim: Trim,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitles: Option<Box<super::subtitles::Subtitles>>,
     #[serde(default, skip_serializing_if = "Sends::all")]
@@ -98,8 +102,13 @@ pub struct Clip {
     pub audio: Fader,
 }
 impl Clip {
+    /// Only copies of the same excerpt share progress and deduplicate audio.
+    pub fn source_key(&self) -> (&MediaFile, Trim) {
+        (&self.file, self.trim)
+    }
     pub fn new(file: MediaFile) -> Self {
         Self {
+            trim: Trim::default(),
             subtitles: None,
             sends: Sends::default(),
             file,
@@ -111,6 +120,7 @@ impl Clip {
     }
     pub(super) fn validate(&self) -> Result<(), &'static str> {
         self.file.validate()?;
+        self.trim.validate()?;
         if self.file.format == Format::Srt {
             return Err("请将 SRT 字幕添加到 MP4 视频图层");
         }
@@ -139,6 +149,10 @@ pub enum Transport {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Playback {
+    #[serde(default, skip_serializing_if = "Trim::full")]
+    pub trim: Trim,
+    #[serde(default)]
+    pub file_duration: u64,
     #[serde(default)]
     pub sends: Option<Sends>,
     pub layer: u32,
@@ -153,6 +167,14 @@ pub struct Playback {
     pub audio: Fader,
     pub repeat: bool,
     pub error: Option<String>,
+}
+
+impl Playback {
+    /// The transport uses elapsed samples within the excerpt. The editor
+    /// and subtitle tracks address the original file's presentation clock.
+    pub fn source_position(&self) -> u64 {
+        self.trim.start().saturating_add(self.position)
+    }
 }
 
 impl Scene {

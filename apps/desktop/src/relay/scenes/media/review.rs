@@ -11,14 +11,7 @@ pub(super) struct Review {
 }
 fn stamp(ms: i64) -> String {
     let sign = if ms < 0 { "−" } else { "" };
-    let n = ms.unsigned_abs();
-    format!(
-        "{sign}{:02}:{:02}:{:02}.{:03}",
-        n / 3600000,
-        n / 60000 % 60,
-        n / 1000 % 60,
-        n % 1000
-    )
+    format!("{sign}{}", crate::timecode::timestamp(ms.unsigned_abs()))
 }
 
 impl Review {
@@ -99,9 +92,14 @@ impl Review {
             ));
             ui.strong(&cue.text);
             if end <= 0
-                || playback.is_some_and(|p| p.duration > 0 && start * 48 >= p.duration as i64)
+                || playback.is_some_and(|p| {
+                    let from = p.trim.start() as i64;
+                    p.duration > 0
+                        && (end * 48 <= from
+                            || start * 48 >= from.saturating_add(p.duration as i64))
+                })
             {
-                ui.colored_label(ui.visuals().warn_fg_color, "本条时间在视频范围外。");
+                ui.colored_label(ui.visuals().warn_fg_color, "本条时间在视频播放区间外。");
             }
             let shift = paused.and_then(|sample| cue.align_shift(sample));
             if ui

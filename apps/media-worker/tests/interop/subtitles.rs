@@ -1,19 +1,30 @@
 //! Compare the actual encoded pixels at both orientations and in a recording.
 //! The synthetic video has no white pixels, so it cannot masquerade as text.
+#[path = "excerpt.rs"]
+mod excerpt;
 use super::*;
 use orange_program::{
     scene::subtitles::Subtitles,
     video::{Profile, Rate},
 };
 
-fn observe(path: &Path, origin: u64, portrait: bool, rate: Rate, expected: &[(u64, u64)]) -> Value {
+// Keep small closing captions legible in the independent decoder.
+const EDGE: usize = 320;
+fn observe(
+    path: &Path,
+    origin: u64,
+    portrait: bool,
+    rate: Rate,
+    expected: &[(u64, u64)],
+    trimmed: bool,
+) -> Value {
     let packets = packets(path, "v");
     let raw = decode(
         path,
         &[
             "-an",
             "-vf",
-            "scale=192:192:flags=area",
+            &format!("scale={EDGE}:{EDGE}:flags=area"),
             "-pix_fmt",
             "rgb24",
             "-fps_mode",
@@ -22,7 +33,7 @@ fn observe(path: &Path, origin: u64, portrait: bool, rate: Rate, expected: &[(u6
             "rawvideo",
         ],
     );
-    const STRIDE: usize = 192 * 192 * 3;
+    const STRIDE: usize = EDGE * EDGE * 3;
     let frames = raw.as_chunks::<STRIDE>().0;
     assert_eq!(frames.len(), packets.len());
     let step = 1000. / f64::from(rate.fps());
@@ -32,21 +43,27 @@ fn observe(path: &Path, origin: u64, portrait: bool, rate: Rate, expected: &[(u6
             .all(|w| ((seconds(&w[1]) - seconds(&w[0])) * 1000. - step).abs() <= 1.1)
     );
     let mut spans = Vec::new();
+    let mut min_ink = usize::MAX;
     let mut start = None;
     for (frame, packet) in frames.iter().zip(&packets) {
         let time = origin + (seconds(packet) * 1000.).round() as u64;
         let mut ink = 0;
         for (i, p) in frame.as_chunks::<3>().0.iter().enumerate() {
             if p.iter().all(|c| *c > 165) {
-                let y = i / 192;
+                let y = i / EDGE;
                 assert!(
-                    if portrait { y > 112 } else { y < 80 },
+                    if portrait {
+                        y > EDGE * 7 / 12
+                    } else {
+                        y < EDGE * 5 / 12
+                    },
                     "unexpected subtitle location at {time} ms"
                 );
                 ink += 1;
             }
         }
         if ink >= 10 {
+            min_ink = min_ink.min(ink);
             start.get_or_insert(time);
         } else if let Some(from) = start.take() {
             spans.push((from, time));
@@ -62,21 +79,30 @@ fn observe(path: &Path, origin: u64, portrait: bool, rate: Rate, expected: &[(u6
         worst <= step.ceil() as u64 + 1,
         "timing error {worst}: {spans:?} vs {expected:?}"
     );
-    json!({"frames":frames.len(),"portrait":portrait,"spans_ms":spans,"worst_edge_error_ms":worst})
+    let mut result = json!({"frames":frames.len(),"min_caption_pixels":min_ink,"portrait":portrait,"spans_ms":spans,"worst_edge_error_ms":worst});
+    if trimmed {
+        result["excerpt"] = excerpt::measure(path, &raw);
+    }
+    result
 }
 
-fn verify(rate: Rate) -> Value {
+fn verify(rate: Rate, trimmed: bool) -> Value {
     let dir = tempfile::tempdir().unwrap();
     let profile = dir.path().join(crate::WORKER_PROFILE);
     let store = ImageStore::new(&profile);
     let source = tempfile::tempdir().unwrap();
     let library = ImageStore::new(source.path());
-    let mut clip = generate(&library, source.path(), "mp4");
+    let (mut clip, sample) = if trimmed {
+        excerpt::source(&library, source.path())
+    } else {
+        (
+            generate(&library, source.path(), "mp4"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/templates/OrangeLive.srt"),
+        )
+    };
     clip.stretch = true;
     clip.repeat = true;
     clip.hide_at_end = false;
-    let sample =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/templates/OrangeLive.srt");
     let mut track = Subtitles::new(library.import_subtitles(&sample).unwrap());
     track.shift_ms = 80;
     track.landscape.centre = 21;
@@ -162,6 +188,20 @@ fn verify(rate: Rate) -> Value {
     // The first poll after the clip ends can be several frames late.
     // Compare the last text edge against the actual end of the second pass.
     let duration = looped["media"][0]["duration"].as_u64().unwrap();
+    if trimmed {
+        let status = &looped["media"][0];
+        assert_eq!(duration, 2957 * 48);
+        assert_eq!(status["trim"], json!(excerpt::RANGE));
+        assert!(status["file_duration"].as_u64().unwrap() >= 5 * 48000);
+        let mut invalid = scene.clone();
+        if let Input::Media { clip } = &mut invalid.layers[0].input {
+            clip.trim.end_ms = Some(6000);
+        }
+        assert!(
+            take(1, &invalid)["error"].is_string(),
+            "out point beyond the file must fail before the take"
+        );
+    }
     let end = second + duration;
     assert!(position(&finished) >= end);
     let mut missing = scene.clone();
@@ -220,6 +260,7 @@ fn verify(rate: Rate) -> Value {
             i == 1,
             rate,
             &expected,
+            trimmed,
         ))
     }
     let recording = observe(
@@ -228,18 +269,28 @@ fn verify(rate: Rate) -> Value {
         false,
         rate,
         &expected,
+        trimmed,
     );
     assert_eq!(received[0]["spans_ms"], received[1]["spans_ms"]);
-    json!({"fps":rate.fps(),"expected_ms":expected,"receivers":received,"recording":recording,
+    json!({"fps":rate.fps(),"trimmed":trimmed,"expected_ms":expected,"receivers":received,"recording":recording,
         "clip_ms":ms(duration),"pause_ms":ms(shifted-start),"missing_asset_blocked":true,"same_connections":true,"restarted":true,
         "looped":true,"round_trip":true,"shift_ms":80})
 }
 
 #[test]
 #[ignore = "requires native MP4 playback, encoding and local FFmpeg receivers"]
+fn trimmed_subtitles_audio_and_picture_stay_inside_the_playback_window() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let report = verify(rate, true);
+        eprintln!("Trim evidence {report}");
+    }
+}
+
+#[test]
+#[ignore = "requires native MP4 playback, encoding and local FFmpeg receivers"]
 fn captions_follow_the_decoded_video_on_both_outputs_and_recording() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        let report = verify(rate);
+        let report = verify(rate, false);
         eprintln!("Subtitle evidence {report}");
     }
 }

@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.113 交付状态
+# Orange Streaming · 0.2.114 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.114 adds [in and out points for local media](media-trim.md). Preview, restart, loops and media-end cues use the selected excerpt. Subtitles keep their original timing. Scene and room packages retain the complete source file.
 
 Version 0.2.113 adds [SRT subtitles for MP4 layers](media-subtitles.md). The text follows the displayed clip, including pauses and loops. Operators can align the track to a paused preview frame and choose different positions and sizes for landscape and portrait. Packages include the original subtitle file.
 

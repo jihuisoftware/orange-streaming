@@ -204,6 +204,8 @@
 
 **0.2.113** · [Timed subtitles on local videos](media-subtitles.md) travel with the scene or room. A shared clip clock drives independently positioned text in both orientations. The editor supports cue review and time alignment from a paused preview.
 
+**0.2.114** · [Media playback ranges](media-trim.md) let a layer play an excerpt of a video or audio file. Poster frames, playback, subtitle timing and media-end automation follow the same selection.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

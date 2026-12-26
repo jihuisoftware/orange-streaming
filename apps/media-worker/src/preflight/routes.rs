@@ -61,7 +61,7 @@ pub(super) fn review(cfg: &Config, report: &mut Report, has_audio: impl Fn(u32) 
         let mut media = vec![];
         if programme {
             for &(id, clip) in &tracks {
-                if clip.sends.destinations()[index] && heard.insert(&clip.file) {
+                if clip.sends.destinations()[index] && heard.insert(clip.source_key()) {
                     media.push(id);
                 }
             }
@@ -258,6 +258,25 @@ mod tests {
         assert_eq!(r.checks.iter().filter(|c| c.label == "媒体音轨").count(), 2);
     }
 
+    #[test]
+    fn distinct_excerpts_of_one_asset_match_the_live_mixer() {
+        let mut cfg = config();
+        cfg.mix = None;
+        cfg.test_pattern = None;
+        let mut scene = Scene::new(1, "ranges".into());
+        let mut clip = Clip::new(MediaFile {
+            digest: "a".repeat(64),
+            format: Format::Wav,
+        });
+        let a = scene.add(Input::Media { clip: clip.clone() }).unwrap();
+        clip.trim.start_ms = 200;
+        let b = scene.add(Input::Media { clip: clip.clone() }).unwrap();
+        scene.add(Input::Media { clip }).unwrap();
+        cfg.scene = Some(scene);
+        let routes = inspect(&cfg).audio.unwrap();
+        assert_eq!(routes.recording.unwrap().media, [a, b]);
+        assert_eq!(routes.stream.unwrap().media, [a, b]);
+    }
     #[test]
     fn standalone_avatar_uses_programme_gain_and_scene_avatar_uses_presenter_gain() {
         let mut cfg = config();

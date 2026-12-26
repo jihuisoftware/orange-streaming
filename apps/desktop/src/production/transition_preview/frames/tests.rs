@@ -176,7 +176,7 @@ fn a_verified_local_video_provides_the_first_frame_on_both_canvases() {
                 "-f",
                 "lavfi",
                 "-i",
-                "color=c=red:s=960x540:r=25:d=0.5",
+                "color=c=red:s=960x540:r=25:d=2,drawbox=x=0:y=0:w=iw:h=ih:color=blue:t=fill:enable='gte(t,1)'",
                 "-an",
                 "-c:v",
                 "libx264",
@@ -216,6 +216,24 @@ fn a_verified_local_video_provides_the_first_frame_on_both_canvases() {
         let [w, h] = pair.old.size;
         let pixel = pair.old.pixels.as_chunks::<4>().0[h / 2 * w + w / 2];
         assert!(pixel[0] > 220 && pixel[1] < 20 && pixel[2] < 20 && pixel[3] == 255);
+    }
+    // A different excerpt of the same file must not reuse the prior poster.
+    if let Input::Media { clip } = &mut deck.scenes[1].layers[0].input {
+        clip.trim.start_ms = 1300;
+    }
+    let trimmed = Pair::select(
+        &deck,
+        [Source::Saved(1), Source::Saved(2)],
+        Resolution::P720,
+        true,
+    )
+    .unwrap();
+    let preview = trimmed.build(Ok(store.clone()), &stop).unwrap();
+    for pair in preview.canvases {
+        let [w, h] = pair.old.size;
+        let i = h / 2 * w + w / 2;
+        assert!(pair.old.pixels.as_chunks::<4>().0[i][0] > 220);
+        assert!(pair.next.pixels.as_chunks::<4>().0[i][2] > 220);
     }
     std::fs::write(store.media_path(&key).unwrap(), b"invalid contents").unwrap();
     assert!(pair.build(Ok(store), &stop).is_err());

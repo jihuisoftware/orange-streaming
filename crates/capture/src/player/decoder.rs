@@ -74,15 +74,20 @@ impl Video {
 
     fn at(&mut self, start: i64) -> Result<Option<Arc<RgbaImage>>> {
         let start = start.saturating_add(self.origin);
-        for _ in 0..128 {
+        // A native seek can return an earlier keyframe. Only convert the
+        // picture covering the requested time, never intermediate preroll.
+        let mut selected = None;
+        for _ in 0..4096 {
             if self.next.is_none() {
                 self.next = self.reader.next()?;
             }
             if self.next.as_ref().is_none_or(|(pts, _)| *pts > start) {
+                if let Some(sample) = selected {
+                    self.current = Some(self.reader.rgba(&sample, self.max_edge)?);
+                }
                 return Ok(self.current.clone());
             }
-            let (_, sample) = self.next.take().unwrap();
-            self.current = Some(self.reader.rgba(&sample, self.max_edge)?);
+            selected = Some(self.next.take().unwrap().1);
         }
         Err("视频时间戳异常")
     }
@@ -135,10 +140,38 @@ pub struct Decoder {
     video: Option<Video>,
     audio: Option<Audio>,
     duration: u64,
+    file_duration: u64,
+    offset: u64,
 }
 impl Decoder {
-    pub fn open(path: &Path, video: bool, max_edge: u32, samples: usize) -> Result<Self> {
-        Self::open_at(path, video, max_edge, samples, 0)
+    pub(super) fn for_clip(
+        path: &Path,
+        clip: &super::Clip,
+        max_edge: u32,
+        samples: usize,
+    ) -> Result<Self> {
+        let offset = clip.trim.start();
+        let mut decoder = Self::open_at(
+            path,
+            clip.file.format.video(),
+            max_edge,
+            samples,
+            offset.saturating_sub(9600),
+        )?;
+        decoder.duration = clip
+            .trim
+            .duration(decoder.file_duration)?
+            .max(samples as u64);
+        decoder.offset = offset;
+        Ok(decoder)
+    }
+
+    pub(super) fn poster(&mut self) -> Result<Arc<RgbaImage>> {
+        self.video
+            .as_mut()
+            .ok_or("请选择 MP4 视频")?
+            .at(self.offset as i64)?
+            .ok_or("所选入点没有可用画面")
     }
     fn open_at(path: &Path, video: bool, max_edge: u32, samples: usize, at: u64) -> Result<Self> {
         let mut video = if video {
@@ -159,7 +192,17 @@ impl Decoder {
             && let Some(v) = &mut video
             && let Some((pts, _)) = &v.next
         {
-            v.origin = (*pts).max(0);
+            // A seek result cannot establish the file's original PTS.
+            // Rebase silent video against its first frame at file time zero.
+            v.origin = if at == 0 {
+                (*pts).max(0)
+            } else {
+                Video::open(path, 0, max_edge)?
+                    .next
+                    .ok_or("无法确定视频起点")?
+                    .0
+                    .max(0)
+            };
         }
         let duration = video
             .as_ref()
@@ -171,24 +214,27 @@ impl Decoder {
             video,
             audio,
             duration: duration.max(samples as u64),
+            file_duration: duration,
+            offset: 0,
         })
     }
     pub fn head(&mut self, output: &mut [i16]) -> Result<()> {
         if let Some(a) = &mut self.audio {
-            a.read(0, output)?;
+            a.read(self.offset as i64, output)?;
         }
         Ok(())
     }
     pub fn block(&mut self, start: u64, run: u64, samples: usize) -> Result<Block> {
+        let source = (self.offset + start) as i64;
         let mut pcm = [0; SAMPLES];
         if let Some(a) = &mut self.audio {
             a.read(
-                start as i64,
+                source,
                 &mut pcm[..(self.duration - start).min(samples as u64) as usize],
             )?;
         }
         let frame = if let Some(v) = &mut self.video {
-            v.at(start as i64)?
+            v.at(source)?
         } else {
             None
         };
@@ -198,6 +244,7 @@ impl Decoder {
             pcm,
             start,
             duration: self.duration,
+            file_duration: self.file_duration,
             run,
         })
     }

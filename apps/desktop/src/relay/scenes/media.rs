@@ -1,4 +1,5 @@
 mod review;
+mod trim;
 use eframe::egui;
 use orange_capture::player::Players;
 use orange_program::canvas::Canvas;
@@ -35,6 +36,7 @@ enum Transfer {
 pub(super) struct Media {
     players: Players,
     review: review::Review,
+    trim: trim::Editor,
     pub audition: super::audition::Audition,
     pub independent: bool,
     scene: Option<u32>,
@@ -54,6 +56,7 @@ impl Media {
         Self {
             players: Players::default(),
             review: Default::default(),
+            trim: Default::default(),
             audition: Default::default(),
             independent: false,
             scene: None,
@@ -345,8 +348,10 @@ impl Media {
                     if let Some(l) = scene.layers.iter_mut().find(|l| l.id == id && !l.locked)
                         && let Input::Media { clip } = &mut l.input
                     {
-                        if clip.file != file && clip.subtitles.take().is_some() {
-                            self.notice = "视频已更换，与原视频关联的字幕已移除。".into();
+                        if clip.file != file && (!clip.trim.full() || clip.subtitles.is_some()) {
+                            clip.trim = Default::default();
+                            clip.subtitles = None;
+                            self.notice = "已更换媒体，原有播放区间和字幕已移除。".into();
                         }
                         clip.file = file;
                         return Some(id);
@@ -517,6 +522,8 @@ impl Media {
                     ui.checkbox(&mut clip.audio.muted, "素材静音");
                 });
                 clip_sends(ui, &mut clip.sends);
+                let reading = self.players.status_for(layer.id, clip);
+                self.trim.show(ui, (scene, layer.id), clip, reading);
                 if clip.file.format.video() {
                     self.subtitle_controls(ui, scene, layer.id, clip, canvas)
                 }
@@ -736,6 +743,13 @@ pub(crate) fn transport(ui: &mut egui::Ui, p: &Playback, live: bool) -> Option<T
                 p.position as f64 / 48000.,
                 p.duration as f64 / 48000.
             ));
+            if !p.trim.full() {
+                ui.label(format!(
+                    "选段 {} · 原片 {}",
+                    trim::label(p.trim),
+                    crate::timecode::timestamp(p.source_position() / 48)
+                ));
+            }
             if p.finished {
                 ui.label("已播完");
             }

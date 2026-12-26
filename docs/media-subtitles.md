@@ -36,7 +36,7 @@ Orange Streaming
 
 The [player](../crates/capture/src/player.rs) reports the displayed video's sample at 48 kHz. The [track](../crates/program/src/scene/subtitles.rs) selects a cue at or after its start and strictly before its end. An offset applies to the whole timeline. The first frame within the interval shows the text. A cue shorter than the frame period can fall between samples.
 
-Pause holds the current cue. Restart and loop use clip time again. Even when the final frame stays on screen, reaching the end clears its subtitle. When a transition shares one decoder, both layouts use the same clip time and keep their own subtitle settings. The [renderer](../crates/program/src/scene/render/subtitles.rs) caches only the active text panel for each visible layer on each canvas. The panel stays upright after cropping, mirroring or rotating the picture. It follows layer opacity and the rounded mask. Foreground layers can cover it.
+With a [playback range](media-trim.md), keep the original file timestamps. The same offset applies inside the excerpt. Cues outside it never appear. Pause holds the current cue. Restart and loop use clip time again. Even when the final frame stays on screen, reaching the end clears its subtitle. When a transition shares one decoder, both layouts use the same clip time and keep their own subtitle settings. The [renderer](../crates/program/src/scene/render/subtitles.rs) caches only the active text panel for each visible layer on each canvas. The panel stays upright after cropping, mirroring or rotating the picture. It follows layer opacity and the rounded mask. Foreground layers can cover it.
 
 ## Reproduce the checks
 
@@ -44,7 +44,7 @@ Run `cargo test --workspace --locked` for parser bounds, storage, timing, compos
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.113/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.114/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording --ignored --exact --test-threads=1 --nocapture
 ```
 

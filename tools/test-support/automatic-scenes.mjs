@@ -5,13 +5,14 @@ import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import {readFileSync, readdirSync} from "node:fs";
 
-assert.equal(process.argv.length, 3);
+const trimmed = process.argv[3] === "--trim";
+assert.equal(process.argv.length, trimmed ? 4 : 3);
 const root = process.argv[2];
 const version = readFileSync("Cargo.toml","utf8").match(/^version = "([0-9.]+)"/m)[1];
 const tool = name => join(process.env.FFMPEG_BIN ?? "", name + (process.platform === "win32" ? ".exe" : ""));
 const options = {windowsHide:true, maxBuffer:16*1024*1024, timeout:90000};
 const times = [25,30].map(fps => {
-    const dir = join(root, "auto-"+fps);
+    const dir = join(root, (trimmed ? "trim-" : "auto-")+fps);
     const data = JSON.parse(readFileSync(join(dir,"verified.json"), "utf8"));
     assert.equal(data.version, version);
     assert.equal(data.fps, fps);
@@ -28,7 +29,13 @@ const times = [25,30].map(fps => {
     assert.equal(c.sample_48k-b.sample_48k,19200);
     assert.equal(e.sample_48k,f.sample_48k);
     const step = 48000/fps;
-    assert.equal(data.media_samples,231840);
+    if (trimmed) {
+        assert.equal(data.file_samples,231840);
+        assert.deepEqual(data.trim,{start_ms:500,end_ms:3795});
+        assert.equal(data.media_samples,(data.trim.end_ms-data.trim.start_ms)*48);
+    } else {
+        assert.equal(data.media_samples,231840);
+    }
     const end = Math.ceil((data.resume_anchor + data.media_samples)/step)*step;
     assert.equal(end,data.expected_switch_48k);
     assert.equal(end,e.sample_48k);
@@ -105,6 +112,7 @@ const times = [25,30].map(fps => {
         assert.ok(recording.pcm.equals(receiver.pcm));
     }
     return {fps,dissolve_frame:start/step,dissolve_frames:19200/step,
+        ...(trimmed ? {trim:data.trim,file_samples:data.file_samples,media_samples:data.media_samples} : {}),
         media_end_frame:end/step, pause_samples:resume-pause,
         recording:recording.summary, wide:wide.summary,tall:tall.summary,
         matched_pcm_samples:recording.pcm.length/2,matched_wide_video_packets:wide.video.length};

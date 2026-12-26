@@ -95,12 +95,12 @@ impl Pair {
                 if stop.load(Ordering::Acquire) {
                     return Err("已取消预演");
                 }
-                let image = match posters.entry(clip.file.clone()) {
+                let image = match posters.entry((clip.file.clone(), clip.trim)) {
                     std::collections::btree_map::Entry::Occupied(e) => e.get().clone(),
                     std::collections::btree_map::Entry::Vacant(e) => {
-                        let bytes = orange_capture::player::video_poster(
+                        let bytes = orange_capture::player::clip_poster(
                             store.as_ref().map_err(|s| *s)?,
-                            &clip.file,
+                            clip,
                         )?;
                         e.insert(bytes).clone()
                     }
@@ -117,7 +117,12 @@ impl Pair {
                     Compositor::at_resolution(scene, canvas, true, &pictures, self.resolution)?;
                 let size = c.size();
                 let mut pixels = vec![0; size[0] * size[1] * 4];
-                c.render_frames(0, &mut pixels, &video);
+                c.render_timed(0, &mut pixels, &video, |id| {
+                    scene
+                        .clips()
+                        .find(|(layer, _)| *layer == id)
+                        .map(|(_, clip)| clip.trim.start())
+                });
                 Ok(Image { size, pixels })
             };
             Ok([render(Canvas::Landscape)?, render(Canvas::Portrait)?])

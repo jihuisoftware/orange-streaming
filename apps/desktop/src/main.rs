@@ -28,6 +28,7 @@ mod speech;
 mod studio;
 #[cfg(any(windows, target_os = "macos"))]
 mod team;
+mod timecode;
 #[cfg(any(windows, target_os = "macos"))]
 mod viewing;
 

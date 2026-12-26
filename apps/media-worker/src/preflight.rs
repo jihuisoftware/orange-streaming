@@ -328,6 +328,20 @@ pub fn inspect(raw: &str) -> Report {
         match Prepared::assets(scene, &cfg.video) {
             Ok((players, _, _)) => {
                 routes::review(&cfg, &mut r, |id| players.prepared_audio(id));
+                for p in players.statuses().into_iter().filter(|s| !s.trim.full()) {
+                    r.add(
+                        "素材播放区间",
+                        Pass,
+                        format!(
+                            "图层 #{} · 原片 {:.3} 至 {:.3} 秒 · 选段 {:.3} 秒{}",
+                            p.layer,
+                            p.trim.start() as f64 / 48000.,
+                            (p.trim.start() + p.duration) as f64 / 48000.,
+                            p.duration as f64 / 48000.,
+                            if p.repeat { " · 循环" } else { "" }
+                        ),
+                    );
+                }
                 r.add(
                     "场景",
                     Pass,
@@ -341,7 +355,7 @@ pub fn inspect(raw: &str) -> Report {
             Err(_) => r.add(
                 "场景",
                 Failed,
-                "场景加载失败，请检查图片、字体与媒体文件并重新载入",
+                "场景加载失败，请检查图片、字幕、字体、媒体文件及播放区间并重新载入",
             ),
         }
     } else {

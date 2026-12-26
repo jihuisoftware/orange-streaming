@@ -312,6 +312,8 @@ mod tests {
 
     fn media() -> Playback {
         Playback {
+            trim: Default::default(),
+            file_duration: 44760,
             sends: None,
             layer: 4,
             format: Format::Wav,

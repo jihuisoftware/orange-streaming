@@ -21,7 +21,7 @@ The import checks scene fingerprints. If you have edited either scene, use a fre
 
 The [preview loader](../apps/desktop/src/production/transition_preview/frames.rs) renders static layouts at one quarter of the selected output dimensions. It reads the room's image library, rasterizes text, and replaces cameras, displays, windows and avatars with colored placeholders. It ignores audio-only layers. The preview is silent.
 
-Visible MP4 layers normally use a green placeholder. Enable **读取本地视频首帧** to open the checked local video track and take its first frame. The loader reads each distinct video once for a pair of layouts. A long file can take time to verify. A missing or modified asset produces an error. Turn off video posters to continue experimenting with the layout. Closing the window clears the choice. A late image cannot replace a newer selection.
+Visible MP4 layers normally use a green placeholder. Enable **读取本地视频首帧** to open the checked local video track and show the first picture of its [selected range](media-trim.md). The loader shares a poster only when both the video and range match. A long file can take time to verify. A missing or modified asset produces an error. Turn off video posters to continue experimenting with the layout. Closing the window clears the choice. A late image cannot replace a newer selection.
 
 ## Timing and compatibility
 
@@ -52,7 +52,7 @@ For the optional synthetic MP4 and dual-output tests on Windows, use the package
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.113/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.114/orange-media-worker.exe).Path
 cargo test --workspace --locked --bin orange-streaming -- production::transition_preview:: --include-ignored --test-threads=1
 cargo test --workspace --locked --test interop -- transitions:: --ignored --nocapture --test-threads=1
 ```
