@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.112 Team presenter controls and explicit rundown restart
+
+[Source 3265943](https://github.com/jihuisoftware/orange-streaming/commit/3265943c865deb6dcfdc0fa6d88e0b7cbf0150c3) · [Operator guide and API](team-programme.md) · [Packaged regression and checksums](evidence/windows-0.2.112-team-programme.json)
+
+- Operators and administrators can pause, continue, skip, retry synthesis or confirm a starting segment. The team console shows the current cycle, segment and playback position. It resolves titles against the frozen booking. A separate room opening is omitted after takeover. The replacement worker starts without a script cursor and waits for an explicit choice.
+- In a hosted scene with two independent local RTMP receivers, the cursor held at 1.200 seconds over a 1.150-second pause check. It reached 1.600 seconds after resume. The operator skipped to the next segment and transferred the show after the room had been edited. Both original rundown items remained available.
+- The replacement restored the primary picture at programme time 0.880 seconds. The operator then chose the second item. Both independently decoded files were silent for at least one second after the return. Each crossed the audio threshold at 3.465 seconds and the interval from the first to the last above-threshold sample was 6.112 seconds. These are offsets in local files.
+- A separate full-screen presenter lost its supervisor during the opening. After lease expiry the new worker waited for selection, with the opening removed. Both decoded files were silent for at least the first second. Sound began at 2.566 seconds in both after the explicit start. The script finished.
+- The suite rejected stale cursor, scene and generation values, out-of-range choices, a command under cover, an unauthorized role and another team. Retrying a pre-transfer request did not start new speech. The same isolated database exercise covered dispatch policy, protected transfers, lease expiry, backup, restore and previous billing history. Both 0.2.111 and 0.2.112 use schema 20.
+- The Windows portable manifest passed verification and the node ZIP executables matched. The unsigned MSI was built and hashed locally. 579 default Rust tests passed with 186 ignored. Four Node tests and strict Clippy checks for Windows and both Apple targets passed. The packaged integration test used one Windows PC. Physical nodes, actual accounts and devices, long runs, installation and native macOS acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.111 Playback after team recovery
 
 [Source c11aa90](https://github.com/jihuisoftware/orange-streaming/commit/c11aa90b7a949d2fa11f725f543a1570ebf961e6) · [Operator guide and API](recovery.md) · [Checks, timings and package hashes](evidence/windows-0.2.111-recovery.json)
