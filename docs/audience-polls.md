@@ -6,6 +6,8 @@ The feature is available in local scene programmes from 0.2.105. It uses the exi
 
 ## Rehearse in Pet Street
 
+![The Pet Street rehearsal shows the dog shot and the simulated result after the operator takes it to air](evidence/windows-0.2.105-poll-rehearsal.png)
+
 1. Download [PetStreet.orange-room](../assets/templates/PetStreet.orange-room). In **独立场景制作 → 房间移交**, choose **选择房间包** and then **校验并创建新房间**. Open **宠物街 · 午后散步**.
 2. In **录制与推流**, start a [local recording](studio-output.md#从本机录像开始) without any streaming destinations. Leave the separate scene playlist and card rotation off for this rehearsal.
 3. Expand **观众投票** under the programme monitor. Click **宠物街示例**, expand **关联预览场景（可选）** and choose **按场景顺序关联**. Check the four assignments. You can change them individually.
@@ -52,5 +54,5 @@ $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::poll:: production::tests::audience_poll:: --include-ignored --test-threads=1 --nocapture
 ```
 
-- [Rehearsal](../apps/desktop/src/production/tests/audience_poll.rs) operates the desktop controls with no destinations. It checks early closing, simulated counts, manual preview and separate result approval. Inspect `poll-rehearsal/verified.json`.
+- [Rehearsal](../apps/desktop/src/production/tests/audience_poll.rs) imports the Pet Street room and operates the desktop controls with no destinations. It checks early closing, simulated counts and a manual preview that leaves the programme unchanged. Only the subsequent operator take puts the winning shot on air. The test then approves the result separately. Inspect `poll-rehearsal/verified.json`.
 - [Dual output](../apps/desktop/src/production/chat/cards/poll/tests/output.rs) injects synthetic YouTube pages and Twitch events, checks duplicate votes, deletions, bans, the late-message cutoff and diagnostic redaction. It decodes the MP4 and both loopback RTMP feeds to check the lower prompt, the blank interval and the upper result. Inspect `audience-poll/verified.json`. Real channels and platform playback remain unverified.
