@@ -1,0 +1,326 @@
+{
+  "schema": 1,
+  "version": "0.2.91",
+  "revision": "c19047655287dd1c1c2da8961f90e360aa6a8434",
+  "scope": "One Windows x64 host. Test signal without device capture, four independent worker processes with local RTMP receivers and a relay. Five MP4 files per continuous recording trial, inspected separately with FFmpeg. Recording-only intervals are measured in the local recording, not platform playback.",
+  "cases": [
+    {
+      "encoder": "Default H.264",
+      "selection": {
+        "background_reopened": true,
+        "changes": 5,
+        "connections_before_confirmation": 0,
+        "duration_ms": 15400,
+        "local": [
+          {
+            "audio": 736,
+            "frames": 394,
+            "image_blocks": 394,
+            "indexed": true,
+            "peak": 4163
+          }
+        ],
+        "onward": [
+          {
+            "audio": 166,
+            "frames": 90,
+            "image_blocks": 90,
+            "indexed": true,
+            "peak": 4161
+          }
+        ],
+        "onward_live_ms": 3000,
+        "onward_origin_ms": 3000,
+        "os": "windows",
+        "pre_roll_ms": 4080,
+        "preflight_targets": 2,
+        "relay_pre_roll_ms": 2040,
+        "resumed_origin_ms": 12520,
+        "selection_states": [
+          [
+            false,
+            false
+          ],
+          [
+            true,
+            false
+          ],
+          [
+            true,
+            true
+          ],
+          [
+            false,
+            false
+          ],
+          [
+            true,
+            false
+          ]
+        ],
+        "session_unchanged": true,
+        "stale_review_rejected": true,
+        "tall": [
+          {
+            "audio": 158,
+            "frames": 86,
+            "image_blocks": 86,
+            "indexed": true,
+            "peak": 4161
+          }
+        ],
+        "tall_live_ms": 3040,
+        "tall_origin_ms": 7640,
+        "version": "0.2.91",
+        "while_off_ms": 1320,
+        "wide": [
+          {
+            "audio": 322,
+            "frames": 173,
+            "image_blocks": 173,
+            "indexed": true,
+            "peak": 4161
+          },
+          {
+            "audio": 149,
+            "frames": 81,
+            "image_blocks": 81,
+            "indexed": true,
+            "peak": 4146
+          }
+        ],
+        "wide_origin_ms": 4160
+      },
+      "independent": {
+        "version": "0.2.91",
+        "decoded_files": 5,
+        "local_video": 394,
+        "local_audio": 736,
+        "recording_only_frames": 36,
+        "routes": {
+          "wide": {
+            "matched_audio": 322,
+            "first_audio": 195,
+            "audio_origin_ms": 4160,
+            "matched_video": 173,
+            "first_video": 104,
+            "video_origin_ms": 4160
+          },
+          "tall": {
+            "matched_audio": 158,
+            "first_audio": 359,
+            "audio_origin_ms": 7641
+          },
+          "onward": {
+            "matched_audio": 166,
+            "first_audio": 141,
+            "audio_origin_ms": 3000,
+            "matched_video": 90,
+            "first_video": 75,
+            "video_origin_ms": 3000
+          },
+          "resumed": {
+            "matched_audio": 149,
+            "first_audio": 587,
+            "audio_origin_ms": 12521,
+            "matched_video": 81,
+            "first_video": 313,
+            "video_origin_ms": 12520
+          }
+        }
+      },
+      "restart": {
+        "connections": 1,
+        "last_recording_ms": 4760,
+        "pre_roll_ms": 2880,
+        "receivers": [
+          {
+            "audio": 228,
+            "frames": 123,
+            "image_blocks": 123,
+            "indexed": true,
+            "peak": 4148
+          }
+        ],
+        "recordings": [
+          {
+            "audio": 140,
+            "frames": 76,
+            "image_blocks": 76,
+            "indexed": true,
+            "peak": 4163
+          },
+          {
+            "audio": 233,
+            "frames": 126,
+            "image_blocks": 126,
+            "indexed": true,
+            "peak": 4161
+          }
+        ],
+        "retries": 0,
+        "session_unchanged": true,
+        "version": "0.2.91"
+      }
+    },
+    {
+      "encoder": "Intel Quick Sync Video H.264 Encoder MFT",
+      "selection": {
+        "background_reopened": true,
+        "changes": 5,
+        "connections_before_confirmation": 0,
+        "duration_ms": 14800,
+        "local": [
+          {
+            "audio": 706,
+            "frames": 378,
+            "image_blocks": 378,
+            "indexed": true,
+            "peak": 4163
+          }
+        ],
+        "onward": [
+          {
+            "audio": 160,
+            "frames": 87,
+            "image_blocks": 87,
+            "indexed": true,
+            "peak": 4161
+          }
+        ],
+        "onward_live_ms": 2920,
+        "onward_origin_ms": 3000,
+        "os": "windows",
+        "pre_roll_ms": 3720,
+        "preflight_targets": 2,
+        "relay_pre_roll_ms": 2080,
+        "resumed_origin_ms": 11920,
+        "selection_states": [
+          [
+            false,
+            false
+          ],
+          [
+            true,
+            false
+          ],
+          [
+            true,
+            true
+          ],
+          [
+            false,
+            false
+          ],
+          [
+            true,
+            false
+          ]
+        ],
+        "session_unchanged": true,
+        "stale_review_rejected": true,
+        "tall": [
+          {
+            "audio": 149,
+            "frames": 81,
+            "image_blocks": 81,
+            "indexed": true,
+            "peak": 4161
+          }
+        ],
+        "tall_live_ms": 3080,
+        "tall_origin_ms": 7240,
+        "version": "0.2.91",
+        "while_off_ms": 1320,
+        "wide": [
+          {
+            "audio": 303,
+            "frames": 163,
+            "image_blocks": 163,
+            "indexed": true,
+            "peak": 4161
+          },
+          {
+            "audio": 147,
+            "frames": 80,
+            "image_blocks": 80,
+            "indexed": true,
+            "peak": 4146
+          }
+        ],
+        "wide_origin_ms": 3960
+      },
+      "independent": {
+        "version": "0.2.91",
+        "decoded_files": 5,
+        "local_video": 378,
+        "local_audio": 706,
+        "recording_only_frames": 36,
+        "routes": {
+          "wide": {
+            "matched_audio": 303,
+            "first_audio": 186,
+            "audio_origin_ms": 3960,
+            "matched_video": 163,
+            "first_video": 99,
+            "video_origin_ms": 3960
+          },
+          "tall": {
+            "matched_audio": 149,
+            "first_audio": 340,
+            "audio_origin_ms": 7240
+          },
+          "onward": {
+            "matched_audio": 160,
+            "first_audio": 141,
+            "audio_origin_ms": 3000,
+            "matched_video": 87,
+            "first_video": 75,
+            "video_origin_ms": 3000
+          },
+          "resumed": {
+            "matched_audio": 147,
+            "first_audio": 559,
+            "audio_origin_ms": 11920,
+            "matched_video": 80,
+            "first_video": 298,
+            "video_origin_ms": 11920
+          }
+        }
+      },
+      "restart": {
+        "connections": 1,
+        "last_recording_ms": 4760,
+        "pre_roll_ms": 2640,
+        "receivers": [
+          {
+            "audio": 227,
+            "frames": 123,
+            "image_blocks": 123,
+            "indexed": true,
+            "peak": 4148
+          }
+        ],
+        "recordings": [
+          {
+            "audio": 125,
+            "frames": 68,
+            "image_blocks": 68,
+            "indexed": true,
+            "peak": 4163
+          },
+          {
+            "audio": 236,
+            "frames": 127,
+            "image_blocks": 127,
+            "indexed": true,
+            "peak": 4161
+          }
+        ],
+        "retries": 0,
+        "session_unchanged": true,
+        "version": "0.2.91"
+      }
+    }
+  ]
+}
