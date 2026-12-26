@@ -191,6 +191,49 @@ fn studio_room_catalog_and_shared_media_restore_together() -> Result<()> {
 
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
+fn card_decks_restore_per_room_without_text_in_the_summary() -> Result<()> {
+    use crate::production::card_deck::storage;
+    use crate::scene_studio::rooms::Catalog;
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("local");
+    let studio = root.join("SceneStudio");
+    fs::create_dir_all(&studio)?;
+    let (rooms, id) = Catalog::edit(&studio, None, "Other")?;
+    let extra = rooms.path(&studio, id)?;
+    fs::create_dir_all(&extra)?;
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/templates/PetStreet.orange-cards");
+    let mut deck = storage::read(&example)?;
+    fs::copy(&example, studio.join(storage::FILE))?;
+    deck.cards.truncate(2);
+    deck.cards[0].text = "private room text".into();
+    fs::write(extra.join(storage::FILE), serde_json::to_vec(&deck)?)?;
+    let backup = temp.path().join("backup");
+    run("--backup-profile", &root, &backup)?;
+    run("--verify-backup", &root, &backup)?;
+    let report = temp.path().join("inventory.json");
+    inspect(&backup, &report)?;
+    let bytes = fs::read_to_string(report)?;
+    assert!(!bytes.contains("private room text"));
+    let status: serde_json::Value = serde_json::from_str(&bytes)?;
+    assert_eq!(status["contents"]["card_decks"], 2);
+    assert_eq!(status["contents"]["prepared_cards"], 6);
+    fs::rename(&root, temp.path().join("source"))?;
+    run("--restore-profile", &root, &backup)?;
+    assert_eq!(
+        storage::read(&studio.join(storage::FILE))?,
+        storage::read(&example)?
+    );
+    assert_eq!(storage::read(&extra.join(storage::FILE))?, deck);
+    fs::write(backup.join("SceneStudio").join(storage::FILE), b"{}")?;
+    assert!(run("--verify-backup", &root, &backup).is_err());
+    fs::write(studio.join(storage::FILE), b"{}")?;
+    let invalid = temp.path().join("invalid");
+    assert!(run("--backup-profile", &root, &invalid).is_err() && !invalid.exists());
+    Ok(())
+}
+
+#[test]
 fn backup_restores_per_room_playlists_and_flags_stale_refs_without_losing_them() -> Result<()> {
     use crate::production::playlist::preset::{Preset, ROOM_FILE};
     use crate::scene_studio::rooms::Catalog;

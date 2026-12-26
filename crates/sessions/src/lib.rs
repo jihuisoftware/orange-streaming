@@ -310,9 +310,25 @@ impl Entry {
                 "source_lost" => "评论来源断开",
                 "controller_lost" => "上屏授权到期",
                 "detached" => "后台交接",
+                "paused" => "暂停信息卡轮播",
+                "resumed" => "继续信息卡轮播",
+                "advanced" => "提前切入",
+                "gap" => "进入空档",
+                "complete" => "信息卡轮播结束",
                 _ => return None,
             };
-            let origin = if msg["origin"].is_null() {
+            let origin = if let Some(index) = msg["item"]["index"].as_u64() {
+                let total = msg["item"]["total"].as_u64()?;
+                let round = msg["item"]["round"].as_u64()?;
+                if index == 0
+                    || index > total
+                    || total > orange_program::scene::card::deck::MAX_CARDS as u64
+                    || round == 0
+                {
+                    return None;
+                }
+                format!("第 {round} 轮 · 第 {index}/{total} 张")
+            } else if msg["origin"].is_null() {
                 "手动".to_owned()
             } else {
                 let tag: orange_program::scene::card::Origin =

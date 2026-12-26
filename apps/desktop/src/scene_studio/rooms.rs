@@ -326,7 +326,7 @@ impl Panel {
         let mut switch = None;
         egui::Window::new("独立工作台 · 房间管理").open(&mut visible)
         .default_width(500.).resizable(true).vscroll(true).show(ctx,|ui|{
-            ui.label("各房间单独保存场景、轮播设置、主持人节目单和场次记录。同一房间只能在一个窗口编辑。");
+            ui.label("各房间单独保存场景、轮播设置、信息卡、主持人节目单和场次记录。同一房间只能在一个窗口编辑。");
             ui.horizontal_wrapped(|ui|{
                 ui.label("当前房间");
                 ui.add(egui::TextEdit::singleline(&mut self.rename).char_limit(48).desired_width(210.));
@@ -350,7 +350,7 @@ impl Panel {
             });
             if !can_switch{
                 self.confirm=None;
-                ui.weak("请先结束输出并处理未保存的场景、轮播或主持草稿，也可用新窗口打开其他房间。");
+                ui.weak("请先结束输出并处理未保存的场景、轮播、信息卡或主持草稿，也可用新窗口打开其他房间。");
             }
             if !self.message.is_empty(){ui.colored_label(ui.visuals().warn_fg_color,&self.message);}
             if self.activity.failed{ui.weak("暂时无法读取其他房间的播出状态。");}
@@ -488,6 +488,50 @@ mod tests {
         );
         assert!(desk.switch_room(1).is_err());
         assert_eq!(desk.rooms.id, 2);
+    }
+
+    #[test]
+    fn card_edits_block_switches_and_the_library_stays_in_the_original_room() {
+        use crate::production::card_deck::storage;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/templates/PetStreet.orange-cards");
+        fs::copy(example, root.join(storage::FILE)).unwrap();
+        let (_, second) = Catalog::edit(root, None, "other room").unwrap();
+        let mut studio = Studio::new(root).unwrap();
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        interact(
+            &ctx,
+            &mut studio,
+            &["录制与推流", "信息卡编排 · 4 张", "复制选中卡"],
+            "保存本房间卡组",
+        );
+        assert!(studio.production.unsaved_cards());
+        assert!(studio.switch_room(second).is_err());
+        interact(
+            &ctx,
+            &mut studio,
+            &["保存本房间卡组"],
+            "已保存。下场仍须确认上屏。",
+        );
+        assert!(!studio.production.busy() && !studio.production.unsaved_cards());
+        let saved = storage::read(&root.join(storage::FILE)).unwrap();
+        assert_eq!(saved.cards.len(), 5);
+        assert_eq!(saved.cards[0], saved.cards[1]);
+        interact(
+            &ctx,
+            &mut studio,
+            &["下移卡片", "撤销卡组修改"],
+            "信息卡编排 · 5 张",
+        );
+        assert!(studio.can_switch());
+        studio.switch_room(second).unwrap();
+        assert!(!root.join("rooms/2").join(storage::FILE).exists());
+        studio.switch_room(1).unwrap();
+        assert!(studio.can_switch());
+        assert_eq!(storage::read(&root.join(storage::FILE)).unwrap(), saved);
     }
 
     #[test]

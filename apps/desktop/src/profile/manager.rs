@@ -24,11 +24,11 @@ pub(crate) fn launch() -> std::io::Result<()> {
 enum Task {
     Backup(PathBuf),
     Verify(PathBuf),
-    Restore(Verified, bool),
+    Restore(Box<Verified>, bool),
     Repair(Repair),
 }
 enum Finished {
-    Checked(Verified, bool),
+    Checked(Box<Verified>, bool),
     Applied(Outcome),
 }
 impl Task {
@@ -51,9 +51,9 @@ impl Task {
                         folder.display()
                     )
                 })?;
-                Finished::Checked(checked, true)
+                Finished::Checked(Box::new(checked), true)
             }
-            Self::Verify(folder) => Finished::Checked(Verified::read(folder)?, false),
+            Self::Verify(folder) => Finished::Checked(Box::new(Verified::read(folder)?), false),
             Self::Restore(backup, had_profile) => {
                 Finished::Applied(restore::apply(root, &backup, had_profile)?)
             }
@@ -74,7 +74,7 @@ struct Manager {
     background: Option<crate::production::worker::rescue::Panel>,
     root: PathBuf,
     job: Option<Job>,
-    backup: Option<Verified>,
+    backup: Option<Box<Verified>>,
     confirm: Option<bool>,
     trusted: bool,
     notice: String,
@@ -320,6 +320,12 @@ impl Manager {
                 "场景轮播 {} 份 · {} 项",
                 data.playlists, data.playlist_entries
             ));
+            if data.card_decks > 0 {
+                ui.label(format!(
+                    "信息卡组 {} 份 · {} 张，包含文字原文",
+                    data.card_decks, data.prepared_cards
+                ));
+            }
             if data.stale_playlists > 0 {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,

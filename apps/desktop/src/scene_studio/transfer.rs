@@ -5,8 +5,12 @@ use super::{
 };
 #[cfg(test)]
 pub(crate) mod tests;
+use crate::production::card_deck::storage as cards;
 use crate::production::{self, host::Plan, playlist::preset::Preset};
-use orange_program::{scene::Input, video::Profile};
+use orange_program::{
+    scene::{Input, card::deck::Deck as CardDeck},
+    video::Profile,
+};
 use orange_sessions::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -20,9 +24,15 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"ORROOM01";
-// The old header is byte-for-byte unchanged without a saved playlist.
+// Preserve the original bytes when neither optional attachment is selected.
 // Older readers must reject a packet they cannot restore completely.
 const WITH_PLAYLIST: &[u8; 8] = b"ORROOM02";
+const WITH_CARDS: &[u8; 8] = b"ORROOM03";
+fn card_field<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<CardDeck>, D::Error> {
+    CardDeck::deserialize(d).map(Some)
+}
 fn playlist_field<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<Preset>, D::Error> {
@@ -43,6 +53,12 @@ struct Header {
         deserialize_with = "playlist_field"
     )]
     playlist: Option<Preset>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "card_field"
+    )]
+    cards: Option<CardDeck>,
 }
 fn builtin(digest: &str) -> bool {
     BUILTINS
@@ -89,6 +105,9 @@ impl Header {
         if let Some(list) = &self.playlist {
             list.check(&self.deck.scenes)?;
         }
+        if let Some(cards) = &self.cards {
+            cards.validate()?;
+        }
         self.video.validate()?;
         if self.video.encoder.is_some()
             || !self.presenter.valid()
@@ -109,7 +128,7 @@ impl Header {
     fn read(input: &mut impl Read) -> Result<Self> {
         let mut magic = [0; 8];
         input.read_exact(&mut magic)?;
-        if &magic != MAGIC && &magic != WITH_PLAYLIST {
+        if &magic != MAGIC && &magic != WITH_PLAYLIST && &magic != WITH_CARDS {
             return Err("房间包格式或版本不支持".into());
         }
         let data = field(input, MAX_HEADER)?;
@@ -119,20 +138,25 @@ impl Header {
             return Err("房间清单校验失败".into());
         }
         let header: Self = serde_json::from_slice(&data)?;
-        if (&magic == WITH_PLAYLIST) != header.playlist.is_some() {
-            return Err("房间版本与轮播清单不一致".into());
+        if &magic != header.magic() {
+            return Err("房间包版本与轮播或卡组清单不一致".into());
         }
         header.validate()?;
         Ok(header)
     }
-    fn write(&self, out: &mut impl Write) -> Result<()> {
-        self.validate()?;
-        let data = serde_json::to_vec(self)?;
-        out.write_all(if self.playlist.is_some() {
+    fn magic(&self) -> &'static [u8; 8] {
+        if self.cards.is_some() {
+            WITH_CARDS
+        } else if self.playlist.is_some() {
             WITH_PLAYLIST
         } else {
             MAGIC
-        })?;
+        }
+    }
+    fn write(&self, out: &mut impl Write) -> Result<()> {
+        self.validate()?;
+        let data = serde_json::to_vec(self)?;
+        out.write_all(self.magic())?;
         put(out, &data, MAX_HEADER)?;
         out.write_all(&Sha256::digest(&data))?;
         Ok(())
@@ -222,6 +246,9 @@ pub(crate) struct Outgoing {
     profile: PathBuf,
     selected: Option<Asset>,
     playlist_note: Option<&'static str>,
+    // Keep saved text out of the header until the operator opts in.
+    available_cards: Option<CardDeck>,
+    card_note: Option<&'static str>,
 }
 impl Outgoing {
     fn export(mut self, path: &Path, embed: bool, cancel: &AtomicBool) -> Result<()> {
@@ -322,6 +349,9 @@ impl Incoming {
             .presenter
             .save(&staging.path().join("presenter.json"))?;
         production::save_video(&staging.path().join("video.json"), &header.video)?;
+        if let Some(deck) = &header.cards {
+            cards::install(deck, staging.path())?;
+        }
         if let Some(list) = &header.playlist {
             list.install(staging.path(), &header.deck.scenes)?;
         }
@@ -384,11 +414,14 @@ impl Outgoing {
                 video,
                 actors: Default::default(),
                 playlist: None,
+                cards: None,
             },
             store: ImageStore::new(profile),
             profile: profile.into(),
             selected: Some(actor.asset),
             playlist_note: None,
+            available_cards: None,
+            card_note: None,
         })
     }
     fn studio(studio: &Studio) -> Result<Self> {
@@ -411,6 +444,16 @@ impl Outgoing {
             Ok(None) => (None, None),
             Err(_) => (None, Some("无法读取已保存的轮播，本次只导出其他房间内容。")),
         };
+        let (available_cards, card_note) = match cards::existing(&folder.join(cards::FILE)) {
+            Ok(list) => (
+                list,
+                studio
+                    .production
+                    .unsaved_cards()
+                    .then_some("信息卡有未保存的修改，移交只能选用已保存版本。"),
+            ),
+            Err(_) => (None, Some("无法读取已保存的卡组，本次只移交其他房间内容。")),
+        };
         let mut presenter = Plan::load(&folder.join("presenter.json"))?;
         let selected = studio.editor.programme_host().cloned();
         if let Some(actor) = &selected {
@@ -421,6 +464,7 @@ impl Outgoing {
                 title: catalog.name(studio.rooms.id)?.to_owned(),
                 deck,
                 playlist,
+                cards: None,
                 video: production::load_video(&folder.join("video.json"))?,
                 presenter,
                 actors: Default::default(),
@@ -428,6 +472,8 @@ impl Outgoing {
             store: ImageStore::new(root),
             profile: root.parent().ok_or("房间资料路径无效")?.into(),
             selected,
+            available_cards,
+            card_note,
             playlist_note: playlist_note.or_else(|| {
                 studio
                     .production
@@ -437,6 +483,30 @@ impl Outgoing {
         })
     }
 }
+fn describe_cards(ui: &mut egui::Ui, deck: &CardDeck) {
+    ui.label(format!(
+        "含 {} 张信息卡原文，需用 0.2.103 或更新版本打开。导入不会启动轮播。",
+        deck.cards.len()
+    ));
+    ui.collapsing("核对卡组文字与时长", |ui| {
+        for (i, card) in deck.cards.iter().enumerate() {
+            ui.label(format!(
+                "{}. {} {} · {} 秒",
+                i + 1,
+                card.title,
+                card.text,
+                card.seconds
+            ));
+        }
+        let repeat = if deck.rounds == 0 {
+            "持续循环".to_owned()
+        } else {
+            format!("{} 轮", deck.rounds)
+        };
+        ui.weak(format!("{repeat} · 卡片间隔 {} 秒", deck.gap_seconds));
+    });
+}
+
 enum Done {
     Read(Box<Incoming>),
     Exported,
@@ -452,6 +522,7 @@ pub(crate) struct Panel {
     busy: Option<Work>,
     outgoing: Option<Box<Outgoing>>,
     include_playlist: bool,
+    include_cards: bool,
     incoming: Option<Box<Incoming>>,
     embed: bool,
     note: String,
@@ -471,6 +542,7 @@ impl Panel {
         self.visible = true;
         self.embed = false;
         self.outgoing = None;
+        self.include_cards = false;
         self.note.clear();
         match source {
             Ok(room) => {
@@ -583,16 +655,27 @@ impl Panel {
             if let Some(note) = source.playlist_note {
                 ui.colored_label(ui.visuals().warn_fg_color, note);
             }
+            if let Some(note) = source.card_note {
+                ui.colored_label(ui.visuals().warn_fg_color, note);
+            }
+            if let Some(deck) = &source.available_cards {
+                ui.checkbox(&mut self.include_cards, "同时移交已保存的卡组和文字原文");
+                if self.include_cards {
+                    describe_cards(ui, deck);
+                }
+            }
             if let Some(list) = &source.header.playlist {
                 ui.checkbox(&mut self.include_playlist, "包含本房间保存的轮播");
                 if self.include_playlist {
                     list.describe(ui, &source.header.deck.scenes);
-                    ui.weak(format!(
-                        "含轮播的房间包需要 {} 或更新版本。接收端仍须自行确认开播和轮播。",
-                        list.minimum_room_reader()
-                    ));
+                    if !self.include_cards {
+                        ui.weak(format!(
+                            "含轮播的房间包需要 {} 或更新版本。接收端仍须自行确认开播和轮播。",
+                            list.minimum_room_reader()
+                        ));
+                    }
                 } else {
-                    ui.weak("将导出兼容旧版的房间包，不包含轮播。原房间的轮播设置不变。");
+                    ui.weak("本次不包含场景轮播，原房间设置不变。");
                 }
             }
             ui.label("使用打开移交窗口时已保存的草稿。包括隐藏图层原件、开场词、节目单、未审核资料与角色设定，请先确认有权移交。");
@@ -613,6 +696,9 @@ impl Panel {
                     path.set_extension("orange-room");
                 }
                 let mut source = self.outgoing.take().unwrap();
+                if self.include_cards {
+                    source.header.cards = source.available_cards.take();
+                }
                 if !self.include_playlist {
                     source.header.playlist = None;
                 }
@@ -629,6 +715,9 @@ impl Panel {
         };
         if let Some(import) = &mut self.incoming {
             import.header.describe(ui);
+            if let Some(deck) = &import.header.cards {
+                describe_cards(ui, deck);
+            }
             if let Some(list) = &import.header.playlist {
                 list.describe(ui, &import.header.deck.scenes);
                 ui.weak("轮播将保存在新房间中，打开后不会自动启动。");

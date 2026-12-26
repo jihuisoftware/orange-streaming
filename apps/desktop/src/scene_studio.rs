@@ -272,6 +272,7 @@ impl Studio {
             && !self.editor.pending()
             && !self.production.unsaved_host()
             && !self.production.unsaved_playlist()
+            && !self.production.unsaved_cards()
             && self.loading.is_none()
     }
     fn switch_room(&mut self, id: i64) -> Result<()> {
@@ -389,6 +390,7 @@ impl Studio {
             && (self.editor.pending()
                 || self.production.unsaved_host()
                 || self.production.unsaved_playlist()
+                || self.production.unsaved_cards()
                 || self.loading.is_some()
                 || self.production.busy())
         {
@@ -415,12 +417,16 @@ impl Studio {
                         "选择结束本场将停止录像和所有推流，等待录像收尾。",
                     );
                 }
+                if self.production.unsaved_cards(){
+                    ui.colored_label(ui.visuals().warn_fg_color,"信息卡编排尚未保存，请返回「本机场景 → 信息卡编排」保存。");
+                }
                 if self.production.unsaved_playlist(){
                     ui.colored_label(ui.visuals().warn_fg_color,"轮播设置尚未保存到本房间。可返回「本机场景 → 场景轮播」保存。");
                 }
                 if self.editor.pending()
                     || self.production.unsaved_host()
                     || self.production.unsaved_playlist()
+                || self.production.unsaved_cards()
                     || self.loading.is_some()
                 {
                     ui.label(
@@ -440,7 +446,7 @@ impl Studio {
                 });
                 if self.production.may_keep(){
                     ui.separator();
-                    ui.label("后台继续会保留已启用的摄像头、窗口、屏幕、麦克风和系统声音采集，录像、推流、已确认的自动切场、场景轮播和定时结束继续执行。轮播准备下一项时可能提前接入该项的采集设备。未确认的预载会释放，评论连接和监听会断开。请用原用户重新打开本房间接管或下播。");
+                    ui.label("后台继续会保留已启用的摄像头、窗口、屏幕、麦克风和系统声音采集，录像、推流、已确认的自动切场、场景轮播和定时结束继续执行。轮播准备下一项时可能提前接入该项的采集设备。未确认的预载会释放，信息卡和卡组将撤下，评论连接和监听会断开。请用原用户重新打开本房间接管或下播。");
                     ui.checkbox(&mut self.keep_consent,"我确认关闭窗口后继续采集和输出");
                     if ui.add_enabled(self.keep_consent,egui::Button::new("后台继续并关闭窗口")).clicked(){
                         self.keep_consent=false;

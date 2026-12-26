@@ -1,6 +1,8 @@
 //! Live cards belong to the independent scene programme. Text is consumed
 //! on the preparation thread. Only bounded raster images reach the clock.
+mod rotation;
 use crate::{Room, monitor};
+use orange_program::scene::card::deck::{Deck, Edit};
 use orange_program::{
     canvas::Canvas,
     scene::card::{Graphic, Origin, Spec},
@@ -22,7 +24,32 @@ pub struct Show {
     pub scene: u64,
     issued_ms: u64,
     pub origin: Option<Origin>,
-    pub spec: Spec,
+    spec: Content,
+}
+
+// Preserve the original single-card wire format. A deck is never a
+// moderation lease and cannot carry a viewer identity.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Content {
+    One(Spec),
+    Rotation(Deck),
+}
+impl Content {
+    fn validate(&self, origin: Option<Origin>) -> Result<()> {
+        match self {
+            Self::One(spec) => spec.validate(origin),
+            Self::Rotation(d) if origin.is_none() => d.validate(),
+            Self::Rotation(_) => Err("live comments cannot be scheduled"),
+        }
+    }
+}
+struct Rotation {
+    // The deck identity survives slide changes so other cards can be
+    // reviewed while it runs. Transport buttons address one exact step.
+    revision: u64,
+    clock: rotation::Clock,
+    slides: Vec<Arc<Images>>,
 }
 struct Images {
     wide: Graphic,
@@ -50,6 +77,7 @@ struct Active {
     renewed: Instant,
     start: Option<u64>,
     images: Arc<Images>,
+    rotation: Option<Rotation>,
 }
 
 #[derive(Default)]
@@ -62,8 +90,17 @@ struct State {
 impl State {
     fn event(&self, action: &str) {
         if let Some(card) = &self.current {
+            let item = card.rotation.as_ref().map(|r| {
+                let (index, round) = r
+                    .clock
+                    .cursor()
+                    .map_or((r.slides.len(), u64::from(r.clock.rounds)), |c| {
+                        (c.index + 1, c.round)
+                    });
+                json!({"index":index,"total":r.slides.len(),"round":round})
+            });
             monitor::report(
-                json!({"card_event":{"action":action,"revision":self.revision,
+                json!({"card_event":{"item":item,"action":action,"revision":self.revision,
                 "sample_48k":self.sample,"origin":card.origin,"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
@@ -79,12 +116,14 @@ impl State {
 pub struct Controller {
     state: Mutex<State>,
     created: Instant,
+    preparation: Arc<tokio::sync::Semaphore>,
 }
 impl Default for Controller {
     fn default() -> Self {
         Self {
             state: Default::default(),
             created: Instant::now(),
+            preparation: Arc::new(tokio::sync::Semaphore::new(1)),
         }
     }
 }
@@ -97,14 +136,23 @@ impl Controller {
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
         let mut value = json!({"revision":s.revision,"now_ms":self.created.elapsed().as_millis() as u64,"last":s.last});
+        value["deck_version"] = json!(1);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
             value["origin"] = json!(c.origin);
             value["start_sample_48k"] = json!(c.start);
-            value["remaining_ms"] = json!(c.images.duration.map(|n| {
-                n.saturating_sub(s.sample.saturating_sub(c.start.unwrap_or(s.sample)))
-                    .div_ceil(48)
-            }));
+            if let Some(r) = &c.rotation
+                && let Some(cur) = r.clock.cursor()
+            {
+                value["rotation"] = json!({"revision":r.revision,"index":cur.index+1,"total":r.slides.len(),"round":cur.round,
+                    "rounds":r.clock.rounds,"paused":r.clock.paused,"gap":cur.gap,"pending":r.clock.pending.is_some()});
+                value["remaining_ms"] = json!(cur.remaining.div_ceil(48));
+            } else {
+                value["remaining_ms"] = json!(c.images.duration.map(|n| {
+                    n.saturating_sub(s.sample.saturating_sub(c.start.unwrap_or(s.sample)))
+                        .div_ceil(48)
+                }));
+            }
         }
         value
     }
@@ -136,9 +184,35 @@ impl Controller {
             return Err("card source changed");
         }
         let resolution = room.config.video.resolution;
-        let images = tokio::task::spawn_blocking(move || Self::prepare(&edit.spec, resolution))
-            .await
-            .map_err(|_| "card unavailable")??;
+        // One bounded preparation per room, even after a control timeout.
+        let permit = controller
+            .preparation
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| "card unavailable")?;
+        let (images, rotation) = tokio::task::spawn_blocking(move || -> Result<_> {
+            let _permit = permit;
+            match edit.spec {
+                Content::One(spec) => Ok((Arc::new(Self::prepare(&spec, resolution)?), None)),
+                Content::Rotation(deck) => {
+                    let slides = deck
+                        .cards
+                        .iter()
+                        .map(|card| Self::prepare(card, resolution).map(Arc::new))
+                        .collect::<Result<Vec<_>>>()?;
+                    Ok((
+                        slides[0].clone(),
+                        Some(Rotation {
+                            revision: 0,
+                            clock: rotation::Clock::new(&deck),
+                            slides,
+                        }),
+                    ))
+                }
+            }
+        })
+        .await
+        .map_err(|_| "card unavailable")??;
         // Font loading takes no live-state locks. Check the original approval
         // against the actual programme again after preparing both images.
         let gate = room.standby.permit()?;
@@ -173,7 +247,8 @@ impl Controller {
             gate: edit.gate,
             start: None,
             renewed: controller.created + Duration::from_millis(edit.issued_ms),
-            images: Arc::new(images),
+            images,
+            rotation,
         });
         Ok(s.revision)
     }
@@ -208,6 +283,15 @@ impl Controller {
         }
         true
     }
+    pub fn edit(&self, id: &str, expected: u64, op: Edit) -> bool {
+        let mut state = self.state.lock().unwrap();
+        state
+            .current
+            .as_mut()
+            .filter(|c| c.id == id)
+            .and_then(|c| c.rotation.as_mut())
+            .is_some_and(|r| r.revision == expected && r.clock.request(op))
+    }
     pub fn detach(&self) {
         // Invalidate even a show request still being rasterized.
         let mut s = self.state.lock().unwrap();
@@ -237,7 +321,7 @@ impl Controller {
             Some("covered")
         } else if !ready {
             Some("scene_changed")
-        } else if card.images.duration.is_some_and(|n| elapsed >= n) {
+        } else if card.rotation.is_none() && card.images.duration.is_some_and(|n| elapsed >= n) {
             Some("expired")
         } else if card.origin.is_some() && card.renewed.elapsed() >= LEASE {
             Some("controller_lost")
@@ -250,13 +334,34 @@ impl Controller {
             s.remove(why);
             return None;
         }
-        if card.start.is_none() {
-            s.current.as_mut()?.start = Some(sample);
-            s.event("shown");
+        let first = card.start.is_none();
+        let c = s.current.as_mut()?;
+        if first {
+            c.start = Some(sample);
         }
-        Some(Frame {
-            images: Arc::clone(&s.current.as_ref()?.images),
-            elapsed,
+        let mut at = elapsed;
+        let mut in_gap = false;
+        let mut action = first.then_some("shown");
+        if let Some(r) = &mut c.rotation {
+            action = r.clock.tick(sample);
+            let Some(cur) = r.clock.cursor() else {
+                s.remove("complete");
+                return None;
+            };
+            if action.is_some() {
+                r.revision += 1;
+                c.images = r.slides[cur.index].clone();
+            }
+            at = cur.elapsed;
+            in_gap = cur.gap;
+        }
+        let images = Arc::clone(&c.images);
+        if let Some(what) = action {
+            s.event(what);
+        }
+        (!in_gap).then_some(Frame {
+            images,
+            elapsed: at,
         })
     }
 }
@@ -277,6 +382,7 @@ mod tests {
         let start = Instant::now() - Duration::from_secs(10);
         let controller = Controller {
             created: start,
+            preparation: Arc::new(tokio::sync::Semaphore::new(1)),
             state: Mutex::new(State {
                 revision: 1,
                 current: Some(Active {
@@ -290,6 +396,7 @@ mod tests {
                     renewed: start + Duration::from_secs(9),
                     start: Some(48_000),
                     images: Arc::new(images),
+                    rotation: None,
                 }),
                 ..Default::default()
             }),

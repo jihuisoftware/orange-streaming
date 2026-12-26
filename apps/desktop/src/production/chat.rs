@@ -1,6 +1,6 @@
 //! Live-only operator inbox. Disconnect on session end, clear on revocation,
 //! and never include message text in a draft, scene bundle or journal.
-mod cards;
+pub(crate) mod cards;
 mod collector;
 mod inbox;
 mod panel;

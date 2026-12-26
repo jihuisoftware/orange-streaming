@@ -94,6 +94,8 @@ struct Contents {
     playlists: u64,
     playlist_entries: u64,
     stale_playlists: u64,
+    card_decks: u64,
+    prepared_cards: u64,
 }
 
 #[derive(Default)]
@@ -267,6 +269,20 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                     locks.push(lock);
                 }
                 let draft = src.join("draft.json");
+                let cards = src.join(crate::production::card_deck::storage::FILE);
+                if exists(&cards, false)? {
+                    if fs::metadata(&cards)?.len()
+                        > crate::production::card_deck::storage::MAX_BYTES
+                    {
+                        return Err("信息卡文件过大".into());
+                    }
+                    files.file(base, output, &cards, false)?;
+                    let deck = crate::production::card_deck::storage::read(
+                        &dst.join(crate::production::card_deck::storage::FILE),
+                    )?;
+                    files.contents.card_decks += 1;
+                    files.contents.prepared_cards += deck.cards.len() as u64;
+                }
                 let playlist = src.join(crate::production::playlist::preset::ROOM_FILE);
                 let list = if exists(&playlist, false)? {
                     if fs::metadata(&playlist)?.len()

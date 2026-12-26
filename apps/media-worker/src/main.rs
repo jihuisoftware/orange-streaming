@@ -50,6 +50,11 @@ enum Command {
     ShowCard {
         edit: cards::Show,
     },
+    EditCardDeck {
+        id: String,
+        expected: u64,
+        operation: orange_program::scene::card::deck::Edit,
+    },
     HideCard {
         id: String,
     },
@@ -374,7 +379,10 @@ fn control(
         return serde_json::json!({"error":"native programme is not ready"});
     }
     match cmd {
-        Command::ShowCard { .. } | Command::HideCard { .. } | Command::RenewCard { .. } => {
+        Command::EditCardDeck { .. }
+        | Command::ShowCard { .. }
+        | Command::HideCard { .. }
+        | Command::RenewCard { .. } => {
             serde_json::json!({"error":"use authenticated session management"})
         }
         Command::ReplaceBackup { .. } => serde_json::json!({"error":"standby unavailable"}),
@@ -897,6 +905,23 @@ async fn management_reply(
             Err(reason) => serde_json::json!({"error":reason}),
         };
         return socket.write_all(format!("{response}\n").as_bytes()).await;
+    }
+    if let Command::EditCardDeck {
+        id,
+        expected,
+        operation,
+    } = cmd
+    {
+        let updated = room
+            .cards
+            .as_ref()
+            .is_some_and(|c| c.edit(&id, expected, operation));
+        let reply = if updated {
+            serde_json::json!({"deck_updated":true})
+        } else {
+            serde_json::json!({"error":"card changed"})
+        };
+        return socket.write_all(format!("{reply}\n").as_bytes()).await;
     }
     let update = match &cmd {
         Command::HideCard { id } => Some((id, None)),

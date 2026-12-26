@@ -98,7 +98,9 @@ impl Desk {
                 active.len(),
                 routes.len()
             ));
-            if s["card"]["id"].is_string() {
+            if s["card"]["rotation"].is_object() {
+                ui.weak("已批准的整组信息卡会继续在新目标上轮播，包括当前空档后的卡片。");
+            } else if s["card"]["id"].is_string() {
                 ui.weak("当前信息卡也会出现在新启用的目标上，请先核对节目监看。");
             }
             if !available {

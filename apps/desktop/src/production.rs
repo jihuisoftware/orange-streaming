@@ -5,6 +5,7 @@ mod background;
 pub(crate) mod backup;
 pub(crate) mod capacity;
 mod chat;
+pub(crate) use chat::cards::deck as card_deck;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
 pub(crate) mod end_timer;
@@ -133,6 +134,7 @@ pub(crate) struct Panel {
     timer: end_timer::Panel,
     active: Option<worker::Run>,
     chat: chat::Desk,
+    card_deck: card_deck::Panel,
     viewer: monitor::View,
     #[cfg(any(windows, target_os = "macos"))]
     observations: crate::viewing::Editor,
@@ -268,6 +270,7 @@ impl Panel {
             planner: Default::default(),
             timer: Default::default(),
             chat: Default::default(),
+            card_deck: Default::default(),
             viewer: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
             observations: Default::default(),
@@ -289,6 +292,7 @@ impl Panel {
         self.timer = Default::default();
         self.room_id = id;
         self.playlist = playlist::Panel::for_room(path);
+        self.card_deck = card_deck::Panel::for_room(path);
         #[cfg(windows)]
         {
             self.saved_targets = saved_targets::Local::for_room(path, id);
@@ -315,6 +319,9 @@ impl Panel {
     #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn preferred_actor(&self) -> Option<&str> {
         self.host.preferred_actor()
+    }
+    pub(crate) fn unsaved_cards(&self) -> bool {
+        self.card_deck.dirty()
     }
     pub(crate) fn unsaved_playlist(&self) -> bool {
         self.playlist.dirty()
@@ -486,6 +493,9 @@ impl Panel {
             }
         }
         ui.toggle_value(&mut self.open, "录制与推流");
+        if self.unsaved_cards() {
+            ui.weak("卡组未保存");
+        }
         if self.unsaved_playlist() {
             ui.weak("轮播未保存")
                 .on_hover_text("在本机场景的「场景轮播」中保存到房间或撤销修改。");
@@ -710,10 +720,12 @@ impl Panel {
         }
         if !self.open || self.external || cover || self.ending {
             self.transition_preview.close();
+            self.card_deck.cancel_review();
         }
         let voice = state.as_ref().filter(|status| {
             allow_take
                 && !self.chat.editing_card()
+                && !self.card_deck.reviewing()
                 && self.open
                 && !self.external
                 && self.host.enabled
@@ -837,6 +849,13 @@ impl Panel {
                 true,
             );
             self.playlist.show(ui, editor, None, true);
+            self.card_deck.show(
+                ui,
+                self.profile.resolution,
+                self.host.studio_materials(),
+                None,
+                false,
+            );
             if self.host.enabled {
                 self.speaker.prepare_model(ui);
             }
@@ -1318,6 +1337,16 @@ impl Panel {
             self.host.studio_materials()
         };
         self.chat.graphics(ui, s, run, materials);
+        let card_resolution =
+            serde_json::from_value(s["programme"]["profile"]["resolution"].clone())
+                .unwrap_or(self.profile.resolution);
+        self.card_deck.show(
+            ui,
+            card_resolution,
+            materials,
+            Some((run, s)),
+            self.chat.editing_card(),
+        );
         crate::relay::transitions::progress(ui, &scene["transition"]);
         if scene["take_failed"] == true {
             ui.colored_label(
@@ -1372,7 +1401,10 @@ impl Panel {
                             manual,
                             true,
                             "切到预览",
-                            allow_take && !previewing && !self.chat.editing_card(),
+                            allow_take
+                                && !previewing
+                                && !self.chat.editing_card()
+                                && !self.card_deck.reviewing(),
                         )
                     })
                     .inner;

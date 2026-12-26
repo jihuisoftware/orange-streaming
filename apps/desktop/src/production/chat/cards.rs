@@ -1,6 +1,7 @@
 //! Manual notes and moderated comments use the same two-step operator
 //! workflow. The worker receives only the approved card, never a row handle,
 //! author, provider message ID or draft.
+pub(crate) mod deck;
 use super::{RowId, Source, connection, now};
 use crate::production::{nonce, worker::Run};
 use eframe::egui;
@@ -174,7 +175,12 @@ impl Draft {
         self.note.clear();
         true
     }
-    fn edit(&mut self, ui: &mut egui::Ui, materials: &[orange_program::materials::Card]) {
+    fn edit(
+        &mut self,
+        ui: &mut egui::Ui,
+        materials: &[orange_program::materials::Card],
+        timed: bool,
+    ) {
         if let Some(pin) = self.pin {
             ui.strong(format!(
                 "目标 {} · 连接 #{} · 观众提问",
@@ -243,7 +249,7 @@ impl Draft {
             ui.selectable_value(&mut self.spec.position, Position::Lower, "下方");
         });
         ui.horizontal_wrapped(|ui| {
-            if self.pin.is_none() {
+            if self.pin.is_none() && !timed {
                 let mut hold = self.spec.seconds == 0;
                 if ui.checkbox(&mut hold, "保持到手动撤下").changed() {
                     self.spec.seconds = if hold { 0 } else { 10 };
@@ -413,7 +419,9 @@ impl Panel {
                 self.message.clear();
             }
             if let Some(id) = card["id"].as_str() {
-                let kind = if card["origin"].is_object() {
+                let kind = if card["rotation"].is_object() {
+                    "卡组"
+                } else if card["origin"].is_object() {
                     "观众提问"
                 } else {
                     "手动信息"
@@ -437,6 +445,7 @@ impl Panel {
             Some("scene_changed") => Some("切场期间信息卡未生效，请重新核对"),
             Some("covered") => Some("进入备用时已撤下信息卡"),
             Some("expired") => Some("信息卡已到时"),
+            Some("complete") => Some("卡组播放完毕，节目继续"),
             Some("hidden") => Some("信息卡已撤下"),
             _ => None,
         } {
@@ -476,7 +485,7 @@ impl Panel {
                         confirm = true;
                     }
                 } else {
-                    d.edit(ui, materials);
+                    d.edit(ui, materials, false);
                     if ui.button("预览横竖屏").clicked() {
                         d.note = d.review(ui.ctx(), s).err().unwrap_or_default().to_string();
                     }

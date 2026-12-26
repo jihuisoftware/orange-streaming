@@ -152,6 +152,83 @@ pub(super) fn exchange(stage: &str, dir: &Path) -> Value {
 }
 
 #[test]
+fn card_deck_is_opt_in_and_validated_for_rooms_with_or_without_a_playlist() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("base.orange-room");
+    original(tmp.path()).export(&base, true, &RUN).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let source = open(folder.path(), &base);
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/templates/PetStreet.orange-cards");
+    let mut deck = cards::read(&fixture).unwrap();
+    deck.cards[0].title = "Private title".into();
+    let room_path = source.rooms.root.join("rooms/2");
+    cards::install(&deck, &room_path).unwrap();
+    let mut dialog = Panel {
+        include_cards: true,
+        ..Default::default()
+    };
+    dialog.export_selection(Outgoing::studio(&source));
+    assert!(!dialog.include_cards);
+    let outgoing = dialog.outgoing.take().unwrap();
+    assert!(outgoing.header.cards.is_none());
+    assert_eq!(outgoing.available_cards.as_ref(), Some(&deck));
+    let old = tmp.path().join("legacy.orange-room");
+    outgoing.export(&old, true, &RUN).unwrap();
+    assert_eq!(fs::read(&old).unwrap(), fs::read(&base).unwrap());
+
+    for include_playlist in [false, true] {
+        let mut outgoing = Outgoing::studio(&source).unwrap();
+        outgoing.header.cards = outgoing.available_cards.take();
+        if include_playlist {
+            outgoing.header.playlist = Some(list(&outgoing.header.deck, false));
+        }
+        let file = tmp
+            .path()
+            .join(format!("with-cards-{include_playlist}.orange-room"));
+        outgoing.export(&file, true, &RUN).unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(&bytes[..8], WITH_CARDS);
+        let dest = tempfile::tempdir().unwrap();
+        let created = open(dest.path(), &file);
+        assert!(!created.production.unsaved_cards() && !created.production.busy());
+        let reexport = Outgoing::studio(&created).unwrap();
+        assert_eq!(reexport.available_cards, Some(deck.clone()));
+        assert!(reexport.header.cards.is_none());
+        assert_eq!(reexport.header.playlist.is_some(), include_playlist);
+
+        let mut wrong = bytes.clone();
+        wrong[..8].copy_from_slice(if include_playlist {
+            WITH_PLAYLIST
+        } else {
+            MAGIC
+        });
+        fs::write(&file, &wrong).unwrap();
+        assert!(Incoming::preview(file.clone()).is_err());
+        let size = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+        let raw: Value = serde_json::from_slice(&bytes[12..12 + size]).unwrap();
+        for patch in [0, 1, 2, 3] {
+            let mut manifest = raw.clone();
+            match patch {
+                0 => {
+                    manifest.as_object_mut().unwrap().remove("cards");
+                }
+                1 => manifest["cards"] = Value::Null,
+                2 => manifest["cards"]["cards"][0]["origin"] = json!({"target":1,"connection":4}),
+                _ => manifest["cards"]["cards"][0]["seconds"] = json!(0),
+            }
+            let data = serde_json::to_vec(&manifest).unwrap();
+            let mut package = WITH_CARDS.to_vec();
+            put(&mut package, &data, MAX_HEADER).unwrap();
+            package.extend_from_slice(&Sha256::digest(&data));
+            package.extend_from_slice(&bytes[12 + size + 32..]);
+            fs::write(&file, package).unwrap();
+            assert!(Incoming::preview(file.clone()).is_err());
+        }
+    }
+}
+
+#[test]
 fn new_effects_survive_room_handoff_without_changing_the_original_format() {
     use orange_program::scene::transition::{Effect, Transition};
     let files = tempfile::tempdir().unwrap();

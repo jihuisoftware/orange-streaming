@@ -64,6 +64,7 @@ impl Context {
                 let mix = &s["mix"];
                 if scene["pending"] != false
                     || scene["media_pending"] != false
+                    || s["card"]["rotation"]["pending"] == true
                     || s["standby"]["pending"] != false
                     || s["handoff"]["pending"] == true
                     || mix["applied_version"] != mix["version"]

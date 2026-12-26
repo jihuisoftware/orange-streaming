@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.102 交付状态
+# Orange Streaming · 0.2.103 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.103 adds [room card decks](card-decks.md). Prepare a set before the show, import or export it, then confirm one card or a timed rotation. The example uses a Pet Street broadcast. Real-device, account and long-duration acceptance remain deferred.
 
 Version 0.2.102 adds [live cards](live-cards.md) for ordinary broadcasts and local recordings. Viewer cards require explicit approval and a current source connection. Real-channel and hardware acceptance remain deferred.
 

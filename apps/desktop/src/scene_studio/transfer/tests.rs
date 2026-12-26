@@ -81,6 +81,7 @@ fn fixture_header(base: &Path) -> Header {
         },
         actors: BTreeSet::new(),
         playlist: None,
+        cards: None,
     }
 }
 
@@ -91,6 +92,8 @@ fn original(base: &Path) -> Outgoing {
         store: ImageStore::new(base),
         selected: None,
         playlist_note: None,
+        available_cards: None,
+        card_note: None,
     }
 }
 

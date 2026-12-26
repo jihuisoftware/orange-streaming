@@ -182,6 +182,8 @@
 
 **0.2.102** · [Live cards](live-cards.md) support announcements, approved product and knowledge text, and moderated viewer questions. Operators review landscape and portrait layouts before showing a card. The local scene programme handles timing, cover and removal without an AI service.
 
+**0.2.103** · [Card decks](card-decks.md) connect pre-show preparation with timed on-air graphics. The independent studio supports reusable lists, single-card recall, timed rotation, review, backup and optional room handoff. The worker runs the confirmed list against the programme clock.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
