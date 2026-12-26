@@ -587,7 +587,10 @@ impl Panel {
                 ui.checkbox(&mut self.include_playlist, "包含本房间保存的轮播");
                 if self.include_playlist {
                     list.describe(ui, &source.header.deck.scenes);
-                    ui.weak("含轮播的房间包需要 0.2.98 或更新版本。接收端仍须自行确认开播和轮播。");
+                    ui.weak(format!(
+                        "含轮播的房间包需要 {} 或更新版本。接收端仍须自行确认开播和轮播。",
+                        list.minimum_room_reader()
+                    ));
                 } else {
                     ui.weak("将导出兼容旧版的房间包，不包含轮播。原房间的轮播设置不变。");
                 }

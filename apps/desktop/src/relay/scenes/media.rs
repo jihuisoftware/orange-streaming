@@ -515,6 +515,9 @@ impl Media {
         }
         true
     }
+    pub(super) fn image_store(&self) -> Load<ImageStore> {
+        self.store.clone()
+    }
     pub fn pictures(&self) -> &Pictures {
         self.pictures.as_ref().expect("resolved scene pictures")
     }

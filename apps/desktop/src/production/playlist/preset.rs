@@ -1,6 +1,7 @@
 //! The portable format contains an order and scene content fingerprints.
 //! Device choices, paths, names and runtime authorizations are never copied.
 use super::*;
+use orange_program::scene::transition::Effect;
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -31,7 +32,25 @@ fn digest(scene: &Scene) -> Result<String, &'static str> {
     Ok(format!("{:x}", Sha256::digest(&data)))
 }
 
+fn requires_new_effect(t: Transition) -> bool {
+    !matches!(
+        t.effect,
+        Effect::Cut | Effect::Dissolve | Effect::FadeBlack | Effect::WipeLeft | Effect::WipeRight
+    )
+}
+
 impl Preset {
+    pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self
+            .items
+            .iter()
+            .any(|e| requires_new_effect(e.entry.transition))
+        {
+            "0.2.101"
+        } else {
+            "0.2.98"
+        }
+    }
     pub(super) fn snapshot(panel: &Panel, scenes: &[Scene]) -> Result<Self, &'static str> {
         panel.check()?;
         let mut items = Vec::with_capacity(panel.entries.len());
@@ -246,6 +265,13 @@ impl Panel {
                     .into();
             }
         });
+        if self
+            .entries
+            .iter()
+            .any(|e| requires_new_effect(e.transition))
+        {
+            ui.weak("当前轮播使用了新转场，载入设置或还原备份需要 0.2.101 或更新版本。");
+        }
         ui.weak("设置只适用于内容匹配的房间。载入成功后替换当前列表，仍要单独确认开播和轮播。");
     }
 }

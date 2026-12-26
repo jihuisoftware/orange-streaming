@@ -1,5 +1,6 @@
 //! The transition clock runs on programme samples, never render wall time.
 use serde::{Deserialize, Serialize};
+mod motion;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -10,14 +11,36 @@ pub enum Effect {
     FadeBlack,
     WipeRight,
     WipeLeft,
+    FadeWhite,
+    WipeUp,
+    WipeDown,
+    PushLeft,
+    PushRight,
+    PushUp,
+    PushDown,
+    SplitOpen,
+    SplitClose,
+    IrisOpen,
+    IrisClose,
 }
 impl Effect {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 16] = [
         Self::Cut,
         Self::Dissolve,
         Self::FadeBlack,
         Self::WipeRight,
         Self::WipeLeft,
+        Self::FadeWhite,
+        Self::WipeUp,
+        Self::WipeDown,
+        Self::PushLeft,
+        Self::PushRight,
+        Self::PushUp,
+        Self::PushDown,
+        Self::SplitOpen,
+        Self::SplitClose,
+        Self::IrisOpen,
+        Self::IrisClose,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -26,6 +49,17 @@ impl Effect {
             Self::FadeBlack => "淡出到黑场",
             Self::WipeRight => "向右擦除",
             Self::WipeLeft => "向左擦除",
+            Self::FadeWhite => "淡出到白场",
+            Self::WipeUp => "向上擦除",
+            Self::WipeDown => "向下擦除",
+            Self::PushLeft => "向左推移",
+            Self::PushRight => "向右推移",
+            Self::PushUp => "向上推移",
+            Self::PushDown => "向下推移",
+            Self::SplitOpen => "从中间展开",
+            Self::SplitClose => "向中间合拢",
+            Self::IrisOpen => "圆形展开",
+            Self::IrisClose => "圆形收拢",
         }
     }
 }
@@ -89,6 +123,10 @@ impl Transition {
             return;
         }
         assert_eq!(old.len(), next.len());
+        if next.is_empty() {
+            return;
+        }
+        assert!(width > 0 && next.len().is_multiple_of(width * 4));
         match self.effect {
             Effect::Cut => {}
             Effect::WipeRight | Effect::WipeLeft => {
@@ -111,9 +149,9 @@ impl Transition {
                     *b = ((u16::from(*a) * (256 - gain) + u16::from(*b) * gain + 128) >> 8) as u8;
                 }
             }
-            Effect::FadeBlack => {
+            Effect::FadeBlack | Effect::FadeWhite => {
                 // An odd frame count (including the default 600 ms) would
-                // otherwise place black between two actual output frames.
+                // otherwise place the solid frame between two actual output frames.
                 let frame = rate.samples() as u64;
                 let middle = (duration / 2).div_ceil(frame) * frame;
                 let gain = if elapsed < middle {
@@ -122,12 +160,18 @@ impl Transition {
                 } else {
                     (elapsed - middle) * 256 / (duration - middle)
                 } as u16;
+                let base = if self.effect == Effect::FadeWhite {
+                    255 * (256 - gain)
+                } else {
+                    0
+                };
                 for pixel in next.as_chunks_mut::<4>().0 {
                     for channel in &mut pixel[..3] {
-                        *channel = ((u16::from(*channel) * gain + 128) >> 8) as u8;
+                        *channel = ((u16::from(*channel) * gain + base + 128) >> 8) as u8;
                     }
                 }
             }
+            effect => motion::paint(effect, elapsed, duration, width, old, next),
         }
     }
 }
@@ -161,8 +205,17 @@ mod tests {
                 let expected = match effect {
                     Effect::Dissolve => [100, 90, 40, 255],
                     Effect::FadeBlack => [0, 0, 0, 255],
-                    Effect::WipeRight if i % 4 < 2 => [0, 180, 40, 255],
-                    Effect::WipeLeft if i % 4 >= 2 => [0, 180, 40, 255],
+                    Effect::FadeWhite => [255; 4],
+                    Effect::WipeRight | Effect::PushRight if i % 4 < 2 => [0, 180, 40, 255],
+                    Effect::WipeLeft | Effect::PushLeft if i % 4 >= 2 => [0, 180, 40, 255],
+                    Effect::WipeDown | Effect::PushDown if i < 4 => [0, 180, 40, 255],
+                    Effect::WipeUp | Effect::PushUp if i >= 4 => [0, 180, 40, 255],
+                    Effect::SplitOpen | Effect::IrisOpen if (1..=2).contains(&(i % 4)) => {
+                        [0, 180, 40, 255]
+                    }
+                    Effect::SplitClose | Effect::IrisClose if !(1..=2).contains(&(i % 4)) => {
+                        [0, 180, 40, 255]
+                    }
                     _ => [200, 0, 40, 255],
                 };
                 assert_eq!(p, expected);

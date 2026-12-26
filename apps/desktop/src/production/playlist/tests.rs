@@ -117,3 +117,55 @@ fn altered_list_route_or_device_needs_another_confirmation() {
     assert!(panel.submit(&scenes, &s, |_| true).is_ok());
     assert!(panel.submit(&scenes, &s, reject).is_err());
 }
+
+#[test]
+fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
+    use orange_program::scene::transition::Effect;
+    let deck = orange_program::scene::Deck::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut list = Panel::for_room(dir.path());
+    list.entries = Effect::ALL
+        .iter()
+        .enumerate()
+        .map(|(i, _)| Entry {
+            id: 1 + i as u32 % 2,
+            hold: Hold::Seconds {
+                seconds: i as u32 + 2,
+            },
+            transition: Transition::default(),
+        })
+        .collect();
+    list.rounds = 4;
+    let originals = list.entries.clone();
+    for (index, effect) in Effect::ALL.into_iter().enumerate() {
+        let t = Transition {
+            effect,
+            duration_ms: if effect == Effect::Cut { 0 } else { 800 },
+        };
+        let expected = list.transitions();
+        assert!(list.change_transition(index, &expected, t));
+        assert_eq!(list.entries[index].hold, originals[index].hold);
+        assert_eq!(list.entries[index].id, originals[index].id);
+    }
+    assert!(list.dirty());
+    list.save_room(&deck.scenes).unwrap();
+    let mut restored = Panel::for_room(dir.path());
+    assert!(!restored.dirty());
+    assert_eq!(restored.entries, list.entries);
+    assert_eq!(restored.rounds, 4);
+    let choices = restored.transitions();
+    let review = restored.freeze(&deck.scenes, &live()).unwrap();
+    for (i, effect) in Effect::ALL.into_iter().enumerate() {
+        assert_eq!(
+            review.payload["playlist"]["items"][i]["transition"]["effect"],
+            json!(effect)
+        );
+    }
+    restored.review = Some(review.clone());
+    assert!(!restored.change_transition(2, &choices, Transition::default()));
+    assert_eq!(restored.review, Some(review));
+    restored.clear_review();
+    assert!(!restored.change_transition(choices.len(), &choices, Transition::default()));
+    restored.entries.swap(0, 1);
+    assert!(!restored.change_transition(2, &choices, Transition::default()));
+}

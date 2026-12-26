@@ -75,6 +75,14 @@ impl Editor {
         }
     }
 
+    pub(crate) fn transition_assets(
+        &self,
+    ) -> (
+        &Deck,
+        Result<orange_program::scene::ImageStore, &'static str>,
+    ) {
+        (&self.saved, self.media.image_store())
+    }
     pub fn saved_scenes(&self) -> Vec<Scene> {
         self.saved.scenes.clone()
     }

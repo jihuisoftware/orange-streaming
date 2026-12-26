@@ -152,6 +152,57 @@ pub(super) fn exchange(stage: &str, dir: &Path) -> Value {
 }
 
 #[test]
+fn new_effects_survive_room_handoff_without_changing_the_original_format() {
+    use orange_program::scene::transition::{Effect, Transition};
+    let files = tempfile::tempdir().unwrap();
+    let base = files.path().join("base.orange-room");
+    original(files.path()).export(&base, true, &RUN).unwrap();
+    let sender = tempfile::tempdir().unwrap();
+    let mut studio = open(sender.path(), &base);
+    let scenes = studio.editor.saved_scenes();
+    let steps = Effect::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(i, effect)| {
+            json!({
+                "id":scenes[i%scenes.len()].id,
+                "hold":{"kind":"seconds","seconds":2},
+                "transition":Transition{effect,duration_ms:if effect==Effect::Cut{0}else{520}}
+            })
+        })
+        .collect::<Vec<_>>();
+    let list = Preset::playback(&scenes, &steps);
+    assert_eq!(list.minimum_room_reader(), "0.2.101");
+    assert_eq!(
+        Preset::fixture(&scenes, &[1, 2], 1).minimum_room_reader(),
+        "0.2.98"
+    );
+    studio
+        .production
+        .store_playlist(list.clone(), &scenes)
+        .unwrap();
+    let with = files.path().join("motion.orange-room");
+    Outgoing::studio(&studio)
+        .unwrap()
+        .export(&with, true, &RUN)
+        .unwrap();
+    let next = tempfile::tempdir().unwrap();
+    let imported = open(next.path(), &with);
+    assert_eq!(
+        imported
+            .production
+            .playlist_copy(&imported.editor.saved_scenes())
+            .unwrap(),
+        list
+    );
+    let mut export = Outgoing::studio(&studio).unwrap();
+    export.header.playlist = None;
+    let old = files.path().join("legacy.orange-room");
+    export.export(&old, true, &RUN).unwrap();
+    assert_eq!(fs::read(old).unwrap(), fs::read(base).unwrap());
+}
+
+#[test]
 fn portable_playlist_round_trip_and_legacy_compatibility() {
     let tmp = tempfile::tempdir().unwrap();
     let original_file = tmp.path().join(FILE);

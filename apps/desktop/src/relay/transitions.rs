@@ -58,26 +58,7 @@ impl Panel {
         allow_key: bool,
     ) -> Option<Transition> {
         if supported {
-            ui.add_enabled_ui(enabled, |ui| {
-                egui::ComboBox::from_id_salt("transition")
-                    .selected_text(self.effect.label())
-                    .show_ui(ui, |ui| {
-                        for e in Effect::ALL {
-                            ui.selectable_value(&mut self.effect, e, e.label());
-                        }
-                    });
-                if self.effect != Effect::Cut {
-                    ui.add(
-                        egui::Slider::new(
-                            &mut self.duration_ms,
-                            Transition::MIN_MS..=Transition::MAX_MS,
-                        )
-                        .step_by(f64::from(Transition::STEP_MS))
-                        .suffix(" ms")
-                        .text("时长"),
-                    );
-                }
-            });
+            ui.add_enabled_ui(enabled, |ui| self.settings(ui));
         }
         let clicked = ui
             .add_enabled(enabled, egui::Button::new(format!("{action} · {name}  F9")))
@@ -105,6 +86,32 @@ impl Panel {
         })
     }
 
+    pub(crate) fn set(&mut self, transition: Transition) {
+        self.effect = transition.effect;
+        if transition.effect != Effect::Cut {
+            self.duration_ms = transition.duration_ms;
+        }
+    }
+    pub(crate) fn settings(&mut self, ui: &mut egui::Ui) {
+        egui::ComboBox::from_id_salt("transition")
+            .selected_text(self.effect.label())
+            .show_ui(ui, |ui| {
+                for effect in Effect::ALL {
+                    ui.selectable_value(&mut self.effect, effect, effect.label());
+                }
+            });
+        if self.effect != Effect::Cut {
+            ui.add(
+                egui::Slider::new(
+                    &mut self.duration_ms,
+                    Transition::MIN_MS..=Transition::MAX_MS,
+                )
+                .step_by(f64::from(Transition::STEP_MS))
+                .suffix(" ms")
+                .text("时长"),
+            );
+        }
+    }
     pub(crate) fn selected(&self) -> Transition {
         if self.effect != Effect::Cut {
             Transition {

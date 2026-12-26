@@ -53,7 +53,13 @@ fn wait(addr: &str, accept: impl Fn(&Value) -> bool) -> Value {
     }
 }
 
-fn check_capture(path: &Path, origin: u64, starts: &[u64], reference: &[Value]) -> Value {
+fn check_capture(
+    path: &Path,
+    origin: u64,
+    starts: &[(Effect, u64)],
+    reference: &[Value],
+    portrait: bool,
+) -> Value {
     let video = packets(path, "v");
     assert!(
         video
@@ -92,47 +98,84 @@ fn check_capture(path: &Path, origin: u64, starts: &[u64], reference: &[Value]) 
         .collect();
     let first_audio = (seconds(&packets(path, "a")[0]) * 48000.).round() as usize;
     let mut results = Vec::new();
-    for (n, &start) in starts.iter().enumerate() {
-        let effect = EFFECTS[n];
+    for (n, &(effect, start)) in starts.iter().enumerate() {
         let old = COLORS[n % 2];
         let new = COLORS[1 - n % 2];
         let mut checks = vec![];
-        // Read the real frame timestamps and compare against independently
-        // calculated colours at eight positions on every transition frame.
+        // Sample a grid on each frame independently of the production
+        // rasterizer. Ignore cells crossed by a moving edge during scaling.
+        let aspect: f64 = if portrait { 9. / 16. } else { 16. / 9. };
+        let mut examined = 0;
+        let mut max_error = 0.0_f64;
         for step in 0..=20 {
             let ms = start - origin + step * 40;
             let index = (ms / 40) as usize;
             assert_eq!((seconds(&video[index]) * 1000.).round() as u64, ms);
             let t = step as f64 / 20.;
-            let mut row = vec![];
-            for x in (4..64).step_by(8) {
-                let pos = (x as f64 + 0.5) / 64.;
-                if matches!(effect, Effect::WipeLeft | Effect::WipeRight)
-                    && (pos - t).abs().min((1. - pos - t).abs()) < 0.03
-                {
-                    continue;
-                }
-                let (a, b) = match effect {
-                    Effect::Dissolve => (1. - t, t),
-                    Effect::FadeBlack => ((1. - 2. * t).max(0.), (2. * t - 1.).max(0.)),
-                    Effect::WipeRight if pos < t => (0., 1.),
-                    Effect::WipeLeft if pos > 1. - t => (0., 1.),
-                    _ => (1., 0.),
-                };
-                let pixel = frames[index].as_chunks::<3>().0[16 * 64 + x];
-                for k in 0..3 {
-                    let expected = a * f64::from(old[k]) + b * f64::from(new[k]);
-                    assert!(
-                        (f64::from(pixel[k]) - expected).abs() < 12.,
-                        "{effect:?} {ms} ms, x={x}, got {pixel:?}, channel {k} expected {expected}"
-                    );
-                }
-                if matches!(x, 12 | 52) {
-                    row.push(pixel);
+            let eased = t * t * (3. - 2. * t);
+            let mut incoming = 0;
+            let mut count = 0;
+            for y in (2..32).step_by(4) {
+                for x in (4..64).step_by(8) {
+                    let u = (x as f64 + 0.5) / 64.;
+                    let v = (y as f64 + 0.5) / 32.;
+                    let radius = ((2. * u - 1.) * aspect).hypot(2. * v - 1.) / aspect.hypot(1.);
+                    let edge = match effect {
+                        Effect::WipeRight => Some(t - u),
+                        Effect::WipeLeft => Some(t + u - 1.),
+                        Effect::WipeDown => Some(t - v),
+                        Effect::WipeUp => Some(t + v - 1.),
+                        Effect::PushRight => Some(eased - u),
+                        Effect::PushLeft => Some(eased + u - 1.),
+                        Effect::PushDown => Some(eased - v),
+                        Effect::PushUp => Some(eased + v - 1.),
+                        Effect::SplitOpen => Some(eased - (2. * u - 1.).abs()),
+                        Effect::SplitClose => Some(eased + (2. * u - 1.).abs() - 1.),
+                        Effect::IrisOpen => Some(eased - radius),
+                        Effect::IrisClose => Some(eased + radius - 1.),
+                        _ => None,
+                    };
+                    if edge.is_some_and(|d| d.abs() < 0.052) && step != 0 && step != 20 {
+                        continue;
+                    }
+                    let (a, b, c) = match effect {
+                        Effect::Dissolve => (1. - t, t, 0.),
+                        Effect::FadeBlack | Effect::FadeWhite => {
+                            let a = (1. - 2. * t).max(0.);
+                            let b = (2. * t - 1.).max(0.);
+                            (
+                                a,
+                                b,
+                                if effect == Effect::FadeWhite {
+                                    255. * (1. - a - b)
+                                } else {
+                                    0.
+                                },
+                            )
+                        }
+                        _ if edge.unwrap() > 0. => (0., 1., 0.),
+                        _ => (1., 0., 0.),
+                    };
+                    let pixel = frames[index].as_chunks::<3>().0[y * 64 + x];
+                    for k in 0..3 {
+                        let expected = a * f64::from(old[k]) + b * f64::from(new[k]) + c;
+                        let error = (f64::from(pixel[k]) - expected).abs();
+                        max_error = max_error.max(error);
+                        assert!(
+                            error < 12.,
+                            "{effect:?} {ms} ms ({x},{y}) {pixel:?} channel {k} expected {expected}"
+                        );
+                    }
+                    count += 1;
+                    if b > 0.5 {
+                        incoming += 1;
+                    }
                 }
             }
+            assert!(count >= 32);
+            examined += count;
             if step % 5 == 0 {
-                checks.push(row);
+                checks.push([incoming, count]);
             }
         }
         let mut audio = vec![];
@@ -147,7 +190,7 @@ fn check_capture(path: &Path, origin: u64, starts: &[u64], reference: &[Value]) 
             assert!((levels[2] / 4095. - 1.).abs() < 0.08);
             audio.push(levels);
         }
-        results.push(json!({"effect":effect,"start_ms":start,"pixels":checks,"audio":audio}));
+        results.push(json!({"effect":effect,"start_ms":start,"incoming_of_sampled":checks,"grid_checks":examined,"max_error":max_error,"audio":audio}));
     }
     json!({"origin_ms":origin,"frames":video.len(),"checked":results})
 }
@@ -155,6 +198,21 @@ fn check_capture(path: &Path, origin: u64, starts: &[u64], reference: &[Value]) 
 #[test]
 #[ignore = "requires Windows Media Foundation, FFmpeg and two local receivers"]
 fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
+    exercise(&EFFECTS);
+}
+
+#[test]
+#[ignore = "packaged worker and two local FFmpeg receivers with synthetic colours and tones"]
+fn spatial_transitions_and_white_fade_match_the_rendered_outputs() {
+    let added: Vec<_> = Effect::ALL
+        .into_iter()
+        .filter(|e| *e != Effect::Cut && !EFFECTS.contains(e))
+        .collect();
+    assert_eq!(added.len(), 11);
+    exercise(&added);
+}
+
+fn exercise(effects: &[Effect]) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let bed = clip(root, 310);
@@ -196,7 +254,7 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
                 .is_some_and(|d| d.len() == 2 && d.iter().all(|e| e["state"] == "sending"))
     });
     let mut starts = vec![];
-    for (n, effect) in EFFECTS.into_iter().enumerate() {
+    for (n, effect) in effects.iter().copied().enumerate() {
         std::thread::sleep(Duration::from_millis(420));
         let tr = Transition {
             effect,
@@ -228,7 +286,7 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
             "shared file restarted"
         );
         assert_eq!(admin(&addr, request)["accepted"], n + 1);
-        starts.push(start / 48);
+        starts.push((effect, start / 48));
     }
     std::thread::sleep(Duration::from_millis(450));
     assert_eq!(
@@ -243,12 +301,12 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
         .filter(|e| e.2 == "scene_take")
         .map(|e| e.3.clone())
         .collect();
-    assert_eq!(events.len(), 5);
-    for (n, effect) in EFFECTS.iter().enumerate() {
+    assert_eq!(events.len(), effects.len() + 1);
+    for (n, effect) in effects.iter().enumerate() {
         assert!(
             events.iter().any(|e| e.contains(&format!(
                 "{} ms · {} 800 ms",
-                starts[n] + 800,
+                starts[n].1 + 800,
                 effect.label()
             ))),
             "{events:?}"
@@ -270,7 +328,7 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
         std::fs::copy(recording, path.join("recording.flv")).unwrap();
         path
     });
-    let mut report = json!({"events":events,"recording":check_capture(recording,0,&starts,&[])});
+    let mut report = json!({"version":env!("CARGO_PKG_VERSION"),"events":events,"recording":check_capture(recording,0,&starts,&[],true)});
     for (i, sink) in sinks.iter_mut().enumerate() {
         wait_exit(sink);
         let file = root.join(format!("out{i}.flv"));
@@ -285,7 +343,13 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
         if let Some(path) = &proof {
             std::fs::copy(&file, path.join(format!("{name}.flv"))).unwrap();
         }
-        report[name] = check_capture(&file, origin, &starts, if i == 1 { &local } else { &[] });
+        report[name] = check_capture(
+            &file,
+            origin,
+            &starts,
+            if i == 1 { &local } else { &[] },
+            i == 1,
+        );
     }
     if let Some(path) = proof {
         std::fs::write(

@@ -21,6 +21,7 @@ mod rehearsal;
 mod saved_targets;
 #[cfg(test)]
 mod tests;
+mod transition_preview;
 mod watch;
 #[cfg(windows)]
 pub(crate) use watch::continuity;
@@ -141,6 +142,7 @@ pub(crate) struct Panel {
     automatic: automation::Panel,
     playlist: playlist::Panel,
     transition: crate::relay::transitions::Panel,
+    transition_preview: transition_preview::Preview,
     note: String,
     last_file: Option<String>,
     ending: bool,
@@ -275,6 +277,7 @@ impl Panel {
             automatic: Default::default(),
             playlist: Default::default(),
             transition: Default::default(),
+            transition_preview: Default::default(),
             note: String::new(),
             last_file: None,
             ending: false,
@@ -705,6 +708,9 @@ impl Panel {
             self.open = true;
             self.speaker.change(run, &status.snapshot, true);
         }
+        if !self.open || self.external || cover || self.ending {
+            self.transition_preview.close();
+        }
         let voice = state.as_ref().filter(|status| {
             allow_take
                 && self.open
@@ -821,6 +827,14 @@ impl Panel {
             }
             self.host.standby_settings(ui);
             self.backup.show(ui, || Some(editor.saved_scenes()));
+            self.transition_preview.show(
+                ui,
+                editor,
+                &self.profile,
+                &mut self.transition,
+                &mut self.playlist,
+                true,
+            );
             self.playlist.show(ui, editor, None, true);
             if self.host.enabled {
                 self.speaker.prepare_model(ui);
@@ -1317,6 +1331,16 @@ impl Panel {
             && !self.automatic.reviewing()
             && status.loading_slot.is_none()
             && s["standby"]["pending"] == false;
+        let actual_profile =
+            serde_json::from_value::<Profile>(s["programme"]["profile"].clone()).ok();
+        let previewing = self.transition_preview.show(
+            ui,
+            editor,
+            actual_profile.as_ref().unwrap_or(&self.profile),
+            &mut self.transition,
+            &mut self.playlist,
+            list_enabled && scene["playlist"]["active"] != true,
+        );
         if self.playlist.show(ui, editor, Some((run, s)), list_enabled)
             || self.automatic.active(ui, run, s, !self.ending)
         {
@@ -1340,7 +1364,7 @@ impl Panel {
                             manual,
                             true,
                             "切到预览",
-                            allow_take,
+                            allow_take && !previewing,
                         )
                     })
                     .inner;

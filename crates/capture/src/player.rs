@@ -31,6 +31,34 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, &'static str>;
+/// Read only the first video sample of an imported MP4. Keep the validated
+/// file pinned throughout the native read. No playback clock or audio reader
+/// is started, and the bounded RGBA image can be shared by both canvases.
+pub fn video_poster(
+    store: &ImageStore,
+    file: &orange_program::scene::media::MediaFile,
+) -> Result<Arc<RgbaImage>> {
+    if !file.format.video() {
+        return Err("请使用 MP4 视频素材");
+    }
+    let _pin = store.open_clip(file)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        #[cfg(target_os = "macos")]
+        use self::macos as backend;
+        #[cfg(windows)]
+        use self::windows as backend;
+        #[cfg(windows)]
+        let _runtime = windows::Runtime::start()?;
+        let mut reader = backend::Reader::open_at(&store.media_path(file)?, backend::VIDEO, 0)?
+            .ok_or("MP4 中没有可用视频轨道")?;
+        let (_, sample) = reader.next()?.ok_or("没有可解码的视频帧")?;
+        reader.rgba(&sample, 480)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    Err("当前平台不能读取视频首帧")
+}
+
 struct Block {
     frame: Option<Arc<RgbaImage>>,
     has_audio: bool,

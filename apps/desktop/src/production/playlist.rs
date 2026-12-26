@@ -9,7 +9,7 @@ use eframe::egui;
 use orange_program::scene::{
     MAX_SCENES, Scene,
     playlist::{Event, Hold, MAX_COMMAND, MAX_ROUNDS, Operation},
-    transition::{Effect, Transition},
+    transition::Transition,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -102,6 +102,29 @@ pub(super) fn summary(s: &Value) -> Option<String> {
 }
 
 impl Panel {
+    pub(super) fn transitions(&self) -> Vec<(u32, Transition)> {
+        self.entries.iter().map(|e| (e.id, e.transition)).collect()
+    }
+    pub(super) fn change_transition(
+        &mut self,
+        index: usize,
+        expected: &[(u32, Transition)],
+        next: Transition,
+    ) -> bool {
+        if self.review.is_some() || next.validate().is_err() || self.transitions() != expected {
+            return false;
+        }
+        let Some(entry) = self.entries.get_mut(index) else {
+            return false;
+        };
+        entry.transition = next;
+        self.note = format!(
+            "已更新第 {} 项的切入效果。需要保留时请保存本房间轮播。",
+            index + 1
+        );
+        true
+    }
+
     pub(super) fn clear_review(&mut self) {
         self.review = None;
     }
@@ -280,26 +303,10 @@ impl Panel {
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("切入");
-            let t = &mut entry.transition;
-            egui::ComboBox::from_id_salt("effect")
-                .selected_text(t.effect.label())
-                .show_ui(ui, |ui| {
-                    for effect in Effect::ALL {
-                        if ui
-                            .selectable_value(&mut t.effect, effect, effect.label())
-                            .changed()
-                        {
-                            t.duration_ms = if effect == Effect::Cut { 0 } else { 600 };
-                        }
-                    }
-                });
-            if t.effect != Effect::Cut {
-                ui.add(
-                    egui::Slider::new(&mut t.duration_ms, Transition::MIN_MS..=Transition::MAX_MS)
-                        .step_by(f64::from(Transition::STEP_MS))
-                        .suffix(" ms"),
-                );
-            }
+            let mut controls = crate::relay::transitions::Panel::default();
+            controls.set(entry.transition);
+            controls.settings(ui);
+            entry.transition = controls.selected();
         });
         if !last || entry.scene(scenes).is_err() {
             ui.horizontal_wrapped(|ui| {

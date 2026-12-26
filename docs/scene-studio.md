@@ -94,7 +94,7 @@ Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-str
 
 **随房间移交轮播**　独立工作台会预选「包含本房间保存的轮播」。展开清单可核对顺序、轮数和等待条件。编辑中未保存的修改不会打包。已保存的版本与场景内容不一致时，面板会提示本次不包含轮播。需要一起移交时，先回到「录制与推流 → 场景轮播」核对并保存，再重新打开导出面板。
 
-带轮播的房间包需用 0.2.98 或更新版本接收。给旧版使用时取消勾选即可导出原格式，不影响本地保存的列表。没有保存轮播的房间、旧 Windows 房间仍按原格式导出。收件人导入时可以展开核对，只有校验通过才会创建新房间。
+带轮播的房间包至少需要 0.2.98。若使用白场、上下擦除、推移、左右开合或圆形转场，接收端至少需要 0.2.101。给旧版使用时取消勾选即可导出原格式，不影响本地保存的列表。没有保存轮播的房间、旧 Windows 房间仍按原格式导出。收件人导入时可以展开核对，只有校验通过才会创建新房间。
 
 房间包 `.orange-room` 适合将旧 Windows 房间带到独立工作台，也可用于 Windows 和 Mac 之间的整房间移交。只需交换一个场景时，继续使用 `.orange-scene`。
 
@@ -167,7 +167,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.100/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.101/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture
