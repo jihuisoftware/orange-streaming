@@ -16,6 +16,8 @@
 
 [首轮托管检查](https://github.com/jihuisoftware/orange-streaming/actions/runs/51773096154/attempts/1)的 Windows 和 Intel Mac 任务通过。Windows Server 2025 在临时证书测试中只向正确的接收端发送节目，接收 198 帧、369 个音频包。验证了从 0.2.62 升级、回退及再次升级。Intel Mac 试录平均 24.84 fps，首轮和三轮追加音频检查各核对 96,000 点，均无缺口或丢弃。两轮分别等待缓冲空间 15、23 次，均未超时。临时映像写满和固定场景、旧房间往返也已通过。Apple 芯片任务因托管资源不足被取消，缺少其返回文件，首轮整体未通过。[实测数据](evidence/native-0.2.72.json)
 
+[第二次运行](https://github.com/jihuisoftware/orange-streaming/actions/runs/51773096154/attempts/2)分配到 macOS 26.7.3 的 Apple 芯片运行机，完成首轮缺失的检查。试录平均 24.05 fps。共享音频初检和三次追加检查均核对 96,000 点，无缺块和丢弃。最大送达间隔 91.750 ms，等待缓冲空间 46 次，超时零次。两条 Windows → Mac → Windows 路径均已重开修改后的旧房间和场景，房间修改后的文件摘要一致。工作流最终通过。
+
 ## 2026-12-24 · 0.2.71 共享音频短时拥塞与恢复
 
 [代码](https://github.com/jihuisoftware/orange-streaming/commit/ca6cf47a4dfa3bfe8b776d44351886c78d17ef3b) · [Windows 验收数据](evidence/windows-0.2.71.json) · [输入统计](sound-desk.md#短时拥塞与丢弃)

@@ -419,5 +419,251 @@
         ]
       }
     }
+  },
+  "retry": {
+    "attempt": 2,
+    "overall": "success",
+    "macos_arm64": {
+      "job": 160078524005,
+      "trial": {
+        "version": "0.2.72",
+        "os": "macos",
+        "arch": "aarch64",
+        "recording_ms": 10090,
+        "mean_fps": 24.05,
+        "previews": 44,
+        "pairs": 9,
+        "abs_p95_ms": 0
+      },
+      "storage": [
+        {
+          "arch": "aarch64",
+          "complete_parts": 3,
+          "fault": "reserve",
+          "free_before_mib": 93,
+          "free_under_pressure_mib": 0,
+          "os": "macos",
+          "parts": 3,
+          "reserve_mib": 32,
+          "resumed": {
+            "abs_p95_ms": 0,
+            "audio": 348,
+            "change_ms": null,
+            "duration_ms": 7440,
+            "frames": 186,
+            "pairs": 6
+          },
+          "retries": 0,
+          "tall": {
+            "abs_p95_ms": 0,
+            "audio": 770,
+            "change_ms": 0,
+            "duration_ms": 16440,
+            "frames": 411,
+            "pairs": 15
+          },
+          "version": "0.2.72",
+          "wide": {
+            "abs_p95_ms": 0,
+            "audio": 770,
+            "change_ms": 0,
+            "duration_ms": 16440,
+            "frames": 411,
+            "pairs": 15
+          }
+        }
+      ],
+      "rehearsal": {
+        "abs_p95_ms": 0,
+        "connections_before_confirmation": 0,
+        "forwarded_while_record_only": 0,
+        "live_bytes": 165699,
+        "live_canvas": "portrait",
+        "live_connections": 1,
+        "pairs": 6,
+        "receiver_abs_p95_ms": 0,
+        "receiver_audio": 376,
+        "receiver_frames": 201,
+        "receiver_pairs": 7,
+        "version": "0.2.72"
+      },
+      "metrics": {
+        "mean_fps": 24.05254617367373,
+        "fps_samples": [
+          25.12196734470444,
+          24.9845668331906,
+          24.766689512715917,
+          24.969036785803425,
+          25.046356832796665,
+          25.071652081625217,
+          24.942145645604903,
+          25.19106250982627,
+          23.078127570557243,
+          17.353856619912584
+        ],
+        "sample_count": 10,
+        "recording_ms": 10090,
+        "capture_wall_ms": 11001,
+        "preview_pictures": 44,
+        "last_preview_sample": 480000,
+        "pairs": 9,
+        "missing": 0,
+        "abs_p95_ms": 0,
+        "max_write_ms": 0,
+        "peak_queued_bytes": 5005,
+        "frame_work": {
+          "frames": 249,
+          "over_budget": 3,
+          "peak_us": 344302,
+          "inputs_us": 100121,
+          "composition_us": 214273,
+          "publish_us": 2468509
+        }
+      },
+      "shared_audio": [
+        {
+          "round": 1,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 106,
+          "min_queued_ms": 26,
+          "max_queued_ms": 110,
+          "max_delivery_gap_us": 90467,
+          "max_read_gap_us": 41554
+        },
+        {
+          "round": 2,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 12,
+          "space_timeouts": 0,
+          "first_queued_ms": 126,
+          "min_queued_ms": 66,
+          "max_queued_ms": 136,
+          "max_delivery_gap_us": 91750,
+          "max_read_gap_us": 40685
+        },
+        {
+          "round": 3,
+          "verified_samples": 96000,
+          "gaps": 0,
+          "dropped": 0,
+          "space_waits": 0,
+          "space_timeouts": 0,
+          "first_queued_ms": 116,
+          "min_queued_ms": 50,
+          "max_queued_ms": 120,
+          "max_delivery_gap_us": 81026,
+          "max_read_gap_us": 42374
+        }
+      ],
+      "os_version": "26.7.3",
+      "audio": {
+        "first_queued_ms": 126,
+        "dropped": 0,
+        "space_timeouts": 0,
+        "space_waits": 34,
+        "max_delivery_gap_us": 72434,
+        "gaps": 0,
+        "min_queued_ms": 73,
+        "max_late_us": 13424,
+        "max_queued_ms": 143,
+        "max_read_gap_us": 44724,
+        "verified_samples": 96000
+      },
+      "enospc_padding_bytes": 97517568
+    },
+    "returns": [
+      {
+        "job": 160089916441,
+        "route": "windows/x86_64 -> macos/x86_64 -> windows/x86_64",
+        "commit": "cf97303711c64c832275ca1ce6d02b90aebec622",
+        "version": "0.2.72",
+        "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+        "room": {
+          "version": "0.2.72",
+          "stages": [
+            {
+              "os": "windows",
+              "arch": "x86_64"
+            },
+            {
+              "os": "macos",
+              "arch": "x86_64"
+            },
+            {
+              "os": "windows",
+              "arch": "x86_64"
+            }
+          ],
+          "mac_native_edit": true,
+          "sha256": [
+            "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+            "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+          ],
+          "sizes": [
+            620085,
+            620079
+          ],
+          "scenes": 4,
+          "distinct_images": 2,
+          "distinct_media": 1,
+          "bundled_actors": 1,
+          "changed": [
+            "opening",
+            "text",
+            "portrait_camera_crop",
+            "landscape_avatar_x"
+          ]
+        }
+      },
+      {
+        "job": 160089916488,
+        "route": "windows/x86_64 -> macos/aarch64 -> windows/x86_64",
+        "commit": "cf97303711c64c832275ca1ce6d02b90aebec622",
+        "version": "0.2.72",
+        "scene": "f5d4b3df94f7cf49b6fd4310e2e14eee3a55f29efe593b53d62c6ddbf147bd0f",
+        "room": {
+          "version": "0.2.72",
+          "stages": [
+            {
+              "os": "windows",
+              "arch": "x86_64"
+            },
+            {
+              "os": "macos",
+              "arch": "aarch64"
+            },
+            {
+              "os": "windows",
+              "arch": "x86_64"
+            }
+          ],
+          "mac_native_edit": true,
+          "sha256": [
+            "e45c2d311bf2b1d35d87ee4fc980c823cd012fbf193ab074f4f96b97eb370ec4",
+            "ca5753705f44d5bc52843f0d13f66bcdbda40b5977ba433fd7e1cf2324131ded"
+          ],
+          "sizes": [
+            620085,
+            620079
+          ],
+          "scenes": 4,
+          "distinct_images": 2,
+          "distinct_media": 1,
+          "bundled_actors": 1,
+          "changed": [
+            "opening",
+            "text",
+            "portrait_camera_crop",
+            "landscape_avatar_x"
+          ]
+        }
+      }
+    ]
   }
 }
