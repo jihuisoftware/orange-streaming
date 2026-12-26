@@ -164,7 +164,11 @@ impl Connection {
         socket
             .set_read_timeout(Some(Duration::from_secs(if take { 16 } else { 2 })))
             .map_err(|_| BROKEN)?;
-        writeln!(socket, "{cmd}").map_err(|_| BROKEN)?;
+        // Submit the approved script in one write, including larger lists
+        // that would otherwise cause thousands of tiny TCP writes.
+        let mut wire = serde_json::to_vec(&cmd).map_err(|_| BROKEN)?;
+        wire.push(b'\n');
+        socket.write_all(&wire).map_err(|_| BROKEN)?;
         let mut line = String::new();
         BufReader::new(socket.take(256 * 1024))
             .read_line(&mut line)
@@ -181,6 +185,11 @@ impl Connection {
                 Some("audio input unavailable" | "invalid audio input") => {
                     "新音频设备不可用，请重新选择"
                 }
+                Some("playlist active") => "轮播中，请先停止轮播再手动切场",
+                Some("playlist changed" | "playlist unavailable") => {
+                    "轮播或当前场景已改变，请重新核对"
+                }
+                Some("invalid playlist") => "轮播列表无效，请核对图层、角色和转场",
                 Some("automatic take changed") => "自动切场已变化，请核对当前场景和安排",
                 Some("automatic take active") => "请先取消正在等待的自动切场",
                 Some("automatic media changed") => {

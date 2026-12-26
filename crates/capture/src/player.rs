@@ -375,7 +375,11 @@ impl Players {
                     && !old.ended
                     && !old.buffering
                     && old.failure.is_none()
-                    && old.current.is_some()
+                    // At a natural cut the final partial block was already
+                    // sent, but advance() has not yet set ended. Do not hand
+                    // that exhausted decoder to a fresh playlist entry.
+                    && old.current.as_ref().is_some_and(|block|old.clip.repeat ||
+                        block.start.saturating_add(old.samples as u64)<block.duration)
                     && old.last_tick.is_some()
             }) else {
                 continue;
@@ -602,6 +606,23 @@ mod tests {
         assert!(audio[1060..].iter().all(|&v| v == 0));
     }
 
+    #[test]
+    fn a_new_take_of_an_exhausted_file_starts_on_its_first_block() {
+        let mut previous = Players(BTreeMap::from([(1, track(false))]));
+        let mut next = Players(BTreeMap::from([(2, track(false))]));
+        let mut frames = Frames::new();
+        for at in [0, 1920] {
+            previous.sample(at, &mut frames, &mut [0; SAMPLES]);
+        }
+        assert_eq!(previous.statuses()[0].position, 1920);
+        assert!(!previous.statuses()[0].finished);
+        next.continue_from(&mut previous);
+        let mut audio = [0; SAMPLES];
+        next.sample(3840, &mut frames, &mut audio);
+        assert_eq!(audio, [10; SAMPLES]);
+        assert_eq!(next.statuses()[0].position, 0);
+        assert!(!next.statuses()[0].finished);
+    }
     #[test]
     fn shared_file_across_transition_advances_once_and_retains_distinct_faders() {
         let mut a = Players(BTreeMap::from([(1, track(true))]));

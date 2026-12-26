@@ -1,4 +1,5 @@
 mod automation;
+pub(crate) mod playlist;
 mod preload;
 mod quality;
 use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
@@ -377,6 +378,7 @@ struct State {
     active: Option<(Scene, u64)>,
     preload: Option<preload::Slot>,
     automation: automation::Automation,
+    playlist: playlist::Playlist,
     pending: Option<Prepared>,
     applying: Option<Applying>,
     last_transition: Transition,
@@ -395,6 +397,7 @@ pub struct Switcher {
     canvases: Vec<Canvas>,
     state: Mutex<State>,
     preparing: Mutex<()>,
+    load_next: tokio::sync::Notify,
 }
 impl Switcher {
     pub fn with_history(mut self, reporter: Option<orange_sessions::Reporter>) -> Self {
@@ -490,6 +493,9 @@ impl Switcher {
         scene: &Scene,
         transition: Transition,
     ) -> Result<Option<u64>, &'static str> {
+        if state.playlist.busy() {
+            return Err("playlist active");
+        }
         if state.automation.active() {
             return Err("automatic take active");
         }
@@ -580,6 +586,7 @@ impl Switcher {
         {
             state.take_failed = true;
             self.auto_result(&mut state, Phase::Failed, sample);
+            self.end_playlist(&mut state, orange_program::scene::playlist::Phase::Failed);
             return None;
         }
         state.applying = Some(Applying {
@@ -604,6 +611,7 @@ impl Switcher {
             self.auto_result(&mut state, Phase::Applied, sample);
             state.last_transition = next.transition;
             state.active = Some((next.scene, sample));
+            self.playlist_applied(&mut state, sample);
         } else if state.active.is_none() {
             state.active = Some((scene.clone(), sample));
         } else {
@@ -651,7 +659,7 @@ impl Switcher {
             .collect::<Vec<_>>();
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
-            "automatic":state.automation.status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }

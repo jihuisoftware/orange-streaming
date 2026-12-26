@@ -12,6 +12,7 @@ pub(crate) mod external;
 pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod monitor;
+mod playlist;
 mod preload;
 mod publication;
 mod record_live;
@@ -136,6 +137,7 @@ pub(crate) struct Panel {
     speaker: host::Live,
     preload: preload::Panel,
     automatic: automation::Panel,
+    playlist: playlist::Panel,
     transition: crate::relay::transitions::Panel,
     note: String,
     last_file: Option<String>,
@@ -269,6 +271,7 @@ impl Panel {
             speaker: Default::default(),
             preload: Default::default(),
             automatic: Default::default(),
+            playlist: Default::default(),
             transition: Default::default(),
             note: String::new(),
             last_file: None,
@@ -280,6 +283,7 @@ impl Panel {
         self.planner = Default::default();
         self.timer = Default::default();
         self.room_id = id;
+        self.playlist = Default::default();
         #[cfg(windows)]
         {
             self.saved_targets = saved_targets::Local::for_room(path, id);
@@ -477,6 +481,7 @@ impl Panel {
         if !self.open {
             self.publication.cancel();
             self.timer.clear_review();
+            self.playlist.clear_review();
             self.automatic.clear();
         }
         #[cfg(windows)]
@@ -727,6 +732,7 @@ impl Panel {
                 if !run.stopping() {
                     if status.stale(){
                         self.timer.clear_review();
+                        self.playlist.clear_review();
                         self.automatic.clear();
                         self.publication.cancel();
                         self.viewer=Default::default();
@@ -806,6 +812,7 @@ impl Panel {
             }
             self.host.standby_settings(ui);
             self.backup.show(ui, || Some(editor.saved_scenes()));
+            self.playlist.show(ui, editor, None, true);
             if self.host.enabled {
                 self.speaker.prepare_model(ui);
             }
@@ -1296,7 +1303,13 @@ impl Panel {
             && s["standby"]["pending"] != true
             && !self.ending
             && compatible;
-        if self.automatic.active(ui, run, s, !self.ending) {
+        let list_enabled = !self.ending
+            && !self.automatic.reviewing()
+            && status.loading_slot.is_none()
+            && s["standby"]["pending"] == false;
+        if self.playlist.show(ui, editor, Some((run, s)), list_enabled)
+            || self.automatic.active(ui, run, s, !self.ending)
+        {
             self.preload = Default::default();
         } else {
             let take = self.preload.show(ui, run, status, ready, enabled);

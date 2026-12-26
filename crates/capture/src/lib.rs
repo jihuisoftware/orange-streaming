@@ -293,8 +293,18 @@ impl Inputs {
         result
     }
     pub fn wait_ready(&self, timeout: Duration) -> Result<(), &'static str> {
+        self.wait_ready_while(timeout, || true)
+    }
+    pub fn wait_ready_while(
+        &self,
+        timeout: Duration,
+        valid: impl Fn() -> bool,
+    ) -> Result<(), &'static str> {
         let end = Instant::now() + timeout;
         loop {
+            if !valid() {
+                return Err("采集准备已取消");
+            }
             let snapshot = self.sample();
             if snapshot.issues.is_empty() {
                 return Ok(());

@@ -612,7 +612,16 @@ impl History {
                         ui.label(destination);
                     }
                     ui.label(label(kind));
-                    if kind == "auto_scene" {
+                    if kind == "playlist" {
+                        if let Ok(item) =
+                            serde_json::from_str::<orange_program::scene::playlist::Event>(detail)
+                            && item.valid()
+                        {
+                            ui.label(item.description());
+                        } else {
+                            ui.weak("轮播记录不可读");
+                        }
+                    } else if kind == "auto_scene" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::scene::automation::Event>(detail)
                             && event.valid()
@@ -674,6 +683,7 @@ fn label(value: &str) -> &str {
         "scene" => "场景节目",
         "scene_take" => "场景切换",
         "auto_scene" => "自动切场",
+        "playlist" => "场景轮播",
         "video_profile" => "视频输出",
         "encoder" => "硬件编码",
         "audio_input" => "播出音频输入",

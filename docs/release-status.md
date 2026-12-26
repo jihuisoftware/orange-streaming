@@ -1,4 +1,4 @@
-# Orange Streaming · 0.2.96 交付状态
+# Orange Streaming · 0.2.97 交付状态
 
 2026-12-26 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
@@ -17,7 +17,7 @@
 
 ## 已有能力
 
-- **普通直播**　首次可先做[十秒本机试录](scene-studio.md#第一次试录)。场景和图层编辑、窗口及设备采集、混音、预览切场、独立录像、横竖屏多路推流、静音备用与故障恢复已接入。独立工作台可[并排核对预览与节目](studio-output.md#工作台布局)，[提前预载下一场景](studio-output.md#预载下一场景)并[安排自动切场](studio-output.md#安排下一次自动切场)，在播出中按设备时钟监听节目，可以[先录像再启用推流](studio-output.md#先录像再启用选定的平台)，在推流中可[单独停录和更换录像目录](studio-output.md#推流中更换录像目录)，下播后可[回放与定位录像](studio-output.md#回放已结束场次)，用[逐帧画面与声音波形](studio-output.md#用拍手录像对齐画面和声音)核对拍手时差。[使用与复验](sound-desk.md#独立工作台节目监听)。普通场景模式无需 OBS、角色或模型。支持[逐图层采集统计及故障复盘](native-capture.md#采集统计与复盘)。独立场景和外部 RTMP 转推都可[在后台继续播出并接回原场次](studio-output.md#后台继续和接回)，也可[设置本场倒计时](studio-output.md#本场定时结束)。草稿损坏时可在[资料管理中核对和结束后台场次](studio-output.md#草稿无法打开时管理后台播出)。[工作台](studio-output.md) · [采集范围](native-capture.md)
+- **普通直播**　首次可先做[十秒本机试录](scene-studio.md#第一次试录)。场景和图层编辑、窗口及设备采集、混音、预览切场、独立录像、横竖屏多路推流、静音备用与故障恢复已接入。独立工作台可[并排核对预览与节目](studio-output.md#工作台布局)，[提前预载下一场景](studio-output.md#预载下一场景)并[安排自动切场](studio-output.md#安排下一次自动切场)，或[使用场景轮播](studio-output.md#场景轮播)，在播出中按设备时钟监听节目，可以[先录像再启用推流](studio-output.md#先录像再启用选定的平台)，在推流中可[单独停录和更换录像目录](studio-output.md#推流中更换录像目录)，下播后可[回放与定位录像](studio-output.md#回放已结束场次)，用[逐帧画面与声音波形](studio-output.md#用拍手录像对齐画面和声音)核对拍手时差。[使用与复验](sound-desk.md#独立工作台节目监听)。普通场景模式无需 OBS、角色或模型。支持[逐图层采集统计及故障复盘](native-capture.md#采集统计与复盘)。独立场景和外部 RTMP 转推都可[在后台继续播出并接回原场次](studio-output.md#后台继续和接回)，也可[设置本场倒计时](studio-output.md#本场定时结束)。草稿损坏时可在[资料管理中核对和结束后台场次](studio-output.md#草稿无法打开时管理后台播出)。[工作台](studio-output.md) · [采集范围](native-capture.md)
 - **角色和互动**　2D、GLB、VRM 可参与混播，已有中文对话、字幕、打断、人工审核、真人接管和商品节目单。已复验连续追问、主动清空、评论上下文隔离和逐条审核。独立工作台可选松键自动提问。0.2.89 在录制并向本机回环推流时，2D、GLB 和 VRM 各 30 次合成普通话松键提问的首音 P95 分别为 2.524、2.752 和 2.525 秒。另一组未预先准备识别器的 GLB 语音测试为 3.18 秒，超过 3 秒目标。真实语音与发布硬件仍待验。[工作台样本](evidence/windows-0.2.89-rtmp-dictation.json) · [独立通路](evidence/windows-0.2.51-dialogue.json) [开发记录](progress.md)
 - **团队运营**　已有成员权限、房间、场景版本、排期、节点接管、用量和账单。可查看被拒绝的读数并[复算本机账单](../packaging/windows/team-service.md#核对本机账单)。同机多进程演练已通过部分故障用例。[团队场景](team-scenes.md)
 - **发布基础**　可[预览备份内容](../packaging/windows/studio.md#还原前核对内容)并检查资料盘空间。已有 MSI、节点包、升级回退和[独立资料管理窗口](../packaging/windows/studio.md#备份还原与版本回退)。包内附[组件清单和署名](release-notices.md)，正式分发前仍需复核上游声明及实际使用范围。新增 [Windows 签名与 Mac 公证流程](release-signing.md)，仍需用正式身份在目标平台验证。Windows 已在当前用户下验证[录制期间拦截升级和卸载](release-signing.md#使用中的安装目录)，以及停止录制后的升级、卸载重装、回退与资料恢复。测试使用未签名内测包和合成资料。Windows Server 2025 托管虚拟机也已完成一次从 0.2.62 到 0.2.65 的实装、回退与再升级，旧版窗口使用临时软件 OpenGL。两个 Mac 架构都完成过开发版打包与合成试录，分别见[Apple 芯片测试](https://github.com/jihuisoftware/orange-streaming/actions/runs/51252609923/job/158315376484)和 [Intel 测试](https://github.com/jihuisoftware/orange-streaming/actions/runs/51259975048/job/158339493445)。[复验记录](progress.md)

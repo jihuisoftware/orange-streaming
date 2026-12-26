@@ -17,7 +17,7 @@ pub(super) struct Plan {
 
 #[derive(Default)]
 pub(super) struct Automation {
-    clock: u64,
+    pub(super) clock: u64,
     plan: Option<Plan>,
     last: Option<Event>,
 }
@@ -25,7 +25,7 @@ impl Automation {
     pub(super) fn active(&self) -> bool {
         self.plan.is_some()
     }
-    fn revision(&self) -> u64 {
+    pub(super) fn revision(&self) -> u64 {
         self.last.map_or(0, |e| e.revision)
     }
     pub(super) fn status(&self) -> Value {
@@ -44,6 +44,56 @@ impl Automation {
     }
 }
 
+impl Prepared {
+    // Only an off-air renderer can receive a neutral pose. The on-air
+    // speaker owns the shared renderer during a transition.
+    pub(super) fn warm_host(&self, sample: u64, last_pose: &mut Option<u64>) {
+        if let Some(feed) = &self.host
+            && Arc::strong_count(feed) == 1
+            && last_pose.is_none_or(|t| sample.saturating_sub(t) >= 4800)
+        {
+            feed.request(orange_avatar::layer::pose(0, 0));
+            *last_pose = Some(sample);
+        }
+    }
+}
+
+impl Switcher {
+    // The last emitted block may be fractional. A natural end still
+    // drains the media delay. A pause or another buffering period does
+    // not count towards the end of the clip.
+    pub(super) fn media_deadline(
+        &self,
+        media: &[super::Playback],
+        previous: Option<u64>,
+        layer: u32,
+        sample: u64,
+        delay_ms: u16,
+        due: &mut Option<u64>,
+    ) -> bool {
+        let Some(p) = media
+            .iter()
+            .find(|p| p.layer == layer && !p.repeat && p.error.is_none())
+        else {
+            return false;
+        };
+        if p.paused || p.buffering {
+            *due = None;
+        } else if p.finished {
+            due.get_or_insert(sample.saturating_add(u64::from(delay_ms) * 48));
+        } else {
+            let left = p.duration.saturating_sub(p.position);
+            *due = previous
+                .filter(|_| left <= self.profile.rate.samples() as u64)
+                .map(|at| {
+                    at.saturating_add(left)
+                        .saturating_add(u64::from(delay_ms) * 48)
+                });
+        }
+        true
+    }
+}
+
 impl State {
     pub(super) fn can_arm(&self, req: Request) -> Result<(), &'static str> {
         if !req.trigger.valid()
@@ -52,6 +102,7 @@ impl State {
             || self.automation.revision() != req.prior
             || req.prior == u64::MAX
             || self.automation.active()
+            || self.playlist.busy()
             || self.pending.is_some()
             || self.applying.is_some()
             || self.active.is_none()
@@ -164,6 +215,7 @@ impl Switcher {
 
     pub fn finish_auto(&self) {
         let mut state = self.state.lock().unwrap();
+        self.end_playlist(&mut state, orange_program::scene::playlist::Phase::Ended);
         if state
             .automation
             .last
@@ -209,6 +261,10 @@ impl Switcher {
         let mut lock = self.state.lock().unwrap();
         let state = &mut *lock;
         state.automation.clock = sample;
+        if state.playlist.busy() {
+            self.advance_playlist(state, sample, gate, delay_ms);
+            return;
+        }
         let Some(plan) = state.automation.plan.as_mut() else {
             return;
         };
@@ -218,29 +274,15 @@ impl Switcher {
         } else if state.command.is_some() {
             return;
         } else if let Trigger::MediaEnd { layer, .. } = event.trigger {
-            match state.media.iter().find(|p| p.layer == layer) {
-                Some(p) if !p.repeat && p.error.is_none() => {
-                    // The current block has already been emitted. Include
-                    // fractional last blocks and drain the mixer delay.
-                    if p.paused || p.buffering {
-                        plan.due = None;
-                    } else if p.finished {
-                        plan.due
-                            .get_or_insert(sample.saturating_add(u64::from(delay_ms) * 48));
-                    } else {
-                        let left = p.duration.saturating_sub(p.position);
-                        plan.due = state
-                            .media_sample
-                            .filter(|_| left <= self.profile.rate.samples() as u64)
-                            .map(|at| {
-                                at.saturating_add(left)
-                                    .saturating_add(u64::from(delay_ms) * 48)
-                            });
-                    }
-                    None
-                }
-                _ => Some(Phase::SourceChanged),
-            }
+            (!self.media_deadline(
+                &state.media,
+                state.media_sample,
+                layer,
+                sample,
+                delay_ms,
+                &mut plan.due,
+            ))
+            .then_some(Phase::SourceChanged)
         } else {
             None
         };
@@ -252,17 +294,7 @@ impl Switcher {
             return;
         }
         if !plan.immediate && plan.due.is_none_or(|d| sample < d) {
-            // A dormant renderer expires after 220 ms. Only warm an
-            // off-air feed; never replace the on-air speaker's pose.
-            if let Some(feed) = &plan.prepared.host
-                && Arc::strong_count(feed) == 1
-                && plan
-                    .last_pose
-                    .is_none_or(|at| sample.saturating_sub(at) >= 4800)
-            {
-                feed.request(orange_avatar::layer::pose(0, 0));
-                plan.last_pose = Some(sample);
-            }
+            plan.prepared.warm_host(sample, &mut plan.last_pose);
             return;
         }
         event.early = plan.immediate;

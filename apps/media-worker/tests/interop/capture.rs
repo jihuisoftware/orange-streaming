@@ -1180,3 +1180,155 @@ fn planned_take_rechecks_the_window_and_never_uses_a_stale_picture() {
         "green_frame":cut/1920,"original_preserved":true,"stale_session_rejected":true,"stale_picture_frames":0})
     );
 }
+
+#[test]
+#[ignore = "Windows Graphics Capture with a dedicated non-activating colour window and FFmpeg"]
+fn playlist_stops_on_window_loss_and_requires_a_fresh_run() {
+    use super::profiles::{ID, wait, worker};
+    use orange_program::scene::Scene;
+    let surface = TestWindow::open();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut scene = Scene::new(1, "实况".into());
+    scene.background = [15, 35, 215];
+    let mut target = Scene::new(3, "private-playlist-window".into());
+    target
+        .add(Input::Capture {
+            source: Kind::Window,
+            target: Some(surface.target()),
+            stretch: true,
+            standby_on_loss: true,
+        })
+        .unwrap();
+    let cfg = json!({"session":{"id":ID,"room_id":1,"revision":1,"title":"测试轮播","actor_key":"scene"},
+        "scene":scene,"captures":{},"recording":{"directory":tmp.path(),"canvas":"landscape",
+        "container":"mp4","segment_seconds":60}});
+    let (mut process, addr) =
+        super::pattern::start_local(&worker(), tmp.path(), json!([]), cfg, true);
+    wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) >= 700
+    });
+    scene.id = 2;
+    let step = |s: &Scene| {
+        json!({"scene":s,"captures":s.bindings(),"hold":{"kind":"seconds","seconds":3},
+        "transition":{"effect":"cut","duration_ms":0}})
+    };
+    let request = |version: u64, prior: u64| {
+        json!({"command":"start_playlist","session_id":ID,
+        "playlist":{"expected":version,"prior":prior,"automatic":0,"gate":0,"rounds":1,"items":[step(&scene),step(&target)]}})
+    };
+    let mut unbound = request(0, 0);
+    unbound["playlist"]["items"][1]["captures"] = json!({});
+    assert!(admin(&addr, unbound)["error"].is_string());
+    let mut stale = request(0, 0);
+    stale["session_id"] = json!("0".repeat(32));
+    assert_eq!(admin(&addr, stale)["error"], "stale session");
+    let ready = |version: u64| {
+        let snap = wait(&addr, |s| {
+            s["scene"]["version"] == version && s["scene"]["playlist"]["ready"] == true
+        });
+        assert_eq!(snap["scene"]["playlist"]["captures"], 1);
+        assert!(
+            snap["scene"]["capture_sources"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!snap.to_string().contains(CLASS));
+    };
+    assert_eq!(admin(&addr, request(0, 0))["playlist_run"], 1);
+    ready(1);
+    surface.change(2);
+    let failed = wait(&addr, |s| {
+        s["scene"]["playlist"]["event"]["phase"] == "failed"
+    });
+    assert_eq!(failed["scene"]["playlist"]["active"], false);
+    assert_eq!(failed["scene"]["id"], 2);
+    assert_eq!(failed["scene"]["version"], 1);
+    assert_eq!(failed["scene"]["take_failed"], true);
+    assert_eq!(failed["standby"]["active"], false);
+    surface.change(3);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        admin(&addr, json!({"command":"snapshot"}))["scene"]["version"],
+        1
+    );
+    let rev = failed["scene"]["playlist"]["event"]["revision"]
+        .as_u64()
+        .unwrap();
+    let next = admin(&addr, request(1, rev));
+    assert_eq!(next["playlist_run"], rev + 1);
+    ready(2);
+    surface.change(5);
+    let green = wait(&addr, |s| {
+        s["scene"]["playlist"]["event"]["phase"] == "complete"
+    });
+    let cut = green["scene"]["sample_48k"].as_u64().unwrap();
+    assert_eq!(green["scene"]["id"], 3);
+    assert_eq!(green["scene"]["version"], 3);
+    assert_eq!(green["scene"]["capture_sources"][0]["kind"], "window");
+    std::thread::sleep(Duration::from_millis(900));
+    assert_eq!(
+        admin(&addr, json!({"command":"shutdown","session_id":ID}))["stopping"],
+        true
+    );
+    wait_exit(&mut process);
+    let dir = tmp.path().join("Orange Streaming/SceneStudio");
+    let record = orange_sessions::record(&dir, 1, ID).unwrap();
+    assert_eq!(record.recordings.len(), 1);
+    assert!(record.recordings[0].complete);
+    let mut bytes = Vec::new();
+    orange_sessions::export(&dir, 1, ID, &mut bytes).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    for s in [CLASS, "private-playlist-window", CONTROL_KEY, "127.0.0.1"] {
+        assert!(!text.contains(s));
+    }
+    let events = text
+        .lines()
+        .filter_map(|l| {
+            let row: Value = serde_json::from_str(l).unwrap();
+            (row["kind"] == "playlist").then(|| row["playlist"].clone())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(events.iter().filter(|e| e["phase"] == "failed").count(), 1);
+    assert_eq!(
+        events.iter().filter(|e| e["phase"] == "complete").count(),
+        1
+    );
+    let out = tool("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-xerror", "-i"])
+        .arg(&record.recordings[0].path)
+        .args([
+            "-an",
+            "-vf",
+            "scale=16:16:flags=area",
+            "-fps_mode",
+            "passthrough",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let (frames, rest) = out.stdout.as_chunks::<768>();
+    assert!(rest.is_empty() && frames.len() > cut as usize / 1920 + 15);
+    for (i, pic) in frames.iter().enumerate() {
+        let p = 3 * (8 * 16 + 8);
+        let rgb = &pic[p..p + 3];
+        let correct = if i * 1920 < cut as usize {
+            rgb[2] > 155 && rgb[1] < 90 && rgb[0] < 70
+        } else {
+            rgb[1] > 155 && rgb[2] < 95 && rgb[0] < 95
+        };
+        assert!(correct, "unexpected frame {i}: {rgb:?}");
+    }
+    println!(
+        "Playlist window {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"os":"windows","frames":frames.len(),
+        "failed_at":failed["scene"]["playlist"]["event"]["sample_48k"],"green_frame":cut/1920,
+        "stale_session_rejected":true,"unbound_rejected":true,"stale_frames":0,"kept_original":true,
+        "new_run_required":true,"export_redacted":true})
+    );
+}

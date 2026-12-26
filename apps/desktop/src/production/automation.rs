@@ -37,6 +37,9 @@ fn event(snapshot: &Value) -> Option<Event> {
         .filter(|e| e.valid())
 }
 pub(crate) fn summary(snapshot: &Value) -> Option<String> {
+    if let Some(label) = super::playlist::summary(snapshot) {
+        return Some(label);
+    }
     let e = event(snapshot)?;
     if e.phase != Phase::Armed {
         return None;

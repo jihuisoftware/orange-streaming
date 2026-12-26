@@ -96,6 +96,14 @@ enum Command {
         #[serde(default)]
         expected_run: Option<u64>,
     },
+    StartPlaylist {
+        playlist: scenes::playlist::Request,
+    },
+    EditPlaylist {
+        run: u64,
+        revision: u64,
+        operation: orange_program::scene::playlist::Operation,
+    },
     ArmScene {
         slot: String,
         plan: orange_program::scene::automation::Request,
@@ -480,7 +488,31 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
-        Command::ArmScene { .. }
+        Command::EditPlaylist {
+            run,
+            revision,
+            operation,
+        } => {
+            let permit = room.standby.permit().ok();
+            match room
+                .scenes
+                .as_ref()
+                .filter(|_| independent() && room.local_standby && !*stop.borrow())
+                .ok_or("playlist unavailable")
+                .and_then(|s| {
+                    s.control_playlist(
+                        run,
+                        revision,
+                        operation,
+                        permit.as_ref().map(|p| p.revision()),
+                    )
+                }) {
+                Ok(()) => serde_json::json!({"playlist_run":run}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::StartPlaylist { .. }
+        | Command::ArmScene { .. }
         | Command::PreloadScene { .. }
         | Command::ReleasePreload { .. }
         | Command::TakeScene {
@@ -714,12 +746,13 @@ async fn management(
 ) -> io::Result<()> {
     let mut buf = Vec::new();
     const SCENE_COMMAND_LIMIT: u64 = 64 * 1024;
+    const MAX_CONTROL: u64 = orange_program::scene::playlist::MAX_COMMAND;
     let count = tokio::time::timeout(
         std::time::Duration::from_secs(3),
-        BufReader::new((&mut socket).take(SCENE_COMMAND_LIMIT + 1)).read_until(b'\n', &mut buf),
+        BufReader::new((&mut socket).take(MAX_CONTROL + 1)).read_until(b'\n', &mut buf),
     )
     .await??;
-    if count > SCENE_COMMAND_LIMIT as usize || buf.last() != Some(&b'\n') {
+    if count > MAX_CONTROL as usize || buf.last() != Some(&b'\n') {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let mut value: serde_json::Value =
@@ -730,6 +763,12 @@ async fn management(
         .ok_or(io::ErrorKind::PermissionDenied)?;
     if token.as_str().is_none() || token.as_str() != room.config.control_token.as_deref() {
         return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    if count > SCENE_COMMAND_LIMIT as usize
+        && (object.get("command").and_then(|v| v.as_str()) != Some("start_playlist")
+            || !independent())
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
     }
     let expected = object.remove("session_id");
     if let Some(op @ ("keep_studio" | "resume_studio")) =
@@ -774,7 +813,8 @@ async fn management(
     if count > 8192
         && !matches!(
             cmd,
-            Command::TakeScene { .. }
+            Command::StartPlaylist { .. }
+                | Command::TakeScene { .. }
                 | Command::PreloadScene { .. }
                 | Command::ArmScene { .. }
                 | Command::ReplaceBackup { .. }
@@ -865,6 +905,30 @@ async fn management_reply(
             s.release_preload(Some(&slot));
         }
         return socket.write_all(b"{\"released\":true}\n").await;
+    }
+    if let Command::StartPlaylist { mut playlist } = cmd {
+        let result = (|| {
+            if !independent() || !room.local_standby || *stop.borrow() {
+                return Err("playlist unavailable");
+            }
+            let s = room.scenes.as_ref().ok_or("not a scene programme")?;
+            playlist.validate(
+                room.config
+                    .scene_host
+                    .as_ref()
+                    .and_then(|h| h.asset.content_digest().ok()),
+            )?;
+            let permit = room.standby.permit()?;
+            if permit.revision() != playlist.gate || *stop.borrow() {
+                return Err("standby changed");
+            }
+            s.start_playlist(playlist)
+        })();
+        let response = match result {
+            Ok(run) => serde_json::json!({"playlist_run":run}),
+            Err(error) => serde_json::json!({"error":error}),
+        };
+        return socket.write_all(format!("{response}\n").as_bytes()).await;
     }
     if let Command::ArmScene {
         slot,
@@ -1439,6 +1503,8 @@ async fn worker() -> io::Result<()> {
             }
         })
     });
+    let loader = (independent() && room.local_standby && room.scenes.is_some())
+        .then(|| tokio::spawn(scenes::playlist::load(room.clone(), stopped.clone())));
     let mut clients = JoinSet::new();
     let mut upstreams = JoinSet::new();
     let native_session = if room.config.generated() {
@@ -1515,6 +1581,10 @@ async fn worker() -> io::Result<()> {
         sampler.sample();
     }
     clients.shutdown().await;
+    if let Some(loader) = loader {
+        loader.abort();
+        let _ = loader.await;
+    }
     if tokio::time::timeout(std::time::Duration::from_millis(1300), async {
         while upstreams.join_next().await.is_some() {}
     })

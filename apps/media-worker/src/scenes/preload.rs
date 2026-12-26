@@ -97,6 +97,7 @@ impl Switcher {
             || s.applying.is_some()
             || s.pending.is_some()
             || s.automation.active()
+            || s.playlist.busy()
             || s.preload.is_some()
         {
             return Err("scene change pending");
@@ -206,11 +207,23 @@ impl Switcher {
             prepared,
         ))
     }
-    pub fn activate(&self, mut prepared: Box<Prepared>) -> Result<Box<Prepared>, &'static str> {
+    pub fn activate(&self, prepared: Box<Prepared>) -> Result<Box<Prepared>, &'static str> {
+        self.activate_while(prepared, || true)
+    }
+    pub(super) fn activate_while(
+        &self,
+        mut prepared: Box<Prepared>,
+        valid: impl Fn() -> bool,
+    ) -> Result<Box<Prepared>, &'static str> {
+        if !valid() {
+            return Err(EXPIRED);
+        }
         prepared
             .inputs
             .sync_in(prepared.scene.bindings(), self.scope.as_ref());
-        prepared.inputs.wait_ready(Duration::from_secs(5))?;
+        prepared
+            .inputs
+            .wait_ready_while(Duration::from_secs(5), &valid)?;
         if let Some(feed) = &prepared.host {
             // A dormant renderer has an old neutral pose. Refresh just that
             // renderer, without changing the pose of an on-air presenter.
@@ -219,6 +232,9 @@ impl Switcher {
             }
             let deadline = Instant::now() + Duration::from_secs(1);
             while feed.latest().is_err() {
+                if !valid() {
+                    return Err(EXPIRED);
+                }
                 if Instant::now() >= deadline {
                     return Err("preloaded host unavailable");
                 }

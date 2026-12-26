@@ -8,6 +8,7 @@ pub mod automation;
 pub mod capture;
 pub mod effects;
 pub mod media;
+pub mod playlist;
 mod render;
 pub mod timing;
 pub mod transition;

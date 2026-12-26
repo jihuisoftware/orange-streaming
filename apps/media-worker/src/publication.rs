@@ -26,6 +26,7 @@ enum Programme {
     Scene {
         version: u64,
         media: u64,
+        playlist: Option<u64>,
         automatic: Option<(u64, orange_program::scene::automation::Phase, bool)>,
         mix: u64,
         standby: u64,
@@ -70,6 +71,7 @@ impl Context {
                 Programme::Scene {
                     version: scene["version"].as_u64()?,
                     media: scene["media_revision"].as_u64()?,
+                    playlist: scene["playlist"]["event"]["revision"].as_u64(),
                     automatic: if scene["automatic"].is_null() {
                         None
                     } else {
@@ -228,6 +230,7 @@ mod tests {
             ("scene", "pending", json!(true)),
             ("scene", "version", json!(4)),
             ("scene", "media_revision", json!(2)),
+            ("scene", "playlist", json!({"event":{"revision":3}})),
             (
                 "scene",
                 "automatic",

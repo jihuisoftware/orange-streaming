@@ -13,6 +13,7 @@ mod passthrough;
 mod preload;
 mod publish;
 mod rooms;
+mod rotation;
 #[cfg(windows)]
 mod saved;
 mod timed;

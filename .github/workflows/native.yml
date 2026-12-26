@@ -105,6 +105,16 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::automatic::control_release_cover_and_dormant_presenter -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Auto operator .*"host_visible_after_take":true')) { throw 'Missing automatic scene check' }
+      - name: Hold, advance and end a local scene playlist
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-playlist')).FullName
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rotation:: -- --ignored --test-threads=1 --nocapture --skip two_passes_run_in_background_with_exact_media_boundaries
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'Playlist regression' }
+          foreach ($dir in 'playlist-controls','playlist-full') {
+            if (!(Test-Path -LiteralPath (Join-Path $env:ORANGE_OUTPUT_TEST_HOME "$dir/verified.json"))) { throw "Missing playlist report $dir" }
+          }
       - name: Check end timers on local and background programmes
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

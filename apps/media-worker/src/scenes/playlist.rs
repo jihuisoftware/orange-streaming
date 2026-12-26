@@ -1,0 +1,406 @@
+//! Bounded scene rotation. Keep an immutable script and only one prepared
+//! successor. Asset decoding and device startup never run on the frame loop.
+use super::{Prepared, Scene, State, Switcher, Transition, Value, json};
+use crate::Room;
+use orange_program::scene::{
+    MAX_SCENES,
+    capture::Bindings,
+    playlist::{Event, Hold, MAX_ROUNDS, Operation, Phase},
+};
+use serde::Deserialize;
+use std::sync::Arc;
+
+#[cfg(test)]
+mod tests;
+
+const CHANGED: &str = "playlist changed";
+const INVALID: &str = "invalid playlist";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Item {
+    scene: Scene,
+    #[serde(default, deserialize_with = "crate::config::read_bindings")]
+    captures: Bindings,
+    hold: Hold,
+    transition: Transition,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Request {
+    pub expected: u64,
+    pub gate: u64,
+    pub prior: u64,
+    pub automatic: u64,
+    pub rounds: u32,
+    items: Vec<Item>,
+}
+
+impl Request {
+    pub fn validate(&mut self, actor: Option<&str>) -> Result<(), &'static str> {
+        if !(1..=MAX_SCENES).contains(&self.items.len()) || self.rounds > MAX_ROUNDS {
+            return Err(INVALID);
+        }
+        for item in &mut self.items {
+            item.scene.bind(std::mem::take(&mut item.captures))?;
+            item.transition.validate()?;
+            if !item.hold.supports(&item.scene)
+                || item.scene.host().is_some_and(|key| Some(key) != actor)
+            {
+                return Err(INVALID);
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Run {
+    gate: u64,
+    items: Arc<[Item]>,
+    event: Event,
+    // The ticket identifies this visit, even when consecutive rounds
+    // prepare the same scene with identical bindings.
+    ticket: Arc<()>,
+    ready: Option<Box<Prepared>>,
+    deadline: Option<u64>,
+    paused: Option<u64>,
+    early: bool,
+    taking: bool,
+    last_pose: Option<u64>,
+}
+impl Run {
+    fn item(&self) -> &Item {
+        &self.items[self.event.index as usize - 1]
+    }
+    fn due(&self, sample: u64) -> bool {
+        self.paused.is_none() && (self.early || self.deadline.is_some_and(|d| sample >= d))
+    }
+    fn advance(&mut self, sample: u64) -> bool {
+        let wait = self.item().hold;
+        if self.event.index == self.event.total {
+            if self.event.rounds != 0 && self.event.round >= self.event.rounds as u64 {
+                return false;
+            }
+            self.event.round += 1;
+            self.event.index = 1;
+        } else {
+            self.event.index += 1;
+        }
+        self.event.wait = Some(wait);
+        self.event.transition = self.item().transition;
+        self.event.target = self.item().scene.id;
+        self.ticket = Arc::new(());
+        self.last_pose = None;
+        self.taking = false;
+        self.early = false;
+        self.deadline = match wait {
+            Hold::Seconds { seconds } => Some(sample.saturating_add(u64::from(seconds) * 48000)),
+            Hold::MediaEnd { .. } => None,
+        };
+        true
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Playlist {
+    active: Option<Run>,
+    last: Option<Event>,
+}
+impl Playlist {
+    pub(super) fn busy(&self) -> bool {
+        self.active.is_some()
+    }
+    fn revision(&self) -> u64 {
+        self.last.map_or(0, |e| e.revision)
+    }
+    pub(super) fn status(&self, sample: u64) -> Value {
+        let Some(e) = self.last else {
+            return Value::Null;
+        };
+        let mut view = json!({"event":e,"active":self.busy()});
+        if let Some(run) = &self.active {
+            let item = run.item();
+            view["target_name"] = json!(item.scene.name);
+            view["captures"] = json!(item.scene.bindings().len());
+            view["ready"] = run.ready.is_some().into();
+            view["paused"] = run.paused.is_some().into();
+            view["taking"] = run.taking.into();
+            view["immediate"] = run.early.into();
+            let clock = if matches!(e.wait, Some(Hold::Seconds { .. })) {
+                run.paused.unwrap_or(sample)
+            } else {
+                sample
+            };
+            view["remaining_ms"] =
+                json!(run.deadline.map(|d| d.saturating_sub(clock).div_ceil(48)));
+        }
+        view
+    }
+}
+
+impl Switcher {
+    fn log_playlist(&self, s: &mut State, phase: Phase) {
+        let event = &mut s.playlist.active.as_mut().unwrap().event;
+        event.revision += 1;
+        event.phase = phase;
+        event.sample_48k = s.automation.clock;
+        event.version = s.version;
+        s.playlist.last = Some(*event);
+        if let Some(history) = &self.reporter {
+            history.observe(&json!({"playlist_event":event}));
+        }
+    }
+    pub(super) fn end_playlist(&self, s: &mut State, phase: Phase) {
+        if s.playlist.busy() {
+            self.log_playlist(s, phase);
+            s.playlist.active = None;
+        }
+    }
+    pub fn start_playlist(&self, request: Request) -> Result<u64, &'static str> {
+        let mut s = self.state.lock().unwrap();
+        if s.playlist.busy()
+            || s.automation.active()
+            || s.applying.is_some()
+            || s.pending.is_some()
+            || s.active.is_none()
+            || s.preload.is_some()
+            || s.command.is_some()
+            || request.expected != s.version
+            || request.automatic != s.automation.revision()
+            || request.prior != s.playlist.revision()
+        {
+            return Err(CHANGED);
+        }
+        let items: Arc<[Item]> = request.items.into();
+        let first = items.first().ok_or(INVALID)?;
+        let sample = s.automation.clock;
+        let event = Event {
+            run: request.prior + 1,
+            revision: request.prior,
+            phase: Phase::Loading,
+            round: 1,
+            rounds: request.rounds,
+            index: 1,
+            total: items.len() as u32,
+            target: first.scene.id,
+            version: s.version,
+            sample_48k: sample,
+            transition: first.transition,
+            wait: None,
+        };
+        s.playlist.active = Some(Run {
+            gate: request.gate,
+            items,
+            event,
+            ticket: Arc::new(()),
+            ready: None,
+            deadline: Some(sample),
+            paused: None,
+            early: false,
+            taking: false,
+            last_pose: None,
+        });
+        s.take_failed = false;
+        self.log_playlist(&mut s, Phase::Loading);
+        self.load_next.notify_one();
+        Ok(event.run)
+    }
+    pub fn control_playlist(
+        &self,
+        id: u64,
+        revision: u64,
+        operation: Operation,
+        gate: Option<u64>,
+    ) -> Result<(), &'static str> {
+        let mut s = self.state.lock().unwrap();
+        let clock = s.automation.clock;
+        let active = s
+            .playlist
+            .active
+            .as_mut()
+            .filter(|r| r.event.run == id)
+            .ok_or(CHANGED)?;
+        // Stop acts on the whole run. A stale Next can never skip two items.
+        if operation == Operation::Stop {
+            self.end_playlist(&mut s, Phase::Cancelled);
+            return Ok(());
+        }
+        if active.taking
+            || active.early
+            || active.event.revision != revision
+            || Some(active.gate) != gate
+        {
+            return Err(CHANGED);
+        }
+        let phase = match operation {
+            Operation::Pause if active.paused.is_none() => {
+                active.paused = Some(clock);
+                Phase::Paused
+            }
+            Operation::Resume => {
+                let at = active.paused.take().ok_or(CHANGED)?;
+                if matches!(active.event.wait, Some(Hold::Seconds { .. })) {
+                    active.deadline = active
+                        .deadline
+                        .map(|d| d.saturating_add(clock.saturating_sub(at)));
+                }
+                Phase::Resumed
+            }
+            Operation::Next if active.ready.is_some() && active.paused.is_none() => {
+                active.early = true;
+                Phase::Early
+            }
+            _ => return Err(CHANGED),
+        };
+        self.log_playlist(&mut s, phase);
+        Ok(())
+    }
+
+    pub(super) fn advance_playlist(
+        &self,
+        s: &mut State,
+        sample: u64,
+        gate: Option<u64>,
+        delay_ms: u16,
+    ) {
+        let Some(run) = &mut s.playlist.active else {
+            return;
+        };
+        if Some(run.gate) != gate {
+            self.end_playlist(s, Phase::Covered);
+            return;
+        }
+        if run.taking {
+            return;
+        }
+        if let Some(prepared) = &run.ready {
+            prepared.warm_host(sample, &mut run.last_pose);
+        }
+        if s.command.is_some() {
+            return;
+        }
+        if let Some(Hold::MediaEnd { layer }) = run.event.wait
+            && !self.media_deadline(
+                &s.media,
+                s.media_sample,
+                layer,
+                sample,
+                delay_ms,
+                &mut run.deadline,
+            )
+        {
+            self.end_playlist(s, Phase::SourceChanged);
+            return;
+        }
+        if !run.due(sample) {
+            return;
+        }
+        let Some(ready) = run.ready.take() else {
+            return;
+        };
+        run.taking = true;
+        s.pending = Some(*ready);
+        self.log_playlist(s, Phase::Triggered);
+    }
+    pub(super) fn playlist_applied(&self, s: &mut State, sample: u64) {
+        if !s.playlist.active.as_ref().is_some_and(|v| v.taking) {
+            return;
+        }
+        self.log_playlist(s, Phase::Applied);
+        if !s.playlist.active.as_mut().unwrap().advance(sample) {
+            self.end_playlist(s, Phase::Complete);
+        } else {
+            self.log_playlist(s, Phase::Loading);
+            self.load_next.notify_one();
+        }
+    }
+
+    fn job(&self) -> Option<Job> {
+        let s = self.state.lock().unwrap();
+        let r = s.playlist.active.as_ref()?;
+        if r.ready.is_some() || r.taking {
+            return None;
+        }
+        Some(Job {
+            ticket: r.ticket.clone(),
+            gate: r.gate,
+            items: r.items.clone(),
+            index: r.event.index as usize - 1,
+        })
+    }
+    fn current(&self, job: &Job) -> bool {
+        self.state
+            .lock()
+            .unwrap()
+            .playlist
+            .active
+            .as_ref()
+            .is_some_and(|r| Arc::ptr_eq(&r.ticket, &job.ticket))
+    }
+    fn install(&self, job: &Job, gate: Option<u64>, ready: Option<Box<Prepared>>) {
+        let mut s = self.state.lock().unwrap();
+        let Some(r) = s
+            .playlist
+            .active
+            .as_mut()
+            .filter(|r| Arc::ptr_eq(&job.ticket, &r.ticket) && !r.taking && r.ready.is_none())
+        else {
+            return;
+        };
+        if gate != Some(r.gate) {
+            self.end_playlist(&mut s, Phase::Covered);
+        } else if let Some(mut prepared) = ready {
+            prepared.transition = r.event.transition;
+            r.ready = Some(prepared);
+            self.log_playlist(&mut s, Phase::Ready);
+        } else {
+            s.take_failed = true;
+            self.end_playlist(&mut s, Phase::Failed);
+        }
+    }
+}
+#[derive(Clone)]
+struct Job {
+    gate: u64,
+    ticket: Arc<()>,
+    items: Arc<[Item]>,
+    index: usize,
+}
+
+pub(crate) async fn load(room: Arc<Room>, stopped: tokio::sync::watch::Receiver<bool>) {
+    let Some(s) = room.scenes.as_ref() else {
+        return;
+    };
+    loop {
+        s.load_next.notified().await;
+        let Some(job) = s.job() else { continue };
+        let worker = room.clone();
+        let task = job.clone();
+        let stopping = stopped.clone();
+        let loading = tokio::task::spawn_blocking(move || {
+            let switcher = worker.scenes.as_ref()?;
+            if !switcher.current(&task) {
+                return None;
+            }
+            let scene = task.items[task.index].scene.clone();
+            let assets = switcher.load_assets(scene).ok()?;
+            // Check again both before subscribing and while waiting for a
+            // device. Do not hold the frame lock across any device call.
+            switcher
+                .activate_while(assets, || {
+                    !*stopping.borrow()
+                        && worker.standby.permit().is_ok_and(|permit| {
+                            permit.revision() == task.gate && switcher.current(&task)
+                        })
+                })
+                .ok()
+        });
+        let result = tokio::time::timeout(std::time::Duration::from_secs(25), loading)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten();
+        let permit = room.standby.permit().ok();
+        s.install(&job, permit.as_ref().map(|p| p.revision()), result);
+    }
+}

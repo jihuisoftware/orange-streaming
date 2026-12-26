@@ -1,0 +1,573 @@
+//! Independent scene playlists. The list is edited by scene number. Only a
+//! confirmed copy goes to this room's worker, never to a portable template.
+mod preset;
+#[cfg(test)]
+mod tests;
+use super::{Editor, worker::Run};
+use eframe::egui;
+use orange_program::scene::{
+    MAX_SCENES, Scene,
+    playlist::{Event, Hold, MAX_COMMAND, MAX_ROUNDS, Operation},
+    transition::{Effect, Transition},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    id: u32,
+    hold: Hold,
+    transition: Transition,
+}
+impl Entry {
+    fn new(id: u32) -> Self {
+        Self {
+            id,
+            hold: Hold::Seconds { seconds: 10 },
+            transition: Transition::default(),
+        }
+    }
+    fn scene(self, scenes: &[Scene]) -> Result<&Scene, &'static str> {
+        let scene = scenes
+            .iter()
+            .find(|s| s.id == self.id)
+            .ok_or("请替换已删除的场景")?;
+        scene.validate()?;
+        self.transition.validate().map_err(|_| "请检查转场时长")?;
+        if !self.hold.supports(scene) {
+            return Err("请检查停留时间，或选择未循环的媒体图层");
+        }
+        Ok(scene)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Review {
+    session: String,
+    payload: Value,
+}
+
+pub(super) struct Panel {
+    entries: Vec<Entry>,
+    rounds: u32,
+    review: Option<Review>,
+    note: String,
+}
+impl Default for Panel {
+    fn default() -> Self {
+        Self {
+            entries: vec![],
+            rounds: 1,
+            review: None,
+            note: String::new(),
+        }
+    }
+}
+
+fn event(s: &Value) -> Option<Event> {
+    serde_json::from_value::<Event>(s["scene"]["playlist"].get("event")?.clone())
+        .ok()
+        .filter(|e| e.valid())
+}
+pub(super) fn summary(s: &Value) -> Option<String> {
+    let list = &s["scene"]["playlist"];
+    if list["active"] != true {
+        return None;
+    }
+    let e = event(s)?;
+    let rounds = if e.rounds == 0 {
+        "循环".into()
+    } else {
+        e.rounds.to_string()
+    };
+    let progress = if list["taking"] == true {
+        "正在转场".to_owned()
+    } else if list["paused"] == true {
+        "轮播暂停".to_owned()
+    } else if list["ready"] != true {
+        "准备中".to_owned()
+    } else if let Some(ms) = list["remaining_ms"].as_u64() {
+        format!("剩余 {} 秒", ms.div_ceil(1000))
+    } else {
+        e.wait.map_or_else(|| "即将切入".into(), Hold::label)
+    };
+    Some(format!(
+        "轮播 · 第 {}/{rounds} 轮 · 第 {}/{} 项 · {progress}",
+        e.round, e.index, e.total
+    ))
+}
+
+impl Panel {
+    pub(super) fn clear_review(&mut self) {
+        self.review = None;
+    }
+    fn check(&self) -> Result<(), &'static str> {
+        if self.entries.is_empty() {
+            return Err("请先添加场景");
+        }
+        if self.entries.len() > MAX_SCENES || self.rounds > MAX_ROUNDS {
+            return Err("请检查场景数量和轮数");
+        }
+        Ok(())
+    }
+    fn freeze(&self, scenes: &[Scene], s: &Value) -> Result<Review, &'static str> {
+        self.check()?;
+        let invalid = "请等待本场景就绪，并取消未使用的预载和自动切场";
+        let live = &s["scene"];
+        if s["source"] != "publishing"
+            || s["mode"] != "scene"
+            || live["pending"] != false
+            || live["media_pending"] != false
+            || !live["preload"].is_null()
+            || live["playlist"]["active"] == true
+            || live["automatic"]["event"]["phase"] == "armed"
+            || s["standby"]["active"] != false
+            || s["standby"]["pending"] != false
+        {
+            return Err(invalid);
+        }
+        let mut items = vec![];
+        for step in &self.entries {
+            let scene = step.scene(scenes)?;
+            if let Some(key) = scene.host()
+                && s["host"]["digest"] != key
+            {
+                return Err("列表包含本场没有准备的角色，请更换场景或下场启用该角色");
+            }
+            let captures = scene.bindings();
+            if scene.layers.iter().filter(|l| l.needs_capture()).count() != captures.len() {
+                return Err("请先给列表内的采集图层选择来源");
+            }
+            items.push(json!({"scene":scene,"captures":captures,"hold":step.hold,"transition":step.transition}));
+        }
+        let payload = json!({"command":"start_playlist","playlist":{
+            "items":items,"rounds":self.rounds,"expected":live["version"].as_u64().ok_or(invalid)?,
+            "gate":s["standby"]["revision"].as_u64().ok_or(invalid)?,
+            "automatic":live["automatic"]["event"]["revision"].as_u64().unwrap_or(0),
+            "prior":live["playlist"]["event"]["revision"].as_u64().unwrap_or(0)
+        }});
+        if serde_json::to_vec(&payload)
+            .map_err(|_| "无法核对轮播内容")?
+            .len() as u64
+            + 512
+            > MAX_COMMAND
+        {
+            return Err("列表内容过大，请精简文字或减少场景");
+        }
+        Ok(Review {
+            session: s["session_id"].as_str().ok_or(invalid)?.into(),
+            payload,
+        })
+    }
+
+    fn submit(
+        &mut self,
+        scenes: &[Scene],
+        s: &Value,
+        send: impl FnOnce(Value) -> bool,
+    ) -> Result<(), &'static str> {
+        let approved = self.review.take().ok_or("请先核对场景轮播")?;
+        if approved != self.freeze(scenes, s)? {
+            return Err("列表、设备或本场状态已改变，请重新核对");
+        }
+        if !send(approved.payload) {
+            return Err("控制通路忙，请稍后重试");
+        }
+        Ok(())
+    }
+
+    fn active(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, e: Event) {
+        let list = &s["scene"]["playlist"];
+        self.clear_review();
+        self.note.clear();
+        ui.group(|ui| {
+            ui.strong(summary(s).unwrap_or_default());
+            let name = list["target_name"].as_str().unwrap_or("待切场景");
+            let taking = list["taking"] == true;
+            let kind = if taking { "切入中" } else { "下一项" };
+            ui.label(format!("{kind} · {name} · {}", e.transition.effect.label()));
+            let captures = list["captures"].as_u64().unwrap_or(0);
+            if captures > 0 {
+                let label = format!("待切画面含 {captures} 个采集图层，准备时会提前接入。");
+                ui.colored_label(ui.visuals().warn_fg_color, label);
+            }
+            if let Some(Hold::MediaEnd { layer }) = e.wait
+                && !taking
+            {
+                ui.weak(format!("等待当前图层 #{layer} 播完。开启循环会停止轮播。"));
+            }
+            let paused = list["paused"] == true;
+            let changing = taking || list["immediate"] == true;
+            let send = |op: Operation| {
+                run.send(json!({
+                    "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
+                }));
+            };
+            ui.horizontal_wrapped(|ui| {
+                let pause = if paused {
+                    "继续轮播"
+                } else {
+                    "暂停轮播"
+                };
+                if ui
+                    .add_enabled(!changing, egui::Button::new(pause))
+                    .clicked()
+                {
+                    send(if paused {
+                        Operation::Resume
+                    } else {
+                        Operation::Pause
+                    });
+                }
+                let next = !changing && !paused && list["ready"] == true;
+                if ui
+                    .add_enabled(next, egui::Button::new("提前切入下一项"))
+                    .clicked()
+                {
+                    send(Operation::Next);
+                }
+                if ui.button("停止轮播").clicked() {
+                    send(Operation::Stop);
+                }
+            });
+            ui.weak("暂停不影响当前媒体播放。停止轮播会保留当前节目，已开始的转场会完成。");
+        });
+    }
+    fn row(
+        ui: &mut egui::Ui,
+        i: usize,
+        len: usize,
+        entry: &mut Entry,
+        scenes: &[Scene],
+        last: bool,
+    ) -> Option<Edit> {
+        let mut action = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("第 {} 项", i + 1));
+            let current = scenes.iter().find(|s| s.id == entry.id);
+            egui::ComboBox::from_id_salt("scene")
+                .selected_text(current.map_or("场景已删除", |s| s.name.as_str()))
+                .show_ui(ui, |ui| {
+                    for scene in scenes {
+                        if ui
+                            .selectable_value(
+                                &mut entry.id,
+                                scene.id,
+                                format!("#{} · {}", scene.id, scene.name),
+                            )
+                            .changed()
+                        {
+                            entry.hold = Hold::Seconds { seconds: 10 };
+                        }
+                    }
+                });
+            if ui.add_enabled(i > 0, egui::Button::new("上移")).clicked() {
+                action = Some(Edit::Up(i));
+            }
+            if ui
+                .add_enabled(i + 1 < len, egui::Button::new("下移"))
+                .clicked()
+            {
+                action = Some(Edit::Down(i));
+            }
+            if ui.button("移除").clicked() {
+                action = Some(Edit::Remove(i));
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("切入");
+            let t = &mut entry.transition;
+            egui::ComboBox::from_id_salt("effect")
+                .selected_text(t.effect.label())
+                .show_ui(ui, |ui| {
+                    for effect in Effect::ALL {
+                        if ui
+                            .selectable_value(&mut t.effect, effect, effect.label())
+                            .changed()
+                        {
+                            t.duration_ms = if effect == Effect::Cut { 0 } else { 600 };
+                        }
+                    }
+                });
+            if t.effect != Effect::Cut {
+                ui.add(
+                    egui::Slider::new(&mut t.duration_ms, Transition::MIN_MS..=Transition::MAX_MS)
+                        .step_by(f64::from(Transition::STEP_MS))
+                        .suffix(" ms"),
+                );
+            }
+        });
+        if !last || entry.scene(scenes).is_err() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("切入后");
+                if ui
+                    .selectable_label(matches!(entry.hold, Hold::Seconds { .. }), "停留")
+                    .clicked()
+                    && !matches!(entry.hold, Hold::Seconds { .. })
+                {
+                    entry.hold = Hold::Seconds { seconds: 10 };
+                }
+                if let Hold::Seconds { seconds } = &mut entry.hold {
+                    ui.add(
+                        egui::DragValue::new(seconds)
+                            .range(1..=orange_program::end_timer::MAX_SECONDS)
+                            .suffix(" 秒"),
+                    );
+                }
+                if let Some(scene) = scenes.iter().find(|s| s.id == entry.id) {
+                    for (layer, clip) in scene.clips() {
+                        if !clip.repeat {
+                            ui.selectable_value(
+                                &mut entry.hold,
+                                Hold::MediaEnd { layer },
+                                format!("图层 #{layer} 播完"),
+                            );
+                        }
+                    }
+                }
+            });
+        } else {
+            ui.weak("最后一轮切入此项后保留画面，直播继续。");
+        }
+        if let Err(msg) = entry.scene(scenes) {
+            ui.colored_label(ui.visuals().error_fg_color, msg);
+        }
+        action
+    }
+    fn edit(&mut self, ui: &mut egui::Ui, scenes: &[Scene], current: Option<u32>, files: bool) {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    current.is_some() && self.entries.len() < MAX_SCENES,
+                    egui::Button::new("添加当前预览"),
+                )
+                .clicked()
+                && let Some(id) = current
+            {
+                self.entries.push(Entry::new(id));
+            }
+            if ui
+                .add_enabled(
+                    self.entries.is_empty() && !scenes.is_empty(),
+                    egui::Button::new("按场景顺序填入"),
+                )
+                .clicked()
+            {
+                self.entries = scenes.iter().map(|s| Entry::new(s.id)).collect();
+            }
+        });
+        if !self.entries.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                let mut continuous = self.rounds == 0;
+                if ui.checkbox(&mut continuous, "持续循环").changed() {
+                    self.rounds = if continuous { 0 } else { 1 };
+                }
+                if !continuous {
+                    ui.add(
+                        egui::DragValue::new(&mut self.rounds)
+                            .range(1..=MAX_ROUNDS)
+                            .suffix(" 轮"),
+                    );
+                }
+            });
+        }
+        let mut action = None;
+        let len = self.entries.len();
+        egui::ScrollArea::vertical()
+            .max_height(280.)
+            .id_salt("playlist-rows")
+            .show(ui, |ui| {
+                for (i, entry) in self.entries.iter_mut().enumerate() {
+                    ui.push_id(i, |ui| {
+                        if let Some(edit) =
+                            Self::row(ui, i, len, entry, scenes, self.rounds == 1 && i + 1 == len)
+                        {
+                            action = Some(edit);
+                        }
+                    });
+                    ui.separator();
+                }
+            });
+        match action {
+            Some(Edit::Up(i)) => self.entries.swap(i - 1, i),
+            Some(Edit::Down(i)) => self.entries.swap(i, i + 1),
+            Some(Edit::Remove(i)) => {
+                self.entries.remove(i);
+            }
+            None => {}
+        }
+        if files {
+            self.files(ui, scenes);
+        }
+    }
+    fn check_list(&self, ui: &mut egui::Ui, scenes: &[Scene]) {
+        ui.strong(if self.rounds == 0 {
+            "持续循环，直到停止轮播或下播".to_owned()
+        } else {
+            format!("共 {} 轮", self.rounds)
+        });
+        let mut sources = [0usize; 3];
+        for e in &self.entries {
+            if let Ok(scene) = e.scene(scenes) {
+                for layer in scene.layers.iter().filter(|l| l.needs_capture()) {
+                    if let orange_program::scene::Input::Capture { source, .. } = &layer.input {
+                        use orange_program::scene::capture::Kind;
+                        sources[match source {
+                            Kind::Window => 0,
+                            Kind::Display => 1,
+                            Kind::Camera => 2,
+                        }] += 1;
+                    }
+                }
+            }
+        }
+        if sources != [0; 3] {
+            let [windows, displays, cameras] = sources;
+            let hint = format!(
+                "每轮含窗口 {windows}、显示器 {displays}、摄像头 {cameras} 个采集图层，准备下一项时即接入。"
+            );
+            ui.colored_label(ui.visuals().warn_fg_color, hint);
+        }
+        egui::ScrollArea::vertical()
+            .max_height(240.)
+            .id_salt("playlist-check")
+            .show(ui, |ui| {
+                for (index, entry) in self.entries.iter().enumerate() {
+                    if let Ok(scene) = entry.scene(scenes) {
+                        let hold = if self.rounds == 1 && index + 1 == self.entries.len() {
+                            "切入后停留".into()
+                        } else {
+                            entry.hold.label()
+                        };
+                        ui.label(format!(
+                            "{}. #{} {} · {} · {hold}",
+                            index + 1,
+                            scene.id,
+                            scene.name,
+                            if entry.transition.duration_ms == 0 {
+                                entry.transition.effect.label().to_owned()
+                            } else {
+                                format!(
+                                    "{} {} ms",
+                                    entry.transition.effect.label(),
+                                    entry.transition.duration_ms
+                                )
+                            }
+                        ));
+                        for layer in &scene.layers {
+                            if layer.needs_capture()
+                                && let orange_program::scene::Input::Capture { source, .. } =
+                                    &layer.input
+                            {
+                                let kind = match source {
+                                    orange_program::scene::capture::Kind::Camera => "摄像头",
+                                    orange_program::scene::capture::Kind::Window => "窗口",
+                                    orange_program::scene::capture::Kind::Display => "显示器",
+                                };
+                                ui.colored_label(
+                                    ui.visuals().warn_fg_color,
+                                    format!("确认后准备此项时会提前采集{kind}图层 #{}", layer.id),
+                                );
+                            }
+                        }
+                    }
+                }
+            });
+        ui.weak(
+            "第一项就绪后立即切入。预览修改不影响已确认内容。后台继续执行，进入备用将停止轮播。",
+        );
+    }
+
+    /// Return true while a playlist owns the switcher or is being reviewed.
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        editor: &Editor,
+        live: Option<(&Run, &Value)>,
+        enabled: bool,
+    ) -> bool {
+        if let Some((run, s)) = live
+            && let Some(e) = event(s)
+        {
+            if s["scene"]["playlist"]["active"] == true {
+                self.active(ui, run, s, e);
+                return true;
+            } else if s["scene"]["version"] == e.version {
+                ui.weak(e.phase.label());
+            }
+        }
+        if live.is_none() || !enabled {
+            self.clear_review();
+        }
+        let mut sent = false;
+        let shown = egui::CollapsingHeader::new("场景轮播")
+            .id_salt("studio-playlist")
+            .show(ui, |ui| {
+                let scenes = editor.saved_scenes();
+                if editor.pending() {
+                    self.clear_review();
+                    ui.label("请先完成场景保存。");
+                    return;
+                }
+                if let Some((_, snapshot)) = live
+                    && self.review.is_some()
+                    && self.freeze(&scenes, snapshot).ok() != self.review
+                {
+                    self.clear_review();
+                    self.note = "场景或设备发生变化，原确认已失效。".into();
+                }
+                if let (Some((run, snapshot)), true) = (live, self.review.is_some()) {
+                    self.check_list(ui, &scenes);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("确认开始轮播").clicked() {
+                            match self.submit(&scenes, snapshot, |cmd| run.try_command(cmd)) {
+                                Ok(()) => {
+                                    sent = true;
+                                    self.note = "已提交，请核对轮播状态。".into();
+                                }
+                                Err(e) => self.note = e.into(),
+                            }
+                        }
+                        if ui.button("返回编辑").clicked() {
+                            self.clear_review();
+                        }
+                    });
+                } else {
+                    self.edit(ui, &scenes, editor.ready().map(|s| s.id), live.is_none());
+                    if let Some((_, snapshot)) = live {
+                        if ui
+                            .add_enabled(
+                                enabled && !self.entries.is_empty(),
+                                egui::Button::new("核对轮播…"),
+                            )
+                            .clicked()
+                        {
+                            match self.freeze(&scenes, snapshot) {
+                                Ok(review) => {
+                                    self.review = Some(review);
+                                    self.note.clear();
+                                }
+                                Err(e) => self.note = e.into(),
+                            }
+                        }
+                    } else {
+                        ui.weak("开始录制或推流后，请在此核对并启动轮播。");
+                    }
+                }
+                if !self.note.is_empty() {
+                    ui.label(&self.note);
+                }
+            });
+        if shown.body_returned.is_none() {
+            self.clear_review();
+        }
+        sent || self.review.is_some()
+    }
+}
+
+enum Edit {
+    Up(usize),
+    Down(usize),
+    Remove(usize),
+}
