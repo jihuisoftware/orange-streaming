@@ -1,5 +1,6 @@
 use super::{Digest, File, ImageStore, Path, PathBuf, Read, Sha256, Write, fs};
 use crate::scene::media::{Format, MediaFile};
+use crate::scene::subtitles::{MAX_BYTES, Track};
 use std::io::{self, Seek};
 
 pub(super) const MAX_FILE: u64 = 2 * 1024 * 1024 * 1024;
@@ -10,6 +11,7 @@ fn check_header(format: Format, head: &[u8]) -> Result<()> {
     let valid = match format {
         Format::Mp4 | Format::M4a => head.get(4..8) == Some(b"ftyp"),
         Format::Mp3 => head.starts_with(b"ID3") || (head[0] == 0xff && head[1] & 0xe0 == 0xe0),
+        Format::Srt => false,
         Format::Wav => head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE"),
     };
     valid.then_some(()).ok_or("文件头与媒体格式不符")
@@ -24,6 +26,14 @@ pub(super) fn transfer(
 ) -> Result<MediaFile> {
     if !(12..=MAX_FILE).contains(&size) {
         return Err("媒体文件过小或超过 2 GiB");
+    }
+    if format == Format::Srt {
+        let (data, _) = read_srt(src, size)?;
+        dst.write_all(&data).map_err(|_| "写入字幕文件失败")?;
+        return Ok(MediaFile {
+            digest: format!("{:x}", Sha256::digest(&data)),
+            format,
+        });
     }
     let mut hash = Sha256::new();
     let mut buf = vec![0; 128 * 1024];
@@ -46,7 +56,41 @@ pub(super) fn transfer(
     })
 }
 
+fn read_srt(src: &mut impl Read, size: u64) -> Result<(Vec<u8>, Track)> {
+    if size > MAX_BYTES as u64 {
+        return Err("SRT 字幕不能超过 1 MiB");
+    }
+    let mut data = vec![0; size as usize];
+    src.read_exact(&mut data)
+        .map_err(|_| "无法完整读取字幕文件")?;
+    let track = Track::parse(&data)?;
+    Ok((data, track))
+}
 impl ImageStore {
+    pub(super) fn load_subtitles(&self, file: &MediaFile) -> Result<Track> {
+        if file.format != Format::Srt {
+            return Err("字幕文件格式无效");
+        }
+        let mut input =
+            File::open(self.media_path(file)?).map_err(|_| "缺少字幕文件，请重新选择字幕")?;
+        let size = input.metadata().map_err(|_| "无法读取字幕大小")?.len();
+        let (data, track) = read_srt(&mut input, size)?;
+        if format!("{:x}", Sha256::digest(&data)) != file.digest
+            || !matches!(input.read(&mut [0]), Ok(0))
+        {
+            return Err("字幕内容已变化，请重新导入");
+        }
+        Ok(track)
+    }
+    pub fn import_subtitles(&self, path: &Path) -> Result<MediaFile> {
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("srt"))
+        {
+            return Err("请选择 SRT 字幕文件");
+        }
+        self.import_asset(path, Format::Srt)
+    }
     pub fn media_path(&self, key: &MediaFile) -> Result<PathBuf> {
         key.validate()?;
         Ok(self
@@ -69,7 +113,9 @@ impl ImageStore {
         Ok(())
     }
     pub fn import_clip(&self, path: &Path) -> Result<MediaFile> {
-        let format = Format::from_path(path)?;
+        self.import_asset(path, Format::from_path(path)?)
+    }
+    fn import_asset(&self, path: &Path, format: Format) -> Result<MediaFile> {
         let mut src = File::open(path).map_err(|_| "无法打开媒体文件")?;
         let size = src.metadata().map_err(|_| "无法读取媒体文件大小")?.len();
         let mut tmp = self.staging()?;

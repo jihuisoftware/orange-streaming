@@ -121,12 +121,10 @@ impl Editor {
             && self.media.playable(self.deck.current())
             && self.host.ready(self.deck.current())
             && (self.preview.is_some()
-                || !self
-                    .deck
-                    .current()
-                    .layers
-                    .iter()
-                    .any(|l| matches!(l.input, Input::Text { .. } | Input::Image { .. }))))
+                || !self.deck.current().layers.iter().any(|l| {
+                    matches!(l.input, Input::Text { .. } | Input::Image { .. })
+                        || matches!(&l.input,Input::Media{clip} if clip.subtitles.is_some())
+                })))
         .then(|| self.saved.current())
     }
 
@@ -666,7 +664,7 @@ impl Editor {
         }
         if let Some(layer) = scene.layers.iter_mut().find(|l| Some(l.id) == self.layer) {
             ui.add_enabled_ui(!layer.locked, |ui| {
-                self.media.properties(ui, scene.id, layer);
+                self.media.properties(ui, scene.id, layer, self.canvas);
                 if music(layer) {
                     return;
                 }
@@ -745,7 +743,9 @@ impl Editor {
                 };
             let size = mixer.size();
             let mut pixels = vec![0; size[0] * size[1] * 4];
-            mixer.render_frames(sample, &mut pixels, &self.capture.frames.frames);
+            mixer.render_timed(sample, &mut pixels, &self.capture.frames.frames, |id| {
+                self.media.displayed_sample(id)
+            });
             if let Err(e) = self.host.credit(scene, self.canvas, size, &mut pixels) {
                 self.render_error = Some(e);
                 return;
@@ -764,7 +764,9 @@ impl Editor {
         let p = self.preview.as_mut().unwrap();
         if p.tick != tick {
             p.mixer
-                .render_frames(sample, &mut p.pixels, &self.capture.frames.frames);
+                .render_timed(sample, &mut p.pixels, &self.capture.frames.frames, |id| {
+                    self.media.displayed_sample(id)
+                });
             if let Err(e) = self
                 .host
                 .credit(scene, self.canvas, p.mixer.size(), &mut p.pixels)

@@ -1,3 +1,5 @@
+#[path = "subtitles.rs"]
+mod subtitles;
 use super::pattern::{start_executable, wait_exit};
 use super::*;
 use orange_program::scene::{ImageStore, Input, Scene, media::Clip};

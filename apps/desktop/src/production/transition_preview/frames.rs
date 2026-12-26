@@ -107,11 +107,7 @@ impl Pair {
                 };
                 video.insert(id, image);
             }
-            let pictures = if scene
-                .layers
-                .iter()
-                .any(|l| matches!(l.input, Input::Image { .. }))
-            {
+            let pictures = if scene.needs_pictures() {
                 store.as_ref().map_err(|s| *s)?.load(scene)?
             } else {
                 Pictures::default()

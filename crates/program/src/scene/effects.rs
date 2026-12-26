@@ -140,10 +140,15 @@ pub(super) struct Edge {
     inner: u32,
 }
 impl Edge {
+    pub(super) fn interior(self, depth: usize) -> u32 {
+        ((depth as u32 + 1) * 255)
+            .saturating_sub(self.inner)
+            .min(255)
+    }
     #[inline]
     pub fn apply(self, mut pixel: [u8; 4], depth: usize, colour: [u8; 3]) -> [u8; 4] {
         let x = (depth as u32 + 1) * 255;
-        let inner = x.saturating_sub(self.inner).min(255);
+        let inner = self.interior(depth);
         if inner == 255 {
             return pixel;
         }

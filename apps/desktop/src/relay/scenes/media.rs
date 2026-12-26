@@ -1,6 +1,9 @@
+mod review;
 use eframe::egui;
 use orange_capture::player::Players;
+use orange_program::canvas::Canvas;
 use orange_program::scene::media::{Clip, Format, MediaFile, Playback, Sends, Transport};
+use orange_program::scene::subtitles::{MAX_SHIFT, Subtitles};
 use orange_program::scene::{Deck, ImageStore, Input, Layer, MAX_SCENES, Pictures, Rect, Scene};
 use std::{
     path::PathBuf,
@@ -16,6 +19,11 @@ struct Import {
 enum Imported {
     Image(String),
     Media(MediaFile),
+    Subtitles {
+        video: MediaFile,
+        previous: Option<MediaFile>,
+        file: MediaFile,
+    },
 }
 enum Transfer {
     Exported(PathBuf),
@@ -26,6 +34,7 @@ enum Transfer {
 /// cannot attach a texture to a different scene.
 pub(super) struct Media {
     players: Players,
+    review: review::Review,
     pub audition: super::audition::Audition,
     pub independent: bool,
     scene: Option<u32>,
@@ -44,6 +53,7 @@ impl Media {
     pub fn new(store: Load<ImageStore>) -> Self {
         Self {
             players: Players::default(),
+            review: Default::default(),
             audition: Default::default(),
             independent: false,
             scene: None,
@@ -212,6 +222,50 @@ impl Media {
         layer: Option<u32>,
         pick: impl FnOnce() -> Option<PathBuf> + Send + 'static,
     ) {
+        self.start_import(ctx, scene, layer, move |store| {
+            pick()
+                .map(|path| {
+                    if Format::from_path(&path).is_ok() {
+                        store?.import_clip(&path).map(Imported::Media)
+                    } else {
+                        store?.import_file(&path).map(Imported::Image)
+                    }
+                })
+                .transpose()
+        });
+    }
+
+    pub(super) fn subtitles_with(
+        &mut self,
+        ctx: &egui::Context,
+        scene: u32,
+        layer: u32,
+        clip: &Clip,
+        pick: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+    ) {
+        let video = clip.file.clone();
+        let previous = clip.subtitles.as_ref().map(|t| t.file.clone());
+        self.start_import(ctx, scene, Some(layer), move |store| {
+            pick()
+                .map(|path| {
+                    let file = store?.import_subtitles(&path)?;
+                    Ok(Imported::Subtitles {
+                        video,
+                        previous,
+                        file,
+                    })
+                })
+                .transpose()
+        });
+    }
+
+    fn start_import(
+        &mut self,
+        ctx: &egui::Context,
+        scene: u32,
+        layer: Option<u32>,
+        task: impl FnOnce(Load<ImageStore>) -> Load<Option<Imported>> + Send + 'static,
+    ) {
         if self.busy() {
             return;
         }
@@ -225,16 +279,7 @@ impl Media {
             result,
         });
         std::thread::spawn(move || {
-            let result = pick()
-                .map(|path| {
-                    if Format::from_path(&path).is_ok() {
-                        store?.import_clip(&path).map(Imported::Media)
-                    } else {
-                        store?.import_file(&path).map(Imported::Image)
-                    }
-                })
-                .transpose();
-            let _ = tx.send(result);
+            let _ = tx.send(task(store));
             ctx.request_repaint();
         });
     }
@@ -272,12 +317,37 @@ impl Media {
         }
         let digest = match imported {
             Imported::Image(digest) => digest,
+            Imported::Subtitles {
+                video,
+                previous,
+                file,
+            } => {
+                if let Some(id) = pending.layer
+                    && let Some(layer) = scene.layers.iter_mut().find(|l| l.id == id && !l.locked)
+                    && let Input::Media { clip } = &mut layer.input
+                    && clip.file == video
+                    && clip.file.format.video()
+                    && clip.subtitles.as_ref().map(|t| &t.file) == previous.as_ref()
+                {
+                    if let Some(track) = &mut clip.subtitles {
+                        track.file = file;
+                    } else {
+                        clip.subtitles = Some(Box::new(Subtitles::new(file)));
+                    }
+                    return Some(id);
+                }
+                self.import_error = Some("原视频、字幕或图层锁定状态已更改，未添加字幕");
+                return None;
+            }
             Imported::Media(file) => {
                 self.players = Players::default();
                 if let Some(id) = pending.layer {
                     if let Some(l) = scene.layers.iter_mut().find(|l| l.id == id && !l.locked)
                         && let Input::Media { clip } = &mut l.input
                     {
+                        if clip.file != file && clip.subtitles.take().is_some() {
+                            self.notice = "视频已更换，与原视频关联的字幕已移除。".into();
+                        }
                         clip.file = file;
                         return Some(id);
                     }
@@ -327,7 +397,97 @@ impl Media {
             }
         }
     }
-    pub fn properties(&mut self, ui: &mut egui::Ui, scene: u32, layer: &mut Layer) {
+    pub fn displayed_sample(&self, id: u32) -> Option<u64> {
+        self.players.displayed_sample(id)
+    }
+    fn subtitle_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        scene: u32,
+        id: u32,
+        clip: &mut Clip,
+        canvas: Canvas,
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            let title = if clip.subtitles.is_some() {
+                "更换 SRT 字幕"
+            } else {
+                "添加 SRT 字幕"
+            };
+            if ui
+                .add_enabled(!self.busy(), egui::Button::new(title))
+                .on_hover_text("选择 UTF-8 字幕，最多 1 MiB。会随场景和房间包一同移交。")
+                .clicked()
+            {
+                self.subtitles_with(ui.ctx(), scene, id, clip, || {
+                    rfd::FileDialog::new()
+                        .add_filter("SRT 字幕", &["srt"])
+                        .pick_file()
+                });
+            }
+            if let Some(t) = &clip.subtitles {
+                if let Some(count) = self
+                    .pictures
+                    .as_ref()
+                    .ok()
+                    .and_then(|p| p.subtitle_count(&t.file.digest))
+                {
+                    ui.label(format!("{count} 条 · {}", &t.file.digest[..8]));
+                }
+                if ui
+                    .add_enabled(!self.busy(), egui::Button::new("移除字幕"))
+                    .clicked()
+                {
+                    clip.subtitles = None;
+                }
+            }
+        });
+        let Some(track) = &mut clip.subtitles else {
+            return;
+        };
+        let view = match canvas {
+            Canvas::Landscape => &mut track.landscape,
+            Canvas::Portrait => &mut track.portrait,
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut view.visible, "当前画幅显示字幕");
+            ui.add_enabled_ui(view.visible, |ui| {
+                ui.label("字号");
+                ui.add(egui::DragValue::new(&mut view.size).range(16..=80));
+                ui.label("中心距顶部");
+                ui.add(
+                    egui::DragValue::new(&mut view.centre)
+                        .range(0..=100)
+                        .suffix("%"),
+                );
+            });
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("字幕偏移");
+            ui.add(
+                egui::DragValue::new(&mut track.shift_ms)
+                    .speed(10)
+                    .range(-MAX_SHIFT..=MAX_SHIFT)
+                    .suffix(" ms"),
+            );
+            if ui.small_button("归零").clicked() {
+                track.shift_ms = 0;
+            }
+            ui.weak("负值提前，正值延后。横竖屏共用。");
+        });
+        if let Some(cues) = self
+            .pictures
+            .as_ref()
+            .ok()
+            .and_then(|p| p.subtitle_cues(&track.file.digest))
+        {
+            self.review
+                .show(ui, (scene, id), track, cues, &self.players)
+        }
+        ui.weak("字幕跟随视频播放并随场景包移交。更换视频会移除原字幕。");
+    }
+
+    pub fn properties(&mut self, ui: &mut egui::Ui, scene: u32, layer: &mut Layer, canvas: Canvas) {
         match &mut layer.input {
             Input::Media { clip } => {
                 ui.horizontal_wrapped(|ui| {
@@ -357,6 +517,9 @@ impl Media {
                     ui.checkbox(&mut clip.audio.muted, "素材静音");
                 });
                 clip_sends(ui, &mut clip.sends);
+                if clip.file.format.video() {
+                    self.subtitle_controls(ui, scene, layer.id, clip, canvas)
+                }
             }
             Input::Image { digest, stretch } => {
                 ui.horizontal_wrapped(|ui| {
@@ -462,7 +625,7 @@ impl Media {
                 Ok(p) => p,
                 Err(TryRecvError::Disconnected) => Err("图片读取中断"),
                 Err(TryRecvError::Empty) => {
-                    ui.label("正在读取场景图片…");
+                    ui.label("正在读取场景图片和字幕…");
                     return false;
                 }
             };
@@ -480,9 +643,19 @@ impl Media {
                 _ => None,
             })
             .collect();
+        keys.extend(scene.clips().filter_map(|(_, clip)| {
+            clip.subtitles
+                .as_ref()
+                .map(|s| format!("srt:{}", s.file.digest))
+        }));
         keys.sort_unstable();
         keys.dedup();
-        if !keys.is_empty() && ui.small_button("重新校验图片").clicked() {
+        let verify = if keys.iter().any(|key| key.starts_with("srt:")) {
+            "重新校验图片和字幕"
+        } else {
+            "重新校验图片"
+        };
+        if !keys.is_empty() && ui.small_button(verify).clicked() {
             self.reload = true;
         }
         if self.keys != keys || self.reload {
@@ -509,7 +682,7 @@ impl Media {
         if let Err(e) = self.pictures {
             ui.colored_label(
                 ui.visuals().error_fg_color,
-                format!("预览不可用 · {e}。可重新选择图片或删除相应图层。"),
+                format!("预览不可用 · {e}。可重新选择图片或字幕，或删除相应图层。"),
             );
             return false;
         }

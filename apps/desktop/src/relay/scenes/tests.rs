@@ -183,6 +183,78 @@ fn music_import_preview_controls_and_saved_settings_use_no_output_device() {
 }
 
 #[test]
+fn subtitle_import_is_persisted_and_layout_changes_can_be_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = orange_program::scene::ImageStore::new(dir.path());
+    let demo = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/templates/OrangeLive.orange-scene"
+    ));
+    let source = store.import_scene_from(&demo[..]).unwrap();
+    let file = store
+        .media_path(&source.clips().next().unwrap().1.file)
+        .unwrap();
+    let mut ui = Ui::new();
+    ui.editor.media.use_store(store.clone());
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, None, move || Some(file));
+    ui.settle_media();
+    let deck = ui.store.scenes().unwrap();
+    let (id, clip) = deck.current().clips().next().unwrap();
+    let srt = dir.path().join("speech.srt");
+    std::fs::write(&srt, "1\n00:00:00,000 --> 00:00:03,000\nOrange").unwrap();
+    ui.editor
+        .media
+        .subtitles_with(&ui.ctx, 1, id, clip, move || Some(srt));
+    ui.settle_media();
+    let until = Instant::now() + Duration::from_secs(5);
+    while ui.editor.media.displayed_sample(id).unwrap_or(0) < 9600 {
+        ui.draw(vec![]);
+        assert!(Instant::now() < until, "no local video playhead");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    ui.click("暂停");
+    ui.click("核对字幕与时间");
+    for _ in 0..16 {
+        ui.draw(vec![]);
+    }
+    let paused = ui.editor.media.displayed_sample(id).unwrap();
+    ui.click("将本条开始对齐到暂停画面");
+    ui.click("核对字幕与时间");
+    ui.click("竖屏 9:16");
+    ui.click("当前画幅显示字幕");
+    let saved = ui.store.scenes().unwrap();
+    let track = saved
+        .current()
+        .clips()
+        .next()
+        .unwrap()
+        .1
+        .subtitles
+        .as_ref()
+        .unwrap();
+    assert_eq!(track.shift_ms, (paused / 48) as i32);
+    assert!(track.shift_ms > 0 && track.landscape.visible && !track.portrait.visible);
+    ui.click("移除字幕");
+    assert!(
+        ui.store
+            .scenes()
+            .unwrap()
+            .current()
+            .clips()
+            .next()
+            .unwrap()
+            .1
+            .subtitles
+            .is_none()
+    );
+    ui.click("撤销");
+    ui.settle_media();
+    assert_eq!(saved, ui.store.scenes().unwrap());
+    ui.editor.stop_preview();
+}
+#[test]
 fn selecting_a_logical_capture_layer_requires_explicit_binding() {
     let mut ui = Ui::new();
     ui.click("+ 窗口");

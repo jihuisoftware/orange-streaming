@@ -37,11 +37,7 @@ impl Prepared {
         scene: &Scene,
         video: &Profile,
     ) -> Result<(orange_capture::player::Players, Compositor, Compositor), &'static str> {
-        let pictures = if scene
-            .layers
-            .iter()
-            .any(|l| matches!(l.input, Input::Image { .. }))
-        {
+        let pictures = if scene.needs_pictures() {
             let profile = crate::user_data().map_err(|_| "无法定位场景图片库")?;
             ImageStore::new(&profile).load(scene)?
         } else {
@@ -226,7 +222,9 @@ impl Prepared {
             Canvas::Landscape => &mut self.wide,
             Canvas::Portrait => &mut self.tall,
         }
-        .render_frames(sample, frame, &self.sampled.frames);
+        .render_timed(sample, frame, &self.sampled.frames, |layer| {
+            self.players.displayed_sample(layer)
+        });
     }
 }
 

@@ -1,3 +1,4 @@
+mod subtitles;
 use super::capture::Frames;
 use super::effects::{Edge, Effects, Filter, Rotation};
 use super::{Canvas, Input, Layout, Pictures, SCALE, Scene, TestPattern};
@@ -11,6 +12,7 @@ enum Surface {
 }
 
 struct Draw {
+    subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
     filter: Option<Box<Filter>>,
     mask: Vec<Edge>,
@@ -194,7 +196,20 @@ impl Compositor {
                     }
                 }
             }
+            let mut subtitle = None;
+            if let Input::Media { clip } = &layer.input
+                && let Some(track) = &clip.subtitles
+                && track.placement(canvas).visible
+            {
+                subtitle = Some(Box::new(subtitles::Overlay::prepare(
+                    pictures.subtitles(&track.file.digest)?,
+                    track.placement(canvas),
+                    track.shift_ms,
+                    width.min(height),
+                )?));
+            }
             layers.push(Draw {
+                subtitle,
                 effects,
                 filter: Filter::prepare(effects),
                 mask,
@@ -233,7 +248,18 @@ impl Compositor {
         self.render_frames(sample, rgba, &Frames::new());
     }
 
+    /// Static posters show the clip at its first sample.
     pub fn render_frames(&mut self, sample: u64, rgba: &mut [u8], frames: &Frames) {
+        self.render_timed(sample, rgba, frames, |_| Some(0))
+    }
+
+    pub fn render_timed(
+        &mut self,
+        sample: u64,
+        rgba: &mut [u8],
+        frames: &Frames,
+        playhead: impl Fn(u32) -> Option<u64>,
+    ) {
         let mut changed = false;
         for layer in &mut self.layers {
             let Some((id, layout, fit)) = layer.live else {
@@ -242,15 +268,12 @@ impl Compositor {
             let next = frames
                 .get(&id)
                 .filter(|img| img.width() > 0 && img.height() > 0);
-            let resize = match (&layer.surface, next) {
+            let (same, resize) = match (&layer.surface, next) {
                 (Surface::Bitmap(a), Some(b)) => {
-                    if Arc::ptr_eq(a, b) {
-                        continue;
-                    }
-                    a.dimensions() != b.dimensions()
+                    (Arc::ptr_eq(a, b), a.dimensions() != b.dimensions())
                 }
                 (Surface::Colour(_), None) => continue,
-                _ => true,
+                _ => (false, true),
             };
             if resize {
                 let dims = next.map_or([1, 1], |p| [p.width() as usize, p.height() as usize]);
@@ -261,6 +284,16 @@ impl Compositor {
                     fit && next.is_some(),
                 );
                 layer.mask = layer.effects.mask(layer.columns.len(), layer.rows.len());
+            }
+            // The same decoded texture can cover several different cues.
+            if let Some(text) = &mut layer.subtitle {
+                changed |= text.update(
+                    next.and_then(|_| playhead(id)),
+                    [layer.columns.len(), layer.rows.len()],
+                );
+            }
+            if same {
+                continue;
             }
             layer.surface =
                 next.map_or(Surface::Colour(MISSING), |img| Surface::Bitmap(img.clone()));
@@ -382,6 +415,9 @@ impl Compositor {
                         }
                         blend(dest, pixel, layer.opacity);
                     }
+                }
+                if let Some(text) = &layer.subtitle {
+                    text.paint(layer, dest, first, y - layer.top);
                 }
             }
             for rest in remaining.chunks_exact_mut(stride) {

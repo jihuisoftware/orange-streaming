@@ -12,6 +12,8 @@ pub enum Format {
     M4a,
     Mp3,
     Wav,
+    /// Sidecar only, never opened by the audio/video decoder.
+    Srt,
 }
 impl Format {
     pub fn extension(self) -> &'static str {
@@ -20,6 +22,7 @@ impl Format {
             Self::M4a => "m4a",
             Self::Mp3 => "mp3",
             Self::Wav => "wav",
+            Self::Srt => "srt",
         }
     }
     pub fn video(self) -> bool {
@@ -84,6 +87,8 @@ impl Sends {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clip {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitles: Option<Box<super::subtitles::Subtitles>>,
     #[serde(default, skip_serializing_if = "Sends::all")]
     pub sends: Sends,
     pub file: MediaFile,
@@ -95,6 +100,7 @@ pub struct Clip {
 impl Clip {
     pub fn new(file: MediaFile) -> Self {
         Self {
+            subtitles: None,
             sends: Sends::default(),
             file,
             repeat: false,
@@ -105,6 +111,15 @@ impl Clip {
     }
     pub(super) fn validate(&self) -> Result<(), &'static str> {
         self.file.validate()?;
+        if self.file.format == Format::Srt {
+            return Err("请将 SRT 字幕添加到 MP4 视频图层");
+        }
+        if let Some(track) = &self.subtitles {
+            if !self.file.format.video() {
+                return Err("仅 MP4 视频图层可附带字幕");
+            }
+            track.validate()?;
+        }
         if self.audio.percent > 150 {
             return Err("媒体音量不得超过 150%");
         }
@@ -142,13 +157,17 @@ pub struct Playback {
 
 impl Scene {
     pub fn media_files(&self) -> BTreeSet<&MediaFile> {
-        self.layers
-            .iter()
-            .filter_map(|l| match &l.input {
-                Input::Media { clip } => Some(&clip.file),
-                _ => None,
+        self.clips()
+            .flat_map(|(_, c)| {
+                std::iter::once(&c.file).chain(c.subtitles.as_ref().map(|s| &s.file))
             })
             .collect()
+    }
+    pub fn needs_pictures(&self) -> bool {
+        self.layers.iter().any(|l| {
+            matches!(&l.input, Input::Image { .. })
+                || matches!(&l.input,Input::Media{clip} if clip.subtitles.is_some())
+        })
     }
     pub fn clips(&self) -> impl Iterator<Item = (u32, &Clip)> {
         self.layers.iter().filter_map(|l| match &l.input {

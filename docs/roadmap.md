@@ -202,6 +202,8 @@
 
 **0.2.112** · [Team presenter controls](team-programme.md) use the frozen rundown and a generation-specific cursor. Operators can pause, resume, skip or select a segment. After a transfer or lease loss the new presenter waits for a confirmed choice, including after a return from the backup scene.
 
+**0.2.113** · [Timed subtitles on local videos](media-subtitles.md) travel with the scene or room. A shared clip clock drives independently positioned text in both orientations. The editor supports cue review and time alignment from a paused preview.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

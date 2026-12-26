@@ -138,6 +138,9 @@ struct Player {
     // The outgoing layout may read the incoming decoder for the duration
     // of a transition. Only the incoming player advances it.
     follow: Option<u32>,
+    /// Image time can differ from the decoder's own position while
+    /// following another layout across a transition.
+    displayed_sample: Option<u64>,
     rx: Receiver<(u64, Result<Block>)>,
     generation: Arc<AtomicU64>,
     current: Option<Block>,
@@ -184,6 +187,7 @@ impl Player {
             delay: Delay::default(),
             audio: Box::new([0; SAMPLES]),
             follow: None,
+            displayed_sample: None,
             rx,
             generation,
             current: None,
@@ -383,6 +387,9 @@ impl Players {
                     })
             })
     }
+    pub fn displayed_sample(&self, layer: u32) -> Option<u64> {
+        self.0.get(&layer)?.displayed_sample
+    }
     pub fn statuses(&self) -> Vec<Playback> {
         self.0.iter().map(|(&id, p)| p.status(id)).collect()
     }
@@ -465,6 +472,7 @@ impl Players {
         for (&id, player) in &mut self.0 {
             debug_assert_eq!(player.samples, N);
             player.peak = 0;
+            player.displayed_sample = None;
             let sends = player.clip.sends.destinations();
             if let Some(old) = player.previous_sends.replace(sends) {
                 for n in 0..3 {
@@ -506,6 +514,7 @@ impl Players {
             {
                 frames.insert(id, image.clone());
             }
+            let displayed = (!source.ended && block.frame.is_some()).then_some(block.start);
             let gain = player.clip.audio.gain();
             if !source.paused
                 && (!source.ended || source.audio.iter().any(|&s| s != 0))
@@ -524,6 +533,7 @@ impl Players {
                 }
                 player.peak = peak;
             }
+            player.displayed_sample = displayed;
         }
     }
 }
@@ -560,6 +570,7 @@ mod tests {
             delay: Delay::default(),
             audio: Box::new([0; SAMPLES]),
             follow: None,
+            displayed_sample: None,
             rx,
             generation: Arc::new(AtomicU64::new(0)),
             current: None,
@@ -667,10 +678,13 @@ mod tests {
         assert_eq!(x, [20; SAMPLES]);
         assert_eq!(y, [10; SAMPLES]);
         assert!(Arc::ptr_eq(&left[&1], &right[&7]));
+        assert_eq!(a.displayed_sample(1), Some(1920));
+        assert_eq!(a.displayed_sample(1), b.displayed_sample(7));
         drop(a);
         y.fill(0);
         b.sample(3840, &mut right, &mut y);
         assert_eq!(y, [15; SAMPLES]);
+        assert_eq!(b.displayed_sample(7), Some(1340));
     }
 
     #[test]
@@ -710,6 +724,18 @@ mod tests {
         assert_eq!(pcm, [0; SAMPLES]);
     }
     #[test]
+    fn holding_the_final_video_frame_does_not_leave_its_subtitle_on_air() {
+        let mut video = track(false);
+        video.clip.hide_at_end = false;
+        let mut players = Players(BTreeMap::from([(1, video)]));
+        let mut frames = Frames::new();
+        for tick in 0..3 {
+            players.sample(tick * 1920, &mut frames, &mut [0; SAMPLES])
+        }
+        assert!(frames.contains_key(&1));
+        assert_eq!(players.displayed_sample(1), None);
+    }
+    #[test]
     fn pause_holds_the_image_and_restart_fences_old_decode_work() {
         let mut players = Players(BTreeMap::from([(1, track(true))]));
         let mut frames = Frames::new();
@@ -720,10 +746,12 @@ mod tests {
         pcm.fill(0);
         players.sample(1920, &mut frames, &mut pcm);
         assert!(Arc::ptr_eq(&frames[&1], &original));
+        assert_eq!(players.displayed_sample(1), Some(0));
         assert_eq!(pcm, [0; SAMPLES]);
         players.control(1, Transport::Restart);
         players.sample(3840, &mut frames, &mut pcm);
         assert_eq!(pcm, [44; SAMPLES]);
+        assert_eq!(players.displayed_sample(1), Some(0));
     }
     #[cfg(any(windows, target_os = "macos"))]
     #[test]

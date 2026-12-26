@@ -1,5 +1,5 @@
 //! Scene messages refer to immutable image contents, never to sender-supplied file paths.
-use super::{Input, Scene};
+use super::{Input, Scene, subtitles::Track};
 mod bundle;
 mod clips;
 use image::{ImageFormat, ImageReader, Limits, RgbaImage};
@@ -94,27 +94,49 @@ impl ImageStore {
         for layer in &scene.layers {
             if let Input::Image { digest, .. } = &layer.input
                 && (layer.landscape.visible || layer.portrait.visible)
-                && !pictures.0.contains_key(digest)
+                && !pictures.images.contains_key(digest)
             {
                 let bytes = read_file(&self.0.join(digest))?;
                 if format!("{:x}", Sha256::digest(&bytes)) != *digest {
                     return Err("图片内容已变化，请重新导入");
                 }
                 pictures
-                    .0
+                    .images
                     .insert(digest.clone(), Arc::new(decode(&bytes, &mut remaining)?));
+            }
+        }
+        for (_, clip) in scene.clips() {
+            if let Some(sub) = &clip.subtitles
+                && !pictures.subtitles.contains_key(&sub.file.digest)
+            {
+                pictures.subtitles.insert(
+                    sub.file.digest.clone(),
+                    Arc::new(self.load_subtitles(&sub.file)?),
+                );
             }
         }
         Ok(pictures)
     }
 }
 
-/// One decoded copy per distinct image for all canvases of the frozen scene.
+/// One decoded copy per distinct image or subtitle track for all canvases of the frozen scene.
 #[derive(Default, Clone)]
-pub struct Pictures(HashMap<String, Arc<RgbaImage>>);
+pub struct Pictures {
+    images: HashMap<String, Arc<RgbaImage>>,
+    subtitles: HashMap<String, Arc<Track>>,
+}
 impl Pictures {
+    pub(super) fn subtitles(&self, key: &str) -> Result<Arc<Track>, &'static str> {
+        self.subtitles.get(key).cloned().ok_or("字幕尚未载入")
+    }
+    pub fn subtitle_count(&self, key: &str) -> Option<usize> {
+        self.subtitle_cues(key).map(|c| c.len())
+    }
+    pub fn subtitle_cues(&self, key: &str) -> Option<&[super::subtitles::Cue]> {
+        self.subtitles.get(key).map(|t| t.cues.as_slice())
+    }
     pub(super) fn get(&self, key: &str) -> Result<Arc<RgbaImage>, &'static str> {
-        self.0.get(key).cloned().ok_or("图片尚未载入")
+        self.images.get(key).cloned().ok_or("图片尚未载入")
     }
 }
 
@@ -261,5 +283,165 @@ mod tests {
             assert!(pixels.iter().filter(|p| p[0] > 160).count() > 50);
             assert!(pixels.iter().any(|p| p[0] > 0 && p[0] < 230));
         }
+    }
+}
+
+#[cfg(test)]
+mod subtitle_tests {
+    use super::*;
+    use crate::canvas::Canvas;
+    use crate::scene::Deck;
+    use crate::scene::{
+        Compositor,
+        capture::Frames,
+        media::{Clip, Format},
+        subtitles::Subtitles,
+    };
+    use image::Rgba;
+
+    fn setup(folder: &Path) -> (ImageStore, Scene) {
+        let store = ImageStore::new(folder);
+        let video = folder.join("test.mp4");
+        let sidecar = folder.join("source-private.SRT");
+        fs::write(&video, b"0000ftyp00000000").unwrap();
+        fs::write(
+            &sidecar,
+            "1\r\n00:00:00,040 --> 00:00:00,120\r\n橘子\r\nOrange\r\n",
+        )
+        .unwrap();
+        let mut clip = Clip::new(store.import_clip(&video).unwrap());
+        clip.stretch = true;
+        let mut t = Subtitles::new(store.import_subtitles(&sidecar).unwrap());
+        t.shift_ms = 40;
+        t.landscape.centre = 18;
+        t.portrait.centre = 82;
+        clip.subtitles = Some(Box::new(t));
+        let mut scene = Scene::new(1, "Subtitles".into());
+        scene.add(Input::Media { clip }).unwrap();
+        (store, scene)
+    }
+
+    #[test]
+    fn scenes_and_decks_preserve_one_verified_sidecar_without_source_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, scene) = setup(tmp.path());
+        let path = tmp.path().join("transfer.orange-scene");
+        let target = ImageStore::new(&tmp.path().join("other"));
+        assert_eq!(scene.media_files().len(), 2);
+        store.export_scene(&scene, &path).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("source-private"));
+        assert_eq!(target.import_scene(&path).unwrap(), scene);
+        let key = scene
+            .media_files()
+            .into_iter()
+            .find(|file| file.format == Format::Srt)
+            .unwrap();
+        assert_eq!(
+            target.load(&scene).unwrap().subtitle_count(&key.digest),
+            Some(1)
+        );
+        let mut deck = Deck::default();
+        deck.scenes[0] = scene.clone();
+        deck.append(scene.clone()).unwrap();
+        let mut assets = Vec::new();
+        store.write_deck_assets(&deck, &mut assets).unwrap();
+        assert_eq!(assets.windows(6).filter(|s| *s == b"Orange").count(), 1);
+        let deck_target = ImageStore::new(&tmp.path().join("deck"));
+        deck_target.read_deck_assets(&deck, &assets[..]).unwrap();
+        assert!(deck_target.load(&scene).is_ok());
+        let mut corrupt = bytes;
+        let i = corrupt.windows(6).position(|s| s == b"Orange").unwrap();
+        corrupt[i] = b'X';
+        let bad = ImageStore::new(&tmp.path().join("bad"));
+        assert!(bad.import_scene_from(&corrupt[..]).is_err());
+        assert!(!bad.media_path(key).unwrap().exists());
+        fs::write(
+            target.media_path(key).unwrap(),
+            "00:00:00,001 --> 00:00:03,030\nOther",
+        )
+        .unwrap();
+        assert!(target.load(&scene).is_err());
+        assert!(
+            target
+                .export_scene(&scene, &tmp.path().join("changed.orange-scene"))
+                .is_err()
+        );
+        assert!(Clip::new(key.clone()).validate().is_err());
+        let mut invalid = scene.clone();
+        if let Input::Media { clip } = &mut invalid.layers[0].input {
+            clip.file.format = Format::Wav
+        }
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_subtitle_files_are_never_published() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ImageStore::new(tmp.path());
+        let path = tmp.path().join("invalid.srt");
+        fs::write(&path, "00:00:00,100 --> 00:00:00,030\ninvalid").unwrap();
+        assert!(store.import_subtitles(&path).is_err());
+        fs::write(&path, vec![b'0'; crate::scene::subtitles::MAX_BYTES + 1]).unwrap();
+        assert!(store.import_subtitles(&path).is_err());
+        assert_eq!(fs::read_dir(store.0.join("media")).unwrap().count(), 0);
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn a_static_texture_repaints_at_cue_boundaries_in_each_layout_and_respects_occlusion() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, mut scene) = setup(tmp.path());
+        let pictures = store.load(&scene).unwrap();
+        let frames = Frames::from([(
+            1,
+            Arc::new(RgbaImage::from_pixel(32, 18, Rgba([24, 42, 68, 255]))),
+        )]);
+        for canvas in [Canvas::Landscape, Canvas::Portrait] {
+            for preview in [false, true] {
+                let mut mixer =
+                    Compositor::with_pictures(&scene, canvas, preview, &pictures).unwrap();
+                let [w, h] = mixer.size();
+                let mut pixels = vec![0; w * h * 4];
+                mixer.render_timed(0, &mut pixels, &frames, |_| Some(80 * 48 - 1));
+                let clean = pixels.clone();
+                mixer.render_timed(1920, &mut pixels, &frames, |_| Some(80 * 48));
+                let glyphs = pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| p[0] > 150)
+                    .map(|(i, _)| i / w)
+                    .collect::<Vec<_>>();
+                assert!(!glyphs.is_empty());
+                assert!(
+                    glyphs
+                        .iter()
+                        .all(|&y| (y < h / 2) == (canvas == Canvas::Landscape))
+                );
+                let still = pixels.clone();
+                mixer.render_timed(48_000, &mut pixels, &frames, |_| Some(80 * 48));
+                assert_eq!(still, pixels);
+                mixer.render_timed(50_000, &mut pixels, &frames, |_| Some(160 * 48));
+                assert_eq!(clean, pixels);
+                mixer.render_timed(52_000, &mut pixels, &frames, |_| Some(80 * 48));
+                assert_eq!(still, pixels);
+                mixer.render_timed(54_000, &mut pixels, &frames, |_| None);
+                assert_eq!(clean, pixels);
+            }
+        }
+        scene.add(Input::Solid { rgb: [4, 5, 6] }).unwrap();
+        let mut mixer =
+            Compositor::with_pictures(&scene, Canvas::Landscape, true, &pictures).unwrap();
+        let mut pixels = vec![0; 320 * 180 * 4];
+        mixer.render_timed(0, &mut pixels, &frames, |_| Some(100 * 48));
+        assert!(
+            pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p == &[4, 5, 6, 255])
+        );
     }
 }

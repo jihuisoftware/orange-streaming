@@ -11,6 +11,7 @@ pub mod effects;
 pub mod media;
 pub mod playlist;
 mod render;
+pub mod subtitles;
 pub mod timing;
 pub mod transition;
 mod typography;
