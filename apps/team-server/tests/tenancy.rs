@@ -204,7 +204,7 @@ async fn postgres_membership_revocation_and_draft_isolation() {
         let version = String::from_utf8_lossy(&version.stdout);
         if matches!(
             version.trim(),
-            "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14"
+            "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15"
         ) {
             Some((
                 version.trim() == "2",

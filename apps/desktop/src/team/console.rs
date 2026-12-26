@@ -84,6 +84,7 @@ impl Panel {
             return Some(Action::Console { id: s.id });
         }
         crate::resources::live(ui, c.resources.as_ref());
+        super::quality::live(ui, c.output_quality.as_ref());
         if let Some(n) = c.usage_rejected.filter(|n| *n > 0) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -605,6 +606,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            output_quality: None,
             resources: None,
             usage_rejected: Some(3),
             usage_issue: Some("counter_regression".into()),

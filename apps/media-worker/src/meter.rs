@@ -1,9 +1,11 @@
 use orange_program::usage::Sample;
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
+mod quality;
 
 #[derive(Default)]
 struct Meter {
+    quality: Option<quality::Tracker>,
     rate: orange_program::video::Rate,
     sample: Sample,
     frames: Vec<u64>,
@@ -38,6 +40,8 @@ pub fn init<'a>(ids: impl Iterator<Item = &'a str>, rate: orange_program::video:
         rate,
         ..Default::default()
     };
+    let ids = ids.collect::<Vec<_>>();
+    m.quality = Some(quality::Tracker::new(&ids, rate.fps()));
     for id in ids {
         m.sample.outputs.insert(id.into(), Default::default());
     }
@@ -54,14 +58,48 @@ fn gpu_window(engine_ms: i64, window_ms: i64) {
         m.sample.sequence += 1;
     }
 }
-pub fn packet(id: &str, bytes: usize, frame: Option<u32>) {
+pub fn packet(id: &str, bytes: usize, frame: Option<u32>, skipped: u64) {
     if let Some(m) = METER.get() {
-        m.lock().expect("usage").packet(id, bytes, frame);
+        let mut m = m.lock().expect("usage");
+        m.packet(id, bytes, frame);
+        if let Some(quality) = &mut m.quality {
+            quality.sent(id, bytes, frame.is_some(), skipped);
+        }
+    }
+}
+pub fn dequeue(id: &str, queued: usize, age: std::time::Duration) {
+    if let Some(m) = METER.get()
+        && let Some(lane) = m
+            .lock()
+            .expect("usage")
+            .quality
+            .as_mut()
+            .and_then(|t| t.lane(id))
+    {
+        lane.queue_reads += 1;
+        lane.queue_sum += queued as u64;
+        lane.queue_peak = lane.queue_peak.max(queued as u64);
+        lane.max_age_ms = lane.max_age_ms.max(age.as_millis() as u64);
+    }
+}
+pub fn lagged(id: &str, count: u64) {
+    if let Some(m) = METER.get()
+        && let Some(lane) = m
+            .lock()
+            .expect("usage")
+            .quality
+            .as_mut()
+            .and_then(|t| t.lane(id))
+    {
+        lane.lagged_packets += count;
     }
 }
 pub fn retry(id: &str) {
     if let Some(m) = METER.get() {
         let mut m = m.lock().expect("usage");
+        if let Some(lane) = m.quality.as_mut().and_then(|t| t.lane(id)) {
+            lane.retries += 1;
+        }
         m.sample
             .outputs
             .get_mut(id)
@@ -79,7 +117,13 @@ pub fn model_dispatch() {
 }
 pub fn publish(sealed: bool, room: &crate::ingest::Room) {
     if let Some(m) = METER.get() {
-        let mut sample = m.lock().expect("usage").sample.clone();
+        let (mut sample, quality) = {
+            let mut m = m.lock().expect("usage");
+            (
+                m.sample.clone(),
+                m.quality.as_mut().map(|t| t.report(sealed)),
+            )
+        };
         sample.sealed = sealed;
         let snapshot = crate::monitor::snapshot(false, None);
         let cue = &snapshot["cue"];
@@ -92,7 +136,8 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
         let status = serde_json::json!({"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
-        let event = serde_json::json!({"usage":sample,"operator_status":status});
+        let event =
+            serde_json::json!({"usage":sample,"operator_status":status,"output_quality":quality});
         if sealed {
             let mut stdout = std::io::stdout().lock();
             let _ = writeln!(stdout, "{event}").and_then(|_| stdout.flush());

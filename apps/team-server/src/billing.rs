@@ -261,9 +261,6 @@ pub async fn download(
     headers: axum::http::HeaderMap,
     axum::Json(query): axum::Json<Export>,
 ) -> impl axum::response::IntoResponse {
-    use axum::response::IntoResponse;
-    use futures_util::TryStreamExt;
-    use tokio::io::{AsyncSeekExt, AsyncWriteExt};
     let result:Api<_>=async{
         let token=headers.get(axum::http::header::AUTHORIZATION).and_then(|h|h.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or(StatusCode::UNAUTHORIZED)?;
         let mut conn=pool.get().await.map_err(|_|DB)?;
@@ -302,16 +299,31 @@ pub async fn download(
                 FROM lines l JOIN os_usage_generations u ON u.schedule=l.show CROSS JOIN LATERAL jsonb_each(u.outputs) AS o(k,v)
             ORDER BY room,show,generation NULLS FIRST,row_kind,destination
         ) TO STDOUT WITH (FORMAT CSV,HEADER true)",query.month);
-        // Spool one database statement snapshot; a slow download holds no transaction or team lock.
-        let stream=tx.copy_out(&copy).await.map_err(|_|DB)?;
-        futures_util::pin_mut!(stream);
-        let mut f=tokio::fs::File::from_std(tempfile::tempfile().map_err(|_|DB)?);
-        f.write_all(&[0xef,0xbb,0xbf]).await.map_err(|_|DB)?;
-        while let Some(chunk)=stream.try_next().await.map_err(|_|DB)?{f.write_all(&chunk).await.map_err(|_|DB)?;}
-        tx.commit().await.map_err(|_|DB)?;
-        f.flush().await.map_err(|_|DB)?;f.rewind().await.map_err(|_|DB)?;
-        Ok(f)
+        spool(tx,&copy).await
     }.await;
+    csv_response(result)
+}
+// Spool one database statement snapshot; a slow download holds no transaction or team lock.
+pub(crate) async fn spool(
+    tx: deadpool_postgres::Transaction<'_>,
+    copy: &str,
+) -> Api<tokio::fs::File> {
+    use futures_util::TryStreamExt;
+    use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+    let stream = tx.copy_out(copy).await.map_err(|_| DB)?;
+    futures_util::pin_mut!(stream);
+    let mut f = tokio::fs::File::from_std(tempfile::tempfile().map_err(|_| DB)?);
+    f.write_all(&[0xef, 0xbb, 0xbf]).await.map_err(|_| DB)?;
+    while let Some(chunk) = stream.try_next().await.map_err(|_| DB)? {
+        f.write_all(&chunk).await.map_err(|_| DB)?;
+    }
+    tx.commit().await.map_err(|_| DB)?;
+    f.flush().await.map_err(|_| DB)?;
+    f.rewind().await.map_err(|_| DB)?;
+    Ok(f)
+}
+pub(crate) fn csv_response(result: Api<tokio::fs::File>) -> axum::response::Response {
+    use axum::response::IntoResponse;
     match result {
         Ok(f) => (
             [

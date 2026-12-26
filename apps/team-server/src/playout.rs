@@ -300,6 +300,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
         .await?;
         media.usage.persist(&tx, job.id, job.generation).await?;
         crate::control::record_resources(&tx, job.id, job.generation, &media.status).await?;
+        crate::quality::record(&tx, job.id, job.generation, media.quality.as_ref()).await?;
         Grant::Continue(if media.sent {
             crate::control::next(&tx, job.id, job.generation, &media.status, media.ack).await?
         } else {
@@ -340,6 +341,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
         .await?;
         media.usage.persist(&tx, job.id, job.generation).await?;
         crate::control::record_resources(&tx, job.id, job.generation, &media.status).await?;
+        crate::quality::record(&tx, job.id, job.generation, media.quality.as_ref()).await?;
         tx.execute("DELETE FROM os_live_outputs WHERE schedule=$1", &[&job.id])
             .await?;
         tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
@@ -350,6 +352,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
 }
 #[derive(Clone, Default)]
 struct Media {
+    quality: Option<orange_program::output_minutes::Report>,
     status: Value,
     ack: Option<(i64, bool)>,
     usage: usage::Feed,
@@ -438,6 +441,22 @@ async fn play(
                 events.send_modify(|state| {
                     if let Some(status) = value.get("operator_status") {
                         state.status = status.clone();
+                        if let Some(raw) = value.get("output_quality")
+                            && let Ok(report) = serde_json::from_value::<
+                                orange_program::output_minutes::Report,
+                            >(raw.clone())
+                            && report.valid_after(&expected, state.quality.as_ref())
+                        {
+                            state.quality = Some(report);
+                        }
+                        if let Some(map) = state.status.as_object_mut() {
+                            map.remove("output_quality");
+                            if let Some(report) = &state.quality {
+                                let mut live = report.clone();
+                                live.previous = None;
+                                map.insert("output_quality".into(), json!(live));
+                            }
+                        }
                     }
                     if let Some(ack) = value.get("operator_ack")
                         && let (Some(id), Some(accepted)) =

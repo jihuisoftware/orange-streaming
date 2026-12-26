@@ -92,13 +92,13 @@ pub(super) async fn verify(dsn: &str, client: &Client, url: &str, outsider: &str
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 15);
+    assert_eq!(version, 16);
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
         SELECT team,id,'meter-test','meter-test',ARRAY['one','two'],946684800 FROM os_rooms WHERE id=$1
         RETURNING id)
         INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,state,attempts)
-        SELECT r.team,r.id,route.id,r.created_by,'meter-test',946684800,946684800,946685000,1,'{}','ended',0
+        SELECT r.team,r.id,route.id,r.created_by,'meter-test',946684800,946684800,946685000,1,'{\"title\":\"fixture\"}','ended',0
         FROM os_rooms r CROSS JOIN route WHERE r.id=$1 RETURNING id",&[&room]).await.unwrap().get(0);
     db.execute(
         "INSERT INTO os_show_rates VALUES ($1,3600,1800,17,10,2)",
@@ -277,6 +277,135 @@ pub(super) async fn verify(dsn: &str, client: &Client, url: &str, outsider: &str
     eprintln!(
         "PostgreSQL v{version}: two generations, three reported rejections, one partial show, 42 fen, 7 scoped CSV rows."
     );
+    quality_archive(&db, client, url, key, outsider, show).await;
     drop(db);
     connection.await.unwrap().unwrap();
+}
+
+async fn quality_archive(
+    db: &tokio_postgres::Client,
+    client: &Client,
+    url: &str,
+    key: &str,
+    outsider: &str,
+    show: i64,
+) {
+    let get = |token: &str| {
+        client
+            .post(format!("{url}/quality.csv"))
+            .bearer_auth(token)
+            .json(&json!({"show":show}))
+            .send()
+    };
+    assert_eq!(get(outsider).await.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        get("invalid").await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let download = || async {
+        let r = get(key).await.unwrap().error_for_status().unwrap();
+        assert_eq!(r.headers()["cache-control"], "no-store");
+        let bytes = r.bytes().await.unwrap();
+        assert!(bytes.starts_with(b"\xef\xbb\xbfroom,schedule,generation,"));
+        assert!(!String::from_utf8_lossy(&bytes).contains("private"));
+        let audit = orange_program::output_minutes::audit::verify(bytes.as_ref()).unwrap();
+        assert_eq!(audit.schedule, show);
+        assert_eq!(audit.generations, 2);
+        if audit.rows == 2 {
+            assert_eq!(audit.generations_without_output, 2);
+        } else {
+            assert_eq!(audit.output_minutes, 1442);
+            assert_eq!(audit.missing_minutes, 1);
+            assert_eq!(audit.open_minutes, 1);
+            assert_eq!(audit.resource_minutes, 2);
+            assert_eq!(audit.cpu_us, 1300);
+            assert_eq!(audit.measured_ms, 120000);
+            assert_eq!(audit.peak_rss_bytes, Some(23456));
+            assert_eq!(audit.skipped_frames, 2884);
+            assert_eq!(audit.retries, 1442);
+            assert_eq!(audit.queue_peak, Some(4));
+            let lines = String::from_utf8_lossy(&bytes);
+            let truncated = lines.lines().take(2885).collect::<Vec<_>>().join("\n");
+            assert!(orange_program::output_minutes::audit::verify(truncated.as_bytes()).is_err());
+            let corrupt = lines.replacen("1.500", "5.000", 1);
+            assert!(orange_program::output_minutes::audit::verify(corrupt.as_bytes()).is_err());
+        }
+        csv::Reader::from_reader(bytes.as_ref())
+            .deserialize::<std::collections::HashMap<String, String>>()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    };
+    let empty = download().await;
+    assert_eq!(empty.len(), 2);
+    assert!(
+        empty
+            .iter()
+            .all(|row| row["destination"].is_empty() && row["skipped_frames"].is_empty())
+    );
+    let write = |generation: i32, minute: i64, duration_ms: i32, closed: bool, amount: i64| {
+        json!({
+            "generation":generation,"minute":minute,"duration_ms":duration_ms,"closed":closed,
+            "lanes":[{"id":"private-a","bytes":amount,"frames":1,"retries":0,"lagged_packets":0,"skipped_frames":2,
+                "target_fps":25,"first_video_ms":1,"last_video_ms":1,
+                "queue_reads":4,"queue_sum":6,"queue_peak":4,"max_age_ms":18},
+                {"id":"private-b","bytes":0,"frames":0,"target_fps":25,"retries":1,"skipped_frames":0,"lagged_packets":0,
+                "queue_reads":0,"queue_sum":0,"queue_peak":0,"max_age_ms":0}]
+        })
+    };
+    let checkpoint = |g: i32, rows: Vec<Value>| async move {
+        db.execute(
+            include_str!("../../src/output_checkpoint.sql"),
+            &[&show, &g, &serde_json::json!(rows).to_string()],
+        )
+        .await
+        .unwrap()
+    };
+    assert_eq!(checkpoint(1, vec![write(1, 0, 3000, false, 100)]).await, 1);
+    assert_eq!(checkpoint(1, vec![write(1, 0, 1000, false, 10)]).await, 0);
+    assert_eq!(checkpoint(2, vec![write(2, 0, 60000, false, 250)]).await, 1);
+    assert_eq!(
+        checkpoint(
+            2,
+            vec![write(2, 0, 60000, true, 300), write(2, 1, 20, false, 50)]
+        )
+        .await,
+        2
+    );
+    assert_eq!(checkpoint(2, vec![write(2, 0, 60000, true, 600)]).await, 0);
+    let minutes = (1..=1441)
+        .filter(|&i| i != 77)
+        .map(|i| write(2, i, 60000, true, 400))
+        .collect();
+    assert_eq!(checkpoint(2, minutes).await, 1440);
+    db.execute(
+        "INSERT INTO os_process_minutes(schedule,generation,minute,elapsed_ms,stats)
+        VALUES ($1,2,77,4680000,jsonb_build_object('measured_ms',60000,'cpu_us',400,'rss_bytes',12345,'peak_rss_bytes',12345,'samples',12,'missing',0,'longest_gap_ms',5000)),
+               ($1,2,0,60000,jsonb_build_object('measured_ms',60000,'cpu_us',900,'rss_bytes',23456,'peak_rss_bytes',23456,'samples',12,'missing',0,'longest_gap_ms',5000))",
+        &[&show],
+    )
+    .await
+    .unwrap();
+    let rows = download().await;
+    assert_eq!(rows.len(), 2885);
+    assert_eq!(rows[0]["media_bytes"], "100");
+    assert_eq!(rows[0]["closed"], "f");
+    assert_eq!(rows[2]["media_bytes"], "300");
+    assert_eq!(rows[2]["queue_mean"], "1.500");
+    assert_eq!(rows[3]["queue_peak"], "");
+    assert_eq!(rows[3]["cpu_us"], "900");
+    assert_eq!(rows.last().unwrap()["minute"], "1441");
+    let gap = rows.iter().find(|row| row["minute"] == "77").unwrap();
+    assert!(gap["destination"].is_empty() && gap["queue_peak"].is_empty());
+    assert_eq!(gap["rss_bytes"], "12345");
+    let report = ok(client, url, key, json!({"operation":"runs","id":show})).await;
+    let q = &report["attempts"][0]["output_quality"];
+    assert_eq!(q["minutes"], 1441);
+    assert_eq!(q["missing"], 1);
+    assert_eq!(q["open"], 0);
+    assert_eq!(q["skipped"], 2882);
+    assert_eq!(q["retries"], 1441);
+    assert_eq!(report["attempts"][1]["output_quality"]["open"], 1);
+    eprintln!(
+        "Quality archive: 2885 rows, 1441 observed minutes, gap retained, stale and duplicate writes refused, outsider denied."
+    );
 }

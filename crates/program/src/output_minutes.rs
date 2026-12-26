@@ -1,0 +1,237 @@
+//! Team publishing diagnostics. These are independent of billable usage.
+//! Positions follow the frozen route order, including destinations with no traffic.
+use serde::{Deserialize, Serialize};
+pub mod audit;
+
+pub const PERIOD: u64 = 60_000;
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lane {
+    pub id: String,
+    pub bytes: u64,
+    pub frames: u64,
+    pub target_fps: u32,
+    pub first_video_ms: Option<u64>,
+    pub last_video_ms: Option<u64>,
+    pub max_video_gap_ms: Option<u64>,
+    pub retries: u64,
+    pub skipped_frames: u64,
+    pub lagged_packets: u64,
+    pub queue_reads: u64,
+    pub queue_sum: u64,
+    pub queue_peak: u64,
+    pub max_age_ms: u64,
+}
+impl Lane {
+    pub fn send_fps(&self) -> Option<f64> {
+        let span = self.last_video_ms?.checked_sub(self.first_video_ms?)?;
+        (span > 0 && self.frames >= 2).then(|| (self.frames - 1) as f64 * 1000. / span as f64)
+    }
+    pub fn mean_queue(&self) -> Option<f64> {
+        (self.queue_reads > 0).then(|| self.queue_sum as f64 / self.queue_reads as f64)
+    }
+    fn valid(&self, duration: u64) -> bool {
+        let timing = match (
+            self.frames,
+            self.first_video_ms,
+            self.last_video_ms,
+            self.max_video_gap_ms,
+        ) {
+            (0, None, None, None) => true,
+            (1, Some(a), Some(b), None) => a == b && b <= duration,
+            (n, Some(a), Some(b), Some(gap)) if n >= 2 && a <= b && b <= duration => {
+                gap <= b - a && gap.saturating_mul(n - 1) >= b - a
+            }
+            _ => false,
+        };
+        (1..=64).contains(&self.id.len())
+            && timing
+            && matches!(self.target_fps, 25 | 30)
+            && self
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            && self.frames <= self.bytes
+            && self.queue_sum >= self.queue_peak
+            && self.queue_sum <= self.queue_reads.saturating_mul(self.queue_peak)
+            && (self.queue_reads > 0 || self.max_age_ms == 0)
+            && [
+                self.bytes,
+                self.retries,
+                self.skipped_frames,
+                self.lagged_packets,
+                self.queue_reads,
+                self.queue_sum,
+                self.max_age_ms,
+            ]
+            .into_iter()
+            .all(|n| n <= i64::MAX as u64)
+    }
+    fn advances(&self, prior: &Self) -> bool {
+        self.id == prior.id
+            && self.target_fps == prior.target_fps
+            && prior
+                .first_video_ms
+                .is_none_or(|first| Some(first) == self.first_video_ms)
+            && self.last_video_ms >= prior.last_video_ms
+            && self.max_video_gap_ms >= prior.max_video_gap_ms
+            && self.bytes >= prior.bytes
+            && self.frames >= prior.frames
+            && self.retries >= prior.retries
+            && self.skipped_frames >= prior.skipped_frames
+            && self.lagged_packets >= prior.lagged_packets
+            && self.queue_reads >= prior.queue_reads
+            && self.queue_sum >= prior.queue_sum
+            && self.queue_peak >= prior.queue_peak
+            && self.max_age_ms >= prior.max_age_ms
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Minute {
+    pub minute: u64,
+    pub duration_ms: u64,
+    pub closed: bool,
+    pub lanes: Vec<Lane>,
+}
+impl Minute {
+    fn valid(&self, ids: &[String]) -> bool {
+        self.minute <= (i64::MAX as u64 / PERIOD)
+            && self.duration_ms <= PERIOD
+            && (1..=16).contains(&ids.len())
+            && self.lanes.len() == ids.len()
+            && self
+                .lanes
+                .iter()
+                .zip(ids)
+                .all(|(l, id)| &l.id == id && l.valid(self.duration_ms))
+    }
+    fn advances(&self, old: &Self) -> bool {
+        if old.closed {
+            return old == self;
+        }
+        self.duration_ms >= old.duration_ms
+            && self
+                .lanes
+                .iter()
+                .zip(&old.lanes)
+                .all(|(l, p)| l.advances(p))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Report {
+    pub current: Minute,
+    pub previous: Option<Minute>,
+    pub observed_at_ms: u64,
+}
+
+impl Report {
+    pub fn valid_after(&self, ids: &[String], last: Option<&Self>) -> bool {
+        if self.observed_at_ms == 0
+            || self.observed_at_ms > i64::MAX as u64
+            || !self.current.valid(ids)
+        {
+            return false;
+        }
+        if let Some(prev) = &self.previous
+            && (!prev.valid(ids)
+                || !prev.closed
+                || prev.duration_ms != PERIOD
+                || prev.minute >= self.current.minute)
+        {
+            return false;
+        }
+        let Some(old) = last else { return true };
+        if old.current.closed {
+            return old == self;
+        }
+        if self.current.minute == old.current.minute {
+            return self.previous == old.previous && self.current.advances(&old.current);
+        }
+        self.current.minute > old.current.minute
+            && self.previous.as_ref().is_some_and(|p| {
+                p.minute > old.current.minute
+                    || (p.minute == old.current.minute && p.advances(&old.current))
+            })
+    }
+    pub fn fresh(&self, now: u64) -> bool {
+        now.checked_sub(self.observed_at_ms)
+            .is_some_and(|age| age <= 15_000)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Summary {
+    pub minutes: i64,
+    pub missing: i64,
+    pub open: i64,
+    pub skipped: i64,
+    pub lagged: i64,
+    pub retries: i64,
+    pub peak: Option<i64>,
+    pub oldest_ms: Option<i64>,
+    pub max_video_gap_ms: Option<i64>,
+    pub min_send_fps: Option<f64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample() -> Report {
+        Report {
+            observed_at_ms: 1234,
+            current: Minute {
+                minute: 0,
+                duration_ms: 1200,
+                closed: false,
+                lanes: vec![Lane {
+                    id: "main".into(),
+                    frames: 4,
+                    target_fps: 25,
+                    first_video_ms: Some(30),
+                    last_video_ms: Some(150),
+                    max_video_gap_ms: Some(40),
+                    bytes: 3200,
+                    queue_reads: 8,
+                    queue_sum: 8,
+                    queue_peak: 5,
+                    max_age_ms: 42,
+                    ..Default::default()
+                }],
+            },
+            previous: None,
+        }
+    }
+    #[test]
+    fn validates_target_order_closed_rows_and_cumulative_measurements() {
+        let ids = ["main".into()];
+        let s = sample();
+        assert!(s.valid_after(&ids, None) && s.valid_after(&ids, Some(&s)));
+        assert!(s.fresh(16234) && !s.fresh(16235) && !s.fresh(1));
+        assert!(!s.valid_after(&["other".into()], None));
+        let mut next = s.clone();
+        next.current.lanes[0].bytes -= 1;
+        assert!(!next.valid_after(&ids, Some(&s)));
+        next.current.lanes[0].queue_reads = 0;
+        assert!(!next.valid_after(&ids, None));
+        let mut next = s.clone();
+        next.current.minute = 1;
+        assert!(!next.valid_after(&ids, Some(&s)));
+        let mut previous = s.current.clone();
+        previous.closed = true;
+        previous.duration_ms = PERIOD;
+        next.previous = Some(previous);
+        assert!(next.valid_after(&ids, Some(&s)));
+        let mut forged = next.clone();
+        forged.previous.as_mut().unwrap().lanes[0].bytes += 1;
+        assert!(!forged.valid_after(&ids, Some(&next)));
+        next.current.closed = true;
+        assert!(!s.valid_after(&ids, Some(&next)));
+        let mut raw = serde_json::json!(s);
+        raw["current"]["lanes"][0]["private"] = true.into();
+        assert!(serde_json::from_value::<Report>(raw).is_err());
+    }
+}

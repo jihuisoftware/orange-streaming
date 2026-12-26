@@ -49,14 +49,15 @@ pub(super) async fn isolation(
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.json::<Value>().await.unwrap()["digest"], digest);
     }
-    assert_eq!(
-        post(c, url, viewer, &p).await.status(),
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        get(c, url, foreign, &digest).await.status(),
-        StatusCode::NOT_FOUND
-    );
+    for _ in 0..8 {
+        let denied = post(c, url, viewer, &p).await;
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert_eq!(denied.headers()["connection"], "close");
+        assert_eq!(
+            get(c, url, foreign, &digest).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
     let same_version = edition("1", "orange-duck");
     assert_eq!(
         post(c, url, admin, &same_version).await.status(),

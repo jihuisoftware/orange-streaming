@@ -5,6 +5,7 @@ mod calendar;
 mod console;
 mod nodes;
 mod preview;
+mod quality;
 pub(crate) mod scenes;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};

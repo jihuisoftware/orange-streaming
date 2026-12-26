@@ -18,6 +18,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
     let mut attempts: Vec<_> = rows
         .iter()
         .map(|r| orange_program::team::Run {
+            output_quality: None,
             resources: Vec::new(),
             scene_changes: Vec::new(),
             generation: r.get(0),
@@ -65,6 +66,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
             run.resources.push(minute);
         }
     }
+    crate::quality::summaries(tx, team, id, &mut attempts).await?;
     Ok(orange_program::team::Reply::Runs {
         id,
         attempts,
@@ -106,7 +108,7 @@ fn show(row: Row) -> Show {
         sent: row.get(11),
     }
 }
-async fn one(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Show> {
+pub(crate) async fn one(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Show> {
     let query = format!("{SELECT_SHOW} WHERE team=$1 AND id=$2");
     tx.query_opt(&query, &[&team, &id])
         .await

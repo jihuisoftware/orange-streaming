@@ -7,9 +7,9 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.84
+cargo xtask verify-portable target/portable-0.2.85
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.84/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.85/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
@@ -137,7 +137,7 @@ cargo test --workspace --locked --test interop -- endurance::controlled_dual_out
 
 ### 核对两路同时发送时长
 
-从 0.2.84 起，`soak-audit.mjs` 会逐路对照诊断中的连接编号、首次上报和最后进展，独立计算交集，核对 `send_review` 与 `result.json`。本机无中断用例要求每路只有一次发送连接，交集只有一段。首尾采样允许合计少于目标时长最多 2 秒。报告保留实测毫秒数。此容差只用于回环测试，实际平台连续 4 小时的要求不变。
+从 0.2.82 起，`soak-audit.mjs` 会逐路对照诊断中的连接编号、首次上报和最后进展，独立计算交集，核对 `send_review` 与 `result.json`。本机无中断用例要求每路只有一次发送连接，交集只有一段。首尾采样允许合计少于目标时长最多 2 秒。报告保留实测毫秒数。此容差只用于回环测试，实际平台连续 4 小时的要求不变。
 
 ## 生成离线报告
 
@@ -195,6 +195,10 @@ cargo test --locked -p orange-media-worker --test interop recording::storage_vol
 预期场次记录标出第二段收尾失败，第一段和第三段都保留，重新开录后还有一段竖屏录像。用原生回放逐段核对画面与音轨，第二段另存恢复副本，逐字节检查原件不变。再核对两路 RTMP 连接和同步脉冲。此项使用真实文件锁，不涉及物理盘损坏。
 
 常规测试中的 `recording::writer::rollover` 另测切段时关键帧损坏、上一段迟到的音频包损坏、文件头或索引部分写入、创建新分段失败时的自动删除保护。模拟包只用于核对封装和索引，实际解码由上述发布版测试覆盖。
+
+## 团队多节点复盘
+
+在各自团队的执行记录中导出[整场质量 CSV](../packaging/windows/team-service.md#逐目标发送质量与整场导出)，逐场运行 `verify-quality`。对照实际收流，检查每次接管的节点编号、起止时间、未收尾和缺失的分钟、队列峰值、帧间隔与资源变化。按分钟归档仅覆盖媒体进程及其目标，不能代替接收器的并发连接记录，也不能证明节点物理隔离或持续观看。
 
 ## 尚需独立验收
 

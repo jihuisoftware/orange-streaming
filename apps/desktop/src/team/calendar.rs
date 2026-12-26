@@ -25,6 +25,7 @@ pub(super) fn local_time(seconds: i64) -> String {
         .unwrap_or_default()
 }
 pub struct Editor {
+    export: super::quality::Export,
     preview: super::preview::Panel,
     pub console: super::console::Panel,
     pub history: Option<(i64, Vec<Run>)>,
@@ -41,6 +42,7 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         Self {
+            export: Default::default(),
             preview: Default::default(),
             console: Default::default(),
             history: None,
@@ -375,6 +377,7 @@ impl Editor {
                 if let Some((id, runs)) = &self.history
                     && *id == s.id
                 {
+                    self.export.show(ui, base, token, s.id);
                     for o in &self.observations {
                         ui.label(format!(
                             "第 {} 代 · {}",
@@ -404,6 +407,7 @@ impl Editor {
                             ));
                         }
                         ui.push_id(("process", s.id, r.generation), |ui| {
+                            super::quality::summary(ui, r.output_quality.as_ref());
                             crate::resources::history(ui, &r.resources)
                         });
                         for event in &r.scene_changes {

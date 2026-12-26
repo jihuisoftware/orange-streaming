@@ -149,6 +149,16 @@ fn native_viewer_tracks_remote_programme_through_takeover() {
         "关闭节目预览",
     );
     assert!(p.picture.is_none() && p.worker.is_none() && p.selected.is_none());
+    let output = dir.join("viewer-quality.csv");
+    rt.block_on(crate::team::quality::download(&base, &token, id, &output))
+        .unwrap();
+    let bytes = std::fs::read(&output).unwrap();
+    assert!(bytes.starts_with(b"\xef\xbb\xbfroom,schedule,generation,"));
+    assert!(
+        rt.block_on(crate::team::quality::download(&base, &token, id, &output))
+            .is_err()
+    );
+    assert_eq!(bytes, std::fs::read(&output).unwrap());
     std::fs::write(dir.join("desktop-preview.json"),serde_json::to_vec_pretty(&serde_json::json!({
         "role":"viewer","show":id,"primary_sizes":[[320,180],[180,320]],"loss_to_clear_ms":delay.as_millis(),
         "standby_generation":2,"standby_size":[180,320],"standby_sample_48k":sample,"closed":true

@@ -5,6 +5,7 @@ pub mod materials;
 pub mod mix;
 pub mod monitor_feed;
 pub mod output;
+pub mod output_minutes;
 pub mod preflight;
 pub mod presenter;
 pub mod recording;

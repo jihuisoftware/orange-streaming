@@ -351,6 +351,8 @@ pub struct SceneControl {
 #[derive(Serialize, Deserialize)]
 pub struct Console {
     #[serde(default)]
+    pub output_quality: Option<crate::output_minutes::Report>,
+    #[serde(default)]
     pub resources: Option<crate::resources::Minute>,
     pub usage_rejected: Option<i64>,
     pub usage_issue: Option<String>,
@@ -447,6 +449,8 @@ pub struct SceneChange {
 }
 #[derive(Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default)]
+    pub output_quality: Option<crate::output_minutes::Summary>,
     #[serde(default)]
     pub resources: Vec<crate::resources::Minute>,
     /// Last grant to the database's expiry decision, for expired generations.

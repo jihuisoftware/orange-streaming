@@ -59,6 +59,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("publishing_lease.sql"),
         include_str!("usage_integrity.sql"),
         include_str!("process_minutes.sql"),
+        include_str!("output_minutes.sql"),
     ];
     let installed = if exists {
         let rows = tx

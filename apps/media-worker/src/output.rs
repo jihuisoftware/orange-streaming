@@ -399,17 +399,20 @@ async fn forward(
                 let packet=message.map_err(|error|{
                     if let tokio::sync::broadcast::error::RecvError::Lagged(n)=error {
                         quality.lagged_packets+=n;
+                        crate::meter::lagged(&dest.id,n);
                         return LinkError::Overrun.error();
                     }
                     io::Error::other(error)
                 })?;
                 // Do not race through a stale burst after the transport
                 // unblocks. Drop this one socket, then rejoin on a fresh IDR.
-                if packet.enqueued.elapsed()>Duration::from_millis(1500){
+                let queued=rx.len();
+                let age=packet.enqueued.elapsed();
+                crate::meter::dequeue(&dest.id,queued,age);
+                if age>Duration::from_millis(1500){
                     return Err(LinkError::Backlog.error());
                 }
                 let msg=packet.message;
-                let queued=rx.len();
                 quality.peak_queue=quality.peak_queue.max(queued);
                 quality.interval_peak=quality.interval_peak.max(queued);
                 if base.is_none() {
@@ -444,12 +447,13 @@ async fn forward(
                     if first {
                         quality.backoff.reset();
                     }
-                    crate::meter::packet(&dest.id,len,frame);
+                    let skipped_before=quality.skipped_frames;
                     attempt.bytes += len as u64;
                     if let Some(number)=packet.video_number {
                         frames+=1;
                         quality.sent(number);
                     }
+                    crate::meter::packet(&dest.id,len,frame,quality.skipped_frames-skipped_before);
                     if first || last_report.elapsed() >= Duration::from_secs(1) {
                         let mut stats=quality.counters();
                         stats["connect_ms"]=serde_json::json!(connected.duration_since(started).as_millis());

@@ -390,18 +390,48 @@ pub(super) async fn download(
     room: Option<i64>,
     path: &Path,
 ) -> Result<(), String> {
+    csv(
+        base,
+        token,
+        "/v1/team/usage.csv",
+        serde_json::json!({"month":month,"room":room}),
+        path,
+        None,
+    )
+    .await
+}
+pub(super) async fn csv(
+    base: &str,
+    token: &str,
+    route: &str,
+    query: serde_json::Value,
+    path: &Path,
+    quality_show: Option<i64>,
+) -> Result<(), String> {
     let mut url = endpoint(base).map_err(|e| e.text)?;
-    url.set_path("/v1/team/usage.csv");
+    url.set_path(route);
     let client = client_for(&url, Duration::from_secs(120)).map_err(|e| e.text)?;
     let mut resp = client
         .post(url)
         .bearer_auth(token)
-        .json(&serde_json::json!({"month":month,"room":room}))
+        .json(&query)
         .send()
         .await
         .map_err(|_| "连接团队服务失败")?;
     if !resp.status().is_success() {
         return Err(format!("导出失败（HTTP {}）", resp.status()));
+    }
+    if !resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(';')
+                .next()
+                .is_some_and(|s| s.trim().eq_ignore_ascii_case("text/csv"))
+        })
+    {
+        return Err("服务未返回 CSV 文件".into());
     }
     let dir = path.parent().ok_or("缺少输出目录")?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
@@ -409,7 +439,24 @@ pub(super) async fn download(
         file.write_all(&bytes).map_err(|e| e.to_string())?;
     }
     file.flush().map_err(|e| e.to_string())?;
-    file.persist(path).map_err(|e| e.to_string())?;
+    if let Some(id) = quality_show {
+        let report = orange_program::output_minutes::audit::verify(
+            file.reopen().map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        if report.schedule != id {
+            return Err("下载的质量记录与所选排期不一致".into());
+        }
+        file.persist_noclobber(path).map_err(|e| {
+            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+                "目标已存在，请改用新文件名".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    } else {
+        file.persist(path).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

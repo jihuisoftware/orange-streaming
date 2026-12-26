@@ -170,7 +170,13 @@ pub async fn upload(
     if !valid(&digest) {
         return Err(BAD);
     }
-    let (team, creator) = member(&pool, key, true).await?;
+    let (team, creator) = match member(&pool, key, true).await {
+        Err(StatusCode::FORBIDDEN) => {
+            crate::discard_viewer_upload(&headers, body).await;
+            return Err(StatusCode::FORBIDDEN);
+        }
+        other => other?,
+    };
     if headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())

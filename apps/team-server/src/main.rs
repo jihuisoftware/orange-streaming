@@ -5,6 +5,7 @@ mod control;
 mod nodes;
 mod playout;
 mod preview;
+mod quality;
 mod scenes;
 mod schedule;
 mod store;
@@ -21,6 +22,57 @@ use deadpool_postgres::Pool;
 use orange_program::team::Action;
 use std::{error::Error, io::Write, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
+
+// Returning a 403 while a client is still sending can cause an HTTP/1
+// reset on Windows. Only drain small, known-length uploads from an already
+// authenticated viewer, after releasing the database connection. Never
+// unpack, persist or validate the denied contents.
+async fn discard_viewer_upload(headers: &HeaderMap, body: axum::body::Body) {
+    use futures_util::StreamExt;
+    const LIMIT: usize = 2 * 1024 * 1024;
+    if headers.contains_key(header::EXPECT)
+        || !headers
+            .get(header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<usize>().ok())
+            .is_some_and(|n| n <= LIMIT)
+    {
+        return;
+    }
+    let _ = tokio::time::timeout(Duration::from_secs(2), async move {
+        let mut bytes = body.into_data_stream();
+        let mut left = LIMIT;
+        while let Some(Ok(chunk)) = bytes.next().await {
+            let Some(rest) = left.checked_sub(chunk.len()) else {
+                break;
+            };
+            left = rest;
+        }
+    })
+    .await;
+}
+
+// An upload can be rejected before the body has arrived. Do not let an
+// HTTP/1 client reuse that socket for the next operation while the server
+// is dropping the unread body. Keep HTTP/2 stream handling independent.
+async fn rejected_upload(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let upload = request.method() == axum::http::Method::POST
+        && matches!(
+            request.version(),
+            axum::http::Version::HTTP_10 | axum::http::Version::HTTP_11
+        );
+    let mut response = next.run(request).await;
+    if upload && !response.status().is_success() {
+        response.headers_mut().insert(
+            header::CONNECTION,
+            axum::http::HeaderValue::from_static("close"),
+        );
+    }
+    response
+}
 
 async fn api(
     State(pool): State<Pool>,
@@ -47,7 +99,7 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    const USAGE: &str = "orange-team-server verify-usage FILE.csv | create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
+    const USAGE: &str = "orange-team-server verify-quality FILE.csv | verify-usage FILE.csv | create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
     if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
         println!("{USAGE}");
         return Ok(());
@@ -61,6 +113,13 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         && op == "verify-usage"
     {
         let report = orange_program::usage::audit::verify(std::fs::File::open(path)?)?;
+        println!("{}", serde_json::to_string(&report)?);
+        return Ok(());
+    }
+    if let [op, path] = args.as_slice()
+        && op == "verify-quality"
+    {
+        let report = orange_program::output_minutes::audit::verify(std::fs::File::open(path)?)?;
         println!("{}", serde_json::to_string(&report)?);
         return Ok(());
     }
@@ -124,7 +183,9 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                     "/v1/team/scenes/{digest}",
                     post(scenes::upload).get(scenes::download),
                 )
+                .route_layer(axum::middleware::from_fn(rejected_upload))
                 .route("/v1/team/usage.csv", post(billing::download))
+                .route("/v1/team/quality.csv", post(quality::download))
                 .route("/v1/team", post(api))
                 .layer(DefaultBodyLimit::max(512 * 1024))
                 .with_state(pool);

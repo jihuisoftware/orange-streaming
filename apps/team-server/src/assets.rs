@@ -124,14 +124,16 @@ pub async fn upload(
         return Err(BAD);
     }
     let key = token(&headers)?;
-    {
+    let role = {
         let mut db = pool.get().await.map_err(|_| DB)?;
         let tx = db.transaction().await.map_err(|_| DB)?;
         let (_, _, member) = authorize(&tx, key, false).await?;
-        if member.role == Role::Viewer {
-            return Err(StatusCode::FORBIDDEN);
-        }
         tx.commit().await.map_err(|_| DB)?;
+        member.role
+    };
+    if role == Role::Viewer {
+        crate::discard_viewer_upload(&headers, body).await;
+        return Err(StatusCode::FORBIDDEN);
     }
     if headers
         .get(header::CONTENT_TYPE)

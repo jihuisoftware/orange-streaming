@@ -587,6 +587,16 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         json!({"operation":"console","id":first["id"]}),
     )
     .await;
+    let q: orange_program::output_minutes::Report =
+        serde_json::from_value(first_control["output_quality"].clone()).unwrap();
+    assert!(q.valid_after(&["out0".into(), "out1".into()], None));
+    assert!(
+        q.current
+            .lanes
+            .iter()
+            .all(|t| t.queue_reads > 0 && t.bytes > 0 && t.frames > 0)
+    );
+    assert!(q.previous.is_none());
     assert!(
         first_control["resources"]["rss_bytes"]
             .as_u64()
@@ -852,11 +862,13 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         .unwrap(),
     )
     .unwrap();
+    let rollover = std::env::var("ORANGE_TEST_TEAM_ROLLOVER").as_deref() == Ok("1");
     for (f, id) in [(&a, &first["id"]), (&b, &other["id"])] {
         if f.team == b.team {
             // Keep the unaffected show under observation for at least
             // 31 seconds even when replacement takes much less time.
-            sleep(Duration::from_secs(31).saturating_sub(lost.elapsed())).await;
+            let hold = if rollover { 65 } else { 31 };
+            sleep(Duration::from_secs(hold).saturating_sub(lost.elapsed())).await;
             // Team B has stayed on air, but nobody has watched its programme for >30s.
             let idle = ok(
                 &client,
@@ -961,6 +973,104 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     )
     .unwrap();
     eprintln!("Team process minutes {}", json!(resources));
+    for run in runs {
+        let q = &run["output_quality"];
+        assert!(q["minutes"].as_i64().unwrap() > 0);
+        assert_eq!(q["missing"], 0);
+        assert!(q["peak"].is_number());
+    }
+    assert_eq!(
+        runs[1]["output_quality"]["open"], 1,
+        "a killed runner cannot seal its minute"
+    );
+    assert_eq!(runs[0]["output_quality"]["open"], 0);
+    let csv_url = format!("{url}/quality.csv");
+    let fetch = |key: &str, show: &Value| {
+        client
+            .post(&csv_url)
+            .bearer_auth(key)
+            .json(&json!({"show":show}))
+            .send()
+    };
+    assert_eq!(
+        fetch(&b.token, &first["id"]).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    let mut quality_rows = vec![];
+    for (team, show, name) in [
+        (&a, &first["id"], "failed-over"),
+        (&b, &other["id"], "healthy"),
+    ] {
+        let data = fetch(&team.token, show)
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .bytes()
+            .await
+            .unwrap();
+        let csv = String::from_utf8_lossy(&data);
+        let audit = orange_program::output_minutes::audit::verify(data.as_ref()).unwrap();
+        assert_eq!(audit.generations, if name == "healthy" { 1 } else { 2 });
+        assert_eq!(audit.configured, 2);
+        if rollover && name == "healthy" {
+            assert!(audit.output_minutes >= 2 && audit.resource_minutes >= 2);
+            assert_eq!(audit.missing_minutes, 0);
+            assert_eq!(
+                audit.skipped_frames + audit.lagged_packets + audit.retries,
+                0
+            );
+        }
+        assert_eq!(audit.open_minutes, if name == "healthy" { 0 } else { 1 });
+        assert!(
+            audit.min_send_fps.is_some()
+                && audit.max_video_gap_ms.is_some()
+                && audit.measured_ms > 0
+        );
+        for hidden in [
+            "out0",
+            "out1",
+            "rtmp",
+            "127.0.0.1",
+            "试播",
+            "private",
+            &team.token,
+        ] {
+            assert!(!csv.contains(hidden));
+        }
+        std::fs::write(dir.join(format!("quality-{name}.csv")), &data).unwrap();
+        let rows = csv::Reader::from_reader(data.as_ref())
+            .deserialize::<std::collections::HashMap<String, String>>()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        for generation in 1..=if name == "healthy" { 1 } else { 2 } {
+            for target in 1..=2 {
+                let mut frames = 0;
+                let mut bytes = 0;
+                let mut peak = 0;
+                let mut reads = 0;
+                for row in &rows {
+                    assert_eq!(row["schedule"], show.to_string());
+                    if row["generation"] == generation.to_string()
+                        && row["destination"] == target.to_string()
+                    {
+                        frames += row["video_frames"].parse::<u64>().unwrap();
+                        bytes += row["media_bytes"].parse::<u64>().unwrap();
+                        reads += row["queue_reads"].parse::<u64>().unwrap();
+                        peak = peak.max(row["queue_peak"].parse::<u64>().unwrap_or_default());
+                    }
+                }
+                assert!(frames > 0 && bytes > 0 && reads >= frames);
+                quality_rows.push(json!({"room":name,"generation":generation,"slot":target,"frames":frames,"bytes":bytes,"queue_peak":peak,"reads":reads}));
+            }
+        }
+    }
+    std::fs::write(
+        dir.join("quality-samples.json"),
+        serde_json::to_vec_pretty(&quality_rows).unwrap(),
+    )
+    .unwrap();
+    eprintln!("Team output quality {}", json!(quality_rows));
     let seen = history["observations"].as_array().unwrap();
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0]["generation"], 2);
@@ -1032,7 +1142,20 @@ pub(super) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
             .lines()
             .map(|s| s.trim().parse().unwrap())
             .collect();
-        assert!(probe.status.success() && stamps.len() > 750);
+        assert!(
+            probe.status.success() && stamps.len() > 750,
+            "healthy receiver {i} decoded {} packets",
+            stamps.len()
+        );
+        let row = quality_rows
+            .iter()
+            .find(|r| r["room"] == "healthy" && r["slot"] == i - 1)
+            .unwrap();
+        assert_eq!(
+            row["frames"],
+            stamps.len(),
+            "minute totals differ from independent RTMP receiver {i}"
+        );
         assert!(
             stamps
                 .windows(2)
