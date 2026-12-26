@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.109 Model preference for team presenter shows
+
+[Source 94aacb0](https://github.com/jihuisoftware/orange-streaming/commit/94aacb0e04ebf1b237ce27b568eb389ff441f8b5) · [Operator guide and API](model-dispatch.md) · [Dispatch and recovery evidence](evidence/windows-0.2.109-model-dispatch.json)
+
+- Operators can opt into a model preference on a single booking. The default remains ordinary scheduling. Inspection and dispatch evaluate each worker separately against the applicable room version. The worker that claims a preferred show must still pass the ordinary lease and capacity checks. The live console can fill the requested tag without sending a question.
+- The desktop tests distinguished inspecting a tag from submitting a preference. After the test invalidated the inspection result, an unchanged retry kept its request ID. The service returned the existing show for an identical request and rejected reuse with a different tag. In the preflight fixture, a missing built-in actor version removed an otherwise matching worker from the candidate list.
+- Two local supervisors competed for one presenter show with two loopback receivers. The supervisor with the synthetic matching inventory claimed the first generation. Removing its reported tag updated the current status without moving the show or changing the original decision. After the test stopped that supervisor, the service observed the replacement sending 9.971 seconds later. Recovery bypassed the preference.
+- An unresponsive matching registration caused the other worker to yield without acquiring the room or output locks. It claimed the show three seconds after the scheduled start. With an expired report, it claimed during the scheduled start second. FFmpeg decoded both orientations for all four decisions. The separate scene recovery test checked the primary and backup packages, two metered generations and a damaged-source fallback.
+- The packaged service upgraded a disposable PostgreSQL database from schema 17 to 18 and retained the previous show's billing coverage. The suite checked restore, team isolation, membership revocation, per-worker eligibility and budget accounting. Windows portable, unsigned MSI and node packages were built locally. The node executables matched the portable files.
+- 570 default Rust tests passed with 186 ignored. Four Node tests, strict Windows Clippy and static checks for both Apple targets passed. The additional local PostgreSQL integration test ran with packaged workers and synthetic inventories. No real model, public platform, physical node failover, device, long-run, installation or native Mac acceptance is claimed.
+
 ## 2026-12-27 · 0.2.108 Team booking checks
 
 [Source 245045d](https://github.com/jihuisoftware/orange-streaming/commit/245045d5e0f774cec7d53a42dc67180906884349) · [Operator and API guide](booking-checks.md) · [Local PostgreSQL and playout evidence](evidence/windows-0.2.108-booking-checks.json)
