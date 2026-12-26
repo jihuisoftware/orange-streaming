@@ -275,8 +275,11 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
             let id = input["instance"]
                 .as_u64()
                 .ok_or(io::ErrorKind::BrokenPipe)?;
-            if instance.is_some_and(|old| old != id)
-                || input["gaps"] != 0
+            if instance.is_some_and(|old| old != id) {
+                println!("{}", json!({"error":"instance","metrics":metrics(count)}));
+                return Err(io::Error::other("音频采集实例改变"));
+            }
+            if input["gaps"] != 0
                 || input["dropped"] != 0
                 || out.stream.pcm != out.recording.pcm
                 || out.monitor.pcm != [0; N]
@@ -286,7 +289,10 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
             }
             if instance.is_none() {
                 instance = Some(id);
-                println!("{}", json!({"instance":id,"ready":true}));
+                println!(
+                    "{}",
+                    json!({"instance":id,"ready":true,"metrics":metrics(count)})
+                );
                 io::Write::flush(&mut io::stdout())?;
             }
             for n in out.stream.pcm {
@@ -298,7 +304,12 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
                 count += 1;
             }
             if count >= 96000 {
-                let switched = sources.check_switch(&scope, tick, &mut clock).await?;
+                let switched = sources
+                    .check_switch(&scope, tick, &mut clock)
+                    .await
+                    .inspect_err(|_| {
+                        println!("{}", json!({"error":"switch","metrics":metrics(count)}));
+                    })?;
                 println!(
                     "{}",
                     json!({"samples":count,"metrics":metrics(count),"disconnected":true,"monitor_silent":true,

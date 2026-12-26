@@ -25,7 +25,7 @@ for(let i=0;i<n;i++){
     // Preserve only numeric programme counters if validation stops early.
     const stats={round:i+1};
     for(const key of ["verified_samples","gaps","dropped","space_waits","space_timeouts",
-        "first_queued_ms","min_queued_ms","max_queued_ms","max_delivery_gap_us","max_read_gap_us"]) {
+        "first_queued_ms","min_queued_ms","max_queued_ms","max_delivery_gap_us","max_read_gap_us","max_late_us"]) {
         const value=r.programme?.[key];
         stats[key]=Number.isSafeInteger(value)&&value>=0?value:null;
     }

@@ -390,11 +390,20 @@ async fn deliver(
             // ring, blocking the mixer or pulling another packet. Resets
             // and sustained overload still take the normal loss path.
             let excess = (b.data.len() + p.pcm.len()).saturating_sub(MAX_FRAMES);
+            // Before the first read, active is still false and the first
+            // block owes a reset. A clean, unconsumed starting window can
+            // already supply a full block plus reserve, including Mac 30 fps.
+            // Never extend this exception across a clear, gap or reconnect.
+            let starting = !b.active
+                && b.data.len() >= MAX_FRAMES - super::SAMPLES
+                && b.total == b.data.len() as u64
+                && b.dropped == 0
+                && b.gaps == 0
+                && b.reconnects == 0;
             if !waited
                 && p.status == PCM
                 && p.skipped == 0
-                && b.active
-                && !b.discontinuity
+                && (starting || (b.active && !b.discontinuity))
                 && b.instance == Some(id)
                 && (1..=super::SAMPLES).contains(&excess)
                 && b.last
@@ -533,6 +542,79 @@ mod tests {
         collected.extend(track.0.lock().unwrap().data.iter().copied());
         assert_eq!(collected.len(), 15840);
         assert!(collected.iter().enumerate().all(|(i, n)| *n == i as i16));
+    }
+
+    #[tokio::test]
+    async fn a_burst_before_the_first_mix_preserves_the_reset_and_start_of_speech() {
+        let track = Track(Arc::default());
+        let owner = Arc::downgrade(&track.0);
+        let mut expected = None;
+        let now = Instant::now();
+        let mut first = packet(0, 7200);
+        first.status = RESET;
+        assert!(apply(&mut track.0.lock().unwrap(), first, 71, now));
+        let pending = deliver(
+            &owner,
+            revision(&owner).unwrap(),
+            71,
+            now,
+            packet(7200, 8160),
+            &mut expected,
+        );
+        tokio::pin!(pending);
+        tokio::select! {
+            biased;
+            _ = &mut pending => panic!("first 480 samples would be overwritten"),
+            _ = tokio::task::yield_now() => {}
+        }
+        let block = track.read_block::<1600>();
+        assert!(block.reset);
+        assert_eq!(block.consumed, 1600);
+        assert!(pending.await);
+        let b = track.0.lock().unwrap();
+        assert_eq!(
+            (b.dropped, b.gaps, b.space_waits, b.space_timeouts),
+            (0, 0, 1, 0)
+        );
+        assert_eq!(b.data.len(), 6560);
+        assert!(
+            block
+                .pcm
+                .iter()
+                .chain(&b.data)
+                .enumerate()
+                .all(|(i, n)| *n == i as i16)
+        );
+    }
+
+    #[tokio::test]
+    async fn initial_pressure_does_not_preserve_speech_across_a_clear() {
+        let track = Track(Arc::default());
+        let owner = Arc::downgrade(&track.0);
+        let now = Instant::now();
+        assert!(apply(
+            &mut track.0.lock().unwrap(),
+            packet(0, 7200),
+            71,
+            now
+        ));
+        let epoch = revision(&owner).unwrap();
+        let mut expected = Some(epoch);
+        {
+            let pending = deliver(&owner, epoch, 71, now, packet(7200, 8160), &mut expected);
+            tokio::pin!(pending);
+            tokio::select! {
+                biased;
+                _ = &mut pending => panic!("initial window did not wait"),
+                _ = tokio::task::yield_now() => {}
+            }
+            track.clear();
+            assert!(pending.await);
+        }
+        assert!(expected.is_none());
+        assert_eq!(track.read_block::<1600>().pcm, [0; 1600]);
+        let b = track.0.lock().unwrap();
+        assert!(b.data.is_empty() && b.discontinuity);
     }
 
     fn active_track() -> Track {

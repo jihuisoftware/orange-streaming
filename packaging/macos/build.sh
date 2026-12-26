@@ -77,11 +77,14 @@ audio_ok=1
 if ! "$app/Contents/MacOS/orange-streaming" --check-audio "$out/audio-check.json"; then
     audio_ok=0
 fi
-if [ -s "$out/audio-check.json" ]; then
-    plutil -extract programme json -o - "$out/audio-check.json"
+# A failure before the first mixer reply can leave no counters. Preserve
+# the failed gate below, but still run the independent programme checks.
+if [ -s "$out/audio-check.json" ] && plutil -extract programme json -o - "$out/audio-check.json"; then
     printf '\n'
+else
+    echo "Audio check did not return programme counters" >&2
+    audio_ok=0
 fi
-test -s "$out/audio-check.json"
 
 # Exercise the installed application layout with no user profile, account
 # or input device. Preserve a failing result, but let the separate local

@@ -51,6 +51,37 @@ fn programme_metrics(message: &Value) -> Value {
     }
     result
 }
+// A mixer can reject the very first block, before it reports an instance.
+// Whitelist both the numeric counters and the reasons exposed to the UI.
+fn worker_message(message: &Value, metrics: &mut Value) -> Result<()> {
+    *metrics = programme_metrics(message);
+    match message["error"].as_str() {
+        Some("mix") if metrics["gaps"].as_u64().unwrap_or(0) > 0 => {
+            Err("节目出现音频缺口，请查看已核对的采样数与调度延迟")
+        }
+        Some("mix") if metrics["dropped"].as_u64().unwrap_or(0) > 0 => {
+            Err("节目音频缓冲发生丢弃，请查看采样数和送达间隔")
+        }
+        Some("instance") => Err("节目采集实例在自检期间发生变化"),
+        Some("mix") => Err("节目混音、录制或监听路由异常"),
+        Some("sample") => Err("节目采样点不连续"),
+        Some("switch") => Err("节目音频切换未通过"),
+        _ if message.get("error").is_some() => Err("节目音频自检失败"),
+        _ => Ok(()),
+    }
+}
+
+fn check_ready(message: &Value, id: u64, metrics: &mut Value) -> Result<()> {
+    worker_message(message, metrics)?;
+    if message["ready"] != true || !message["instance"].is_u64() {
+        return Err("节目端没有返回有效的采集就绪信息");
+    }
+    if message["instance"].as_u64() != Some(id) {
+        return Err("预览与节目没有共用音频采集实例");
+    }
+    Ok(())
+}
+
 fn exercise(metrics: &mut Value) -> Result<Value> {
     let exe = std::env::current_exe()
         .map_err(|_| "无法定位工作台")?
@@ -89,9 +120,7 @@ fn exercise(metrics: &mut Value) -> Result<Value> {
     let ready = rx
         .recv_timeout(Duration::from_secs(7))
         .map_err(|_| "节目端未收到测试音频")?;
-    if ready["instance"].as_u64() != Some(id) || ready["ready"] != true {
-        return Err("预览与节目没有共用音频采集实例");
-    }
+    check_ready(&ready, id, metrics)?;
     let stall = Instant::now();
     thread::sleep(Duration::from_millis(400));
     let stalled = stall.elapsed().as_millis();
@@ -111,17 +140,8 @@ fn exercise(metrics: &mut Value) -> Result<Value> {
     thread::sleep(Duration::from_millis(700));
     let elapsed = detach.elapsed().as_millis();
     if let Ok(info) = rx.try_recv() {
-        *metrics = programme_metrics(&info);
-        return Err(match info["error"].as_str() {
-            Some("mix") if metrics["gaps"].as_u64().unwrap_or(0) > 0 => {
-                "节目出现音频缺口，请查看已核对的采样数与调度延迟"
-            }
-            Some("mix") if metrics["dropped"].as_u64().unwrap_or(0) > 0 => {
-                "预览断开期间节目缓冲发生丢弃"
-            }
-            Some("sample") => "预览断开期间节目采样点不连续",
-            _ => "重接前节目已退出或路由异常",
-        });
+        worker_message(&info, metrics)?;
+        return Err("重接前节目已退出或路由异常");
     }
     let preview = Track::probe(&scope)?;
     if check_preview(&preview)? != id {
@@ -130,7 +150,7 @@ fn exercise(metrics: &mut Value) -> Result<Value> {
     let report = rx
         .recv_timeout(Duration::from_secs(5))
         .map_err(|_| "节目采样不连续或调音路由异常")?;
-    *metrics = programme_metrics(&report);
+    worker_message(&report, metrics)?;
     child.wait(Duration::from_secs(4))?;
     let switched = report["switch_sample"]
         .as_u64()
@@ -206,6 +226,51 @@ pub(crate) fn run(path: &Path) -> eframe::Result {
         return Err(eframe::Error::AppCreation(reason.into()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_block_failure_keeps_counters_and_never_exposes_raw_worker_data() {
+        let mut counters = Value::Null;
+        let message = json!({"error":"mix","metrics":{"verified_samples":0,"dropped":480,"gaps":0,
+            "max_delivery_gap_us":95400,"max_late_us":-1,"first_queued_ms":"private",
+            "token":"private","instance":42}});
+        assert!(
+            check_ready(&message, 42, &mut counters)
+                .unwrap_err()
+                .contains("丢弃")
+        );
+        assert_eq!(
+            counters,
+            json!({"verified_samples":0,"dropped":480,"gaps":0,"max_delivery_gap_us":95400})
+        );
+        let private = json!({"error":"private","metrics":{"token":"private"}});
+        assert_eq!(
+            worker_message(&private, &mut counters),
+            Err("节目音频自检失败")
+        );
+        assert_eq!(counters, json!({}));
+    }
+
+    #[test]
+    fn only_a_ready_reply_with_a_different_instance_reports_mismatched_capture() {
+        let mut counters = Value::Null;
+        let mut ready = json!({"ready":true,"instance":9,"metrics":{"verified_samples":0}});
+        check_ready(&ready, 9, &mut counters).unwrap();
+        assert_eq!(counters["verified_samples"], 0);
+        let mismatch = check_ready(&ready, 8, &mut counters).unwrap_err();
+        assert!(mismatch.contains("没有共用"));
+        ready["instance"] = Value::Null;
+        assert_ne!(check_ready(&ready, 8, &mut counters).unwrap_err(), mismatch);
+        for kind in ["sample", "switch", "instance", "mix"] {
+            let error = json!({"error":kind,"metrics":{"verified_samples":1600,"gaps":1}});
+            assert_ne!(check_ready(&error, 8, &mut counters).unwrap_err(), mismatch);
+            assert_eq!(counters["verified_samples"], 1600);
+        }
+    }
 }
 
 #[derive(Default)]
