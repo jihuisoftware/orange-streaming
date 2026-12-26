@@ -100,6 +100,8 @@ fn only_exact_new_numbers_count_and_moderation_survives_queue_eviction() {
     inbox.apply(events, now() - 10, now());
     assert_eq!(inbox.totals().unwrap(), [1, 1, 0]);
     assert_eq!(inbox.pending.len(), 5);
+    // Keep the eviction regression with a single unrestricted author.
+    inbox.pace.enabled = false;
     inbox.apply(
         (0..90)
             .map(|i| vote(&format!("q{i}"), "a", "hello"))

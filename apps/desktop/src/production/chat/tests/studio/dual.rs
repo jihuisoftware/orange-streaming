@@ -21,7 +21,7 @@ fn choose(panel: &mut Panel, target: usize, state: &Value, number: u64) -> Value
     held
 }
 
-fn output(file: &std::path::Path, at: usize, portrait: bool) -> Value {
+pub(super) fn output(file: &std::path::Path, at: usize, portrait: bool) -> Value {
     let bin = path("FFMPEG_BIN").join(format!("ffprobe{}", std::env::consts::EXE_SUFFIX));
     let probe = Command::new(bin)
         .args([

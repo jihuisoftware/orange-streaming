@@ -23,6 +23,12 @@ pub struct Selection {
     pub target: u8,
     pub connection: i64,
 }
+impl Selection {
+    pub fn sending(self) -> bool {
+        monitor::connection_is_sending(&format!("target-{}", self.target), self.connection)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Origin {
     Operator,
@@ -42,6 +48,9 @@ impl Origin {
 
 #[derive(Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Prompt {
+    // Reserved for a specific audience selection. The actual question and
+    // all edits stay on the desk until the final wording is approved.
+    Manual(Selection),
     Say(String),
     Ask {
         model: String,
@@ -56,6 +65,9 @@ impl Prompt {
     }
     fn valid(&self) -> bool {
         match self {
+            Self::Manual(tag) => {
+                tag.number > 0 && (1..=16).contains(&tag.target) && tag.connection > 0
+            }
             Self::Say(text) => !text.trim().is_empty() && text.chars().count() <= 2000,
             Self::Ask {
                 model, question, ..
@@ -231,6 +243,7 @@ impl Voice {
         }
         let origin = match &prompt {
             Prompt::Ask { origin, .. } => *origin,
+            Prompt::Manual(tag) => Origin::Studio(*tag),
             Prompt::Say(_) => Origin::Operator,
         };
         let audience = origin != Origin::Operator;
@@ -282,14 +295,16 @@ impl Voice {
             s.accepted.pop_front();
         }
         s.accepted.push_back((key, id, fingerprint));
+        let manual = matches!(prompt, Prompt::Manual(_));
         let (question, status) = match &prompt {
+            Prompt::Manual(_) => (None, "awaiting_review"),
             Prompt::Ask { question, .. } => ((!audience).then(|| question.clone()), "thinking"),
             Prompt::Say(_) => (None, "synthesizing"),
         };
         s.turn = Some(Turn {
             comment,
             review_required: audience || (self.review_answers && question.is_some()),
-            draft_ready: false,
+            draft_ready: manual,
             approved: None,
             deadline: std::time::Instant::now() + self.wait_limit,
             id,
@@ -302,7 +317,12 @@ impl Voice {
             end_sample: 0,
             clauses: 0,
         });
-        monitor::report(json!({"cue":{"generation":id,"state":status,"comment":comment}}));
+        let mut cue = json!({"generation":id,"state":status,"comment":comment});
+        if manual {
+            cue["manual"] = true.into();
+            cue["draft"] = "".into();
+        }
+        monitor::report(json!({"cue":cue}));
         self.jobs.send_replace(Some((id, prompt)));
         Ok(id)
     }
@@ -320,6 +340,9 @@ impl Voice {
             return Err("answer not awaiting review");
         }
         if let Some(text) = approved {
+            if t.comment.is_some_and(|tag| !tag.sending()) {
+                return Err("comment destination changed");
+            }
             let text = text.trim();
             if text.is_empty() || text.chars().count() > 2000 {
                 return Err("invalid reviewed text");
@@ -344,6 +367,18 @@ impl Voice {
             monitor::report(json!({"cue":{"generation":id,"state":"rejected","draft":null}}));
         }
         Ok(())
+    }
+    pub fn review_remaining_ms(&self, id: u64) -> Option<u64> {
+        let state = self.state.lock().expect("live voice");
+        let t = state
+            .turn
+            .as_ref()
+            .filter(|t| t.id == id && t.review_required && t.draft_ready && t.approved.is_none())?;
+        Some(
+            t.deadline
+                .saturating_duration_since(std::time::Instant::now())
+                .as_millis() as u64,
+        )
     }
     pub fn waiting_for_approval(&self, id: u64) -> bool {
         self.state
@@ -410,6 +445,22 @@ fn remove_lead_in(pcm: &mut Vec<i16>) -> usize {
     removed
 }
 
+fn approved_text(id: u64, state: &Mutex<State>, cancelled: &impl Fn() -> bool) -> Option<String> {
+    loop {
+        if cancelled() {
+            return None;
+        }
+        {
+            let live = state.lock().expect("live voice");
+            let turn = live.turn.as_ref().filter(|t| t.id == id)?;
+            if let Some(text) = &turn.approved {
+                return Some(text.clone());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn prepare(
     id: u64,
     prompt: Prompt,
@@ -469,6 +520,13 @@ fn prepare(
         Ok(())
     };
     let full = match prompt {
+        Prompt::Manual(_) => {
+            let Some(text) = approved_text(id, state, cancelled) else {
+                return Ok(());
+            };
+            synthesize(text.clone())?;
+            text
+        }
         Prompt::Say(text) => {
             synthesize(text.clone())?;
             text
@@ -516,21 +574,8 @@ fn prepare(
                                 json!({"cue":{"generation":id,"state":"awaiting_review","draft":full}}),
                             );
                         }
-                        let reviewed = loop {
-                            if cancelled() {
-                                return Ok(());
-                            }
-                            let decision = state
-                                .lock()
-                                .expect("live voice")
-                                .turn
-                                .as_ref()
-                                .filter(|t| t.id == id)
-                                .and_then(|t| t.approved.clone());
-                            if let Some(text) = decision {
-                                break text;
-                            }
-                            std::thread::sleep(Duration::from_millis(20));
+                        let Some(reviewed) = approved_text(id, state, cancelled) else {
+                            return Ok(());
                         };
                         synthesize(reviewed.clone())?;
                         break reviewed;
@@ -608,6 +653,15 @@ impl Track {
         self.caption = None;
         let mut block = [0; N];
         let mut s = voice.state.lock().expect("live voice");
+        // A reconnected destination must not inherit a previous viewer's
+        // pending or audible answer, even with the desk disconnected.
+        if s.turn
+            .as_ref()
+            .and_then(|t| t.comment)
+            .is_some_and(|tag| !tag.sending())
+        {
+            voice.cancel_locked(&mut s, false);
+        }
         if let Some(turn) = &s.turn
             && turn.first_sample.is_none()
             && std::time::Instant::now() >= turn.deadline

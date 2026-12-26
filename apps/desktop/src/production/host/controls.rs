@@ -384,7 +384,7 @@ impl Live {
     ) {
         self.poll(s);
         self.sync_review(s);
-        ui.group(|ui| self.controls(ui, run, s, review_required, chat.reviewable(&s["cue"])));
+        ui.group(|ui| self.controls(ui, run, s, review_required, chat));
     }
     fn controls(
         &mut self,
@@ -392,7 +392,7 @@ impl Live {
         run: &Run,
         s: &Value,
         review_required: bool,
-        reviewable: bool,
+        chat: &crate::production::chat::Desk,
     ) {
         let state = &s["handoff"];
         let human = state["human"] == true;
@@ -539,11 +539,29 @@ impl Live {
             }
         }
         if let Some((_, generation, text)) = &mut self.review {
-            ui.label("回答草稿 · 核对后再播");
+            ui.strong(if cue["manual"] == true {
+                "人工拟答 · 不调用模型"
+            } else {
+                "回答草稿 · 核对后再播"
+            });
+            let remaining = cue["review_remaining_ms"].as_u64();
+            if let Some(ms) = remaining {
+                let label = format!("审核剩余 {} 秒，超时后本次回答将取消。", ms.div_ceil(1000));
+                if ms <= 10000 {
+                    ui.colored_label(ui.visuals().warn_fg_color, label);
+                } else {
+                    ui.weak(label);
+                }
+            }
+            let reviewable = chat.answer_editor(ui, s, text) && remaining != Some(0);
             if !reviewable {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
-                    "评论已撤回或来源断开，禁止批准这条回答。",
+                    if remaining == Some(0) {
+                        "本轮审核时间已到。"
+                    } else {
+                        "评论已失效或来源断开，禁止批准这条回答。"
+                    },
                 );
             } else if !cue["comment"].is_null() {
                 ui.weak("批准后将向节目中的所有观众播报，也可能进入录像。");
@@ -576,6 +594,7 @@ impl Live {
             }
             return;
         }
+        chat.quick_lines(ui, &mut self.line);
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.line)

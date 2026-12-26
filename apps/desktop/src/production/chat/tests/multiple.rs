@@ -325,6 +325,7 @@ fn all_sixteen_sources_are_bounded_and_one_busy_room_does_not_evict_another() {
     for (target, source) in &mut desk.sources {
         routes.push(json!({"destination":format!("target-{target}"),"enabled":true,"state":"sending","progress_age_ms":0,"connection":target}));
         let (tx, rx) = mpsc::channel(2);
+        source.inbox.pace.enabled = false;
         source.video = format!("studio{target:05}");
         source.connect(Feed::new(rx).0);
         enqueue(

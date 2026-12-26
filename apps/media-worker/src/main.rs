@@ -174,6 +174,10 @@ enum Command {
     WithdrawComment {
         number: u64,
     },
+    PrepareAnswer {
+        request_id: String,
+        comment: live_voice::Selection,
+    },
     Ask {
         #[serde(default)]
         comment: Option<live_voice::Selection>,
@@ -298,6 +302,15 @@ fn snapshot(
         s["handoff"] = status;
         if let Some(voice) = &room.voice {
             s["dialogue_memory"] = voice.memory();
+            if s["cue"]["state"] == "awaiting_review"
+                && let Some(id) = s["cue"]["generation"].as_u64()
+            {
+                s["cue"]["review_remaining_ms"] =
+                    voice.review_remaining_ms(id).unwrap_or_default().into();
+            }
+            if independent() && room.local_handoff {
+                s["manual_answer_version"] = 1.into();
+            }
             s["dictation_timing"] = voice.dictation_timing();
         }
     }
@@ -334,6 +347,23 @@ fn snapshot(
     s
 }
 
+fn check_comment(room: &Room, tag: live_voice::Selection) -> Result<(), &'static str> {
+    let target = format!("target-{}", tag.target);
+    if !room.local_handoff
+        || tag.number == 0
+        || tag.connection <= 0
+        || !room
+            .config
+            .destinations
+            .iter()
+            .any(|d| d.id == target && d.platform.studio_comments())
+        || !tag.sending()
+    {
+        return Err("comment destination changed");
+    }
+    Ok(())
+}
+
 fn control(
     cmd: Command,
     room: &Room,
@@ -342,7 +372,8 @@ fn control(
 ) -> serde_json::Value {
     let standby_permit = if matches!(
         cmd,
-        Command::Ask { .. }
+        Command::PrepareAnswer { .. }
+            | Command::Ask { .. }
             | Command::Speak { .. }
             | Command::Review { .. }
             | Command::Script { .. }
@@ -360,7 +391,8 @@ fn control(
     };
     let _permit = if matches!(
         cmd,
-        Command::Ask { .. }
+        Command::PrepareAnswer { .. }
+            | Command::Ask { .. }
             | Command::Speak { .. }
             | Command::Review { .. }
             | Command::Script { .. }
@@ -375,8 +407,10 @@ fn control(
     } else {
         None
     };
-    if matches!(cmd, Command::Speak { .. } | Command::Ask { .. })
-        && room.voice.is_some()
+    if matches!(
+        cmd,
+        Command::Speak { .. } | Command::Ask { .. } | Command::PrepareAnswer { .. }
+    ) && room.voice.is_some()
         && (!monitor::accepts_native_cues()
             || room.scenes.as_ref().is_some_and(|s| !s.host_ready()))
     {
@@ -612,6 +646,27 @@ fn control(
             }
             serde_json::json!({"withdrawn":number})
         }
+        Command::PrepareAnswer {
+            request_id,
+            comment,
+        } => match room
+            .voice
+            .as_ref()
+            .filter(|_| independent() && !*stop.borrow())
+            .ok_or("no live presenter")
+            .and_then(|v| {
+                check_comment(room, comment)?;
+                let id = v.submit(request_id, live_voice::Prompt::Manual(comment), false)?;
+                if v.waiting_for_approval(id)
+                    && let Some(p) = &room.script
+                {
+                    p.release_input_hold();
+                }
+                Ok(id)
+            }) {
+            Ok(id) => serde_json::json!({"generation":id}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
         Command::Ask {
             comment,
             audience,
@@ -625,19 +680,7 @@ fn control(
             .ok_or("not a character programme")
             .and_then(|v| {
                 if let Some(tag) = comment {
-                    let target = format!("target-{}", tag.target);
-                    if !room.local_handoff
-                        || tag.number == 0
-                        || tag.connection <= 0
-                        || !room
-                            .config
-                            .destinations
-                            .iter()
-                            .any(|d| d.id == target && d.platform.studio_comments())
-                        || !monitor::connection_is_sending(&target, tag.connection)
-                    {
-                        return Err("comment destination changed");
-                    }
+                    check_comment(room, tag)?;
                 }
                 let prompt = live_voice::Prompt::Ask {
                     model,

@@ -206,6 +206,51 @@ fn closed_answer_keeps_revisions_per_receiver_without_rewriting_live_history() {
 }
 
 #[test]
+fn manual_selection_is_recorded_once_and_keeps_the_standard_approval_and_replay_rules() {
+    let home = tempfile::tempdir().unwrap();
+    let d = home.path();
+    let (mut run, q) = start(d, 1, "fixture.invalid");
+    let r = run.reporter();
+    let manual = json!({"cue":{"generation":5,"state":"awaiting_review","manual":true,
+        "comment":{"target":1,"connection":9,"number":1},"draft":"private-line"}});
+    r.observe(&manual);
+    r.observe(&json!({"cue":{"generation":5,"state":"approved"}}));
+    r.observe(&json!({"cue":{"generation":5,"state":"finished","start_sample_48k":48000,"samples":72000,"utterance":"private-voice"}}));
+    r.observe(&manual);
+    emit(&run, 8, 2, true, "finished");
+    r.observe(
+        &json!({"cue":{"generation":8,"state":"awaiting_review","manual":true,
+        "comment":{"target":1,"connection":9,"number":2}}}),
+    );
+    drop(r);
+    run.close("operator_stop").unwrap();
+    let id = &q.key.session;
+    let log = record(d, 1, id).unwrap();
+    assert_eq!(log.answers.len(), 2);
+    assert!(!log.answers[0].manual);
+    let a = &log.answers[1];
+    assert!(a.manual && a.approved_ms.is_some());
+    assert_eq!(a.state, "finished");
+    assert_eq!(a.programme.unwrap().samples, 72000);
+    replay::save(d, &q).unwrap();
+    assert_eq!(
+        record(d, 1, id).unwrap().replay_summary.platform_reviewed,
+        1
+    );
+    let mut bytes = Vec::new();
+    export(d, 1, id, &mut bytes).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(!text.contains("private-"));
+    let methods = text
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .filter(|v| v["type"] == "studio_answer")
+        .map(|v| v["method"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(methods, ["model", "operator"]);
+}
+
+#[test]
 fn old_history_and_loopback_are_never_counted_as_platform_playback() {
     let home = tempfile::tempdir().unwrap();
     let d = home.path();
@@ -219,12 +264,13 @@ fn old_history_and_loopback_are_never_counted_as_platform_playback() {
     assert!(first.answers[0].platform_replay.is_some());
     let db = rusqlite::Connection::open(d.join("studio.sqlite3")).unwrap();
     db.execute_batch(
-        "DROP TABLE answer_replays; DROP TABLE answer_programme; DELETE FROM progress_sources;",
+        "DROP TABLE answer_replays; DROP TABLE answer_programme; DROP TABLE manual_answers; DELETE FROM progress_sources;",
     )
     .unwrap();
     drop(db);
     let old = record(d, 1, id).unwrap();
     assert!(old.answers[0].programme.is_none() && old.answers[0].platform_replay.is_none());
+    assert!(!old.answers[0].manual);
     assert_eq!(old.replay_summary.completed_approved, 1);
     replay::save(d, &q).unwrap();
     assert_eq!(

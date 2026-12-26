@@ -2,6 +2,8 @@
 
 The studio keeps three independent records. The [live viewer check](studio-output.md#评论选答与观看核验) describes a connection at observation time. The programme log describes how far the local presenter got. An answer replay review describes what an operator saw and heard at one position in a recording.
 
+The archive labels [operator-written answers](operator-replies.md) and model drafts separately. Both follow the same approval and replay rules. Direct announcements have no selected question or answer receipt.
+
 ## Operator workflow
 
 After the show, open the session in the studio archive. Expand **评论选答与回看**, find the local question number and check the destination and connection. The list shows 200 selections per page. The counts cover the entire session.
@@ -33,7 +35,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming -- history::repla
 For the two-chat test on Windows, build the portable package and use a local Ollama model, Mandarin speech synthesis and an FFmpeg directory containing both executables. The test uses mock chat services and two local RTMP receivers. Set a fresh output directory for each run.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.105/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.106/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/chat-replay-100).FullName
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

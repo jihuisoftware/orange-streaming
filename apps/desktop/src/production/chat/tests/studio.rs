@@ -312,6 +312,23 @@ fn setup(
     String,
     u128,
 ) {
+    let (dir, editor, mut panel, asset) = setup_offline(case);
+    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
+    let warm_ms = panel.speaker.warm_test(&model).as_millis();
+    (dir, editor, panel, asset, model, warm_ms)
+}
+
+fn setup_offline(case: &str) -> (std::path::PathBuf, Editor, Panel, orange_avatar::Asset) {
+    with_materials(
+        case,
+        json!({"cards":[{"code":"cup","title":"试播杯","kind":"product","approved":true,"facts":"试播杯是橙色的。","script":manual::LINE}]}),
+    )
+}
+
+fn with_materials(
+    case: &str,
+    materials: Value,
+) -> (std::path::PathBuf, Editor, Panel, orange_avatar::Asset) {
     let (dir, _, mut panel) = prepare(case);
     let mut editor = Editor::with_assets(Deck::default(), Ok(ImageStore::new(&dir))).independent();
     let asset = orange_avatar::Asset::Builtin {
@@ -319,14 +336,11 @@ fn setup(
     };
     editor.select_actor(&asset, "主持");
     let plan = json!({"version":1,"name":"讲解员","opening":"","sheet":{"review_answers":false,"show_captions":true,
-        "materials":{"cards":[{"code":"cup","title":"试播杯","kind":"product","approved":true,"facts":"试播杯是橙色的。"}]}}});
+        "materials":materials}});
     fs::write(dir.join("presenter.json"), plan.to_string()).unwrap();
     panel.host_profile(&dir);
     panel.host.enabled = true;
-    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
-    let warm_ms = panel.speaker.warm_test(&model).as_millis();
-
-    (dir, editor, panel, asset, model, warm_ms)
+    (dir, editor, panel, asset)
 }
 
 fn add_target(
@@ -380,6 +394,7 @@ fn check_private(diag: &str) {
     }
 }
 mod dual;
+mod manual;
 
 fn next_row(desk: &Desk, target: usize) -> RowId {
     desk.rows()

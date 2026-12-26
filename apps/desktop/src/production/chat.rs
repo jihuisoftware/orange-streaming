@@ -1,5 +1,6 @@
 //! Live-only operator inbox. Disconnect on session end, clear on revocation,
 //! and never include message text in a draft, scene bundle or journal.
+mod answers;
 pub(crate) mod cards;
 mod collector;
 mod inbox;
@@ -28,6 +29,9 @@ fn now() -> i64 {
 /// The presenter has only one voice, even with several active chat rooms.
 #[derive(Default)]
 pub(super) struct Desk {
+    // Snapshot approved material once. Reattaching has no trusted local notebook.
+    library: orange_program::materials::Catalog,
+    manual: Option<answers::Selection>,
     cards: cards::Panel,
     polls: cards::poll::Panel,
     sources: BTreeMap<usize, Source>,
@@ -47,7 +51,14 @@ struct RowId {
     serial: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AnswerMode {
+    Operator,
+    Model,
+}
+
 enum AudienceAction {
+    Manual,
     Answer,
     Skip,
     Card,
@@ -262,6 +273,7 @@ impl Desk {
     }
 
     fn disconnect_all(&mut self) {
+        self.manual = None;
         for source in self.sources.values_mut() {
             source.stop("已断开");
         }
@@ -333,6 +345,7 @@ impl Desk {
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&self.sources, s, &mut send);
         if let Err(reason) = self.withdraw(send) {
+            self.refresh_manual(s);
             self.note = reason.into();
             return;
         }
@@ -350,6 +363,7 @@ impl Desk {
                 self.note = "未确认本次选答，请核对主持状态与连接".into();
             }
         }
+        self.refresh_manual(s);
     }
 
     // Withdrawal can be queued while the worker is still showing a draft.
@@ -393,6 +407,17 @@ impl Desk {
         revision: u64,
         send: impl FnOnce(Value) -> bool,
     ) -> Result<(), &'static str> {
+        self.select_answer(id, s, revision, AnswerMode::Model, send)
+    }
+
+    fn select_answer(
+        &mut self,
+        id: RowId,
+        s: &Value,
+        revision: u64,
+        mode: AnswerMode,
+        send: impl FnOnce(Value) -> bool,
+    ) -> Result<(), &'static str> {
         if self.busy() {
             return Err("请等待评论通路就绪");
         }
@@ -404,7 +429,10 @@ impl Desk {
             .filter(|v| v.feed.is_some())
             .ok_or("评论已断开")?;
         let model = self.model.trim();
-        if model.is_empty() || model.len() > 256 {
+        if mode == AnswerMode::Operator && s["manual_answer_version"] != 1 {
+            return Err("本场媒体进程不支持人工拟答");
+        }
+        if mode == AnswerMode::Model && (model.is_empty() || model.len() > 256) {
             return Err("请填写本机已有的模型名称");
         }
         let (i, row) = source
@@ -415,12 +443,20 @@ impl Desk {
             .find(|(_, row)| row.serial == id.serial && row.at >= now() - 600)
             .ok_or("评论已过期或撤回")?;
         let number = self.number.checked_add(1).ok_or("本场选答编号已用完")?;
-        let cmd = json!({"command":"ask","request_id":nonce()?,"host_revision":revision,
-            "model":model,"question":row.text,
+        let mut cmd = json!({"request_id":nonce()?,"host_revision":revision,
             "comment":{"target":target,"connection":connection,"number":number}});
+        if mode == AnswerMode::Operator {
+            cmd["command"] = "prepare_answer".into();
+        } else {
+            cmd["command"] = "ask".into();
+            cmd["model"] = model.into();
+            cmd["question"] = row.text.as_str().into();
+        }
         if !send(cmd) {
             return Err("控制请求繁忙，请稍后再试");
         }
+        self.manual = (mode == AnswerMode::Operator)
+            .then(|| answers::Selection::new(number, id, connection, &row.text, &self.library));
         source.inbox.choose(i, number);
         self.number = number;
         self.pending = Some((target, Instant::now()));

@@ -1,4 +1,5 @@
 //! Per-broadcast moderation queue. Raw provider IDs never leave this module.
+mod pace;
 mod votes;
 use orange_youtube::Event;
 use sha2::{Digest, Sha256};
@@ -26,6 +27,7 @@ pub(super) struct Row {
 #[derive(Default)]
 pub(super) struct Inbox {
     votes: Option<votes::Ballots>,
+    pub pace: pace::Pace,
     pub room: String,
     pub pending: VecDeque<Row>,
     pub accepted: u64,
@@ -100,6 +102,7 @@ impl Inbox {
         // deduplication index on every notification.
         if now != self.swept {
             self.swept = now;
+            self.pace.expire(now);
             self.seen.retain(|_, until| *until >= now);
             self.bans
                 .retain(|_, until| until.saturating_add(MAX_AGE) >= now);
@@ -135,11 +138,17 @@ impl Inbox {
                     self.seen.insert(k.message, at + MAX_AGE);
                     // Count exact ballots without flooding the moderation queue
                     // or retaining the author's name. Keep normal dedup limits.
-                    if !self
+                    if self
                         .votes
                         .as_mut()
                         .is_some_and(|v| v.receive(k, at_ms, &text))
                     {
+                        self.accepted += 1;
+                    } else if !self.pace.admit(k.author, now) {
+                        // The message is already in the replay index. Never
+                        // re-admit a throttled item from a subsequent page.
+                        self.discarded += 1;
+                    } else {
                         if self.pending.len() >= MAX_PENDING {
                             self.pending.pop_front();
                             self.discarded += 1;
@@ -152,8 +161,8 @@ impl Inbox {
                             text,
                             at,
                         });
+                        self.accepted += 1;
                     }
-                    self.accepted += 1;
                 }
                 Event::Remove(id) => {
                     let id = key(&self.room, &id);

@@ -474,6 +474,9 @@ impl Panel {
         }
         self.timer = Default::default();
         self.chat = chat::Desk::new(&self.destinations, 0);
+        if !self.external && self.host.enabled {
+            self.chat.bind_materials(self.host.studio_materials());
+        }
         self.viewer = Default::default();
         #[cfg(any(windows, target_os = "macos"))]
         {

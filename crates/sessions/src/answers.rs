@@ -12,12 +12,18 @@ pub(super) const SCHEMA: &str = "
         selected INTEGER NOT NULL, approved INTEGER, last_update INTEGER NOT NULL,
         PRIMARY KEY(session,generation), UNIQUE(session,number),
         FOREIGN KEY(session,destination) REFERENCES broadcast_targets(session,id)
+    );
+    CREATE TABLE IF NOT EXISTS manual_answers(
+        session TEXT NOT NULL,generation INTEGER NOT NULL,
+        PRIMARY KEY(session,generation),
+        FOREIGN KEY(session,generation) REFERENCES studio_answers(session,generation)
     );";
 
 pub(super) struct Update {
     generation: i64,
     state: &'static str,
     origin: Option<(i64, String, i64)>,
+    manual: bool,
     programme: Option<replay::Programme>,
 }
 impl Update {
@@ -38,7 +44,8 @@ impl Update {
         .find(|s| cue["state"] == *s)?;
         let generation = cue["generation"].as_i64().filter(|n| *n > 0)?;
         let tag = &cue["comment"];
-        let origin = if state == "thinking" {
+        let manual = cue["manual"] == true && state == "awaiting_review";
+        let origin = if state == "thinking" || manual {
             let n = tag["number"].as_i64().filter(|n| *n > 0)?;
             let target = tag["target"].as_u64().filter(|n| (1..=16).contains(n))?;
             let connection = tag["connection"].as_i64().filter(|n| *n > 0)?;
@@ -55,6 +62,7 @@ impl Update {
             _ => None,
         };
         Some(Self {
+            manual,
             programme,
             generation,
             state,
@@ -63,10 +71,16 @@ impl Update {
     }
     pub(super) fn save(self, tx: &Transaction<'_>, session: &str, at: i64) -> rusqlite::Result<()> {
         if let Some((number, destination, connection)) = self.origin {
-            tx.execute("INSERT INTO studio_answers(session,generation,number,destination,connection,state,selected,last_update)
-                SELECT ?1,?2,?3,id,?5,'thinking',?6,?6 FROM broadcast_platforms
+            let changed=tx.execute("INSERT INTO studio_answers(session,generation,number,destination,connection,state,selected,last_update)
+                SELECT ?1,?2,?3,id,?5,?7,?6,?6 FROM broadcast_platforms
                 WHERE session=?1 AND id=?4 AND platform IN ('youtube','twitch') ON CONFLICT DO NOTHING",
-                params![session,self.generation,number,destination,connection,at])?;
+                params![session,self.generation,number,destination,connection,at,self.state])?;
+            if changed == 1 && self.manual {
+                tx.execute(
+                    "INSERT INTO manual_answers(session,generation) VALUES(?1,?2)",
+                    params![session, self.generation],
+                )?;
+            }
         } else {
             let changed=tx.execute("UPDATE studio_answers SET state=?3,last_update=?4,approved=CASE WHEN ?3='approved' THEN COALESCE(approved,?4) ELSE approved END
                 WHERE session=?1 AND generation=?2 AND state NOT IN ('finished','rejected','expired','failed','cancelled')",
@@ -82,6 +96,7 @@ impl Update {
     }
 }
 pub struct Answer {
+    pub manual: bool,
     pub number: i64,
     pub destination: String,
     pub connection: i64,
@@ -103,9 +118,10 @@ fn each(
 ) -> super::Result<()> {
     let mut query = tx.prepare(
         "SELECT a.number,a.destination,a.connection,a.generation,a.state,a.selected,a.approved,a.last_update,
-            t.start_sample,t.samples,p.loopback
+            t.start_sample,t.samples,p.loopback,m.generation IS NOT NULL
         FROM studio_answers a LEFT JOIN answer_programme t ON t.session=a.session AND t.generation=a.generation
         LEFT JOIN progress_sources p ON p.session=a.session AND p.id=a.destination
+        LEFT JOIN manual_answers m ON m.session=a.session AND m.generation=a.generation
         WHERE a.session=?1 ORDER BY a.number DESC LIMIT ?2 OFFSET ?3",
     )?;
     let limit = if page.is_some() { PAGE_SIZE as i64 } else { -1 };
@@ -129,6 +145,7 @@ fn each(
                 _ => None,
             },
             loopback: r.get(10)?,
+            manual: r.get(11)?,
             platform_replay: receipt(true)?,
             controlled_replay: receipt(false)?,
             number: r.get(0)?,
@@ -163,7 +180,7 @@ pub(super) fn export(
         writeln!(
             out,
             "{}",
-            serde_json::json!({"type":"studio_answer","number":r.number,
+            serde_json::json!({"type":"studio_answer","number":r.number,"method":if r.manual {"operator"}else{"model"},
             "destination":aliases.get(&r.destination),"connection":r.connection,"generation":r.generation,"state":r.state,
             "programme":r.programme,"selected_ms":r.selected_ms,"approved_ms":r.approved_ms,"last_update_ms":r.updated_ms})
         )?;

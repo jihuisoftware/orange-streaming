@@ -50,7 +50,10 @@ impl Desk {
                             .char_limit(256)
                             .hint_text("选答用的本地 Ollama 模型名称"),
                     );
-                    ui.weak("只将选中的问题交给本机模型。评论回答必须先审核，未批准不会播出。");
+                    ui.weak("「生成待审回答」会将选中的问题交给本机模型。评论回答必须先审核，未批准不会播出。");
+                    if s["manual_answer_version"] == 1 {
+                        ui.weak("选择「人工拟答」后，在上方主持区写答复或选择已审核话术，无需模型。");
+                    }
                 } else {
                     ui.weak(if s["card"].is_object() {
                         "无需虚拟主持即可挑选评论，编辑并核对后上屏。"
@@ -61,6 +64,13 @@ impl Desk {
 
                 if let Some((id, pick)) = self.audience(ui, s, speaker) {
                     match pick {
+                        AudienceAction::Manual => {
+                            if let Some(rev) = speaker.and_then(|v| v.selection_revision(s))
+                                && let Err(e) = self.select_answer(id, s, rev, AnswerMode::Operator, |cmd| run.try_command(cmd))
+                            {
+                                self.note = e.into();
+                            }
+                        }
                         AudienceAction::Answer => {
                             if let Some(speaker) = speaker
                                 && let Err(e) = self.pick(id, s, run, speaker)
@@ -128,6 +138,16 @@ impl Desk {
             if let Some(feed) = &mut source.feed {
                 if source.last.is_some() || source.waiting_for_chat {
                     feed.check.show(ui, connection(s, source.target));
+                }
+                ui.checkbox(
+                    &mut source.inbox.pace.enabled,
+                    "同一账号每 10 秒最多收 3 条待选评论",
+                );
+                if source.inbox.pace.limited > 0 {
+                    ui.weak(format!(
+                        "此路因限频过滤 {} 条 · 投票和撤回不受影响",
+                        source.inbox.pace.limited
+                    ));
                 }
                 let age = source
                     .last
@@ -198,10 +218,8 @@ impl Desk {
                 self.page = 0;
             }
         });
-        let ready = speaker.is_some_and(|v| v.selection_revision(s).is_some())
-            && !self.model.trim().is_empty()
-            && self.model.trim().len() <= 256
-            && !self.busy();
+        let ready = speaker.is_some_and(|v| v.selection_revision(s).is_some()) && !self.busy();
+        let model = !self.model.trim().is_empty() && self.model.trim().len() <= 256;
         let mut page = self.page;
         let rows = self.rows();
         let pages = rows.len().div_ceil(PAGE);
@@ -241,8 +259,14 @@ impl Desk {
                             ui.weak(format!("目标 {} · {}", id.target, source.platform.name()));
                             ui.strong(&row.author);
                             ui.weak(format!("{} 秒前", (time - row.at).max(0)));
+                            if speaker.is_some()
+                                && s["manual_answer_version"] == 1
+                                && ui.add_enabled(can, egui::Button::new("人工拟答")).clicked()
+                            {
+                                action = Some((id, AudienceAction::Manual));
+                            }
                             if ui
-                                .add_enabled(can, egui::Button::new("生成待审回答"))
+                                .add_enabled(can && model, egui::Button::new("生成待审回答"))
                                 .clicked()
                             {
                                 action = Some((id, AudienceAction::Answer));

@@ -31,6 +31,8 @@ Enter a question of up to 16 characters, two to four distinct choices of up to s
 | A deletion, ban or chat clear | Remove affected votes from that chat. A later eligible message may count if the account can still post. |
 | A replayed message or a message dated outside the voting interval | Never count it. |
 
+The [per-account inbox limit](operator-replies.md#moderation) applies to ordinary questions. Valid votes, deletions and bans bypass that limit.
+
 The same person may use different accounts or channels. The total is a count of eligible votes across participating chats. It cannot establish unique people across platforms. A source exceeding 4,096 simultaneous counted accounts cancels the round to avoid publishing a partial result.
 
 ### Closing a round
@@ -48,7 +50,7 @@ The [poll board](../crates/program/src/scene/card/poll.rs) validates the prompt 
 Run the default regressions with `cargo test --locked --workspace`. For the two opt-in playback checks, build a Windows portable package and use a fresh disposable directory. Adjust the FFmpeg location to your installation.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.105/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.106/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/polls-105).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::poll:: production::tests::audience_poll:: --include-ignored --test-threads=1 --nocapture

@@ -233,9 +233,14 @@ impl Panel {
         } else {
             "未记录批准"
         };
+        let method = if a.manual {
+            "人工拟答"
+        } else {
+            "模型拟答"
+        };
         ui.separator();
         ui.label(format!(
-            "选答 #{} · {} · 连接 #{} · 问答 #{} · {approval} · {}",
+            "选答 #{} · {} · 连接 #{} · 问答 #{} · {method} · {approval} · {}",
             a.number,
             a.destination,
             a.connection,

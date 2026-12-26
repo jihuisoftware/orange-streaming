@@ -463,7 +463,10 @@ impl Entry {
                     stop["sample_48k"].as_u64()?
                 ),
             ))
-        } else if v["cue"]["state"] == "thinking" && v["cue"]["comment"].is_object() {
+        } else if v["cue"]["comment"].is_object()
+            && (v["cue"]["state"] == "thinking"
+                || (v["cue"]["state"] == "awaiting_review" && v["cue"]["manual"] == true))
+        {
             let tag = &v["cue"]["comment"];
             Some((
                 "comment_selected".into(),

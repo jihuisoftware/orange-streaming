@@ -188,6 +188,8 @@
 
 **0.2.105** · [Audience polls](audience-polls.md) let operators collect numbered votes from selected chats, check totals per source and preview the leading scene without changing the programme. Rehearsal works with local recording alone. A published result contains only the approved wording and aggregate counts. The platform acceptance gate remains open.
 
+**0.2.106** · [Operator replies](operator-replies.md) combine the moderated inbox with approved product and knowledge entries. The presenter can speak the reviewed wording without model inference. The same material can fill an independent announcement during recording. Chat limits apply per account and source, and the journal records the drafting method.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

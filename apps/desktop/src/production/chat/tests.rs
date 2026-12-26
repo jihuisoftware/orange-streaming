@@ -51,6 +51,8 @@ fn duplicates_deletion_and_bans_do_not_reappear_on_page_replay() {
 fn bounded_queue_expires_and_rejects_messages_before_the_show() {
     let mut inbox = Inbox::default();
     let t = now();
+    // Exercise the absolute queue bound independently of the author limit.
+    inbox.pace.enabled = false;
     let entries = (0..100)
         .map(|i| text(&format!("id-{i}"), "a", "测试"))
         .collect();

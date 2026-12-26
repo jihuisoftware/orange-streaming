@@ -203,7 +203,13 @@ impl Connection {
                 Some("conversation changed") => "对话状态已变化，未清空记忆。请在本轮结束后重试",
                 Some("dictation expired") => "转写或请求已超时，未发给模型，请重新提问",
                 Some("dictation changed" | "scene changed") => "场景或问答状态已变化，请核对后再试",
-                Some("voice busy") => "正在处理另一轮问答，请等待或先打断角色",
+                Some("comment destination changed") => "选答的推流连接已变化，请重新选择评论",
+                Some(
+                    "stale answer" | "answer not awaiting review" | "review already committed",
+                ) => "审核已超时或状态已变化，请核对当前回答",
+                Some("voice busy" | "selection is stale or voice busy") => {
+                    "正在处理另一轮问答，请等待或先打断角色"
+                }
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
                 Some("invalid playlist card") => "随场信息卡无效，请核对延时、显示时长和已保存卡组",
                 Some("playlist card changed") => "随场卡片已有变化，请查看当前节目",

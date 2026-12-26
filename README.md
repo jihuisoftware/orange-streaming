@@ -2,13 +2,15 @@
 
 Orange Streaming is a Rust desktop studio for live production, local recording and multi-destination streaming. Windows x64 is in beta. The macOS build is in development. Ordinary broadcasts run without an avatar, OBS or an AI service.
 
-[Developer guide](CONTRIBUTING.md) · [Live cards](docs/live-cards.md) · [Audience polls](docs/audience-polls.md) · [Card decks](docs/card-decks.md) · [Scene cards](docs/scene-cards.md) · [Pet Street room](assets/templates/PetStreet.orange-room) · [Cards only](assets/templates/PetStreet.orange-cards) · [Transition rehearsal](docs/transition-rehearsal.md) · [16-effect sample playlist](assets/templates/TransitionTour.orange-playlist) · [Answer replay checks](docs/answer-replay.md) · [Windows 使用指南](packaging/windows/studio.md)
+[Developer guide](CONTRIBUTING.md) · [Live cards](docs/live-cards.md) · [Audience polls](docs/audience-polls.md) · [Operator replies](docs/operator-replies.md) · [Card decks](docs/card-decks.md) · [Scene cards](docs/scene-cards.md) · [Pet Street room](assets/templates/PetStreet.orange-room) · [Cards only](assets/templates/PetStreet.orange-cards) · [Transition rehearsal](docs/transition-rehearsal.md) · [16-effect sample playlist](assets/templates/TransitionTour.orange-playlist) · [Answer replay checks](docs/answer-replay.md) · [Windows 使用指南](packaging/windows/studio.md)
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.105 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.106 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 第一次使用请看[一页开播指南](packaging/windows/studio.md#一页开播指南)。已填好推流目标时可选[仅录不推](docs/studio-output.md#已配置平台时仅录像排练)，用实际节目排练和回放，恢复目标后再次检查并确认开播。 Windows 可按房间[加密保存和选择推流目标](docs/studio-output.md#在本房间复用推流目标)，打开房间时不会自动推流。 如果希望从开场前一直录到下播后，可选[先录像，再启用选定的平台](docs/studio-output.md#先录像再启用选定的平台)。
 
 绑定摄像头、窗口或显示器后，可分别查看[预览和节目采集统计](docs/native-capture.md#采集统计与复盘)，下播后在场次中核对中断、恢复及尺寸变化。
+
+试用[人工拟答与资料插播](docs/operator-replies.md)。在独立工作台选择评论后可以手写答复，也能从已审核的商品和知识资料填入话术。角色只在批准后播报，无需本地大模型。没有平台账号时，可[导入宠物街资料](assets/templates/PetStreet.csv)，审核「豆豆的红球」后，用本地录像排练资料插播。
 
 试用[观众投票](docs/audience-polls.md)。开播后可从已连接的 YouTube、Twitch 评论中统计数字选票，分别确认提问和结果上屏。没有平台账号时，用本地录像和「宠物街示例」模拟投票，手动预览得票领先的场景。
 
@@ -473,8 +475,8 @@ cargo test --locked -p orange-streaming system_playback_advances_mouth_and_accep
 
 ```powershell
 cargo xtask package-portable
-cargo xtask verify-portable .\target\portable-0.2.105
-.\target\portable-0.2.105\orange-streaming.exe --scene-studio --output
+cargo xtask verify-portable .\target\portable-0.2.106
+.\target\portable-0.2.106\orange-streaming.exe --scene-studio --output
 ```
 
 启动直播间总览时省略两个参数。保留整个目录，版本号见 `Cargo.toml`。同名目录已存在时打包命令不会覆盖。不同版本默认使用同一份本机资料，试用新版前先备份，避免同时编辑同一房间。
