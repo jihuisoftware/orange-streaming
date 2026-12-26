@@ -1,0 +1,288 @@
+{
+  "schema": 1,
+  "version": "0.2.92",
+  "revision": "de75f2f428275c0af6590a1ff1c9648570914ab0",
+  "scope": "Synthetic H.264 and AAC publisher and two independently decoded local FFmpeg receivers. Structural AVC checks only. No public accounts or physical input.",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "scenario": {
+    "source_fps": 25,
+    "source_seconds": 14,
+    "dropped_source_frame": 0,
+    "first_allowed_idr": 25,
+    "malformed_video_at": [
+      75,
+      100,
+      125,
+      150
+    ],
+    "late_allowed_idr": 175,
+    "withheld_aac_ms": [
+      8000,
+      12000
+    ],
+    "repeated_aac_configuration": true,
+    "comparison": "For each start time, compare each received H.264 and AAC data hash, timestamp, keyframe flag and decoded frame count with the corresponding source subset. Track ages measure successful data writes, not viewer delay.",
+    "test_correction": "An earlier check assumed all receivers should have over 200 AAC packets. The late receiver starts at frame 175 and has 140 packets after the deliberate four-second gap. The verifier now requires exact source-specific counts and packet hashes."
+  },
+  "recordings": [
+    {
+      "accepted_idrs": 9,
+      "connections_per_target": 1,
+      "container": "mp4",
+      "corrected": 225,
+      "diagnostics_checked": true,
+      "first": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      },
+      "input_frames": 350,
+      "late": {
+        "audio": 140,
+        "decoded_samples": 143360,
+        "first_source_frame": 175,
+        "matched_key_flags_and_payloads": true,
+        "video": 175
+      },
+      "local": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      },
+      "malformed": 4,
+      "not_submitted": 1,
+      "observations": [
+        {
+          "at": 65,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 20,
+            "elapsed_ms": 1599,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 166,
+          "connection": 1,
+          "ready": false,
+          "tracks": {
+            "audio_age_ms": 6,
+            "elapsed_ms": 5639,
+            "video_age_ms": 3680
+          }
+        },
+        {
+          "at": 195,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 13,
+            "elapsed_ms": 6799,
+            "video_age_ms": 41
+          }
+        },
+        {
+          "at": 287,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 3523,
+            "elapsed_ms": 10478,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 340,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 12,
+            "elapsed_ms": 12599,
+            "video_age_ms": 41
+          }
+        }
+      ],
+      "os": "windows",
+      "retries": 0,
+      "skipped": 124,
+      "track_events": 6,
+      "version": "0.2.92"
+    },
+    {
+      "accepted_idrs": 9,
+      "connections_per_target": 1,
+      "container": "flv",
+      "corrected": 225,
+      "diagnostics_checked": true,
+      "first": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      },
+      "input_frames": 350,
+      "late": {
+        "audio": 140,
+        "decoded_samples": 143360,
+        "first_source_frame": 175,
+        "matched_key_flags_and_payloads": true,
+        "video": 175
+      },
+      "local": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      },
+      "malformed": 4,
+      "not_submitted": 1,
+      "observations": [
+        {
+          "at": 65,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 19,
+            "elapsed_ms": 1599,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 166,
+          "connection": 1,
+          "ready": false,
+          "tracks": {
+            "audio_age_ms": 5,
+            "elapsed_ms": 5639,
+            "video_age_ms": 3680
+          }
+        },
+        {
+          "at": 195,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 14,
+            "elapsed_ms": 6800,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 287,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 3523,
+            "elapsed_ms": 10479,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 340,
+          "connection": 1,
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 12,
+            "elapsed_ms": 12600,
+            "video_age_ms": 41
+          }
+        }
+      ],
+      "os": "windows",
+      "retries": 0,
+      "skipped": 124,
+      "track_events": 6,
+      "version": "0.2.92"
+    }
+  ],
+  "manual_retry": {
+    "arch": "x86_64",
+    "duplicate_rejected": true,
+    "healthy_skipped": 0,
+    "local": {
+      "peak": 4163,
+      "pictures": 287
+    },
+    "os": "windows",
+    "remaining_ms": 3875,
+    "retries": 3,
+    "send_ms": 62,
+    "tall": {
+      "peak": 4161,
+      "pictures": 57
+    },
+    "version": "0.2.92",
+    "wide": {
+      "peak": 4163,
+      "pictures": 287
+    },
+    "wrong_session_rejected": true
+  },
+  "relay_shutdown": {
+    "abrupt_input": "error",
+    "arch": "x86_64",
+    "intentional_video_packets": [
+      35,
+      35,
+      35
+    ],
+    "lost_events": 0,
+    "operator_stop_ms": 51,
+    "os": "windows",
+    "segments_decoded": 4,
+    "version": "0.2.92"
+  },
+  "viewer": {
+    "arch": "x86_64",
+    "controlled": 2,
+    "lagged_packets": 0,
+    "os": "windows",
+    "platform_unchecked": 1,
+    "queue_peak": 3,
+    "received_after_ms": 5520,
+    "received_before_ms": 1680,
+    "same_connection": true,
+    "stale_rejected": true,
+    "stalled_ms": 3101,
+    "version": "0.2.92"
+  },
+  "b_frames": [
+    {
+      "frames": 50,
+      "mark": {
+        "audio_sample": 40800,
+        "offset_ms": -230,
+        "video_sample": 51840
+      },
+      "reference": {
+        "audio_sample": 40810,
+        "offset_ms": -229.79166666666666,
+        "video_sample": 51840
+      }
+    },
+    {
+      "frames": 50,
+      "mark": {
+        "audio_sample": 62880,
+        "offset_ms": 230,
+        "video_sample": 51840
+      },
+      "reference": {
+        "audio_sample": 62890,
+        "offset_ms": 230.20833333333334,
+        "video_sample": 51840
+      }
+    }
+  ]
+}
