@@ -61,7 +61,9 @@
 - Windows 图形采集只使用测试程序自己的色块窗口。第一次安排后隐藏窗口，目标失效，原节目保持不变。窗口恢复后重新安排并改变颜色，在第 132 帧切入新颜色（首帧编号为 0）。158 帧录像中没有出现旧窗口画面。仍需实机摄像头和显示器拔插验收。
 - 在隔离的 PostgreSQL 测试库中从 0.2.95 服务切换到 0.2.96，沿用数据库版本 16。核对跨团队隔离、成员撤权、节目版本冻结、受保护窗口和执行进程退出。失去窗口授权的备用节点只发送备用画面。另一次双团队四路回环中，从终止主管进程到首个可解码备用帧为 12.86 秒。四路并发发送者峰值各为 1。健康房间两路各接收 955 和 1,005 个连续视频包。复算用量导出覆盖 5 个排期，含 1 个计量不完整样本，测试费率合计 79 分。均为单机测试。
 - 工作区常规测试 485 项通过、168 项默认跳过。Windows 和两个 Mac 编译目标的严格静态检查通过。另测 16 路收流、先录后推、倒计时下播、外部转推、私有 RTMPS、三种角色的固定中文播报与真人接管及 10 轮共享音频。Windows 免安装版、MSI 和节点包已生成。MSI 提取版横屏 720p25 和竖屏 1080p30 各有 9 对音画标记，独立解码的绝对偏差 P95 均为 0 ms。
-- [本版原生验证](https://github.com/jihuisoftware/orange-streaming/actions/runs/51964604046)已提交。真实授权频道的互动、双平台 4 小时试播、双物理节点 24 小时耐久、签名实装及 Mac 实机验收仍待完成。
+- [Hosted native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/51964604046) finished with [one failure](evidence/native-0.2.96.json). Windows and Apple silicon passed the synthetic 720p25 check at 25.03 and 24.14 fps. Windows reopened both Mac edits of the four-scene fixture with matching file digests.
+- [The Intel Mac trial](https://github.com/jihuisoftware/orange-streaming/actions/runs/51964604046/job/160708315260) averaged 23.22 fps, below the 23.75 fps threshold. Twenty-four of 240 measured frames exceeded the 40 ms budget. Peak total frame work reached 248.151 ms. All nine audio and video pairs were present with 0 ms absolute P95 offset. The publish stage averaged 22.537 ms per frame. The totals do not identify the cause of the slowest frame. This run remains a failure.
+- The [trial reporter](../tools/test-support/native-trial-report.mjs) now displays failed conditions, the slowest sample, frame budget counts and mean stage times without logging raw report fields. Four Node regression tests passed, including a fixture using these Intel timings. A subsequent check of the Windows 0.2.100 binary reported 25.05 fps and 9 pairs. The original frame rate requirement is unchanged.
 
 ## 2026-12-26 · 0.2.95 本场定时结束
 

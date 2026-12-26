@@ -24,12 +24,12 @@ function report(input) {
         const file = join(dir,"report.json");
         writeFileSync(file, JSON.stringify(input), {flag:"wx"});
         const run = spawnSync(process.execPath, ["tools/test-support/native-trial-report.mjs", file], {
-            encoding:"utf8", env:{...process.env,GITHUB_STEP_SUMMARY:""}
+            encoding:"utf8", env:{...process.env,GITHUB_STEP_SUMMARY:join(dir,"summary.md")}
         });
         assert.ifError(run.error);
         const [line] = run.stdout.split(/\r?\n/);
         assert.ok(line.startsWith("Trial measurements "));
-        return {status:run.status, summary:JSON.parse(line.slice("Trial measurements ".length)),
+        return {status:run.status, markdown:readFileSync(join(dir,"summary.md"),"utf8"), summary:JSON.parse(line.slice("Trial measurements ".length)),
             successLine:run.stdout.includes("Synthetic 720p25 "), log:run.stdout+run.stderr};
     } finally {
         rmSync(dir,{recursive:true,force:true});
@@ -64,10 +64,43 @@ test("failed reports expose numeric evidence but no raw issue, path or settings"
     assert.equal(result.summary.sample_count,7);
     assert.equal(result.summary.fps_samples[2],null);
     assert.equal(result.summary.frame_work.over_budget,9);
-    assert.ok(!result.log.includes(example.issue));
+    assert.ok(!result.log.includes(example.issue) && !result.markdown.includes(example.issue));
     const early = report({version, os:example.os, arch:example.arch, passed:false, issue:example.issue});
     assert.equal(early.summary.mean_fps,null);
     assert.equal(early.summary.sample_count,0);
     assert.equal(early.status,1);
     assert.ok(!early.log.includes(example.issue));
+});
+
+test("preserve the Intel Mac slowdown as a failure with actionable, numeric diagnostics", () => {
+    // Measurements from hosted job 160708315260. Use the fixture identity for this unit test.
+    const input = fixture();
+    input.passed = false;
+    input.fps_samples = [17.466911129932075,25.03869639039591,23.946977488483164,23.130300894538077,
+        24.96351460019959,23.971463075895446,19.006391899374407,25.617782556172987,24.035634115886793,25.03331033369062];
+    input.mean_fps = 23.22109824845691;
+    input.frame_work = {frames:240,over_budget:24,peak_us:248151,inputs_us:101832,composition_us:312791,publish_us:5408858};
+    const result = report(input);
+    assert.equal(result.status, 1);
+    assert.ok(!result.successLine);
+    assert.match(result.markdown, /23\.75 fps/);
+    assert.match(result.markdown, /Mean 23\.221 fps, minimum sample 17\.467 fps/);
+    assert.match(result.markdown, /24 of 240 frames exceeded 40 ms/);
+    assert.match(result.markdown, /248\.151 ms/);
+    assert.match(result.markdown, /publish 22\.537/);
+});
+
+test("do not print unexpected settings or substitute zero for missing measurements", () => {
+    const data = fixture();
+    data.source = "sensitive-source";
+    data.video.rate = "sensitive-mode";
+    data.frame_work = null;
+    data.mean_fps = "sensitive-stat";
+    data.sync = null;
+    const result = report(data);
+    assert.equal(result.status, 1);
+    assert.ok(!result.successLine);
+    assert.ok(!(result.markdown + result.log).includes("sensitive-"));
+    assert.match(result.markdown, /Peak total work unknown ms/);
+    assert.match(result.markdown, /publish unknown/);
 });
