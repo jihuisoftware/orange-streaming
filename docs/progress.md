@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.105 Audience polls and winning scene previews
+
+[Source 5651c48](https://github.com/jihuisoftware/orange-streaming/commit/5651c4848c703217cea09dd0232c039353f20e15) · [Guide](audience-polls.md) · [Pet Street rehearsal](evidence/windows-0.2.105-poll-rehearsal.png) · [Regression evidence](evidence/windows-0.2.105-audience-polls.json)
+
+- Operators can review a timed question, count exact numeric responses across selected YouTube and Twitch chats and approve the result separately. The desktop counts one active vote per account per chat, respects deletions and bans and keeps ordinary questions in the moderation queue. Worker and history receive no individual ballots. An interrupted selected feed cancels its round.
+- The recording-only fixture imported the four-scene Pet Street room and used 14 desktop controls to open the simulated poll, cast three votes, close it early and preview the dog shot. The preview switched to scene 2 while the programme stayed on scene 1. A separate operator take changed the programme to scene 2. The approved graphic showed the simulated result of 1 / 2 / 0 / 0. No chat or network destination was configured.
+- A second session used two synthetic chat feeds with two independent RTMP listeners. Votes changed from 1 / 4 / 1 / 1 to 1 / 3 / 1 / 0 after moderation. A delayed in-window vote counted during the five-second wait. A post-cutoff vote did not. The confirmed total was 1 / 3 / 2 / 0. The worker rejected a simulated poll on an active stream. Session export checks found no question, options, viewer IDs or test stream key.
+- FFmpeg decoded 473 frames in each of the three files. Pixel checks found the lower prompt, a blank interval and the upper result in the MP4 and both received streams. The two receivers kept their original connections. No history events were lost.
+- 552 default Rust tests passed with 181 ignored. The additional filtered runs included 8 poll checks and 10 existing manual, moderated, rotation and linked-scene checks, including the opt-in playback fixtures. Four Node tests and strict Clippy checks for Windows and both Apple targets passed. Windows portable, unsigned MSI and node ZIP builds were generated locally. The three node binaries matched the portable files.
+- Live provider timing and moderation, physical devices, endurance, installation, upgrades and native macOS playback still need separate acceptance.
+
 ## 2026-12-27 · 0.2.104 Scene cards and the Pet Street room
 
 [Source f6d0e2f](https://github.com/jihuisoftware/orange-streaming/commit/f6d0e2fcc1dbc7cfa9dfe1c99330620b5566bc50) · [Operator guide and local tests](scene-cards.md) · [Pet Street room](../assets/templates/PetStreet.orange-room) · [Regression evidence](evidence/windows-0.2.104-scene-cards.json)

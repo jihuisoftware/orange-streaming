@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "revision": "5651c4848c703217cea09dd0232c039353f20e15",
+  "playback_revision": "c45df448c5b2b24009bdc05701f3764cc8e383fe",
+  "version": "0.2.105",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18
+  },
+  "template": {
+    "file": "assets/templates/PetStreet.orange-room",
+    "bytes": 3599403,
+    "sha256": "298c9ec96be52a674741ba49a1cf08f77e23ef08e8f43644ddd4b374a32cc8f3"
+  },
+  "rehearsal_frame": {
+    "path": "docs/evidence/windows-0.2.105-poll-rehearsal.png",
+    "seconds": 2.56,
+    "sha256": "22ed261785e7b5b6d21a89b0e22dc8eefb9dc40495d177555d18be6fb0377fbc"
+  },
+  "scope": "Synthetic desktop sessions using the packaged Windows media worker. Injected YouTube pages and Twitch events, local MP4 and two RTMP listeners on loopback. A separate recording-only test operates Pet Street through the studio UI. No actual platform accounts or devices. Installation, upgrades, endurance and native Mac checks are deferred.",
+  "sha256": {
+    "orange-avatar-worker.exe": "03f34bc6786d66baecf59436b84483f9af8b126363e3ffc43abb1caba5ef2635",
+    "orange-media-worker.exe": "4f947fb294bd98eb3c802000d190a2528cf20489b35e64c1bb00a68b68d62f2c",
+    "portable.json": "fbf62447d054122176927621889a6c5c112b3483819c25f2128e1f433c36806a",
+    "orange-team-server.exe": "1c4dcac2bcf11ea73466590dfc367f116cb8ad495d9547025ce5f6b3afd5fc65",
+    "OrangeStreaming-Node-0.2.105-x64.zip": "9848b7f4c3a8b06419da3becd9470b4a7601730be4b4a54e2de1ba7fbdc2b8bc",
+    "OrangeStreaming-0.2.105-x64.msi": "3d5e556d0cbfa48114cd413c5cdf826b1214d1d8fb46f758ca41f4fa54ba8d9b",
+    "orange-streaming.exe": "0ac00848aa4d443aa9b1945efe3bc26f822c86a4e7def7c027c2a7d30990e515"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 552,
+      "failed": 0,
+      "ignored": 181
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "poll_filter_including_ignored": 8,
+    "graphics_filter_including_ignored": 10,
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true
+  },
+  "poll": {
+    "delay_window_seconds": 5,
+    "final": [
+      1,
+      3,
+      2,
+      0
+    ],
+    "fps": 25,
+    "history": [
+      "#3 · 手动撤下 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 18600 ms",
+      "#3 · 显示 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 17000 ms",
+      "#1 · 计时结束 · 观众投票 · 2 路 · 4 项 · 11880 ms",
+      "#1 · 显示 · 观众投票 · 2 路 · 4 项 · 1880 ms"
+    ],
+    "initial": [
+      1,
+      4,
+      1,
+      1
+    ],
+    "lost": 0,
+    "moderated": [
+      1,
+      3,
+      1,
+      0
+    ],
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 473,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          285,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    },
+    "rehearsal_on_live_refused": true,
+    "result_approval_required": true,
+    "retries": 0,
+    "starts_48k": [
+      90240,
+      816000
+    ],
+    "tall": {
+      "frames": 473,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          282,
+          59
+        ],
+        [
+          280,
+          60
+        ],
+        [
+          332,
+          101
+        ]
+      ]
+    },
+    "version": "0.2.105",
+    "wide": {
+      "frames": 473,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          285,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    }
+  },
+  "rehearsal": {
+    "aggregate": {
+      "choices": 4,
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "inputs": 0
+    },
+    "applied_48k": 88320,
+    "destinations": 0,
+    "early_finish": true,
+    "one_recording": true,
+    "operator_buttons": 14,
+    "os": "windows",
+    "preview_after_vote": 2,
+    "programme_after_operator_take": 2,
+    "programme_after_vote": 1,
+    "real_chat": false,
+    "review_before_both_cards": true,
+    "starts_48k": [
+      67200,
+      103680
+    ],
+    "template": "PetStreet.orange-room",
+    "version": "0.2.105"
+  },
+  "graphics_regression": {
+    "manual": {
+      "frames": 405,
+      "events": 8,
+      "privacy_checked": true,
+      "controller_expired": true,
+      "cleared_on_cover": true,
+      "withdrawal_scoped": true
+    },
+    "rotation": {
+      "frames": 609,
+      "cover_cancelled": true,
+      "early_next": true,
+      "stale_next_refused": true,
+      "text_redacted": true
+    },
+    "scene_cards": {
+      "applied_48k": [
+        80640,
+        647040,
+        1309440,
+        1971840
+      ],
+      "due_48k": [
+        128640,
+        695040,
+        1357440,
+        2019840
+      ],
+      "history_events": 12,
+      "recorded_frames": 1278,
+      "lost": 0,
+      "retries": 0,
+      "text_redacted": true
+    }
+  }
+}
