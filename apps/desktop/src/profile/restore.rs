@@ -11,12 +11,13 @@ use std::{
 pub(super) struct Verified {
     pub folder: PathBuf,
     pub release: String,
-    pub entries: usize,
+    pub contents: super::Contents,
+    pub available: Option<u64>,
     pub identity: String,
 }
 impl Verified {
     pub fn read(folder: PathBuf) -> Result<Self> {
-        let (index, identity) = verified(&folder, None, None)?;
+        let (index, identity, contents) = verified(&folder, None, None)?;
         let release = index.release;
         if release.len() > 64
             || release.is_empty()
@@ -29,10 +30,25 @@ impl Verified {
         Ok(Self {
             folder,
             release,
-            entries: index.files.len(),
+            contents,
+            available: None,
             identity,
         })
     }
+}
+
+fn check_space(required: u64, available: Option<u64>) -> Result<()> {
+    if available.is_some_and(|n| n < required) {
+        return Err("本机资料盘可用空间不足，未开始还原。请释放空间后重新校验。".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn restore_space_rejects_known_shortfall_but_does_not_claim_a_reservation() {
+    assert!(check_space(8192, Some(8191)).is_err());
+    assert!(check_space(8192, Some(8192)).is_ok());
+    assert!(check_space(8192, None).is_ok());
 }
 
 pub(super) fn unique(parent: &Path, kind: &str) -> Result<PathBuf> {
@@ -147,8 +163,15 @@ pub(super) fn apply(root: &Path, backup: &Verified, had_profile: bool) -> Result
     if folder.starts_with(&current) || current.starts_with(&folder) {
         return Err("请将备份放在用户资料之外的独立目录".into());
     }
+    check_space(
+        backup.contents.payload_bytes,
+        orange_sessions::storage::available(parent),
+    )?;
     let tmp = super::private_stage(parent)?;
-    verified(&backup.folder, Some(tmp.path()), Some(&backup.identity))?;
+    let (_, _, staged) = verified(&backup.folder, Some(tmp.path()), Some(&backup.identity))?;
+    if staged != backup.contents {
+        return Err("还原内容与已核对的统计不一致，请重新校验。".into());
+    }
     if !had_profile {
         publish(tmp.path(), root)?;
         return Ok(Outcome::Restored);
@@ -195,6 +218,19 @@ mod tests {
         let folder = dir.join("恢复 点");
         super::super::run("--backup-profile", &root, &folder)?;
         Ok((root, Verified::read(folder)?))
+    }
+
+    #[test]
+    fn restore_never_switches_when_reviewed_contents_no_longer_match() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let (root, mut checked) = backup(tmp.path())?;
+        let original = root.join("SceneStudio/draft.json");
+        let bytes = fs::read(&original)?;
+        checked.contents.saved_scenes += 1;
+        assert!(apply(&root, &checked, true).is_err());
+        assert_eq!(fs::read(original)?, bytes);
+        assert!(pending(&root)?.is_none());
+        Ok(())
     }
 
     #[test]

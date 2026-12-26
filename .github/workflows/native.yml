@@ -178,6 +178,9 @@ jobs:
           Get-FileHash -LiteralPath target/installer/OrangeStreaming-0.2.62-x64.msi
       - name: Exercise clean installation, busy upgrade, rollback and removal
         if: github.event_name != 'pull_request'
+        # A stalled installer must fail this validation without consuming the
+        # remaining job deadline. The test logs individual phase heartbeats.
+        timeout-minutes: 15
         run: |
           $ErrorActionPreference = 'Stop'
           if (!(Test-Path -LiteralPath $env:ORANGE_TEST_MSI_CURRENT -PathType Leaf)) { throw 'Missing current installer' }

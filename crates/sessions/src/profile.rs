@@ -63,10 +63,27 @@ pub fn snapshot(source: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DatabaseCounts {
+    pub rooms: u64,
+    pub sessions: u64,
+    pub recording_entries: u64,
+    pub copies: u64,
+}
+
 pub fn check_database(
     path: &Path,
-    mut check_scene: impl FnMut(orange_program::scene::Deck) -> Result<()>,
+    check_scene: impl FnMut(orange_program::scene::Deck) -> Result<()>,
 ) -> Result<()> {
+    inspect_database(path, check_scene).map(|_| ())
+}
+
+/// Count only recognized tables on the same read-only connection used for
+/// integrity checks. Do not resolve any recording path from the database.
+pub fn inspect_database(
+    path: &Path,
+    mut check_scene: impl FnMut(orange_program::scene::Deck) -> Result<()>,
+) -> Result<DatabaseCounts> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.pragma_update(None, "trusted_schema", false)?;
     if db.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))? != "ok"
@@ -83,6 +100,40 @@ pub fn check_database(
             check_scene(serde_json::from_str(&row?)?)?;
         }
     }
+    let count = |table: &str, query: &str| -> Result<u64> {
+        if !db.table_exists(None, table)? {
+            return Ok(0);
+        }
+        Ok(db.query_row(query, [], |r| r.get(0))?)
+    };
+    Ok(DatabaseCounts {
+        rooms: count("rooms", "SELECT count(*) FROM rooms")?,
+        sessions: count("broadcasts", "SELECT count(*) FROM broadcasts")?,
+        recording_entries: count("local_recordings", "SELECT count(*) FROM local_recordings")?,
+        copies: count("recording_copies", "SELECT count(*) FROM recording_copies")?,
+    })
+}
+
+#[test]
+fn inspection_counts_history_without_accessing_linked_recordings() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("archive");
+    let db = Connection::open(&file)?;
+    db.execute_batch("CREATE TABLE rooms(title TEXT); INSERT INTO rooms VALUES('private title');
+        CREATE TABLE broadcasts(id TEXT); INSERT INTO broadcasts VALUES ('one'), ('two');
+        CREATE TABLE local_recordings(path TEXT); INSERT INTO local_recordings VALUES ('missing'),('other'),('third');
+        CREATE TABLE recording_copies(path TEXT); INSERT INTO recording_copies VALUES ('outside');")?;
+    drop(db);
+    assert_eq!(
+        inspect_database(&file, |_| Ok(()))?,
+        DatabaseCounts {
+            rooms: 1,
+            sessions: 2,
+            recording_entries: 3,
+            copies: 1
+        }
+    );
+    assert_eq!(fs::read_dir(dir.path())?.count(), 1);
     Ok(())
 }
 

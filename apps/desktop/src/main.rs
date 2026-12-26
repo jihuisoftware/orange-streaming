@@ -137,6 +137,16 @@ fn run_app() -> eframe::Result {
         println!("{}", folder.display());
         return Ok(());
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    if first.as_deref() == Some(std::ffi::OsStr::new("--inspect-backup")) {
+        let (Some(folder), Some(output), None) = (args.next(), args.next(), args.next()) else {
+            return Err(eframe::Error::AppCreation(
+                "用法 --inspect-backup 备份目录 新报告.json".into(),
+            ));
+        };
+        return profile::inspect(std::path::Path::new(&folder), std::path::Path::new(&output))
+            .map_err(eframe::Error::AppCreation);
+    }
     let root = scene_studio::profile_root()
         .map_err(|e| eframe::Error::AppCreation(e.to_string().into()))?;
     if let Some(action @ ("--backup-profile" | "--verify-backup" | "--restore-profile")) =

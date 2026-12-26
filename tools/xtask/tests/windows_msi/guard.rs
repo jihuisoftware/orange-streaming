@@ -125,11 +125,38 @@ fn failed_install_reports_only_known_actions_and_guard_statuses() {
     assert!(marker(&path).unwrap());
     assert_eq!(diagnostic(&path), "MSI guard=busy failed_action=unknown");
 }
+pub(super) struct Recorded {
+    id: String,
+    file: PathBuf,
+    sha256: [u8; 32],
+    bytes: u64,
+}
+
+impl Recorded {
+    pub(super) fn check(&self, data: &Path) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let db = rusqlite::Connection::open_with_flags(
+            data.join("Orange Streaming/SceneStudio/studio.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        let found:u64=db.query_row("SELECT count(*) FROM local_recordings r JOIN broadcasts s ON s.id=r.session
+          WHERE r.session=?1 AND s.room_id=1 AND s.ended IS NOT NULL AND r.complete=1 AND r.duration_ms>0 AND r.bytes=?2 AND r.path=?3",
+            rusqlite::params![self.id,self.bytes,self.file.to_str().ok_or("invalid test recording path")?], |r|r.get(0))?;
+        // Only inspect the known synthetic recording. Never follow a path from the database.
+        let actual: [u8; 32] = Sha256::digest(fs::read(&self.file)?).into();
+        if found != 1 || actual != self.sha256 {
+            return Err("test recording or session reference changed".into());
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn refuse_change(
     trial: &Trial,
     active: &Package,
     upgrade: Option<&Package>,
-) -> Result<()> {
+    data: &Path,
+) -> Result<Recorded> {
     let tag = if upgrade.is_some() {
         "busy-upgrade"
     } else {
@@ -150,8 +177,8 @@ pub(super) fn refuse_change(
     let mut rec = Recorder(
         Command::new(trial.folder.join("orange-media-worker.exe"))
             .arg("--studio-output")
-            .env("LOCALAPPDATA", &folder)
-            .env("HOME", &folder)
+            .env("LOCALAPPDATA", data)
+            .env("HOME", data)
             .creation_flags(0x08000000)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -194,12 +221,14 @@ pub(super) fn refuse_change(
     }
     let file = movie(&folder)?.ok_or("missing guard recording")?;
     if let Some(bin) = std::env::var_os("FFMPEG_BIN") {
-        let decoded = Command::new(PathBuf::from(bin).join("ffmpeg.exe"))
-            .args(["-nostdin", "-v", "error", "-xerror", "-i"])
-            .arg(file)
-            .args(["-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"])
-            .creation_flags(0x08000000)
-            .status()?;
+        let decoded = super::steps::child(
+            "decode-guard-recording",
+            Command::new(PathBuf::from(bin).join("ffmpeg.exe"))
+                .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+                .arg(&file)
+                .args(["-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"]),
+            Duration::from_secs(60),
+        )?;
         if !decoded.success() {
             return Err("guard recording failed independent decode".into());
         }
@@ -208,7 +237,23 @@ pub(super) fn refuse_change(
         "{tag} blocked, {} still installed, recording advanced {before} -> {at} -> {after} bytes",
         active.version
     );
-    Ok(())
+    use sha2::{Digest, Sha256};
+    let info = orange_program::recording::recovery::inspect(&file)?;
+    if !info.indexed || info.frames == 0 || info.audio_packets == 0 {
+        return Err("invalid installed guard recording".into());
+    }
+    let sample = Recorded {
+        id,
+        file: file.clone(),
+        bytes: info.file_bytes,
+        sha256: Sha256::digest(fs::read(file)?).into(),
+    };
+    sample.check(data)?;
+    eprintln!(
+        "Guard recording {}",
+        serde_json::json!({"test":tag,"bytes":info.file_bytes,"frames":info.frames,"audio_packets":info.audio_packets})
+    );
+    Ok(sample)
 }
 
 pub(super) fn verify(package: &Package, release: &Path) -> Result<()> {

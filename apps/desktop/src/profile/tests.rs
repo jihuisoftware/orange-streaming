@@ -46,6 +46,30 @@ fn preserves_both_libraries_and_rejects_damaged_or_overwriting_restore() -> Resu
     assert!(run("--restore-profile", &root, &backup).is_err());
     fs::rename(&root, temp.path().join("原件"))?;
     run("--restore-profile", &root, &backup)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let summary = restore::Verified::read(backup.clone())?.contents;
+        assert_eq!(summary.character_packs, 1);
+        assert_eq!(summary.studio_rooms, 1);
+        assert_eq!(summary.saved_scenes, deck.scenes.len() as u64);
+        // The bundled OrangeLive template has one clip, separate from the pulse fixture.
+        assert_eq!(summary.media_files, 2);
+        assert_eq!(fs::read_dir(studio.join("scene-images/media"))?.count(), 2);
+        assert!(summary.image_files > 0);
+        fn total(dir: &Path) -> Result<u64> {
+            let mut bytes = 0;
+            for item in fs::read_dir(dir)? {
+                let item = item?;
+                if item.file_type()?.is_dir() {
+                    bytes += total(&item.path())?;
+                } else if item.file_name() != INDEX {
+                    bytes += item.metadata()?.len();
+                }
+            }
+            Ok(bytes)
+        }
+        assert_eq!(summary.payload_bytes, total(&backup)?);
+    }
     assert!(!root.join("private.log").exists());
     assert!(!studio.join("draft.lock").exists());
     assert!(!root.join(INDEX).exists());
@@ -109,21 +133,58 @@ fn studio_room_catalog_and_shared_media_restore_together() -> Result<()> {
     fs::write(room.join("presenter.json"), &plan)?;
     fs::write(room.join("notes.log"), b"private")?;
     let backup = tmp.path().join("backup");
+    fs::write(room.join("publish-targets.dpapi"), b"not-for-transfer")?;
     let lock = File::create(room.join("draft.lock"))?;
     lock.try_lock()?;
     assert!(run("--backup-profile", &root, &backup).is_err());
     drop(lock);
     run("--backup-profile", &root, &backup)?;
     run("--verify-backup", &root, &backup)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let output = tmp.path().join("review.json");
+        inspect(&backup, &output)?;
+        let text = fs::read_to_string(&output)?;
+        let v: serde_json::Value = serde_json::from_str(&text)?;
+        let c = &v["contents"];
+        assert_eq!(c["studio_rooms"], 2);
+        assert_eq!(c["video_profiles"], 1);
+        assert_eq!(c["presenter_sheets"], 1);
+        assert_eq!(c["saved_scenes"], deck.scenes.len() as u64);
+        assert_eq!(v["includes_recording_files"], false);
+        assert_eq!(v["includes_studio_targets"], false);
+        for private in [
+            "第二间",
+            "测试间",
+            "notes.log",
+            "not-for-transfer",
+            "publish-targets",
+            "SceneStudio",
+            "3400kbps",
+        ] {
+            assert!(!text.contains(private));
+        }
+        assert!(inspect(&backup, &output).is_err());
+        assert_eq!(fs::read_to_string(&output)?, text);
+        assert!(inspect(&backup, &backup.join("summary.json")).is_err());
+        assert!(!backup.join("summary.json").exists());
+    }
     fs::rename(&root, tmp.path().join("original"))?;
     run("--restore-profile", &root, &backup)?;
     assert_eq!(Catalog::read(&studio)?.path(&studio, id)?, room);
     assert_eq!(fs::read(room.join("draft.json"))?, draft);
+    assert!(!room.join("publish-targets.dpapi").exists());
     assert_eq!(fs::read(room.join("video.json"))?, settings);
     assert_eq!(fs::read(room.join("presenter.json"))?, plan);
     assert!(!studio.join("draft.json").exists() && !room.join("notes.log").exists());
     check_scene(&studio, deck)?;
     fs::write(backup.join("SceneStudio/rooms/2/presenter.json"), b"{}")?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let path = tmp.path().join("rejected.json");
+        assert!(inspect(&backup, &path).is_err());
+        assert!(!path.exists());
+    }
     assert!(run("--verify-backup", &root, &backup).is_err());
     Ok(())
 }

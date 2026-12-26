@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.92 内测操作指南
+# Orange Streaming · Windows 0.2.93 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 
@@ -73,6 +73,14 @@ Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12
 
 如果还原中断并留下 `.orange-streaming-restore-previous` 保护目录，重新启动会先打开资料管理。请核对目录内容。若工作目录不存在，点「放回原件」。若新资料已就位，点「保留两份资料」。操作期间不要强制退出、移动目录或拔出磁盘。若遇到磁盘故障、目录被占用或其他错误，先保留现有文件，再按提示处理。
 
+### 还原前核对内容
+
+在资料管理中点「选择备份并校验…」。校验成功后查看「还原内容预览」，先确认版本，再核对房间、场景、场次、角色和文件数量。若数量明显不对，请保留原件并检查所选目录。
+
+- 清单里一个角色包算一个条目。内容大小包括包内文件，不包括备份清单、临时文件和文件系统开销。资料盘空间为校验时的读数。还原时会再查一次，已知空间不足时不移动原资料。未取得读数时请自行确认。
+- 场景只统计已经保存的草稿。场次和录像分段、副本均按资料库条目计数，可能包含已删除或移动的录像。备份不复制录制文件。独立工作台单独保存的推流目标不会还原。请另行保管录像并在还原后重新配置目标。
+- 点击「复制备份摘要」只复制版本、系统和数量统计，不包含文件路径、房间名称、台词或推流码。摘要无法验证备份的来源和授权。
+
 ### 命令行备份与还原
 
 命令行适合已有的升级流程。关闭所有播出和工作台后，在程序安装目录打开 PowerShell，选择一个还不存在的备份目录，父目录须已存在。
@@ -86,6 +94,10 @@ function Invoke-OrangeProfile([string]$Action) {
 }
 Invoke-OrangeProfile --backup-profile
 Invoke-OrangeProfile --verify-backup
+$report = Join-Path $env:USERPROFILE ("Orange-summary-" + [guid]::NewGuid() + ".json")
+$job = Start-Process -FilePath $exe -ArgumentList @('--inspect-backup', ('"' + $backup + '"'), ('"' + $report + '"')) -PassThru -Wait
+if ($job.ExitCode -ne 0) { throw "未生成摘要，请核对备份和输出路径" }
+Get-Content -Raw -Encoding UTF8 -LiteralPath $report | ConvertFrom-Json | Select-Object -ExpandProperty contents
 ```
 
 备份包括房间和独立工作台各自的数据库、已导入的图片和媒体、已安装的房间角色包、全部独立房间的名称、草稿、主持人节目单和已保存的视频规格。资料库保留原有 Windows 用户加密的推流凭据，其他资料没有额外加密。请妥善保管整个目录，仅在本机原用户下还原。校验用于发现文件缺失与损坏，无法证明来源可信。不要上传备份用于诊断。外部录像、独立窗口引用的原始角色目录和团队 PostgreSQL 库需另行备份。跨系统交换场景请导出场景包。

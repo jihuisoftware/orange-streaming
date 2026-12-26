@@ -41,7 +41,7 @@ impl Task {
         }
     }
     fn perform(self, root: &Path) -> orange_sessions::Result<Finished> {
-        Ok(match self {
+        let mut finished = match self {
             Self::Backup(parent) => {
                 let folder = restore::unique(&parent, "Backup")?;
                 super::run("--backup-profile", root, &folder)?;
@@ -58,7 +58,11 @@ impl Task {
                 Finished::Applied(restore::apply(root, &backup, had_profile)?)
             }
             Self::Repair(choice) => Finished::Applied(restore::repair(root, choice)?),
-        })
+        };
+        if let Finished::Checked(backup, _) = &mut finished {
+            backup.available = root.parent().and_then(orange_sessions::storage::available);
+        }
+        Ok(finished)
     }
 }
 struct Job {
@@ -286,10 +290,60 @@ impl Manager {
         };
         ui.separator();
         location(ui, "上次通过校验的备份", &backup.folder);
+        let data = backup.contents;
+        let mib = |n: u64| n as f64 / 1048576.;
         ui.label(format!(
-            "来源版本 {} · {} 个清单条目",
-            backup.release, backup.entries
+            "来源版本 {} · {} 个清单条目 · 内容 {:.2} MiB",
+            backup.release,
+            data.entries,
+            mib(data.payload_bytes)
         ));
+        ui.group(|ui| {
+            ui.strong("还原内容预览");
+            ui.label(format!(
+                "本机房间 {} · 独立房间 {} · 已保存场景 {}",
+                data.local_rooms, data.studio_rooms, data.saved_scenes
+            ));
+            ui.label(format!(
+                "场次 {} · 录像分段记录 {} · 副本记录 {}",
+                data.sessions, data.recording_entries, data.recording_copies
+            ));
+            ui.label(format!(
+                "图片 {} · 音视频素材 {} · 角色包 {}",
+                data.image_files, data.media_files, data.character_packs
+            ));
+            ui.label(format!(
+                "主持人设置 {} · 视频规格 {}",
+                data.presenter_sheets, data.video_profiles
+            ));
+            match backup.available {
+                Some(free) if free < data.payload_bytes => {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        format!("校验时资料盘仅余 {:.2} MiB，请先释放空间。", mib(free)),
+                    );
+                }
+                Some(free) => {
+                    ui.weak(format!(
+                        "校验时资料盘可用 {:.2} MiB。还原还需文件系统开销，未预占空间。",
+                        mib(free)
+                    ));
+                }
+                None => {
+                    ui.weak("未能读取资料盘可用空间，请确认能再保存一份备份内容。");
+                }
+            }
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "录像记录只保留索引，录像文件请单独保管。独立工作台保存的推流目标不会还原。",
+            );
+            if ui.button("复制备份摘要").clicked()
+                && let Ok(report) = super::report(&backup)
+            {
+                ui.ctx().copy_text(report);
+                self.notice = "已复制备份版本和数量，不含路径、名称或推流码。".into();
+            }
+        });
         if backup.release != env!("CARGO_PKG_VERSION") {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -519,6 +573,10 @@ pub(crate) mod tests {
         settle(&mut app);
         assert!(app.error.is_empty(), "{}", app.error);
         let backup = app.backup.as_ref().unwrap().folder.clone();
+        click(&mut app, &ctx, "复制备份摘要");
+        assert!(app.notice.contains("已复制备份版本"));
+        assert_eq!(app.backup.as_ref().unwrap().contents.studio_rooms, 1);
+        assert!(app.confirm.is_none() && !app.trusted);
         fs::write(&draft, b"damaged draft")?;
         app.start(&ctx, Task::Verify(backup.clone()));
         settle(&mut app);

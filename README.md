@@ -1,6 +1,6 @@
 # Orange Streaming
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.92 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.93 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 第一次使用请看[一页开播指南](packaging/windows/studio.md#一页开播指南)。已填好推流目标时可选[仅录不推](docs/studio-output.md#已配置平台时仅录像排练)，用实际节目排练和回放，恢复目标后再次检查并确认开播。 Windows 可按房间[加密保存和选择推流目标](docs/studio-output.md#在本房间复用推流目标)，打开房间时不会自动推流。 如果希望从开场前一直录到下播后，可选[先录像，再启用选定的平台](docs/studio-output.md#先录像再启用选定的平台)。
 
@@ -18,7 +18,7 @@ Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.92 内测�
 
 录完可从场次记录直接[回放 MP4](docs/studio-output.md#回放已结束场次)，暂停、定位、试听或将本软件的 FLV 另存为可回放的 MP4 副本。无需安装外部播放器。
 
-升级前从 Windows 开始菜单打开「Orange Streaming 资料管理」，或在总览和独立工作台中点「资料管理」。保存草稿、结束全部播出并关闭工作台后，创建并校验本机私有备份。图形界面还原时会单独保留原件。命令行还原仍要求目标目录不存在。[备份、还原与版本回退](packaging/windows/studio.md#备份还原与版本回退)
+升级前从 Windows 开始菜单打开「Orange Streaming 资料管理」，或在总览和独立工作台中点「资料管理」。保存草稿、结束全部播出并关闭工作台后，创建并校验本机私有备份。图形界面还原时会单独保留原件。命令行还原仍要求目标目录不存在。[备份、还原与版本回退](packaging/windows/studio.md#备份还原与版本回退) 校验后可以[预览备份内容并复制摘要](packaging/windows/studio.md#还原前核对内容)。请另行保管录像文件。
 
 本地节目可在直播中[切换麦克风或系统声音](packaging/windows/studio.md#切换播出音频设备)，无需停播。新设备不可用时保留原输入。麦克风和系统声音各自校正采集时钟，直播中可查看缓冲和校正量。「音频共享自检」可在没有实体设备时验证快慢两种模拟声卡的混音结果。[使用方法与限制](docs/sound-desk.md#音频输入时钟)
 
@@ -465,8 +465,8 @@ cargo test --locked -p orange-streaming system_playback_advances_mouth_and_accep
 
 ```powershell
 cargo xtask package-portable
-cargo xtask verify-portable .\target\portable-0.2.92
-.\target\portable-0.2.92\orange-streaming.exe --scene-studio --output
+cargo xtask verify-portable .\target\portable-0.2.93
+.\target\portable-0.2.93\orange-streaming.exe --scene-studio --output
 ```
 
 启动直播间总览时省略两个参数。保留整个目录，版本号见 `Cargo.toml`。同名目录已存在时打包命令不会覆盖。不同版本默认使用同一份本机资料，试用新版前先备份，避免同时编辑同一房间。

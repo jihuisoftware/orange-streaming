@@ -4,6 +4,8 @@
 mod guard;
 #[path = "windows_msi/profile.rs"]
 mod profile;
+#[path = "windows_msi/steps.rs"]
+mod steps;
 use sha2::{Digest, Sha256};
 use std::error::Error;
 use std::ffi::OsStr;
@@ -197,6 +199,23 @@ impl Package {
 }
 
 fn install(action: &str, package: &OsStr, folder: &Path, log: &Path) -> Result<()> {
+    let phase = match (action, log.file_name().and_then(OsStr::to_str)) {
+        ("/x", Some("busy.log")) => "refuse-removal",
+        ("/x", _) => "uninstall",
+        (_, Some("busy.log")) => "refuse-upgrade",
+        (_, Some("install-old.log")) => "baseline-install",
+        (_, Some("upgrade.log")) => "upgrade",
+        (_, Some("reinstall.log")) => "reinstall",
+        (_, Some("rollback.log")) => "rollback",
+        (_, Some("reupgrade.log")) => "reupgrade",
+        _ => "install",
+    };
+    steps::observe(phase, || {
+        installer_transaction(action, package, folder, log)
+    })
+}
+
+fn installer_transaction(action: &str, package: &OsStr, folder: &Path, log: &Path) -> Result<()> {
     // Use the Installer API directly so its property parser receives literal quotation marks.
     // Both the package path and the INSTALLFOLDER property can contain spaces or non-ASCII text.
     let properties = HSTRING::from(format!(
@@ -312,6 +331,16 @@ fn launch(exe: &Path, data: &Path, studio: bool) -> Result<()> {
 }
 
 fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<()> {
+    let phase = match arg {
+        Some("--scene-studio") => "scene-window",
+        Some("--profile-manager") => "manager-window",
+        _ if manager => "restore-recovery-window",
+        _ => "rooms-window",
+    };
+    steps::observe(phase, || check_window(exe, data, arg, manager))
+}
+
+fn check_window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<()> {
     let studio = arg == Some("--scene-studio");
     let mut variables: Vec<_> = std::env::vars_os()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("LOCALAPPDATA"))
@@ -515,11 +544,14 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
             package.version,
             SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
         ));
-        let status = std::process::Command::new(trial.folder.join("orange-streaming.exe"))
-            .arg("--check-programme")
-            .arg(&path)
-            .env("LOCALAPPDATA", data)
-            .status()?;
+        let status = steps::child(
+            "installed-programme",
+            std::process::Command::new(trial.folder.join("orange-streaming.exe"))
+                .arg("--check-programme")
+                .arg(&path)
+                .env("LOCALAPPDATA", data),
+            Duration::from_secs(180),
+        )?;
         let report: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
         if !status.success()
             || report["version"] != package.version
@@ -660,8 +692,9 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             "UPDATE rooms SET opening=?1,revision=revision+1 WHERE id=1",
             [marker],
         )?;
+        let mut samples = Vec::new();
         if numbers(&new.version)? >= vec![0, 2, 63] && numbers(&old.version)? >= vec![0, 2, 50] {
-            guard::refuse_change(&trial, &old, Some(&new))?;
+            samples.push(guard::refuse_change(&trial, &old, Some(&new), &data)?);
         }
         install(
             "/i",
@@ -672,7 +705,23 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
         verify_installed(&new, &trial, &shortcut, &data)?;
         if let Some(fixture) = &fixture {
             fixture.check(&data)?;
-            profile::recover(&trial, &data)?;
+            for sample in &samples {
+                sample.check(&data)?;
+            }
+            fixture.check_local_targets(&data.join("Orange Streaming"))?;
+            profile::recover(
+                &trial,
+                &data,
+                numbers(&new.version)? >= vec![0, 2, 93],
+                samples.len(),
+            )?;
+            for sample in &samples {
+                sample.check(&data)?;
+            }
+            fixture.check_local_targets(&trial.root.join("original-profile"))?;
+            eprintln!(
+                "Local-only studio targets survived upgrade and stayed in the preserved original"
+            );
             fixture.check(&data)?;
             launch(&trial.folder.join("orange-streaming.exe"), &data, true)?;
         }
@@ -816,7 +865,10 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
                 return Err("installed team service failed the PostgreSQL lifecycle".into());
             }
         }
-        let retained = || -> Result<()> {
+        let retained = |samples: &[guard::Recorded]| -> Result<()> {
+            for sample in samples {
+                sample.check(&data)?;
+            }
             let actual: String = rusqlite::Connection::open(&db)?.query_row(
                 "SELECT opening FROM rooms WHERE id=1",
                 [],
@@ -830,10 +882,10 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             }
             Ok(())
         };
-        retained()?;
+        retained(&samples)?;
         if numbers(&new.version)? >= vec![0, 2, 63] {
-            guard::refuse_change(&trial, &new, None)?;
-            retained()?;
+            samples.push(guard::refuse_change(&trial, &new, None, &data)?);
+            retained(&samples)?;
         }
         trial.cleanup()?;
         if shortcut.exists()
@@ -844,7 +896,7 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
         {
             return Err("uninstall left installed program or shortcut".into());
         }
-        retained()?;
+        retained(&samples)?;
         install(
             "/i",
             new.path.as_os_str(),
@@ -852,7 +904,7 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             &trial.root.join("reinstall.log"),
         )?;
         verify_installed(&new, &trial, &shortcut, &data)?;
-        retained()?;
+        retained(&samples)?;
         if fixture.is_some() {
             trial.cleanup()?;
             install(
@@ -863,7 +915,7 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             )?;
             verify_installed(&old, &trial, &shortcut, &data)?;
             launch(&trial.folder.join("orange-streaming.exe"), &data, true)?;
-            retained()?;
+            retained(&samples)?;
             install(
                 "/i",
                 new.path.as_os_str(),
@@ -871,10 +923,11 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
                 &trial.root.join("reupgrade.log"),
             )?;
             verify_installed(&new, &trial, &shortcut, &data)?;
-            retained()?;
+            retained(&samples)?;
             eprintln!(
                 "Rollback and second upgrade retained room, DPAPI identity, scene libraries, actor and independent presenter"
             );
+            eprintln!("Retained recording entries {}", samples.len());
         }
         Ok(())
     })();
@@ -919,12 +972,15 @@ fn extracted_profile_manager_and_offline_upgrade() -> Result<()> {
     let draft = serde_json::to_vec(&orange_program::scene::Deck::default())?;
     fs::write(studio.join("draft.json"), &draft)?;
     let command = |app: &Path, op: &str| -> Result<bool> {
-        Ok(std::process::Command::new(app)
-            .arg(op)
-            .arg(&folder)
-            .env("LOCALAPPDATA", &data)
-            .status()?
-            .success())
+        Ok(steps::child(
+            "extracted-transfer",
+            std::process::Command::new(app)
+                .arg(op)
+                .arg(&folder)
+                .env("LOCALAPPDATA", &data),
+            Duration::from_secs(90),
+        )?
+        .success())
     };
     assert!(command(&old, "--backup-profile")?);
     assert!(command(&exe, "--verify-backup")?);

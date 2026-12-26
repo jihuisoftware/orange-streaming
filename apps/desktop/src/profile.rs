@@ -2,7 +2,7 @@
 use orange_program::scene::{Deck, ImageStore, Input};
 use orange_sessions::{
     Result,
-    profile::{access, check_database, snapshot},
+    profile::{access, inspect_database, snapshot},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -74,8 +74,30 @@ fn check_scene(base: &Path, deck: Deck) -> Result<()> {
     Ok(())
 }
 
+/// Derived while verifying the actual files. Deliberately not a field of
+/// the on-disk manifest: older backups and readers keep the same format.
+#[derive(Clone, Copy, Serialize, Default, Debug, PartialEq, Eq)]
+struct Contents {
+    entries: u64,
+    payload_bytes: u64,
+    local_rooms: u64,
+    studio_rooms: u64,
+    saved_scenes: u64,
+    sessions: u64,
+    recording_entries: u64,
+    recording_copies: u64,
+    image_files: u64,
+    media_files: u64,
+    character_packs: u64,
+    presenter_sheets: u64,
+    video_profiles: u64,
+}
+
 #[derive(Default)]
-struct Inventory(BTreeMap<String, String>);
+struct Inventory {
+    files: BTreeMap<String, String>,
+    contents: Contents,
+}
 impl Inventory {
     fn add(&mut self, base: &Path, path: &Path, hash: String) -> Result<()> {
         let key = path
@@ -83,7 +105,7 @@ impl Inventory {
             .to_str()
             .ok_or("资料路径无效")?
             .replace('\\', "/");
-        self.0.insert(key, hash);
+        self.files.insert(key, hash);
         Ok(())
     }
     // A missing output means verification only. Restoration hashes the staged bytes.
@@ -106,20 +128,26 @@ impl Inventory {
             }
         }
         let mut hash = Sha256::new();
-        io::copy(&mut File::open(dest.as_deref().unwrap_or(path))?, &mut hash)?;
+        let length = io::copy(&mut File::open(dest.as_deref().unwrap_or(path))?, &mut hash)?;
+        self.contents.payload_bytes = self
+            .contents
+            .payload_bytes
+            .checked_add(length)
+            .ok_or("备份文件总量超出范围")?;
         let hash = format!("{:x}", hash.finalize());
         self.add(base, path, hash.clone())?;
         Ok(hash)
     }
 }
 
-fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMap<String, String>> {
+fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Inventory> {
     if !exists(base, true)? {
         return Err("资料目录不存在".into());
     }
     let mut files = Inventory::default();
     let mut locks = Vec::new();
     for sub in ["", "SceneStudio"] {
+        let before = files.files.len();
         let dir = base.join(sub);
         let check = output.unwrap_or(base).join(sub);
         if !exists(&dir, true)? {
@@ -174,6 +202,11 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMa
                     if !exists(&path, false)? || files.file(base, output, &path, false)? != key {
                         return Err("场景素材内容已变化".into());
                     }
+                    if media {
+                        files.contents.media_files += 1;
+                    } else {
+                        files.contents.image_files += 1;
+                    }
                 }
             }
         }
@@ -185,9 +218,14 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMa
                 }
             }
             files.file(base, output, &db, backup)?;
-            check_database(&check.join("studio.sqlite3"), |deck| {
+            let stats = inspect_database(&check.join("studio.sqlite3"), |deck| {
+                files.contents.saved_scenes += deck.scenes.len() as u64;
                 check_scene(&check, deck)
             })?;
+            files.contents.local_rooms += stats.rooms;
+            files.contents.sessions += stats.sessions;
+            files.contents.recording_entries += stats.recording_entries;
+            files.contents.recording_copies += stats.copies;
         }
         if sub == "SceneStudio" {
             use crate::scene_studio::rooms::{Catalog, FILE};
@@ -232,18 +270,25 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMa
                     if file.metadata()?.len() > crate::scene_studio::MAX_DRAFT {
                         return Err("草稿过大".into());
                     }
-                    check_scene(&check, serde_json::from_reader(io::BufReader::new(file))?)?;
+                    let deck: Deck = serde_json::from_reader(io::BufReader::new(file))?;
+                    files.contents.saved_scenes += deck.scenes.len() as u64;
+                    check_scene(&check, deck)?;
                 }
                 let video = src.join("video.json");
                 if exists(&video, false)? {
                     files.file(base, output, &video, false)?;
                     crate::production::load_video(&dst.join("video.json"))?;
+                    files.contents.video_profiles += 1;
                 }
                 let plan = src.join("presenter.json");
                 if exists(&plan, false)? {
                     files.file(base, output, &plan, false)?;
                     crate::production::host::check_backup(&dst.join("presenter.json"))?;
+                    files.contents.presenter_sheets += 1;
                 }
+            }
+            if files.files.len() > before {
+                files.contents.studio_rooms = rooms.ids().count() as u64;
             }
         }
     }
@@ -269,12 +314,23 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<BTreeMa
                 pack.install(&out.join("characters"))?;
             }
             files.add(base, &path, name.to_owned())?;
+            files.contents.character_packs += 1;
+            // A character directory is a single digest entry, but its
+            // manifest and every materialized asset need disk space.
+            for bytes in std::iter::once(&pack.manifest).chain(pack.files.values()) {
+                files.contents.payload_bytes = files
+                    .contents
+                    .payload_bytes
+                    .checked_add(bytes.len() as u64)
+                    .ok_or("角色素材总量超出范围")?;
+            }
         }
     }
-    if files.0.is_empty() {
+    if files.files.is_empty() {
         return Err("没有可备份的资料".into());
     }
-    Ok(files.0)
+    files.contents.entries = files.files.len() as u64;
+    Ok(files)
 }
 
 fn private_stage(parent: &Path) -> Result<tempfile::TempDir> {
@@ -293,6 +349,40 @@ fn stage(target: &Path) -> Result<tempfile::TempDir> {
         return Err("目标已存在，请保留原资料并改用新目录".into());
     }
     private_stage(target.parent().ok_or("目录无效")?)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn report(backup: &restore::Verified) -> Result<String> {
+    // Do not copy arbitrary labels, locations or identifiers from a profile.
+    let mut parts = backup.release.split('.');
+    let numeric = parts
+        .by_ref()
+        .take(3)
+        .filter(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+        .count()
+        == 3
+        && parts.next().is_none();
+    let data = serde_json::json!({"schema":1,"version":env!("CARGO_PKG_VERSION"),
+        "source_version":numeric.then_some(&backup.release),"os":std::env::consts::OS,
+        "contents":backup.contents,"includes_recording_files":false,"includes_studio_targets":false});
+    Ok(serde_json::to_string_pretty(&data)?)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn inspect(folder: &Path, output: &Path) -> Result<()> {
+    let output = std::path::absolute(output)?;
+    let parent = output.parent().ok_or("请选择新的报告文件名")?;
+    if parent.canonicalize()?.starts_with(folder.canonicalize()?) {
+        return Err("请把摘要保存在备份文件夹以外".into());
+    }
+    let checked = restore::Verified::read(folder.into())?;
+    let text = report(&checked)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    writeln!(file, "{text}")?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(output)
+        .map_err(|_| "无法保存摘要，请选择新的文件名并核对目录权限")?;
+    Ok(())
 }
 
 pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
@@ -318,7 +408,7 @@ pub(crate) fn run(action: &str, root: &Path, folder: &Path) -> Result<()> {
             return Err("请选择用户资料之外的备份目录".into());
         }
         let tmp = stage(&folder)?;
-        let files = inventory(root, Some(tmp.path()), true)?;
+        let files = inventory(root, Some(tmp.path()), true)?.files;
         let bytes = serde_json::to_vec_pretty(&Manifest {
             version: 1,
             os: std::env::consts::OS.into(),
@@ -382,7 +472,7 @@ fn verified(
     folder: &Path,
     staged: Option<&Path>,
     expected: Option<&str>,
-) -> Result<(Manifest, String)> {
+) -> Result<(Manifest, String, Contents)> {
     use std::io::Read;
     let index = folder.join(INDEX);
     if !exists(folder, true)? || !exists(&index, false)? {
@@ -401,8 +491,9 @@ fn verified(
     if manifest.version != 1 || manifest.os != std::env::consts::OS {
         return Err("备份格式或系统不匹配".into());
     }
-    if inventory(folder, staged, false)? != manifest.files {
+    let checked = inventory(folder, staged, false)?;
+    if checked.files != manifest.files {
         return Err("备份不完整或内容已变化".into());
     }
-    Ok((manifest, identity))
+    Ok((manifest, identity, checked.contents))
 }

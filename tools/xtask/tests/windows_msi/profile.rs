@@ -11,6 +11,7 @@ pub struct Fixture {
     presenter: Vec<u8>,
     actor: String,
     identity: Vec<u8>,
+    studio_targets: Vec<u8>,
 }
 
 impl Fixture {
@@ -29,6 +30,16 @@ impl Fixture {
         }))?;
         fs::write(studio.join("draft.json"), &deck)?;
         fs::write(studio.join("presenter.json"), &presenter)?;
+        let studio_targets = orange_credentials::transform(
+            &serde_json::to_vec(&serde_json::json!({
+                "format":"orange.studio.publish.v1","room":1,"targets":[{
+                    "platform":"custom","server":"rtmps://fixture.invalid/app","key":"synthetic-local-only",
+                    "canvas":"landscape","trust_anchor":null
+                }]
+            }))?,
+            true,
+        )?;
+        fs::write(studio.join("publish-targets.dpapi"), &studio_targets)?;
         let actor = orange_avatar::builtin("orange-duck")
             .ok_or("missing test actor")?
             .install(&root.join("characters"))
@@ -50,7 +61,21 @@ impl Fixture {
             presenter,
             actor,
             identity,
+            studio_targets,
         })
+    }
+
+    pub fn check_local_targets(&self, folder: &Path) -> Result<()> {
+        let actual = fs::read(folder.join("SceneStudio/publish-targets.dpapi"))?;
+        if actual != self.studio_targets {
+            return Err("saved studio targets changed during installation".into());
+        }
+        let loaded: serde_json::Value =
+            serde_json::from_slice(&orange_credentials::transform(&actual, false)?)?;
+        if loaded["targets"][0]["key"] != "synthetic-local-only" {
+            return Err("saved studio targets could not be reopened".into());
+        }
+        Ok(())
     }
 
     pub fn check(&self, data: &Path) -> Result<()> {
@@ -95,17 +120,18 @@ impl Fixture {
     }
 }
 
-pub fn recover(trial: &Trial, data: &Path) -> Result<()> {
+pub fn recover(trial: &Trial, data: &Path, inspect: bool, recordings: usize) -> Result<()> {
     let backup = trial.root.join("升级 备份");
-    let command = |action: &str| -> Result<bool> {
-        Ok(
+    let command = |action: &'static str| -> Result<bool> {
+        Ok(steps::child(
+            action,
             std::process::Command::new(trial.folder.join("orange-streaming.exe"))
                 .arg(action)
                 .arg(&backup)
-                .env("LOCALAPPDATA", data)
-                .status()?
-                .success(),
-        )
+                .env("LOCALAPPDATA", data),
+            Duration::from_secs(90),
+        )?
+        .success())
     };
     if !command("--backup-profile")?
         || !command("--verify-backup")?
@@ -113,12 +139,50 @@ pub fn recover(trial: &Trial, data: &Path) -> Result<()> {
     {
         return Err("installed backup, verification or overwrite protection failed".into());
     }
+    if backup.join("SceneStudio/publish-targets.dpapi").exists() {
+        return Err("studio targets included in backup".into());
+    }
+    if inspect {
+        let report = trial.root.join("profile-contents.json");
+        let status = steps::child(
+            "inspect-backup",
+            std::process::Command::new(trial.folder.join("orange-streaming.exe"))
+                .arg("--inspect-backup")
+                .arg(&backup)
+                .arg(&report)
+                .env("LOCALAPPDATA", data),
+            Duration::from_secs(90),
+        )?;
+        if !status.success() {
+            return Err("installed backup summary failed".into());
+        }
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(report)?)?;
+        let c = &v["contents"];
+        if c["sessions"].as_u64().unwrap_or(0) < recordings as u64
+            || c["recording_entries"] != recordings
+            || c["character_packs"] != 1
+            || c["local_rooms"].as_u64().unwrap_or(0) == 0
+            || c["studio_rooms"] != 1
+            || c["saved_scenes"].as_u64().unwrap_or(0) < 2
+            || v["includes_recording_files"] != false
+            || v["includes_studio_targets"] != false
+        {
+            return Err("installed backup summary did not match the fixture".into());
+        }
+        eprintln!("Installed contents {v}");
+    }
     fs::rename(
         data.join("Orange Streaming"),
         trial.root.join("original-profile"),
     )?;
     if !command("--restore-profile")? {
         return Err("installed restore failed".into());
+    }
+    if data
+        .join("Orange Streaming/SceneStudio/publish-targets.dpapi")
+        .exists()
+    {
+        return Err("studio targets included in restored profile".into());
     }
     eprintln!("Installed backup, verification, overwrite refusal and isolated restore passed");
     Ok(())
