@@ -193,8 +193,30 @@ pub(super) struct Requirements<'a> {
     pub model: Option<&'a str>,
 }
 
+pub(super) fn frozen<'a>(
+    show: &'a Row,
+    draft: &'a orange_program::team::Draft,
+) -> Requirements<'a> {
+    Requirements {
+        team: show.get("team"),
+        room: show.get("room"),
+        route: show.get("route"),
+        scene: show.get("scene_digest"),
+        capture: show.get("needs_capture"),
+        default_actor: if show.get::<_, Option<&str>>("asset_digest").is_none() {
+            show.get("default_actor_digest")
+        } else {
+            None
+        },
+        voice: show.get("required_voice"),
+        speech: !draft.opening.trim().is_empty() || !draft.rundown.items.is_empty(),
+        model: show.get("preferred_model"),
+    }
+}
+
 // Internal identity is required for selection but never serialized.
 pub(super) struct Candidate {
+    pub transfer_ready: bool,
     pub runner: Option<String>,
     pub worker: Worker,
 }
@@ -266,7 +288,7 @@ pub(super) async fn candidates(
 ) -> Result<Vec<Candidate>, tokio_postgres::Error> {
     // Keep capability rows separate, even for two supervisors on one node.
     let rows=tx.query("SELECT n.id AS node,n.name,t.draining,cap.slot_available IS FALSE AS full_node,
-        w.runner,w.actor_digest,w.runner IS NOT NULL AS online,coalesce(w.scene_protocol,0) AS protocol,
+        w.runner,w.actor_digest,coalesce(w.transfer_ready,false) AS transfer_ready,w.runner IS NOT NULL AS online,coalesce(w.scene_protocol,0) AS protocol,
         w.bound_scene IS NOT DISTINCT FROM $5::text AS bound,
         CASE WHEN $6::text IS NULL THEN jsonb_array_length(w.voices)>0
             ELSE w.voices @> jsonb_build_array(jsonb_build_object('id',$6::text)) END AS voice_ok,
@@ -282,6 +304,7 @@ pub(super) async fn candidates(
     Ok(rows
         .into_iter()
         .map(|row| Candidate {
+            transfer_ready: row.get("transfer_ready"),
             runner: row.get("runner"),
             worker: worker(&row, req),
         })

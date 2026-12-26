@@ -34,6 +34,8 @@ While yielding to a matching peer, a supervisor commits its heartbeat without in
 
 A change to the live model report never evicts the current publisher. The decision stored for an earlier generation stays intact. The preference neither bypasses quotas nor causes model calls. Missing reports do not give a worker priority. If no worker can meet the normal playout conditions, the show remains subject to the existing queue and expiry rules.
 
+An administrator can also [move a live show to another node](node-transfers.md). The destination list reports matches for the preferred tag. Transfers follow recovery policy and do not wait for a model.
+
 ## API
 
 Use the existing authenticated team endpoint. The optional field is inside `booking`. The caller must be a team operator or administrator.
@@ -63,8 +65,8 @@ The standard suite runs with `cargo test --workspace --locked`. The [dispatch fi
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.108/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.109/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.109/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.110/orange-team-server.exe).Path
 $env:ORANGE_TEST_DISPATCH_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```

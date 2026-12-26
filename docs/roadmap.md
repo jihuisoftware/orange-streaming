@@ -196,6 +196,8 @@
 
 **0.2.109** · [Model preference](model-dispatch.md) connects the team booking check to optional initial dispatch. Each candidate must match the frozen show on its own. A bounded wait preserves fallback, and incident recovery bypasses the preference. Each generation retains its decision separately from current model availability.
 
+**0.2.110** · [Live node transfers](node-transfers.md) let administrators move a sending team show between eligible nodes. The receiver acknowledges before the owner closes its sender. The next generation keeps the frozen booking, honours protected startup and records its assignment separately. This operation reconnects all destinations.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

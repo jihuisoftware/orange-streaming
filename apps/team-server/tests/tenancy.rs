@@ -104,8 +104,9 @@ async fn call(client: &Client, url: &str, token: &str, op: Value) -> (StatusCode
     )
 }
 async fn ok(client: &Client, url: &str, token: &str, op: Value) -> Value {
+    let method = op["operation"].as_str().unwrap_or("unknown").to_owned();
     let (status, body) = call(client, url, token, op).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::OK, "team operation {method}");
     body["data"].clone()
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -235,6 +236,7 @@ async fn isolated_database(endurance: bool) {
                 | "15"
                 | "16"
                 | "17"
+                | "18"
         ) {
             Some((
                 version.trim() == "2",
@@ -506,6 +508,17 @@ async fn isolated_database(endurance: bool) {
     eprintln!(
         "Two PostgreSQL teams, scoped events and drafts, concurrent edit, role downgrade and persisted revocation passed."
     );
+    if let Some(tools) = std::env::var_os("ORANGE_TEST_TRANSFER_TOOLS") {
+        scheduling::transfer::verify(
+            &dsn,
+            &client,
+            &url,
+            dir.path(),
+            &PathBuf::from(tools),
+            b_key,
+        )
+        .await;
+    }
     if let Some(tools) = std::env::var_os("ORANGE_TEST_DISPATCH_TOOLS") {
         scheduling::dispatch::verify(&dsn, &client, &url, dir.path(), &PathBuf::from(tools)).await;
     }

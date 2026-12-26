@@ -146,6 +146,7 @@ impl Output {
     }
 }
 struct Job {
+    transfer_ready: bool,
     actor_digest: Option<String>,
     bound_scene: Option<String>,
     scene_protocol: i32,
@@ -202,6 +203,7 @@ async fn claim(
         runner,
         now,
         Capabilities {
+            transfer_ready: out.short_lease,
             scene_protocol: out.scene_protocol,
             bound_scene: grant,
             actor_digest: out.actor_digest.as_deref(),
@@ -209,6 +211,14 @@ async fn claim(
     )
     .await?;
     leases::reap(&tx, team, now).await?;
+    if out.short_lease
+        && crate::schedule::transfer::acknowledge(&tx, team, route, node, runner)
+            .await
+            .map_err(|_| "transfer acknowledgement failed")?
+    {
+        tx.commit().await?;
+        return Ok(None);
+    }
     let row = tx
         .query_opt(
             "SELECT id,draft::text,asset_digest,(SELECT a.name FROM os_assets a
@@ -228,6 +238,9 @@ async fn claim(
         AND NOT EXISTS(SELECT 1 FROM os_show_voices v WHERE v.id=s.id AND v.required_voice IS NOT NULL AND (s.scene_digest IS NULL OR s.attempts=0)
           AND NOT EXISTS(SELECT 1 FROM os_node_workers w WHERE w.route=$1 AND w.node=$3 AND w.runner=$4
              AND w.voices @> jsonb_build_array(jsonb_build_object('id',v.required_voice))))
+        AND NOT EXISTS(SELECT 1 FROM os_node_transfers t WHERE t.schedule=s.id AND t.generation=s.attempts
+            AND t.phase='released' AND t.released_at>clock_timestamp()-interval '3 seconds'
+            AND (t.target<>$3 OR t.receiver IS DISTINCT FROM $4))
         AND starts<=$2 AND ends>$2 ORDER BY starts,id LIMIT 1 FOR UPDATE",
             &[&route, &now,&node,&runner,&out.actor_digest,&out.scene_protocol,&grant],
         )
@@ -276,6 +289,7 @@ async fn claim(
         return Ok(Some(Job {
             actor_digest: out.actor_digest.clone(),
             bound_scene: grant.map(str::to_owned),
+            transfer_ready: out.short_lease,
             scene_protocol: out.scene_protocol,
             scene: row.get(4),
             backup: row.get(5),
@@ -294,6 +308,7 @@ async fn claim(
 // The row update both grants the next lease and orders it against a concurrent stop.
 enum Grant {
     Continue(Option<Value>),
+    Transfer,
     Stop,
     Lost,
 }
@@ -330,6 +345,7 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
             &job.runner,
             now,
             Capabilities {
+                transfer_ready: job.transfer_ready,
                 scene_protocol: job.scene_protocol,
                 bound_scene: job.bound_scene.as_deref(),
                 actor_digest: job.actor_digest.as_deref(),
@@ -339,11 +355,20 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
         media.usage.persist(&tx, job.id, job.generation).await?;
         crate::control::record_resources(&tx, job.id, job.generation, &media.status).await?;
         crate::quality::record(&tx, job.id, job.generation, media.quality.as_ref()).await?;
-        Grant::Continue(if media.sent {
-            crate::control::next(&tx, job.id, job.generation, &media.status, media.ack).await?
+        if media.sent
+            && job.transfer_ready
+            && crate::schedule::transfer::release_ready(&tx, job.id, job.generation)
+                .await
+                .map_err(|_| "transfer validation failed")?
+        {
+            Grant::Transfer
+        } else if media.sent {
+            Grant::Continue(
+                crate::control::next(&tx, job.id, job.generation, &media.status, media.ack).await?,
+            )
         } else {
-            None
-        })
+            Grant::Continue(None)
+        }
     } else {
         let requested: bool = tx
             .query_one(
@@ -364,7 +389,8 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
     let changed=tx.execute(
         "UPDATE os_schedules SET state=CASE WHEN $2='asset_unavailable' THEN 'failed' WHEN $2='ended' AND NOT sent AND state='stopping' THEN 'cancelled'
           WHEN $2='ended' AND NOT sent THEN 'failed'
-          WHEN $2='interrupted' AND state!='stopping' AND ends>floor(extract(epoch from clock_timestamp())) THEN 'queued'
+          WHEN $2 IN ('interrupted','transferred') AND state!='stopping' AND ends>floor(extract(epoch from clock_timestamp())) THEN 'queued'
+          WHEN $2='transferred' THEN 'ended'
           ELSE $2 END,granted_at=NULL WHERE id=$1 AND attempts=$3 AND node=$4 AND runner=$5 AND state IN ('starting','sending','stopping')
           AND os_publisher_live(heartbeat,granted_at)",
         &[&job.id, &state,&job.generation,&job.node,&job.runner],
@@ -382,6 +408,11 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
         crate::quality::record(&tx, job.id, job.generation, media.quality.as_ref()).await?;
         tx.execute("DELETE FROM os_live_outputs WHERE schedule=$1", &[&job.id])
             .await?;
+        tx.execute("UPDATE os_node_transfers t SET
+            phase=CASE WHEN $3='transferred' AND t.phase='releasing' AND s.state='queued' THEN 'released' ELSE 'aborted' END,
+            released_at=CASE WHEN $3='transferred' AND t.phase='releasing' AND s.state='queued' THEN clock_timestamp() END
+            FROM os_schedules s WHERE t.schedule=$1 AND t.generation=$2 AND s.id=t.schedule
+            AND t.phase IN ('waiting','ready','releasing')",&[&job.id,&job.generation,&state]).await?;
         tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
             WHERE schedule=$1 AND generation=$2",&[&job.id,&job.generation,&state]).await?;
     }
@@ -416,7 +447,7 @@ async fn play(
                 if *drain.borrow(){return Ok(("interrupted",Media::default()))}
                 match timeout(Duration::from_secs(3),heartbeat(pool,job,route,&Media::default())).await??{
                     Grant::Continue(_)=>{},
-                    Grant::Stop=>return Ok(("ended",Media::default())),
+                    Grant::Stop | Grant::Transfer=>return Ok(("ended",Media::default())),
                     Grant::Lost=>return Ok(("interrupted",Media::default())),
                 }
             }
@@ -529,7 +560,7 @@ async fn play(
     .await??
     {
         Grant::Continue(_) => {}
-        Grant::Stop => return Ok(("ended", Media::default())),
+        Grant::Stop | Grant::Transfer => return Ok(("ended", Media::default())),
         Grant::Lost => return Ok(("interrupted", Media::default())),
     }
     let mut initial = json!({"config":config,"lease_until_ms":initial_until});
@@ -561,6 +592,7 @@ async fn play(
         let pulse = timeout(Duration::from_secs(3), heartbeat(pool, job, route, &status)).await;
         let cue = match pulse {
             Ok(Ok(Grant::Stop)) => break "ended",
+            Ok(Ok(Grant::Transfer)) => break "transferred",
             Ok(Ok(Grant::Continue(cue))) => cue,
             _ => break "interrupted",
         };
@@ -609,6 +641,7 @@ async fn run_profile(pool: &Pool, out: Output) -> Result<()> {
             room: out.profile.room,
             name: &out.profile.name,
             actor_digest: out.actor_digest.as_deref(),
+            transfer_ready: out.short_lease,
             scene_protocol: out.scene_protocol,
             bound_scene: out.local.as_ref().map(|g| g.digest.as_str()),
             fingerprint: &out.fingerprint,

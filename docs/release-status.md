@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.109 交付状态
+# Orange Streaming · 0.2.110 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.110 adds [planned transfers](node-transfers.md) between playout nodes. An administrator selects a destination for one active show. The original worker waits for acknowledgement before closing its media process. Outputs reconnect and scene shows resume under cover. Back up before migrating the team database to schema 19.
 
 Version 0.2.109 adds an optional [model preference](model-dispatch.md) for the first generation of a team presenter show. Other eligible workers can take the show if no match is available. Recovery does not wait for a model. This release migrates team storage to schema 18. Back up before upgrading.
 

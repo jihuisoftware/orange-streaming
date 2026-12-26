@@ -20,6 +20,8 @@ mod nodes;
 mod preview;
 #[path = "scenes.rs"]
 pub(super) mod scenes;
+#[path = "transfer.rs"]
+pub(super) mod transfer;
 
 fn now() -> i64 {
     SystemTime::now()

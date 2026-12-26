@@ -1,5 +1,6 @@
 pub(crate) mod dispatch;
 pub(crate) mod preflight;
+pub(crate) mod transfer;
 use crate::store::{Api, audit, read_room};
 use axum::http::StatusCode;
 use orange_program::team::{Booking, Calendar, Route, Show};
@@ -20,6 +21,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
     let mut attempts: Vec<_> = rows
         .iter()
         .map(|r| orange_program::team::Run {
+            transfers: Vec::new(),
             model_dispatch: dispatch::receipt(r.get(8)),
             output_quality: None,
             resources: Vec::new(),
@@ -34,6 +36,11 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
             restart_ms: r.get::<_, Option<i64>>(7).filter(|n| *n >= 0),
         })
         .collect();
+    for row in tx.query("SELECT generation,receipt::text FROM os_transfer_receipts WHERE team=$1 AND schedule=$2 ORDER BY id DESC LIMIT 100",&[&team,&id]).await.map_err(|_|DB)?{
+        if let Some(run)=attempts.iter_mut().find(|run| run.generation==row.get::<_,i32>(0)){
+            run.transfers.push(serde_json::from_str(row.get(1)).map_err(|_|DB)?);
+        }
+    }
     let changes=tx.query("SELECT generation,revision,receipt,output,sample_48k,elapsed_ms FROM os_scene_changes WHERE schedule=$1 ORDER BY generation DESC,revision DESC LIMIT 200",&[&id]).await.map_err(|_|DB)?;
     for row in changes {
         if let Some(run) = attempts
@@ -88,10 +95,17 @@ const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,end
            EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest AND p.host IS NOT NULL),
            preferred_model,(SELECT x.model_dispatch FROM os_playout_runs x WHERE x.schedule=os_schedules.id AND x.generation=os_schedules.attempts),
            CASE WHEN preferred_model IS NOT NULL AND state IN ('starting','sending') THEN
-             os_model_state(route,node,runner,preferred_model,floor(extract(epoch FROM clock_timestamp()))::bigint) END
+             os_model_state(route,node,runner,preferred_model,floor(extract(epoch FROM clock_timestamp()))::bigint) END,
+           (SELECT h.receipt::text FROM os_transfer_receipts h WHERE h.team=os_schedules.team AND h.schedule=os_schedules.id ORDER BY h.id DESC LIMIT 1)
            FROM os_schedules";
-fn show(row: Row) -> Show {
-    Show {
+fn show(row: Row) -> Api<Show> {
+    Ok(Show {
+        transfer: row
+            .get::<_, Option<&str>>(22)
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| DB)?,
+
         scene_host: row.get(18),
         preferred_model: row.get(19),
         model_dispatch: dispatch::receipt(row.get(20)),
@@ -115,7 +129,7 @@ fn show(row: Row) -> Show {
         state: row.get(9),
         attempts: row.get(10),
         sent: row.get(11),
-    }
+    })
 }
 pub(crate) async fn one(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Show> {
     let query = format!("{SELECT_SHOW} WHERE team=$1 AND id=$2");
@@ -123,6 +137,7 @@ pub(crate) async fn one(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Show> {
         .await
         .map_err(|_| DB)?
         .map(show)
+        .transpose()?
         .ok_or(StatusCode::NOT_FOUND)
 }
 pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calendar> {
@@ -155,7 +170,7 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
         .map_err(|_| DB)?
         .into_iter()
         .map(show)
-        .collect();
+        .collect::<Api<Vec<_>>>()?;
     Ok(Calendar {
         room,
         nodes: crate::nodes::list(tx, team, room).await?,
@@ -280,6 +295,7 @@ pub async fn stop(tx: &Transaction<'_>, team: i64, user: i64, id: i64) -> Api<Sh
         .await
         .map_err(|_| DB)?;
     if affected > 0 {
+        tx.execute("UPDATE os_node_transfers SET phase='aborted' WHERE team=$1 AND schedule=$2 AND phase IN ('waiting','ready','releasing')",&[&team,&id]).await.map_err(|_|DB)?;
         audit(tx, team, user, "show_stop_requested", id, "").await?;
     }
     one(tx, team, id).await

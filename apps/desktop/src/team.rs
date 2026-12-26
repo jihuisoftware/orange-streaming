@@ -92,6 +92,24 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::CONFLICT if matches!(op, Action::SetCapacity { .. }) => {
                 "已有排期需要更高的并发上限，请先调整排期"
             }
+            StatusCode::CONFLICT
+                if matches!(
+                    op,
+                    Action::TransferOptions { .. }
+                        | Action::TransferShow { .. }
+                        | Action::CancelTransfer { .. }
+                ) =>
+            {
+                "场次代次或迁移状态已变，请刷新排期后重新核对"
+            }
+            StatusCode::PRECONDITION_FAILED
+                if matches!(
+                    op,
+                    Action::TransferOptions { .. } | Action::TransferShow { .. }
+                ) =>
+            {
+                "原节点不支持迁移或目标已不可用，请检查节点版本并重新选择"
+            }
             StatusCode::PRECONDITION_FAILED => "该线路没有在线且支持团队场景的执行端",
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::ChooseScenes { .. }) => {
                 "请检查场景的采集绑定、角色和备用场景"
@@ -265,6 +283,7 @@ impl Panel {
                     self.schedule.console = Default::default();
                 }
                 if s.member.role != Role::Admin {
+                    self.schedule.clear_transfer();
                     self.members.clear();
                     self.issued = None;
                     self.confirm_revocation = None;
@@ -377,6 +396,14 @@ impl Panel {
                 if !self.schedule.receive_check(report) {
                     self.status = "排期设置已更改，请重新检查".into();
                 }
+            }
+            Ok(Reply::TransferOptions(data)) => {
+                self.schedule.transfer_options(data);
+            }
+            Ok(Reply::TransferStatus(receipt)) => {
+                self.status = format!("场次 #{} · {}", receipt.show, receipt.phase.label());
+                self.schedule.clear_transfer();
+                self.send(ctx, Action::Calendar { room: receipt.room });
             }
             Ok(Reply::Booking(show)) => {
                 self.schedule.ack();
@@ -700,6 +727,8 @@ impl Panel {
                             "room_created" => "新建房间",
                             "room_updated" => "保存草稿",
                             "node_draining" => "排空团队节点",
+                            "transfer_requested" => "申请迁移播出节点",
+                            "transfer_cancelled" => "取消迁移播出节点",
                             "node_resumed" => "节点恢复接单",
                             "scene_published" => "发布场景版本",
                             "live_cue" => "现场指令",

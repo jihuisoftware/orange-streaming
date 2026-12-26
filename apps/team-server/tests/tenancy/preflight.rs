@@ -61,7 +61,7 @@ pub(super) async fn verify(dsn: &str, c: &Client, url: &str, outsider: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     let route:i64=db.query_one("INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at,actor_digest)
         VALUES($1,$2,'route','private-fingerprint',ARRAY['hidden-endpoint','another-endpoint'],0,$3) RETURNING id",
         &[&team,&room,&actor]).await.unwrap().get(0);

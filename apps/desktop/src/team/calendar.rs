@@ -1,4 +1,5 @@
 mod check;
+mod relocate;
 #[cfg(test)]
 mod tests;
 use chrono::{Local, NaiveDateTime, TimeZone};
@@ -40,6 +41,7 @@ pub struct Editor {
     start: String,
     minutes: u32,
     check: check::Panel,
+    relocate: relocate::Panel,
     request: Option<Booking>,
     stop: Option<i64>,
 }
@@ -60,6 +62,7 @@ impl Default for Editor {
                 .to_string(),
             minutes: 30,
             check: Default::default(),
+            relocate: Default::default(),
             request: None,
             stop: None,
         }
@@ -90,6 +93,14 @@ impl Editor {
     pub fn room(&self) -> Option<i64> {
         self.calendar.as_ref().map(|v| v.room)
     }
+    pub fn transfer_options(&mut self, data: transfer::Options) {
+        if let Some(c) = &self.calendar {
+            self.relocate.receive(data, &c.shows);
+        }
+    }
+    pub fn clear_transfer(&mut self) {
+        self.relocate = Default::default();
+    }
     pub fn invalidate_check(&mut self) {
         self.check.invalidate_report();
     }
@@ -103,6 +114,7 @@ impl Editor {
     }
     pub fn apply(&mut self, data: Calendar) {
         self.preview.reconcile(&data.shows);
+        self.relocate.reconcile(&data.shows);
         if self
             .calendar
             .as_ref()
@@ -427,6 +439,10 @@ impl Editor {
                             local_time(r.began),
                             r.reason.as_deref().unwrap_or("执行中")
                         ));
+                        for t in &r.transfers {
+                            relocate::receipt(ui, t);
+                            ui.weak(format!("申请时间 {}", local_time(t.requested_ms / 1000)));
+                        }
                         if let Some(dispatch) = r.model_dispatch {
                             ui.weak(dispatch.label());
                         }
@@ -472,6 +488,9 @@ impl Editor {
                     local_time(s.starts),
                     local_time(s.ends)
                 ));
+                if let Some(op) = self.relocate.show(ui, s, role, status) {
+                    action = Some(op);
+                }
                 if role != Role::Viewer
                     && matches!(s.state.as_str(), "queued" | "starting" | "sending")
                 {

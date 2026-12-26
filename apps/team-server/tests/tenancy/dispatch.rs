@@ -11,7 +11,7 @@ fn plan(f: &Fixture, key: u64) -> Value {
     op
 }
 
-async fn status(c: &Client, url: &str, f: &Fixture, id: &Value) -> Value {
+pub(super) async fn status(c: &Client, url: &str, f: &Fixture, id: &Value) -> Value {
     let list = ok(
         c,
         url,
@@ -28,14 +28,20 @@ async fn status(c: &Client, url: &str, f: &Fixture, id: &Value) -> Value {
         .clone()
 }
 
-async fn history(c: &Client, url: &str, f: &Fixture, id: &Value) -> Vec<Value> {
+pub(super) async fn history(c: &Client, url: &str, f: &Fixture, id: &Value) -> Vec<Value> {
     ok(c, url, &f.token, json!({"operation":"runs","id":id})).await["attempts"]
         .as_array()
         .unwrap()
         .clone()
 }
 
-async fn stop(c: &Client, url: &str, f: &Fixture, id: &Value, receivers: &mut [Service]) {
+pub(super) async fn stop(
+    c: &Client,
+    url: &str,
+    f: &Fixture,
+    id: &Value,
+    receivers: &mut [Service],
+) {
     ok(
         c,
         url,
@@ -47,7 +53,7 @@ async fn stop(c: &Client, url: &str, f: &Fixture, id: &Value, receivers: &mut [S
     scenes::end(receivers).await;
 }
 
-async fn claims(db: &Db, id: &Value) -> i64 {
+pub(super) async fn claims(db: &Db, id: &Value) -> i64 {
     db.query_one(
         "SELECT count(*) FROM os_live_outputs WHERE schedule=$1",
         &[&id.as_i64().unwrap()],

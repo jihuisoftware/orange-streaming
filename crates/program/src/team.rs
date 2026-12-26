@@ -1,4 +1,5 @@
 pub mod preflight;
+pub mod transfer;
 use crate::rundown::Rundown;
 use serde::{Deserialize, Serialize};
 
@@ -207,6 +208,18 @@ pub enum Action {
     CheckBooking {
         check: preflight::Request,
     },
+    TransferOptions {
+        id: i64,
+        generation: i32,
+    },
+    TransferShow {
+        request: transfer::Request,
+    },
+    CancelTransfer {
+        id: i64,
+        generation: i32,
+        transfer: i64,
+    },
     SetNodeDrain {
         room: i64,
         node: i64,
@@ -268,6 +281,9 @@ impl Action {
             | Self::Book { .. }
             | Self::StopBooking { .. } => Role::Operator,
             Self::SetUsagePolicy { .. }
+            | Self::TransferOptions { .. }
+            | Self::TransferShow { .. }
+            | Self::CancelTransfer { .. }
             | Self::SetNodeDrain { .. }
             | Self::Members
             | Self::Invite { .. }
@@ -292,6 +308,8 @@ impl Action {
                 | Self::StopBooking { .. }
                 | Self::SetCapacity { .. }
                 | Self::SetNodeDrain { .. }
+                | Self::TransferShow { .. }
+                | Self::CancelTransfer { .. }
         )
     }
 }
@@ -325,6 +343,8 @@ pub enum Reply {
     },
     Calendar(Calendar),
     BookingCheck(preflight::Report),
+    TransferOptions(transfer::Options),
+    TransferStatus(transfer::Receipt),
     Booking(Show),
     Workspace(Workspace),
     Room(Room),
@@ -480,6 +500,8 @@ impl ModelDispatch {
 
 #[derive(Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transfers: Vec<transfer::Receipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_dispatch: Option<ModelDispatch>,
     #[serde(default)]
@@ -516,6 +538,8 @@ pub struct Preview {
 pub const PREVIEW_FRESH_MS: u64 = 3000;
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<transfer::Receipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

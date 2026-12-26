@@ -47,6 +47,7 @@ pub struct RouteSpec<'a> {
     pub room: i64,
     pub name: &'a str,
     pub actor_digest: Option<&'a str>,
+    pub transfer_ready: bool,
     pub scene_protocol: i32,
     pub bound_scene: Option<&'a str>,
     pub fingerprint: &'a str,
@@ -59,6 +60,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         room,
         name: route_name,
         actor_digest,
+        transfer_ready,
         scene_protocol,
         bound_scene,
         fingerprint,
@@ -161,6 +163,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         runner,
         now,
         Capabilities {
+            transfer_ready,
             scene_protocol,
             bound_scene,
             actor_digest,
@@ -172,6 +175,7 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
 }
 
 pub struct Capabilities<'a> {
+    pub transfer_ready: bool,
     pub scene_protocol: i32,
     pub bound_scene: Option<&'a str>,
     pub actor_digest: Option<&'a str>,
@@ -186,6 +190,7 @@ pub async fn pulse(
     capabilities: Capabilities<'_>,
 ) -> Result<()> {
     let Capabilities {
+        transfer_ready,
         scene_protocol,
         bound_scene,
         actor_digest,
@@ -205,8 +210,8 @@ pub async fn pulse(
             .transpose()?;
         #[cfg(not(windows))]
         let voices: Option<String> = None;
-        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol,bound_scene,actor_digest) VALUES($1,$2,$3,$4,$5::text::jsonb,$6,$7,$8)",
-            &[&route,&node,&runner,&now,&voices,&scene_protocol,&bound_scene,&actor_digest]).await?;
+        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol,bound_scene,actor_digest,transfer_ready) VALUES($1,$2,$3,$4,$5::text::jsonb,$6,$7,$8,$9)",
+            &[&route,&node,&runner,&now,&voices,&scene_protocol,&bound_scene,&actor_digest,&transfer_ready]).await?;
     }
     Ok(())
 }

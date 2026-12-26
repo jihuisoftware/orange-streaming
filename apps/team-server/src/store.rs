@@ -62,6 +62,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("output_minutes.sql"),
         include_str!("model_checks.sql"),
         include_str!("model_dispatch.sql"),
+        include_str!("node_transfers.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -348,6 +349,19 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         Action::CheckBooking { check } => {
             Reply::BookingCheck(crate::schedule::preflight::inspect(&tx, team, check).await?)
         }
+        Action::TransferOptions { id, generation } => Reply::TransferOptions(
+            crate::schedule::transfer::options(&tx, team, id, generation).await?,
+        ),
+        Action::TransferShow { request } => Reply::TransferStatus(
+            crate::schedule::transfer::request(&tx, team, user.id, request).await?,
+        ),
+        Action::CancelTransfer {
+            id,
+            generation,
+            transfer,
+        } => Reply::TransferStatus(
+            crate::schedule::transfer::cancel(&tx, team, user.id, id, generation, transfer).await?,
+        ),
         Action::Book { booking } => {
             Reply::Booking(crate::schedule::book(&tx, team, user.id, booking).await?)
         }

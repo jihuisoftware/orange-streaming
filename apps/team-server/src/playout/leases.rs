@@ -23,6 +23,8 @@ pub(super) async fn reap(tx: &Transaction<'_>, team: i64, now: i64) -> Result<()
                     FROM stale WHERE x.schedule=stale.id AND x.generation=stale.attempts AND x.ended IS NULL),
         retired AS (DELETE FROM os_node_workers w USING stale
                     WHERE w.route=stale.route AND w.node=stale.node AND w.runner=stale.runner AND w.seen_at<=stale.heartbeat),
+        transfers AS (UPDATE os_node_transfers t SET phase='aborted' FROM stale
+            WHERE t.schedule=stale.id AND t.generation=stale.attempts AND t.phase IN ('waiting','ready','releasing')),
         cleared AS (DELETE FROM os_control_status c USING stale WHERE c.schedule=stale.id AND c.generation=stale.attempts),
         pictures AS (DELETE FROM os_previews p USING stale WHERE p.schedule=stale.id AND p.generation=stale.attempts),
         abandoned AS (UPDATE os_live_cues q SET state=CASE WHEN q.state='claimed' THEN 'unconfirmed' ELSE 'cancelled' END,payload=NULL FROM stale

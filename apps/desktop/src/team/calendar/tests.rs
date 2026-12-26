@@ -43,8 +43,14 @@ fn frame(
     (labels, op)
 }
 
-fn act(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Option<Action> {
-    let (labels, none) = frame(ctx, editor, room, Role::Operator, vec![]);
+fn act_as(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    room: &Room,
+    role: Role,
+    label: &str,
+) -> Option<Action> {
+    let (labels, none) = frame(ctx, editor, room, role, vec![]);
     assert!(none.is_none());
     let pos = labels.into_iter().find(|v| v.0 == label).unwrap().1;
     let press = |pressed| {
@@ -58,12 +64,11 @@ fn act(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Op
             },
         ]
     };
-    assert!(
-        frame(ctx, editor, room, Role::Operator, press(true))
-            .1
-            .is_none()
-    );
-    frame(ctx, editor, room, Role::Operator, press(false)).1
+    assert!(frame(ctx, editor, room, role, press(true)).1.is_none());
+    frame(ctx, editor, room, role, press(false)).1
+}
+fn act(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Option<Action> {
+    act_as(ctx, editor, room, Role::Operator, label)
 }
 fn click(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Action {
     act(ctx, editor, room, label).unwrap()
@@ -178,4 +183,85 @@ fn calendar_checks_are_optional_and_never_submit_or_replace_a_pending_booking() 
     assert!(!labels.iter().any(|(s, _)| s.contains("预计增加")));
     assert!(!editor.receive_check(report));
     assert_eq!(editor.request.unwrap().request_id, booking.request_id);
+}
+
+#[test]
+fn administrator_must_select_then_confirm_a_different_node_for_this_generation() {
+    let room: Room = serde_json::from_value(
+        json!({"id":7,"revision":4,"draft":{"title":"Demo","opening":"","rundown":{}}}),
+    )
+    .unwrap();
+    let current = |generation: i32, receipt: serde_json::Value| {
+        serde_json::from_value::<Calendar>(json!({
+        "room":7,"capacity":2,"routes":[],"shows":[{"id":91,"runner":"fixture","room":7,"route":11,"revision":3,
+            "title":"Frozen","starts":1,"ends":3600,"starts_utc":"","ends_utc":"","state":"sending",
+            "attempts":generation,"sent":true,"transfer":receipt}]
+    })).unwrap()
+    };
+    let mut editor = Editor::default();
+    editor.apply(current(2, serde_json::Value::Null));
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    for role in [Role::Viewer, Role::Operator] {
+        let (labels, action) = frame(&ctx, &mut editor, &room, role, vec![]);
+        assert!(action.is_none());
+        assert!(labels.iter().all(|(s, _)| s != "检查可迁移节点"));
+    }
+    let press = |e: &mut Editor, label: &str| act_as(&ctx, e, &room, Role::Admin, label);
+    assert!(matches!(
+        press(&mut editor, "检查可迁移节点"),
+        Some(Action::TransferOptions {
+            id: 91,
+            generation: 2
+        })
+    ));
+    let options = transfer::Options {
+        show: 91,
+        generation: 2,
+        source: "north".into(),
+        targets: vec![transfer::Target {
+            node: 41,
+            name: "south".into(),
+            eligible: 1,
+            with_model: 0,
+        }],
+    };
+    editor.transfer_options(options.clone());
+    assert!(press(&mut editor, "迁移到 south…").is_none());
+    let confirm = "确认迁移并重连输出";
+    let Some(Action::TransferShow { request: first }) = press(&mut editor, confirm) else {
+        panic!()
+    };
+    let Some(Action::TransferShow { request: retry }) = press(&mut editor, confirm) else {
+        panic!()
+    };
+    assert_eq!(first, retry);
+    assert_eq!((first.show, first.generation, first.target), (91, 2, 41));
+    let pending = json!({"id":17,"show":91,"room":7,"generation":2,"source":"north","target":"south","target_node":41,"phase":"waiting","requested_ms":1000});
+    editor.apply(current(2, pending.clone()));
+    assert!(matches!(
+        press(&mut editor, "取消本次节点迁移"),
+        Some(Action::CancelTransfer {
+            id: 91,
+            generation: 2,
+            transfer: 17
+        })
+    ));
+    let mut finishing = pending;
+    finishing["phase"] = "releasing".into();
+    editor.apply(current(2, finishing));
+    let (labels, _) = frame(&ctx, &mut editor, &room, Role::Admin, vec![]);
+    assert!(
+        labels
+            .iter()
+            .all(|(s, _)| s != "取消本次节点迁移" && s != confirm)
+    );
+    editor.apply(current(3, serde_json::Value::Null));
+    editor.transfer_options(options);
+    let (labels, _) = frame(&ctx, &mut editor, &room, Role::Admin, vec![]);
+    assert!(
+        !labels
+            .iter()
+            .any(|(s, _)| s.contains("south") || s == confirm)
+    );
 }

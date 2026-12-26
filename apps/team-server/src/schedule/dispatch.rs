@@ -1,7 +1,7 @@
 //! Optional first-generation preference. A show may wait for a matching
 //! worker only while it is freshly advertised and fits the frozen show.
 //! No claim, output lock or generation is created while yielding.
-use super::preflight::{Requirements, candidates};
+use super::preflight::{candidates, frozen};
 use orange_program::team::{Draft, ModelDispatch, preflight::ModelState};
 use tokio_postgres::{Row, Transaction};
 
@@ -48,7 +48,7 @@ pub(crate) async fn decide(
     runner: &str,
     now: i64,
 ) -> Result<Decision, tokio_postgres::Error> {
-    let Some(tag) = show.get::<_, Option<&str>>("preferred_model") else {
+    if show.get::<_, Option<&str>>("preferred_model").is_none() {
         return Ok(Decision::Claim(None));
     };
     // Recovery must get the protected programme out quickly, even when
@@ -56,21 +56,7 @@ pub(crate) async fn decide(
     if show.get::<_, i32>("attempts") > 0 {
         return Ok(Decision::Claim(Some(ModelDispatch::Recovery)));
     }
-    let required = Requirements {
-        team: show.get("team"),
-        room: show.get("room"),
-        route: show.get("route"),
-        scene: show.get("scene_digest"),
-        capture: show.get("needs_capture"),
-        default_actor: if show.get::<_, Option<&str>>("asset_digest").is_none() {
-            show.get("default_actor_digest")
-        } else {
-            None
-        },
-        voice: show.get("required_voice"),
-        speech: !draft.opening.trim().is_empty() || !draft.rundown.items.is_empty(),
-        model: Some(tag),
-    };
+    let required = frozen(show, draft);
     let mut matched = false;
     let mut peer = false;
     for candidate in candidates(tx, &required, now).await? {
