@@ -66,3 +66,11 @@ cargo test --workspace --locked --test tenancy -- postgres_membership_revocation
 ```
 
 Inspect the **Transfer evidence** line. The fixture decodes the original and protected outputs, verifies silent backup, checks the three metered generations and confirms that stopping the show releases its claims. Real multi-machine recovery and end-to-end platform playback remain separate acceptance tasks.
+
+To repeat the broader regression recorded in [the release evidence](evidence/windows-0.2.110-node-transfers.json), also set the following before running the same test. This adds the [model dispatch](model-dispatch.md) and [scene failover](booking-checks.md#reproduce-the-local-checks) exercises in the same isolated cluster.
+
+```powershell
+$env:ORANGE_TEST_DISPATCH_TOOLS = $env:ORANGE_TEST_TRANSFER_TOOLS
+$env:ORANGE_TEST_SCENE_TOOLS = $env:ORANGE_TEST_TRANSFER_TOOLS
+$env:ORANGE_TEST_SCHEDULE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/transfers-$([guid]::NewGuid())").FullName
+```

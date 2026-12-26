@@ -1,0 +1,280 @@
+{
+  "schema": 1,
+  "planned_transfer": {
+    "backup_silent": true,
+    "cancelled": true,
+    "claims_after_stop": 0,
+    "cross_team_refused": true,
+    "draining_refused": true,
+    "early_claim_blocked": true,
+    "expired": true,
+    "fallback_frames": [
+      59,
+      59
+    ],
+    "fallback_release_to_send_ms": 3573,
+    "frozen_scene": true,
+    "generations": 3,
+    "idempotent": true,
+    "logical_nodes": 2,
+    "metered_generations": 3,
+    "operator_and_viewer_refused": true,
+    "original_frames": [
+      35,
+      35
+    ],
+    "outputs": 2,
+    "protected_frames": [
+      59,
+      59
+    ],
+    "release_to_sending_ms": 724,
+    "request_to_sending_ms": 1285,
+    "revocation_aborted": true,
+    "same_node_refused": true,
+    "stale_generation_refused": true,
+    "stalled_target_simulated": true,
+    "supervisors_survived": true,
+    "unchanged_end": true,
+    "version": "0.2.110"
+  },
+  "dispatch": {
+    "claims_during_wait": 0,
+    "decisions": [
+      "matched",
+      "recovery",
+      "timeout",
+      "fallback"
+    ],
+    "different_tag_denied": true,
+    "frames": {
+      "fallback": [
+        57,
+        57
+      ],
+      "matched": [
+        40,
+        40
+      ],
+      "recovery": [
+        47,
+        47
+      ],
+      "timeout": [
+        58,
+        58
+      ]
+    },
+    "idempotent_retry": true,
+    "logical_nodes": 2,
+    "outputs": 2,
+    "recovery_sending_after_ms": 9901,
+    "running_report_changed": true,
+    "simulated_inventory": true,
+    "stale_claim_after_secs": 0,
+    "timeout_claim_after_secs": 3,
+    "version": "0.2.110"
+  },
+  "revision": "da24d35513746307a6b9d122ab174b83700fb5ff",
+  "version": "0.2.110",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "previous_team_server": "05efeb3d2aa7254032cdd8e8f2e3dbc6b96e27ed9355f383be106a43b4a0dcf3"
+  },
+  "scope": "Windows development PC with a disposable PostgreSQL cluster. The packaged service migrated the previous schema. Model inventories and the nonresponsive transfer target are synthetic. The normal planned move used two live supervisors on one computer. Real local supervisors, two separate FFmpeg receivers and isolated database records exercise assignment and fallback. Recovery uses FFmpeg receivers on loopback. No production database, physical multi-node test, live platform, device or model acceptance.",
+  "sha256": {
+    "orange-avatar-worker.exe": "e262b3d985c04f01a0034c5759fcf931eeb301750039656f0f298a5b886130bf",
+    "orange-media-worker.exe": "da19ad55beb90f8f313e30c94da6f6f5c61b7d81da9de762ff58212e75b57dd1",
+    "OrangeStreaming-Node-0.2.110-x64.zip": "118d341f91aee57c5bfe694bd69c715ded22365703b8b3f4ee33d1787c7a519b",
+    "portable.json": "cc8bf15d4e36318524e3a69cdfba45ba24afac6b47b49e0fa0f3ae664586dfab",
+    "orange-team-server.exe": "833a4173242adcc5b7258c02192a6b884c6733acb0c19296db4f3a85a5fe2c2e",
+    "orange-streaming.exe": "e97c9f6f5884f17c471170537a31be8962e46f1f84640ff3aaec56009ca22071",
+    "OrangeStreaming-0.2.110-x64.msi": "688c897f143e75b7a8fb4c912cb4e4820b8990b83d52551aded35ec04f97be73"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 571,
+      "failed": 0,
+      "ignored": 186
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "isolated_postgres_test": "postgres_membership_revocation_and_draft_isolation",
+    "desktop_button_test": "administrator_must_select_then_confirm_a_different_node_for_this_generation",
+    "preference_test": "preference_is_explicit_and_scoped_to_the_current_booking",
+    "approval_test": "calendar_checks_are_optional_and_never_submit_or_replace_a_pending_booking",
+    "model_filter_test": "a_local_inventory_can_only_report_the_requested_non_remote_subset"
+  },
+  "migration": {
+    "previous_version": "0.2.109",
+    "previous_schema": 18,
+    "updated_schema": 19,
+    "cancelled_show_billing_preserved": true,
+    "backup_restore": true,
+    "revocation_persisted": true
+  },
+  "booking_check": {
+    "adjacent_peak": 0,
+    "after_cancellation_fen": 0,
+    "after_node_drain": 1,
+    "check_writes": 0,
+    "conflicts": [
+      "room_conflict",
+      "target_conflict",
+      "capacity",
+      "budget"
+    ],
+    "drain_rechecked": true,
+    "estimated_fen": 135,
+    "idempotent_booking": true,
+    "idle_supervisors": 2,
+    "missing_chunk_detected": true,
+    "model_reports_checked": [
+      "not_advertised",
+      "unavailable",
+      "missing",
+      "stale",
+      "present"
+    ],
+    "no_model_probe_by_default": true,
+    "other_team_refused": true,
+    "preflight_opened_output": false,
+    "reserved_fen": 135,
+    "same_worker_eligible": 1,
+    "schema": 19,
+    "split_eligible": 0,
+    "stale_draft_refused": true,
+    "unknown_actor_version_excluded": true,
+    "version": "0.2.110",
+    "viewer_refused": true,
+    "with_model": 1,
+    "workers": 2
+  },
+  "orphan_claim_release_ms": 9592,
+  "scene_playout": {
+    "backup": "9fb5abc9299d3ab0b5cbcee5d2b09d4b2865a81c05b05e3cc30479ea98a5c0a3",
+    "backup_0": 160,
+    "backup_1": 160,
+    "backup_preview_samples": [
+      76800,
+      76800
+    ],
+    "damaged_0": 94,
+    "damaged_1": 94,
+    "default_0": 163,
+    "default_1": 163,
+    "default_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 13,
+        "pending": false,
+        "receipt": 7,
+        "revision": 1,
+        "sample_48k": 84480
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": false,
+        "elapsed_ms": 37,
+        "pending": false,
+        "receipt": 8,
+        "revision": 2,
+        "sample_48k": 176640
+      }
+    ],
+    "generations": 2,
+    "host_0": 247,
+    "host_1": 247,
+    "host_switch": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 29,
+        "pending": false,
+        "receipt": 4,
+        "revision": 1,
+        "sample_48k": 155520
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 34,
+        "pending": false,
+        "receipt": 5,
+        "revision": 2,
+        "sample_48k": 245760
+      }
+    ],
+    "hosted": "637c648f5bb67ce2633805eef2b669f2b9756ca91c50f8f07dbc1599e8848274",
+    "manual": [
+      {
+        "backup": true,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 50,
+        "pending": false,
+        "receipt": 1,
+        "revision": 1,
+        "sample_48k": 153600
+      },
+      {
+        "backup": false,
+        "blocked_by": null,
+        "custom_backup": true,
+        "elapsed_ms": 42,
+        "pending": false,
+        "receipt": 2,
+        "revision": 2,
+        "sample_48k": 243840
+      }
+    ],
+    "metered_frames": [
+      180,
+      160
+    ],
+    "metered_generations": 2,
+    "observed_sending_after_ms": 10087,
+    "old_worker_blocked": true,
+    "preflight": {
+      "backup_complete": true,
+      "idle_workers": 2,
+      "logical_nodes": 2,
+      "outputs": 2,
+      "primary_complete": true
+    },
+    "primary": "3ce6a25004d47ff905f7942661cfad8c3bef938b396deae143abc61825ffecc3",
+    "primary_0": 189,
+    "primary_1": 189,
+    "primary_preview_samples": [
+      115200,
+      115200
+    ],
+    "return_after_takeover": {
+      "backup": false,
+      "blocked_by": null,
+      "custom_backup": true,
+      "elapsed_ms": 51,
+      "pending": false,
+      "receipt": 3,
+      "revision": 1,
+      "sample_48k": 126720
+    },
+    "without_default_actor": true
+  }
+}

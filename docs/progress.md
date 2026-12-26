@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.110 Planned playout node transfers
+
+[Source da24d35](https://github.com/jihuisoftware/orange-streaming/commit/da24d35513746307a6b9d122ab174b83700fb5ff) · [Operator guide and API](node-transfers.md) · [Local transfer and recovery evidence](evidence/windows-0.2.110-node-transfers.json)
+
+- Team administrators can check eligible destinations, select another node and confirm a transfer for one live generation. The original supervisor verifies the receiver and requester before stopping its child. The programme keeps its frozen content, destinations and end time. The transfer reconnects every output and begins scene playout under cover.
+- Two live supervisors on the same Windows PC completed a planned move. Both processes stayed running. The service observed sending 1.285 seconds after the request and 0.724 seconds after the original owner released the show. FFmpeg decoded 35 original frames and 59 backup frames in each orientation. The backup audio was silent.
+- The next transfer simulated an acknowledging process disappearing. The database rejected an early competing claim. An eligible supervisor reported sending after 3.573 seconds, with 59 silent backup frames decoded in each orientation. The journal retained three metered generations. Stopping the show left zero room or destination claims.
+- Tests covered cancellation, an expired request, role revocation between request and release, same-node and draining-node rejection, tenant isolation, generation fences and request retries. The packaged integration run also exercised the four model dispatch decisions, lease expiry, orphan cleanup and damaged-source recovery. Timings describe local service observations, not viewer playback.
+- The service migrated a disposable PostgreSQL database from schema 18 to 19 and retained prior billing history. The Windows portable, unsigned MSI and node ZIP were generated locally. The node executables matched the portable files. 571 default Rust tests passed with 186 ignored, plus four Node checks and the separate PostgreSQL integration test. Strict Clippy passed for Windows and both Apple targets.
+- Actual physical node isolation, account and device trials, long broadcasts, installation, upgrades on deployment machines and native Mac playback remain deferred.
+
 ## 2026-12-27 · 0.2.109 Model preference for team presenter shows
 
 [Source 94aacb0](https://github.com/jihuisoftware/orange-streaming/commit/94aacb0e04ebf1b237ce27b568eb389ff441f8b5) · [Operator guide and API](model-dispatch.md) · [Dispatch and recovery evidence](evidence/windows-0.2.109-model-dispatch.json)
