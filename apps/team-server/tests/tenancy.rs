@@ -234,6 +234,7 @@ async fn isolated_database(endurance: bool) {
                 | "14"
                 | "15"
                 | "16"
+                | "17"
         ) {
             Some((
                 version.trim() == "2",
@@ -505,6 +506,9 @@ async fn isolated_database(endurance: bool) {
     eprintln!(
         "Two PostgreSQL teams, scoped events and drafts, concurrent edit, role downgrade and persisted revocation passed."
     );
+    if let Some(tools) = std::env::var_os("ORANGE_TEST_DISPATCH_TOOLS") {
+        scheduling::dispatch::verify(&dsn, &client, &url, dir.path(), &PathBuf::from(tools)).await;
+    }
     if let Some(tools) = std::env::var_os("ORANGE_TEST_SCENE_TOOLS") {
         scheduling::scenes::verify(&dsn, &client, &url, dir.path(), &PathBuf::from(tools)).await;
     }

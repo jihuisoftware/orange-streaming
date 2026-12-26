@@ -24,7 +24,7 @@ impl From<&Booking> for Request {
             route: b.route,
             start: b.start,
             duration_secs: b.duration_secs,
-            model: String::new(),
+            model: b.preferred_model.clone().unwrap_or_default(),
         }
     }
 }
@@ -57,6 +57,7 @@ impl Request {
             && self.revision == b.revision
             && self.duration_secs == b.duration_secs
             && self.start == b.start
+            && self.model == b.preferred_model.as_deref().unwrap_or_default()
     }
 }
 
@@ -85,6 +86,7 @@ pub enum Obstacle {
     Capture,
     Voice,
     VoiceUnknown,
+    ActorVersion,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

@@ -425,6 +425,8 @@ pub struct CueRecord {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Booking {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_model: Option<String>,
     pub room: i64,
     pub revision: i64,
     pub route: i64,
@@ -455,8 +457,31 @@ pub struct SceneChange {
     pub sample_48k: i64,
     pub elapsed_ms: i64,
 }
+/// Historical decision for one claimed generation, independent of the
+/// currently observed inventory and of actual model calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelDispatch {
+    Matched,
+    Fallback,
+    Timeout,
+    Recovery,
+}
+impl ModelDispatch {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Matched => "接单时已报告指定模型",
+            Self::Fallback => "无可用匹配进程，按普通条件接单",
+            Self::Timeout => "优先等待已结束，按普通条件接单",
+            Self::Recovery => "故障接管不等待模型",
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_dispatch: Option<ModelDispatch>,
     #[serde(default)]
     pub output_quality: Option<crate::output_minutes::Summary>,
     #[serde(default)]
@@ -491,6 +516,12 @@ pub struct Preview {
 pub const PREVIEW_FRESH_MS: u64 = 3000;
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_dispatch: Option<ModelDispatch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_state: Option<preflight::ModelState>,
     #[serde(default)]
     pub scene_host: bool,
     #[serde(default)]

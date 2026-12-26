@@ -154,9 +154,27 @@ pub async fn register(pool: &Pool, spec: RouteSpec<'_>, runner: &str) -> Result<
         &[&route, &node, &now],
     )
     .await?;
-    pulse(&tx, route, node, runner, now, scene_protocol, bound_scene).await?;
+    pulse(
+        &tx,
+        route,
+        node,
+        runner,
+        now,
+        Capabilities {
+            scene_protocol,
+            bound_scene,
+            actor_digest,
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok((route, node))
+}
+
+pub struct Capabilities<'a> {
+    pub scene_protocol: i32,
+    pub bound_scene: Option<&'a str>,
+    pub actor_digest: Option<&'a str>,
 }
 
 pub async fn pulse(
@@ -165,9 +183,13 @@ pub async fn pulse(
     node: i64,
     runner: &str,
     now: i64,
-    scene_protocol: i32,
-    bound_scene: Option<&str>,
+    capabilities: Capabilities<'_>,
 ) -> Result<()> {
+    let Capabilities {
+        scene_protocol,
+        bound_scene,
+        actor_digest,
+    } = capabilities;
     if tx
         .execute(
             "UPDATE os_node_workers SET seen_at=$4 WHERE route=$1 AND node=$2 AND runner=$3",
@@ -183,8 +205,8 @@ pub async fn pulse(
             .transpose()?;
         #[cfg(not(windows))]
         let voices: Option<String> = None;
-        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol,bound_scene) VALUES($1,$2,$3,$4,$5::text::jsonb,$6,$7)",
-            &[&route,&node,&runner,&now,&voices,&scene_protocol,&bound_scene]).await?;
+        tx.execute("INSERT INTO os_node_workers(route,node,runner,seen_at,voices,scene_protocol,bound_scene,actor_digest) VALUES($1,$2,$3,$4,$5::text::jsonb,$6,$7,$8)",
+            &[&route,&node,&runner,&now,&voices,&scene_protocol,&bound_scene,&actor_digest]).await?;
     }
     Ok(())
 }

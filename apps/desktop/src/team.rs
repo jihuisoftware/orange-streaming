@@ -100,7 +100,7 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
                 "请核对开播时间、时长、模型标签和团队服务版本"
             }
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Book { .. }) => {
-                "请核对场景与角色版本、开播时间、时长和节目单。排期须在未来 366 天内"
+                "请核对场景、角色、模型标签、开播时间和节目单。排期须在未来 366 天内"
             }
             StatusCode::CONFLICT => "版本或成员状态已变化，请重新打开记录；团队须保留一名管理员",
             StatusCode::NOT_FOUND => "团队中找不到该记录",

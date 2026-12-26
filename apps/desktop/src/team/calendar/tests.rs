@@ -43,7 +43,7 @@ fn frame(
     (labels, op)
 }
 
-fn click(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Action {
+fn act(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Option<Action> {
     let (labels, none) = frame(ctx, editor, room, Role::Operator, vec![]);
     assert!(none.is_none());
     let pos = labels.into_iter().find(|v| v.0 == label).unwrap().1;
@@ -63,9 +63,75 @@ fn click(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> 
             .1
             .is_none()
     );
-    frame(ctx, editor, room, Role::Operator, press(false))
-        .1
-        .unwrap()
+    frame(ctx, editor, room, Role::Operator, press(false)).1
+}
+fn click(ctx: &egui::Context, editor: &mut Editor, room: &Room, label: &str) -> Action {
+    act(ctx, editor, room, label).unwrap()
+}
+
+#[test]
+fn preference_is_explicit_and_scoped_to_the_current_booking() {
+    let room: Room = serde_json::from_value(
+        json!({"id":7,"revision":4,"draft":{"title":"Test","opening":"","rundown":{}}}),
+    )
+    .unwrap();
+    let mut editor = Editor {
+        immediate: true,
+        ..Default::default()
+    };
+    editor.apply(serde_json::from_value(json!({"room":7,"capacity":2,"routes":[{"id":11,"name":"Test route","online":true}],"shows":[]})).unwrap());
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let toggle = "本次优先由已安装该模型的执行端开播";
+    let submit = "提交已保存版本 4 的播出排期";
+    let (empty, _) = frame(&ctx, &mut editor, &room, Role::Operator, vec![]);
+    assert!(!empty.iter().any(|(label, _)| label == toggle));
+    assert!(act(&ctx, &mut editor, &room, "完整本地标签，例如 demo:3b").is_none());
+    frame(
+        &ctx,
+        &mut editor,
+        &room,
+        Role::Operator,
+        vec![egui::Event::Text("fixture:3b".into())],
+    );
+    let Action::CheckBooking { check } = click(&ctx, &mut editor, &room, "检查排期条件")
+    else {
+        panic!()
+    };
+    assert_eq!(check.model, "fixture:3b");
+    let Action::Book { booking: original } = click(&ctx, &mut editor, &room, submit) else {
+        panic!()
+    };
+    assert!(original.preferred_model.is_none());
+    assert!(
+        serde_json::to_value(&original)
+            .unwrap()
+            .get("preferred_model")
+            .is_none()
+    );
+    assert!(act(&ctx, &mut editor, &room, toggle).is_none());
+    let Action::Book { booking: preferred } = click(&ctx, &mut editor, &room, submit) else {
+        panic!()
+    };
+    assert_ne!(original.request_id, preferred.request_id);
+    assert_eq!(preferred.preferred_model.as_deref(), Some("fixture:3b"));
+    editor.invalidate_check();
+    assert_eq!(
+        editor.check.preferred_model().as_deref(),
+        Some("fixture:3b")
+    );
+    let Action::Book { booking: repeat } = click(&ctx, &mut editor, &room, submit) else {
+        panic!()
+    };
+    assert_eq!(repeat.request_id, preferred.request_id);
+    editor.minutes += 1;
+    let Action::Book { booking: changed } = click(&ctx, &mut editor, &room, submit) else {
+        panic!()
+    };
+    assert!(changed.preferred_model.is_none());
+    assert!(act(&ctx, &mut editor, &room, toggle).is_none());
+    editor.ack();
+    assert!(editor.check.preferred_model().is_none());
 }
 
 #[test]

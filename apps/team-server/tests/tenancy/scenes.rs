@@ -122,7 +122,7 @@ pub(crate) async fn restored(c: &Client, url: &str, read: &str, revoked: &str, h
         StatusCode::UNAUTHORIZED
     );
 }
-async fn end(receivers: &mut [Service]) {
+pub(super) async fn end(receivers: &mut [Service]) {
     let until = Instant::now() + Duration::from_secs(12);
     for s in receivers {
         while s.0.try_wait().unwrap().is_none() {
@@ -131,7 +131,7 @@ async fn end(receivers: &mut [Service]) {
         }
     }
 }
-fn decode(tools: &Path, path: &Path, args: &[&str]) -> Vec<u8> {
+pub(super) fn decode(tools: &Path, path: &Path, args: &[&str]) -> Vec<u8> {
     let result = Command::new(tools.join("ffmpeg"))
         .args(["-v", "error", "-nostdin", "-xerror", "-i"])
         .arg(path)

@@ -273,6 +273,15 @@ impl Panel {
                 .char_limit(2000),
         );
         ui.label("执行端已安装的 Ollama 模型");
+        if let Some(tag) = &s.preferred_model {
+            if s.model_state == Some(orange_program::team::preflight::ModelState::Present) {
+                if ui.button(format!("填入排期模型 · {tag}")).clicked() {
+                    self.model.clone_from(tag);
+                }
+            } else {
+                ui.weak("当前未确认排期模型可用，请核对执行端或选择其他本地模型。");
+            }
+        }
         ui.text_edit_singleline(&mut self.model);
         if let Some(feed) = &c.audience
             && let Some(operation) =
@@ -642,6 +651,11 @@ mod tests {
         assert!(
             matches!(select(&mut panel,&show),Action::Audience{show:9,generation:4,operation:AudienceOp::Answer{comment:71,model}} if model=="local-model")
         );
+        let mut preferred = show;
+        preferred.preferred_model = Some("fixture:3b".into());
+        preferred.model_state = Some(orange_program::team::preflight::ModelState::Present);
+        assert!(click(&mut panel, &preferred, "填入排期模型 · fixture:3b").is_none());
+        assert_eq!(panel.model, "fixture:3b");
     }
     #[test]
     #[ignore = "run against the real temporary team service while its fixture show is live"]

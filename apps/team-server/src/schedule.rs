@@ -1,3 +1,4 @@
+pub(crate) mod dispatch;
 pub(crate) mod preflight;
 use crate::store::{Api, audit, read_room};
 use axum::http::StatusCode;
@@ -11,7 +12,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
     one(tx, team, id).await?;
     let rows=tx.query("SELECT x.generation,x.runner,x.began,x.ended,x.reason,n.name,
           floor(extract(epoch FROM x.lost_at-x.last_grant_at)*1000)::bigint,
-          floor(extract(epoch FROM x.first_sent_at-prior.lost_at)*1000)::bigint
+          floor(extract(epoch FROM x.first_sent_at-prior.lost_at)*1000)::bigint,x.model_dispatch
         FROM os_playout_runs x
         LEFT JOIN os_playout_runs prior ON prior.schedule=x.schedule AND prior.generation=x.generation-1
         LEFT JOIN os_nodes n ON n.id=x.node
@@ -19,6 +20,7 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
     let mut attempts: Vec<_> = rows
         .iter()
         .map(|r| orange_program::team::Run {
+            model_dispatch: dispatch::receipt(r.get(8)),
             output_quality: None,
             resources: Vec::new(),
             scene_changes: Vec::new(),
@@ -83,11 +85,17 @@ const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,end
          ELSE state END, attempts,sent,runner,asset_digest,(SELECT v.required_voice FROM os_show_voices v
            WHERE v.id=os_schedules.id),scene_digest,backup_digest,
            (SELECT x.scene_output FROM os_playout_runs x WHERE x.schedule=os_schedules.id AND x.generation=os_schedules.attempts),
-           EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest AND p.host IS NOT NULL)
+           EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest AND p.host IS NOT NULL),
+           preferred_model,(SELECT x.model_dispatch FROM os_playout_runs x WHERE x.schedule=os_schedules.id AND x.generation=os_schedules.attempts),
+           CASE WHEN preferred_model IS NOT NULL AND state IN ('starting','sending') THEN
+             os_model_state(route,node,runner,preferred_model,floor(extract(epoch FROM clock_timestamp()))::bigint) END
            FROM os_schedules";
 fn show(row: Row) -> Show {
     Show {
         scene_host: row.get(18),
+        preferred_model: row.get(19),
+        model_dispatch: dispatch::receipt(row.get(20)),
+        model_state: preflight::model_state(row.get(21)),
         scene_digest: row.get(15),
         backup_digest: row.get(16),
         scene_output: row.get(17),
@@ -194,6 +202,9 @@ pub async fn capacity(tx: &Transaction<'_>, team: i64, user: i64, limit: i32) ->
 }
 pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api<Show> {
     if !(1..=7 * 86400).contains(&b.duration_secs)
+        || b.preferred_model
+            .as_deref()
+            .is_some_and(|tag| !orange_program::team::preflight::valid_model(tag))
         || b.request_id.len() != 32
         || !b.request_id.bytes().all(|v| v.is_ascii_hexdigit())
     {
@@ -201,7 +212,7 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
     }
     if let Some(r) = tx
         .query_opt(
-            "SELECT id,room,route,revision,requested_start,ends-starts FROM os_schedules
+            "SELECT id,room,route,revision,requested_start,ends-starts,preferred_model FROM os_schedules
         WHERE team=$1 AND creator=$2 AND request_id=$3",
             &[&team, &user, &b.request_id],
         )
@@ -209,7 +220,8 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         .map_err(|_| DB)?
     {
         let saved: [i64; 5] = [r.get(1), r.get(2), r.get(3), r.get(4), r.get(5)];
-        if [b.room, b.route, b.revision, b.start, b.duration_secs] != saved {
+        if [b.room, b.route, b.revision, b.start, b.duration_secs] != saved
+            || r.get::<_,Option<&str>>(6)!=b.preferred_model.as_deref() {
             return Err(CONFLICT);
         }
         return one(tx, team, r.get(0)).await;
@@ -219,6 +231,10 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
     let (start, end) = window.window(now).ok_or(BAD)?;
     let source = preflight::source(tx, team, &window, now).await?;
     source.admit()?;
+    if b.preferred_model.is_some() && source.room.asset.is_none() && source.default_digest.is_none()
+    {
+        return Err(BAD);
+    }
     // Only an actual reservation takes destination locks. Re-evaluate
     // conflicts after acquiring every lock, regardless of earlier checks.
     for key in &source.targets {
@@ -242,9 +258,9 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
     let default_digest = source.default_digest.as_deref();
     let targets = &source.targets;
     let draft = serde_json::to_string(&source.room.draft).map_err(|_| BAD)?;
-    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest,default_actor_digest,scene_digest,backup_digest)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11,$12,$13,$14) RETURNING id",
-        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest,&scene,&backup]).await.map_err(|_|DB)?.get(0);
+    let id=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,asset_digest,default_actor_digest,scene_digest,backup_digest,preferred_model)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11,$12,$13,$14,$15) RETURNING id",
+        &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest,&scene,&backup,&b.preferred_model]).await.map_err(|_|DB)?.get(0);
     let warning = crate::billing::reserve(tx, team, id, targets.len()).await?;
     audit(tx, team, user, "show_booked", id, &b.revision.to_string()).await?;
     let mut show = one(tx, team, id).await?;

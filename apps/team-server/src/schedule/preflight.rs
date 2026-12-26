@@ -181,7 +181,36 @@ async fn scene_complete(
     Ok(Some(v))
 }
 
-fn worker(row: Row, s: &Source, request: &Request) -> Worker {
+pub(super) struct Requirements<'a> {
+    pub team: i64,
+    pub room: i64,
+    pub route: i64,
+    pub scene: Option<&'a str>,
+    pub capture: bool,
+    pub default_actor: Option<&'a str>,
+    pub voice: Option<&'a str>,
+    pub speech: bool,
+    pub model: Option<&'a str>,
+}
+
+// Internal identity is required for selection but never serialized.
+pub(super) struct Candidate {
+    pub runner: Option<String>,
+    pub worker: Worker,
+}
+
+pub(super) fn model_state(code: Option<&str>) -> Option<ModelState> {
+    match code? {
+        "not_advertised" => Some(ModelState::NotAdvertised),
+        "stale" => Some(ModelState::Stale),
+        "unavailable" => Some(ModelState::Unavailable),
+        "missing" => Some(ModelState::Missing),
+        "present" => Some(ModelState::Present),
+        _ => None,
+    }
+}
+
+fn worker(row: &Row, req: &Requirements<'_>) -> Worker {
     let mut obstacles = Vec::new();
     let online: bool = row.get("online");
     if !online {
@@ -198,15 +227,18 @@ fn worker(row: Row, s: &Source, request: &Request) -> Worker {
             obstacles.push(Obstacle::Occupied);
         }
         let protocol: i32 = row.get("protocol");
-        if s.room.scene.is_some() && protocol < if s.capture() { 2 } else { 1 } {
+        if req.scene.is_some() && protocol < if req.capture { 2 } else { 1 } {
             obstacles.push(Obstacle::Protocol);
         }
-        if s.capture() && !row.get::<_, bool>("bound") {
+        if req.capture && !row.get::<_, bool>("bound") {
             obstacles.push(Obstacle::Capture);
         }
-        let scheduled_speech = s.actor().is_some()
-            && (!s.room.draft.opening.trim().is_empty() || !s.room.draft.rundown.items.is_empty());
-        if s.voice().is_some() || scheduled_speech {
+        if req.default_actor.is_some()
+            && req.default_actor != row.get::<_, Option<&str>>("actor_digest")
+        {
+            obstacles.push(Obstacle::ActorVersion);
+        }
+        if req.voice.is_some() || req.speech {
             match row.get::<_, Option<bool>>("voice_ok") {
                 Some(false) => obstacles.push(Obstacle::Voice),
                 None => obstacles.push(Obstacle::VoiceUnknown),
@@ -214,19 +246,11 @@ fn worker(row: Row, s: &Source, request: &Request) -> Worker {
             }
         }
     }
-    let model = (online && !request.model.is_empty() && s.actor().is_some()).then(|| {
-        if !row.get::<_, bool>("advertised") {
-            ModelState::NotAdvertised
-        } else if !row.get::<_, bool>("fresh") {
-            ModelState::Stale
-        } else {
-            match row.get::<_, Option<bool>>("installed") {
-                None => ModelState::Unavailable,
-                Some(false) => ModelState::Missing,
-                Some(true) => ModelState::Present,
-            }
-        }
-    });
+    let model = if online {
+        model_state(row.get("model_state"))
+    } else {
+        None
+    };
     Worker {
         node: row.get("node"),
         name: row.get("name"),
@@ -235,33 +259,33 @@ fn worker(row: Row, s: &Source, request: &Request) -> Worker {
     }
 }
 
-async fn workers(
+pub(super) async fn candidates(
     tx: &Transaction<'_>,
-    team: i64,
-    s: &Source,
-    b: &Request,
+    req: &Requirements<'_>,
     now: i64,
-) -> Api<Vec<Worker>> {
-    let digest = s.room.scene.as_ref().map(|scene| scene.digest.as_str());
+) -> Result<Vec<Candidate>, tokio_postgres::Error> {
     // Keep capability rows separate, even for two supervisors on one node.
-    // Combining inventories could create a candidate that does not exist.
     let rows=tx.query("SELECT n.id AS node,n.name,t.draining,cap.slot_available IS FALSE AS full_node,
-        w.runner IS NOT NULL AS online,coalesce(w.scene_protocol,0) AS protocol,
+        w.runner,w.actor_digest,w.runner IS NOT NULL AS online,coalesce(w.scene_protocol,0) AS protocol,
         w.bound_scene IS NOT DISTINCT FROM $5::text AS bound,
         CASE WHEN $6::text IS NULL THEN jsonb_array_length(w.voices)>0
             ELSE w.voices @> jsonb_build_array(jsonb_build_object('id',$6::text)) END AS voice_ok,
         EXISTS(SELECT 1 FROM os_schedules a WHERE a.team=r.team AND a.route=r.route AND a.node=r.node
              AND a.runner=w.runner AND a.state IN ('starting','sending','stopping')) AS busy,
-        coalesce($7::text=ANY(m.requested),false) AS advertised,coalesce(m.checked_at BETWEEN $4::bigint-90 AND $4,false) AS fresh,
-        $7::text=ANY(m.installed) AS installed
+        os_model_state(r.route,r.node,w.runner,$7,$4::bigint) AS model_state
         FROM os_node_routes r JOIN os_nodes n ON n.id=r.node
         JOIN os_node_capacity cap ON cap.id=r.node
         JOIN os_team_nodes t ON t.team=r.team AND t.node=r.node
         LEFT JOIN os_node_workers w ON w.route=r.route AND w.node=r.node AND w.seen_at>=$4::bigint-15
-        LEFT JOIN os_node_model_checks m ON m.route=w.route AND m.node=w.node AND m.runner=w.runner
         WHERE r.team=$1 AND r.room=$2 AND r.route=$3 ORDER BY n.name,w.runner",
-        &[&team,&b.room,&b.route,&now,&digest,&s.voice(),&b.model]).await.map_err(|_|DB)?;
-    Ok(rows.into_iter().map(|row| worker(row, s, b)).collect())
+        &[&req.team,&req.room,&req.route,&now,&req.scene,&req.voice,&req.model]).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Candidate {
+            runner: row.get("runner"),
+            worker: worker(&row, req),
+        })
+        .collect())
 }
 
 pub(crate) async fn inspect(tx: &Transaction<'_>, team: i64, request: Request) -> Api<Report> {
@@ -284,7 +308,35 @@ pub(crate) async fn inspect(tx: &Transaction<'_>, team: i64, request: Request) -
     } else {
         None
     };
-    let workers = workers(tx, team, &source, &request, checked_at).await?;
+    let requirements = Requirements {
+        team,
+        room: request.room,
+        route: request.route,
+        scene: source
+            .room
+            .scene
+            .as_ref()
+            .map(|scene| scene.digest.as_str()),
+        capture: source.capture(),
+        default_actor: if source.room.asset.is_none() {
+            source.default_digest.as_deref()
+        } else {
+            None
+        },
+        voice: source.voice(),
+        speech: source.actor().is_some()
+            && (!source.room.draft.opening.trim().is_empty()
+                || !source.room.draft.rundown.items.is_empty()),
+        model: source
+            .actor()
+            .and_then(|_| (!request.model.is_empty()).then_some(request.model.as_str())),
+    };
+    let workers = candidates(tx, &requirements, checked_at)
+        .await
+        .map_err(|_| DB)?
+        .into_iter()
+        .map(|c| c.worker)
+        .collect();
     Ok(Report {
         request,
         checked_at,

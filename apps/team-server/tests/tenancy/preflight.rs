@@ -61,7 +61,7 @@ pub(super) async fn verify(dsn: &str, c: &Client, url: &str, outsider: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 17);
+    assert_eq!(version, 18);
     let route:i64=db.query_one("INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at,actor_digest)
         VALUES($1,$2,'route','private-fingerprint',ARRAY['hidden-endpoint','another-endpoint'],0,$3) RETURNING id",
         &[&team,&room,&actor]).await.unwrap().get(0);
@@ -142,6 +142,12 @@ pub(super) async fn verify(dsn: &str, c: &Client, url: &str, outsider: &str) {
         VALUES($1,$2,'worker-private-a',$3,'[]',2,$4),
               ($1,$2,'worker-private-b',$3,'[{\"id\":\"fixture-voice\",\"name\":\"Mandarin\",\"language\":\"zh-CN\"}]',2,NULL)",
         &[&route,&node,&(start-3600),&scene]).await.unwrap();
+    db.execute(
+        "UPDATE os_node_workers SET actor_digest=$2 WHERE route=$1",
+        &[&route, &actor],
+    )
+    .await
+    .unwrap();
     let split = check(c, url, key, &op).await;
     assert_eq!(split.issues, [Issue::NoCaptureGrant]);
     assert_eq!(split.ready_workers(), 0);
@@ -207,6 +213,23 @@ pub(super) async fn verify(dsn: &str, c: &Client, url: &str, outsider: &str) {
     assert!(ready.issues.is_empty() && !ready.incomplete_storage());
     assert_eq!(ready.ready_workers(), 1);
     assert_eq!(ready.with_model(), 1);
+    // A route name alone does not prove that this process has the frozen
+    // version of the built-in presenter.
+    db.execute(
+        "UPDATE os_node_workers SET actor_digest=NULL WHERE route=$1 AND runner='worker-private-b'",
+        &[&route],
+    )
+    .await
+    .unwrap();
+    let stale_actor = check(c, url, key, &op).await;
+    assert_eq!(stale_actor.with_model(), 0);
+    assert_eq!(stale_actor.workers[1].obstacles, [Obstacle::ActorVersion]);
+    db.execute(
+        "UPDATE os_node_workers SET actor_digest=$2 WHERE route=$1 AND runner='worker-private-b'",
+        &[&route, &actor],
+    )
+    .await
+    .unwrap();
     assert_eq!(ready.estimate.additional_fen, 135);
     assert_eq!(ready.estimate.committed_fen, 0);
     assert_eq!(counts(&db, team).await, before);
@@ -347,6 +370,12 @@ pub(super) async fn verify(dsn: &str, c: &Client, url: &str, outsider: &str) {
     assert_eq!(live_ready.ready_nodes(), 2);
     assert!(live_ready.issues.is_empty() && !live_ready.presenter);
     assert!(live_ready.workers.iter().all(|w| w.model.is_none()));
+    let invalid_model_booking = json!({"operation":"book","booking":{"room":room2,"route":real_route,"revision":2,
+        "start":0,"duration_secs":60,"request_id":format!("{:032x}",927),"preferred_model":"demo:3b"}});
+    assert_eq!(
+        call(c, url, key, invalid_model_booking).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     let chosen = live_ready.workers[0].node;
     ok(
         c,
@@ -374,7 +403,7 @@ pub(super) async fn verify(dsn: &str, c: &Client, url: &str, outsider: &str) {
     );
     let real_nodes = live_ready.ready_nodes();
     let evidence = json!({"idle_supervisors":real_nodes,"after_node_drain":after_drain.ready_nodes(),"preflight_opened_output":false,
-        "no_model_probe_by_default":true,"schema":version,"version":env!("CARGO_PKG_VERSION"),"workers":ready.workers.len(),
+        "no_model_probe_by_default":true,"unknown_actor_version_excluded":true,"schema":version,"version":env!("CARGO_PKG_VERSION"),"workers":ready.workers.len(),
         "split_eligible":split.ready_workers(),"same_worker_eligible":ready.ready_workers(),"with_model":ready.with_model(),
         "estimated_fen":ready.estimate.additional_fen,"reserved_fen":conflicts.estimate.committed_fen,
         "after_cancellation_fen":released.estimate.committed_fen,"conflicts":conflicts.issues,"adjacent_peak":edge.peak,

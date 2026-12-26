@@ -4,6 +4,7 @@ pub(crate) mod leases;
 mod models;
 mod source;
 mod usage;
+use crate::{nodes::Capabilities, schedule::dispatch};
 use deadpool_postgres::Pool;
 use orange_program::{canvas::Canvas, team::Draft};
 use serde::Deserialize;
@@ -145,6 +146,7 @@ impl Output {
     }
 }
 struct Job {
+    actor_digest: Option<String>,
     bound_scene: Option<String>,
     scene_protocol: i32,
     scene: Option<String>,
@@ -193,12 +195,28 @@ async fn claim(
     )
     .await?;
     let grant = out.local.as_ref().map(|p| p.digest.as_str());
-    crate::nodes::pulse(&tx, route, node, runner, now, out.scene_protocol, grant).await?;
+    crate::nodes::pulse(
+        &tx,
+        route,
+        node,
+        runner,
+        now,
+        Capabilities {
+            scene_protocol: out.scene_protocol,
+            bound_scene: grant,
+            actor_digest: out.actor_digest.as_deref(),
+        },
+    )
+    .await?;
     leases::reap(&tx, team, now).await?;
     let row = tx
         .query_opt(
             "SELECT id,draft::text,asset_digest,(SELECT a.name FROM os_assets a
-            WHERE a.team=s.team AND a.digest=s.asset_digest),s.scene_digest,s.backup_digest FROM os_schedules s WHERE route=$1 AND state='queued'
+            WHERE a.team=s.team AND a.digest=s.asset_digest),s.scene_digest,s.backup_digest,
+            s.team,s.room,s.route,s.starts,s.ends,s.attempts,s.preferred_model,s.default_actor_digest,
+            EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=s.team AND p.digest=s.scene_digest AND p.needs_capture) AS needs_capture,
+            (SELECT v.required_voice FROM os_show_voices v WHERE v.id=s.id) AS required_voice
+            FROM os_schedules s WHERE route=$1 AND state='queued'
         AND (s.scene_digest IS NULL OR $6::integer>=1)
         AND (NOT EXISTS(SELECT 1 FROM os_scenes p WHERE p.team=s.team AND p.digest=s.scene_digest AND p.needs_capture)
           OR ($6::integer>=2 AND (s.scene_digest IS NOT DISTINCT FROM $7::text OR
@@ -221,6 +239,14 @@ async fn claim(
     {
         let id: i64 = row.get(0);
         let draft = serde_json::from_str(row.get::<_, &str>(1))?;
+        let decision = match dispatch::decide(&tx, &row, &draft, node, runner, now).await? {
+            dispatch::Decision::Wait => {
+                // Commit the pulse, but leave the show and all output claims untouched.
+                tx.commit().await?;
+                return Ok(None);
+            }
+            dispatch::Decision::Claim(choice) => choice.map(dispatch::code),
+        };
         let asset_digest = row.get(2);
         let character_name = row
             .get::<_, Option<String>>(3)
@@ -242,12 +268,13 @@ async fn claim(
             "UPDATE os_schedules SET state='starting',heartbeat=$2,attempts=attempts+1,runner=$3,node=$4,granted_at=CASE WHEN $5 THEN clock_timestamp() END WHERE id=$1 RETURNING attempts",
             &[&id,&now,&runner,&node,&out.short_lease]).await?.get(0);
         tx.execute(
-            "INSERT INTO os_playout_runs(schedule,generation,runner,began,node,usage_rejected) VALUES($1,$2,$3,$4,$5,0)",
-            &[&id, &generation, &runner, &now,&node],
+            "INSERT INTO os_playout_runs(schedule,generation,runner,began,node,usage_rejected,model_dispatch) VALUES($1,$2,$3,$4,$5,0,$6)",
+            &[&id, &generation, &runner, &now,&node,&decision],
         )
         .await?;
         tx.commit().await?;
         return Ok(Some(Job {
+            actor_digest: out.actor_digest.clone(),
             bound_scene: grant.map(str::to_owned),
             scene_protocol: out.scene_protocol,
             scene: row.get(4),
@@ -302,8 +329,11 @@ async fn heartbeat(pool: &Pool, job: &Job, route: i64, media: &Media) -> Result<
             job.node,
             &job.runner,
             now,
-            job.scene_protocol,
-            job.bound_scene.as_deref(),
+            Capabilities {
+                scene_protocol: job.scene_protocol,
+                bound_scene: job.bound_scene.as_deref(),
+                actor_digest: job.actor_digest.as_deref(),
+            },
         )
         .await?;
         media.usage.persist(&tx, job.id, job.generation).await?;

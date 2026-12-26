@@ -91,7 +91,7 @@ impl Editor {
         self.calendar.as_ref().map(|v| v.room)
     }
     pub fn invalidate_check(&mut self) {
-        self.check.clear();
+        self.check.invalidate_report();
     }
     pub fn receive_check(&mut self, r: preflight::Report) -> bool {
         self.check.receive(r)
@@ -108,7 +108,7 @@ impl Editor {
             .as_ref()
             .is_none_or(|c| c.room != data.room || c.capacity != data.capacity)
         {
-            self.check.clear();
+            self.check.invalidate_report();
             self.capacity = data.capacity;
         }
         if !data.routes.iter().any(|r| Some(r.id) == self.route) {
@@ -282,7 +282,14 @@ impl Editor {
                             .map(|v| v.timestamp())
                     };
                     let window = start.map(|s| check::window(room, route, s, self.minutes));
-                    if let Some(op) = self.check.show(ui, window.clone(), status) {
+                    let presenter = room.scene.as_ref().map_or_else(
+                        || {
+                            room.asset.is_some()
+                                || cal.routes.iter().any(|r| r.id == route && !r.needs_source)
+                        },
+                        |scene| scene.host.is_some(),
+                    );
+                    if let Some(op) = self.check.show(ui, window.clone(), presenter, status) {
                         action = Some(op);
                     }
                     if ui
@@ -295,10 +302,13 @@ impl Editor {
                         )
                         .clicked()
                     {
-                        if let Some(w) = window {
+                        if let Some(mut w) = window {
+                            let preferred_model = self.check.preferred_model();
+                            w.model = preferred_model.clone().unwrap_or_default();
                             if self.request.as_ref().is_none_or(|b| !w.matches(b)) {
                                 self.request =
                                     crate::production::nonce().ok().map(|request_id| Booking {
+                                        preferred_model,
                                         room: w.room,
                                         revision: w.revision,
                                         route: w.route,
@@ -352,6 +362,15 @@ impl Editor {
                             ui.weak("本次执行使用主场景");
                         }
                         _ => {}
+                    }
+                }
+                if let Some(tag) = &s.preferred_model {
+                    ui.label(format!("计划优先模型 · {tag}"));
+                    if let Some(decision) = s.model_dispatch {
+                        ui.weak(format!("第 {} 代 · {}", s.attempts, decision.label()));
+                    }
+                    if let Some(state) = s.model_state {
+                        ui.label(format!("当前执行端 · {}", check::model_state(state)));
                     }
                 }
                 if let Some(digest) = &s.asset_digest {
@@ -408,6 +427,9 @@ impl Editor {
                             local_time(r.began),
                             r.reason.as_deref().unwrap_or("执行中")
                         ));
+                        if let Some(dispatch) = r.model_dispatch {
+                            ui.weak(dispatch.label());
+                        }
                         if let Some(ms) = r.lease_wait_ms {
                             ui.weak(format!("最后续约至确认失联 {:.2} 秒", ms as f64 / 1000.));
                         }

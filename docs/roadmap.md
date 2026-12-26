@@ -194,6 +194,8 @@
 
 **0.2.108** · [Booking checks](booking-checks.md) assess one saved revision, route and time window before an operator books it. The service checks room and target conflicts, capacity, budget, stored packages and worker capabilities. Optional local model reports are independent of lease renewal. A booking still performs authoritative admission checks.
 
+**0.2.109** · [Model preference](model-dispatch.md) connects the team booking check to optional initial dispatch. Each candidate must match the frozen show on its own. A bounded wait preserves fallback, and incident recovery bypasses the preference. Each generation retains its decision separately from current model availability.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

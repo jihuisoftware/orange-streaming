@@ -6,6 +6,8 @@ use std::{
 use tokio::time::sleep;
 #[path = "billing.rs"]
 mod billing;
+#[path = "dispatch.rs"]
+pub(super) mod dispatch;
 #[path = "endurance.rs"]
 pub(crate) mod endurance;
 #[path = "../../../../tools/test-support/rtmps.rs"]
@@ -125,7 +127,7 @@ async fn fixture(
     let mut profile =
         json!({"team":team,"room":room,"name":"试播线路","destinations":destinations});
     if idx != 19 {
-        profile["actor"] = if idx == 1 {
+        profile["actor"] = if matches!(idx, 1 | 71) {
             "orange-duck"
         } else {
             "copper-fox"

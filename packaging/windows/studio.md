@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.108 内测操作指南
+# Orange Streaming · Windows 0.2.109 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 
@@ -464,7 +464,7 @@ Windows 在按住提问期间准备本机识别器，松开后才送入本次语
 
 ## 团队排期检查
 
-在「团队工作台」打开房间和排期，选择线路、开播时间及时长，点「检查排期条件」。核对冲突、预计预留和可用节点后另行提交。检查不会开播或占用资源。可选模型检查与节点说明见[部署手册](team-service.md#提交前检查排期条件)。
+在「团队工作台」打开房间和排期，选择线路、开播时间及时长，点「检查排期条件」。核对冲突、预计预留和可用节点后另行提交。检查不会开播或占用资源。有虚拟主持的场次可另行勾选[优先匹配问答模型](team-service.md#优先选择具备指定模型的执行端)。可选模型检查与节点说明见[部署手册](team-service.md#提交前检查排期条件)。
 
 ## 团队场景切换
 

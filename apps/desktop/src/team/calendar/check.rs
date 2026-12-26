@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(super) struct Panel {
     model: String,
+    preference: Option<Request>,
     waiting: Option<(Request, Instant)>,
     result: Option<(Report, Instant)>,
 }
@@ -43,13 +44,14 @@ fn reason(o: Obstacle) -> &'static str {
         Obstacle::Draining => "维护中",
         Obstacle::Full => "节点无空位",
         Obstacle::Occupied => "执行端正在播出",
+        Obstacle::ActorVersion => "默认角色版本不匹配或未上报",
         Obstacle::Protocol => "场景协议不兼容",
         Obstacle::Capture => "未绑定所需采集设备",
         Obstacle::Voice => "缺少所需音色",
         Obstacle::VoiceUnknown => "音色清单未知",
     }
 }
-fn model_state(v: ModelState) -> &'static str {
+pub(crate) fn model_state(v: ModelState) -> &'static str {
     match v {
         ModelState::NotAdvertised => "未配置此模型检查",
         ModelState::Stale => "模型报告已过期",
@@ -61,8 +63,18 @@ fn model_state(v: ModelState) -> &'static str {
 
 impl Panel {
     pub fn clear(&mut self) {
+        self.invalidate_report();
+        self.preference = None;
+    }
+
+    // A failed HTTP response may follow a successful transaction. Keep the
+    // submitted preference intact so an unchanged retry reuses the nonce.
+    pub fn invalidate_report(&mut self) {
         self.waiting = None;
         self.result = None;
+    }
+    pub fn preferred_model(&self) -> Option<String> {
+        self.preference.as_ref().map(|r| r.model.clone())
     }
     pub fn receive(&mut self, report: Report) -> bool {
         let Some((expected, at)) = self.waiting.take() else {
@@ -76,6 +88,9 @@ impl Panel {
     }
 
     fn reconcile(&mut self, request: Option<&Request>) {
+        if self.preference.as_ref() != request {
+            self.preference = None;
+        }
         if self
             .waiting
             .as_ref()
@@ -93,6 +108,7 @@ impl Panel {
         &mut self,
         ui: &mut egui::Ui,
         mut request: Option<Request>,
+        presenter: bool,
         status: &mut String,
     ) -> Option<Action> {
         ui.horizontal_wrapped(|ui| {
@@ -107,11 +123,31 @@ impl Panel {
             r.model = self.model.trim().into();
         }
         self.reconcile(request.as_ref());
+        if !presenter {
+            self.preference = None;
+        }
+        if presenter
+            && let Some(r) = request.as_ref()
+            && valid_model(&r.model)
+        {
+            let mut prefer = self.preference.is_some();
+            if ui
+                .checkbox(&mut prefer, "本次优先由已安装该模型的执行端开播")
+                .changed()
+            {
+                self.preference = prefer.then(|| r.clone());
+            }
+            if prefer {
+                ui.weak(
+                    "有匹配进程时，从计划开播时间起最多优先等待 3 秒。无匹配或故障接管时不等待。",
+                );
+            }
+        }
         let check = ui
             .button("检查排期条件")
             .on_hover_text("按已保存的房间版本检查，不创建排期或预留资源。");
         if check.clicked() {
-            self.clear();
+            self.invalidate_report();
             let Some(r) = request else {
                 *status = "请输入有效且唯一的本机开播时间".into();
                 return None;
@@ -180,7 +216,13 @@ fn show_report(ui: &mut egui::Ui, r: &Report, age: Duration) {
                 r.request.model,
                 r.with_model()
             ));
-            ui.weak("仅检查标签。不会启动模型或按该标签分配执行端。");
+            if r.with_model() == 0 {
+                ui.colored_label(
+                    warning,
+                    "当前没有匹配的空闲执行端。开播时如仍无匹配，将按普通条件接单。",
+                );
+            }
+            ui.weak("检查不会启动模型。仅填写标签不会改变分配顺序。");
         } else {
             ui.weak("普通场景不使用主持人和问答模型。");
         }

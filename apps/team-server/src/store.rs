@@ -61,6 +61,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("process_minutes.sql"),
         include_str!("output_minutes.sql"),
         include_str!("model_checks.sql"),
+        include_str!("model_dispatch.sql"),
     ];
     let installed = if exists {
         let rows = tx
