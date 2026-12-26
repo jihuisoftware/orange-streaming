@@ -3,9 +3,8 @@
   "id": 51937745718,
   "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/51937745718",
   "revision": "9cc887e7a6ba5ef0cadd8581d46c0193e22d0a60",
-  "scope": "Hosted synthetic Mac rehearsal and Windows room round trips. No capture devices, live platforms, signing or notarization. Snapshot taken while the separate Windows installer test was running.",
-  "as_of": "2026-12-26T20:21+08:00",
-  "overall": "in_progress",
+  "scope": "Hosted synthetic Mac rehearsal and Windows room round trips. Both Mac trials, Windows export and both Windows readbacks succeeded. The separate Windows x64 job timed out during the installer step. No capture devices, live platforms, signing or notarization.",
+  "overall": "cancelled",
   "jobs": [
     160594191209,
     160594191397,
@@ -20,8 +19,14 @@
       "job": 160594191397,
       "os": "windows",
       "arch": "x86_64",
-      "status": "in_progress",
-      "last_step": "Exercise clean installation, busy upgrade, rollback and removal"
+      "conclusion": "cancelled",
+      "started_at": "2026-12-26T11:35:13Z",
+      "completed_at": "2026-12-26T12:55:13Z",
+      "timeout_minutes": 75,
+      "annotation": "The job has exceeded the maximum execution time of 1h15m0s",
+      "last_observed_step": "Exercise clean installation, busy upgrade, rollback and removal",
+      "step_started_at": "2026-12-26T12:04:50Z",
+      "installer_verified": false
     },
     {
       "job": 160595459488,
