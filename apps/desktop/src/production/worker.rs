@@ -191,6 +191,7 @@ impl Connection {
                 Some("dictation changed" | "scene changed") => "场景或问答状态已变化，请核对后再试",
                 Some("voice busy") => "正在处理另一轮问答，请等待或先打断角色",
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
+                Some("end timer changed") => "定时结束设置已变化或已到时，请核对本场",
                 _ => "操作未生效，请核对当前场景、来源和节目状态后重试",
             });
         }
@@ -244,6 +245,7 @@ pub(crate) struct State {
     pub snapshot: Value,
     pub handing_off: bool,
     pub detached: bool,
+    pub timer_ended: bool,
     received: Option<Instant>,
     operator: Option<Connection>,
     pub loading_slot: Option<String>,
@@ -251,6 +253,9 @@ pub(crate) struct State {
     pub result: Option<Result<()>>,
 }
 impl State {
+    pub(super) fn age(&self) -> Duration {
+        self.received.map(|v| v.elapsed()).unwrap_or_default()
+    }
     pub fn stale(&self) -> bool {
         self.received
             .is_some_and(|received| received.elapsed() > Duration::from_secs(3))
@@ -563,9 +568,25 @@ fn manage(
         connection,
         probe,
         record_only: config["destinations"] == json!([]),
-        root: None,
+        root: config["session"]["room_id"]
+            .as_i64()
+            .and_then(|room| Some((studio_dir()?, room))),
     }
     .run(ctx, state, stop, commands)
+}
+
+fn studio_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(root) = std::env::var_os("ORANGE_OUTPUT_TEST_HOME") {
+        return Some(PathBuf::from(root).join(if cfg!(target_os = "macos") {
+            "Library/Application Support/Orange Streaming/SceneStudio"
+        } else {
+            "Orange Streaming/SceneStudio"
+        }));
+    }
+    orange_sessions::user_data()
+        .ok()
+        .map(|v| v.join("SceneStudio"))
 }
 
 struct ControlLoop {
@@ -590,6 +611,22 @@ impl ControlLoop {
             record_only,
             root,
         } = self;
+        let attached = process.is_none();
+        // An expired timer can close the control socket before the next
+        // snapshot. Require a clean journal entry for this exact session,
+        // even if the desktop thinks the countdown has reached zero.
+        let confirmed_end = || {
+            let (Some((dir, room)), Some(id)) = (root.as_ref(), connection.session.as_deref())
+            else {
+                return false;
+            };
+            let Ok(Some(reason)) = orange_sessions::background::clean_reason(dir, *room, id) else {
+                return false;
+            };
+            let timed = reason == "timer_stop";
+            state.lock().unwrap().timer_ended = timed;
+            timed || attached
+        };
         let mut last_good = Instant::now();
         let mut command: Option<Value> = None;
         let mut awaiting: Option<(u64, Instant)> = None;
@@ -598,9 +635,13 @@ impl ControlLoop {
         let mut result = Ok(());
         while !stop.load(Ordering::Acquire) {
             if let Some(p) = process.as_mut()
-                && p.0.try_wait().map_err(|_| CLOSED)?.is_some()
+                && let Some(exit) = p.0.try_wait().map_err(|_| CLOSED)?
             {
-                return Err(CLOSED);
+                return if exit.success() && confirmed_end() {
+                    Ok(())
+                } else {
+                    Err(CLOSED)
+                };
             }
             if let Ok((was_preload, note)) = ready.try_recv() {
                 let mut view = state.lock().unwrap();
@@ -676,6 +717,7 @@ impl ControlLoop {
                         break;
                     }
                 }
+                Err(_) if attached && confirmed_end() => return Ok(()),
                 Err(_) if last_good.elapsed() < Duration::from_secs(6) => {}
                 Err(e) => {
                     result = Err(e);
@@ -717,14 +759,11 @@ impl ControlLoop {
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
-        if let Some((root, room)) = root {
+        if attached {
             // A controller outage must not terminate a previously detached show.
+            let (root, _) = root.as_ref().ok_or(BROKEN)?;
             if result.is_err() && !stop.load(Ordering::Acquire) {
-                // A second window can finish this exact session while the desk
-                // is attached. Do not treat a verified stop as an outage.
-                if let Some(id) = connection.session.as_deref()
-                    && orange_sessions::background::ended_cleanly(&root, room, id).unwrap_or(false)
-                {
+                if confirmed_end() {
                     return Ok(());
                 }
                 return result;
@@ -733,8 +772,13 @@ impl ControlLoop {
             let id = connection.session.as_deref().ok_or(BROKEN)?;
             let until = Instant::now() + Duration::from_secs(25);
             while Instant::now() < until {
-                match orange_sessions::end_reason(&root, id) {
-                    Ok(Some(reason)) if reason == "operator_stop" => return Ok(()),
+                match orange_sessions::end_reason(root, id) {
+                    Ok(Some(reason))
+                        if matches!(reason.as_str(), "operator_stop" | "timer_stop") =>
+                    {
+                        state.lock().unwrap().timer_ended = reason == "timer_stop";
+                        return Ok(());
+                    }
                     Ok(Some(_)) => return Err(CLOSED),
                     _ => thread::sleep(Duration::from_millis(100)),
                 }
@@ -749,6 +793,9 @@ impl ControlLoop {
         }
         p.wait(Duration::from_secs(25))
             .map_err(|_| "输出未正常结束，请检查最后一段录像")?;
+        if result == Err(BROKEN) && confirmed_end() {
+            return Ok(());
+        }
         result
     }
 }

@@ -4,6 +4,7 @@ mod background;
 mod captions;
 mod config;
 mod encode;
+mod end_timer;
 mod handoff;
 mod ingest;
 mod listen;
@@ -45,6 +46,9 @@ enum BackupChoice {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    SetEndTimer {
+        edit: orange_program::end_timer::Edit,
+    },
     ReplaceBackup {
         expected: u64,
         backup: BackupChoice,
@@ -261,6 +265,9 @@ fn snapshot(
     if room.config.mix.is_some() {
         s["mix"] = room.mixer.snapshot();
         s["mix"]["switchable"] = room.local_standby.into();
+    }
+    if let Some(timer) = &room.end_timer {
+        s["end_timer"] = serde_json::json!(timer.snapshot());
     }
     s["recording"] = room.recorder.status();
     s["recording_canvas"] =
@@ -636,6 +643,13 @@ fn control(
                 .apply(room, expected, targets, permit)
                 .unwrap_or_else(|error| serde_json::json!({"error":error})),
             _ => serde_json::json!({"error":"publication unavailable"}),
+        },
+        Command::SetEndTimer { edit } => match &room.end_timer {
+            Some(timer) if !*stop.borrow() => match timer.edit(edit) {
+                Ok(version) => serde_json::json!({"timer_revision":version}),
+                Err(error) => serde_json::json!({"error":error}),
+            },
+            _ => serde_json::json!({"error":"end timer unavailable"}),
         },
         Command::Shutdown => {
             stop.send_replace(true);
@@ -1074,6 +1088,9 @@ async fn worker() -> io::Result<()> {
             "deferred publication requires studio control",
         ));
     }
+    if supervised && config.end_after_secs.is_some() {
+        return Err(io::Error::other("local end timer requires desktop control"));
+    }
     if supervised && config.local_backup.is_some() {
         return Err(io::Error::other("local standby requires desktop control"));
     }
@@ -1209,6 +1226,10 @@ async fn worker() -> io::Result<()> {
         recorder.start(spec).map_err(io::Error::other)?;
     }
     let room = Arc::new(Room {
+        end_timer: history
+            .as_ref()
+            .filter(|_| !supervised && !config.preview_only() && config.control_token.is_some())
+            .map(|journal| end_timer::Timer::new(journal.reporter(), config.end_after_secs)),
         local_standby: !supervised
             && config.session.is_some()
             && config.generated()
@@ -1378,6 +1399,12 @@ async fn worker() -> io::Result<()> {
                     break "worker_error";
                 }
             }
+            _ = end_timer::Timer::wait(room.end_timer.as_ref()) => {
+                if native_session.as_ref().is_some_and(|job|job.is_finished()) || room.recorder.status()["state"]=="failed" {
+                    break "worker_error";
+                }
+                break "timer_stop";
+            }
             _ = stopped.changed() => break "operator_stop",
             _ = tokio::signal::ctrl_c() => break "process_stop",
             Some(_) = clients.join_next() => (),
@@ -1438,7 +1465,7 @@ async fn worker() -> io::Result<()> {
         service.close();
     }
     if let Some(journal) = history.as_mut() {
-        let reason = if independent() && !recording_ok {
+        let reason = if (independent() || reason == "timer_stop") && !recording_ok {
             "worker_error"
         } else {
             reason

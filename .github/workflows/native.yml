@@ -98,6 +98,16 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::deferred::record_then_select_routes_without_restarting_the_programme -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Staged publication .*"connections_before_confirmation":0')) { throw 'Missing staged publishing check' }
+      - name: Check end timers on local and background programmes
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-timers')).FullName
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --test-threads=1 --nocapture --skip detached_scene_seals_recording_and_both_outputs_without_a_desktop production::tests::timed:: relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'End timer regression' }
+          foreach ($marker in 'Cancelled timer .*"operator_stop"', 'Idle timer .*"timer_stop"', 'External timer .*"timer_stop"', 'Paused timer .*"deferred_connections":0', 'desktop_standby_reattaches_and_waits_for_final_recording .*ok') {
+            if (!($report -match $marker)) { throw "Missing timer evidence: $marker" }
+          }
       - name: Check full publishing links and destination-specific RTMPS trust
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

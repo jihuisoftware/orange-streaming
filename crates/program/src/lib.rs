@@ -1,6 +1,7 @@
 //! Renderer-independent controls timed in audio samples since the start of a session.
 pub mod calibration;
 pub mod canvas;
+pub mod end_timer;
 pub mod materials;
 pub mod mix;
 pub mod monitor_feed;

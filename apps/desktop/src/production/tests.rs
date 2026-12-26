@@ -14,6 +14,7 @@ mod publish;
 mod rooms;
 #[cfg(windows)]
 mod saved;
+mod timed;
 use orange_program::scene::transition::Effect;
 use orange_program::scene::{Deck, ImageStore};
 use std::{

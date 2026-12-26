@@ -247,14 +247,21 @@ pub fn inventory(dir: &Path) -> Result<Inventory> {
 
 /// A released lease alone does not establish a clean shutdown.
 pub fn ended_cleanly(dir: &Path, room: i64, id: &str) -> Result<bool> {
+    Ok(clean_reason(dir, room, id)?.is_some())
+}
+
+/// Never infer completion from a refused control connection or a released
+/// locator. A journal entry must belong to this room and session.
+pub fn clean_reason(dir: &Path, room: i64, id: &str) -> Result<Option<String>> {
+    use rusqlite::OptionalExtension;
     let reader = rusqlite::Connection::open_with_flags(
         dir.join("studio.sqlite3"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
     reader.busy_timeout(std::time::Duration::from_millis(500))?;
     reader.pragma_update(None, "trusted_schema", false)?;
-    Ok(reader.query_row("SELECT EXISTS(SELECT 1 FROM broadcasts WHERE room_id=?1 AND id=?2 AND ended IS NOT NULL AND reason='operator_stop')",
-        rusqlite::params![room,id],|row|row.get(0))?)
+    Ok(reader.query_row("SELECT reason FROM broadcasts WHERE room_id=?1 AND id=?2 AND ended IS NOT NULL AND reason IN ('operator_stop','timer_stop')",
+        rusqlite::params![room,id],|row|row.get(0)).optional()?)
 }
 
 #[cfg(test)]

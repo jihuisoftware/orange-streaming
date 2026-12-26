@@ -129,6 +129,7 @@ impl Panel {
         self.recording = None;
         self.review = None;
         self.viewer = Default::default();
+        self.timer = Default::default();
         self.chat = chat::Desk::new(&self.destinations, number);
         self.speaker.new_session();
         self.ending = false;

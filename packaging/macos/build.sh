@@ -135,6 +135,11 @@ test -s "$out/rehearsal/only-record/result.json"
 mkdir "$out/deferred"
 ORANGE_OUTPUT_TEST_HOME="$out/deferred" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::deferred::record_then_select_routes_without_restarting_the_programme -- --ignored --exact --nocapture
 test -s "$out/deferred/staged/verified.json"
+mkdir "$out/timers"
+ORANGE_OUTPUT_TEST_HOME="$out/timers" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::timed:: -- --ignored --test-threads=1 --nocapture --skip detached_scene_seals_recording_and_both_outputs_without_a_desktop
+for trial in timer-cancel timed-external timed-paused; do
+    test -s "$out/timers/$trial/verified.json"
+done
 cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 test -s "$out/output/local/sync.json"

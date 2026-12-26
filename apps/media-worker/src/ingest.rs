@@ -16,6 +16,7 @@ use tokio::sync::{Semaphore, watch};
 use tokio::time::timeout;
 
 pub struct Room {
+    pub end_timer: Option<crate::end_timer::Timer>,
     pub local_handoff: bool,
     pub local_standby: bool,
     pub standby: crate::standby::Standby,

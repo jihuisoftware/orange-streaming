@@ -26,6 +26,7 @@ struct Row {
     key: Key,
     checked: Instant,
     headline: String,
+    timer: Option<orange_program::end_timer::Status>,
     warning: bool,
     source: &'static str,
     inputs: Vec<&'static str>,
@@ -83,6 +84,7 @@ impl Row {
         Ok(Self {
             key,
             checked: Instant::now(),
+            timer: crate::production::end_timer::status(&state),
             headline,
             warning,
             source,
@@ -360,6 +362,9 @@ impl Panel {
                         ui.colored_label(ui.visuals().warn_fg_color, &row.headline);
                     } else if !row.headline.is_empty() {
                         ui.label(&row.headline);
+                    }
+                    if !stale && let Some(timer) = row.timer {
+                        crate::production::end_timer::countdown(ui, timer, row.checked.elapsed());
                     }
                     if !row.inputs.is_empty() {
                         ui.label(format!("节目采集来源 · {}", row.inputs.join("、")));

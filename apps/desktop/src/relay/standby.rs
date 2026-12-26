@@ -456,6 +456,7 @@ mod tests {
                 Some(recording),
                 Some(Mix::default()),
                 Some(preflight::Task {
+                    end_after_secs: Some(60),
                     video: Default::default(),
                     standby: Default::default(),
                     local_backup: Some(orange_program::scene::Scene::new(12, "备用卡".into())),
@@ -480,6 +481,28 @@ mod tests {
             let second = open();
             let live = second.inspect()?.unwrap();
             assert!(live.standby.unwrap().active && live.standby.unwrap().custom_backup);
+            let timer = live.end_timer.unwrap();
+            assert_eq!(timer.revision, 1);
+            assert!((1..=60000).contains(&timer.remaining_ms.unwrap()));
+            let cancel = || {
+                Action::EndTimer(orange_program::end_timer::Edit {
+                    expected: 1,
+                    change: orange_program::end_timer::Change::Cancel,
+                })
+            };
+            assert!(second.execute(cancel(), Some(("0".repeat(32), 0))).is_err());
+            let current = second
+                .execute(cancel(), Some((session.clone(), 0)))?
+                .unwrap()
+                .end_timer
+                .unwrap();
+            assert_eq!(current.revision, 2);
+            assert!(current.remaining_ms.is_none());
+            assert!(
+                second
+                    .execute(cancel(), Some((session.clone(), 0)))
+                    .is_err()
+            );
             let changed = exchange(
                 address,
                 &second.token,
@@ -501,5 +524,15 @@ mod tests {
         assert_eq!(record.recordings.len(), 1);
         assert!(record.recordings[0].complete);
         assert_eq!(record.events.iter().filter(|e| e.2 == "standby").count(), 3);
+        assert_eq!(
+            record.events.iter().filter(|e| e.2 == "end_timer").count(),
+            2
+        );
+        assert_eq!(
+            orange_sessions::end_reason(&profile, &session)
+                .unwrap()
+                .as_deref(),
+            Some("operator_stop")
+        );
     }
 }

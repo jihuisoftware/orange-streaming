@@ -39,6 +39,8 @@ pub struct Config {
     #[serde(default)]
     pub defer_publish: bool,
     #[serde(default)]
+    pub end_after_secs: Option<u32>,
+    #[serde(default)]
     pub control_token: Option<String>,
     #[serde(default)]
     pub control_listen: Option<SocketAddr>,
@@ -136,6 +138,15 @@ impl Config {
 
     pub fn validate(&self) -> Result<(), &'static str> {
         self.video.validate()?;
+        if let Some(seconds) = self.end_after_secs
+            && (!(1..=orange_program::end_timer::MAX_SECONDS).contains(&seconds)
+                || self.session.is_none()
+                || self.team_switch.is_some()
+                || self.preview_only()
+                || self.control_token.is_none())
+        {
+            return Err("定时结束需要有效的本机场次、输出和倒计时时长");
+        }
         if self.defer_publish
             && (self.recording.is_none()
                 || self.destinations.is_empty()

@@ -297,6 +297,13 @@ impl Entry {
         // Only these fields are safe to persist. Never serialize raw monitor or command objects.
         let note = if let Some(source) = v["source"].as_str() {
             Some(("source".into(), source.into()))
+        } else if let Some(timer) = v.get("end_timer_event") {
+            let event: orange_program::end_timer::Event =
+                serde_json::from_value(timer.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some(("end_timer".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(end) = v["ingest_end"].as_str() {
             let reason = match end {
                 "publisher" => "上游已发送结束指令",
@@ -1221,7 +1228,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         let detail = r.get::<_, String>(4)?;
         let mut row = serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
             "destination":aliases.get(&r.get::<_,String>(2)?),"kind":kind});
-        if kind == "video_input" {
+        if kind == "end_timer" {
+            if let Ok(timer) = serde_json::from_str::<orange_program::end_timer::Event>(&detail)
+                && timer.valid()
+            {
+                row["detail"] = timer.description().into();
+                row["end_timer"] = serde_json::to_value(timer)?;
+            } else {
+                row["detail"] = "定时记录不可读".into();
+            }
+        } else if kind == "video_input" {
             // Do not copy raw JSON from the database into diagnostics.
             if let Ok(input) =
                 serde_json::from_str::<orange_program::scene::capture::health::Event>(&detail)

@@ -612,7 +612,16 @@ impl History {
                         ui.label(destination);
                     }
                     ui.label(label(kind));
-                    if kind == "video_input" {
+                    if kind == "end_timer" {
+                        if let Ok(timer) =
+                            serde_json::from_str::<orange_program::end_timer::Event>(detail)
+                            && timer.valid()
+                        {
+                            ui.label(timer.description());
+                        } else {
+                            ui.weak("定时记录不可读");
+                        }
+                    } else if kind == "video_input" {
                         if let Ok(input) = serde_json::from_str::<
                             orange_program::scene::capture::health::Event,
                         >(detail)
@@ -641,6 +650,8 @@ fn label(value: &str) -> &str {
         "resumed" => "接回后台",
         "ended" => "结束",
         "operator_stop" => "手动下播",
+        "timer_stop" => "定时结束",
+        "end_timer" => "本场倒计时",
         "process_stop" => "进程正常退出",
         "worker_lost" => "进程异常退出",
         "worker_error" => "后台错误",

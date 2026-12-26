@@ -59,6 +59,7 @@ enum StartSource {
 }
 
 enum Action {
+    EndTimer(orange_program::end_timer::Edit),
     MediaControl(u64, u64, u32, orange_program::scene::media::Transport),
     DisconnectAudioInputs,
     SwitchInput(crate::production::inputs::Request),
@@ -137,6 +138,8 @@ impl Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    end_timer: Option<orange_program::end_timer::Status>,
     #[serde(default)]
     ingest: Value,
     #[serde(default)]
@@ -235,6 +238,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "monitor active" => "请先停止节目监听再更换系统声音",
             "audio input unavailable" | "invalid audio input" => "新音频设备不可用，请重新选择",
             "mix changed" => "节目混音已被其他窗口修改，请核对后重试",
+            "end timer changed" => "定时结束设置已变化或已到时，请核对本场",
             "本场未绑定虚拟形象" => "本场未绑定虚拟形象，请在开播前准备角色场景",
             "场景与本场角色版本不同" => "本场角色版本已固定，请使用同一版本的角色",
             "角色预加载失败，请检查素材和渲染进程" => {
@@ -301,6 +305,9 @@ impl Manager {
             "control_listen":self.address,"control_token":self.token,"destinations":dest});
         if let Some(recording) = recording {
             config["recording"] = json!(recording);
+        }
+        if let Some(seconds) = check.as_ref().and_then(|c| c.end_after_secs) {
+            config["end_after_secs"] = seconds.into();
         }
         if generated && let Some(request) = &check {
             config["standby"] = json!(request.standby);
@@ -431,6 +438,7 @@ impl Manager {
                 }
                 request
             }
+            Action::EndTimer(edit) => json!({"command":"set_end_timer","edit":edit}),
             Action::ViewerCheck(check) => json!({"command":"viewer_check","check":check}),
             Action::Review(id, text) => json!({"command":"review","generation":id,"text":text}),
             Action::Script(id, revision, operation) => {
@@ -484,7 +492,7 @@ impl Manager {
                 if let Some(reason) =
                     orange_sessions::end_reason(&dir, &id).map_err(io::Error::other)?
                 {
-                    return if reason == "operator_stop" {
+                    return if matches!(reason.as_str(), "operator_stop" | "timer_stop") {
                         Ok(None)
                     } else {
                         Err(io::Error::other("本场异常结束，请检查场次记录与录像"))
@@ -506,6 +514,7 @@ type Job = (Action, Option<(String, u64)>);
 
 pub struct Relay {
     planner: crate::production::capacity::Planner,
+    timer: crate::production::end_timer::Panel,
     capture_scope: orange_capture::Scope,
     video: video::Panel,
     preflight: preflight::Panel,
@@ -601,6 +610,7 @@ impl Relay {
         Self {
             preflight: Default::default(),
             planner: Default::default(),
+            timer: Default::default(),
             video: Default::default(),
             starting: false,
             capture_scope: orange_capture::Scope::new(&manager.token, manager.executable.clone()),
@@ -673,6 +683,7 @@ impl Relay {
                 Ok(snapshot) => {
                     if self.starting && snapshot.is_some() {
                         self.recording.started();
+                        self.timer = Default::default();
                         self.auto_host = false;
                         self.pattern = None;
                         self.mixer.take();
@@ -723,6 +734,7 @@ impl Relay {
                         self.review_id = None;
                         self.handoff.reset();
                         self.standby.reset();
+                        self.timer.clear_review();
                         self.end = None;
                         self.review_text.clear();
                         self.question.clear();
@@ -904,6 +916,17 @@ impl Relay {
                 );
             }
             let mut action = self.recording.controls(ui, snapshot, generated, self.busy);
+            if let (Some(id), Some(timer)) = (snapshot.session_id.as_deref(), snapshot.end_timer)
+                && let Some(edit) = self.timer.live(
+                    ui,
+                    id,
+                    timer,
+                    snapshot.received.elapsed(),
+                    !self.busy && self.end.is_none(),
+                )
+            {
+                action = Some(Action::EndTimer(edit));
+            }
             if let Some(Action::StopRecording(run)) = action {
                 self.end = Some(standby::End::Recording(run));
                 action = None;
@@ -1566,6 +1589,7 @@ impl Relay {
             if source == Source::Scene && draft.is_none() {
                 ui.weak("请先确认场景已保存，采集来源、素材和预览都已就绪。");
             }
+            self.timer.setup(ui);
             self.preflight.show(ui, &mut self.planner);
             let check_only = ui
                 .add_enabled(ready && !self.busy, egui::Button::new("开播前检查"))
@@ -1696,6 +1720,7 @@ impl Relay {
                         let mix = generated.then(|| Box::new(self.mixer.selection()));
                         let check = self.preflight.task(
                             check_only,
+                            self.timer.seconds(),
                             self.video.profile.clone(),
                             self.standby.slate.clone(),
                             self.standby.backup.selected.clone(),

@@ -186,7 +186,8 @@ pub fn inspect(raw: &str) -> Report {
             "invalid programme rundown" | "unapproved material in broadcast snapshot" => {
                 "请检查节目单和资料审核状态"
             }
-            "本机备用场景无效，请重新选择不含采集和角色的场景"
+            "定时结束需要有效的本机场次、输出和倒计时时长"
+            | "本机备用场景无效，请重新选择不含采集和角色的场景"
             | "角色版本与场景不符"
             | "来源中断保护需要本机中控"
             | "备用画面提示语应为 1–24 个可见字符" => reason,
@@ -197,6 +198,16 @@ pub fn inspect(raw: &str) -> Report {
         };
         r.add("配置", Failed, message);
         return r;
+    }
+    if let Some(seconds) = cfg.end_after_secs {
+        r.add(
+            "定时结束",
+            Pass,
+            format!(
+                "媒体进程就绪后 {} 结束本场全部输出",
+                orange_program::end_timer::duration(seconds)
+            ),
+        );
     }
     if cfg.preview_only() {
         r.add("输出", Failed, "请先选择推流或录像输出");

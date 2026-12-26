@@ -6,6 +6,7 @@ pub(crate) mod capacity;
 mod chat;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
+pub(crate) mod end_timer;
 pub(crate) mod external;
 pub(crate) mod host;
 pub(crate) mod inputs;
@@ -124,6 +125,7 @@ pub(crate) struct Panel {
     saved_targets: saved_targets::Local,
     review: Option<Review>,
     planner: capacity::Planner,
+    timer: end_timer::Panel,
     active: Option<worker::Run>,
     chat: chat::Desk,
     viewer: monitor::View,
@@ -256,6 +258,7 @@ impl Panel {
             active: None,
             review: None,
             planner: Default::default(),
+            timer: Default::default(),
             chat: Default::default(),
             viewer: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
@@ -272,6 +275,7 @@ impl Panel {
     }
     pub fn bind_room(&mut self, id: i64, path: &std::path::Path) {
         self.planner = Default::default();
+        self.timer = Default::default();
         self.room_id = id;
         #[cfg(windows)]
         {
@@ -358,6 +362,9 @@ impl Panel {
             if self.staged() {
                 config["defer_publish"] = true.into();
             }
+            if let Some(seconds) = self.timer.seconds() {
+                config["end_after_secs"] = seconds.into();
+            }
             return Ok(config);
         }
         self.profile.validate()?;
@@ -388,6 +395,9 @@ impl Panel {
         });
         if self.staged() {
             config["defer_publish"] = true.into();
+        }
+        if let Some(seconds) = self.timer.seconds() {
+            config["end_after_secs"] = seconds.into();
         }
         if let Some(backup) = &self.backup.selected {
             config["local_backup"] = json!(backup);
@@ -439,6 +449,7 @@ impl Panel {
         if let Some(rec) = &mut self.recording {
             rec.keep_recent = None;
         }
+        self.timer = Default::default();
         self.chat = chat::Desk::new(&self.destinations, 0);
         self.viewer = Default::default();
         #[cfg(any(windows, target_os = "macos"))]
@@ -462,6 +473,7 @@ impl Panel {
         ui.toggle_value(&mut self.open, "录制与推流");
         if !self.open {
             self.publication.cancel();
+            self.timer.clear_review();
         }
         #[cfg(windows)]
         if !self.open {
@@ -491,6 +503,9 @@ impl Panel {
                     },
                 );
                 if !status.stale() {
+                    if let Some(timer) = end_timer::status(&status.snapshot) {
+                        end_timer::countdown(ui, timer, status.age());
+                    }
                     let (label, warn) = dashboard::headline(&status.snapshot);
                     if !label.is_empty() {
                         ui.colored_label(if warn{ui.visuals().warn_fg_color}else{ui.visuals().strong_text_color()},label)
@@ -603,6 +618,7 @@ impl Panel {
                     Ok(()) if s.snapshot["recording"]["state"] == "failed" => {
                         "本场已结束，录像出现错误，请检查最后一段".into()
                     }
+                    Ok(()) if s.timer_ended => "本场已按倒计时结束，媒体进程已完成收尾。".into(),
                     Ok(()) => "本场输出已结束，媒体进程已退出".into(),
                 };
                 self.active = None;
@@ -702,6 +718,7 @@ impl Panel {
                 }
                 if !run.stopping() {
                     if status.stale(){
+                        self.timer.clear_review();
                         self.publication.cancel();
                         self.viewer=Default::default();
                         self.resume=None;
@@ -905,6 +922,7 @@ impl Panel {
     }
 
     fn preflight_settings(&mut self, ui: &mut egui::Ui, editor: &Editor) {
+        self.timer.setup(ui);
         ui.add_space(5.);
         ui.separator();
         ui.vertical_centered(|ui| {
@@ -969,6 +987,12 @@ impl Panel {
                 }
             }
             if report.ready() {
+                if let Some(seconds) = self.timer.seconds() {
+                    ui.strong(format!(
+                        "确认后将在媒体进程就绪 {} 后结束本场。",
+                        orange_program::end_timer::duration(seconds)
+                    ));
+                }
                 if !self.destinations.is_empty() {
                     ui.weak("请逐路核对平台和画幅。开始发送后，如平台后台仍在预览，请按平台提示确认开播，并到观看端核验。");
                 }
@@ -1175,6 +1199,13 @@ impl Panel {
     ) {
         let s = &status.snapshot;
         let Some(run) = &self.active else { return };
+        if let (Some(session), Some(timer)) = (s["session_id"].as_str(), end_timer::status(s))
+            && let Some(edit) = self
+                .timer
+                .live(ui, session, timer, status.age(), !self.ending)
+        {
+            run.send(json!({"command":"set_end_timer","edit":edit}));
+        }
         if self.external {
             external::show(ui, s, run);
             if s["source"] == "publishing" {

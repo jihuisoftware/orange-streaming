@@ -8,6 +8,7 @@ pub(super) struct Task {
     pub local_backup: Option<orange_program::scene::Scene>,
     pub video: orange_program::video::Profile,
     pub check_only: bool,
+    pub end_after_secs: Option<u32>,
     pub result: mpsc::Sender<Report>,
 }
 #[derive(Default)]
@@ -19,6 +20,7 @@ impl Panel {
     pub fn task(
         &mut self,
         check_only: bool,
+        end_after_secs: Option<u32>,
         video: orange_program::video::Profile,
         standby: orange_program::standby::Slate,
         local_backup: Option<orange_program::scene::Scene>,
@@ -28,6 +30,7 @@ impl Panel {
         self.last = None;
         Task {
             check_only,
+            end_after_secs,
             result,
             video,
             standby,
@@ -174,6 +177,7 @@ mod tests {
                 Some(recording),
                 Some(Mix::default()),
                 Some(Task {
+                    end_after_secs: None,
                     video: Default::default(),
                     standby: Default::default(),
                     local_backup: None,
