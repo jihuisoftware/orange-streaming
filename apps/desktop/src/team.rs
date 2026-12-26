@@ -6,6 +6,7 @@ mod console;
 mod nodes;
 mod preview;
 mod quality;
+mod recovery;
 pub(crate) mod scenes;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};

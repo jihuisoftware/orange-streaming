@@ -18,6 +18,8 @@ mod links;
 mod nodes;
 #[path = "preview.rs"]
 mod preview;
+#[path = "recovery.rs"]
+mod recovery;
 #[path = "scenes.rs"]
 pub(super) mod scenes;
 #[path = "transfer.rs"]

@@ -131,7 +131,7 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             "destination":d["destination"],"connection":d["connection"].as_i64().unwrap_or(0),"state":d["state"],
             "transport":d["transport"].as_str().unwrap_or(""),"platform":d["platform"].as_str().unwrap_or("custom"),
             "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"],
-            "source_origin_ms":d["source_origin_ms"],
+            "source_origin_ms":d["source_origin_ms"],"video_age_ms":d["tracks"]["video_age_ms"],
             "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
             "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
         let status = serde_json::json!({"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],

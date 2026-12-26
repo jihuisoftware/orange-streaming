@@ -431,7 +431,7 @@ pub(crate) async fn verify(dsn: &str, c: &Client, url: &str, tmp: &Path, tools: 
     let lost = Instant::now();
     drop(f._agents.remove(owner));
     end(&mut sinks).await;
-    let mut spare = receivers(tools, &root, &servers, "backup");
+    let (mut spare, pictures) = recovery::listeners(tools, &root, &servers, "backup");
     for i in 0..2 {
         report[format!("primary_{i}")] = switched_frames(
             tools,
@@ -460,6 +460,9 @@ pub(crate) async fn verify(dsn: &str, c: &Client, url: &str, tmp: &Path, tools: 
     assert_ne!(recovery["runner"], live["runner"]);
     assert_eq!(recovery["backup_digest"], backup);
     report["observed_sending_after_ms"] = json!(lost.elapsed().as_millis());
+    report["owner_exit_to_decoded_ms"] = recovery::decoded(lost, pictures).await;
+    let marks = recovery::recognize(c, url, &f.token, id, 2, "lease_expired").await;
+    report["lease_expiry_to_report"] = marks.clone();
     let safety = preview::frames(c, url, &f.token, id, 2).await;
     report["backup_preview_samples"] = json!(safety.map(|p| p["sample_48k"].clone()));
     assert_ne!(
@@ -483,6 +486,7 @@ pub(crate) async fn verify(dsn: &str, c: &Client, url: &str, tmp: &Path, tools: 
     wait_state(c, url, &f, id, "ended").await;
     end(&mut spare).await;
     let history = ok(c, url, &f.token, json!({"operation":"runs","id":id})).await;
+    recovery::archived(&history["attempts"][0], "lease_expired", &marks);
     assert_eq!(
         history["attempts"][0]["scene_changes"]
             .as_array()

@@ -237,6 +237,7 @@ async fn isolated_database(endurance: bool) {
                 | "16"
                 | "17"
                 | "18"
+                | "19"
         ) {
             Some((
                 version.trim() == "2",

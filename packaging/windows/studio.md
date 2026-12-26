@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.110 内测操作指南
+# Orange Streaming · Windows 0.2.111 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 
@@ -469,6 +469,8 @@ Windows 在按住提问期间准备本机识别器，松开后才送入本次语
 ## 团队直播迁移
 
 管理员可在正在发送的场次点「检查可迁移节点」，选择目标并单独确认。迁移会重连本场所有推流目标。接管后请先核对静音备用画面及设备，再恢复主场景。详见[节点迁移说明](team-service.md#迁移正在播出的场次)。
+
+接管后，在「团队直播中控」按目标检查首次视频发送报告，再用独立播放器检查画面。能辨认出本代画面时，在「记录实际观看结果」中勾选接管确认。执行历史会分别列出受控接收端和平台观看端的首次确认。详见[核验步骤](team-service.md#核验接管后的画面)。
 
 ## 团队场景切换
 

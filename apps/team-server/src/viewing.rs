@@ -1,5 +1,7 @@
+pub(crate) mod recovery;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
+use orange_program::team::recovery::Recognition;
 use orange_program::viewing::{Check, Delivery, Observation};
 use tokio_postgres::Transaction;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
@@ -36,19 +38,25 @@ pub async fn save(
     show: i64,
     generation: i32,
     check: &Check,
+    recognition: Option<Recognition>,
 ) -> Api<()> {
-    if !check.valid() {
+    if !check.valid() || (recognition.is_some() && (!check.picture || generation < 2)) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     let row=tx.query_opt("SELECT attempts,state,heartbeat>=floor(extract(epoch FROM clock_timestamp()))-3 AND ends>floor(extract(epoch FROM clock_timestamp()))
         FROM os_schedules WHERE team=$1 AND id=$2 FOR UPDATE",&[&team,&show]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
     let old=tx.query_opt(
-        "SELECT generation,data::text FROM os_viewer_checks WHERE schedule=$1 AND member=$2 AND request_id=$3",
+        "SELECT generation,data::text,recognition::text FROM os_viewer_checks WHERE schedule=$1 AND member=$2 AND request_id=$3",
         &[&show,&user,&check.request_id],
     ).await.map_err(|_|DB)?;
     if let Some(old) = old {
         let previous: Check = serde_json::from_str(old.get(1)).map_err(|_| DB)?;
-        if old.get::<_, i32>(0) != generation || previous != *check {
+        let prior: Option<Recognition> = old
+            .get::<_, Option<&str>>(2)
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| DB)?;
+        if old.get::<_, i32>(0) != generation || previous != *check || prior != recognition {
             return Err(StatusCode::CONFLICT);
         }
         return Ok(());
@@ -71,9 +79,23 @@ pub async fn save(
     }) {
         return Err(StatusCode::CONFLICT);
     }
+    if let Some(mark) = recognition {
+        let offers = recovery::offers(tx, team, show, generation).await?;
+        if !offers.get(&check.destination).is_some_and(|offer| {
+            offer.connection == check.connection
+                && offer.expected == mark
+                && offer.accepts(check.receiver)
+        }) {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
+    let recognized = recognition
+        .map(|r| serde_json::to_string(&r))
+        .transpose()
+        .map_err(|_| DB)?;
     let data = serde_json::to_string(check).map_err(|_| DB)?;
-    tx.execute("INSERT INTO os_viewer_checks(schedule,generation,member,request_id,data) VALUES($1,$2,$3,$4,$5::text::jsonb)",
-        &[&show,&generation,&user,&check.request_id,&data]).await.map_err(|_|DB)?;
+    tx.execute("INSERT INTO os_viewer_checks(schedule,generation,member,request_id,data,recognition) VALUES($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb)",
+        &[&show,&generation,&user,&check.request_id,&data,&recognized]).await.map_err(|_|DB)?;
     audit(
         tx,
         team,
@@ -81,12 +103,15 @@ pub async fn save(
         "viewer_check",
         show,
         &format!(
-            "{} · 第 {} 代 · {} #{} · {}",
+            "{} · 第 {} 代 · {} #{} · {}{}",
             check.receiver.label(),
             generation,
             check.destination,
             check.connection,
-            check.result()
+            check.result(),
+            recognition
+                .map(|r| format!(" · 接管确认 {}", r.picture.label()))
+                .unwrap_or_default()
         ),
     )
     .await

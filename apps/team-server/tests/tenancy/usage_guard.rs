@@ -1,5 +1,7 @@
 //! Exercise the real checkpoint statements against an isolated database.
 //! The two fixture generations do not start a worker or publish to a platform.
+#[path = "recovery_guard.rs"]
+mod recovery_guard;
 use super::*;
 use orange_program::usage::{Detail, Report, Sample};
 
@@ -92,7 +94,7 @@ pub(super) async fn verify(dsn: &str, client: &Client, url: &str, outsider: &str
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
         SELECT team,id,'meter-test','meter-test',ARRAY['one','two'],946684800 FROM os_rooms WHERE id=$1
@@ -190,6 +192,7 @@ pub(super) async fn verify(dsn: &str, client: &Client, url: &str, outsider: &str
     assert_eq!(checkpoint(&db, show, 1, &s).await, 0);
     assert_eq!(warning(&db, show, 1, 8, "malformed").await, 0);
     let second = claim(&db, show, 2, "two", 946684806).await;
+    recovery_guard::verify(&db, client, url, key, outsider, show).await;
     assert_eq!(checkpoint(&db, show, 1, &s).await, 0);
     s.sealed = false;
     assert_eq!(checkpoint(&db, show, 2, &s).await, 1);

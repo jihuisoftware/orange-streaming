@@ -1,5 +1,6 @@
 use base64::Engine as _;
 use eframe::egui;
+use orange_program::team::recovery::{Offer, Recognition};
 use orange_program::viewing::{Check, Observation, Receiver};
 use sha2::{Digest, Sha256};
 use std::{
@@ -69,6 +70,7 @@ struct Form {
     picture: Option<bool>,
     sound: Option<bool>,
     attachment: Evidence,
+    recognized: Option<(Receiver, Recognition)>,
 }
 
 #[derive(Default)]
@@ -192,12 +194,25 @@ impl Editor {
         connection: i64,
         current: impl Iterator<Item = &'a Observation>,
     ) -> Option<Check> {
+        self.show_with_recovery(ui, scope, id, connection, current, None)
+            .map(|(check, _)| check)
+    }
+    pub fn show_with_recovery<'a>(
+        &mut self,
+        ui: &mut egui::Ui,
+        scope: &str,
+        id: &str,
+        connection: i64,
+        current: impl Iterator<Item = &'a Observation>,
+        offer: Option<Offer>,
+    ) -> Option<(Check, Option<Recognition>)> {
         let mut platform = false;
         for o in current {
             platform |= o.check.receiver == Receiver::PlatformPlayer;
             ui.label(summary(o));
         }
-        if !platform && connection > 0 {
+        let offer = offer.filter(|o| o.connection == connection);
+        if !platform && connection > 0 && !offer.is_some_and(|o| o.loopback) {
             ui.label("本次连接：平台观看端待核验");
         }
         if self
@@ -224,6 +239,7 @@ impl Editor {
                     picture: None,
                     sound: None,
                     attachment: Evidence::default(),
+                    recognized: None,
                 });
             }
             return None;
@@ -243,6 +259,22 @@ impl Editor {
             ui.selectable_value(&mut f.sound, Some(true), "听到声音");
             ui.selectable_value(&mut f.sound, Some(false), "没有声音");
         });
+        let available = offer.and_then(|o| {
+            let receiver = f.site?;
+            (f.picture == Some(true) && o.accepts(receiver)).then_some((receiver, o.expected))
+        });
+        if f.recognized != available {
+            f.recognized = None;
+        }
+        if let Some((_, expected)) = available {
+            let mut marked = f.recognized.is_some();
+            ui.checkbox(
+                &mut marked,
+                format!("我在观看端辨认出本代接管后的{}", expected.picture.label()),
+            );
+            ui.weak("请核对实际播放内容。若只看到发送状态、预览或无法排除旧画面，请留空。");
+            f.recognized = if marked { available } else { None };
+        }
         f.attachment.show(ui);
         let ready =
             f.site.is_some() && f.picture.is_some() && f.sound.is_some() && f.attachment.ready();
@@ -261,8 +293,9 @@ impl Editor {
                         sound: f.sound?,
                         evidence_sha256: f.attachment.evidence.take(),
                     };
+                    let recognition = f.recognized.map(|(_, v)| v);
                     self.form = None;
-                    return Some(check);
+                    return Some((check, recognition));
                 }
                 Err(_) => f.attachment.error = "无法生成记录编号".into(),
             }

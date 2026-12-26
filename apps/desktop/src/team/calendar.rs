@@ -449,6 +449,9 @@ impl Editor {
                         if let Some(ms) = r.lease_wait_ms {
                             ui.weak(format!("最后续约至确认失联 {:.2} 秒", ms as f64 / 1000.));
                         }
+                        if let Some(recovery) = &r.recovery {
+                            super::recovery::show(ui, r.generation, recovery);
+                        }
                         if let Some(ms) = r.restart_ms {
                             ui.weak(format!(
                                 "上一代确认失联至本代首次上报发送 {:.2} 秒 · 观看端需另行核验",

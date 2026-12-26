@@ -198,6 +198,8 @@
 
 **0.2.110** · [Live node transfers](node-transfers.md) let administrators move a sending team show between eligible nodes. The receiver acknowledges before the owner closes its sender. The next generation keeps the frozen booking, honours protected startup and records its assignment separately. This operation reconnects all destinations.
 
+**0.2.111** · [Playback after recovery](recovery.md) tracks the first video report and explicit receiver confirmations per output and replacement generation. The loopback tests decode both canvases live during transfer, fallback and supervisor loss. Physical node and platform trials remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

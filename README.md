@@ -2,9 +2,9 @@
 
 Orange Streaming is a Rust desktop studio for live production, local recording and multi-destination streaming. Windows x64 is in beta. The macOS build is in development. Ordinary broadcasts run without an avatar, OBS or an AI service.
 
-[Developer guide](CONTRIBUTING.md) · [Team booking checks](docs/booking-checks.md) · [Live node transfers](docs/node-transfers.md) · [Model preference](docs/model-dispatch.md) · [Live cards](docs/live-cards.md) · [Audience polls](docs/audience-polls.md) · [Operator replies](docs/operator-replies.md) · [Card decks](docs/card-decks.md) · [Scene cards](docs/scene-cards.md) · [Narration](docs/scene-narration.md) · [Pet Street room](assets/templates/PetStreet.orange-room) · [Cards only](assets/templates/PetStreet.orange-cards) · [Transition rehearsal](docs/transition-rehearsal.md) · [16-effect sample playlist](assets/templates/TransitionTour.orange-playlist) · [Answer replay checks](docs/answer-replay.md) · [Windows 使用指南](packaging/windows/studio.md)
+[Developer guide](CONTRIBUTING.md) · [Team booking checks](docs/booking-checks.md) · [Live node transfers](docs/node-transfers.md) · [Playback after recovery](docs/recovery.md) · [Model preference](docs/model-dispatch.md) · [Live cards](docs/live-cards.md) · [Audience polls](docs/audience-polls.md) · [Operator replies](docs/operator-replies.md) · [Card decks](docs/card-decks.md) · [Scene cards](docs/scene-cards.md) · [Narration](docs/scene-narration.md) · [Pet Street room](assets/templates/PetStreet.orange-room) · [Cards only](assets/templates/PetStreet.orange-cards) · [Transition rehearsal](docs/transition-rehearsal.md) · [16-effect sample playlist](assets/templates/TransitionTour.orange-playlist) · [Answer replay checks](docs/answer-replay.md) · [Windows 使用指南](packaging/windows/studio.md)
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.110 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.111 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 第一次使用请看[一页开播指南](packaging/windows/studio.md#一页开播指南)。已填好推流目标时可选[仅录不推](docs/studio-output.md#已配置平台时仅录像排练)，用实际节目排练和回放，恢复目标后再次检查并确认开播。 Windows 可按房间[加密保存和选择推流目标](docs/studio-output.md#在本房间复用推流目标)，打开房间时不会自动推流。 如果希望从开场前一直录到下播后，可选[先录像，再启用选定的平台](docs/studio-output.md#先录像再启用选定的平台)。
 
@@ -20,7 +20,7 @@ Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.110 内测�
 
 独立工作台的「录制与推流」现在位于[可调宽度的右栏](docs/studio-output.md#工作台布局)，可同时核对左侧草稿和右侧节目。顶栏显示录像时长和近期有发送进度的目标数。可设置[本场定时结束](docs/studio-output.md#本场定时结束)，并在播出中重新计时或取消。倒计时转入后台后继续运行。预载下一场景后，可[按倒计时或指定媒体片尾自动切入](docs/studio-output.md#安排下一次自动切场)。需要连续切换时可用[场景轮播](docs/studio-output.md#场景轮播)，逐项设置停留时间或按媒体片尾切换。列表可以[保存到房间](docs/studio-output.md#保存到本房间)，随备份恢复或随房间包移交。
 
-团队服务升级到数据库版本 19。管理员可[把正在播出的场次迁移到另一台节点](packaging/windows/team-service.md#迁移正在播出的场次)。迁移会重连推流，场景节目接管后先播静音备用或暂停画面。有虚拟主持的排期可以[优先选择具备指定模型的执行端](packaging/windows/team-service.md#优先选择具备指定模型的执行端)。没有匹配进程时按普通条件接单，故障接管不等待模型。运营人员可在提交前[检查排期条件](packaging/windows/team-service.md#提交前检查排期条件)，核对时段、并发、预计预留、场景和每个执行端的采集、音色与可选模型状态。升级前请备份数据库与线路配置，统一更新团队服务、工作台和节点。可[导出整场逐分钟发送质量并离线核对](packaging/windows/team-service.md#逐目标发送质量与整场导出)。通过[媒体进程资源记录](docs/endurance.md#媒体进程资源记录)，按场次和执行代次查看内存与 CPU 变化。直播中控会提示异常计量，场次账单可按执行节点和代次追溯。可在「用量与账单」或用 `orange-team-server verify-usage` [核对本机 CSV](packaging/windows/team-service.md#核对本机账单)。 Windows 还可在工作台和执行记录中查看 [GPU 内存预算](docs/endurance.md#gpu-内存段与预算)。
+团队服务升级到数据库版本 20。迁移或故障接管后，可在团队中控[逐路核验观看画面](packaging/windows/team-service.md#核验接管后的画面)，在执行历史中分别查看发送报告和观看端确认。管理员可[把正在播出的场次迁移到另一台节点](packaging/windows/team-service.md#迁移正在播出的场次)。迁移会重连推流，场景节目接管后先播静音备用或暂停画面。有虚拟主持的排期可以[优先选择具备指定模型的执行端](packaging/windows/team-service.md#优先选择具备指定模型的执行端)。没有匹配进程时按普通条件接单，故障接管不等待模型。运营人员可在提交前[检查排期条件](packaging/windows/team-service.md#提交前检查排期条件)，核对时段、并发、预计预留、场景和每个执行端的采集、音色与可选模型状态。升级前请备份数据库与线路配置，统一更新团队服务、工作台和节点。可[导出整场逐分钟发送质量并离线核对](packaging/windows/team-service.md#逐目标发送质量与整场导出)。通过[媒体进程资源记录](docs/endurance.md#媒体进程资源记录)，按场次和执行代次查看内存与 CPU 变化。直播中控会提示异常计量，场次账单可按执行节点和代次追溯。可在「用量与账单」或用 `orange-team-server verify-usage` [核对本机 CSV](packaging/windows/team-service.md#核对本机账单)。 Windows 还可在工作台和执行记录中查看 [GPU 内存预算](docs/endurance.md#gpu-内存段与预算)。
 
 在总览或独立场景制作打开「关于与许可」，可查看内置角色署名，按名称、版本或许可搜索随包组件。[组件清单与复核](docs/release-notices.md)
 
@@ -477,8 +477,8 @@ cargo test --locked -p orange-streaming system_playback_advances_mouth_and_accep
 
 ```powershell
 cargo xtask package-portable
-cargo xtask verify-portable .\target\portable-0.2.110
-.\target\portable-0.2.110\orange-streaming.exe --scene-studio --output
+cargo xtask verify-portable .\target\portable-0.2.111
+.\target\portable-0.2.111\orange-streaming.exe --scene-studio --output
 ```
 
 启动直播间总览时省略两个参数。保留整个目录，版本号见 `Cargo.toml`。同名目录已存在时打包命令不会覆盖。不同版本默认使用同一份本机资料，试用新版前先备份，避免同时编辑同一房间。

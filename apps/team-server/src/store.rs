@@ -63,6 +63,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("model_checks.sql"),
         include_str!("model_dispatch.sql"),
         include_str!("node_transfers.sql"),
+        include_str!("recovery.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -296,8 +297,9 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
             id,
             generation,
             check,
+            recognition,
         } => {
-            crate::viewing::save(&tx, team, user.id, id, generation, &check).await?;
+            crate::viewing::save(&tx, team, user.id, id, generation, &check, recognition).await?;
             Reply::Console(crate::control::console(&tx, team, id).await?)
         }
         Action::Audience {

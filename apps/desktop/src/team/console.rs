@@ -94,6 +94,9 @@ impl Panel {
                 ),
             );
         }
+        if let Some(recovery) = &c.recovery {
+            super::recovery::show(ui, c.generation, recovery);
+        }
         for target in &c.delivery {
             let conn = if target.state == "sending" {
                 target.connection
@@ -142,19 +145,30 @@ impl Panel {
                         ui.monospace(hash);
                     });
                 }
-                self.viewer.show(
+                let offer = c
+                    .recovery
+                    .as_ref()
+                    .and_then(|r| {
+                        r.targets
+                            .iter()
+                            .find(|lane| lane.destination == target.destination)
+                    })
+                    .and_then(|lane| lane.offer);
+                self.viewer.show_with_recovery(
                     ui,
                     &format!("{}-{}", s.id, c.generation),
                     &target.destination,
                     conn,
                     current,
+                    offer,
                 )
             });
-            if let Some(check) = result.inner {
+            if let Some((check, recognition)) = result.inner {
                 return Some(Action::ViewerCheck {
                     id: s.id,
                     generation: c.generation,
                     check,
+                    recognition,
                 });
             }
         }
@@ -615,6 +629,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            recovery: None,
             video_progress: vec![],
             output_quality: None,
             resources: None,

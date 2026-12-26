@@ -56,6 +56,15 @@ fn programme_thumbnails_require_the_requested_canvas_and_bounded_jpeg() {
     assert!(thumbnail(&"A".repeat(65537), Canvas::Portrait).is_none());
 }
 fn click(ctx: &egui::Context, form: &mut Editor, connection: i64, label: &str) -> Option<Check> {
+    click_with_offer(ctx, form, connection, label, None).map(|(check, _)| check)
+}
+fn click_with_offer(
+    ctx: &egui::Context,
+    form: &mut Editor,
+    connection: i64,
+    label: &str,
+    offer: Option<Offer>,
+) -> Option<(Check, Option<Recognition>)> {
     let mut saved = None;
     let mut draw = |events| {
         ctx.run(
@@ -69,9 +78,14 @@ fn click(ctx: &egui::Context, form: &mut Editor, connection: i64, label: &str) -
             },
             |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    if let Some(check) =
-                        form.show(ui, "one-show", "main", connection, std::iter::empty())
-                    {
+                    if let Some(check) = form.show_with_recovery(
+                        ui,
+                        "one-show",
+                        "main",
+                        connection,
+                        std::iter::empty(),
+                        offer,
+                    ) {
                         saved = Some(check);
                     }
                 });
@@ -119,6 +133,48 @@ fn observation_requires_explicit_sound_picture_receiver_and_current_connection()
     assert_eq!(saved.connection, 2);
     assert_eq!(saved.receiver, Receiver::PlatformPlayer);
     assert!(!saved.picture && saved.sound);
+}
+#[test]
+fn recovery_needs_a_fresh_positive_identification_at_the_same_receiver() {
+    use orange_program::team::recovery::Picture;
+    let ctx = egui::Context::default();
+    let offer = |revision| {
+        Some(Offer {
+            loopback: true,
+            connection: 4,
+            expected: Recognition {
+                picture: Picture::Backup,
+                revision: Some(revision),
+            },
+        })
+    };
+    for change in ["none", "revision", "receiver", "picture", "positive"] {
+        let mut form = Editor::default();
+        let mut press =
+            |button, revision| click_with_offer(&ctx, &mut form, 4, button, offer(revision));
+        for button in ["记录实际观看结果", "受控接收端", "看到画面", "没有声音"]
+        {
+            press(button, 1);
+        }
+        if change != "none" {
+            press("我在观看端辨认出本代接管后的备用场景", 1);
+        }
+        if change == "receiver" {
+            press("平台观看端", 1);
+            press("受控接收端", 1);
+        }
+        if change == "picture" {
+            press("没有画面", 1);
+            press("看到画面", 1);
+        }
+        let (check, recognition) =
+            press("保存本次观察", if change == "revision" { 2 } else { 1 }).unwrap();
+        assert!(check.picture && !check.sound);
+        assert_eq!(
+            recognition,
+            (change == "positive").then_some(offer(1).unwrap().expected)
+        );
+    }
 }
 #[test]
 fn evidence_hashes_only_finished_nonempty_files_and_honors_cancellation() {

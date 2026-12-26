@@ -190,6 +190,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         }
     }
     Ok(Console {
+        recovery: crate::viewing::recovery::live(tx, team, id, generation).await?,
         video_progress: serde_json::from_value(status["video_progress"].clone())
             .unwrap_or_default(),
         output_quality: serde_json::from_value(status["output_quality"].clone()).ok(),
@@ -275,7 +276,7 @@ pub async fn next(
     ack: Option<(i64, bool)>,
 ) -> Result<Option<Value>, tokio_postgres::Error> {
     if !status.is_null() {
-        tx.execute("INSERT INTO os_control_status VALUES($1,$2,$3::text::jsonb) ON CONFLICT(schedule) DO UPDATE SET generation=excluded.generation,value=excluded.value
+        tx.execute("INSERT INTO os_control_status(schedule,generation,value,received_at) VALUES($1,$2,$3::text::jsonb,clock_timestamp()) ON CONFLICT(schedule) DO UPDATE SET generation=excluded.generation,value=excluded.value,received_at=excluded.received_at
             WHERE os_control_status.generation!=excluded.generation OR os_control_status.value!=excluded.value",&[&id,&generation,&status.to_string()]).await?;
     }
     if let Ok(scene) = serde_json::from_value::<SceneControl>(status["scene_control"].clone())

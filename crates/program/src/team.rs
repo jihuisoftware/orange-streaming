@@ -1,4 +1,5 @@
 pub mod preflight;
+pub mod recovery;
 pub mod transfer;
 use crate::rundown::Rundown;
 use serde::{Deserialize, Serialize};
@@ -166,6 +167,8 @@ pub enum Action {
         id: i64,
         generation: i32,
         check: crate::viewing::Check,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recognition: Option<recovery::Recognition>,
     },
     Audience {
         show: i64,
@@ -376,6 +379,8 @@ pub struct SceneControl {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<recovery::Summary>,
     #[serde(default)]
     pub video_progress: Vec<crate::output_minutes::video::Video>,
     #[serde(default)]
@@ -500,6 +505,8 @@ impl ModelDispatch {
 
 #[derive(Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<recovery::Summary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transfers: Vec<transfer::Receipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

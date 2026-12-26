@@ -18,9 +18,11 @@ pub async fn runs(tx: &Transaction<'_>, team: i64, id: i64) -> Api<orange_progra
         LEFT JOIN os_playout_runs prior ON prior.schedule=x.schedule AND prior.generation=x.generation-1
         LEFT JOIN os_nodes n ON n.id=x.node
         JOIN os_schedules s ON s.id=x.schedule WHERE s.team=$1 AND s.id=$2 ORDER BY x.generation DESC LIMIT 100",&[&team,&id]).await.map_err(|_|DB)?;
+    let mut recoveries = crate::viewing::recovery::summaries(tx, team, id, None).await?;
     let mut attempts: Vec<_> = rows
         .iter()
         .map(|r| orange_program::team::Run {
+            recovery: recoveries.remove(&r.get::<_, i32>(0)),
             transfers: Vec::new(),
             model_dispatch: dispatch::receipt(r.get(8)),
             output_quality: None,

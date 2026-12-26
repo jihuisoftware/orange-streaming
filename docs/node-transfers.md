@@ -14,6 +14,8 @@ Orange Streaming 0.2.110 lets an administrator request a planned transfer for on
 
 A move keeps the booking, its frozen assets and its scheduled end. Acknowledgement is a check of registration and current eligibility. It cannot prove a physical camera still works, a file will decode or a platform will accept the connection. If maintenance will affect other teams, coordinate their nodes and shows separately.
 
+After a transfer, check both canvases using [the recovery panel](recovery.md). The transfer receipt itself only records the sender.
+
 ## What protects the live outputs
 
 The [transfer service](../apps/team-server/src/schedule/transfer.rs) uses the normal team authorization and [worker eligibility checks](../apps/team-server/src/schedule/preflight.rs). Only an active administrator can request or cancel a move. The destination acknowledges from its ordinary claim loop. No output claim or new generation is created at this point.
@@ -35,7 +37,7 @@ For three seconds after a confirmed release, the acknowledging process has prior
 
 ## API and deployment
 
-Back up the team database and private route configuration. Drain old installations and update the service, supervisors and desktop together. Schema 19 adds the receiver capability flag and transfer history. Previous registrations do not automatically qualify. Restart updated supervisors with their matching workers. Rollback requires the matching earlier backup and binaries.
+Back up the team database and private route configuration. Drain old installations and update the service, supervisors and desktop together. Schema 20 adds per-output confirmation. Schema 19 adds the receiver capability flag and transfer history. Previous registrations do not automatically qualify. Restart updated supervisors with their matching workers. Rollback requires the matching earlier backup and binaries.
 
 Use the authenticated `POST /v1/team` endpoint. Read the current show ID and generation from the calendar. The following are three separate request bodies for a hypothetical show.
 
@@ -59,15 +61,15 @@ The default tests cover role-based buttons, explicit confirmation, retry identit
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.109/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.110/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.110/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.111/orange-team-server.exe).Path
 $env:ORANGE_TEST_TRANSFER_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```
 
 Inspect the **Transfer evidence** line. The fixture decodes the original and protected outputs, verifies silent backup, checks the three metered generations and confirms that stopping the show releases its claims. Real multi-machine recovery and end-to-end platform playback remain separate acceptance tasks.
 
-To repeat the broader regression recorded in [the release evidence](evidence/windows-0.2.110-node-transfers.json), also set the following before running the same test. This adds the [model dispatch](model-dispatch.md) and [scene failover](booking-checks.md#reproduce-the-local-checks) exercises in the same isolated cluster.
+To repeat the broader regression recorded in [the release evidence](evidence/windows-0.2.110-node-transfers.json), also set the following before running the same test. This adds the [model dispatch](model-dispatch.md) and [scene failover](booking-checks.md#reproduce-the-checks) exercises in the same isolated cluster.
 
 ```powershell
 $env:ORANGE_TEST_DISPATCH_TOOLS = $env:ORANGE_TEST_TRANSFER_TOOLS

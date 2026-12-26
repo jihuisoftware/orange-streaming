@@ -247,7 +247,7 @@ pub(crate) async fn verify(
         StatusCode::CONFLICT
     );
     scenes::end(&mut original).await;
-    let mut replacement = receivers(tools, &dir, &servers, "replacement");
+    let (mut replacement, frames) = recovery::listeners(tools, &dir, &servers, "replacement");
     let recovered = phase(c, url, &f, id, "sending").await;
     let elapsed = start.elapsed().as_millis();
     assert_eq!(recovered["attempts"], 2);
@@ -277,7 +277,10 @@ pub(crate) async fn verify(
             .all(|a| a.0.try_wait().unwrap().is_none())
     );
     wait_outputs(c, url, &f, id, None).await;
-    sleep(Duration::from_millis(1700)).await;
+    let decoded = recovery::decoded(start, frames).await;
+    let operator = op["token"].as_str().unwrap();
+    let marks = recovery::recognize(c, url, operator, id, 2, "transfer").await;
+    sleep(Duration::from_millis(1200)).await;
     // Simulate a different, eligible receiver disappearing immediately
     // after its acknowledgment. There must be no alternate sender while
     // it holds priority, and automatic recovery must remain possible.
@@ -290,6 +293,7 @@ pub(crate) async fn verify(
     .unwrap();
     let mut next = move_to(id, offline, 729);
     next["request"]["generation"] = 2.into();
+    let fallback_start = Instant::now();
     let lost = ok(c, url, &f.token, next).await;
     db.execute("UPDATE os_node_transfers SET phase='ready',ready_at=clock_timestamp(),receiver='private-receiver'
         WHERE id=$1",&[&lost["id"].as_i64().unwrap()]).await.unwrap();
@@ -319,7 +323,7 @@ pub(crate) async fn verify(
     drop(client.0);
     guard.await.unwrap().unwrap();
     scenes::end(&mut replacement).await;
-    let mut rescue = receivers(tools, &dir, &servers, "fallback");
+    let (mut rescue, frames) = recovery::listeners(tools, &dir, &servers, "fallback");
     let fallback = phase(c, url, &f, id, "fallback").await;
     assert_eq!(fallback["attempts"], 3);
     assert_eq!(fallback["scene_output"], "backup");
@@ -327,11 +331,16 @@ pub(crate) async fn verify(
     let lag = fallback["transfer"]["release_to_send_ms"].as_i64().unwrap();
     assert!(lag >= 3000);
     wait_outputs(c, url, &f, id, None).await;
-    sleep(Duration::from_millis(1600)).await;
+    let rescue_decoded = recovery::decoded(fallback_start, frames).await;
+    let rescue_marks = recovery::recognize(c, url, operator, id, 3, "transfer").await;
+    sleep(Duration::from_millis(1100)).await;
     dispatch::stop(c, url, &f, id, &mut rescue).await;
     assert_eq!(claims(&db, id).await, 0);
     let runs = history(c, url, &f, id).await;
     assert_eq!(runs.len(), 3);
+    recovery::archived(&runs[1], "transfer", &marks);
+    recovery::archived(&runs[0], "transfer", &rescue_marks);
+    assert!(runs[2]["recovery"].is_null());
     assert_eq!(runs[1]["node_name"], target_name);
     assert_eq!(runs[1]["reason"], "transferred");
     assert_eq!(runs[1]["transfers"][0]["phase"], "fallback");
@@ -357,6 +366,10 @@ pub(crate) async fn verify(
         "revocation_aborted":true,"stale_generation_refused":true,"idempotent":true,
         "supervisors_survived":true,"generations":3,"metered_generations":3,"claims_after_stop":0,
         "stalled_target_simulated":true,"early_claim_blocked":true,"fallback_release_to_send_ms":lag,
+        "request_to_decoded_ms":decoded,"release_to_report":marks,
+        "fallback_request_to_decoded_ms":rescue_decoded,"fallback_release_to_report":rescue_marks,
+        "loopback_platform_recognition_rejected":true,"stale_recognition_rejected":true,
+        "ordinary_observation_excluded":true,"first_confirmation_preserved":true,
         "fallback_frames":inspect(tools,&dir,"fallback",true),
         "request_to_sending_ms":elapsed,"release_to_sending_ms":history[0]["release_to_send_ms"],
         "original_frames":inspect(tools,&dir,"original",false),

@@ -285,6 +285,26 @@ async fn claim(
             &[&id, &generation, &runner, &now,&node,&decision],
         )
         .await?;
+        if generation > 1 {
+            // Freeze identifiers and local-only classification in the claim
+            // transaction, including lanes that never connect.
+            let mut targets = Vec::new();
+            for (d, endpoint) in out.profile.destinations.iter().zip(&out.destinations) {
+                let url = reqwest::Url::parse(
+                    endpoint["server"].as_str().ok_or("missing output server")?,
+                )?;
+                let local =
+                    orange_program::output::is_loopback(url.host_str().ok_or("missing host")?);
+                targets.push(json!({"destination":d.id,"canvas":d.canvas,"loopback":local}));
+            }
+            tx.execute(
+                "INSERT INTO os_recovery_targets(schedule,generation,destination,canvas,loopback)
+                SELECT $1,$2,destination,canvas,loopback FROM jsonb_to_recordset($3::text::jsonb)
+                    AS t(destination text,canvas text,loopback boolean)",
+                &[&id, &generation, &json!(targets).to_string()],
+            )
+            .await?;
+        }
         tx.commit().await?;
         return Ok(Some(Job {
             actor_digest: out.actor_digest.clone(),
@@ -413,7 +433,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
             released_at=CASE WHEN $3='transferred' AND t.phase='releasing' AND s.state='queued' THEN clock_timestamp() END
             FROM os_schedules s WHERE t.schedule=$1 AND t.generation=$2 AND s.id=t.schedule
             AND t.phase IN ('waiting','ready','releasing')",&[&job.id,&job.generation,&state]).await?;
-        tx.execute("UPDATE os_playout_runs SET ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
+        tx.execute("UPDATE os_playout_runs SET closed_at=clock_timestamp(),ended=floor(extract(epoch from clock_timestamp()))::bigint,reason=$3
             WHERE schedule=$1 AND generation=$2",&[&job.id,&job.generation,&state]).await?;
     }
     tx.commit().await?;
