@@ -54,7 +54,7 @@ impl Service {
         };
         let mut owner = self.owner.lock().map_err(|_| "background unavailable")?;
         if let Some(host) = background {
-            if host && config.scene_host.is_none() {
+            if host && config.speaking_host().is_none() {
                 return Err("invalid studio mode");
             }
             if let Some((registration, initial)) = owner.as_ref() {

@@ -27,6 +27,28 @@ use orange_program::{
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::mpsc, time::Duration};
 
+pub(crate) fn audio_plan(ui: &mut egui::Ui, report: &Report) {
+    let Some(plan) = &report.audio else { return };
+    ui.group(|ui| {
+        ui.strong("开场声音去向");
+        for (label, bus) in [
+            ("推流", plan.stream.as_ref()),
+            ("录像", plan.recording.as_ref()),
+            ("监听（开启后）", Some(&plan.monitor)),
+        ] {
+            match bus {
+                Some(path) => {
+                    ui.label(format!("{label} · {}", path.sources()));
+                }
+                None => {
+                    ui.weak(format!("{label} · 未启用"));
+                }
+            }
+        }
+        ui.weak("按当前主场景和调音台设置列出。请另看输入电平、回放录像并核对观看端声音。");
+    });
+}
+
 pub(crate) fn nonce() -> Result<String, &'static str> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| "无法生成本场标识")?;
@@ -868,6 +890,7 @@ impl Panel {
         if let Some(r) = &self.review
             && let Some(report) = &r.report
         {
+            audio_plan(ui, report);
             for check in &report.checks {
                 if !matches!(check.status, Status::Pass) {
                     ui.colored_label(

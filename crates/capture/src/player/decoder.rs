@@ -177,6 +177,7 @@ impl Decoder {
         };
         Ok(Block {
             frame,
+            has_audio: self.audio.is_some(),
             pcm,
             start,
             duration: self.duration,

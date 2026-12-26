@@ -93,6 +93,15 @@ fn thread_budget_is_frozen_and_never_enters_an_ordinary_programme() {
     panel.recording = Some(default_recording(tmp.path().into()));
     panel.speaker.set_test_threads(1);
     assert!(panel.config(&editor, &nonce().unwrap()).unwrap()["scene_host"].is_null());
+    let digest = editor
+        .programme_host()
+        .unwrap()
+        .content_digest()
+        .unwrap()
+        .to_owned();
+    let visual = panel.host.freeze(&editor, Some(&digest)).unwrap().unwrap();
+    assert_eq!(visual["visual_only"], true);
+    assert!(visual["model_threads"].is_null());
     panel.host.enabled = true;
     let frozen = panel.config(&editor, &nonce().unwrap()).unwrap();
     assert_eq!(frozen["scene_host"]["model_threads"], 1);

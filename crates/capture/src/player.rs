@@ -33,6 +33,7 @@ use std::{
 type Result<T> = std::result::Result<T, &'static str>;
 struct Block {
     frame: Option<Arc<RgbaImage>>,
+    has_audio: bool,
     pcm: [i16; SAMPLES],
     start: u64,
     duration: u64,
@@ -357,6 +358,11 @@ impl Players {
     pub fn statuses(&self) -> Vec<Playback> {
         self.0.iter().map(|(&id, p)| p.status(id)).collect()
     }
+    /// Present only after native preparation. An audio track can start
+    /// with silence, so its presence cannot be inferred from peaks.
+    pub fn prepared_audio(&self, layer: u32) -> Option<bool> {
+        self.0.get(&layer)?.current.as_ref().map(|b| b.has_audio)
+    }
     pub fn continue_from(&mut self, previous: &mut Self) {
         for (&id, next) in &mut self.0 {
             let Some(old) = previous.0.values_mut().find(|old| {
@@ -502,6 +508,7 @@ mod tests {
         clip.repeat = repeat;
         let (tx, rx) = mpsc::sync_channel(5);
         let block = |run, start, value| Block {
+            has_audio: true,
             pcm: [value; SAMPLES],
             start,
             run,

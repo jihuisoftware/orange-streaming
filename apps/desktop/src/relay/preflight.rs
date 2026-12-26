@@ -57,6 +57,7 @@ impl Panel {
                 } else {
                     "上次本机检查 · 请处理未通过项"
                 });
+                crate::production::audio_plan(ui, report);
                 for item in &report.checks {
                     let (state, color) = match item.status {
                         Status::Pass => ("通过", ui.visuals().text_color()),

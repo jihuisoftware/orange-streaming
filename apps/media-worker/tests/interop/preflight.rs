@@ -83,6 +83,12 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     let mut reports = json!({});
     let ready = probe(root, &cfg);
     assert!(ready.ready(), "{ready:?}");
+    let plan = ready.audio.as_ref().unwrap();
+    assert!(
+        plan.stream.as_ref().unwrap().tone
+            && plan.recording.as_ref().unwrap().tone
+            && plan.monitor.tone
+    );
     assert!(
         ready
             .checks
@@ -178,6 +184,8 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     cfg["destinations"] = json!([]);
     let local = probe(root, &cfg);
     assert!(local.ready(), "{local:?}");
+    let plan = local.audio.as_ref().unwrap();
+    assert!(plan.stream.is_none() && plan.recording.as_ref().unwrap().media.len() == 1);
     reports["local"] = json!(local);
     let mut avatar = cfg.clone();
     avatar.as_object_mut().unwrap().remove("scene");
@@ -192,6 +200,31 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
         "{host:?}"
     );
     reports["host"] = json!(host);
+    let mut visual = cfg.clone();
+    let asset = orange_avatar::Asset::Builtin {
+        id: "orange-duck".into(),
+    };
+    let mut scene = Scene::new(6, "静默角色".into());
+    scene
+        .add(Input::Avatar {
+            digest: asset.content_digest().unwrap().into(),
+        })
+        .unwrap();
+    visual["scene"] = json!(scene);
+    visual["scene_host"] = json!({"asset":asset,"visual_only":true});
+    let still = probe(root, &visual);
+    assert!(still.ready(), "{still:?}");
+    assert!(
+        still
+            .checks
+            .iter()
+            .any(|c| c.label == "形象" && c.status == Status::Pass)
+    );
+    assert!(!still.checks.iter().any(|c| c.label == "中文语音"));
+    let plan = still.audio.as_ref().unwrap();
+    assert!(plan.stream.is_none() && plan.recording.as_ref().unwrap().silent());
+    assert!(plan.monitor.silent());
+    reports["visual_only"] = json!(still);
     let mut missing = Scene::new(3, "未选来源".into());
     missing
         .add(Input::Capture {
@@ -214,6 +247,7 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     cfg.as_object_mut().unwrap().remove("mix");
     cfg["recording"]["canvas"] = Value::Null;
     let external = probe(root, &cfg);
+    assert!(external.audio.is_none());
     assert!(
         external.ready()
             && external
@@ -232,6 +266,106 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
         )
         .unwrap();
     }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "packaged native workers, local RTMP, bundled synthetic media, no devices"]
+fn audio_review_matches_decoded_stream_and_recording() {
+    use super::pattern::{start_executable, wait_exit};
+    use orange_program::scene::media::Clip;
+    let home = tempfile::tempdir().unwrap();
+    let peer = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    let store = ImageStore::new(&dir.join(crate::WORKER_PROFILE));
+    let mut clip = Clip::new(
+        store
+            .import_clip(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../crates/capture/tests/media/pulses.mp4")
+                    .as_path(),
+            )
+            .unwrap(),
+    );
+    clip.repeat = true;
+    clip.sends.recording = false;
+    let mut scene = Scene::new(1, "private-folder".into());
+    let id = scene.add(Input::Media { clip }).unwrap();
+    scene.layers[0].portrait.visible = false;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let remote = listener.local_addr().unwrap();
+    let session =
+        json!({"id":ID,"room_id":1,"revision":1,"actor_key":"scene","title":"private-folder"});
+    let cfg = json!({"session":session,"scene":scene,"listen":"127.0.0.1:0","control_listen":"127.0.0.1:0",
+        "control_token":CONTROL_KEY,"app":"live","stream_key":"private-ingest",
+        "destinations":[{"id":"tall","server":format!("rtmp://{remote}/live"),"stream_key":"unused","canvas":"portrait"}],
+        "recording":{"directory":dir,"canvas":"landscape","container":"mp4","segment_seconds":120}});
+    let report = probe(dir, &cfg);
+    assert!(report.ready(), "{report:?}");
+    let plan = report.audio.as_ref().unwrap();
+    assert_eq!(plan.stream.as_ref().unwrap().media, [id]);
+    assert!(plan.recording.as_ref().unwrap().silent());
+    assert_eq!(plan.monitor.media, [id]);
+    for label in ["隐藏画面仍有音轨", "声音检查", "声音去向"] {
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.label == label && c.status == Status::Warning)
+        );
+    }
+    assert!(matches!(listener.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
+    drop(listener);
+    let (mut sink, listen) = start_executable(
+        &exe(),
+        peer.path(),
+        json!([]),
+        json!({
+            "session":session,"listen":remote.to_string(),
+            "recording":{"directory":peer.path(),"canvas":null,"container":"mp4","segment_seconds":120}
+        }),
+    );
+    let (mut source, control) = start_executable(&exe(), dir, json!([]), cfg);
+    await_status(&listen, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 4100
+    });
+    let stop = |addr: &str| {
+        assert_eq!(
+            admin(addr, json!({"command":"shutdown","session_id":ID}))["stopping"],
+            true
+        );
+    };
+    stop(&control);
+    wait_exit(&mut source);
+    await_status(&listen, |s| s["source"] == "idle");
+    stop(&listen);
+    wait_exit(&mut sink);
+    let inspect = |path: &Path| {
+        let log = orange_sessions::record(&path.join(crate::WORKER_PROFILE), 1, ID).unwrap();
+        assert_eq!(log.recordings.len(), 1);
+        let file = &log.recordings[0];
+        assert!(file.complete);
+        let mut reader = orange_capture::player::Review::open(Path::new(&file.path), 0).unwrap();
+        let mut peak = 0;
+        let mut blocks = 0;
+        while let Some(block) = reader.read().unwrap() {
+            peak = peak.max(block.pcm.iter().map(|n| n.unsigned_abs()).max().unwrap());
+            blocks += 1;
+        }
+        assert!(blocks > 80);
+        peak
+    };
+    let recorded = inspect(dir);
+    let streamed = inspect(peer.path());
+    assert_eq!(recorded, 0);
+    assert!(streamed > 500);
+    println!(
+        "Audio routes {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
+        "os":std::env::consts::OS,"audio":plan,"hidden_video_warning":true,
+        "preflight_connections":0,"recorded_peak":recorded,"streamed_peak":streamed})
+    );
 }
 
 fn await_status(addr: &str, accept: impl Fn(&Value) -> bool) -> Value {

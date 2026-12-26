@@ -58,7 +58,10 @@ fn silent_video_can_be_transferred_and_played_without_an_audio_reader() {
     assert_eq!(scene, restored);
     let mut players = orange_capture::player::Players::default();
     players.sync(&receiver, &restored).unwrap();
+    let layer = restored.clips().next().unwrap().0;
+    assert_eq!(players.prepared_audio(layer), None);
     players.prepare(Duration::from_secs(10)).unwrap();
+    assert_eq!(players.prepared_audio(layer), Some(false));
     let mut frames = Default::default();
     for i in 0..30 {
         let mut pcm = [0; 1920];

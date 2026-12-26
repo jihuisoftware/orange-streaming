@@ -22,7 +22,8 @@ impl Default for Channels {
     }
 }
 impl Channels {
-    fn apply(self, mut l: Levels) -> Levels {
+    /// Apply the same send switches when mixing and reviewing output routes.
+    pub fn apply(self, mut l: Levels) -> Levels {
         l.programme.muted |= !self.programme;
         l.presenter.muted |= !self.presenter;
         l.microphone.muted |= !self.microphone;

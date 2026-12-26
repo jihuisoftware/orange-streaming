@@ -1109,7 +1109,7 @@ async fn worker() -> io::Result<()> {
         .iter()
         .map(|_| watch::channel(true).0)
         .collect();
-    let (script, voice) = if let Some(source) = config.host() {
+    let (script, voice) = if let Some(source) = config.speaking_host() {
         let profile = source
             .rundown
             .presenters

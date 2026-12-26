@@ -92,6 +92,12 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Private RTMPS .*"signed_name_verified":true')) { throw 'Missing private RTMPS verification' }
       - name: Repeat shared audio continuity using the release worker
         run: node tools/test-support/audio-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe') target/repeated-audio 3
+      - name: Match the audio preflight with actual recording and receiver audio
+        run: |
+          $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $report = cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Audio routes .*"recorded_peak":0')) { throw 'Missing audio routing verification' }
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -208,6 +214,17 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           node tools/test-support/audio-check.mjs "$1" "$RUNNER_TEMP/repeated-audio" 3
+      - name: Match the audio preflight with actual recording and receiver audio
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          test -x "$1"
+          export ORANGE_TEST_PROGRAM_WORKER="$1"
+          set -o pipefail
+          cargo test --target "$host" --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture | tee "$RUNNER_TEMP/audio-routes.log"
+          grep -q 'Audio routes .*"recorded_peak":0' "$RUNNER_TEMP/audio-routes.log"
       - name: Verify recording isolation on a full 96 MiB disposable image
         if: "!cancelled() && github.event_name != 'pull_request' && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

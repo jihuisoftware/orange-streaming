@@ -1,5 +1,6 @@
 //! Offline probe. No publisher, journal, capture stream or control server is
 //! started here. Only bounded, sanitised results go back to the desktop.
+mod routes;
 #[cfg(target_os = "macos")]
 use crate::apple_speech as orange_voice;
 use crate::{
@@ -297,21 +298,26 @@ pub fn inspect(raw: &str) -> Report {
     }
     if let Some(scene) = &cfg.scene {
         match Prepared::assets(scene, &cfg.video) {
-            Ok(_) => r.add(
-                "场景",
-                Pass,
-                format!(
-                    "{} 个图层已检查，{} 个媒体来源已预读",
-                    scene.layers.len(),
-                    scene.clips().count()
-                ),
-            ),
+            Ok((players, _, _)) => {
+                routes::review(&cfg, &mut r, |id| players.prepared_audio(id));
+                r.add(
+                    "场景",
+                    Pass,
+                    format!(
+                        "{} 个图层已检查，{} 个媒体来源已预读",
+                        scene.layers.len(),
+                        scene.clips().count()
+                    ),
+                );
+            }
             Err(_) => r.add(
                 "场景",
                 Failed,
                 "场景加载失败，请检查图片、字体与媒体文件并重新载入",
             ),
         }
+    } else {
+        routes::review(&cfg, &mut r, |_| None);
     }
     if let Some(host) = cfg.host() {
         let feed = orange_avatar::layer::Feed::open(host.asset.clone(), 320);
@@ -323,6 +329,8 @@ pub fn inspect(raw: &str) -> Report {
         } else {
             r.add("形象", Failed, "角色预加载失败，请检查角色版本及渲染进程");
         }
+    }
+    if let Some(host) = cfg.speaking_host() {
         if host.rundown.show_captions && crate::captions::system_font().is_err() {
             r.add("字幕", Failed, "找不到中文字幕字体，请安装字体或关闭字幕");
         }

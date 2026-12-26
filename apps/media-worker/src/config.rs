@@ -70,6 +70,8 @@ pub fn read_bindings<'de, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields)]
 pub struct NativeSource {
     #[serde(default)]
+    pub visual_only: bool,
+    #[serde(default)]
     pub model_threads: Option<usize>,
     #[serde(default)]
     pub rundown: orange_program::rundown::Rundown,
@@ -97,6 +99,9 @@ pub struct Destination {
 impl Config {
     pub fn host(&self) -> Option<&NativeSource> {
         self.native.as_ref().or(self.scene_host.as_ref())
+    }
+    pub fn speaking_host(&self) -> Option<&NativeSource> {
+        self.host().filter(|host| !host.visual_only)
     }
     pub fn preview_only(&self) -> bool {
         self.destinations.is_empty() && self.recording.is_none()
@@ -214,6 +219,16 @@ impl Config {
             > 1
         {
             return Err("choose exactly one programme source");
+        }
+        if self.native.as_ref().is_some_and(|h| h.visual_only)
+            || self.scene_host.as_ref().is_some_and(|h| {
+                h.visual_only
+                    && (!h.opening.is_empty()
+                        || !h.rundown.items.is_empty()
+                        || h.model_threads.is_some())
+            })
+        {
+            return Err("invalid visual-only avatar");
         }
         if self.scene_host.is_some() && self.scene.is_none() {
             return Err("scene presenter requires scene mode");
@@ -430,6 +445,11 @@ mod tests {
         assert_eq!(check(&doc), Err("角色版本与场景不符"));
         doc["scene_host"]["asset"] = serde_json::json!(duck);
         assert_eq!(check(&doc), Ok(()));
+        doc["scene_host"]["visual_only"] = serde_json::json!(true);
+        assert_eq!(check(&doc), Ok(()));
+        doc["scene_host"]["opening"] = serde_json::json!("你好");
+        assert_eq!(check(&doc), Err("invalid visual-only avatar"));
+        doc["scene_host"]["opening"] = serde_json::json!("");
         doc["scene"] = serde_json::Value::Null;
         assert_eq!(check(&doc), Err("scene presenter requires scene mode"));
     }

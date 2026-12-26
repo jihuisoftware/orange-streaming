@@ -34,6 +34,50 @@ pub(super) fn destination(addr: &str, canvas: Canvas) -> Destination {
     }
 }
 #[test]
+fn preflight_displays_only_the_configured_audio_paths() {
+    use orange_program::preflight::{AudioBus, AudioPlan};
+    let mut report: Report = serde_json::from_value(json!({"checks":[]})).unwrap();
+    assert!(report.audio.is_none());
+    report.audio = Some(AudioPlan {
+        stream: Some(AudioBus {
+            microphone: true,
+            media: vec![3],
+            ..Default::default()
+        }),
+        recording: None,
+        monitor: AudioBus {
+            system: true,
+            ..Default::default()
+        },
+    });
+    let context = egui::Context::default();
+    let paint = |report: &Report| {
+        let output = context.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| audio_plan(ui, report));
+        });
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let labels = paint(&report);
+    for expected in [
+        "开场声音去向",
+        "推流 · 麦克风、媒体 #3",
+        "录像 · 未启用",
+        "监听（开启后） · 系统声音",
+    ] {
+        assert!(labels.iter().any(|s| s == expected), "{labels:?}");
+    }
+    report.audio = None;
+    assert!(!paint(&report).iter().any(|s| s.contains("麦克风")));
+}
+
+#[test]
 fn output_review_is_bound_to_scene_profile_and_destinations() {
     let temp = tempfile::tempdir().unwrap();
     let mut editor = editor(temp.path());
@@ -244,6 +288,8 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     }
     assert!(review.report.as_ref().unwrap().ready());
     assert_eq!(review.frozen["destinations"], json!([]));
+    let plan = review.report.as_ref().unwrap().audio.as_ref().unwrap();
+    assert!(plan.stream.is_none() && plan.recording.as_ref().unwrap().tone && plan.monitor.tone);
     assert!(
         !review
             .frozen

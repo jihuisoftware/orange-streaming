@@ -217,7 +217,9 @@ impl Draft {
             return Err("当前场景与所选角色版本不符");
         }
         if !self.enabled {
-            return Ok(Some(json!({"asset":asset,"name":"场景形象"})));
+            return Ok(Some(
+                json!({"asset":asset,"name":"场景形象","visual_only":true}),
+            ));
         }
         if self.dirty || self.damaged || !self.plan.valid() {
             return Err("请先保存有效的主持草稿");
