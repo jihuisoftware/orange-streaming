@@ -2,6 +2,8 @@
 //! explicitly configured disposable roots and loopback test receivers.
 use super::*;
 mod background;
+#[cfg(any(windows, target_os = "macos"))]
+mod fanout;
 mod host;
 #[cfg(any(windows, target_os = "macos"))]
 mod listening;
@@ -288,6 +290,17 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     }
     assert!(review.report.as_ref().unwrap().ready());
     assert_eq!(review.frozen["destinations"], json!([]));
+    let estimate = review
+        .report
+        .as_ref()
+        .unwrap()
+        .capacity
+        .unwrap()
+        .estimate(60, 0)
+        .unwrap();
+    assert_eq!(estimate.network_kbps, 0);
+    assert_eq!(estimate.total_kbps, 0);
+    assert_eq!(estimate.recording_bytes, Some(1_168_200_000));
     let plan = review.report.as_ref().unwrap().audio.as_ref().unwrap();
     assert!(plan.stream.is_none() && plan.recording.as_ref().unwrap().tone && plan.monitor.tone);
     assert!(
@@ -324,9 +337,14 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     begin(&mut panel, &editor);
     let live = wait(panel.active.as_ref().unwrap(), |s| {
         s["destinations"][0]["state"] == "sending"
+            && capacity::Rates::snapshot(s).measured == 1
             && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 3300
     });
     assert_ne!(live["session_id"], first);
+    let rates = capacity::Rates::snapshot(&live);
+    assert_eq!((rates.enabled, rates.measured, rates.network), (1, 1, 0));
+    assert!(rates.total > 0);
+    assert_eq!(live["destinations"][0]["loopback"], true);
     wait(receiver.active.as_ref().unwrap(), |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 7400
     });
@@ -368,6 +386,8 @@ fn only_record_then_restore_requires_a_fresh_launch() {
     assert_eq!(target.retries, 0);
     assert!(target.bytes > 0);
     let result = json!({"version":env!("CARGO_PKG_VERSION"),"connections_before_confirmation":0,"forwarded_while_record_only":0,
+        "estimated_recording_bytes_per_hour":estimate.recording_bytes,
+        "measured_media_kbps":rates.total,"non_loopback_kbps":rates.network,
         "pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms,"live_bytes":target.bytes,"live_connections":target.connections.total,"live_canvas":target.canvas,
         "receiver_frames":info.frames,"receiver_audio":info.audio_packets,
         "receiver_pairs":actual.pairs.len(),"receiver_abs_p95_ms":actual.abs_p95_ms});
@@ -555,10 +575,21 @@ fn independent_dual_output() {
     let run = panel.active.as_ref().unwrap();
     let initial = wait(run, |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) >= 2500
+            && capacity::Rates::snapshot(s).measured == 2
             && s["destinations"]
                 .as_array()
                 .is_some_and(|d| d.len() == 2 && d.iter().all(|o| o["state"] == "sending"))
     });
+    let rates = capacity::Rates::snapshot(&initial);
+    assert_eq!((rates.enabled, rates.measured, rates.network), (2, 2, 0));
+    let measured: u64 = initial["destinations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["quality"]["media_kbps"].as_u64().unwrap())
+        .sum();
+    assert_eq!(rates.total, measured);
+    assert!(measured > 0);
     let wide_at = monitor_frame(&dir, run, Canvas::Landscape, "wide", true);
     let tall_at = monitor_frame(&dir, run, Canvas::Portrait, "tall", true);
     assert!(tall_at >= wide_at);
@@ -629,6 +660,19 @@ fn independent_dual_output() {
         s["destinations"][1]["enabled"] == false && s["destinations"][0]["state"] == "sending"
     });
     assert_eq!(watch::routes(&disabled)[1].status, watch::Status::Disabled);
+    let after_disable = capacity::Rates::snapshot(&disabled);
+    assert_eq!(
+        (
+            after_disable.enabled,
+            after_disable.measured,
+            after_disable.network
+        ),
+        (1, 1, 0)
+    );
+    assert_eq!(
+        disabled["destinations"][0]["quality"]["media_kbps"],
+        after_disable.total
+    );
     assert!(dashboard::headline(&disabled).0.contains("待核验 1"));
     finish(&mut tall);
     let mut back = listen(&dir, &b, "reconnected");
@@ -737,6 +781,7 @@ fn independent_dual_output() {
         assert_eq!(s["destinations"][0]["quality"]["skipped_frames"], 0);
     }
     let evidence = json!({"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"version":env!("CARGO_PKG_VERSION"),
+        "measured_media_kbps":rates.total,"non_loopback_kbps":rates.network,"after_disable_kbps":after_disable.total,
         "monitor":{"wide":wide_at,"tall":tall_at,"covered":standby_at,"restored":restored_at,"cut":cut_at},
         "loopback":true,"fps":30,"cover":covered["standby"]["sample_48k"],"restore":restored["standby"]["sample_48k"],
         "cut":cut["scene"]["sample_48k"],"wide":healthy,"tall":initial["destinations"][1]["connection"],

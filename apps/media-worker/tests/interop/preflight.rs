@@ -84,6 +84,14 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     let ready = probe(root, &cfg);
     assert!(ready.ready(), "{ready:?}");
     let plan = ready.audio.as_ref().unwrap();
+    let capacity = ready.capacity.unwrap();
+    assert_eq!((capacity.destinations, capacity.loopback), (2, 2));
+    assert_eq!(capacity.video_kbps, Some(2500));
+    let estimate = capacity.estimate(60, 0).unwrap();
+    assert_eq!(estimate.total_kbps, 5192);
+    assert_eq!(estimate.network_bytes, 0);
+    assert_eq!(estimate.recording_bytes, Some(1_168_200_000));
+    assert!(capacity.recording.unwrap().usable_bytes.is_some());
     assert!(
         plan.stream.as_ref().unwrap().tone
             && plan.recording.as_ref().unwrap().tone
@@ -184,6 +192,9 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     cfg["destinations"] = json!([]);
     let local = probe(root, &cfg);
     assert!(local.ready(), "{local:?}");
+    let local_estimate = local.capacity.unwrap().estimate(60, 0).unwrap();
+    assert_eq!(local_estimate.total_kbps, 0);
+    assert_eq!(local_estimate.recording_bytes, estimate.recording_bytes);
     let plan = local.audio.as_ref().unwrap();
     assert!(plan.stream.is_none() && plan.recording.as_ref().unwrap().media.len() == 1);
     reports["local"] = json!(local);
@@ -248,6 +259,15 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
     cfg["recording"]["canvas"] = Value::Null;
     let external = probe(root, &cfg);
     assert!(external.audio.is_none());
+    let external_capacity = external.capacity.unwrap();
+    assert!(external_capacity.estimate(60, 0).is_none());
+    assert_eq!(
+        external_capacity
+            .estimate(60, 3000)
+            .unwrap()
+            .recording_bytes,
+        Some(1_350_000_000)
+    );
     assert!(
         external.ready()
             && external
@@ -266,6 +286,50 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
         )
         .unwrap();
     }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+#[ignore = "packaged worker, offline estimates only, no real destinations"]
+fn estimates_network_and_storage_before_publishing() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let folder = root.join("private-folder");
+    std::fs::create_dir(&folder).unwrap();
+    let gate = TcpListener::bind("127.0.0.1:0").unwrap();
+    gate.set_nonblocking(true).unwrap();
+    let server = format!("rtmp://{}/private-server", gate.local_addr().unwrap());
+    let mut many = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"private-ingest",
+        "session":{"id":ID,"room_id":1,"revision":1,"title":"private-folder","actor_key":"test_pattern"},
+        "control_token":CONTROL_KEY,"test_pattern":{"tone":false},
+        "recording":{"directory":folder,"canvas":"landscape","segment_seconds":60}});
+    // Frozen addresses only. Never launch this synthetic configuration.
+    many["destinations"] = json!(
+        (0..16)
+            .map(|n| json!({
+                "id":format!("dest-{n}"),"canvas":if n%2==0{"landscape"}else{"portrait"},
+                "server":if n==0{server.as_str()}else{"rtmps://private-server.invalid/live"},
+                "stream_key":format!("private-stream-{n}")
+            }))
+            .collect::<Vec<_>>()
+    );
+    let full = probe(root, &many);
+    assert!(full.ready(), "{full:?}");
+    let plan = full.capacity.unwrap();
+    assert_eq!((plan.destinations, plan.loopback), (16, 1));
+    let usage = plan.estimate(240, 0).unwrap();
+    assert_eq!((usage.total_kbps, usage.network_kbps), (41536, 38940));
+    assert_eq!(usage.recording_bytes, Some(4_672_800_000));
+    assert_eq!(usage.network_bytes, 70_092_000_000);
+    assert!(matches!(gate.accept(), Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    assert!(orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).is_err());
+    println!(
+        "Capacity review {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"destinations":plan.destinations,
+        "loopback":plan.loopback,"total_kbps":usage.total_kbps,"network_kbps":usage.network_kbps,
+        "minutes":240,"network_bytes":usage.network_bytes,"recording_bytes":usage.recording_bytes})
+    );
 }
 
 #[cfg(any(windows, target_os = "macos"))]

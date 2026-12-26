@@ -223,7 +223,10 @@ fn audio_type(sub: &GUID) -> Result<IMFMediaType> {
         ty.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 1)?;
         ty.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
         if sub == &MFAudioFormat_AAC {
-            ty.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 12_000)?;
+            ty.SetUINT32(
+                &MF_MT_AUDIO_AVG_BYTES_PER_SECOND,
+                orange_program::video::AAC_KBPS * 125,
+            )?;
             ty.SetUINT32(&MF_MT_AAC_PAYLOAD_TYPE, 0)?;
         } else {
             ty.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 2)?;

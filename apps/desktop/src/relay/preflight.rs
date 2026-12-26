@@ -34,7 +34,7 @@ impl Panel {
             local_backup,
         }
     }
-    pub fn show(&mut self, ui: &mut egui::Ui) {
+    pub fn show(&mut self, ui: &mut egui::Ui, planner: &mut crate::production::capacity::Planner) {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(report) => {
@@ -58,6 +58,7 @@ impl Panel {
                     "上次本机检查 · 请处理未通过项"
                 });
                 crate::production::audio_plan(ui, report);
+                planner.review(ui, report);
                 for item in &report.checks {
                     let (state, color) = match item.status {
                         Status::Pass => ("通过", ui.visuals().text_color()),

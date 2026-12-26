@@ -2,6 +2,7 @@
 //! audio endpoint or capture binding ever enters the portable scene package.
 mod background;
 pub(crate) mod backup;
+pub(crate) mod capacity;
 mod chat;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
@@ -87,6 +88,7 @@ pub(crate) struct Panel {
     destinations: Vec<Destination>,
     parked: Vec<Destination>,
     review: Option<Review>,
+    planner: capacity::Planner,
     active: Option<worker::Run>,
     chat: chat::Desk,
     viewer: monitor::View,
@@ -213,6 +215,7 @@ impl Panel {
             parked: vec![],
             active: None,
             review: None,
+            planner: Default::default(),
             chat: Default::default(),
             viewer: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
@@ -228,6 +231,7 @@ impl Panel {
         })
     }
     pub fn bind_room(&mut self, id: i64, path: &std::path::Path) {
+        self.planner = Default::default();
         self.room_id = id;
         self.host_profile(path);
         let video = path.join("video.json");
@@ -892,6 +896,7 @@ impl Panel {
             && let Some(report) = &r.report
         {
             audio_plan(ui, report);
+            self.planner.review(ui, report);
             for check in &report.checks {
                 if !matches!(check.status, Status::Pass) {
                     ui.colored_label(
@@ -1008,6 +1013,7 @@ impl Panel {
             self.record_live.show(ui, run, s, self.external, available);
         }
         let routes = watch::routes(s);
+        self.planner.live(ui, capacity::Rates::snapshot(s));
         let selected = watch::links(ui, &routes);
         for row in routes {
             let number = row.number;

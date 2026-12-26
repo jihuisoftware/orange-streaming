@@ -57,7 +57,7 @@ pub async fn run(dest: Destination, feed: Feed, control: retry::Control) {
     let mut quality = Quality::default();
     let secure = dest.url().is_ok_and(|url| url.scheme() == "rtmps");
     crate::monitor::report(
-        serde_json::json!({"destination":dest.id,"platform":dest.platform,"transport":if secure{"rtmps"}else{"rtmp"},
+        serde_json::json!({"destination":dest.id,"platform":dest.platform,"loopback":dest.loopback(),"transport":if secure{"rtmps"}else{"rtmp"},
             "ca_sha256":dest.trust_anchor.as_ref().and_then(|a|a.fingerprint().ok())}),
     );
     loop {

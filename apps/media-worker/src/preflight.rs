@@ -12,7 +12,7 @@ use crate::{
 use orange_program::{
     canvas::Canvas,
     preflight::{
-        Report,
+        Capacity, Report, Space,
         Status::{Failed, Pass, Warning},
     },
     scene::capture::{Kind, Target},
@@ -244,6 +244,16 @@ pub fn inspect(raw: &str) -> Report {
         r.add("本机端口", Pass, "本机端口可用");
     }
     drop(ports);
+    let mut capacity = Capacity {
+        destinations: cfg.destinations.len() as u8,
+        loopback: cfg.destinations.iter().filter(|d| d.loopback()).count() as u8,
+        video_kbps: cfg.generated().then_some(cfg.video.bitrate_kbps),
+        recording: cfg.recording.as_ref().map(|r| Space {
+            usable_bytes: None,
+            segment_seconds: r.segment_seconds,
+            keep_recent: r.keep_recent,
+        }),
+    };
     if let Some(rec) = &cfg.recording {
         if let Some(limit) = rec.keep_recent {
             r.add(
@@ -260,23 +270,30 @@ pub fn inspect(raw: &str) -> Report {
             );
         }
         match orange_sessions::storage::check_directory(rec) {
-            Ok(Some(bytes)) => r.add(
-                "录像目录",
-                if bytes.saturating_sub(rec.reserve_bytes()) < 1024 * 1024 * 1024 {
-                    Warning
-                } else {
-                    Pass
-                },
-                format!(
-                    "试写成功，扣除预留 {} MiB 后可用 {:.2} GiB",
-                    rec.reserve_mib,
-                    bytes.saturating_sub(rec.reserve_bytes()) as f64 / 1073741824.
-                ),
-            ),
+            Ok(Some(bytes)) => {
+                let usable = bytes.saturating_sub(rec.reserve_bytes());
+                if let Some(space) = &mut capacity.recording {
+                    space.usable_bytes = Some(usable);
+                }
+                r.add(
+                    "录像目录",
+                    if usable < 1024 * 1024 * 1024 {
+                        Warning
+                    } else {
+                        Pass
+                    },
+                    format!(
+                        "试写成功，扣除预留 {} MiB 后可用 {:.2} GiB",
+                        rec.reserve_mib,
+                        usable as f64 / 1073741824.
+                    ),
+                )
+            }
             Ok(None) => r.add("录像目录", Warning, "试写成功，无法读取剩余空间"),
             Err(e) => r.add("录像目录", Failed, e),
         }
     }
+    r.capacity = Some(capacity);
     if !cfg.generated() {
         r.add("外部输入", Warning, "输入编码和画幅需收到外部节目后确认");
         return r;

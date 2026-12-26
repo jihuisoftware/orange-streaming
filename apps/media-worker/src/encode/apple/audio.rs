@@ -115,7 +115,13 @@ impl AudioEncoder {
             let set = |key, value: &u32| {
                 AudioConverterSetProperty(raw, key, 4, NonNull::from(value).cast())
             };
-            check(set(kAudioConverterEncodeBitRate, &96000), "AAC 码率")?;
+            check(
+                set(
+                    kAudioConverterEncodeBitRate,
+                    &(orange_program::video::AAC_KBPS * 1000),
+                ),
+                "AAC 码率",
+            )?;
             // Some system encoders do not expose a configurable prime method.
             let _ = set(kAudioConverterPrimeMethod, &kConverterPrimeMethod_None);
             let mut bytes = 4u32;

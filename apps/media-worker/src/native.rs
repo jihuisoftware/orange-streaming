@@ -332,7 +332,7 @@ async fn produce<const N: usize>(
         metadata.video_height = Some(h);
         metadata.video_frame_rate = Some(room.config.video.rate.fps() as f32);
         metadata.video_bitrate_kbps = Some(room.config.video.bitrate_kbps);
-        metadata.audio_bitrate_kbps = Some(96);
+        metadata.audio_bitrate_kbps = Some(orange_program::video::AAC_KBPS);
         metadata.audio_sample_rate = Some(RATE as u32);
         metadata.audio_channels = Some(1);
         metadata.audio_codec_id = Some(10);

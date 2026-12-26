@@ -7,14 +7,29 @@
 在 Windows 开发机的仓库根目录执行。FFmpeg 和 FFprobe 需在 PATH 中，或通过 `FFMPEG_BIN` 指向二者所在目录。若验证发布候选版本，须使用待验安装包提取或安装得到的媒体进程，并记录其 SHA-256。
 
 ```powershell
-cargo xtask verify-portable target/portable-0.2.77
+cargo xtask verify-portable target/portable-0.2.78
 if ($LASTEXITCODE) { throw "请先生成并校验本版免安装目录" }
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.77/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.78/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Force target/interop).FullName
 Get-FileHash -Algorithm SHA256 $env:ORANGE_TEST_PROGRAM_WORKER
 ```
 
 如尚无对应版本，先用 `cargo xtask package-portable` 构建一次。已有目录请直接校验。也可以将上面的路径指向需要验收的已安装进程。
+
+## 多路容量与发送速率复验
+
+第一条命令离线检查 16 路推流和一路录像的估算，只有一个回环目标，其余使用 `.invalid` 地址。检查确认未建立回环连接、未创建录像或场次记录。这组配置不用于开播。
+
+第二组使用独立工作台的开播流程，启动 16 个本机 FFmpeg 接收器。核对横竖屏各 8 路的速率合计，再停用目标 10，确认只统计其余 15 路。停用前后分别对照同一次状态采样中各路的读数。测试仅发送到本机，网络上行估算应为 0。测试结束后，FFprobe 逐路解码并核对画幅和音视频帧数，FFmpeg 解码单声道采样并检查非零峰值。输出写入新建目录下的 `fanout/result.json`。
+
+```powershell
+cargo test --locked -p orange-media-worker --test interop preflight::estimates_network_and_storage_before_publishing -- --ignored --exact --nocapture
+$env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/fanout-$([guid]::NewGuid())").FullName
+cargo test --locked -p orange-streaming --bin orange-streaming production::tests::fanout::all_targets_report_fresh_rates_and_decode_in_their_requested_orientation -- --ignored --exact --nocapture
+```
+
+第二组要求 `FFMPEG_BIN` 指向 FFmpeg 与 FFprobe 所在目录。实际平均速率取决于画面复杂度，不能用色条的速率来确定公网开播所需带宽。试播前请查看[上行和录像空间估算](studio-output.md#估算上行和录像空间)。
 
 ## 单路立即重试与外部节目自动恢复
 

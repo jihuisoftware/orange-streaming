@@ -337,11 +337,43 @@ impl Destination {
     pub fn url(&self) -> Result<Url, &'static str> {
         orange_program::output::server_url(&self.server, &self.stream_key)
     }
+
+    /// Recognise only explicit loopback targets. Preflight never resolves DNS.
+    pub fn loopback(&self) -> bool {
+        self.url().is_ok_and(|url| {
+            let host = url.host_str().unwrap_or_default();
+            host.eq_ignore_ascii_case("localhost")
+                || host
+                    .trim_matches(['[', ']'])
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|addr| addr.to_canonical().is_loopback())
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_explicit_loopback_is_excluded_from_the_network_estimate() {
+        for (host, local) in [
+            ("127.0.0.1", true),
+            ("127.0.2.12", true),
+            ("[::1]", true),
+            ("[::ffff:127.0.0.1]", true),
+            ("LOCALHOST", true),
+            ("localhost.example", false),
+            ("10.0.0.3", false),
+            ("192.168.1.2", false),
+            ("127.0.0.1.invalid", false),
+        ] {
+            let dest: Destination = serde_json::from_value(serde_json::json!({
+                "server":format!("rtmps://{host}:443/live"),"id":"test","stream_key":"secret"
+            }))
+            .unwrap();
+            assert_eq!(dest.loopback(), local, "{host}");
+        }
+    }
     #[test]
     fn local_backup_requires_silent_copy_and_desktop_controls() {
         use orange_program::scene::{Input, Scene};

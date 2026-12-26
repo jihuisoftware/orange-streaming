@@ -97,6 +97,8 @@ struct NativeStart {
 #[derive(Deserialize)]
 struct Output {
     #[serde(default)]
+    loopback: Option<bool>,
+    #[serde(default)]
     quality: Value,
     #[serde(default)]
     progress_age_ms: Option<u64>,
@@ -118,6 +120,17 @@ struct Output {
     enabled: bool,
     state: String,
     media_bytes: u64,
+}
+
+impl Output {
+    fn current(&self, elapsed: u64) -> Option<i64> {
+        orange_program::viewing::current_connection(
+            self.enabled,
+            &self.state,
+            self.connection,
+            self.progress_age_ms.map(|v| v.saturating_add(elapsed)),
+        )
+    }
 }
 
 #[derive(Deserialize)]
@@ -486,6 +499,7 @@ impl Manager {
 type Job = (Action, Option<(String, u64)>);
 
 pub struct Relay {
+    planner: crate::production::capacity::Planner,
     capture_scope: orange_capture::Scope,
     video: video::Panel,
     preflight: preflight::Panel,
@@ -580,6 +594,7 @@ impl Relay {
     ) -> Self {
         Self {
             preflight: Default::default(),
+            planner: Default::default(),
             video: Default::default(),
             starting: false,
             capture_scope: orange_capture::Scope::new(&manager.token, manager.executable.clone()),
@@ -1303,14 +1318,20 @@ impl Relay {
                 }
             }
             let elapsed = snapshot.received.elapsed().as_millis() as u64;
+            let mut rates = crate::production::capacity::Rates::default();
+            for target in &snapshot.destinations {
+                rates.add(
+                    target.enabled,
+                    target
+                        .current(elapsed)
+                        .and_then(|_| target.quality["media_kbps"].as_u64()),
+                    target.loopback,
+                );
+            }
+            self.planner.live(ui, rates);
             for target in &snapshot.destinations {
                 let age = target.progress_age_ms.map(|v| v.saturating_add(elapsed));
-                let connection = orange_program::viewing::current_connection(
-                    target.enabled,
-                    &target.state,
-                    target.connection,
-                    age,
-                );
+                let connection = target.current(elapsed);
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(&target.destination);
                     if !target.transport.is_empty() {
@@ -1524,7 +1545,7 @@ impl Relay {
             if source == Source::Scene && draft.is_none() {
                 ui.weak("请先确认场景已保存，采集来源、素材和预览都已就绪。");
             }
-            self.preflight.show(ui);
+            self.preflight.show(ui, &mut self.planner);
             let check_only = ui
                 .add_enabled(ready && !self.busy, egui::Button::new("开播前检查"))
                 .on_hover_text(

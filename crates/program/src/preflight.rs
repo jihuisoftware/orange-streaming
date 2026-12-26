@@ -1,6 +1,8 @@
 //! Local readiness report. The launch snapshot and its secrets never form part
 //! of the response.
 use serde::{Deserialize, Serialize};
+mod capacity;
+pub use capacity::{Capacity, Estimate, Space};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,6 +22,8 @@ pub struct Check {
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Report {
     pub checks: Vec<Check>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capacity: Option<Capacity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<AudioPlan>,
 }

@@ -116,6 +116,9 @@ pub struct Profile {
     /// Opaque identifier returned by the local worker, never a library path.
     pub encoder: Option<String>,
 }
+/// Target for the native mono 48 kHz AAC encoder on both platforms.
+pub const AAC_KBPS: u32 = 96;
+
 impl Default for Profile {
     fn default() -> Self {
         Self {

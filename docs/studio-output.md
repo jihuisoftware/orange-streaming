@@ -123,6 +123,17 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 
 使用自建 RTMPS 服务时，可在该目标的「TLS 信任设置」中选择一个 PEM 或 DER 格式的 CA 公共证书。核对证书指纹后再开播。变更主机或端口时需要重新选择证书或点「恢复系统信任」。每路独立设置，独立窗口关闭后需重新填写。检查本场设置不会连接服务，开播后还需到实际播放器核验。
 
+## 估算上行和录像空间
+
+选择目标和录像目录，点「检查本场设置」。在「流量与录像估算」输入计划时长，可选填可用上行。时长默认 60 分钟，可调到 1–1,440 分钟，上行为 0 时不作比较。这些数字仅供当前窗口估算，不改变码率、发送目标、录制保留规则或节目结束时间。未执行网络测速或试推。
+
+例如，视频目标 2,500 kbps 加上 AAC 96 kbps，两路非回环推流合计 5,192 kbps。按 4 小时估算，网络媒体数据约 8.70 GiB，另录制一份约 4.35 GiB。两个目标共用同一画幅和编码器时，也要发送两份数据。画面静止时实际码率可能明显偏低。请为码率波动、协议、文件封装和其他应用留出余量。
+
+- 仅录像排练不计暂存的发送目标。本机明确的回环地址及 `localhost` 计入推流份数，扣除后显示预计网络上行。检查期间不解析域名，局域网目标或其他主机别名保守地计入网络。网络上行包括可能只经过局域网的流量。
+- 外部节目没有本机目标码率。可填上游编码器的音视频合计码率，留 0 时不估算。普通场景使用本场视频和音频目标码率，静音仍保留音轨。
+- 录像使用检查时扣除磁盘预留后的可用空间。保留所有分段时按整场算，滚动保留时按计划时长和「保留段数加正在写入的一段」对应时长中的较短值算。关键帧延迟或旧段清理失败可能使实际占用更大。提示不足时可调整输出或更换目录后再检查。
+- 直播时，输出详情汇总每条线路最近一次报告的媒体速率。停用的目标不计入分母。正在重连、超过 3 秒没有新发送进度或尚未报告速率的目标不会沿用旧值。只收到部分读数时显示「推流小计」和已计入的路数。此处不包含网络协议开销，不能用于推断剩余带宽。
+
 ## 推流连接与恢复
 
 如果一路提示「断线重试」或「正在重连」，先看错误原因。恢复网络或接收器后，可等待倒计时结束，也可点击该路的「立即重试」。不用停止其他路、录像或当前节目。
@@ -154,7 +165,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.77/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.78/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 

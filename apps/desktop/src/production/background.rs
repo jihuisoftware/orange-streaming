@@ -118,6 +118,7 @@ impl Panel {
         // a different draft's keys after bringing this controller back.
         self.parked.clear();
         self.destinations = targets;
+        self.planner = Default::default();
         self.external = external;
         self.host.enabled = host;
         self.recording = None;
