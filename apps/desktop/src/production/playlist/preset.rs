@@ -61,7 +61,21 @@ impl Preset {
         }
         Ok(())
     }
+    fn has_fades(&self) -> bool {
+        self.items
+            .iter()
+            .any(|item| item.entry.media_fade.is_some())
+    }
+    pub(crate) fn minimum_with_cards(&self) -> &'static str {
+        match self.minimum_room_reader() {
+            "0.2.98" | "0.2.101" => "0.2.103",
+            minimum => minimum,
+        }
+    }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self.has_fades() {
+            return "0.2.152";
+        }
         if self
             .items
             .iter()
@@ -99,7 +113,13 @@ impl Preset {
             });
         }
         Ok(Self {
-            version: if panel.has_links() { 2 } else { 1 },
+            version: if panel.entries.iter().any(|e| e.media_fade.is_some()) {
+                3
+            } else if panel.has_links() {
+                2
+            } else {
+                1
+            },
             rounds: panel.rounds,
             items,
         })
@@ -137,6 +157,9 @@ impl Preset {
                     step.id,
                     step.transition.effect.label()
                 ));
+                if let Some(fade) = step.media_fade {
+                    ui.weak(fade.description());
+                }
                 if let Some(cue) = step.cue {
                     ui.weak(format!("随场卡片 · 切入后 {} 秒显示", cue.delay_seconds));
                 }
@@ -144,7 +167,13 @@ impl Preset {
         });
     }
     fn validate(&self) -> Result<(), &'static str> {
-        let required = if self.needs_cards() { 2 } else { 1 };
+        let required = if self.has_fades() {
+            3
+        } else if self.needs_cards() {
+            2
+        } else {
+            1
+        };
         if self.version != required
             || self.rounds > MAX_ROUNDS
             || !(1..=MAX_SCENES).contains(&self.len())
@@ -163,6 +192,7 @@ impl Preset {
                 return Err("随场卡片延时与停留时间不符");
             }
             if r.entry.id == 0
+                || r.entry.media_fade.is_some_and(|f| !f.valid())
                 || r.entry.transition.validate().is_err()
                 || !r.entry.hold.valid()
                 || !r.entry.hold.after_transition(r.entry.transition)
@@ -265,6 +295,7 @@ impl Preset {
                     effect,
                     duration_ms: if effect == Effect::Cut { 0 } else { 800 },
                 },
+                media_fade: None,
                 cue: Some(cue::Link {
                     digest: cue::digest(spec),
                     delay_seconds: 1,
@@ -351,9 +382,12 @@ impl Panel {
                     .into();
             }
         });
+        if self.entries.iter().any(|e| e.media_fade.is_some()) {
+            ui.weak("含素材淡变的轮播需要 0.2.152 或更新版本。");
+        }
         if self.has_links() {
             ui.weak(
-                "随场卡需用 0.2.104 或更新版本。轮播文件只含卡片摘要和延时，请另行导出配套卡组。",
+                "随场卡需要 0.2.104 或更新版本。轮播仅保存卡片摘要和延时，请另行导出配套卡组。",
             );
         } else if self
             .entries

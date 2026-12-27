@@ -1,6 +1,7 @@
 //! Drive the real desk, then measure separate stream, recording and monitor
 //! levels. Only a generated tone and loopback endpoints are used.
 use super::*;
+mod playlist;
 use crate::relay::scenes::PlacementDesk;
 use orange_program::{
     mix::media_fade::{Event, FULL, Outcome},
@@ -158,6 +159,10 @@ fn measure(samples: &[i16], origin: u64, lane: usize, events: &[Event], resume: 
 }
 
 fn check_file(file: &Path, origin: u64, lane: usize, events: &[Event], resume: u64) -> Value {
+    measure_file(file, |pcm| measure(pcm, origin, lane, events, resume))
+}
+
+fn measure_file(file: &Path, measure_pcm: impl FnOnce(&[i16]) -> Value) -> Value {
     let audio =
         Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
             .args(["-v", "error", "-nostdin", "-xerror", "-i"])
@@ -173,7 +178,7 @@ fn check_file(file: &Path, origin: u64, lane: usize, events: &[Event], resume: u
         .iter()
         .map(|v| i16::from_le_bytes(*v))
         .collect::<Vec<_>>();
-    let mut result = measure(&pcm, origin, lane, events, resume);
+    let mut result = measure_pcm(&pcm);
     let probe =
         Command::new(path("FFMPEG_BIN").join(format!("ffprobe{}", std::env::consts::EXE_SUFFIX)))
             .args([

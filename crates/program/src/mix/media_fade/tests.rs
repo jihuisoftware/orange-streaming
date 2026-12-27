@@ -180,3 +180,117 @@ fn media_fade_validates_receipts_and_uses_full_precision_for_wide_sums() {
     state.lanes[0].target = FULL;
     assert!(!state.valid());
 }
+
+fn planned(prior: u64, round: u64, targets: [Option<u8>; 3]) -> Scheduled {
+    let [stream, recording, monitor] = targets;
+    Scheduled {
+        prior,
+        gate: 3,
+        origin: Origin {
+            run: 10,
+            round,
+            index: 2,
+            scene: 99,
+            requested: Spec {
+                fade_ms: 500,
+                targets: Targets {
+                    stream,
+                    recording,
+                    monitor,
+                },
+            },
+        },
+    }
+}
+
+#[test]
+fn playlist_fade_respects_manual_ownership_even_on_the_same_sample() {
+    let mut c = Controller::default();
+    let request = edit(0, 0, [Some(17), None, None]);
+    c.request(request, 3).unwrap();
+    let plan = planned(0, 1, [Some(0), Some(50), Some(25)]);
+    let (block, [manual, automatic]) = c.advance_with::<1920>(1920, Some(3), Some(plan));
+    assert_eq!(manual.unwrap().revision, 1);
+    let automatic = automatic.unwrap();
+    assert_eq!(automatic.revision, 2);
+    assert_eq!(automatic.to, [None, Some(500000), Some(250000)]);
+    assert!(automatic.valid() && automatic.description().contains("推流现场优先"));
+    let mut pcm = [[10000; 1920]; 3];
+    block.apply(&mut pcm);
+    assert_eq!(pcm[0], [1700; 1920]);
+    assert!(pcm[1][1919] < 10000 && pcm[2][1919] < pcm[1][1919]);
+    assert_eq!(c.request(request, 3), Ok(1));
+    assert_eq!(c.snapshot().manual, [1, 0, 0]);
+    let (_, events) =
+        c.advance_with::<1920>(48000, Some(3), Some(planned(0, 2, [Some(100), None, None])));
+    let skipped = events[1].unwrap();
+    assert_eq!(skipped.revision, 2);
+    assert_eq!(skipped.outcome, Outcome::Overridden);
+    assert!(skipped.valid() && skipped.to == [None; 3]);
+    assert_eq!(c.snapshot().lanes[0].current, 170000);
+    let (_, events) =
+        c.advance_with::<1920>(96000, Some(3), Some(planned(2, 1, [Some(100), None, None])));
+    assert_eq!(events[1].unwrap().to, [Some(FULL), None, None]);
+    assert_eq!(c.snapshot().revision, 3);
+}
+
+#[test]
+fn playlist_fade_retargets_long_curves_and_cannot_cross_standby() {
+    let mut c = Controller::default();
+    let a = planned(0, 1, [Some(0), Some(50), None]);
+    c.advance_with::<1600>(0, Some(3), Some(a));
+    let (_, events) =
+        c.advance_with::<1600>(9600, Some(3), Some(planned(0, 1, [Some(25), None, None])));
+    assert_eq!(events[1].unwrap().from, [600000, 800000, FULL]);
+    let (_, events) = c.advance_with::<1600>(14400, None, Some(a));
+    assert_eq!(events[0].unwrap().outcome, Outcome::Held);
+    assert!(events[1].is_none());
+    let before = c.snapshot();
+    let (_, events) = c.advance_with::<1600>(16000, Some(5), Some(a));
+    assert_eq!(events, [None, None]);
+    assert_eq!(before.revision, c.snapshot().revision);
+    let mut bad = before.last.unwrap();
+    bad.playlist = Some(a.origin);
+    assert!(!bad.valid());
+}
+
+#[test]
+fn playlist_fade_rejects_mismatched_receipts_and_preserves_older_manual_logs() {
+    let mut c = Controller::default();
+    c.request(edit(0, 0, [None, None, Some(0)]), 3).unwrap();
+    let manual = c.advance::<1600>(1600, Some(3)).1.unwrap();
+    let old = serde_json::to_value(manual).unwrap();
+    assert!(old.get("playlist").is_none());
+    assert_eq!(serde_json::from_value::<Event>(old).unwrap(), manual);
+    let (_, events) = c.advance_with::<1600>(
+        3200,
+        Some(3),
+        Some(planned(1, 4, [Some(50), None, Some(100)])),
+    );
+    let event = events[1].unwrap();
+    assert!(event.valid());
+    assert!(
+        !Event {
+            to: [Some(0), None, None],
+            ..event
+        }
+        .valid()
+    );
+    assert!(
+        !Event {
+            outcome: Outcome::Overridden,
+            ..event
+        }
+        .valid()
+    );
+    assert!(
+        !Event {
+            fade_ms: 701,
+            ..event
+        }
+        .valid()
+    );
+    let mut invalid = event;
+    invalid.playlist.as_mut().unwrap().index = 0;
+    assert!(!invalid.valid());
+}

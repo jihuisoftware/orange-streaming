@@ -12,6 +12,8 @@ struct Key {
     session: String,
     gate: u64,
     revision: u64,
+    playlist: Option<u64>,
+    automatic: [bool; 3],
 }
 
 struct Draft {
@@ -41,6 +43,7 @@ impl Panel {
         ui: &mut egui::Ui,
         session: Option<&str>,
         value: &Value,
+        playlist: &Value,
         gate: Option<u64>,
         enabled: bool,
     ) -> Option<Edit> {
@@ -78,8 +81,18 @@ impl Panel {
             ui.weak("备用期间素材淡变暂停控制，退出后请核对当前比例。");
             return None;
         };
+        let plan = &playlist["media_fades"];
+        let prior = plan["prior"].as_u64();
+        let run = prior.and_then(|_| playlist["event"]["run"].as_u64());
+        let automatic = std::array::from_fn(|i| {
+            plan["lanes"][i] == true && prior.is_some_and(|v| s.manual[i] <= v)
+        });
         if self.draft.as_ref().is_some_and(|d| {
-            d.key.session != session || d.key.gate != gate || d.key.revision != s.revision
+            d.key.session != session
+                || d.key.gate != gate
+                || d.key.revision != s.revision
+                || d.key.playlist != run
+                || d.key.automatic != automatic
         }) {
             self.draft = None;
         }
@@ -88,6 +101,8 @@ impl Panel {
                 session: session.into(),
                 gate,
                 revision: s.revision,
+                playlist: run,
+                automatic,
             },
             changes: [None; 3],
         });
@@ -136,6 +151,9 @@ impl Draft {
             ui.push_id(i, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(name);
+                    if self.key.automatic[i] {
+                        ui.weak("轮播控制");
+                    }
                     ui.label(format!("当前 {:.1}%", percent(lane.current)));
                     if lane.remaining_ms > 0 {
                         ui.label(format!(
@@ -158,7 +176,9 @@ impl Draft {
                         }
                     }
                     if self.changes[i].is_some_and(|v| {
-                        u32::from(v) * (FULL / 100) == lane.target && lane.remaining_ms == 0
+                        !self.key.automatic[i]
+                            && u32::from(v) * (FULL / 100) == lane.target
+                            && lane.remaining_ms == 0
                     }) {
                         self.changes[i] = None;
                     }
@@ -167,6 +187,9 @@ impl Draft {
                     }
                 });
             });
+        }
+        if self.key.automatic.iter().any(|v| *v) {
+            ui.weak("应用后，本次轮播不再自动改变所选通路。即使目标比例未变，也可点还原或淡出并应用来接管。");
         }
         if let Some(e) = s.last {
             ui.weak(e.description());

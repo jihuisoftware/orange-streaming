@@ -1095,6 +1095,7 @@ impl Relay {
                     ui,
                     snapshot.session_id.as_deref(),
                     &snapshot.media_fade,
+                    &snapshot.scene["playlist"],
                     snapshot.standby.and_then(standby::Status::clock_gate),
                     !self.busy && !self.closing && self.end.is_none() && action.is_none(),
                 ) {

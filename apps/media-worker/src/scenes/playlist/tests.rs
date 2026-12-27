@@ -12,12 +12,14 @@ fn entry(id: u32) -> Item {
         scene: Scene::new(id, format!("private-{id}")),
         captures: Bindings::new(),
         cue: None,
+        media_fade: None,
         hold: Hold::Seconds { seconds: 1 },
         transition: Transition::default(),
     }
 }
 fn list(rounds: u32, prior: u64) -> Request {
     Request {
+        fade_revision: None,
         expected: 0,
         gate: 4,
         prior,
@@ -526,6 +528,68 @@ fn a_final_media_hold_waits_for_delayed_audio_and_invalid_sources_disarm_it() {
             assert_eq!(snapshot(&s)["event"]["phase"], "source_changed");
         }
     }
+}
+
+#[test]
+fn playlist_fade_requires_matching_launch_revision_and_valid_lanes() {
+    let mut q = list(1, 0);
+    q.fade_revision = Some(0);
+    assert!(q.validate(None).is_err());
+    let mut spec = Spec {
+        fade_ms: 700,
+        targets: Default::default(),
+    };
+    q.items[0].media_fade = Some(spec);
+    assert!(q.validate(None).is_err());
+    spec.targets.recording = Some(101);
+    q.items[0].media_fade = Some(spec);
+    assert!(q.validate(None).is_err());
+    spec.targets.recording = Some(30);
+    q.items[0].media_fade = Some(spec);
+    q.fade_revision = None;
+    assert!(q.validate(None).is_err());
+    q.fade_revision = Some(4);
+    q.validate(None).unwrap();
+}
+
+#[test]
+fn playlist_fade_waits_for_the_first_rendered_transition_frame() {
+    let s = current();
+    let mut q = list(1, 0);
+    q.fade_revision = Some(11);
+    q.items[0].transition = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 400,
+    };
+    q.items[0].media_fade = Some(Spec {
+        fade_ms: 1470,
+        targets: orange_program::mix::media_fade::Targets {
+            stream: Some(60),
+            ..Default::default()
+        },
+    });
+    q.validate(None).unwrap();
+    let run = s.start_playlist(q).unwrap();
+    assert!(s.playlist_fade(1920).is_none());
+    loaded(&s);
+    assert_eq!(snapshot(&s)["media_fades"]["prior"], 11);
+    assert_eq!(
+        snapshot(&s)["media_fades"]["lanes"],
+        json!([true, false, false])
+    );
+    assert!(s.playlist_fade(3840).is_none());
+    let scene = tick(&s, 5760).unwrap();
+    let cue = s.playlist_fade(5760).unwrap();
+    assert_eq!((cue.prior, cue.gate), (11, 4));
+    assert_eq!(
+        (cue.origin.run, cue.origin.index, cue.origin.scene),
+        (run, 1, 2)
+    );
+    assert!(s.playlist_fade(7680).is_none());
+    assert!(s.published(&scene.scene, 5760).is_none());
+    assert!(s.published(&scene.scene, 5760 + 19200).is_some());
+    assert!(s.playlist_fade(5760 + 19200).is_none());
+    assert!(snapshot(&s)["media_fades"]["next"].is_null());
 }
 
 fn linked_request() -> Request {

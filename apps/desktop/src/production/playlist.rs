@@ -1,6 +1,7 @@
 //! Independent scene playlists. The list is edited by scene number. Only a
 //! confirmed copy goes to this room's worker, never to a portable template.
 mod cue;
+mod fades;
 pub(crate) mod preset;
 mod room;
 mod speech;
@@ -24,6 +25,8 @@ struct Entry {
     transition: Transition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cue: Option<cue::Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    media_fade: Option<orange_program::mix::media_fade::Spec>,
 }
 impl Entry {
     fn new(id: u32) -> Self {
@@ -32,6 +35,7 @@ impl Entry {
             hold: Hold::Seconds { seconds: 10 },
             transition: Transition::default(),
             cue: None,
+            media_fade: None,
         }
     }
     fn scene(self, scenes: &[Scene]) -> Result<&Scene, &'static str> {
@@ -40,6 +44,9 @@ impl Entry {
             .find(|s| s.id == self.id)
             .ok_or("请替换已删除的场景")?;
         scene.validate()?;
+        if self.media_fade.is_some_and(|f| !f.valid()) {
+            return Err("请至少选择一路素材音量，目标为 0–100%，时长为 0–10000 毫秒");
+        }
         self.transition.validate().map_err(|_| "请检查转场时长")?;
         if !self.hold.after_transition(self.transition) {
             if matches!(self.hold, Hold::SlideshowEnd { .. }) {
@@ -221,7 +228,11 @@ impl Panel {
             if scene.layers.iter().filter(|l| l.needs_capture()).count() != captures.len() {
                 return Err("请先给列表内的采集图层选择来源");
             }
-            items.push(json!({"scene":scene,"captures":captures,"hold":step.hold,"transition":step.transition}));
+            let mut item = json!({"scene":scene,"captures":captures,"hold":step.hold,"transition":step.transition});
+            if let Some(fade) = step.media_fade {
+                item["media_fade"] = json!(fade);
+            }
+            items.push(item);
         }
         let mut payload = json!({"command":"start_playlist","playlist":{
             "items":items,"rounds":self.rounds,"expected":live["version"].as_u64().ok_or(invalid)?,
@@ -229,6 +240,18 @@ impl Panel {
             "automatic":live["automatic"]["event"]["revision"].as_u64().unwrap_or(0),
             "prior":live["playlist"]["event"]["revision"].as_u64().unwrap_or(0)
         }});
+        if self.entries.iter().any(|step| step.media_fade.is_some()) {
+            if live["playlist_fade_version"] != 1 {
+                return Err("当前媒体进程不支持轮播素材淡变，请更新后再试");
+            }
+            let status = serde_json::from_value::<orange_program::mix::media_fade::Status>(
+                s["media_fade"].clone(),
+            )
+            .ok()
+            .filter(|v| v.valid() && !v.pending)
+            .ok_or("请等待现场素材音量确认后重新核对")?;
+            payload["playlist"]["fade_revision"] = status.revision.into();
+        }
         self.attach(s, &mut payload)?;
         if serde_json::to_vec(&payload)
             .map_err(|_| "无法核对轮播内容")?
@@ -315,6 +338,7 @@ impl Panel {
             if !final_hold && let Some(delay) = list["next_delay_seconds"].as_u64() {
                 ui.weak(format!("下一项切入 {delay} 秒后显示信息卡"));
             }
+            fades::active(ui,s);
             let captures = list["captures"].as_u64().unwrap_or(0);
             if captures > 0 && !final_hold {
                 let label = format!("待切画面含 {captures} 个采集图层，准备时会提前接入。");
@@ -414,6 +438,7 @@ impl Panel {
                         {
                             entry.hold = Hold::Seconds { seconds: 10 };
                             entry.cue = None;
+                            entry.media_fade = None;
                         }
                     }
                 });
@@ -495,6 +520,7 @@ impl Panel {
             ui.weak("默认切入末项后保留画面。若在核对时勾选自动下播，将按此条件结束本场。");
         }
         cards.row(ui, entry, last);
+        fades::row(ui, &mut entry.media_fade);
         if let Err(msg) = entry.scene(scenes) {
             ui.colored_label(ui.visuals().error_fg_color, msg);
         }
@@ -582,6 +608,9 @@ impl Panel {
             format!("共 {} 轮", self.rounds)
         });
         self.speech_options(ui, scenes);
+        if self.entries.iter().any(|v| v.media_fade.is_some()) {
+            ui.colored_label(ui.visuals().warn_fg_color,"轮播会按各项调整素材音量，最后的比例在轮播结束后保留。本次轮播内手动应用过的通路，后续以现场操作为准。");
+        }
         let narrator = self.narrator();
         let mut sources = [0usize; 3];
         for e in &self.entries {
@@ -643,6 +672,9 @@ impl Panel {
                                 ui.visuals().warn_fg_color,
                                 "此组图片上场时暂停，需手动继续播放。",
                             );
+                        }
+                        if let Some(fade) = entry.media_fade {
+                            ui.strong(fade.description());
                         }
                         self.cards.review(ui, *entry);
                         if narrator.is_some_and(|n| n.available(*entry, scenes)) {
@@ -725,7 +757,7 @@ impl Panel {
                     && self.freeze(&scenes, snapshot).ok() != self.review
                 {
                     self.clear_review();
-                    self.note = "场景、设备或随场卡片状态发生变化，请重新核对。".into();
+                    self.note = "场景、设备、素材音量或随场卡片状态发生变化，请重新核对。".into();
                 }
                 if let (Some((run, snapshot)), true) = (live, self.review.is_some()) {
                     if self.changed_scenes(&scenes) {

@@ -280,6 +280,8 @@
 
 **0.2.151** · [Live media fades](live-media-fades.md) use the 48 kHz programme clock. Stream, recording and monitor can follow separate envelopes. Cuts and desktop reattachment retain the current values. Existing faders, route switches and the emergency mute still apply.
 
+**0.2.152** · [Playlist audio](playlist-audio.md) ties optional media gain changes to the first frame of an accepted scene take. Planned gains can differ by output and persist through background playout. A live edit takes ownership of its selected buses until the next playlist run.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

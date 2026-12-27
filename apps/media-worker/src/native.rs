@@ -811,7 +811,7 @@ async fn broadcast_scene<const N: usize>(
                 return result;
             }
         }
-        programme.sample_inputs(room.scenes.as_ref(), sample);
+        let changed = programme.sample_inputs(room.scenes.as_ref(), sample);
         let standby = room
             .standby
             .capture_frame(prior, programme.capture_loss(&canvases), || {
@@ -833,7 +833,12 @@ async fn broadcast_scene<const N: usize>(
         // desktop and speech signals join later in the normal router.
         if room.local_standby && room.scenes.is_some() {
             let gate = (!standby.active).then(|| standby.revision());
-            room.mixer.fade_media(sample, gate, &mut pcm);
+            let cue = if changed && gate.is_some() {
+                room.scenes.as_ref().and_then(|s| s.playlist_fade(sample))
+            } else {
+                None
+            };
+            room.mixer.fade_media(sample, gate, &mut pcm, cue);
         }
         if standby.active {
             opening = None;

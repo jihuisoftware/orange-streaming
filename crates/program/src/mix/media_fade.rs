@@ -35,11 +35,66 @@ pub struct Edit {
 }
 impl Edit {
     pub fn valid(self) -> bool {
+        Spec {
+            fade_ms: self.fade_ms,
+            targets: self.targets,
+        }
+        .valid()
+    }
+}
+
+/// Portable playlist settings contain only duration and lane percentages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spec {
+    pub fade_ms: u16,
+    pub targets: Targets,
+}
+impl Spec {
+    pub fn valid(self) -> bool {
         let values = self.targets.lanes();
         self.fade_ms <= MAX_MS
             && values.iter().any(Option::is_some)
             && values.into_iter().flatten().all(|v| v <= 100)
     }
+    pub fn description(self) -> String {
+        let changes = self
+            .targets
+            .lanes()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, value)| value.map(|v| format!("{} {v}%", LABELS[i])))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        format!("切入时素材淡变 · {} 毫秒 · {changes}", self.fade_ms)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Origin {
+    pub run: u64,
+    pub round: u64,
+    pub index: u32,
+    pub scene: u32,
+    pub requested: Spec,
+}
+impl Origin {
+    fn valid(self) -> bool {
+        self.run > 0
+            && self.round > 0
+            && (1..=crate::scene::MAX_SCENES as u32).contains(&self.index)
+            && self.scene > 0
+            && self.requested.valid()
+    }
+}
+
+/// The revision and standby fence come from this run's launch review.
+#[derive(Clone, Copy)]
+pub struct Scheduled {
+    pub prior: u64,
+    pub gate: u64,
+    pub origin: Origin,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +103,14 @@ pub enum Outcome {
     Applied,
     Held,
     Cancelled,
+    Overridden,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Event {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist: Option<Origin>,
     pub revision: u64,
     pub sample_48k: u64,
     pub outcome: Outcome,
@@ -62,47 +120,68 @@ pub struct Event {
 }
 impl Event {
     pub fn valid(&self) -> bool {
-        self.revision > 0
-            && self.fade_ms <= MAX_MS
-            && self.from.iter().all(|&v| v <= FULL)
-            && self.to.iter().any(Option::is_some)
-            && match self.outcome {
-                Outcome::Applied => self
-                    .to
-                    .iter()
-                    .flatten()
-                    .all(|&v| v <= FULL && v.is_multiple_of(FULL / 100)),
-                Outcome::Held | Outcome::Cancelled => {
-                    self.fade_ms == 0 && self.to == self.from.map(Some)
-                }
+        if self.revision == 0 || self.fade_ms > MAX_MS || self.from.iter().any(|&v| v > FULL) {
+            return false;
+        }
+        if let Some(origin) = self.playlist {
+            if !origin.valid() || self.fade_ms != origin.requested.fade_ms {
+                return false;
             }
+            let requested = origin.requested.targets.lanes();
+            if self.to.iter().enumerate().any(|(i, &v)| {
+                v.is_some() && v != requested[i].map(|n| u32::from(n) * (FULL / 100))
+            }) {
+                return false;
+            }
+        }
+        match self.outcome {
+            Outcome::Applied => {
+                self.to.iter().any(Option::is_some)
+                    && self
+                        .to
+                        .iter()
+                        .flatten()
+                        .all(|&v| v <= FULL && v.is_multiple_of(FULL / 100))
+            }
+            Outcome::Held | Outcome::Cancelled => {
+                self.playlist.is_none() && self.fade_ms == 0 && self.to == self.from.map(Some)
+            }
+            Outcome::Overridden => self.playlist.is_some() && self.to == [None; 3],
+        }
     }
     pub fn description(&self) -> String {
         let what = match self.outcome {
             Outcome::Applied => format!("{} 毫秒", self.fade_ms),
             Outcome::Held => "切入备用，保持当时比例".into(),
             Outcome::Cancelled => "备用状态变化，取消待执行设置并保持原比例".into(),
+            Outcome::Overridden => "保留现场设置".into(),
         };
-        let lanes = self
-            .to
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &value)| {
-                value.map(|v| {
-                    format!(
-                        "{} {:.1}% → {:.1}%",
-                        LABELS[i],
-                        percent(self.from[i]),
-                        percent(v)
-                    )
-                })
-            })
-            .collect::<Vec<_>>()
-            .join(" · ");
-        format!(
-            "节目 {:.3} 秒 · 素材音量 · {what} · {lanes}",
+        let mut pieces = vec![format!(
+            "节目 {:.3} 秒 · 素材音量",
             self.sample_48k as f64 / 48000.
-        )
+        )];
+        if let Some(p) = self.playlist {
+            pieces.push(format!(
+                "轮播 #{} 第 {} 轮第 {} 项 · 场景 #{}",
+                p.run, p.round, p.index, p.scene
+            ));
+        }
+        pieces.push(what);
+        for (i, label) in LABELS.iter().enumerate() {
+            if let Some(v) = self.to[i] {
+                pieces.push(format!(
+                    "{label} {:.1}% → {:.1}%",
+                    percent(self.from[i]),
+                    percent(v)
+                ));
+            } else if self
+                .playlist
+                .is_some_and(|p| p.requested.targets.lanes()[i].is_some())
+            {
+                pieces.push(format!("{label}现场优先"));
+            }
+        }
+        pieces.join(" · ")
     }
 }
 pub fn percent(gain: u32) -> f32 {
@@ -117,6 +196,9 @@ pub struct Lane {
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Status {
+    /// Revision of the latest live operator change on each lane.
+    #[serde(default)]
+    pub manual: [u64; 3],
     pub revision: u64,
     pub pending: bool,
     pub lanes: [Lane; 3],
@@ -124,14 +206,16 @@ pub struct Status {
 }
 impl Status {
     pub fn valid(&self) -> bool {
-        self.lanes.iter().all(|v| {
-            v.current <= FULL
-                && v.target <= FULL
-                && v.remaining_ms <= MAX_MS
-                && (v.remaining_ms > 0 || v.current == v.target)
-        }) && self
-            .last
-            .is_none_or(|e| e.valid() && e.revision <= self.revision)
+        self.manual.iter().all(|&r| r <= self.revision)
+            && self.lanes.iter().all(|v| {
+                v.current <= FULL
+                    && v.target <= FULL
+                    && v.remaining_ms <= MAX_MS
+                    && (v.remaining_ms > 0 || v.current == v.target)
+            })
+            && self
+                .last
+                .is_none_or(|e| e.valid() && e.revision <= self.revision)
     }
 }
 
@@ -210,6 +294,7 @@ impl Block {
 
 #[derive(Default)]
 pub struct Controller {
+    manual: [u64; 3],
     revision: u64,
     next: u64,
     lanes: [Ramp; 3],
@@ -220,6 +305,7 @@ pub struct Controller {
 impl Controller {
     pub fn snapshot(&self) -> Status {
         Status {
+            manual: self.manual,
             revision: self.revision,
             pending: self.pending.is_some(),
             lanes: self.lanes.map(|l| l.level(self.next)),
@@ -236,7 +322,7 @@ impl Controller {
             return Err(STALE);
         }
         if self.accepted == Some(edit) {
-            return Ok(self.revision);
+            return Ok(edit.revision + 1);
         }
         if self.revision != edit.revision || self.pending.is_some() {
             return Err(STALE);
@@ -245,6 +331,70 @@ impl Controller {
         self.pending = Some(edit);
         self.accepted = Some(edit);
         Ok(self.revision)
+    }
+
+    fn apply(
+        &mut self,
+        sample: u64,
+        fade_ms: u16,
+        targets: [Option<u8>; 3],
+        playlist: Option<Origin>,
+    ) -> Event {
+        let from = self.lanes.map(|l| l.at(sample));
+        let to = targets.map(|v| v.map(|n| u32::from(n) * (FULL / 100)));
+        for (i, &target) in to.iter().enumerate() {
+            if let Some(value) = target {
+                self.lanes[i] = Ramp::new(sample, from[i], value, fade_ms);
+            }
+        }
+        Event {
+            playlist,
+            revision: self.revision,
+            sample_48k: sample,
+            outcome: if to == [None; 3] {
+                Outcome::Overridden
+            } else {
+                Outcome::Applied
+            },
+            fade_ms,
+            from,
+            to,
+        }
+    }
+
+    /// Resolve the manual edit first. Even on this exact boundary it takes
+    /// ownership of just the lanes the operator touched until the next run.
+    pub fn advance_with<const N: usize>(
+        &mut self,
+        sample: u64,
+        gate: Option<u64>,
+        cue: Option<Scheduled>,
+    ) -> (Block, [Option<Event>; 2]) {
+        let (mut block, manual) = self.advance::<N>(sample, gate);
+        let mut scheduled = None;
+        if let Some(c) = cue
+            && Some(c.gate) == gate
+            && c.origin.valid()
+            && c.prior <= self.revision
+        {
+            let mut targets = c.origin.requested.targets.lanes();
+            for (target, revision) in targets.iter_mut().zip(self.manual) {
+                if revision > c.prior {
+                    *target = None;
+                }
+            }
+            if targets != [None; 3] {
+                let Some(next) = self.revision.checked_add(1) else {
+                    return (block, [manual, None]);
+                };
+                self.revision = next;
+            }
+            scheduled =
+                Some(self.apply(sample, c.origin.requested.fade_ms, targets, Some(c.origin)));
+            self.last = scheduled;
+            block.lanes = self.lanes;
+        }
+        (block, [manual, scheduled])
     }
 
     /// The first covered frame holds the exact current gains. Recovery never
@@ -257,24 +407,13 @@ impl Controller {
         let pending = self.pending.take();
         let mut event = None;
         if let Some(edit) = pending.filter(|edit| gate == Some(edit.gate)) {
-            let from = self.lanes.map(|l| l.at(sample));
-            let to = edit
-                .targets
-                .lanes()
-                .map(|v| v.map(|n| u32::from(n) * (FULL / 100)));
-            for (i, target) in to.iter().enumerate() {
-                if let Some(value) = *target {
-                    self.lanes[i] = Ramp::new(sample, from[i], value, edit.fade_ms);
+            let targets = edit.targets.lanes();
+            for (i, lane) in targets.iter().enumerate() {
+                if lane.is_some() {
+                    self.manual[i] = self.revision;
                 }
             }
-            event = Some(Event {
-                revision: self.revision,
-                sample_48k: sample,
-                outcome: Outcome::Applied,
-                fade_ms: edit.fade_ms,
-                from,
-                to,
-            });
+            event = Some(self.apply(sample, edit.fade_ms, targets, None));
         } else if pending.is_some()
             || (gate.is_none() && self.lanes.iter().any(|l| l.remaining(sample) > 0))
         {
@@ -288,6 +427,7 @@ impl Controller {
                 Outcome::Held
             };
             event = Some(Event {
+                playlist: None,
                 revision: self.revision,
                 sample_48k: sample,
                 outcome,

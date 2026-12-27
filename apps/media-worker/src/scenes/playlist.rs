@@ -2,6 +2,7 @@
 //! successor. Asset decoding and device startup never run on the frame loop.
 use super::{Prepared, Scene, State, Switcher, Transition, Value, json};
 use crate::Room;
+use orange_program::mix::media_fade::{Origin, Scheduled, Spec};
 use orange_program::scene::{
     MAX_SCENES,
     capture::Bindings,
@@ -50,6 +51,8 @@ pub(crate) struct Item {
     transition: Transition,
     #[serde(default)]
     cue: Option<cue::Cue>,
+    #[serde(default)]
+    media_fade: Option<Spec>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +61,8 @@ pub(crate) struct Request {
     pub gate: u64,
     pub prior: u64,
     pub automatic: u64,
+    #[serde(default)]
+    pub fade_revision: Option<u64>,
     pub rounds: u32,
     #[serde(default)]
     finish_after: Option<Hold>,
@@ -84,6 +89,15 @@ impl Request {
         }) {
             return Err(INVALID);
         }
+        if self.items.iter().any(|item| item.media_fade.is_some()) != self.fade_revision.is_some()
+            || self
+                .items
+                .iter()
+                .filter_map(|i| i.media_fade)
+                .any(|f| !f.valid())
+        {
+            return Err(INVALID);
+        }
         self.validate_cues()?;
         self.check_narration(actor)?;
         for item in &mut self.items {
@@ -101,6 +115,7 @@ impl Request {
 }
 
 struct Run {
+    fade_revision: Option<u64>,
     book: speech::Library,
     images: Vec<Arc<crate::cards::Images>>,
     gate: u64,
@@ -214,6 +229,17 @@ impl Playlist {
                     json!({"preparing":run.book.pending.is_some(),"run":run.event.run});
             }
             view["target_name"] = json!(item.scene.name);
+            if let Some(prior) = run.fade_revision
+                && !run.final_hold
+            {
+                let mut lanes = [false; 3];
+                for spec in run.items.iter().filter_map(|i| i.media_fade) {
+                    for (lane, target) in lanes.iter_mut().zip(spec.targets.lanes()) {
+                        *lane |= target.is_some();
+                    }
+                }
+                view["media_fades"] = json!({"prior":prior,"lanes":lanes,"next":item.media_fade});
+            }
             if !run.images.is_empty() {
                 view["linked"] = true.into();
                 view["next_delay_seconds"] = json!(item.cue.map(|c| c.delay_seconds));
@@ -305,6 +331,7 @@ impl Switcher {
         s.playlist
             .clear_cue("replaced", sample, self.reporter.as_ref());
         s.playlist.active = Some(Run {
+            fade_revision: request.fade_revision,
             book: request.book,
             images: request.prepared,
             gate: request.gate,
@@ -460,6 +487,27 @@ impl Switcher {
         run.taking = true;
         s.pending = Some(*ready);
         self.log_playlist(s, Phase::Triggered);
+    }
+    /// Called once by the audio loop after begin_frame has accepted the
+    /// prepared scene. The transition's first frame is the cue boundary.
+    pub(crate) fn playlist_fade(&self, sample: u64) -> Option<Scheduled> {
+        let s = self.state.lock().unwrap();
+        let run = s.playlist.active.as_ref()?;
+        let applying = s.applying.as_ref()?;
+        if !run.taking || applying.start != sample || applying.scene.id != run.item().scene.id {
+            return None;
+        }
+        Some(Scheduled {
+            prior: run.fade_revision?,
+            gate: run.gate,
+            origin: Origin {
+                run: run.event.run,
+                round: run.event.round,
+                index: run.event.index,
+                scene: applying.scene.id,
+                requested: run.item().media_fade?,
+            },
+        })
     }
     pub(super) fn playlist_applied(&self, s: &mut State, sample: u64) {
         if !s.playlist.active.as_ref().is_some_and(|v| v.taking) {

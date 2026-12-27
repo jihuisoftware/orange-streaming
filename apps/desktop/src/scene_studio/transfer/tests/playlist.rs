@@ -229,6 +229,51 @@ fn card_deck_is_opt_in_and_validated_for_rooms_with_or_without_a_playlist() {
 }
 
 #[test]
+fn playlist_fade_survives_room_handoff_without_saving_permissions() {
+    let files = tempfile::tempdir().unwrap();
+    let base = files.path().join("base.orange-room");
+    original(files.path()).export(&base, true, &RUN).unwrap();
+    let sender = tempfile::tempdir().unwrap();
+    let mut studio = open(sender.path(), &base);
+    let scenes = studio.editor.saved_scenes();
+    let settings = Preset::playback(
+        &scenes,
+        &[json!({
+            "id":scenes[0].id,"hold":{"kind":"seconds","seconds":2},
+            "transition":{"effect":"cut","duration_ms":0},
+            "media_fade":{"fade_ms":650,"targets":{"monitor":25,"stream":0}}
+        })],
+    );
+    assert_eq!(settings.minimum_with_cards(), "0.2.152");
+    studio
+        .production
+        .store_playlist(settings.clone(), &scenes)
+        .unwrap();
+    let file = files.path().join("audio.orange-room");
+    Outgoing::studio(&studio)
+        .unwrap()
+        .export(&file, true, &RUN)
+        .unwrap();
+    let data = fs::read(&file).unwrap();
+    assert!(data.starts_with(WITH_PLAYLIST));
+    assert!(
+        !data
+            .windows(b"fade_revision".len())
+            .any(|v| v == b"fade_revision")
+    );
+    let receiver = tempfile::tempdir().unwrap();
+    let imported = open(receiver.path(), &file);
+    assert_eq!(
+        imported
+            .production
+            .playlist_copy(&imported.editor.saved_scenes())
+            .unwrap(),
+        settings
+    );
+    assert!(!imported.production.busy());
+}
+
+#[test]
 fn new_effects_survive_room_handoff_without_changing_the_original_format() {
     use orange_program::scene::transition::{Effect, Transition};
     let files = tempfile::tempdir().unwrap();

@@ -12,7 +12,11 @@ fn media_fade_clears_local_edits_after_reconnect_revision_or_standby() {
     let draw = |panel: &mut Panel, session: &str, gate: Option<u64>, s: Value| {
         let _ = ctx.run(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                assert!(panel.show(ui, Some(session), &s, gate, true).is_none());
+                assert!(
+                    panel
+                        .show(ui, Some(session), &s, &Value::Null, gate, true)
+                        .is_none()
+                );
             });
         });
     };

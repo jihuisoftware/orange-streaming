@@ -52,9 +52,9 @@ For a [slideshow end condition](slideshow-automation.md), allow enough time for 
 
 ## Storage and playback
 
-The [desktop](../apps/desktop/src/production/playlist/cue.rs) writes version 2 of `.orange-playlist` only when links are present. Each link holds a delay and the lowercase SHA-256 digest of a serialized card specification. The playlist file omits card text. A fingerprint can still identify matching material. Plain lists retain version 1.
+The [desktop](../apps/desktop/src/production/playlist/cue.rs) writes version 2 of `.orange-playlist` for linked cards without audio changes. Lists with [playlist audio](playlist-audio.md) use version 3, with or without cards. Each link holds a delay and the lowercase SHA-256 digest of a serialized card specification. The playlist file omits card text. A fingerprint can still identify matching material. Plain lists retain version 1.
 
-For a handoff, opt into **同时移交已保存的卡组和文字原文** and then **包含本房间保存的轮播**. Review the entire saved deck, including cards that do not appear in the playlist. A linked `ORROOM03` file must contain every matching card. Profile backups also include the deck. Linked lists, rooms and backups require version 0.2.104 or later. Loading a file never grants on-air approval.
+For a handoff, opt into **同时移交已保存的卡组和文字原文** and then **包含本房间保存的轮播**. Review the entire saved deck, including cards that do not appear in the playlist. A linked `ORROOM03` file must contain every matching card. Profile backups also include the deck. Card links require at least 0.2.104. Lists with media fades and any rooms or backups that contain them require 0.2.152 or later. Loading a file never grants on-air approval.
 
 The [worker](../apps/media-worker/src/scenes/playlist/cue.rs) prepares both orientations before accepting a linked run. It uses the 48 kHz programme clock and the applied scene version to schedule each appearance. A single decision drives the two layouts. Session history records the visit, action and programme time. Diagnostics omit the wording. Any output recording can show what appeared on air.
 
@@ -65,7 +65,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a new scratch directory and adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.151/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.152/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/scene-cards-104).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::tests::scene_cards:: --include-ignored --test-threads=1 --nocapture

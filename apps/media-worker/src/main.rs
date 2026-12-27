@@ -392,6 +392,9 @@ fn snapshot(
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
     if let Some(scenes) = &room.scenes {
         s["scene"] = scenes.status();
+        if independent() && room.local_standby {
+            s["scene"]["playlist_fade_version"] = 1.into();
+        }
         if let Some(host) = &room.config.scene_host {
             s["host"] =
                 serde_json::json!({"name":host.name,"digest":host.asset.content_digest().ok()});
@@ -1332,6 +1335,12 @@ async fn management_reply(
             let permit = room.standby.permit()?;
             if permit.revision() != playlist.gate || *stop.borrow() {
                 return Err("standby changed");
+            }
+            if let Some(expected) = playlist.fade_revision {
+                let status = room.mixer.fade_status();
+                if status.pending || status.revision != expected {
+                    return Err("media fade changed");
+                }
             }
             let _host_guard = playlist
                 .speech_revision()

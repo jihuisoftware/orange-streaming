@@ -117,11 +117,18 @@ impl Mixer {
         sample: u64,
         gate: Option<u64>,
         buses: &mut MediaBuses<N>,
+        cue: Option<media_fade::Scheduled>,
     ) {
-        let (block, event) = self.media_fade.lock().unwrap().advance::<N>(sample, gate);
+        let (block, events) = self
+            .media_fade
+            .lock()
+            .unwrap()
+            .advance_with::<N>(sample, gate, cue);
         block.apply(buses);
-        if let (Some(event), Some(history)) = (event, &self.history) {
-            history.observe(&json!({"media_fade_event":event}));
+        if let Some(history) = &self.history {
+            for event in events.into_iter().flatten() {
+                history.observe(&json!({"media_fade_event":event}));
+            }
         }
     }
     pub fn disconnect(&self) -> u64 {
@@ -422,7 +429,7 @@ mod tests {
         mixer.request_fade(edit, 8).unwrap();
         let mut bed = [[16000; SAMPLES]; 3];
         let role = [3000; SAMPLES];
-        mixer.fade_media(1920, Some(8), &mut bed);
+        mixer.fade_media(1920, Some(8), &mut bed, None);
         let out = s.mix_scene(1920, &bed, &role);
         assert_eq!(out.stream.pcm, role);
         assert_eq!(out.recording.pcm, [2000; SAMPLES]);
@@ -432,7 +439,7 @@ mod tests {
         levels.mute_all = true;
         mixer.set(1, levels).unwrap();
         let mut bed = [[16000; SAMPLES]; 3];
-        mixer.fade_media(3840, Some(8), &mut bed);
+        mixer.fade_media(3840, Some(8), &mut bed, None);
         let out = s.mix_scene(3840, &bed, &role);
         for lane in [out.stream, out.recording, out.monitor] {
             assert_eq!(lane.pcm, [0; SAMPLES]);

@@ -35,7 +35,7 @@ cargo test --workspace --locked --lib -- picks_bind explicit_sources
 cargo test --workspace --locked --bin orange-media-worker -- source_bound_questions
 cargo test --workspace --locked --bin orange-streaming -- production::chat::sources:: source_history_uses
 cargo xtask package-portable
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.151/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.152/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = Split-Path -Parent (Get-Command ffmpeg.exe).Source
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/answer-sources-$([guid]::NewGuid())").FullName
 $env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"

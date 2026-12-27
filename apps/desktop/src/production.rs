@@ -1464,6 +1464,7 @@ impl Panel {
             ui,
             s["session_id"].as_str(),
             &s["media_fade"],
+            &s["scene"]["playlist"],
             text_gate,
             !self.ending && !run.stopping(),
         ) {

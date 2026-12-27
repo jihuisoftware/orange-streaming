@@ -518,8 +518,8 @@ impl Outgoing {
         })
     }
 }
-fn describe_cards(ui: &mut egui::Ui, deck: &CardDeck, linked: bool) {
-    let minimum = if linked { "0.2.104" } else { "0.2.103" };
+fn describe_cards(ui: &mut egui::Ui, deck: &CardDeck, list: Option<&Preset>) {
+    let minimum = list.map_or("0.2.103", Preset::minimum_with_cards);
     ui.label(format!(
         "含 {} 张信息卡原文，需用 {minimum} 或更新版本打开。导入不会启动轮播。",
         deck.cards.len()
@@ -704,12 +704,11 @@ impl Panel {
                     describe_cards(
                         ui,
                         deck,
-                        self.include_playlist
-                            && source
-                                .header
-                                .playlist
-                                .as_ref()
-                                .is_some_and(|list| list.needs_cards()),
+                        source
+                            .header
+                            .playlist
+                            .as_ref()
+                            .filter(|_| self.include_playlist),
                     );
                 }
             }
@@ -773,15 +772,7 @@ impl Panel {
         if let Some(import) = &mut self.incoming {
             import.header.describe(ui);
             if let Some(deck) = &import.header.cards {
-                describe_cards(
-                    ui,
-                    deck,
-                    import
-                        .header
-                        .playlist
-                        .as_ref()
-                        .is_some_and(|list| list.needs_cards()),
-                );
+                describe_cards(ui, deck, import.header.playlist.as_ref());
             }
             if let Some(list) = &import.header.playlist {
                 list.describe(ui, &import.header.deck.scenes);

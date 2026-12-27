@@ -320,6 +320,7 @@ fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
         .enumerate()
         .map(|(i, _)| Entry {
             cue: None,
+            media_fade: None,
             id: 1 + i as u32 % 2,
             hold: Hold::Seconds {
                 seconds: i as u32 + 2,
@@ -460,6 +461,46 @@ fn linked_cards_require_consent_and_only_approved_used_text_reaches_the_worker()
 }
 
 #[test]
+fn playlist_fade_coexists_with_card_references_and_keeps_approval_local() {
+    let (mut p, scenes, cards, mut s) = linked();
+    p.entries[0].media_fade = Some(orange_program::mix::media_fade::Spec {
+        fade_ms: 1400,
+        targets: orange_program::mix::media_fade::Targets {
+            monitor: Some(50),
+            ..Default::default()
+        },
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("combined.orange-playlist");
+    p.save(&file, &scenes).unwrap();
+    let value = std::fs::read_to_string(&file).unwrap();
+    assert!(!value.contains("private-"));
+    assert_eq!(serde_json::from_str::<Value>(&value).unwrap()["version"], 3);
+    let mut copy = Panel::default();
+    copy.load(&file, &scenes).unwrap();
+    assert_eq!(copy.entries, p.entries);
+    s["scene"]["playlist_fade_version"] = 1.into();
+    s["media_fade"] = json!(orange_program::mix::media_fade::Controller::default().snapshot());
+    assert!(copy.freeze(&scenes, &s).is_err());
+    copy.sync_cards(&cards);
+    copy.review = Some(copy.freeze(&scenes, &s).unwrap());
+    assert!(
+        copy.submit(&scenes, &s, |_| panic!("missing consent"))
+            .is_err()
+    );
+    copy.text_confirmed = true;
+    copy.submit(&scenes, &s, |v| {
+        assert_eq!(
+            v["playlist"]["items"][0]["media_fade"]["targets"]["monitor"],
+            50
+        );
+        assert_eq!(v["playlist"]["cards"].as_array().unwrap().len(), 2);
+        true
+    })
+    .unwrap();
+}
+
+#[test]
 fn portable_settings_carry_no_text_and_linked_lists_reject_an_old_worker() {
     let (mut p, scenes, cards, s) = linked();
     let dir = tempfile::tempdir().unwrap();
@@ -569,5 +610,71 @@ fn visible_host_and_an_unchanged_handoff_are_required_for_presenter_readings() {
         });
         assert_eq!(result.is_ok(), index == 0);
         p.clear_review();
+    }
+}
+
+#[test]
+fn playlist_fade_preset_roundtrips_without_live_permissions_and_invalidates_stale_review() {
+    use orange_program::{
+        mix::media_fade::{Controller, Spec, Targets},
+        scene::Deck,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let deck = Deck::default();
+    let mut p = Panel::for_room(dir.path());
+    p.entries = vec![Entry::new(1), Entry::new(2)];
+    let mut state = live();
+    assert!(
+        p.freeze(&deck.scenes, &state).unwrap().payload["playlist"]
+            .get("fade_revision")
+            .is_none()
+    );
+    let mut spec = Spec {
+        fade_ms: 450,
+        targets: Targets::default(),
+    };
+    p.entries[1].media_fade = Some(spec);
+    assert!(preset::Preset::snapshot(&p, &deck.scenes).is_err());
+    spec.targets.stream = Some(40);
+    p.entries[1].media_fade = Some(spec);
+    assert!(p.freeze(&deck.scenes, &state).is_err());
+    state["scene"]["playlist_fade_version"] = 1.into();
+    state["media_fade"] = json!(Controller::default().snapshot());
+    let first = p.freeze(&deck.scenes, &state).unwrap();
+    assert_eq!(first.payload["playlist"]["fade_revision"], 0);
+    assert_eq!(
+        first.payload["playlist"]["items"][1]["media_fade"],
+        json!(spec)
+    );
+    assert!(
+        first.payload["playlist"]["items"][0]
+            .get("media_fade")
+            .is_none()
+    );
+    p.review = Some(first);
+    state["media_fade"]["revision"] = 1.into();
+    assert!(
+        p.submit(&deck.scenes, &state, |_| panic!("stale launch"))
+            .is_err()
+    );
+    state["media_fade"]["pending"] = true.into();
+    assert!(p.freeze(&deck.scenes, &state).is_err());
+    let preset = preset::Preset::snapshot(&p, &deck.scenes).unwrap();
+    assert_eq!(preset.minimum_room_reader(), "0.2.152");
+    p.save_room(&deck.scenes).unwrap();
+    let fresh = Panel::for_room(dir.path());
+    assert_eq!(fresh.entries, p.entries);
+    let wire = json!(preset);
+    assert_eq!(wire["version"], 3);
+    assert!(!wire.to_string().contains("fade_revision"));
+    for (key, value) in [
+        ("/version", json!(1)),
+        ("/items/1/entry/media_fade/fade_ms", json!(10001)),
+        ("/items/1/entry/media_fade/targets/stream", json!(120)),
+    ] {
+        let mut bad = wire.clone();
+        *bad.pointer_mut(key).unwrap() = value;
+        let decoded: preset::Preset = serde_json::from_value(bad).unwrap();
+        assert!(decoded.check(&deck.scenes).is_err());
     }
 }

@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.151 交付状态
+# Orange Streaming · 0.2.152 交付状态
 
-2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.152 adds [playlist media fades](playlist-audio.md) to independent studio rooms. The first frame of each programmed take can change media gain on selected buses. Manual edits take priority for the remainder of that playlist run. Lists with these settings require reader 0.2.152. Team schema 24 is unchanged.
 
 Version 0.2.151 adds [live media fades](live-media-fades.md) in the studio and Windows scene rooms. Stream, recording and monitor mixes can follow independent gains across scene changes. Emergency cover holds the current levels and silences output. The scene format and team schema 24 are unchanged.
 
