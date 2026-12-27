@@ -1,5 +1,6 @@
 //! On-screen scene time. The transport and the compositor share the same
 //! sample origin. Reading or displaying a clock never operates an output.
+pub mod live;
 use super::{Input, Scene};
 use crate::end_timer::MAX_SECONDS;
 use serde::{Deserialize, Serialize};

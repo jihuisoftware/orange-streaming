@@ -246,6 +246,117 @@ fn visible_countdown_can_be_selected_after_it_has_started() {
     );
 }
 
+#[test]
+#[ignore = "disposable studio recording, native worker and local background handoff"]
+fn live_timer_panel_survives_reattachment_and_resumes_a_frozen_take() {
+    let (dir, _, mut panel) = prepare("live-clock");
+    let _cleanup = background::Cleanup;
+    let blank = colour(&dir, 1, [0; 3]);
+    let mut next = colour(&dir, 2, [25, 110, 70]);
+    let mut opener = Scene::new(3, "Opening".into());
+    opener
+        .add(Input::Timer {
+            timer: orange_program::scene::timer::Timer {
+                countdown: Some(5),
+                finish: orange_program::scene::timer::Finish::Message {
+                    text: "private-clock".into(),
+                },
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    panel.open = true;
+    begin(&mut panel, &blank);
+    wait(run(&panel), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 450
+    });
+    run(&panel)
+        .fixture_command(json!({"command":"take_scene","expected":0,"scene":opener}))
+        .unwrap();
+    let before = wait(run(&panel), |s| s["scene"]["version"] == 1);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|v| v.animation_time = 0.);
+    let click = |p: &mut Panel, editor: &mut Editor, label: &str| {
+        preload::click_in(&ctx, p, editor, label, &["private-clock"])
+    };
+    let pending = |r: &worker::Run, n: u64| {
+        wait(r, |s| {
+            s["scene"]["timers"]["revision"] == n && s["scene"]["timers"]["pending"] == false
+        })
+    };
+    click(&mut panel, &mut next, "暂停计时");
+    assert_eq!(
+        pending(run(&panel), 1)["scene"]["timers"]["items"][0]["paused"],
+        true
+    );
+    click(&mut panel, &mut next, "重置…");
+    click(&mut panel, &mut next, "取消调整");
+    click(&mut panel, &mut next, "重置…");
+    click(&mut panel, &mut next, "确认重置计时");
+    assert_eq!(
+        pending(run(&panel), 2)["scene"]["countdowns"][0]["remaining_ms"],
+        5000
+    );
+    click(&mut panel, &mut next, "调整读数…");
+    click(&mut panel, &mut next, "确认调整计时");
+    pending(run(&panel), 3);
+    click(&mut panel, &mut next, "预载预览素材");
+    preload::ready(run(&panel));
+    click(&mut panel, &mut next, "计时器 #1 归零");
+    click(&mut panel, &mut next, "安排切场…");
+    click(&mut panel, &mut next, "确认自动切场");
+    let armed = wait(run(&panel), |s| {
+        s["scene"]["automatic"]["timer_paused"] == true
+    });
+    assert_eq!(
+        armed["scene"]["automatic"]["event"]["trigger"]["timer_revision"],
+        3
+    );
+    background::detach(&mut panel);
+    drop(panel);
+    let mut panel = background::reopen(&mut next);
+    panel.open = true;
+    let held = wait(run(&panel), |s| {
+        s["scene"]["automatic"]["timer_paused"] == true
+    });
+    assert_eq!(held["session_id"], before["session_id"]);
+    assert_eq!(held["scene"]["automatic"]["remaining_ms"], 5000);
+    click(&mut panel, &mut next, "继续计时");
+    click(&mut panel, &mut next, "取消调整");
+    assert_eq!(
+        run(&panel).state().snapshot["scene"]["timers"]["revision"],
+        3
+    );
+    click(&mut panel, &mut next, "继续计时");
+    click(&mut panel, &mut next, "确认继续计时");
+    pending(run(&panel), 4);
+    let done = wait(run(&panel), |s| s["scene"]["version"] == 2);
+    stop(&mut panel);
+    let id = before["session_id"].as_str().unwrap();
+    let history = events(id, &["private-clock"]);
+    assert_eq!(history[2]["phase"], "applied");
+    let mut log = vec![];
+    orange_sessions::export(&background::root(), 1, id, &mut log).unwrap();
+    let edits: Vec<_> = std::str::from_utf8(&log)
+        .unwrap()
+        .lines()
+        .filter_map(|l| {
+            serde_json::from_str::<Value>(l)
+                .unwrap()
+                .get("scene_timer")
+                .cloned()
+        })
+        .collect();
+    assert_eq!(edits.len(), 4);
+    let resume = edits[3]["sample_48k"].as_u64().unwrap();
+    assert_eq!(done["scene"]["sample_48k"], resume + 5 * 48000);
+    println!(
+        "Timer desk evidence {}",
+        json!({"reattached":true,"held_ms":5000,"redacted":true,
+        "cancelled_edits_excluded":true,"triggered_48k":history[1]["triggered_48k"],"edits":edits})
+    );
+}
+
 fn tone(dir: &Path) -> Scene {
     let file = dir.join("fixture.wav");
     let tool = path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));

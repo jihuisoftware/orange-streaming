@@ -15,12 +15,18 @@ fn approval_is_bound_to_a_live_countdown_but_survives_progress() {
     assert_eq!(
         frozen.request.trigger,
         Trigger::Countdown {
+            timer_revision: 0,
             layer: 3,
             seconds: 30
         }
     );
     s["scene"]["countdowns"][0]["remaining_ms"] = 1100.into();
-    assert!(plan(&s) == Some(frozen));
+    assert!(plan(&s) == Some(frozen.clone()));
+    let mut changed = s.clone();
+    changed["scene"]["timers"] = json!({"revision":1,"pending":true});
+    assert!(plan(&changed).is_none());
+    changed["scene"]["timers"]["pending"] = false.into();
+    assert!(plan(&changed) != Some(frozen));
     for (field, value) in [("seconds", 20), ("layer", 2), ("remaining_ms", 0)] {
         let mut changed = s.clone();
         changed["scene"]["countdowns"][0][field] = value.into();

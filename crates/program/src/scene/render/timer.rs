@@ -9,6 +9,7 @@ use image::{Rgba, RgbaImage};
 use std::sync::Arc;
 
 pub(super) struct Face {
+    pub(super) anchor: crate::scene::timer::live::Anchor,
     timer: Timer,
     glyphs: Vec<Vec<u8>>,
     cell: usize,
@@ -69,6 +70,7 @@ impl Face {
         };
         let mut out = RgbaImage::new(width, height);
         let mut face = Self {
+            anchor: Default::default(),
             timer: timer.clone(),
             glyphs,
             cell,
@@ -84,6 +86,7 @@ impl Face {
         self.last == Some(Reading::Hidden)
     }
     pub(super) fn update(&mut self, elapsed: u64, bitmap: &mut Arc<RgbaImage>) -> bool {
+        let elapsed = self.anchor.elapsed(elapsed);
         if self.last == Some(self.timer.reading(elapsed)) {
             return false;
         }

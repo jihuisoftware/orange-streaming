@@ -20,6 +20,7 @@ mod record_live;
 mod rehearsal;
 #[cfg(windows)]
 mod saved_targets;
+pub(crate) mod scene_timers;
 #[cfg(test)]
 mod tests;
 mod transition_preview;
@@ -132,6 +133,7 @@ pub(crate) struct Panel {
     review: Option<Review>,
     planner: capacity::Planner,
     timer: end_timer::Panel,
+    scene_timers: scene_timers::Panel,
     active: Option<worker::Run>,
     chat: chat::Desk,
     card_deck: card_deck::Panel,
@@ -269,6 +271,7 @@ impl Panel {
             review: None,
             planner: Default::default(),
             timer: Default::default(),
+            scene_timers: Default::default(),
             chat: Default::default(),
             card_deck: Default::default(),
             viewer: Default::default(),
@@ -1336,6 +1339,12 @@ impl Panel {
         });
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
+        if let Some(edit) = self
+            .scene_timers
+            .show(ui, s, !self.ending && !run.stopping())
+        {
+            run.send(json!({"command":"scene_timer","edit":edit}));
+        }
         // A reattached session does not inherit this editor's product notes.
         let materials = if self.background.attached {
             &[][..]

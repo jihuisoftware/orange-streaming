@@ -14,7 +14,7 @@ enum Surface {
 }
 
 struct Draw {
-    timer: Option<Box<timer::Face>>,
+    timer: Option<(u32, Box<timer::Face>)>,
     subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
     filter: Option<Box<Filter>>,
@@ -229,7 +229,7 @@ impl Compositor {
                 )?));
             }
             layers.push(Draw {
-                timer: face,
+                timer: face.map(|face| (layer.id, face)),
                 subtitle,
                 effects,
                 filter: Filter::prepare(effects),
@@ -303,6 +303,18 @@ impl Compositor {
         self.render_scene(sample, Clock::Running(sample), rgba, frames, presentation);
     }
 
+    /// Per-take runtime state, never written back to a scene template.
+    pub fn retime(&mut self, layer: u32, anchor: super::timer::live::Anchor) {
+        if let Some((_, timer)) = self
+            .layers
+            .iter_mut()
+            .filter_map(|d| d.timer.as_mut())
+            .find(|(id, _)| *id == layer)
+        {
+            timer.anchor = anchor;
+        }
+    }
+
     pub fn render_scene(
         &mut self,
         sample: u64,
@@ -313,7 +325,9 @@ impl Compositor {
     ) {
         let mut changed = false;
         for layer in &mut self.layers {
-            if let (Some(timer), Surface::Bitmap(bitmap)) = (&mut layer.timer, &mut layer.surface) {
+            if let (Some((_, timer)), Surface::Bitmap(bitmap)) =
+                (&mut layer.timer, &mut layer.surface)
+            {
                 let (Clock::Running(elapsed) | Clock::Inspect(elapsed)) = clock;
                 changed |= timer.update(elapsed, bitmap);
                 // Hiding includes the layer border, even over clear pixels.

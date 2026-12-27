@@ -55,6 +55,8 @@ pub(crate) fn summary(snapshot: &Value) -> Option<String> {
     let state = &snapshot["scene"]["automatic"];
     let when = if state["immediate"] == true {
         "即将切入".to_owned()
+    } else if state["timer_paused"] == true {
+        "等待画面计时器继续".to_owned()
     } else if let Some(ms) = state["remaining_ms"].as_u64() {
         format!("剩余 {} 秒", ms.div_ceil(1000))
     } else {
@@ -163,7 +165,14 @@ impl Panel {
             }) {
                 return None;
             }
-            Trigger::Countdown { layer, seconds }
+            if live["timers"]["pending"] == true {
+                return None;
+            }
+            Trigger::Countdown {
+                layer,
+                seconds,
+                timer_revision: live["timers"]["revision"].as_u64().unwrap_or(0),
+            }
         } else if let Some(Source::Media(layer)) = self.layer {
             if !live["media"].as_array()?.iter().any(|m| {
                 m["layer"] == layer
@@ -213,6 +222,13 @@ impl Panel {
             ui.group(|ui| {
                 if let Trigger::Countdown { layer, .. } = review.request.trigger {
                     let live = &s["scene"]["countdowns"];
+                    if live.as_array().is_some_and(|items| {
+                        items
+                            .iter()
+                            .any(|t| t["layer"] == layer && t["paused"] == true)
+                    }) {
+                        ui.weak("画面计时器已暂停，继续该计时器后才会自动触发。");
+                    }
                     if let Some(ms) = live
                         .as_array()
                         .and_then(|items| items.iter().find(|t| t["layer"] == layer))

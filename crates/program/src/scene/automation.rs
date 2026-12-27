@@ -6,16 +6,30 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Trigger {
-    After { seconds: u32 },
-    Countdown { layer: u32, seconds: u32 },
-    MediaEnd { layer: u32, media_revision: u64 },
+    After {
+        seconds: u32,
+    },
+    Countdown {
+        layer: u32,
+        seconds: u32,
+        #[serde(default, skip_serializing_if = "is_initial")]
+        timer_revision: u64,
+    },
+    MediaEnd {
+        layer: u32,
+        media_revision: u64,
+    },
 }
+fn is_initial(value: &u64) -> bool {
+    *value == 0
+}
+
 impl Trigger {
     pub fn valid(self) -> bool {
         match self {
             Self::After { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
             Self::MediaEnd { layer, .. } => layer > 0,
-            Self::Countdown { layer, seconds } => {
+            Self::Countdown { layer, seconds, .. } => {
                 layer > 0 && (1..=crate::end_timer::MAX_SECONDS).contains(&seconds)
             }
         }
@@ -24,7 +38,9 @@ impl Trigger {
         match self {
             Self::After { seconds } => format!("倒计时 {}", crate::end_timer::duration(seconds)),
             Self::MediaEnd { layer, .. } => format!("媒体图层 #{layer} 播完"),
-            Self::Countdown { layer, seconds } => format!("计时器 #{layer} 归零（{seconds} 秒）"),
+            Self::Countdown { layer, seconds, .. } => {
+                format!("计时器 #{layer} 归零（{seconds} 秒）")
+            }
         }
     }
 }

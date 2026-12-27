@@ -109,6 +109,8 @@ pub(super) fn summary(s: &Value) -> Option<String> {
         "正在转场".to_owned()
     } else if list["paused"] == true {
         "轮播暂停".to_owned()
+    } else if list["timer_paused"] == true {
+        "等待画面计时器继续".to_owned()
     } else if list["narration"]["preparing"] == true {
         "正在合成朗读".to_owned()
     } else if !last && list["ready"] != true {
@@ -184,6 +186,7 @@ impl Panel {
             || s["mode"] != "scene"
             || live["pending"] != false
             || live["media_pending"] != false
+            || live["timers"]["pending"] == true
             || !live["preload"].is_null()
             || live["playlist"]["active"] == true
             || live["automatic"]["event"]["phase"] == "armed"
@@ -315,7 +318,7 @@ impl Panel {
                     "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
                 }));
             };
-            if paused && matches!(if final_hold{e.finish_after}else{e.wait}, Some(Hold::Countdown{..})){
+            if paused && list["timer_paused"]!=true && matches!(if final_hold{e.finish_after}else{e.wait}, Some(Hold::Countdown{..})){
                 ui.weak("计时器继续运行。若已归零，继续轮播将触发切换或已确认的自动下播。");
             }
             if let Some(hold) = e.finish_after {

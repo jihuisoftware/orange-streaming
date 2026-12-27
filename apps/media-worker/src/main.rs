@@ -84,6 +84,9 @@ enum Command {
         expected: u64,
         human: bool,
     },
+    SceneTimer {
+        edit: orange_program::scene::timer::live::Edit,
+    },
     MediaControl {
         version: u64,
         revision: u64,
@@ -394,6 +397,7 @@ fn control(
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
+            | Command::SceneTimer { .. }
     ) {
         match room.standby.permit() {
             Ok(guard) => Some(guard),
@@ -477,6 +481,19 @@ fn control(
                 }
             }) {
                 Ok(revision) => serde_json::json!({"revision":revision,"human":human}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::SceneTimer { edit } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.local_standby && room.config.session.is_some() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("scene timer unavailable")
+                .and_then(|(s, permit)| s.edit_timer(edit, permit.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"timer_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

@@ -16,6 +16,8 @@ To add a timer to a different scene, choose **+ 计时器**. Select **画面倒�
 - Set **最后变色** to the remaining seconds at which to use the warning colour. Set it to zero to disable the change. The optional bar shows the remaining fraction. At the end, keep zero visible, hide the whole layer or show one line of up to 32 characters.
 - Use **预览最后 5 秒** or **查看归零** to rehearse the ending. The draft timeline also controls [layer motion](layer-motion.md). It leaves the current live programme, media transport and audio untouched. Selecting elapsed mode clears the completion message.
 
+For changes during a show, see [live timer controls](live-timers.md). Pausing a clock preserves its fractional progress. Its linked take or final stop waits until the clock resumes.
+
 ## Choose what happens at zero
 
 | Desired outcome | Operator action |
@@ -27,11 +29,11 @@ To add a timer to a different scene, choose **+ 计时器**. Select **画面倒�
 
 A timer starts on the first frame of a scene, including the incoming transition. Preloading does not start it. A new take restarts it. The 48 kHz programme clock drives both the rendered digits and the scheduled action. Switching at zero starts the next take at the deadline. A direct cut can therefore leave the previous scene before a zero or final message is visible. Use a longer fixed hold if viewers should see the message.
 
-**Pausing the playlist leaves the on-screen clock running.** Resuming after zero can advance immediately, including a previously approved final stop. Cancel the scheduled stop if the programme should continue. If the next item is still loading or linked narration is playing, an ordinary playlist advance waits for readiness. The control labelled **确认后计时** starts a separate delay when the worker accepts an arrangement. The [session end timer](studio-output.md#本场定时结束) still runs independently.
+**Pausing the playlist does not pause the on-screen clock.** Resuming after zero can advance immediately, including a previously approved final stop. Cancel the scheduled stop if the programme should continue. If the next item is still loading or linked narration is playing, an ordinary playlist advance waits for readiness. The control labelled **确认后计时** starts a separate delay when the worker accepts an arrangement. The [session end timer](studio-output.md#本场定时结束) still runs independently.
 
 ## Portable format
 
-A timer input can be stored in a scene, a room package or a versioned team scene. Use 0.2.121 or newer on the receiving studio and workers. The message text is part of the scene content. Runtime trigger events contain the layer number and duration only.
+A timer input can be stored in a scene, a room package or a versioned team scene. Use 0.2.121 or newer on the receiving studio and workers. The message text is part of the scene content. Runtime countdown triggers identify the layer and duration, plus the timer revision after any live edits. They omit message text.
 
 ```json
 {
@@ -57,7 +59,7 @@ Run the default suite and the following native tests on Windows with the matchin
 ```powershell
 cargo test --locked --workspace
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.121/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.122/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- timers:: --ignored --test-threads=1 --nocapture

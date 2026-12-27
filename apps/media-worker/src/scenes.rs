@@ -2,6 +2,7 @@ mod automation;
 pub(crate) mod playlist;
 mod preload;
 mod quality;
+mod timers;
 use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
 use orange_program::canvas::Canvas;
 use orange_program::mix::MediaBuses;
@@ -19,6 +20,7 @@ use std::sync::{Arc, Mutex, Weak};
 pub struct Prepared {
     // Set on the first accepted programme frame, never during preload.
     motion_origin: Option<u64>,
+    timer_revision: u64,
     resolution: Resolution,
     rate: Rate,
     tone_delay: orange_program::mix::Delay,
@@ -88,6 +90,7 @@ impl Prepared {
         }
         let prepared = Self {
             motion_origin: None,
+            timer_revision: 0,
             resolution: profile.resolution,
             rate: profile.rate,
             tone_delay: Default::default(),
@@ -185,6 +188,18 @@ impl Prepared {
         );
         if let Some(s) = switcher {
             let mut state = s.state.lock().unwrap();
+            // Supervised programmes and preview do not run local automation,
+            // but their read-only clock snapshots still follow the frame.
+            state.automation.clock = sample;
+            // The outgoing instance keeps its last anchors during a dissolve.
+            // A preloaded or incoming scene starts with its own defaults.
+            if state.applying.is_none() && self.timer_revision != state.timers.revision {
+                for (id, anchor) in state.timers.anchors() {
+                    self.wide.retime(id, anchor);
+                    self.tall.retime(id, anchor);
+                }
+                self.timer_revision = state.timers.revision;
+            }
             state.host_present = self.has_host();
             state.host_pid = self.host_pid();
             state.host_sample = self.host_frame.as_ref().map(|f| f.sample);
@@ -371,6 +386,7 @@ struct Applying {
 #[derive(Default)]
 struct State {
     scene_start: u64,
+    timers: timers::Bank,
     host_present: bool,
     host_pid: Option<u32>,
     host_sample: Option<u64>,
@@ -504,6 +520,9 @@ impl Switcher {
         scene: &Scene,
         transition: Transition,
     ) -> Result<Option<u64>, &'static str> {
+        if state.timers.pending() {
+            return Err("scene timer changed");
+        }
         if state.playlist.busy() {
             return Err("playlist active");
         }
@@ -624,10 +643,12 @@ impl Switcher {
             state.version += 1;
             self.auto_result(&mut state, Phase::Applied, sample);
             state.last_transition = next.transition;
+            state.timers.begin(&next.scene);
             state.scene_start = next.start;
             state.active = Some((next.scene, sample));
             self.playlist_applied(&mut state, sample);
         } else if state.active.is_none() {
+            state.timers.begin(scene);
             state.scene_start = sample;
             state.active = Some((scene.clone(), sample));
         } else {
@@ -673,20 +694,13 @@ impl Switcher {
                 }
             })
             .collect::<Vec<_>>();
-        let countdowns: Vec<_> = active
-            .countdowns()
-            .map(|(layer, seconds)| {
-                let deadline = state
-                    .scene_start
-                    .saturating_add(u64::from(seconds) * 48_000);
-                json!({"layer":layer,"seconds":seconds,
-                "remaining_ms":deadline.saturating_sub(state.automation.clock).div_ceil(48)})
-            })
-            .collect();
+        let mut automatic = state.automation.status();
+        let mut playlist = state.playlist.status(state.automation.clock);
+        let (countdowns, timers) = state.timer_status(&mut automatic, &mut playlist);
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
-            "countdowns":countdowns,
+            "countdowns":countdowns,"timers":timers,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
-            "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "automatic":automatic,"playlist":playlist,"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }

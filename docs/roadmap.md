@@ -220,6 +220,8 @@
 
 **0.2.121** · [Scene timers](scene-timers.md) connect a visible countdown to a prepared take, a playlist advance or a separately confirmed final stop. The scene clock includes the incoming transition. Physical acceptance remains deferred.
 
+**0.2.122** · [On-air timer controls](live-timers.md) let an operator pause a single clock, review a new reading or restart an unlinked clock. A countdown linked to an automatic take or playlist uses the same frame deadline for the display and the action. Physical acceptance remains open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

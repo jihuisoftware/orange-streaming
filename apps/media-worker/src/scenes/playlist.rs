@@ -172,6 +172,20 @@ pub(super) struct Playlist {
     last: Option<Event>,
 }
 impl Playlist {
+    pub(super) fn timer_link(
+        &self,
+        layer: u32,
+    ) -> Option<orange_program::scene::timer::live::Link> {
+        let run = self.active.as_ref()?;
+        if !run.taking && matches!(run.hold(),Some(Hold::Countdown{layer:id,..}) if id==layer) {
+            Some(orange_program::scene::timer::live::Link::Playlist {
+                run: run.event.run,
+                final_hold: run.final_hold,
+            })
+        } else {
+            None
+        }
+    }
     pub(super) fn stopping(&self) -> bool {
         self.last.is_some_and(|e| e.phase == Phase::Stopping)
     }
@@ -241,6 +255,7 @@ impl Switcher {
     pub fn start_playlist(&self, request: Request) -> Result<u64, &'static str> {
         let mut s = self.state.lock().unwrap();
         if s.playlist.busy()
+            || s.timers.pending()
             || request.finish_after.is_some_and(|hold| {
                 request.rounds == 0
                     || !hold.valid()
@@ -401,6 +416,9 @@ impl Switcher {
         }
         if s.command.is_some() {
             return;
+        }
+        if let Some(Hold::Countdown { layer, seconds }) = run.hold() {
+            run.deadline = s.timers.deadline(s.scene_start, layer, seconds);
         }
         if let Some(Hold::MediaEnd { layer }) = run.hold()
             && !self.media_deadline(

@@ -26,6 +26,8 @@ enum Programme {
     Scene {
         version: u64,
         media: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timers: Option<u64>,
         playlist: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         card_revision: Option<u64>,
@@ -66,6 +68,7 @@ impl Context {
                 let mix = &s["mix"];
                 if scene["pending"] != false
                     || scene["media_pending"] != false
+                    || scene["timers"]["pending"] == true
                     || s["card"]["rotation"]["pending"] == true
                     || s["standby"]["pending"] != false
                     || s["handoff"]["pending"] == true
@@ -76,6 +79,7 @@ impl Context {
                 Programme::Scene {
                     version: scene["version"].as_u64()?,
                     media: scene["media_revision"].as_u64()?,
+                    timers: scene["timers"]["revision"].as_u64().filter(|n| *n > 0),
                     playlist: scene["playlist"]["event"]["revision"].as_u64(),
                     card_revision: s["card"]["revision"].as_u64(),
                     cue_revision: scene["card_sync"]["revision"].as_u64(),
@@ -238,6 +242,8 @@ mod tests {
             ("scene", "version", json!(4)),
             ("card", "revision", json!(1)),
             ("scene", "media_revision", json!(2)),
+            ("scene", "timers", json!({"revision":2})),
+            ("scene", "timers", json!({"pending":true})),
             ("scene", "playlist", json!({"event":{"revision":3}})),
             (
                 "scene",

@@ -22,6 +22,20 @@ pub(super) struct Automation {
     last: Option<Event>,
 }
 impl Automation {
+    pub(super) fn timer_link(
+        &self,
+        layer: u32,
+    ) -> Option<orange_program::scene::timer::live::Link> {
+        self.plan.as_ref()?;
+        let event = self.last?;
+        if matches!(event.trigger, Trigger::Countdown{layer:id,..} if layer==id) {
+            Some(orange_program::scene::timer::live::Link::Automatic {
+                revision: event.revision,
+            })
+        } else {
+            None
+        }
+    }
     pub(super) fn active(&self) -> bool {
         self.plan.is_some()
     }
@@ -102,6 +116,7 @@ impl State {
             || self.automation.revision() != req.prior
             || req.prior == u64::MAX
             || self.automation.active()
+            || self.timers.pending()
             || self.playlist.busy()
             || self.pending.is_some()
             || self.applying.is_some()
@@ -111,13 +126,20 @@ impl State {
             return Err(CHANGED);
         }
         req.transition.validate()?;
-        if let Trigger::Countdown { layer, seconds } = req.trigger
-            && (!self
-                .active
-                .as_ref()
-                .is_some_and(|(scene, _)| scene.countdowns().any(|c| c == (layer, seconds)))
-                || self.scene_start.saturating_add(u64::from(seconds) * 48_000)
-                    <= self.automation.clock)
+        if let Trigger::Countdown {
+            layer,
+            seconds,
+            timer_revision,
+        } = req.trigger
+            && (timer_revision != self.timers.revision
+                || !self
+                    .active
+                    .as_ref()
+                    .is_some_and(|(scene, _)| scene.countdowns().any(|c| c == (layer, seconds)))
+                || self
+                    .timers
+                    .deadline(self.scene_start, layer, seconds)
+                    .is_some_and(|d| d <= self.automation.clock))
         {
             return Err("automatic countdown changed");
         }
@@ -177,11 +199,9 @@ impl Switcher {
                     .ok_or(CHANGED)?,
             ),
             Trigger::MediaEnd { .. } => None,
-            Trigger::Countdown { seconds, .. } => Some(
-                s.scene_start
-                    .checked_add(48_000 * u64::from(seconds))
-                    .ok_or(CHANGED)?,
-            ),
+            Trigger::Countdown { layer, seconds, .. } => {
+                s.timers.deadline(s.scene_start, layer, seconds)
+            }
         };
         let revision = request.prior + 1;
         next.transition = request.transition;
@@ -276,6 +296,11 @@ impl Switcher {
         let mut lock = self.state.lock().unwrap();
         let state = &mut *lock;
         state.automation.clock = sample;
+        if let Some(event) = state.commit_timer(sample, gate)
+            && let Some(history) = &self.reporter
+        {
+            history.observe(&json!({"scene_timer_event":event}));
+        }
         if state.playlist.busy() {
             self.advance_playlist(state, sample, gate, delay_ms);
             return state.playlist.stopping();
@@ -284,6 +309,9 @@ impl Switcher {
             return false;
         };
         let event = state.automation.last.as_mut().unwrap();
+        if let Trigger::Countdown { layer, seconds, .. } = event.trigger {
+            plan.due = state.timers.deadline(state.scene_start, layer, seconds);
+        }
         let cancel = if Some(plan.gate) != gate {
             Some(Phase::Covered)
         } else if state.command.is_some() {
@@ -389,6 +417,7 @@ mod tests {
         s.published(&a, 48000);
         s.advance_auto(144000, Some(2), 0);
         let trigger = Trigger::Countdown {
+            timer_revision: 0,
             layer: 1,
             seconds: 3,
         };

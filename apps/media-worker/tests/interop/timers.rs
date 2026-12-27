@@ -1,5 +1,7 @@
 //! Isolated native programme. Read the progress bar and glyph colour in
 //! decoded frames without using the compositor as a reference.
+#[path = "timers_live.rs"]
+mod live;
 use super::{
     pattern::{start_local, wait_exit},
     profiles::{ID, wait, worker},

@@ -19,6 +19,11 @@ pub(super) struct Status {
     sample_48k: Option<u64>,
     elapsed_ms: Option<u64>,
 }
+impl Status {
+    pub(super) fn clock_gate(self) -> Option<u64> {
+        (!self.active && !self.pending && !self.fallback).then_some(self.revision)
+    }
+}
 pub(super) struct Panel {
     address: SocketAddr,
     token: String,
