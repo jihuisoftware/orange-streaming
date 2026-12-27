@@ -57,7 +57,7 @@ The [format implementation](../crates/program/src/scene/blueprint.rs) uses a bou
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.142/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.143/orange-media-worker.exe).Path
 $env:ORANGE_TEST_LAYOUT_FRAMES = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --test interop -- layouts:: --ignored --test-threads=1 --nocapture
 ```

@@ -66,6 +66,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("recovery.sql"),
         include_str!("shortlist.sql"),
         include_str!("replies.sql"),
+        include_str!("answers.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -333,6 +334,13 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
             crate::billing::set_policy(&tx, team, user.id, revision, &policy).await?;
             Reply::UsagePolicySaved
         }
+        Action::AnswerHistory {
+            id,
+            generation,
+            before,
+        } => Reply::AnswerHistory(
+            crate::control::answers::page(&tx, team, id, generation, before).await?,
+        ),
         Action::Runs { id } => crate::schedule::runs(&tx, team, id).await?,
         Action::SetCapacity { limit, room } => {
             crate::schedule::capacity(&tx, team, user.id, limit).await?;

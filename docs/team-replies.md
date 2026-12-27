@@ -16,6 +16,8 @@ The operator can still use **打断本场播报**. Withdrawal, a ban or disconne
 
 ## Receipts and privacy
 
+Open [team answer history](team-answer-history.md) from the run list to find a reply after the live console closes.
+
 The console distinguishes queued, claimed, accepted, rejected, cancelled and completed replies. A completion requires a matching worker receipt for that show and generation. The receipt confirms local playout. It cannot establish that a remote viewer heard the answer. A worker shutdown or a rapid subsequent command can leave the completion unconfirmed. Verify uncertain outcomes before considering another announcement.
 
 The draft expires on loss of its source, writer privileges, show generation or original primary scene. The service rechecks the reviewer's role and the writer's authority. Only the approved line and an internal receipt go to the presenter. The worker rejects a busy voice or standby and does not use a model, add a viewer dialogue turn or charge a model ticket.
@@ -24,7 +26,7 @@ The database temporarily holds the draft and the approved command awaiting dispa
 
 ## Deployment and protocol
 
-Back up the team database and private route configuration, then update the service, desktop, supervisors and workers together. [Migration 22](../apps/team-server/src/replies.sql) adds temporary review storage and reply receipt fields. Older workers do not offer this capability. A rollback needs matching older binaries and the corresponding database backup.
+Back up the team database and private route configuration, then update the service, desktop, supervisors and workers together. [Migration 23](team-answer-history.md) adds answer history. [Migration 22](../apps/team-server/src/replies.sql) adds temporary review storage and reply receipt fields. Older workers do not offer this capability. A rollback needs matching older binaries and the corresponding database backup.
 
 For an operator, the console reports `audience.replies` on a compatible show. Read the pending comment IDs, generation, current proposal and `can_approve` before acting. A new draft can use the following request.
 
@@ -68,13 +70,13 @@ Use isolated PostgreSQL binaries, the Windows Mandarin voice, FFmpeg and the pac
 cargo test --workspace --locked -- team_reply
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.142/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.143/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }
 $env:ORANGE_TEST_SHORTLIST_COLLECTOR = $helper.executable
 cargo test --workspace --locked --test tenancy -- postgres_team_reply_approval_without_model_calls --ignored --exact --test-threads=1 --nocapture
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.141/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.142/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_shortlist_upgrade_concurrency_and_moderation --ignored --exact --test-threads=1 --nocapture
 ```
 

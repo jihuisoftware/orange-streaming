@@ -33,6 +33,7 @@ pub struct Editor {
     preview: super::preview::Panel,
     pub console: super::console::Panel,
     pub history: Option<(i64, Vec<Run>)>,
+    pub answers: super::answer_history::Panel,
     pub observations: Vec<orange_program::viewing::Observation>,
     calendar: Option<Calendar>,
     route: Option<i64>,
@@ -52,6 +53,7 @@ impl Default for Editor {
             preview: Default::default(),
             console: Default::default(),
             history: None,
+            answers: Default::default(),
             observations: vec![],
             calendar: None,
             route: None,
@@ -113,6 +115,11 @@ impl Editor {
         self.stop = None;
     }
     pub fn apply(&mut self, data: Calendar) {
+        if self.calendar.as_ref().is_some_and(|c| c.room != data.room) {
+            self.history = None;
+            self.answers = Default::default();
+            self.observations.clear();
+        }
         self.preview.reconcile(&data.shows);
         self.relocate.reconcile(&data.shows);
         if self
@@ -439,6 +446,9 @@ impl Editor {
                             local_time(r.began),
                             r.reason.as_deref().unwrap_or("执行中")
                         ));
+                        if let Some(request) = self.answers.show(ui, s.id, r.generation) {
+                            action = Some(request);
+                        }
                         for t in &r.transfers {
                             relocate::receipt(ui, t);
                             ui.weak(format!("申请时间 {}", local_time(t.requested_ms / 1000)));

@@ -15,6 +15,46 @@ async fn shortlist_collector_page() {
         video: "fixture_123".into(),
     };
     let phase = std::env::var("ORANGE_CHAT_PHASE").unwrap();
+    if matches!(phase.as_str(), "pending_review" | "claim_review") {
+        let mut db = pool.get().await.unwrap();
+        let tx = db.transaction().await.unwrap();
+        tx.query_one(
+            "SELECT id FROM os_schedules WHERE id=$1 AND team=$2 FOR UPDATE",
+            &[&src.show, &src.team],
+        )
+        .await
+        .unwrap();
+        if phase == "pending_review" {
+            let q = control::next(&tx, src.show, 3, &serde_json::json!({"state":"idle"}), None)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(q["operator_command"]["audience"], true);
+            let receipt = q["receipt"].as_i64().unwrap();
+            let status = serde_json::json!({"generation":59,"state":"awaiting_review","draft":"private-proposed",
+                "answer_progress":[{"receipt":receipt,"turn":59,"stage":"awaiting_review"}]});
+            assert!(
+                control::next(&tx, src.show, 3, &status, Some((receipt, true)))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            // A late status must not rewind a turn that has reached review.
+            let stale = serde_json::json!({"answer_progress":[{"receipt":receipt,"turn":59,"stage":"thinking"}]});
+            control::answers::observe(&tx, src.show, 3, &stale)
+                .await
+                .unwrap();
+        } else {
+            assert!(
+                control::next(&tx, src.show, 3, &serde_json::Value::Null, None)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        tx.commit().await.unwrap();
+        return;
+    }
     let msg = |n| Event::Text {
         id: format!("q{n}"),
         author_id: format!("a{n}"),
@@ -24,6 +64,19 @@ async fn shortlist_collector_page() {
     };
     let events = match phase.as_str() {
         "initial" => (0..4).map(msg).collect(),
+        "questions" => ["请用一句话介绍宠物街。", "请用一句话向小橘猫问好。"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, text)| Event::Text {
+                id: format!("q{i}"),
+                author_id: format!("a{i}"),
+                author: "private-reader".into(),
+                text: text.into(),
+                at: Utc::now(),
+            })
+            .collect(),
+        "remove_one" => vec![Event::Remove("q1".into())],
+        "withdraw_latest" => vec![Event::Remove("q123".into())],
         "traffic" => (0..124).map(msg).collect(),
         "withdraw" => vec![
             Event::Remove("q0".into()),

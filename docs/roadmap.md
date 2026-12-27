@@ -262,6 +262,8 @@
 
 **0.2.142** · [Operator-written team replies](team-replies.md) support a shared review and an authenticated presenter command. Superseded drafts cannot be approved. Local completion and platform playback are tracked separately.
 
+**0.2.143** · [Team answer history](team-answer-history.md) provides paginated, content-free records for operator and model answers. Review identifies the local question, responsible members, command outcome and programme timing. Viewer confirmation remains a separate observation.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

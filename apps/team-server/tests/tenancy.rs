@@ -134,7 +134,13 @@ async fn postgres_shortlist_upgrade_concurrency_and_moderation() {
 async fn postgres_team_reply_approval_without_model_calls() {
     isolated_database(Exercise::Replies).await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "disposable PostgreSQL, local Ollama model, Mandarin speech, two loopback receivers"]
+async fn postgres_model_answer_history_rejects_withdrawn_approval() {
+    isolated_database(Exercise::AnswerHistory).await;
+}
 enum Exercise {
+    AnswerHistory,
     Replies,
     Membership,
     Endurance,
@@ -217,6 +223,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::AnswerHistory) {
+        scheduling::answers::verify(&dsn, dir.path()).await;
+        return;
+    }
     if matches!(exercise, Exercise::Replies) {
         scheduling::replies::verify(&dsn, dir.path()).await;
         return;
@@ -269,6 +279,7 @@ async fn isolated_database(exercise: Exercise) {
                 | "20"
                 | "21"
                 | "22"
+                | "23"
         ) {
             Some((
                 version.trim() == "2",

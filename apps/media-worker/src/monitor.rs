@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
+mod answers;
 mod delivery;
 pub use delivery::Delivery;
 mod ingest;
@@ -33,6 +34,7 @@ struct Monitor {
     mode: String,
     programme: Value,
     cue: Value,
+    answers: answers::Tracker,
     source_error: Value,
     source: String,
     outputs: BTreeMap<String, Value>,
@@ -96,6 +98,7 @@ pub fn init<'a>(
                 mode: "external".into(),
                 programme: Value::Null,
                 cue: Value::Null,
+                answers: Default::default(),
                 source_error: Value::Null,
                 source: "idle".into(),
                 outputs,
@@ -198,6 +201,7 @@ fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
     {
         *item = update.clone();
     }
+    monitor.answers.observe(&event);
     if let Some(cue) = event.get("cue")
         && cue["generation"].as_u64() >= monitor.cue["generation"].as_u64()
     {
@@ -550,6 +554,15 @@ pub fn has_sending_target() -> bool {
         .any(|v| v["enabled"] == true && v["state"] == "sending")
 }
 
+pub fn team_answers() -> Vec<orange_program::team::answers::Report> {
+    MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock")
+        .answers
+        .recent()
+}
 pub fn cue_generation() -> u64 {
     let m = MONITOR
         .get()

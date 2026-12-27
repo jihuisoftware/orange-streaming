@@ -417,6 +417,7 @@ async fn finish(pool: &Pool, job: &Job, state: &str, media: &Media) -> Result<()
     )
     .await?;
     if changed == 1 {
+        crate::control::answers::observe(&tx, job.id, job.generation, &media.status).await?;
         crate::control::close(&tx, job.id, job.generation, media.ack).await?;
         tx.execute(
             "DELETE FROM os_previews WHERE schedule=$1 AND generation=$2",

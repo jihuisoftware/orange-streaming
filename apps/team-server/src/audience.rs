@@ -257,6 +257,9 @@ pub async fn operate(
             )
         }
         AudienceOp::Forget => {
+            control::answers::disconnect(tx, show)
+                .await
+                .map_err(|_| DB)?;
             tx.execute("UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE state='queued' AND id IN(SELECT cue FROM os_chat_messages WHERE schedule=$1)",&[&show]).await.map_err(|_|DB)?;
             tx.execute("DELETE FROM os_chat_messages WHERE schedule=$1", &[&show])
                 .await
@@ -383,6 +386,7 @@ pub async fn commit(
                     | "not_owned_video"
                     | "no_owned_channel"
             ) {
+                control::answers::disconnect(&tx, s.show).await?;
                 tx.execute("UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE state='queued' AND id IN
                     (SELECT cue FROM os_chat_messages WHERE schedule=$1)",&[&s.show]).await?;
                 tx.execute("DELETE FROM os_chat_messages WHERE schedule=$1", &[&s.show])

@@ -1,3 +1,4 @@
+pub mod answers;
 pub mod preflight;
 pub mod programme;
 pub mod recovery;
@@ -215,6 +216,11 @@ pub enum Action {
         revision: i64,
         policy: crate::usage::Policy,
     },
+    AnswerHistory {
+        id: i64,
+        generation: i32,
+        before: Option<i64>,
+    },
     Runs {
         id: i64,
     },
@@ -288,6 +294,7 @@ impl Action {
             | Self::Room { .. }
             | Self::Events { .. }
             | Self::Calendar { .. }
+            | Self::AnswerHistory { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
             | Self::CheckBooking { .. }
@@ -355,6 +362,7 @@ pub enum Reply {
         id: i64,
         generations: Vec<crate::usage::Detail>,
     },
+    AnswerHistory(answers::Page),
     Runs {
         id: i64,
         attempts: Vec<Run>,

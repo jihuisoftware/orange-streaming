@@ -65,9 +65,9 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap()
         .get(0);
     if previous.is_some() {
-        assert!(matches!(prior, 20 | 21));
+        assert!(matches!(prior, 20..=22));
     } else {
-        assert_eq!(prior, 22);
+        assert_eq!(prior, 23);
     }
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
@@ -85,6 +85,19 @@ pub(super) async fn verify(dsn: &str) {
     db.execute("INSERT INTO os_playout_runs(schedule,generation,runner,began) SELECT id,attempts,'fixture',starts FROM os_schedules WHERE id=$1",&[&show]).await.unwrap();
     db.execute("INSERT INTO os_chat_sources(schedule,video,state,received) VALUES($1,'fixture_123','live',1)",&[&show]).await.unwrap();
     let legacy:i64=db.query_one("INSERT INTO os_chat_messages(schedule,external_hash,posted,state,author,body) VALUES($1,'legacy',clock_timestamp(),'pending','private-reader','private-legacy') RETURNING id",&[&show]).await.unwrap().get(0);
+    // An older installation could have a finished manual receipt after
+    // the provider queue was already purged. Never invent a file time.
+    if prior == 22 {
+        db.execute(
+            "INSERT INTO os_playout_runs(schedule,generation,runner,began,ended)
+            SELECT id,2,'prior',starts-60,starts FROM os_schedules WHERE id=$1",
+            &[&show],
+        )
+        .await
+        .unwrap();
+        db.execute("INSERT INTO os_live_cues(schedule,generation,creator,request_id,hash,kind,state,reply_draft,reply_author,reply_finished)
+            SELECT id,2,creator,'old-reply','fixture','comment_reply','accepted',501,creator,true FROM os_schedules WHERE id=$1",&[&show]).await.unwrap();
+    }
     let foreign = admin(dsn, "Separate studio");
     let other = foreign["token"].as_str().unwrap();
     let (service, url) = start(dsn);
@@ -93,7 +106,7 @@ pub(super) async fn verify(dsn: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 22);
+    assert_eq!(version, 23);
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
     let producer = ok(&c, &url, owner, invite("producer", "operator")).await;
     let op = producer["token"].as_str().unwrap();
@@ -219,6 +232,27 @@ pub(super) async fn verify(dsn: &str) {
     collector.page("maintain");
     let current = ok(&c, &url, op, console()).await;
     assert_eq!(order(&current)["ids"].as_array().unwrap().len(), 18);
+    db.execute("UPDATE os_schedules SET heartbeat=floor(extract(epoch FROM clock_timestamp())) WHERE id=$1",&[&show]).await.unwrap();
+    let late = *ids(&current).last().unwrap();
+    let queued = ok(
+        &c,
+        &url,
+        op,
+        act(json!({"kind":"answer","comment":late,"model":"synthetic"})),
+    )
+    .await;
+    assert_eq!(queued["requests"][0]["state"], "queued");
+    collector.page("pending_review");
+    let pending = ok(&c, &url, owner, console()).await;
+    assert_eq!(pending["turn"], 59);
+    let approval = json!({"operation":"live_cue","id":show,"generation":3,"request_id":format!("{:032x}",809),"cue":{"kind":"review","turn":59,"text":"private-approved"}});
+    let approved = ok(&c, &url, owner, approval).await;
+    assert_eq!(approved["requests"][0]["state"], "queued");
+    collector.page("withdraw_latest");
+    collector.page("claim_review");
+    let current = ok(&c, &url, owner, console()).await;
+    assert_eq!(current["requests"][0]["state"], "cancelled");
+    assert!(current["draft"].is_null());
     let redacted:i64=db.query_one("SELECT count(*) FROM os_chat_messages WHERE schedule=$1 AND state!='pending' AND (author IS NOT NULL OR body IS NOT NULL OR shortlist_rank IS NOT NULL)",&[&show]).await.unwrap().get(0);
     assert_eq!(redacted, 0);
     let audit=db.query("SELECT detail FROM os_events WHERE team=$1 AND subject=$2 AND action='comment_shortlist'",&[&team,&show]).await.unwrap();
@@ -243,7 +277,7 @@ pub(super) async fn verify(dsn: &str) {
         "revision":revision,"backup":false,"pending":false,"custom_backup":false,"sample_48k":0,"elapsed_ms":0,"receipt":null}}).to_string()
     };
     db.execute(
-        "INSERT INTO os_control_status(schedule,generation,value) VALUES($1,3,$2::text::jsonb)",
+        "INSERT INTO os_control_status(schedule,generation,value) VALUES($1,3,$2::text::jsonb) ON CONFLICT(schedule) DO UPDATE SET value=excluded.value",
         &[&show, &status("speaking", 2)],
     )
     .await
@@ -295,6 +329,73 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap()
         .get(0);
     assert_eq!(remaining, 0);
+    let history = |generation: i32, before: Option<i64>| json!({"operation":"answer_history","id":show,"generation":generation,"before":before});
+    assert_eq!(
+        call(&c, &url, other, history(3, None)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&c, &url, owner, history(9, None)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&c, &url, owner, history(3, Some(-1))).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    if prior == 22 {
+        let old = ok(&c, &url, view, history(2, None)).await;
+        assert_eq!(old["entries"].as_array().unwrap().len(), 1);
+        let row = &old["entries"][0];
+        assert_eq!(row["finished"], true);
+        assert_eq!(row["method"], "operator");
+        assert!(
+            row["progress"].is_null() && row["selected_ms"].is_null() && row["comment"].is_null()
+        );
+    }
+    let first = ok(&c, &url, view, history(3, None)).await;
+    let rows = first["entries"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .all(|r| r["withdrawn"] == true && r["finished"] == false && r["selected_ms"].is_i64())
+    );
+    assert_eq!(rows[0]["dispatch"], "cancelled");
+    assert_eq!(rows[1]["progress"]["stage"], "awaiting_review");
+    assert!(rows[1]["reviewer"].is_null());
+    assert_eq!(rows[2]["method"], "model");
+    assert!(!first.to_string().contains("private"));
+    let insert="INSERT INTO os_live_cues(schedule,generation,creator,request_id,hash,kind,state,answer_number,answer_selected_at)
+        SELECT s.id,3,s.creator,'fixture-'||n,'fixture','ask','cancelled',1000+n,clock_timestamp()
+        FROM os_schedules s CROSS JOIN generate_series($2::integer,$3::integer) n WHERE s.id=$1";
+    db.execute(insert, &[&show, &1i32, &102i32]).await.unwrap();
+    let mut cursor = None;
+    let mut counts = vec![];
+    let mut last = i64::MAX;
+    loop {
+        let page = ok(&c, &url, view, history(3, cursor)).await;
+        let rows = page["entries"].as_array().unwrap();
+        counts.push(rows.len());
+        for item in rows {
+            let receipt = item["receipt"].as_i64().unwrap();
+            assert!(receipt < last);
+            last = receipt;
+        }
+        if cursor.is_none() {
+            db.execute(insert, &[&show, &103i32, &103i32])
+                .await
+                .unwrap();
+        }
+        if page["more"] != true {
+            break;
+        }
+        cursor = Some(last);
+        assert!(counts.len() < 4);
+    }
+    assert_eq!(counts, [50, 50, 5]);
+    eprintln!(
+        "Answer pagination evidence {}",
+        json!({"prior":prior,"legacy_completion_checked":prior==22,"visible_after_forget":3,"pages":counts,"late_insert_excluded":true,"viewer_access":true,"tenant_blocked":true,"queued_review_cancelled":true,"wrong_generation_blocked":true})
+    );
     eprintln!(
         "Shortlist team evidence {}",
         json!({"prior_schema":prior,"schema":version,"old_message_retained":true,"restart_order_retained":true,"no_worker_blocked":true,"busy_blocked":true,"changed_scene_blocked":true,"queued_manual_cancelled":true,

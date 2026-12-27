@@ -1,4 +1,5 @@
 use eframe::egui;
+mod answer_history;
 mod assets;
 mod billing;
 mod calendar;
@@ -422,11 +423,17 @@ impl Panel {
                 let page = self.billing.first_page();
                 self.send(ctx, page);
             }
+            Ok(Reply::AnswerHistory(page)) => {
+                if !self.schedule.answers.receive(page) {
+                    self.status = "选答记录与本次请求不符，请刷新执行记录".into();
+                }
+            }
             Ok(Reply::Runs {
                 id,
                 attempts,
                 observations,
             }) => {
+                self.schedule.answers = Default::default();
                 self.schedule.history = Some((id, attempts));
                 self.schedule.observations = observations;
             }

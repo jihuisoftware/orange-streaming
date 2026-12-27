@@ -37,7 +37,7 @@ For three seconds after a confirmed release, the acknowledging process has prior
 
 ## API and deployment
 
-Back up the team database and private route configuration. Drain old installations and update the service, supervisors and desktop together. Schema 22 adds [shared reply review](team-replies.md). Schema 21 adds [comment shortlists](comment-shortlists.md). Schema 20 adds per-output confirmation. Schema 19 adds the receiver capability flag and transfer history. Previous registrations do not automatically qualify. Restart updated supervisors with their matching workers. Rollback requires the matching earlier backup and binaries.
+Back up the team database and private route configuration. Drain old installations and update the service, supervisors and desktop together. Schema 23 adds [team answer history](team-answer-history.md). Schema 22 adds [shared reply review](team-replies.md). Schema 21 adds [comment shortlists](comment-shortlists.md). Schema 20 adds per-output confirmation. Schema 19 adds the receiver capability flag and transfer history. Previous registrations do not automatically qualify. Restart updated supervisors with their matching workers. Rollback requires the matching earlier backup and binaries.
 
 Use the authenticated `POST /v1/team` endpoint. Read the current show ID and generation from the calendar. The following are three separate request bodies for a hypothetical show.
 
@@ -61,8 +61,8 @@ The default tests cover role-based buttons, explicit confirmation, retry identit
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.141/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.142/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.142/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.143/orange-team-server.exe).Path
 $env:ORANGE_TEST_TRANSFER_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```

@@ -384,6 +384,15 @@ impl Panel {
                 cue = Some(LiveCue::Interrupt);
             }
         });
+        if c.state == "awaiting_review" && c.draft.is_none() {
+            ui.weak("当前答复已不可批准，请丢弃或刷新中控。");
+            if ui.button("丢弃失效答复").clicked() {
+                cue = Some(LiveCue::Review {
+                    turn: c.turn,
+                    text: None,
+                });
+            }
+        }
         if c.state == "awaiting_review" && c.draft.is_some() {
             ui.label("待审回答");
             ui.text_edit_multiline(&mut self.review);

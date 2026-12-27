@@ -1,3 +1,4 @@
+pub(crate) mod answers;
 mod programme;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
@@ -84,6 +85,16 @@ pub async fn enqueue(
     {
         return Err(StatusCode::CONFLICT);
     }
+    if let LiveCue::Review {
+        turn,
+        text: Some(_),
+    } = cue
+        && answers::withdrawn(tx, id, generation, *turn)
+            .await
+            .map_err(|_| DB)?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
     let switch = snap
         .get::<_, Option<&str>>(4)
         .and_then(|v| serde_json::from_str::<SceneControl>(v).ok());
@@ -154,6 +165,15 @@ pub async fn enqueue(
         .await
         .map_err(|_| DB)?
         .get(0);
+    if let LiveCue::Review { turn, text } = cue {
+        let turn = i64::try_from(*turn).map_err(|_| BAD)?;
+        tx.execute(
+            "UPDATE os_live_cues SET review_turn=$2,review_approved=$3 WHERE id=$1",
+            &[&n, &turn, &text.is_some()],
+        )
+        .await
+        .map_err(|_| DB)?;
+    }
     let detail = match cue {
         LiveCue::Programme {
             expected,
@@ -227,6 +247,11 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
     } else {
         programme::read(tx, team, id, generation).await?
     };
+    let turn = status["generation"].as_u64().unwrap_or(0);
+    let suppressed = status["state"] == "awaiting_review"
+        && answers::withdrawn(tx, id, generation, turn)
+            .await
+            .map_err(|_| DB)?;
     Ok(Console {
         programme,
         recovery: crate::viewing::recovery::live(tx, team, id, generation).await?,
@@ -243,9 +268,12 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         show: id,
         generation,
         remaining_calls: remaining(tx, id).await.map_err(|_| DB)?,
-        turn: status["generation"].as_u64().unwrap_or(0),
+        turn,
         state: status["state"].as_str().unwrap_or("idle").into(),
-        draft: status["draft"].as_str().map(str::to_owned),
+        draft: status["draft"]
+            .as_str()
+            .filter(|_| !suppressed)
+            .map(str::to_owned),
         requests: rows
             .iter()
             .map(|r| CueRecord {
@@ -338,22 +366,13 @@ pub async fn next(
         }
     }
     acknowledge(tx, id, generation, ack).await?;
-    if status["state"] == "finished"
-        && let Some(receipt) = status["team_reply"].as_i64()
-    {
-        tx.execute("WITH done AS (UPDATE os_live_cues SET reply_finished=true
-           WHERE id=$1 AND schedule=$2 AND generation=$3 AND kind='comment_reply'
-             AND NOT reply_finished AND state IN ('claimed','accepted','unconfirmed') RETURNING creator)
-           INSERT INTO os_events(team,member,action,subject,detail)
-           SELECT s.team,d.creator,'reply_finished',s.id,$1::bigint::text FROM os_schedules s CROSS JOIN done d WHERE s.id=$2",
-           &[&receipt,&id,&generation]).await?;
-    }
+    answers::observe(tx, id, generation, status).await?;
     tx.execute("UPDATE os_live_cues SET state='expired',payload=NULL WHERE schedule=$1 AND state='queued' AND expires<=clock_timestamp()",&[&id]).await?;
     tx.execute("UPDATE os_live_cues SET state='unconfirmed' WHERE schedule=$1 AND state='claimed' AND expires+interval '2 seconds'<=clock_timestamp()",&[&id]).await?;
     let pending=tx.query_opt(
         "SELECT q.id,q.payload::text,m.active AND m.role IN ('admin','operator'),
             EXISTS(SELECT 1 FROM os_chat_messages c WHERE c.schedule=q.schedule AND c.cue=q.id AND c.state='selected'),
-            q.reply_author
+            q.reply_author,q.review_turn,q.review_approved
          FROM os_live_cues q JOIN os_members m ON m.id=q.creator
         WHERE q.schedule=$1 AND q.generation=$2 AND q.state='queued' AND (q.kind IN ('interrupt','scene_switch') OR NOT EXISTS(
           SELECT 1 FROM os_live_cues p WHERE p.schedule=q.schedule AND p.generation=q.generation AND p.state='claimed'))
@@ -363,6 +382,17 @@ pub async fn next(
     let Some(r) = pending else { return Ok(None) };
     let receipt: i64 = r.get(0);
     let mut active: bool = r.get(2);
+    if r.get::<_, Option<bool>>(6) == Some(true)
+        && let Some(turn) = r.get::<_, Option<i64>>(5)
+        && answers::withdrawn(tx, id, generation, turn as u64).await?
+    {
+        tx.execute(
+            "UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE id=$1",
+            &[&receipt],
+        )
+        .await?;
+        return Ok(None);
+    }
     let writer: Option<i64> = r.get(4);
     if let Some(author) = writer {
         active=active && r.get::<_,bool>(3) && status["team_replies"]==true &&

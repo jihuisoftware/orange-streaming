@@ -335,6 +335,13 @@ impl Voice {
         if s.accepted.len() >= 128 {
             s.accepted.pop_front();
         }
+        let team_question = if origin == Origin::Audience {
+            key.strip_prefix("team-")
+                .and_then(|key| key.parse::<i64>().ok())
+                .filter(|n| *n > 0)
+        } else {
+            None
+        };
         s.accepted.push_back((key, id, fingerprint));
         let manual = matches!(prompt, Prompt::Manual(..));
         let (question, status) = match &prompt {
@@ -359,6 +366,9 @@ impl Voice {
             clauses: 0,
         });
         let mut cue = json!({"generation":id,"state":status,"comment":comment});
+        if let Some(receipt) = team_question {
+            cue["team_question"] = receipt.into();
+        }
         if let Prompt::TeamReply { receipt, .. } = &prompt {
             cue["team_reply"] = (*receipt).into();
         }

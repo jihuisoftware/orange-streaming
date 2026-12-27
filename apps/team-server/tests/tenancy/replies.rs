@@ -5,7 +5,7 @@ use super::*;
 
 const LINE: &str = "欢迎来到宠物街。小橘猫正在花园里晒太阳。";
 
-fn check(tools: &Path, file: &Path) -> Value {
+pub(super) fn check(tools: &Path, file: &Path) -> Value {
     let pcm = scenes::decode(
         tools,
         file,
@@ -300,7 +300,37 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             1
         );
     }
+    collector.page("maintain");
+    let page = ok(
+        c,
+        url,
+        viewer["token"].as_str().unwrap(),
+        json!({"operation":"answer_history","id":show,"generation":1}),
+    )
+    .await;
+    let archived = &page["entries"][0];
+    assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(archived["receipt"], done["requests"][0]["id"]);
+    assert_eq!(archived["method"], "operator");
+    assert_eq!(archived["comment"], q);
+    assert_eq!(archived["draft"], current);
+    assert_eq!(archived["selector"], producer["id"]);
+    assert_eq!(archived["reviewer"], outcome["reviewer"]);
+    assert_eq!(archived["finished"], true);
+    assert_eq!(archived["approved"], true);
+    assert_eq!(archived["progress"]["stage"], "finished");
+    assert!(archived["progress"]["onset_48k"].is_u64());
+    assert!(
+        archived["progress"]["samples"]
+            .as_u64()
+            .is_some_and(|n| n > 10000)
+    );
+    assert!(!page.to_string().contains(LINE) && !page.to_string().contains("private"));
     let outputs = [0, 1].map(|i| check(&tools, &dir.join(format!("reply-{i}.flv"))));
+    eprintln!(
+        "Operator archive evidence {}",
+        json!({"post_cleanup":true,"progress":archived["progress"],"viewer_read":true,"redacted":true})
+    );
     eprintln!(
         "Team reply evidence {}",
         json!({"outputs":outputs,"connections_kept":true,"distinct_operators":true,"replaced":true,"withdrawn_blocked":true,"expired_blocked":true,"revoked_blocked":true,"stale_review_blocked":true,"concurrent_approvals":2,"accepted":1,"model_limit":0,"model_calls":0,"pending_drafts":0,"retained_payloads":0,"audit_rows":audit.len(),"finished":true})

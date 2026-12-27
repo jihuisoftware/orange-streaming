@@ -140,7 +140,7 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             .and(room.script.as_ref())
             .map(|p| p.progress());
         let replies = room.voice.is_some() && room.scenes.as_ref().is_none_or(|s| s.host_ready());
-        let status = serde_json::json!({"team_replies":replies,"team_reply":cue["team_reply"],
+        let status = serde_json::json!({"answer_progress":crate::monitor::team_answers(),"team_replies":replies,"team_reply":cue["team_reply"],
             "programme":programme,"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
         let event =
