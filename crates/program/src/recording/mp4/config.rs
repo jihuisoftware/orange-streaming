@@ -131,6 +131,25 @@ fn dimensions(sps: &[u8]) -> Result<(u16, u16)> {
     Ok((width as u16, height as u16))
 }
 
+pub(in crate::recording) fn audio_format(audio: &[u8]) -> Result<(u32, u16)> {
+    let error = "MP4 需要常用采样率的 AAC-LC 音频";
+    if !(4..=66).contains(&audio.len()) || audio[0] >> 4 != 10 || audio[1] != 0 {
+        return Err(error);
+    }
+    let asc = &audio[2..];
+    let freq = usize::from(((asc[0] & 7) << 1) | (asc[1] >> 7));
+    let rate = *[
+        96000u32, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+    ]
+    .get(freq)
+    .ok_or(error)?;
+    let channels = u16::from((asc[1] >> 3) & 15);
+    if asc[0] >> 3 != 2 || rate > 65535 || !(1..=2).contains(&channels) || asc[1] & 4 != 0 {
+        return Err(error);
+    }
+    Ok((rate, channels))
+}
+
 pub(super) struct Config<'a> {
     pub avcc: &'a [u8],
     pub asc: &'a [u8],
@@ -145,22 +164,8 @@ impl<'a> Config<'a> {
         let (format, sps) = crate::recording::avc::Format::read(video)?;
         let avcc = &video[5..];
         let (width, height) = dimensions(sps)?;
-        let error = "MP4 需要常用采样率的 AAC-LC 音频";
-        if !(4..=66).contains(&audio.len()) || audio[0] >> 4 != 10 || audio[1] != 0 {
-            return Err(error);
-        }
+        let (rate, channels) = audio_format(audio)?;
         let asc = &audio[2..];
-        let freq = usize::from(((asc[0] & 7) << 1) | (asc[1] >> 7));
-        let rate = *[
-            96000u32, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000,
-            7350,
-        ]
-        .get(freq)
-        .ok_or(error)?;
-        let channels = u16::from((asc[1] >> 3) & 15);
-        if asc[0] >> 3 != 2 || rate > 65535 || !(1..=2).contains(&channels) || asc[1] & 4 != 0 {
-            return Err(error);
-        }
         Ok(Self {
             avcc,
             asc,

@@ -1,11 +1,16 @@
+mod timing;
 use eframe::egui;
 use orange_program::recording::{
     Container,
-    recovery::{Inspection, flv_to_mp4, inspect, save_copy},
+    recovery::{Inspection, flv_to_mp4, inspect_cancellable, save_copy},
 };
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
 };
 
 struct Summary {
@@ -19,6 +24,8 @@ struct Summary {
 #[derive(Default)]
 pub(super) struct Panel {
     pub(super) registered: Option<String>,
+    pub(super) batch: timing::Batch,
+    cancel_scan: Option<Arc<AtomicBool>>,
     pending: Option<mpsc::Receiver<std::io::Result<Summary>>>,
     last: Option<std::io::Result<Summary>>,
 }
@@ -40,6 +47,11 @@ impl Panel {
         session: Option<(super::Library, i64, String)>,
         convert: bool,
     ) {
+        self.cancel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        if folder.is_none() {
+            self.cancel_scan = Some(cancel.clone());
+        }
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         self.last = None;
@@ -72,7 +84,7 @@ impl Panel {
                         registered,
                     })
                 } else {
-                    let info = inspect(&source)?;
+                    let info = inspect_cancellable(&source, || cancel.load(Ordering::Relaxed))?;
                     Ok(Summary {
                         session,
                         source,
@@ -87,6 +99,13 @@ impl Panel {
             ctx.request_repaint();
         });
     }
+    pub(super) fn cancel(&mut self) {
+        if let Some(cancel) = self.cancel_scan.take() {
+            cancel.store(true, Ordering::Relaxed);
+            self.pending = None;
+        }
+    }
+
     pub fn tools(&mut self, ui: &mut egui::Ui, review: &mut super::review::Panel) {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
@@ -102,10 +121,13 @@ impl Panel {
                 Err(mpsc::TryRecvError::Empty) => (),
             }
         }
+        if self.pending.is_none() {
+            self.cancel_scan = None;
+        }
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
-                    self.pending.is_none(),
+                    self.pending.is_none() && !self.batch.running(),
                     egui::Button::new("选择录像文件检查"),
                 )
                 .clicked()
@@ -118,6 +140,9 @@ impl Panel {
             if self.pending.is_some() {
                 ui.spinner();
                 ui.label("正在处理录像，请保留原文件…");
+                if self.cancel_scan.is_some() && ui.small_button("取消检查").clicked() {
+                    self.cancel();
+                }
             }
         });
         let mut recover = None;
@@ -131,32 +156,44 @@ impl Panel {
                     );
                 }
                 Ok(out) => {
-                    ui.group(|ui|{
-                        let info=&out.info;
-                        ui.label(format!("原文件 · {}",out.source.display()));
-                        ui.strong(format!("可识别 {} 帧视频 · {} 个音频包 · 不完整尾部 {} 字节",
-                            info.frames,info.audio_packets,info.discarded()));
-                        if info.container==Container::Mp4 && !info.indexed{
+                    ui.group(|ui| {
+                        let info = &out.info;
+                        ui.label(format!("原文件 · {}", out.source.display()));
+                        ui.strong(format!(
+                            "可识别 {} 帧视频 · {} 个音频包 · 不完整尾部 {} 字节",
+                            info.frames,
+                            info.audio_packets,
+                            info.discarded()
+                        ));
+                        if info.container == Container::Mp4 && !info.indexed {
                             ui.label("缺少完整的 MP4 索引，保存副本时将重新生成。");
                         }
-                        ui.weak("这里只检查文件结构，无法修复已损坏的画面或补回未写入的数据。请回放核对音画。");
-                        if let Some(copy)=&out.copy{
-                            ui.label(format!("录像副本 · {}",copy.display()));
-                            review.control(ui,copy);
-                            if ui.button("复制副本路径").clicked(){ui.ctx().copy_text(copy.to_string_lossy().into_owned());}
-                            if let Some(message)=&out.message{ui.label(message);}
-                        }else if ui.button("选择目录并另存副本").clicked() {
-                            recover=Some((out.source.clone(),out.session.clone()));
-                        }
-                        if info.container==Container::Mp4 && info.indexed && out.copy.is_none(){
-                            review.control(ui,&out.source);
-                        }
-                        let flv=out.copy.as_ref().unwrap_or(&out.source);
-                        if info.container==Container::Flv
-                            && flv.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("flv"))
-                            && ui.button("转存 MP4 回放副本").clicked(){
-                                convert=Some((flv.clone(),out.session.clone()));
+                        timing::detail(ui, review, &out.source, info);
+                        ui.weak("检查无法修复已损坏的画面或补回未写入的数据。请回放核对音画。");
+                        if let Some(copy) = &out.copy {
+                            ui.label(format!("录像副本 · {}", copy.display()));
+                            review.control(ui, copy);
+                            if ui.button("复制副本路径").clicked() {
+                                ui.ctx().copy_text(copy.to_string_lossy().into_owned());
                             }
+                            if let Some(message) = &out.message {
+                                ui.label(message);
+                            }
+                        } else if ui.button("选择目录并另存副本").clicked() {
+                            recover = Some((out.source.clone(), out.session.clone()));
+                        }
+                        if info.container == Container::Mp4 && info.indexed && out.copy.is_none() {
+                            review.control(ui, &out.source);
+                        }
+                        let flv = out.copy.as_ref().unwrap_or(&out.source);
+                        if info.container == Container::Flv
+                            && flv
+                                .extension()
+                                .is_some_and(|ext| ext.eq_ignore_ascii_case("flv"))
+                            && ui.button("转存 MP4 回放副本").clicked()
+                        {
+                            convert = Some((flv.clone(), out.session.clone()));
+                        }
                     });
                 }
             }
@@ -172,6 +209,13 @@ impl Panel {
             self.run(ui.ctx().clone(), source, Some(dir), session);
         }
     }
+    pub(super) fn inspect_session(
+        &mut self,
+        ui: &mut egui::Ui,
+        parts: &[orange_sessions::RecordingFile],
+    ) {
+        self.batch.controls(ui, parts, self.pending.is_none());
+    }
     pub fn controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -182,8 +226,10 @@ impl Panel {
         ended: bool,
     ) {
         let source = Path::new(path);
-        ui.add_enabled_ui(self.pending.is_none() && ended, |ui| {
-            if source
+        ui.add_enabled_ui(
+            self.pending.is_none() && !self.batch.running() && ended,
+            |ui| {
+                if source
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("flv"))
                 && ui
@@ -202,27 +248,28 @@ impl Panel {
                     true,
                 );
             }
-            if ui.small_button("检查结构").clicked() {
-                self.run(
-                    ui.ctx().clone(),
-                    source.into(),
-                    None,
-                    Some((library.clone(), room, id.to_owned())),
-                );
-            }
-            if ui
-                .small_button("另存恢复副本")
-                .on_hover_text("只复制完整的音视频片段，原文件保持不变。")
-                .clicked()
-                && let Some(folder) = rfd::FileDialog::new().pick_folder()
-            {
-                self.run(
-                    ui.ctx().clone(),
-                    source.into(),
-                    Some(folder),
-                    Some((library.clone(), room, id.to_owned())),
-                );
-            }
-        });
+                if ui.small_button("检查结构与时间戳").clicked() {
+                    self.run(
+                        ui.ctx().clone(),
+                        source.into(),
+                        None,
+                        Some((library.clone(), room, id.to_owned())),
+                    );
+                }
+                if ui
+                    .small_button("另存恢复副本")
+                    .on_hover_text("只复制完整的音视频片段，原文件保持不变。")
+                    .clicked()
+                    && let Some(folder) = rfd::FileDialog::new().pick_folder()
+                {
+                    self.run(
+                        ui.ctx().clone(),
+                        source.into(),
+                        Some(folder),
+                        Some((library.clone(), room, id.to_owned())),
+                    );
+                }
+            },
+        );
     }
 }

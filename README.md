@@ -2,9 +2,9 @@
 
 Orange Streaming is a Rust desktop studio for live production, local recording and multi-destination streaming. Windows x64 is in beta. The macOS build is in development. Ordinary broadcasts run without an avatar, OBS or an AI service.
 
-[Developer guide](CONTRIBUTING.md) · [Recording audio at cuts](docs/recording-boundaries.md) · [End after a playlist](docs/playlist-end.md) · [Preview seeking](docs/media-seek.md) · [Playback ranges](docs/media-trim.md) · [MP4 subtitles](docs/media-subtitles.md) · [Sample SRT](assets/templates/OrangeLive.srt) · [Team booking checks](docs/booking-checks.md) · [Live node transfers](docs/node-transfers.md) · [Playback after recovery](docs/recovery.md) · [Team presenter controls](docs/team-programme.md) · [Model preference](docs/model-dispatch.md) · [Live cards](docs/live-cards.md) · [Audience polls](docs/audience-polls.md) · [Operator replies](docs/operator-replies.md) · [Card decks](docs/card-decks.md) · [Scene cards](docs/scene-cards.md) · [Narration](docs/scene-narration.md) · [Pet Street room](assets/templates/PetStreet.orange-room) · [Cards only](assets/templates/PetStreet.orange-cards) · [Transition rehearsal](docs/transition-rehearsal.md) · [16-effect sample playlist](assets/templates/TransitionTour.orange-playlist) · [Answer replay checks](docs/answer-replay.md) · [Windows 使用指南](packaging/windows/studio.md)
+[Developer guide](CONTRIBUTING.md) · [Recording timing checks](docs/recording-timing.md) · [Recording audio at cuts](docs/recording-boundaries.md) · [End after a playlist](docs/playlist-end.md) · [Preview seeking](docs/media-seek.md) · [Playback ranges](docs/media-trim.md) · [MP4 subtitles](docs/media-subtitles.md) · [Sample SRT](assets/templates/OrangeLive.srt) · [Team booking checks](docs/booking-checks.md) · [Live node transfers](docs/node-transfers.md) · [Playback after recovery](docs/recovery.md) · [Team presenter controls](docs/team-programme.md) · [Model preference](docs/model-dispatch.md) · [Live cards](docs/live-cards.md) · [Audience polls](docs/audience-polls.md) · [Operator replies](docs/operator-replies.md) · [Card decks](docs/card-decks.md) · [Scene cards](docs/scene-cards.md) · [Narration](docs/scene-narration.md) · [Pet Street room](assets/templates/PetStreet.orange-room) · [Cards only](assets/templates/PetStreet.orange-cards) · [Transition rehearsal](docs/transition-rehearsal.md) · [16-effect sample playlist](assets/templates/TransitionTour.orange-playlist) · [Answer replay checks](docs/answer-replay.md) · [Windows 使用指南](packaging/windows/studio.md)
 
-Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.117 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。草稿预览支持[拖动时间轴、输入时间码和按字幕定位](packaging/windows/studio.md#定位草稿中的素材)。视频和音频图层可[选取播放区间](packaging/windows/studio.md#设置素材播放区间)，按选段循环或自动切场。MP4 图层可[添加 SRT 字幕并按暂停画面对齐](packaging/windows/studio.md#为视频添加-srt-字幕)。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
+Orange Streaming 是一款用 Rust 开发的通用直播软件。0.2.118 内测版面向 Windows x64，后续计划正式支持 macOS。你可以用本地视频、音乐、窗口画面和图文制作场景，录制或推送到多个目的地。草稿预览支持[拖动时间轴、输入时间码和按字幕定位](packaging/windows/studio.md#定位草稿中的素材)。视频和音频图层可[选取播放区间](packaging/windows/studio.md#设置素材播放区间)，按选段循环或自动切场。MP4 图层可[添加 SRT 字幕并按暂停画面对齐](packaging/windows/studio.md#为视频添加-srt-字幕)。2D、GLB 和 VRM 虚拟角色既能独立开播，也能作为透明图层加入场景。摄像头和音频设备接入仍在实机验证中。[内测操作指南](packaging/windows/studio.md)
 
 第一次使用请看[一页开播指南](packaging/windows/studio.md#一页开播指南)。已填好推流目标时可选[仅录不推](docs/studio-output.md#已配置平台时仅录像排练)，用实际节目排练和回放，恢复目标后再次检查并确认开播。 Windows 可按房间[加密保存和选择推流目标](docs/studio-output.md#在本房间复用推流目标)，打开房间时不会自动推流。 如果希望从开场前一直录到下播后，可选[先录像，再启用选定的平台](docs/studio-output.md#先录像再启用选定的平台)。
 
@@ -151,7 +151,9 @@ Windows 使用 Media Foundation 解码，Mac 开发版接入 AVFoundation，实�
 
 **默认保留所有录像。** 只有显式勾选滚动保留时，才会在本次录制中永久删除超过数量的旧分段。此操作不进入回收站。停止后重新开始会恢复默认设置。
 
-如果录制中断，在「场次记录」选中已结束的场次，点击「检查结构」或「另存恢复副本」。恢复时保留原文件，只复制完整片段，并为 MP4 重建时长和关键帧索引。文件移动后仍可手动选择。请回放副本核对实际画面和声音。[操作步骤](packaging/windows/studio.md)
+结束直播后，可[检查整场录像](packaging/windows/studio.md#检查整场录像)，筛选存在时间戳异常或音频提前结束的分段，定位到 MP4 中对应的画面和波形。
+
+如果录制中断，在「场次记录」选中已结束的场次，点击「检查结构与时间戳」或「另存恢复副本」。恢复时保留原文件，只复制完整片段，并为 MP4 重建时长和关键帧索引。文件移动后仍可手动选择。请回放副本核对实际画面和声音。[操作步骤](packaging/windows/studio.md)
 
 ## 采集窗口与显示器
 
@@ -477,8 +479,8 @@ cargo test --locked -p orange-streaming system_playback_advances_mouth_and_accep
 
 ```powershell
 cargo xtask package-portable
-cargo xtask verify-portable .\target\portable-0.2.117
-.\target\portable-0.2.117\orange-streaming.exe --scene-studio --output
+cargo xtask verify-portable .\target\portable-0.2.118
+.\target\portable-0.2.118\orange-streaming.exe --scene-studio --output
 ```
 
 启动直播间总览时省略两个参数。保留整个目录，版本号见 `Cargo.toml`。同名目录已存在时打包命令不会覆盖。不同版本默认使用同一份本机资料，试用新版前先备份，避免同时编辑同一房间。

@@ -139,6 +139,8 @@ enum Loaded {
 }
 impl History {
     pub(crate) fn stop_playback(&mut self) {
+        self.recovery.batch = Default::default();
+        self.recovery.cancel();
         self.review = Default::default();
     }
     pub(crate) fn playback(&mut self, ctx: &egui::Context, active: bool) {
@@ -499,7 +501,13 @@ impl History {
                     r.recordings.len(),
                     total as f64 / 1048576.
                 ));
+                if ended {
+                    self.recovery.inspect_session(ui, &r.recordings);
+                }
                 for (index, part) in r.recordings.iter().enumerate() {
+                    if !self.recovery.batch.visible(index) {
+                        continue;
+                    }
                     if part.expired {
                         ui.weak(format!("第 {} 段 · 已按滚动保留设置清理", index + 1));
                         continue;
@@ -545,6 +553,12 @@ impl History {
                             }
                         });
                         ui.label(&part.path);
+                        self.recovery.batch.result(
+                            ui,
+                            index,
+                            Path::new(&part.path),
+                            &mut self.review,
+                        );
                         self.calibration.detail(ui, &part.path);
                         for copy in r.copies.iter().filter(|copy| copy.original == part.path) {
                             ui.push_id(&copy.path, |ui| {

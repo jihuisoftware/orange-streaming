@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.117 交付状态
+# Orange Streaming · 0.2.118 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.118 adds [recording timing checks](recording-timing.md). Operators can inspect a single file or all original segments of a finished session, copy a report without file paths and open a muted frame window near a suspect MP4 timestamp. The results describe packet timing only.
 
 Version 0.2.117 completes [pending AAC audio at recording boundaries](recording-boundaries.md). Manual and timed local shutdowns drain both audio mixes. A separate recording pause or stop uses a bounded copy of recording audio on the writer thread while publishing continues.
 

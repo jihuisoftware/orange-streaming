@@ -1225,6 +1225,7 @@ fn docked_recording_and_rolling_retention() {
             assert!(info.indexed && info.frames > 0 && info.audio_packets > 0);
         }
     }
+    crate::history::tests::inspect_session_recordings(&home, &id, expired);
     assert_eq!(movies(&dir).len(), 3);
     println!(
         "Docked monitor, preview and take visible, end cancelled, {expired} expired, 2 retained, unrelated file unchanged"

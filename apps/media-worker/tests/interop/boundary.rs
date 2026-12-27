@@ -42,6 +42,41 @@ fn check(path: &Path, rate: Rate, mask: Option<u8>) -> Value {
         "coverage_delta":audio_end-video_end,"samples_after_signal":last_signal,"tone_mask":mask,"max_foreign_amplitude":rejected_peak})
 }
 
+fn recording_check(path: &Path, rate: Rate, mask: Option<u8>, expect_short: bool) -> Value {
+    let mut stats = check(path, rate, mask);
+    let inspection = orange_program::recording::recovery::inspect(path).unwrap();
+    assert_eq!(stats["frames"], inspection.frames);
+    assert_eq!(stats["aac_packets"], inspection.audio_packets);
+    let timing = &inspection.timing;
+    assert_eq!(timing.audio_rate, Some(48_000));
+    let video_origin = timing.video.first_pts_us.unwrap();
+    let samples = |us: i64| ((us - video_origin) as f64 * 0.048).round() as i64;
+    let delta = timing.tail_us().unwrap();
+    stats["packet_timing"] = json!({
+        "video_end_us": timing.video.end_us,
+        "audio_end_us": timing.audio.end_us,
+        "tail_us": delta,
+        "estimated_fps": timing.estimated_video_fps,
+        "flagged": timing.unusual_tail(),
+        "video_intervals": timing.video.large_intervals,
+        "audio_intervals": timing.audio.large_intervals,
+    });
+    for (observed, reference) in [
+        (samples(timing.video.end_us.unwrap()), "video_end"),
+        (samples(timing.audio.end_us.unwrap()), "audio_end"),
+        ((delta as f64 * 0.048).round() as i64, "coverage_delta"),
+    ] {
+        assert!(
+            observed.abs_diff(stats[reference].as_i64().unwrap()) <= 96,
+            "inspection disagrees with decoded packet timeline: {stats}"
+        );
+    }
+    assert_eq!(timing.unusual_tail(), expect_short, "{stats}");
+    assert_eq!(timing.video.first_irregular_us, None, "{stats}");
+    assert_eq!(timing.audio.first_irregular_us, None, "{stats}");
+    stats
+}
+
 fn covered(stats: &Value) {
     // Allow the encoder's last packet to pad the final partial unit.
     // Both tracks inherit timestamps rounded to milliseconds in FLV.
@@ -202,7 +237,12 @@ fn live_pause_stop_restart_and_session_end_cover_every_last_picture() {
             .iter()
             .map(|f| {
                 assert!(f.complete);
-                check(Path::new(&f.path), rate, Some(if private { 2 } else { 1 }))
+                recording_check(
+                    Path::new(&f.path),
+                    rate,
+                    Some(if private { 2 } else { 1 }),
+                    false,
+                )
             })
             .collect::<Vec<_>>();
         let stream = check(&root.join("continuous.flv"), rate, Some(1));
@@ -244,15 +284,56 @@ fn recording_only_scene_and_full_screen_presenter_end_cleanly() {
         let profile = root.join(crate::WORKER_PROFILE);
         let record = orange_sessions::record(&profile, 1, ID).unwrap();
         assert!(record.recordings[0].complete);
-        let stats = check(
+        let stats = recording_check(
             Path::new(&record.recordings[0].path),
             rate,
             if presenter { None } else { Some(7) },
+            false,
         );
         eprintln!(
             "Local boundary evidence {}",
             json!({"presenter":presenter,"fps":rate.fps(),"recording":stats})
         );
         covered(&stats);
+    }
+}
+
+#[test]
+#[ignore = "requires the 0.2.116 media worker and local FFmpeg tools"]
+fn legacy_recordings_expose_short_audio_in_both_containers() {
+    use orange_program::recording::recovery::{flv_to_mp4, inspect, save_copy};
+    let worker = PathBuf::from(std::env::var_os("ORANGE_TEST_PREVIOUS_WORKER").unwrap());
+    for (rate, container) in [(Rate::Fps25, "flv"), (Rate::Fps30, "mp4")] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let (scene, _) = setup(root);
+        let mut cfg = config(root, &scene, Levels::default());
+        cfg["recording"]["container"] = container.into();
+        cfg["video"] = json!(Profile {
+            rate,
+            ..Default::default()
+        });
+        let (mut child, desk) = start_executable(&worker, root, json!([]), cfg);
+        wait(&desk, |s| {
+            s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1600
+        });
+        operation(&desk, json!({"command":"shutdown"}));
+        wait_exit(&mut child);
+        let record = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
+        let path = Path::new(&record.recordings[0].path);
+        let stats = recording_check(path, rate, Some(7), true);
+        assert!(stats["coverage_delta"].as_i64().unwrap() < -1024);
+        let copy = if container == "flv" {
+            flv_to_mp4(path, root).unwrap()
+        } else {
+            save_copy(path, root).unwrap()
+        };
+        assert_eq!(copy.source.timing, inspect(path).unwrap().timing);
+        let copied = recording_check(&copy.path, rate, Some(7), true);
+        eprintln!(
+            "Legacy timing evidence {}",
+            json!({"fps":rate.fps(),"container":container,
+            "recording":stats,"review_copy":copied})
+        );
     }
 }

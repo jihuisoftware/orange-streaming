@@ -173,6 +173,123 @@ pub(crate) fn recover_interrupted(root: &Path, id: &str, source: &Path) {
     println!("{evidence}");
 }
 
+#[cfg(windows)]
+pub(crate) fn inspect_session_recordings(root: &Path, id: &str, expired: usize) {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.0);
+    let mut archive = Archive::new(root, 1);
+    let h = &mut archive.history;
+    h.refresh(&ctx, 1);
+    draw_until(h, &ctx, |h| h.detail.is_some());
+    assert_eq!(h.detail.as_ref().unwrap().0, id);
+    let draw = |h: &mut History, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(930., 4500.),
+                )),
+                events,
+                focused: true,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| h.show(ui, 1));
+            },
+        )
+    };
+    let press = |h: &mut History, title: &str| {
+        let output = draw(h, vec![]);
+        let pos = output
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|s| {
+                if let egui::Shape::Text(t) = &s.shape
+                    && t.galley.job.text.starts_with(title)
+                {
+                    let rect = t.visual_bounding_rect().intersect(s.clip_rect);
+                    return rect.is_positive().then(|| rect.center());
+                }
+                None
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "button missing: {title}, visible labels: {:?}",
+                    output
+                        .shapes
+                        .iter()
+                        .filter_map(|s| {
+                            if let egui::Shape::Text(t) = &s.shape {
+                                return Some(t.galley.job.text.clone());
+                            }
+                            None
+                        })
+                        .collect::<Vec<_>>()
+                )
+            });
+        let click = |pressed| {
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]
+        };
+        draw(h, click(true));
+        draw(h, click(false))
+    };
+    draw(h, vec![]);
+    press(h, "检查本场全部分段");
+    draw_until(h, &ctx, |h| !h.recovery.batch.running());
+    let copy = press(h, "复制本场检查报告")
+        .platform_output
+        .commands
+        .into_iter()
+        .find_map(|cmd| {
+            if let egui::OutputCommand::CopyText(json) = cmd {
+                Some(json)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert!(!copy.contains(id) && !copy.contains("path") && !copy.contains(".mp4"));
+    let data: Value = serde_json::from_str(&copy).unwrap();
+    assert_eq!(data["complete"], true);
+    let rows = data["segments"].as_array().unwrap();
+    assert_eq!(rows.len(), expired + 2);
+    assert!(rows[..expired].iter().all(|r| r["status"] == "expired"));
+    for r in &rows[expired..] {
+        assert_eq!(r["status"], "inspected");
+        assert_eq!(r["size_changed"], false);
+        assert!(r["tail_us"].is_i64());
+    }
+    let last = rows.last().unwrap();
+    press(
+        h,
+        if last["needs_review"] == true {
+            "需复查 · "
+        } else {
+            "查看时间戳 · "
+        },
+    );
+    for _ in 0..3 {
+        draw(h, vec![]);
+    }
+    press(h, "逐帧看结尾");
+    let window = review::tests::muted_window(&h.review);
+    h.refresh(&ctx, 1);
+    assert!(!h.recovery.batch.running());
+    println!(
+        "Session timing evidence {}",
+        json!({"report":data,"review":window,"redacted":true})
+    );
+}
+
 pub(crate) fn convert_recording(root: &Path, id: &str, source: &Path) -> PathBuf {
     let ctx = egui::Context::default();
     let mut archive = Archive::new(root, 1);

@@ -4,6 +4,7 @@
 pub(super) mod boxes;
 mod config;
 use config::Config;
+pub(super) use config::audio_format;
 
 type Result<T> = std::result::Result<T, &'static str>;
 const VIDEO_SCALE: u32 = 90_000;

@@ -9,7 +9,7 @@ Orange Streaming 0.2.117 finishes the final AAC packets of local programmes on m
 - The recording and stream can use different mixes. Verify the recording column when a source must stay local. The final packets follow the recording's own audio selection.
 - A hard process termination, failed encoder, unplugged storage or lost power can still leave incomplete media. Inspect the last part and, where appropriate, save a separate recovery copy.
 
-The Windows guide has [operator instructions](../packaging/windows/studio.md#录像尾音与独立停止) and the [storage test notes](endurance.md) cover recovery.
+Use [recording timing checks](recording-timing.md) to inspect a file or compare segments from a finished session. The Windows guide has [operator instructions](../packaging/windows/studio.md#录像尾音与独立停止) and the [storage test notes](endurance.md) cover recovery.
 
 ## Why audio can end early
 
@@ -27,8 +27,8 @@ Use Windows with FFmpeg, FFprobe and a matched portable build. The test uses syn
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.117/orange-media-worker.exe).Path
-cargo test --workspace --locked --test interop -- routing::boundary:: --ignored --test-threads=1 --nocapture
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.118/orange-media-worker.exe).Path
+cargo test --workspace --locked --test interop -- routing::boundary::live_pause_stop_restart routing::boundary::recording_only_scene --ignored --test-threads=1 --nocapture
 ```
 
 The [boundary fixture](../apps/media-worker/tests/interop/boundary.rs) checks three files per streaming run. The first ends on pause, the second on independent recording stop and the third at the end of the show. A single loopback receiver runs continuously. The test checks stale recording controls, journal completion and connection identity. It also closes a recording-only scene and a silent full-screen presenter.

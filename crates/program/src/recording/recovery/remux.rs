@@ -19,10 +19,12 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
         frames: 0,
         audio_packets: 0,
         indexed: false,
+        timing: Timing::default(),
     };
     let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
     let (mut video, mut audio) = (Vec::new(), Vec::new());
     let mut mux = None;
+    let mut scan = timing::Scan::default();
     let mut data = vec![];
     let mut output = vec![];
     while left > 0 {
@@ -46,6 +48,7 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
             (8, 0) if audio.is_empty() && n <= 65536 => audio.clone_from(&data),
             (kind @ (8 | 9), 1) => {
                 if mux.is_none() {
+                    scan.configure(mp4::audio_format(&audio).ok().map(|f| f.0));
                     mux = Some(
                         mp4::Mux::open(&video, &audio, &mut output).map_err(io::Error::other)?,
                     );
@@ -54,6 +57,7 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
                     .ok_or_else(invalid)?
                     .packet(kind, time, &data, &mut output)
                     .map_err(io::Error::other)?;
+                scan.flv(kind, time, &data);
                 if kind == 9 {
                     result.frames += 1;
                 } else {
@@ -71,6 +75,7 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
     {
         return Err(invalid());
     }
+    result.timing = scan.finish(true);
     let patch = mux.ok_or_else(invalid)?.finish(&mut output);
     tmp.write_all(&output)?;
     patch.apply(tmp.as_file_mut())?;

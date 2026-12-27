@@ -259,7 +259,7 @@ impl Drop for Player {
     }
 }
 impl Player {
-    fn new(path: PathBuf, ctx: egui::Context) -> Result<Self> {
+    fn new(path: PathBuf, ctx: egui::Context, inspect_at: Option<u64>) -> Result<Self> {
         let (tx, rx) = mpsc::channel();
         let state = Arc::<Mutex<Screen>>::default();
         let gain = Arc::new(AtomicU8::new(35));
@@ -284,7 +284,11 @@ impl Player {
             drag: None,
             alignment: Default::default(),
         };
-        player.change(0, false, false);
+        if let Some(at) = inspect_at {
+            player.inspect(at);
+        } else {
+            player.change(0, false, false);
+        }
         Ok(player)
     }
 
@@ -459,7 +463,7 @@ impl Player {
     }
 }
 
-fn clock(at: u64) -> String {
+pub(super) fn clock(at: u64) -> String {
     let ms = at / 48;
     format!(
         "{:02}:{:02}:{:02}.{:03}",
@@ -483,12 +487,15 @@ impl Panel {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
             && ui.small_button("回放录像").clicked()
         {
-            self.player = None;
-            self.error = None;
-            match Player::new(path.into(), ui.ctx().clone()) {
-                Ok(p) => self.player = Some(p),
-                Err(e) => self.error = Some(e),
-            }
+            self.open(ui.ctx(), path, None);
+        }
+    }
+    pub(super) fn open(&mut self, ctx: &egui::Context, path: &Path, inspect_at: Option<u64>) {
+        self.player = None;
+        self.error = None;
+        match Player::new(path.into(), ctx.clone(), inspect_at) {
+            Ok(p) => self.player = Some(p),
+            Err(e) => self.error = Some(e),
         }
     }
     pub(super) fn window(&mut self, ctx: &egui::Context, allow_sound: bool) {

@@ -212,6 +212,8 @@
 
 **0.2.117** · [Audio at recording boundaries](recording-boundaries.md) covers local programme shutdown and recording cuts. A pause or recording-only stop retains the final audio without stopping the live encoder. Externally supplied RTMP packets keep their original timing and payloads.
 
+**0.2.118** · [Recording timing checks](recording-timing.md) support local review after an interrupted or completed show. The desktop flags large intervals, reversed or duplicate timestamps, missing audio and unusual differences in track endings. Operators can prioritize affected segments for playback. Real capture and platform acceptance remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

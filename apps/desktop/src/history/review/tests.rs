@@ -25,7 +25,7 @@ fn invalid_selection_does_not_create_an_output_device() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("invalid.mp4");
     fs::write(&path, b"not an MP4").unwrap();
-    let player = Player::new(path.clone(), Default::default()).unwrap();
+    let player = Player::new(path.clone(), Default::default(), None).unwrap();
     assert!(!player.request.sound);
     let start = Instant::now();
     while player.state.lock().unwrap().error.is_none() {
@@ -57,9 +57,23 @@ pub(super) fn reach(p: &Player, ready: impl Fn(&Screen) -> bool) -> Screen {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+#[cfg(windows)]
+pub(in crate::history) fn muted_window(panel: &Panel) -> serde_json::Value {
+    let player = panel.player.as_ref().unwrap();
+    assert!(player.request.inspect && player.request.paused && !player.request.sound);
+    assert_eq!(player.request.generation, 1);
+    let screen = reach(player, |s| s.window.is_some());
+    let w = screen.window.unwrap();
+    assert!(!w.frames.is_empty() && !w.peaks.is_empty());
+    assert_eq!(w.end, w.duration);
+    assert!(w.start <= screen.at && screen.at < w.end);
+    json!({"center_48k":screen.at,"start_48k":w.start,"end_48k":w.end,"frames":w.frames.len(),
+        "peak_bins":w.peaks.len(),"paused":true,"muted":true})
+}
+
 pub(crate) fn playback(path: &Path) -> serde_json::Value {
     let ctx = egui::Context::default();
-    let mut player = Player::new(path.to_owned(), ctx.clone()).unwrap();
+    let mut player = Player::new(path.to_owned(), ctx.clone(), None).unwrap();
     let first = reach(&player, |s| s.at >= SECOND / 2 && s.image.is_some());
     let duration = first.duration;
     assert!(duration > 6 * SECOND);
