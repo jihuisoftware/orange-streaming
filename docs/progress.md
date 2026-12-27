@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.163 Multi-room monitoring and standby in Windows
+
+[Source 31bf9f1](https://github.com/jihuisoftware/orange-streaming/commit/31bf9f1e3667137972bfefca611e3583ff1a3414) · [Operator guide and reproduction](room-multiview.md) · [Local measurements and hashes](evidence/windows-0.2.163-room-multiview.json)
+
+- The Windows overview now offers an opt-in multiview with four rooms per page. Each room independently reports its programme pictures, source, recording status and destination progress. Leaving the overview releases the tiles. The view does not start a stream, open a capture device or play audio.
+- Emergency standby targets one room and session. Recovery needs a second confirmation for the same standby revision and hidden scene. The desk discards old pictures on a switch, on failed or stale reads and on a session change. The monitor response excludes editable content, private recording comparisons, destination URLs and local paths.
+- Two local Windows workers recorded two MP4s and sent landscape and portrait RTMP to four loopback receivers. The test verified all four displayed thumbnails. Covering the first room left the second room live. Changing the scene behind the cover cancelled the pending return. A new confirmation restored the programme after 2.60 seconds of cover. All four connections retained their initial identifiers and both recordings were complete.
+- The six outputs yielded 909 decoded frames. Colour checks passed on 813 frames outside the transition margins. The highest absolute 16-bit PCM peak during cover was 0. The lowest peak in the corresponding windows of the other room was 4128.
+- A recording-only test observed pause and resume. Restarting the worker at the same room address invalidated the previous return approval even with matching scene and standby revisions. Stale journal data removed the tile. The independent studio retained its separate multi-room and damaged-draft recovery controls.
+- Windows x64 passed 903 default Rust tests (278 ignored), 4 Node tests and 65 additional integration test executions. Formatting, strict Windows and Mac cross-target Clippy, portable verification and node package checks passed.
+- Tests ran on a single Windows machine using temporary profiles, synthetic content and local receivers. Public channels, remote viewing, physical inputs, separate machines, prolonged operation, signing, installation and native macOS execution remain open for this build.
+
 ## 2026-12-28 · 0.2.162 Scene preloading and automatic takes in Windows rooms
 
 [Source af0ba37](https://github.com/jihuisoftware/orange-streaming/commit/af0ba375ce316cc1d7310a18ec406a41a8411c47) · [Workflow and reproduction](room-switching.md) · [Windows measurements and hashes](evidence/windows-0.2.162-room-switching.json)
