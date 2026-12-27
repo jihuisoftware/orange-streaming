@@ -1,0 +1,521 @@
+{
+  "schema": 1,
+  "version": "0.2.134",
+  "revision": "12b2a9e15fc5a9d061dcca034c87bf4b85626135",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host, synthetic script, local Windows Mandarin speech, packaged workers and built-in characters. FFmpeg decoded local loopback RTMP and recordings. Real devices, platform accounts, long broadcasts, physical nodes, installation and upgrade, native Mac operation and cross-system migration of these settings remain pending.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 743,
+      "failed": 0,
+      "ignored": 223
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 10,
+      "speech": {
+        "passed": 4,
+        "filters": [
+          "captions::caption_layout",
+          "host::mixed_speech_mp4_records_captioned_host_and_scene_transitions",
+          "profiles::mixed_speech_thirty_fps_uses_the_same_rundown_and_handoff_clock",
+          "standby::mixed_speech_pauses_script_and_blocks_stale_host_commands"
+        ]
+      },
+      "regression": {
+        "passed": 6,
+        "filters": [
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording",
+          "layouts::",
+          "transitions::ticker::",
+          "live_text::"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "4e2bd826fe72786610d485d32029f8b305d47e1dda8220e734b76f06fb3e6ece",
+    "orange-media-worker.exe": "523588ec7044274293f44d517734ecf9721a729a53da15e51fa747afa0857374",
+    "portable.json": "376c5d843b62d72b02e3996f9718933ee5f4b9a7a482cce7bdf2dc0c735f6191",
+    "orange-team-server.exe": "4c1ecaa3f67fdcb0189bfb6c8870628af24223c2d5f070225efcaa5d20ea8b12",
+    "OrangeStreaming-0.2.134-x64.msi": "753d51a726f9bb8a04c16ed7f429d657a1fec8a4c4fb158e4e9237af55bc6da8",
+    "OrangeStreaming-Node-0.2.134-x64.zip": "d407b1337617912189f7c7ba04c4f35e9529eaf716f420a093ab0051dec9d7f2",
+    "orange-streaming.exe": "3712f3ff943375073e574493d89097e6cc43678b1cf4b0464350e24516e2a769"
+  },
+  "method": "apps/media-worker/tests/interop/captions.rs. The landscape programme uses left alignment, two lines, a product title and extra right margin. Portrait uses right alignment, two lines and no title. The test checks edges and accent stripes on decoded frames independently of the renderer. It also verifies audio and video packet cadence and compares the playback cursor across human takeover. Local speech construction first failed with 0x800455A0 under the restricted runner. The speech trials were run with access to the Windows speech service.",
+  "captions": {
+    "outputs": [
+      "RTMP landscape loopback",
+      "RTMP portrait loopback",
+      "MP4 portrait recording"
+    ],
+    "samples_48k": [
+      "lower card displayed",
+      "upper card displayed",
+      "human takeover",
+      "presenter returns"
+    ],
+    "checked_frames": [
+      "before cards",
+      "lower card",
+      "upper card",
+      "under human control",
+      "resumed"
+    ],
+    "speech_peaks": "Maximum absolute sample of decoded mono s16le at 48 kHz before, during and after takeover. The middle window starts 150 ms after takeover and stops 50 ms before handback.",
+    "card_frames": "Frames with the accent stripe sampled after the lower and upper entry animations, respectively.",
+    "measurement": "FFmpeg decodes at half width and height. Plate edges, gaps and offsets use these analysis pixels. Zero title coordinates denote a hidden title. Caption positions use 48 kHz worker receipts and each receiver's origin.",
+    "total_decoded_frames": 909,
+    "checked_frames_total": 834,
+    "frames_with_two_lines": 705,
+    "total_audio_packets": 1506,
+    "maximum_takeover_peak": 0,
+    "maximum_edge_error_px": 0,
+    "minimum_lower_gap_px": 1,
+    "runs": [
+      {
+        "actor": "orange-duck",
+        "cursor_after_return": 144000,
+        "fps": 25,
+        "held_cursor": 94080,
+        "receivers": [
+          {
+            "analysis_size": [
+              640,
+              360
+            ],
+            "audio_packets": 167,
+            "card_frames": [
+              10,
+              9
+            ],
+            "checked_frames": [
+              10,
+              17,
+              16,
+              13,
+              26
+            ],
+            "frames": 89,
+            "lower_card_min_gap_px": 2,
+            "max_edge_error_px": 0,
+            "portrait": false,
+            "speech_bottom_px": [
+              277,
+              211,
+              277,
+              0,
+              277
+            ],
+            "speech_peaks": [
+              23701,
+              0,
+              8349
+            ],
+            "title_top_px": [
+              58,
+              58,
+              45,
+              0,
+              58
+            ],
+            "two_row_frames": 69
+          },
+          {
+            "analysis_size": [
+              360,
+              640
+            ],
+            "audio_packets": 167,
+            "card_frames": [
+              10,
+              9
+            ],
+            "checked_frames": [
+              10,
+              17,
+              16,
+              13,
+              26
+            ],
+            "frames": 89,
+            "lower_card_min_gap_px": 3,
+            "max_edge_error_px": 0,
+            "portrait": true,
+            "speech_bottom_px": [
+              486,
+              417,
+              486,
+              0,
+              486
+            ],
+            "speech_peaks": [
+              23701,
+              0,
+              8349
+            ],
+            "title_top_px": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "two_row_frames": 69
+          }
+        ],
+        "recording": {
+          "analysis_size": [
+            360,
+            640
+          ],
+          "audio_packets": 167,
+          "card_frames": [
+            10,
+            9
+          ],
+          "checked_frames": [
+            10,
+            17,
+            16,
+            13,
+            26
+          ],
+          "frames": 89,
+          "lower_card_min_gap_px": 3,
+          "max_edge_error_px": 0,
+          "portrait": true,
+          "speech_bottom_px": [
+            486,
+            417,
+            486,
+            0,
+            486
+          ],
+          "speech_peaks": [
+            23701,
+            0,
+            8349
+          ],
+          "title_top_px": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two_row_frames": 69
+        },
+        "resolution": "p720",
+        "same_connections": true,
+        "samples_48k": [
+          32640,
+          65280,
+          96000,
+          120960
+        ]
+      },
+      {
+        "actor": "studio-fox",
+        "cursor_after_return": 142400,
+        "fps": 30,
+        "held_cursor": 92800,
+        "receivers": [
+          {
+            "analysis_size": [
+              480,
+              270
+            ],
+            "audio_packets": 169,
+            "card_frames": [
+              12,
+              11
+            ],
+            "checked_frames": [
+              12,
+              20,
+              19,
+              15,
+              32
+            ],
+            "frames": 108,
+            "lower_card_min_gap_px": 1,
+            "max_edge_error_px": 0,
+            "portrait": false,
+            "speech_bottom_px": [
+              207,
+              159,
+              207,
+              0,
+              207
+            ],
+            "speech_peaks": [
+              23600,
+              0,
+              8410
+            ],
+            "title_top_px": [
+              43,
+              43,
+              32,
+              0,
+              43
+            ],
+            "two_row_frames": 83
+          },
+          {
+            "analysis_size": [
+              270,
+              480
+            ],
+            "audio_packets": 169,
+            "card_frames": [
+              12,
+              11
+            ],
+            "checked_frames": [
+              12,
+              20,
+              19,
+              15,
+              32
+            ],
+            "frames": 108,
+            "lower_card_min_gap_px": 2,
+            "max_edge_error_px": 0,
+            "portrait": true,
+            "speech_bottom_px": [
+              364,
+              313,
+              364,
+              0,
+              364
+            ],
+            "speech_peaks": [
+              23600,
+              0,
+              8410
+            ],
+            "title_top_px": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "two_row_frames": 83
+          }
+        ],
+        "recording": {
+          "analysis_size": [
+            270,
+            480
+          ],
+          "audio_packets": 169,
+          "card_frames": [
+            12,
+            11
+          ],
+          "checked_frames": [
+            12,
+            20,
+            19,
+            15,
+            32
+          ],
+          "frames": 108,
+          "lower_card_min_gap_px": 2,
+          "max_edge_error_px": 0,
+          "portrait": true,
+          "speech_bottom_px": [
+            364,
+            313,
+            364,
+            0,
+            364
+          ],
+          "speech_peaks": [
+            23600,
+            0,
+            8410
+          ],
+          "title_top_px": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two_row_frames": 83
+        },
+        "resolution": "p540",
+        "same_connections": true,
+        "samples_48k": [
+          35200,
+          67200,
+          97600,
+          121600
+        ]
+      },
+      {
+        "actor": "seed-san",
+        "cursor_after_return": 144000,
+        "fps": 30,
+        "held_cursor": 94400,
+        "receivers": [
+          {
+            "analysis_size": [
+              640,
+              360
+            ],
+            "audio_packets": 166,
+            "card_frames": [
+              13,
+              11
+            ],
+            "checked_frames": [
+              12,
+              21,
+              19,
+              15,
+              31
+            ],
+            "frames": 106,
+            "lower_card_min_gap_px": 2,
+            "max_edge_error_px": 0,
+            "portrait": false,
+            "speech_bottom_px": [
+              277,
+              211,
+              277,
+              0,
+              277
+            ],
+            "speech_peaks": [
+              23759,
+              0,
+              8467
+            ],
+            "title_top_px": [
+              58,
+              58,
+              45,
+              0,
+              58
+            ],
+            "two_row_frames": 83
+          },
+          {
+            "analysis_size": [
+              360,
+              640
+            ],
+            "audio_packets": 166,
+            "card_frames": [
+              13,
+              11
+            ],
+            "checked_frames": [
+              12,
+              21,
+              19,
+              15,
+              31
+            ],
+            "frames": 106,
+            "lower_card_min_gap_px": 3,
+            "max_edge_error_px": 0,
+            "portrait": true,
+            "speech_bottom_px": [
+              486,
+              417,
+              486,
+              0,
+              486
+            ],
+            "speech_peaks": [
+              23759,
+              0,
+              8467
+            ],
+            "title_top_px": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "two_row_frames": 83
+          }
+        ],
+        "recording": {
+          "analysis_size": [
+            360,
+            640
+          ],
+          "audio_packets": 166,
+          "card_frames": [
+            13,
+            11
+          ],
+          "checked_frames": [
+            12,
+            21,
+            19,
+            15,
+            31
+          ],
+          "frames": 106,
+          "lower_card_min_gap_px": 3,
+          "max_edge_error_px": 0,
+          "portrait": true,
+          "speech_bottom_px": [
+            486,
+            417,
+            486,
+            0,
+            486
+          ],
+          "speech_peaks": [
+            23759,
+            0,
+            8467
+          ],
+          "title_top_px": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two_row_frames": 83
+        },
+        "resolution": "p720",
+        "same_connections": true,
+        "samples_48k": [
+          32000,
+          65600,
+          96000,
+          120000
+        ]
+      }
+    ]
+  }
+}

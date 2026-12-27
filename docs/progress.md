@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.134 Presenter caption layouts
+
+[Source 12b2a9e](https://github.com/jihuisoftware/orange-streaming/commit/12b2a9e15fc5a9d061dcca034c87bf4b85626135) · [Layout controls and reproduction](presenter-captions.md) · [Windows measurements and hashes](evidence/windows-0.2.134-presenter-captions.json)
+
+- The independent studio and Windows room editor let operators rehearse both output layouts with the selected segment or sample speech. The programme freezes the settings with the rundown. The shared caption renderer supports two lines, independent margins, text alignment, three colour schemes and a product title toggle per canvas.
+- UI tests exercised portrait edits, copying and resetting one layout, the frozen launch configuration and classic room persistence. Renderer tests checked paging, rewind, legacy defaults and the space occupied by animated cards at 540p, 720p and 1080p.
+- The packaged workers ran a 2D, GLB and VRM presenter with local Mandarin speech. FFmpeg decoded 909 video frames and read 1,506 audio packets from six local RTMP streams and three portrait MP4 files. The checks covered 834 frames across the five measured phases. On the half-resolution analysis frames, the speech panel cleared the lower card by at least one pixel and the landscape product heading moved above the upper card. The portrait heading stayed hidden. Captions cleared on takeover, the measured audio window was silent and speech resumed on handback.
+- The workspace passed 743 tests with 223 ignored by default. Ten selected worker integration tests and four Node tests passed separately. Formatting, strict Clippy on Windows and both Mac targets, the portable manifest and node executable comparisons passed. The first restricted run could not open Windows speech. The speech trials passed with local speech service access. Physical devices, live channels, long runs, multi-host checks, installation, upgrades and native Mac migration remain open.
+
 ## 2026-12-27 · 0.2.133 Live text controls
 
 [Source adee9fb](https://github.com/jihuisoftware/orange-streaming/commit/adee9fb9450c1f8930fc28aeaf5ca11736e0dcc9) · [Operator workflow and reproduction](live-text.md) · [Windows measurements and hashes](evidence/windows-0.2.133-live-text.json)
