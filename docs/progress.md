@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.116 End a show after a finite playlist
+
+[Source eeb2d47](https://github.com/jihuisoftware/orange-streaming/commit/eeb2d47b61625ef1457f3332ea9f602fca64d519) · [Operator guide and test steps](playlist-end.md) · [Timing, recording and package checks](evidence/windows-0.2.116-playlist-end.json)
+
+- A local studio playlist can stop streaming and recording after its last timed hold or media excerpt. This requires a choice on each finite run. The default keeps the final scene on air. Operators can disarm without ending the show. Standby, invalid media and cancellation clear the ending. An independent session timer can finish a paused show.
+- The desktop test exercised review reset, default behaviour, pausing, disarming, duplicate rejection and stale requests. Its timed run stopped exactly 96,000 programme samples after the 400 ms dissolve completed. The journal recorded playlist_stop and the recording closed cleanly.
+- Two local RTMP receivers and a recording captured a 1.923-second final excerpt. The 25 fps run finished while detached, with 165 frames in each file. At 30 fps the desktop reconnected before the end and each file contained 197 frames. The frame counts ended exactly at the calculated programme boundaries.
+- The first development build cut off 16.3 and 37.7 ms of the test tone at 25 and 30 fps respectively. Draining the final AAC units fixed the shortfall. Every decoded output covered the programme through the final AAC packet. The largest difference between the last above-threshold sample and the expected tone end was 315 samples (6.56 ms at 48 kHz). In a separate recording-only mix the two loopback receivers had a maximum absolute PCM value of 0 while the recording retained the tone.
+- 607 default Rust tests passed, with 195 ignored. Another 8 desktop tests ran explicitly. Four Node tests, the two-pass playlist decoder check and strict Clippy for Windows and both Apple targets passed. The portable manifest and node executables were verified. The unsigned Windows MSI was built and hashed.
+- These were synthetic local checks. Real devices, authorised accounts, long broadcasts, installation, upgrades and native macOS playback remain deferred.
+
 ## 2026-12-27 · 0.2.115 Independent media navigation in the preview
 
 [Source 6fe4100](https://github.com/jihuisoftware/orange-streaming/commit/6fe4100f27cfc900532f330c34191fc53ba08112) · [Operator guide and checks](media-seek.md) · [Decoded media, timing and package hashes](evidence/windows-0.2.115-media-seek.json)

@@ -1,0 +1,405 @@
+{
+  "schema": 1,
+  "version": "0.2.116",
+  "revision": "eeb2d47b61625ef1457f3332ea9f602fca64d519",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "One Windows development PC with synthetic colours and audio, temporary studio profiles, independent local FFmpeg listeners and local recording. No physical platform, account, device, sustained, installer or native Mac acceptance.",
+  "sha256": {
+    "orange-avatar-worker.exe": "53625ed3c573dc5878259063b8ec7b6f9a16afe57f545c383a2755040fd8d15b",
+    "orange-media-worker.exe": "f8e35349f0b359215abb5e2332c5b085650efd115cf90edb5cc41bbaecfa07d5",
+    "OrangeStreaming-Node-0.2.116-x64.zip": "a27eac8014b4540e57c6c3412616f70e67f9408dcc0cbc8da0311eda3ac99d00",
+    "portable.json": "7e62b731be6103a140443a8c329c619b0a1f979e48e74edccf0470d4c077c3ca",
+    "orange-team-server.exe": "883c392bb1d2ee734e9c708e0e066f46c41cad2b89b73e381a1bc09f45d18fd7",
+    "OrangeStreaming-0.2.116-x64.msi": "96c780c3df932ad7548f8efe0ae8bca0d3dd8fe122f7855aa778e8169fd29414",
+    "orange-streaming.exe": "4363b75109debeb81c61ad4fb9f56a318766dac9280baadf8458bc2614b827aa"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 607,
+      "failed": 0,
+      "ignored": 195
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "explicit": {
+      "passed": 8,
+      "filters": [
+        "production::tests::rotation::",
+        "production::tests::timed::detached_scene_seals_recording_and_both_outputs_without_a_desktop",
+        "production::tests::timed::cancelling_the_live_countdown_keeps_recording_until_manual_stop"
+      ]
+    },
+    "ending_tests": [
+      "consent_to_end_is_bound_to_one_finite_review_and_never_exported",
+      "last_hold_begins_after_the_final_transition_and_pause_freezes_remaining_time",
+      "final_hold_cannot_stop_after_cover_cancellation_or_a_competing_end",
+      "final_hold_drains_started_card_narration_before_stopping",
+      "a_final_media_hold_waits_for_delayed_audio_and_invalid_sources_disarm_it",
+      "operator_reviews_cancels_then_ends_at_the_last_timed_hold",
+      "session_timer_still_ends_a_paused_final_hold",
+      "trimmed_last_item_ends_both_senders_and_seals_the_recording"
+    ]
+  },
+  "method": {
+    "clock": "All sample positions use 48000 Hz. The programme is red, then blue at first, then green at second. The final layer plays a 1923 ms excerpt of a 2430 ms WAV. Stop is the first excluded video boundary. The 25 fps session finishes detached. The 30 fps sessions reconnect before shutdown.",
+    "decode": "Output order is landscape RTMP receiver, portrait RTMP receiver and MP4 recording. All frames are decoded with FFmpeg at 8 by 8 for colour and count. Decode mono AAC and compare its sample count with the stop boundary rounded up to a full 1024-sample packet. Tone times use an absolute threshold of 100 on signed 16-bit audio. The recording-only case requires the entire public audio peak to stay below 4.",
+    "timing": "The first local run exposed a short AAC tail. The worker now feeds padding through each active encoder and publishes only the packets covering programme samples. Pre-fix numbers below describe an intermediate local build and are excluded from final pass counts.",
+    "keep_live": "The separate Node check decodes six files for two ordinary four-item playlists, each played twice. It checks transition timing and compares encoded landscape video, AAC packets and decoded audio."
+  },
+  "before_fix": [
+    {
+      "fps": 25,
+      "expected_tone_end": 313104,
+      "last_audible_sample": 312319,
+      "missing_ms": 16.333333333333332
+    },
+    {
+      "fps": 30,
+      "expected_tone_end": 313104,
+      "last_audible_sample": 311295,
+      "missing_ms": 37.666666666666664
+    }
+  ],
+  "controls": {
+    "default_kept_live": true,
+    "disarmed": true,
+    "duplicate_rejected": true,
+    "final_hold_samples": 96000,
+    "paused": true,
+    "reason": "playlist_stop",
+    "recording_sealed": true,
+    "review_reset": true,
+    "stale_rejected": true,
+    "transition_samples": 19200,
+    "version": "0.2.116"
+  },
+  "timer_priority": {
+    "reason": "timer_stop",
+    "paused": true,
+    "recording_sealed": true
+  },
+  "automatic_stop": [
+    {
+      "background": true,
+      "events": [
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "final_hold",
+        "stopping"
+      ],
+      "first": 78720,
+      "fps": 25,
+      "outputs": [
+        {
+          "audio_samples": 317440,
+          "frames": 165,
+          "tone_last": 315057,
+          "tone_start": 222715
+        },
+        {
+          "audio_samples": 317440,
+          "frames": 165,
+          "tone_last": 315057,
+          "tone_start": 222715
+        },
+        {
+          "audio_samples": 317440,
+          "frames": 165,
+          "tone_last": 315057,
+          "tone_start": 222715
+        }
+      ],
+      "reason": "playlist_stop",
+      "recording_only_audio": false,
+      "recording_sealed": true,
+      "rejoined": false,
+      "second": 222720,
+      "stop": 316800,
+      "trim_ms": [
+        220,
+        2143
+      ],
+      "version": "0.2.116"
+    },
+    {
+      "background": true,
+      "events": [
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "final_hold",
+        "stopping"
+      ],
+      "first": 78400,
+      "fps": 30,
+      "outputs": [
+        {
+          "audio_samples": 315392,
+          "frames": 197,
+          "tone_last": 315019,
+          "tone_start": 222394
+        },
+        {
+          "audio_samples": 315392,
+          "frames": 197,
+          "tone_last": 315019,
+          "tone_start": 222394
+        },
+        {
+          "audio_samples": 315392,
+          "frames": 197,
+          "tone_last": 315019,
+          "tone_start": 222394
+        }
+      ],
+      "reason": "playlist_stop",
+      "recording_only_audio": false,
+      "recording_sealed": true,
+      "rejoined": true,
+      "second": 222400,
+      "stop": 315200,
+      "trim_ms": [
+        220,
+        2143
+      ],
+      "version": "0.2.116"
+    },
+    {
+      "background": true,
+      "events": [
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "final_hold",
+        "stopping"
+      ],
+      "first": 76800,
+      "fps": 30,
+      "outputs": [
+        {
+          "audio_samples": 314368,
+          "frames": 196,
+          "silent_peak": 0
+        },
+        {
+          "audio_samples": 314368,
+          "frames": 196,
+          "silent_peak": 0
+        },
+        {
+          "audio_samples": 314368,
+          "frames": 196,
+          "tone_last": 313110,
+          "tone_start": 220794
+        }
+      ],
+      "reason": "playlist_stop",
+      "recording_only_audio": true,
+      "recording_sealed": true,
+      "rejoined": true,
+      "second": 220800,
+      "stop": 313600,
+      "trim_ms": [
+        220,
+        2143
+      ],
+      "version": "0.2.116"
+    }
+  ],
+  "keep_live": [
+    {
+      "fps": 25,
+      "room": 1,
+      "restored": false,
+      "starts": [
+        40,
+        65,
+        126,
+        187,
+        212,
+        237,
+        298,
+        359
+      ],
+      "clip_frames": 61,
+      "fade_frames": 10,
+      "matched_pcm_samples": 773120,
+      "matched_wide_video_packets": 404,
+      "recording": {
+        "frames": 404,
+        "aac": 755,
+        "max_colour_error": 4,
+        "quiet": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "voice": [
+          4151,
+          4139,
+          4148,
+          4147
+        ],
+        "fade_in": [
+          1014,
+          1022
+        ]
+      },
+      "wide": {
+        "frames": 404,
+        "aac": 755,
+        "max_colour_error": 4,
+        "quiet": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "voice": [
+          4151,
+          4139,
+          4148,
+          4147
+        ],
+        "fade_in": [
+          1014,
+          1022
+        ]
+      },
+      "tall": {
+        "frames": 404,
+        "aac": 755,
+        "max_colour_error": 4,
+        "quiet": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "voice": [
+          4151,
+          4139,
+          4148,
+          4147
+        ],
+        "fade_in": [
+          1014,
+          1022
+        ]
+      }
+    },
+    {
+      "fps": 30,
+      "room": 1,
+      "restored": false,
+      "starts": [
+        47,
+        77,
+        150,
+        223,
+        253,
+        283,
+        356,
+        429
+      ],
+      "clip_frames": 73,
+      "fade_frames": 12,
+      "matched_pcm_samples": 761856,
+      "matched_wide_video_packets": 478,
+      "recording": {
+        "frames": 478,
+        "aac": 744,
+        "max_colour_error": 4,
+        "quiet": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "voice": [
+          4172,
+          4145,
+          4149,
+          4184
+        ],
+        "fade_in": [
+          1027,
+          1026
+        ]
+      },
+      "wide": {
+        "frames": 478,
+        "aac": 744,
+        "max_colour_error": 4,
+        "quiet": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "voice": [
+          4172,
+          4145,
+          4149,
+          4184
+        ],
+        "fade_in": [
+          1027,
+          1026
+        ]
+      },
+      "tall": {
+        "frames": 478,
+        "aac": 744,
+        "max_colour_error": 4,
+        "quiet": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "voice": [
+          4172,
+          4145,
+          4149,
+          4184
+        ],
+        "fade_in": [
+          1027,
+          1026
+        ]
+      }
+    }
+  ]
+}
