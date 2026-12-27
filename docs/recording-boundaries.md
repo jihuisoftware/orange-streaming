@@ -27,7 +27,7 @@ Use Windows with FFmpeg, FFprobe and a matched portable build. The test uses syn
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.133/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.134/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- routing::boundary::live_pause_stop_restart routing::boundary::recording_only_scene --ignored --test-threads=1 --nocapture
 ```
 

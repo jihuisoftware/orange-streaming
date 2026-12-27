@@ -1,11 +1,13 @@
 #[cfg(windows)]
 use crate::room::{Room, RoomStore};
 use eframe::egui;
+mod captions;
 mod materials;
 use orange_program::rundown::{AfterInsert, Kind, Rundown, Segment};
 
 #[derive(Default)]
 pub struct Editor {
+    captions: captions::Editor,
     materials: materials::Materials,
     show_materials: bool,
     index: usize,
@@ -66,6 +68,7 @@ impl Editor {
         changed |= ui
             .checkbox(&mut sheet.show_captions, "画面显示播报字幕和商品段标题")
             .changed();
+        changed |= self.captions.show(ui, sheet, self.index);
         changed |= ui
             .checkbox(&mut sheet.review_answers, "本场模型回答须人工确认后播出")
             .changed();

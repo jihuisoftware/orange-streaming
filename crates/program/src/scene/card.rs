@@ -210,6 +210,18 @@ impl Graphic {
         })
     }
 
+    /// Reserve the entire animation, including the travel during the fade.
+    /// This prevents speech captions from moving on every entry/exit frame.
+    pub(crate) fn occupied_rows(&self) -> std::ops::Range<usize> {
+        let y = self.y as usize;
+        let height = self.image.height() as usize;
+        if self.y < self.height / 3 {
+            y.saturating_sub(height / 8)..y + height
+        } else {
+            y..y + height + height / 8
+        }
+    }
+
     /// The protected frame and legal credit are drawn separately. The card
     /// uses safe areas between the title and speech captions on both layouts.
     pub fn paint(&self, rgba: &mut [u8], elapsed: u64, duration: Option<u64>) {

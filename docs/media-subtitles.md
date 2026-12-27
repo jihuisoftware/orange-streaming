@@ -32,6 +32,8 @@ Orange Streaming
 - Only the digest, format and settings enter scene JSON. Scene and room packages include the **entire original file**, even when both layouts hide it. Review the whole file before sharing. Multiple references to the same subtitle file share one copy in a package.
 - Existing scenes without subtitles keep their original representation. Use version 0.2.113 or later on all editors, workers and team nodes handling these files. Missing or modified files fail the take without replacing the live scene.
 
+For a speaking character, use [presenter captions](presenter-captions.md) in the rundown. A video's SRT styling and timing remain separate.
+
 ## Timing and layering
 
 The [player](../crates/capture/src/player.rs) reports the displayed video's sample at 48 kHz. The [track](../crates/program/src/scene/subtitles.rs) selects a cue at or after its start and strictly before its end. An offset applies to the whole timeline. The first frame within the interval shows the text. A cue shorter than the frame period can fall between samples.
@@ -44,7 +46,7 @@ Run `cargo test --workspace --locked` for parser bounds, storage, timing, compos
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.133/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.134/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording --ignored --exact --test-threads=1 --nocapture
 ```
 

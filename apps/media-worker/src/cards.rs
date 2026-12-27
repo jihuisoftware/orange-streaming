@@ -68,11 +68,14 @@ pub struct Frame {
 }
 impl Frame {
     pub fn paint(&self, canvas: Canvas, rgba: &mut [u8]) {
-        let graphic = match canvas {
+        self.graphic(canvas)
+            .paint(rgba, self.elapsed, self.duration);
+    }
+    pub(crate) fn graphic(&self, canvas: Canvas) -> &Graphic {
+        match canvas {
             Canvas::Landscape => &self.images.wide,
             Canvas::Portrait => &self.images.tall,
-        };
-        graphic.paint(rgba, self.elapsed, self.duration);
+        }
     }
 }
 struct Poll {

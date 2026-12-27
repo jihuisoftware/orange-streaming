@@ -2,7 +2,7 @@ use ab_glyph::{Font, FontArc, ScaleFont, point};
 use image::{Rgba, RgbaImage};
 use std::{path::PathBuf, sync::OnceLock};
 
-pub(super) fn font() -> Result<&'static FontArc, &'static str> {
+pub(crate) fn font() -> Result<&'static FontArc, &'static str> {
     static CACHE: OnceLock<FontArc> = OnceLock::new();
     if let Some(font) = CACHE.get() {
         return Ok(font);

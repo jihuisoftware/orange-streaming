@@ -53,6 +53,8 @@ pub struct Rundown {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub presenters: std::collections::BTreeMap<String, crate::presenter::Presenter>,
     pub show_captions: bool,
+    #[serde(skip_serializing_if = "crate::captions::Layout::is_default")]
+    pub caption_layout: crate::captions::Layout,
     pub review_answers: bool,
     pub materials: crate::materials::Catalog,
     pub items: Vec<Segment>,
@@ -65,6 +67,7 @@ impl Default for Rundown {
         Self {
             presenters: Default::default(),
             show_captions: false,
+            caption_layout: Default::default(),
             review_answers: false,
             materials: Default::default(),
             items: vec![],
@@ -84,6 +87,7 @@ impl Rundown {
     pub const MAX: usize = 64;
     pub fn validate(&self, ready: bool) -> Result<(), String> {
         self.materials.validate()?;
+        self.caption_layout.validate()?;
         if self.presenters.len() > 32 {
             return Err("每间房最多保存 32 个角色版本的主持设置".into());
         }

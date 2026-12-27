@@ -350,12 +350,11 @@ async fn produce<const N: usize>(
     let mut audio = AudioOutputs::<N>::new(room.config.destinations.is_empty())?;
     let mut variants = Vec::new();
     let mut views = Vec::new();
-    let font = room
+    let captions = room
         .config
         .host()
-        .is_some_and(|s| s.rundown.show_captions)
-        .then(crate::captions::system_font)
-        .transpose()?;
+        .filter(|s| s.rundown.show_captions)
+        .map(|s| s.rundown.caption_layout);
     for (canvas, feed) in feeds {
         let (w, h) = room.config.video.resolution.size(canvas);
         let (encoder, header) = Encoder::open(&room.config.video, canvas)?;
@@ -383,9 +382,15 @@ async fn produce<const N: usize>(
             refresh: false,
             next_refresh: 0,
             monitor_clock: Default::default(),
-            captions: font.as_ref().map(|f| {
-                crate::captions::Overlay::new(f.clone(), canvas, room.config.video.resolution)
-            }),
+            captions: captions
+                .map(|layout| {
+                    crate::captions::Overlay::new(
+                        canvas,
+                        room.config.video.resolution,
+                        layout.style(canvas),
+                    )
+                })
+                .transpose()?,
             canvas,
             encoder,
             feed,
@@ -441,7 +446,7 @@ async fn produce<const N: usize>(
             &mut opening,
             tick * N as u64,
             renderer.is_some() && !standby.active,
-            font.is_some(),
+            captions.is_some(),
             inputs.begin().effects.presenter_ms,
         )?;
         let pose = FrameRequest {
@@ -501,7 +506,7 @@ async fn produce<const N: usize>(
             if renderer.is_some()
                 && let (Some(cue), Some(overlay)) = (caption, &mut v.captions)
             {
-                overlay.paint(cue, &mut v.rgba);
+                overlay.paint(cue, &mut v.rgba, None);
             }
             v.cover(covered);
             emergency.paint(v);
@@ -785,7 +790,11 @@ async fn broadcast_scene<const N: usize>(
                     graphic.paint(variant.canvas, &mut variant.rgba);
                 }
                 if ready && let (Some(cue), Some(overlay)) = (caption, &mut variant.captions) {
-                    overlay.paint(cue, &mut variant.rgba);
+                    overlay.paint(
+                        cue,
+                        &mut variant.rgba,
+                        card.as_ref().map(|frame| frame.graphic(variant.canvas)),
+                    );
                 }
                 programme.paint_credit(variant.canvas, &mut variant.rgba)?;
             }

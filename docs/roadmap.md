@@ -244,6 +244,8 @@
 
 **0.2.133** · [Live text controls](live-text.md) update existing titles and scrolling announcements on a programme frame. The operator can undo a temporary replacement by restoring the original wording. The current visit survives background handoff. Real channel and native Mac checks remain open.
 
+**0.2.134** · [Presenter captions](presenter-captions.md) add separate landscape and portrait layout settings to the rundown. Rehearsal and native playout use the same renderer. The subtitle and product title move clear of an active information card. Native Mac, physical devices and live platform layouts still need verification.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

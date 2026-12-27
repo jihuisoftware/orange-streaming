@@ -5,6 +5,9 @@ mod backup;
 #[path = "interop/calibration.rs"]
 mod calibration;
 #[cfg(windows)]
+#[path = "interop/captions.rs"]
+mod captions;
+#[cfg(windows)]
 #[path = "interop/capture.rs"]
 mod capture;
 #[path = "interop/effects.rs"]

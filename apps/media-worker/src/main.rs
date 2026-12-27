@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 mod apple_speech;
 mod background;
-mod captions;
+use orange_program::captions;
 mod cards;
 mod config;
 mod encode;

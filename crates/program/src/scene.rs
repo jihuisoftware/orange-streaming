@@ -20,7 +20,7 @@ pub mod ticker;
 pub mod timer;
 pub mod timing;
 pub mod transition;
-mod typography;
+pub(crate) mod typography;
 pub use assets::{ImageStore, Pictures};
 pub use render::{Compositor, PreparedText};
 pub use typography::chinese_font;

@@ -8,7 +8,7 @@ use orange_program::{
 };
 use std::process::Command;
 
-fn click(ctx: &egui::Context, draft: &mut Draft, editor: &Editor, label: &str) {
+pub(super) fn click(ctx: &egui::Context, draft: &mut Draft, editor: &Editor, label: &str) {
     let mut draw = |events| {
         ctx.run(
             egui::RawInput {

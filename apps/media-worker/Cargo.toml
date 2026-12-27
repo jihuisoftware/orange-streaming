@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 orange-capture = {path="../../crates/capture"}
 orange-credentials={path="../../crates/credentials"}
-ab_glyph = "0.2"
 bytes = "1"
 rml_rtmp = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "signal", "io-util", "sync","process"] }

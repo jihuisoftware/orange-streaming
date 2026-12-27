@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(any(windows, target_os = "macos"))]
+mod captions;
 mod catalogue;
 use orange_avatar::Asset;
 use orange_program::{
