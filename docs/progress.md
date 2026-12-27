@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.160 Saved card rotation in Windows scene rooms
+
+[Source ecfa8d0](https://github.com/jihuisoftware/orange-streaming/commit/ecfa8d0d5a3ff8e4ec94a05793f186e6dcf46d68) · [Windows desk and reproduction](room-graphics.md#rotate-prepared-cards) · [Measurements and hashes](evidence/windows-0.2.160-room-card-decks.json)
+
+- Operators can prepare up to 12 timed cards in a Windows scene room. They can use approved product or knowledge text, preview both orientations, publish one item or start the full list after reviewing every page. Pausing, resuming, advancing and withdrawing a list leave the programme running.
+- The room saves its list in SQLite. Save and clear check the room and card revision, including after a clear. Tests covered concurrent windows, room isolation, damaged data and backup restoration. The default room handoff omitted the cards. A second handoff with explicit consent installed the frozen text in an independent studio room after the source list was cleared.
+- The first recording exposed a pause during the entry fade that left the text dim. The fix keeps a paused card at full opacity, preserves the remaining time and leaves a gap empty. The worker tests cover both fade edges at 25 and 30 fps. The packaged desk held the timer at 2960 ms while the programme advanced 3.80 seconds.
+- The two-card run finished at exactly 720000 programme samples (15 seconds), including three one-second gaps. Editing and saving a shorter draft left the two running rounds unchanged. The next run rejected an outdated advance. Clearing the saved list left a separately approved single card on screen until expiry.
+- The two local RTMP receivers and MP4 yielded 2082 decoded frames. All 24 visible samples met the text and accent thresholds. Both display regions were clear at all 21 expected blanks. Both connections remained up, and the diagnostic export omitted card text.
+- Windows x64 passed 894 default Rust tests (271 ignored), 4 Node tests and 41 additional integration test executions. Regression included polls, moderation, local model review, Mandarin speech, voice controls, relay recovery, team recovery and room transfer. Formatting, strict Windows and Mac cross-target Clippy and package verification passed.
+- All sessions ran locally. Public accounts, physical devices, separate machines, long broadcasts, signing, installation and native macOS execution remain open for this version.
+
 ## 2026-12-28 · 0.2.159 Cards and polls in Windows scene rooms
 
 [Source 60427b7](https://github.com/jihuisoftware/orange-streaming/commit/60427b76409380166407cad05c098784feee62cb) · [Guide and reproduction](room-graphics.md) · [Windows measurements and hashes](evidence/windows-0.2.159-room-graphics.json)
