@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.145 Live presenter gestures
+
+[Source bddcbe9](https://github.com/jihuisoftware/orange-streaming/commit/bddcbe9bb3fb59b1dff2888ce6fd440891fbba7e) · [Guide and reproduction](presenter-gestures.md) · [Windows measurements and hashes](evidence/windows-0.2.145-presenter-gestures.json)
+
+- The independent studio, Windows room and team console can trigger a greeting, blink or early return while the presenter speaks. The renderer advertises capabilities from the loaded layers, mesh bindings, animation or human rig. A change of scene, standby, renderer or human control invalidates the old action.
+- Tests exercised a 2D duck, two different GLB foxes and a VRM human as transparent layers, plus the full-screen duck. The five trials decoded 1458 frames and checked 2547 AAC packets across 10 local streams and five MP4s. Each completed action appeared in both orientations and the recording. At peak response, at least 88% of the sampled pixels were closer to the action pose than to neutral. The largest first matching frame delay for those actions was 66.67 ms on the programme clock.
+- The trials verified early stops, standby cancellation, return to service and closing a recording mid-gesture. They caught a handoff revision problem after standby with a visual-only presenter. The fix keeps its controls usable after return. The desktop test showed 67200 samples of script progress during the greeting workflow, followed by a takeover and a new blink. Scheduled playout rejected stale, cross-team and viewer requests. A duplicate request kept the same receipt and the action consumed no model allowance.
+- Windows x64 passed 804 default Rust tests (247 ignored), 4 Node checks and 18 additional integration tests. Formatting and strict Clippy passed with both Mac targets checked. The portable build, unsigned MSI and node ZIP were produced and verified. PostgreSQL and Mandarin speech fixtures required local execution outside the sandbox. Team schema 24 is unchanged.
+- Production-specific assets, real accounts, physical equipment, separate nodes, long runs, signing, clean installation and native macOS testing remain open.
+
 ## 2026-12-27 · 0.2.144 Targeted team answer withdrawal
 
 [Source 21bb6f9](https://github.com/jihuisoftware/orange-streaming/commit/21bb6f9c6f0f95cbf1ff7a553f333549b6d1da73) · [Guide and reproduction](team-withdrawals.md) · [Windows measurements and hashes](evidence/windows-0.2.144-team-withdrawals.json)
