@@ -12,6 +12,19 @@ fn reading(mixer: &Mixer) -> MuteStatus {
     assert!(s.valid());
     s
 }
+// Take each 600 ms measurement after 200 ms of settling. Wait for
+// one full second on the actual programme clock before the next edit.
+// A wall-clock sleep can end early relative to a busy software encoder.
+async fn hold_window(mixer: &Mixer, start: u64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while reading(mixer).through_48k < start + 48000 {
+        assert!(
+            Instant::now() < deadline,
+            "programme clock stalled after {start}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
 fn unlock(mixer: &Mixer, input: Input, mix: u64) -> MuteEdit {
     let s = reading(mixer);
     MuteEdit::Release {
@@ -35,7 +48,7 @@ async fn change_mute(room: &Room, stop: &watch::Sender<bool>, edit: MuteEdit) ->
         if s.revision() == expected && !s.pending {
             let event = s.last.unwrap();
             assert!(event.sample_48k.is_multiple_of(1920));
-            tokio::time::sleep(Duration::from_millis(1080)).await;
+            hold_window(&room.mixer, event.sample_48k).await;
             return event;
         }
         assert!(Instant::now() < deadline, "{s:?}");
@@ -51,7 +64,7 @@ async fn applied(mixer: &Mixer, version: u64) -> u64 {
             assert!(!s.to_string().contains("test-only-private-input"));
             let sample = s["applied_sample"].as_u64().unwrap();
             assert!(sample.is_multiple_of(1920));
-            tokio::time::sleep(Duration::from_millis(1100)).await;
+            hold_window(mixer, sample).await;
             return sample;
         }
         assert!(Instant::now() < deadline, "{s}");
@@ -262,12 +275,12 @@ async fn exercise(question: bool) {
                 "question input busy"
             );
         }
-        tokio::time::sleep(Duration::from_millis(1080)).await;
+        hold_window(mixer, at).await;
         assert!(mixer.finish_question(ticket));
         let s = reading(mixer);
         assert!(s.locks().holds(Input::Both));
         marks.push(s.through_48k);
-        tokio::time::sleep(Duration::from_millis(1080)).await;
+        hold_window(mixer, s.through_48k).await;
         marks.push(mark(
             change_mute(&room, &stop, unlock(mixer, Input::System, 11)).await,
         ));
@@ -310,6 +323,7 @@ async fn exercise(question: bool) {
         public.extend([false, false, false, true]);
     }
     assert_eq!(marks.len(), recorded.len());
+    assert!(marks.windows(2).all(|p| p[1] >= p[0] + 48000), "{marks:?}");
     let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&recorded),
         "events":events,"stale_mix_rejected":true,"duplicate_release_rejected":true,"devices_active":true});
     for d in end["destinations"].as_array().unwrap() {
