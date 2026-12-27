@@ -1,0 +1,55 @@
+# Voice questions in the independent studio
+
+Starting in 0.2.156, holding F8 or the question button requests [mute locks](input-mutes.md) on the programme microphone and system sound. This lets an operator ask a presenter a question without sending those live inputs to the audience, local recording or programme monitor during capture. It also works with recording alone.
+
+## Operator workflow
+
+1. Bring the presenter into the live scene. Open **本机模型问答**, click **读取提问麦克风** and choose a device. Use matching desktop and worker versions.
+2. Hold **按住提问 · F8** or F8. **Wait for the question input meter before speaking.** The media worker must confirm a block mixed with both programme inputs locked. When a presenter is speaking, the desk also waits for the interrupted turn to stop. Releasing early, losing focus or waiting more than three seconds cancels capture. The input locks may already have taken effect.
+3. Release to transcribe. By default, review or discard the local draft. The separate automatic submission option skips draft review. It does not bypass presenter answer approval. If a script was interrupted, resume it explicitly.
+4. **The two mute locks stay on.** After the question, review the desired gain and sends and release each input separately in the live controls. The locks persist through a device switch, standby and reconnect. Ending the programme clears them.
+
+### Keep the current mix for one question
+
+If the audience should hear the programme microphone or system feed, select **仅下次提问保留节目输入** before pressing the button. This leaves the live routes, gains and existing mute locks alone for one gesture. The next question defaults to both locks again. Verify the option after a change of scene, presenter, device, mix or focus. An older worker without the protection protocol requires an explicit choice to retain the current mix or you can continue with text.
+
+### What remains audible and visible
+
+The scene picture, media files, test tone and other content can continue. Muting programme inputs does not stop the devices themselves. Previously buffered audio can still reach a receiver. The dedicated question recording is used for local transcription. If a question is submitted, the presenter's answer or subtitles may disclose its contents. Capturing the studio window could also show the draft. The feature is specific to the independent studio. External relays, scheduled team shows and the original room question controls use their own workflows.
+
+## Worker and desktop checks
+
+The [desktop](../apps/desktop/src/production/host/controls/dictation.rs) binds each held gesture to the session, scene, renderer, handoff, standby and dialogue state. A private gesture asks the [media worker](../apps/media-worker/src/main.rs) to reserve the input controls. A competing gesture cannot interrupt a protected turn. The [mixer](../apps/media-worker/src/mixer/mutes.rs) issues a ticket and queues both locks. The first complete audio block processed after the request supplies its sample position. A block already in progress cannot confirm a new ticket.
+
+The recorder starts only after the acknowledgement and a matching reading arrive. A superseded ticket, an invalid binding or a loss of protection discards late results. An active reservation prevents both unlock operations. Cancelling or completing the local task releases the reservation. If the desktop disappears, the worker lets the reservation expire after 45 seconds. Expiry only makes manual release available. The locks remain. Session exports contain lock events and programme times without the device IDs or the question PCM.
+
+## Local regression
+
+The ordinary tests require no physical microphone or model.
+
+```powershell
+cargo test --locked --workspace -q -- question_input input_mute dictation::tests::
+```
+
+For the Windows integration exercises, use a local copy of FFmpeg, the installed Mandarin speech and recognition components and an already installed model served by Ollama on loopback. Change the example model name to match the local installation. Use a fresh scratch directory for each run.
+
+```powershell
+cargo xtask package-portable
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.156/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+cargo test --locked --workspace --bin orange-media-worker -- question_input_locks_are_audible_only_after_separate_releases --ignored --test-threads=1 --nocapture
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+$env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
+$env:ORANGE_TEST_DESK_THREADS = '12'
+$env:ORANGE_TEST_F8_RTMP = '1'
+$env:ORANGE_TEST_F8_SERIES = '0'
+cargo test --locked --workspace --bin orange-streaming -- release_dispatches_once_and_review_stays_mandatory --ignored --test-threads=1 --nocapture
+```
+
+- The [mixer exercise](../apps/media-worker/src/recording/tests/pressure/inputs.rs) starts two synthetic inputs. The microphone feeds two RTMP outputs and system sound feeds the MP4. After live switching, the question request mutes both. The test tries to release each while protected, ends the reservation and then releases the system feed and microphone separately. It compares decoded 600 ms windows with the intended input states.
+- The [desktop exercise](../apps/desktop/src/production/tests/host/push_to_talk.rs) uses an in-memory Mandarin prompt in place of physical capture. For each of the three built-in presenters it checks one explicit keep-mix gesture, discards that draft, submits a protected question, interrupts a spoken line and submits a protected question requiring review. In this short loopback mode it checks the recorded and received audio during the holds and at the start of the answers.
+- These checks cover different parts of the path. Physical input latency and leakage, remote viewer playback, long-series performance and Mac hardware need separate trials.
+
+[Windows instructions](../packaging/windows/studio.md#独立窗口按键语音提问) · [Session audio](sound-desk.md) · [Measured results](progress.md)

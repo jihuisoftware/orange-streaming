@@ -255,6 +255,15 @@ enum Command {
         scene_version: u64,
         generation: u64,
     },
+    ProtectQuestion {
+        scene_version: u64,
+        generation: u64,
+        standby_revision: u64,
+        interrupt: bool,
+    },
+    FinishQuestionInput {
+        ticket: u64,
+    },
     PublishSelection {
         expected: u64,
         targets: Vec<String>,
@@ -475,6 +484,7 @@ fn control(
             | Command::Interrupt
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
+            | Command::ProtectQuestion { .. }
             | Command::SetHandoff { .. }
             | Command::PresenterGesture { .. }
             | Command::MediaFade { .. }
@@ -501,6 +511,7 @@ fn control(
             | Command::ClearDialogue { .. }
             | Command::PresenterGesture { .. }
             | Command::BeginQuestion { .. }
+            | Command::ProtectQuestion { .. }
     ) {
         match room.handoff.role_command(host_revision) {
             Ok(permit) => Some(permit),
@@ -985,6 +996,60 @@ fn control(
             Ok(()) => serde_json::json!({"cleared":true}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::FinishQuestionInput { ticket } => {
+            // Cleanup is valid after a scene change or an emergency cover.
+            // It only removes the interlock. Both mute locks remain set.
+            let finished =
+                independent() && room.local_handoff && room.mixer.finish_question(ticket);
+            serde_json::json!({"finished":finished})
+        }
+        Command::ProtectQuestion {
+            scene_version,
+            generation,
+            standby_revision,
+            interrupt,
+        } => {
+            if !independent()
+                || !room.local_handoff
+                || !room.local_standby
+                || room.config.mix.is_none()
+                || room.config.session.is_none()
+                || *stop.borrow()
+                || standby_permit
+                    .as_ref()
+                    .is_none_or(|s| s.revision() != standby_revision)
+                || !room
+                    .scenes
+                    .as_ref()
+                    .is_some_and(|s| s.host_ready() && s.can_resume(Some(scene_version)))
+                || !monitor::accepts_native_cues()
+            {
+                return serde_json::json!({"error":"question input unavailable"});
+            }
+            let Some(voice) = &room.voice else {
+                return serde_json::json!({"error":"no live presenter"});
+            };
+            let accepted = room.mixer.protect_question(|| {
+                if interrupt {
+                    voice.interrupt_for_question(generation, || {
+                        if let Some(script) = &room.script {
+                            script.hold();
+                        }
+                    })
+                } else {
+                    (monitor::cue_generation() == generation).then_some(generation)
+                }
+            });
+            match accepted {
+                Ok((next, ticket)) => {
+                    if interrupt && let Some(s) = &room.scenes {
+                        let _ = s.mute_narration(None);
+                    }
+                    serde_json::json!({"interrupted":interrupt,"generation":next,"question_ticket":ticket})
+                }
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
         Command::BeginQuestion {
             scene_version,
             generation,

@@ -251,6 +251,10 @@ impl Connection {
                 Some("input mute changed" | "input mute unavailable") => {
                     "设备、混音或备用状态已变化，请重新核对输入静音。"
                 }
+                Some("question input busy") => "正在保护提问收音，请等本次提问结束后再操作。",
+                Some("question input unavailable") => {
+                    "节目状态已变化，未能锁定提问输入，请核对后重试。"
+                }
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
                 Some("invalid scene narration") => "请核对朗读项目、主持形象与本场控制状态",
                 Some("invalid playlist card") => "随场信息卡无效，请核对延时、显示时长和已保存卡组",
@@ -337,6 +341,20 @@ impl State {
         self.received
             .is_some_and(|received| received.elapsed() > Duration::from_secs(3))
     }
+}
+/// As long as the recorder owns this sender, the control thread keeps
+/// the worker-side interlock in place. Closing it cannot unmute a source.
+pub(in crate::production) struct QuestionHold {
+    pub ticket: u64,
+    pub(super) _until_done: mpsc::Sender<()>,
+}
+pub(in crate::production) struct Admission {
+    pub generation: u64,
+    pub hold: Option<QuestionHold>,
+}
+pub(in crate::production) struct Protection {
+    pub gate: u64,
+    pub interrupt: bool,
 }
 enum Request {
     WakeMute,
@@ -568,36 +586,74 @@ impl Run {
         revision: u64,
         scene: u64,
         generation: u64,
-    ) -> Result<mpsc::Receiver<Result<u64>>> {
+        protection: Option<Protection>,
+    ) -> Result<mpsc::Receiver<Result<Admission>>> {
         if self.stopping() {
             return Err(CLOSED);
         }
         let connection = self.shared.lock().unwrap().operator.clone().ok_or(BROKEN)?;
         let (tx, rx) = mpsc::channel();
         let wake = self.commands.clone();
-        thread::Builder::new()
-            .name("studio-voice-interrupt".into())
-            .spawn(move || {
-                let command = json!({
-                    "command": "begin_question",
-                    "scene_version": scene,
-                    "generation": generation,
-                    "host_revision": revision
-                });
-                let reply = connection.call(command).and_then(|reply| {
-                    reply["generation"]
-                        .as_u64()
-                        .filter(|&n| n > generation && reply["interrupted"] == true)
-                        .ok_or("主持状态已变化")
-                });
-                if let Ok(id) = reply {
-                    // Wake the snapshot reader. Keep a single writer to prevent
-                    // late snapshots from moving session state backwards.
-                    let _ = wake.try_send(Request::AwaitSilence(id));
+        let request = move || {
+            let interrupt = protection.as_ref().is_none_or(|p| p.interrupt);
+            let mut command = json!({
+                "command":"begin_question",
+                "scene_version":scene,
+                "generation":generation,
+                "host_revision":revision
+            });
+            if let Some(p) = &protection {
+                command["command"] = "protect_question".into();
+                command["standby_revision"] = p.gate.into();
+                command["interrupt"] = p.interrupt.into();
+            }
+            let (until_done, closed) = mpsc::channel::<()>();
+            let reply = connection.call(command).and_then(|reply| {
+                let next = reply["generation"].as_u64().ok_or("缺少主持状态")?;
+                let expected_generation = if interrupt {
+                    next > generation
+                } else {
+                    next == generation
+                };
+                if reply["interrupted"] != interrupt || !expected_generation {
+                    return Err("主持状态已变化");
                 }
-                let _ = tx.send(reply);
-            })
-            .map_err(|_| "无法发出语音打断请求")?;
+                let hold = if protection.is_some() {
+                    let ticket = reply["question_ticket"]
+                        .as_u64()
+                        .filter(|&n| n > 0)
+                        .ok_or("未收到节目静音回执")?;
+                    Some(QuestionHold {
+                        ticket,
+                        _until_done: until_done,
+                    })
+                } else {
+                    None
+                };
+                Ok(Admission {
+                    generation: next,
+                    hold,
+                })
+            });
+            let ticket = if let Ok(receipt) = &reply {
+                let _ = wake.try_send(Request::AwaitSilence(receipt.generation));
+                receipt.hold.as_ref().map(|q| q.ticket)
+            } else {
+                None
+            };
+            let _ = tx.send(reply);
+            if let Some(ticket) = ticket {
+                // An abandoned receiver drops the hold even when the operator
+                // released F8 before the worker acknowledged the request.
+                let _ = closed.recv_timeout(Duration::from_secs(45));
+                let _ = connection.call(json!({"command":"finish_question_input","ticket":ticket}));
+                let _ = wake.try_send(Request::WakeMute);
+            }
+        };
+        thread::Builder::new()
+            .name("studio-question".into())
+            .spawn(request)
+            .map_err(|_| "无法发出语音提问请求")?;
         Ok(rx)
     }
     #[cfg(test)]

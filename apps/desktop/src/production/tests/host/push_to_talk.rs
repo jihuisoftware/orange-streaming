@@ -99,6 +99,60 @@ fn key(pressed: bool) -> Event {
     }
 }
 
+fn check_one_time_mix(ctx: &Context, p: &mut Panel) {
+    let _ = p.speaker.microphone_fixture("这是一次普通提问");
+    click(ctx, p, "仅下次提问保留节目输入");
+    draw(ctx, p, vec![key(true)]);
+    let until = Instant::now() + Duration::from_secs(4);
+    while !p.speaker.collecting_fixture() {
+        draw(ctx, p, vec![]);
+        assert!(Instant::now() < until, "one-time gesture did not start");
+        thread::sleep(Duration::from_millis(15));
+    }
+    let s = current(p).state().snapshot;
+    assert_eq!(s["mix"]["question_input"]["ticket"], 0);
+    assert!(s["mix"]["input_mute"]["last"].is_null());
+    draw(ctx, p, vec![key(false)]);
+    click(ctx, p, "丢弃转写");
+    let after = current(p).state().snapshot;
+    assert!(after["mix"]["input_mute"]["last"].is_null());
+    assert_eq!(after["cue"]["generation"], s["cue"]["generation"]);
+}
+
+/// Inject no audio into the programme. The fixture has a silent pattern
+/// and a real presenter, so inspect the receiver and the recording separately.
+fn verify_sound(file: &std::path::Path, origin: u64, turns: &[Value]) -> Value {
+    let output = Command::new(path("FFMPEG_BIN").join("ffmpeg.exe"))
+        .args(["-v", "error", "-nostdin", "-xerror", "-i"])
+        .arg(file)
+        .args(["-vn", "-ar", "48000", "-ac", "1", "-f", "s16le", "-"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let samples = output.stdout.as_chunks::<2>().0;
+    let mut peaks = vec![];
+    for row in turns {
+        let start = row["ready_through_48k"].as_u64().unwrap() + 9600;
+        let end = row["held_through_48k"].as_u64().unwrap() - 9600;
+        let answer = row["onset_sample_48k"].as_u64().unwrap();
+        assert!(start >= origin && end > start + 9600 && answer > end);
+        let peak = |a: u64, b: u64| {
+            samples[(a - origin) as usize..(b - origin) as usize]
+                .iter()
+                .map(|p| i16::from_le_bytes(*p).unsigned_abs())
+                .max()
+                .unwrap()
+        };
+        let held = peak(start, end);
+        let spoken = peak(answer, answer + 19200);
+        assert!(
+            held <= 8 && spoken > 500,
+            "unexpected PCM peaks {held} and {spoken}"
+        );
+        peaks.push(json!({"hold_peak":held,"hold_samples":end-start,"answer_peak":spoken}));
+    }
+    json!({"decoded_samples":samples.len(),"origin_48k":origin,"turns":peaks})
+}
 fn exercise(actor: &str, model: &str) {
     let (dir, _, mut panel) = prepare(&format!("f8-{actor}"));
     let asset = orange_avatar::Asset::Builtin { id: actor.into() };
@@ -174,6 +228,11 @@ fn exercise(actor: &str, model: &str) {
     } else {
         1
     };
+    let decode = sink.is_some() && count == 1;
+    if decode {
+        // The following protected key press must not inherit this choice.
+        check_one_time_mix(&ctx, &mut panel);
+    }
     let mut review_pause = None;
     for trial in 0..=count {
         let reviewed = trial == count;
@@ -206,6 +265,24 @@ fn exercise(actor: &str, model: &str) {
         // Real gestures last the duration of the spoken prompt. Only local
         // preparation can overlap this interval. The PCM is withheld until key-up.
         let captured = Instant::now();
+        let armed = current(&panel).state().snapshot;
+        let mix = &armed["mix"];
+        let ticket = mix["question_input"]["ticket"].as_u64().unwrap();
+        let at = mix["question_input"]["sample_48k"].as_u64().unwrap();
+        assert!(ticket > 0 && at < mix["input_mute"]["through_48k"].as_u64().unwrap());
+        assert_eq!(
+            mix["input_mute"]["last"]["locks"],
+            json!({"microphone":true,"system":true})
+        );
+        assert_eq!(mix["input_mute"]["last"]["sample_48k"], at);
+        assert!(current(&panel).fixture_command(json!({"command":"input_mute","edit":{
+            "action":"release","input":"microphone","mix":mix["version"],"gate":armed["standby"]["revision"],
+            "revision":mix["input_mute"]["last"]["revision"],"through_48k":mix["input_mute"]["through_48k"]
+        }})).is_err());
+        assert!(current(&panel).fixture_command(json!({"command":"protect_question",
+            "host_revision":armed["handoff"]["revision"],"generation":armed["cue"]["generation"].as_u64().unwrap_or(0),
+            "standby_revision":armed["standby"]["revision"],"scene_version":armed["scene"]["version"],"interrupt":false
+        })).is_err());
         while captured.elapsed() < duration {
             draw(&ctx, &mut panel, vec![]);
             thread::sleep(Duration::from_millis(20));
@@ -276,6 +353,12 @@ fn exercise(actor: &str, model: &str) {
                 assert_eq!(stamp["onset_ms"], total);
                 let mut row = stamp.clone();
                 row["hold_ms"] = json!(held_ms);
+                row["protected_at_48k"] = at.into();
+                row["ready_through_48k"] = mix["input_mute"]["through_48k"].clone();
+                row["held_through_48k"] = before["mix"]["input_mute"]["through_48k"].clone();
+                row["both_locked_at_start"] = true.into();
+                row["unlock_refused"] = true.into();
+                row["competing_gesture_refused"] = true.into();
                 if trial > 0 && before["cue"]["silenced"] == true {
                     let prior = &before["cue"];
                     let sample = prior["silenced_sample_48k"].as_u64().unwrap();
@@ -312,19 +395,34 @@ fn exercise(actor: &str, model: &str) {
             );
             thread::sleep(Duration::from_millis(25));
         }
+        let after = wait(current(&panel), |s| {
+            s["mix"]["question_input"]["ticket"] == 0
+        });
+        assert_eq!(
+            after["mix"]["input_mute"]["last"]["locks"],
+            json!({"microphone":true,"system":true})
+        );
+        assert_eq!(after["mix"]["input_mute"]["last"]["sample_48k"], at);
         thread::sleep(Duration::from_millis(if reviewed { 850 } else { 100 }));
     }
     stop(&mut panel);
     if let Some(receiver) = &mut sink {
         finish(receiver);
     }
-    assert_eq!(movies(&dir).len(), 1);
+    let files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let sound = decode.then(|| {
+        let origin = s["destinations"][0]["source_origin_ms"].as_u64().unwrap() * 48;
+        json!({"rtmp":verify_sound(&dir.join("f8.flv"),origin,&results),
+               "mp4":verify_sound(&files[0],0,&results)})
+    });
     let evidence = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"actor":actor,
-        "model":model,"threads":(threads>0).then_some(threads),"loopback":sink.is_some(),"source":"synthetic Mandarin","rejected_stale":8,"review_pause":review_pause,"samples":results});
+        "model":model,"threads":(threads>0).then_some(threads),"loopback":sink.is_some(),"source":"synthetic Mandarin","decoded":sound,"one_time_mix_checked":decode,"rejected_stale":8,"review_pause":review_pause,"samples":results});
     eprintln!(
         "{actor}: {count} direct turns + reviewed response, P95 {} ms",
         results.last().unwrap()["p95_ms"]
     );
+    eprintln!("Protected voice evidence {evidence}");
     fs::write(
         dir.join("timing.json"),
         serde_json::to_vec_pretty(&evidence).unwrap(),

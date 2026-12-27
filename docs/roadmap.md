@@ -288,6 +288,8 @@
 
 **0.2.155** · [Input mute locks](input-mutes.md) keep a microphone or system feed out of the stream, recording and monitor while scene audio continues. Applying a mix, switching devices and reattaching the desk leave the locks in place. Each release requires a separate confirmation.
 
+**0.2.156** · [Voice questions](voice-input.md) use the live input locks before opening the question microphone. The operator can keep the mix for one question. This choice is independent of approval and automatic model submission.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

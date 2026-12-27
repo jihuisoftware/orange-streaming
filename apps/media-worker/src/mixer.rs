@@ -153,7 +153,7 @@ impl Mixer {
     }
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
-        json!({"version":s.version,"input_mute":s.mutes.controller.status(),"custom_ducking":true,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
+        json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),"custom_ducking":true,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
@@ -262,10 +262,7 @@ impl Sources<'_> {
         state.monitor = out.monitor.meter;
         state.mic = mic_status;
         state.system = system_status;
-        let event = state
-            .mutes
-            .controller
-            .finish(sample.saturating_add(N as u64));
+        let event = state.mutes.finish(sample.saturating_add(N as u64));
         drop(state);
         if let Some(event) = event
             && let Some(log) = &self.mixer.history

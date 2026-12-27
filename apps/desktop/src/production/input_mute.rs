@@ -74,7 +74,14 @@ impl Panel {
         };
         let version = mix["version"].as_u64()?;
         let levels: Levels = serde_json::from_value(mix["levels"].clone()).ok()?;
+        let reserved = mix["question_input"]["ticket"]
+            .as_u64()
+            .is_some_and(|n| n > 0);
+        if reserved {
+            ui.weak("正在保护语音提问，暂不能解除输入静音锁。");
+        }
         let stable = enabled
+            && !reserved
             && gate.is_some()
             && !s.pending
             && s.through_48k > 0

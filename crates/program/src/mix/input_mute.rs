@@ -140,6 +140,26 @@ impl Status {
     }
 }
 
+/// Only the local question controller receives the ticket. The sample
+/// denotes the first block mixed with both programme inputs locked.
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Question {
+    pub ticket: u64,
+    pub sample_48k: Option<u64>,
+}
+impl Question {
+    pub fn confirmed(self, expected: u64, status: Status) -> bool {
+        self.ticket != 0
+            && self.ticket == expected
+            && status.valid()
+            && status.locks().holds(Input::Both)
+            && self.sample_48k.is_some_and(|at| {
+                at < status.through_48k && status.last.is_some_and(|e| e.sample_48k >= at)
+            })
+    }
+}
+
 /// The worker supplies a permit only while primary output is running,
 /// the mixer revision is applied and no input replacement is pending.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

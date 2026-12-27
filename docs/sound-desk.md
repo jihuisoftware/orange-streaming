@@ -42,7 +42,7 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.155/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.156/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
 ```
 
@@ -57,7 +57,7 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 首次打开播放设备可能需要几百毫秒。工作台先准备设备，再向媒体进程请求当前节目。场次、画幅、音频格式或回声检查未通过时不会写入节目声音。收到监听块和提交播放前都会检查时间，超过 240 ms 或时间戳在未来的块不播放。出现「监听数据已过期」时请检查设备与系统负载，再重新开启监听。
 
 - 默认播放本场混音的「监听」列。选择「推流混音」或「录像混音」可直接试听对应输出，不改变监听列。修改调音台路由后，点「应用调音台参数」。节目画面在取得设备时钟后跟随播放位置，界面显示本机估计延迟。该数值不包含耳机的声学传输或第三方平台缓冲。
-- 监听音量和「监听静音」只影响本机播放。默认按住提问时暂停本机监听，松开后恢复之前的音量和静音状态。已送入节目的麦克风仍可能播出你的声音。
+- 监听音量和「监听静音」只影响本机播放。默认按住提问时暂停本机监听，松开后恢复之前的音量和静音状态。独立工作台默认另行锁定节目麦克风和系统声。监听恢复不会解除这两路静音锁。
 - 为避免回声，Windows 不能在同一设备上同时采集系统声和播放节目。更换系统声来源前先「关闭节目监听」。多房间同时使用时，也要核对其他应用和房间的系统声来源。
 - 关闭输出面板、切换监看画幅、进入备用、设备中断或切换默认播放设备后，请核对状态并手动重新开启。关闭监听不会中断录像和推流。外部 RTMP 直接转推不提供本机解码监听。
 
@@ -68,7 +68,7 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 在「调音台」运行「音频共享自检」，或在 Windows 免安装版中使用下列命令。选一个新目录，每轮都检查合成音频、节目路由、预览重连和模拟快慢时钟。测试不读取设备。
 
 ```powershell
-node tools/test-support/audio-check.mjs target/portable-0.2.155/orange-streaming.exe target/interop/audio-095 10
+node tools/test-support/audio-check.mjs target/portable-0.2.156/orange-streaming.exe target/interop/audio-095 10
 ```
 
 报告中的 `programme.verified_samples` 是已逐点核对的采样数。首块失败时可能为 0。某项计数缺失表示该项没有读数。自检如果收到媒体进程的错误回执，会区分采样不连续、缓冲丢弃、音频缺口、路由错误和实例变化。只有收到有效就绪回执且实例编号不同，才会提示预览和节目没有共用实例。报告不写入实例编号、设备名称或进程原始消息。

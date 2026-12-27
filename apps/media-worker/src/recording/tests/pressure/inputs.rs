@@ -94,6 +94,16 @@ fn peaks(file: &Path, origin: u64, marks: &[u64], expected: &[bool]) -> Vec<u16>
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "synthetic hot switching with real shared capture, native AAC, two local FFmpeg receivers"]
 async fn switch_live_inputs_without_crossing_buses() {
+    exercise(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "synthetic inputs, two loopback receivers, AAC and MP4"]
+async fn question_input_locks_are_audible_only_after_separate_releases() {
+    exercise(true).await;
+}
+
+async fn exercise(question: bool) {
     let tmp = tempfile::tempdir().unwrap();
     let root =
         PathBuf::from(std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").unwrap()).join(format!(
@@ -229,6 +239,42 @@ async fn switch_live_inputs_without_crossing_buses() {
         mixer.snapshot()["system"]["active"] == true
             && mixer.snapshot()["microphone"]["active"] == true
     );
+    if question {
+        // Start from two audible sources. Use the same mixer entry point
+        // as protected voice input, with no physical microphone or model.
+        let (_, ticket) = mixer.protect_question(|| Some(8)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let at = loop {
+            let q: orange_program::mix::input_mute::Question =
+                serde_json::from_value(mixer.snapshot()["question_input"].clone()).unwrap();
+            if q.confirmed(ticket, reading(mixer)) {
+                break q.sample_48k.unwrap();
+            }
+            assert!(Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        let event = reading(mixer).last.unwrap();
+        assert_eq!(event.sample_48k, at);
+        marks.push(mark(event));
+        for input in [Input::Microphone, Input::System] {
+            assert_eq!(
+                send_mute(&room, &stop, unlock(mixer, input, 11))["error"],
+                "question input busy"
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(1080)).await;
+        assert!(mixer.finish_question(ticket));
+        let s = reading(mixer);
+        assert!(s.locks().holds(Input::Both));
+        marks.push(s.through_48k);
+        tokio::time::sleep(Duration::from_millis(1080)).await;
+        marks.push(mark(
+            change_mute(&room, &stop, unlock(mixer, Input::System, 11)).await,
+        ));
+        marks.push(mark(
+            change_mute(&room, &stop, unlock(mixer, Input::Microphone, 11)).await,
+        ));
+    }
     let end = monitor::snapshot(false, None);
     stop.send_replace(true);
     producer.await.unwrap();
@@ -251,14 +297,18 @@ async fn switch_live_inputs_without_crossing_buses() {
     assert_eq!(report.recordings.len(), 1);
     assert!(report.recordings[0].complete);
     let local = Path::new(&report.recordings[0].path);
-    let recorded = [
+    let mut recorded = vec![
         false, true, true, true, false, false, true, true, false, false, false, false, false,
         false, true, true,
     ];
-    let public = [
+    let mut public = vec![
         true, true, true, false, false, true, true, false, false, false, false, false, true, false,
         false, true,
     ];
+    if question {
+        recorded.extend([false, false, true, true]);
+        public.extend([false, false, false, true]);
+    }
     assert_eq!(marks.len(), recorded.len());
     let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&recorded),
         "events":events,"stale_mix_rejected":true,"duplicate_release_rejected":true,"devices_active":true});
@@ -288,5 +338,11 @@ async fn switch_live_inputs_without_crossing_buses() {
         serde_json::to_vec_pretty(&stats).unwrap(),
     )
     .unwrap();
-    eprintln!("Input mute evidence {stats}");
+    if question {
+        stats["releases_blocked"] = true.into();
+        stats["held_after_finish"] = true.into();
+        eprintln!("Protected input evidence {stats}");
+    } else {
+        eprintln!("Input mute evidence {stats}");
+    }
 }

@@ -5,6 +5,82 @@ fn status(m: &Mixer) -> Status {
 }
 
 #[test]
+fn question_input_locks_both_before_recording_and_ignores_late_cleanup() {
+    let mixer = Mixer::new(None);
+    let mut sources = mixer.open(None);
+    let block = |s: &mut Sources<'_>, sample| s.mix(sample, &[360_i16; 1920]);
+    block(&mut sources, 0);
+    assert!(mixer.protect_question(|| None).is_err());
+    assert!(!status(&mixer).pending);
+    let (generation, id) = mixer.protect_question(|| Some(5)).unwrap();
+    assert_eq!(generation, 5);
+    assert!(mixer.protect_question(|| panic!()).is_err());
+    let guard =
+        || serde_json::from_value::<Question>(mixer.snapshot()["question_input"].clone()).unwrap();
+    assert!(!guard().confirmed(id, status(&mixer)));
+    let out = block(&mut sources, 1920);
+    assert_eq!(out.stream.pcm, [360; 1920]);
+    assert_eq!(guard().sample_48k, Some(1920));
+    assert!(guard().confirmed(id, status(&mixer)));
+    let unlock = |revision, through_48k| Edit::Release {
+        input: Input::Microphone,
+        revision,
+        mix: 0,
+        gate: 0,
+        through_48k,
+    };
+    assert_eq!(
+        mixer.input_mute(unlock(1, 3840), Some(0)),
+        Err("question input busy")
+    );
+    assert!(mixer.finish_question(id));
+    assert!(!mixer.finish_question(id));
+    assert!(status(&mixer).locks().holds(Input::Both));
+    mixer.input_mute(unlock(1, 3840), Some(0)).unwrap();
+    let (_, next) = mixer.protect_question(|| Some(6)).unwrap();
+    assert!(!mixer.finish_question(id));
+    block(&mut sources, 3840);
+    assert!(!guard().confirmed(id, status(&mixer)));
+    assert!(guard().confirmed(next, status(&mixer)));
+    mixer
+        .state
+        .lock()
+        .unwrap()
+        .mutes
+        .question
+        .as_mut()
+        .unwrap()
+        .since = Instant::now() - Duration::from_secs(46);
+    assert_eq!(guard(), Question::default());
+    assert!(status(&mixer).locks().holds(Input::Both));
+    mixer.input_mute(unlock(2, 5760), Some(0)).unwrap();
+}
+#[test]
+fn question_input_does_not_confirm_an_already_in_flight_block() {
+    let mixer = Mixer::new(None);
+    let mut s = mixer.open(None);
+    mixer
+        .input_mute(Edit::Mute { input: Input::Both }, None)
+        .unwrap();
+    s.lock_inputs(0, 0, Levels::default());
+    let (_, ticket) = mixer.protect_question(|| Some(0)).unwrap();
+    let mut state = mixer.state.lock().unwrap();
+    state.mutes.finish(1600);
+    assert_eq!(state.mutes.question().sample_48k, None);
+    drop(state);
+    s.mix(1600, &[0; 1600]);
+    let reading = status(&mixer);
+    assert!(
+        mixer
+            .state
+            .lock()
+            .unwrap()
+            .mutes
+            .question()
+            .confirmed(ticket, reading)
+    );
+}
+#[test]
 fn input_mute_lasts_through_fader_edits_and_cancels_racing_releases() {
     let mixer = Mixer::new(None);
     let mut sources = mixer.open(None);
