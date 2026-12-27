@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.159 Cards and polls in Windows scene rooms
+
+[Source 60427b7](https://github.com/jihuisoftware/orange-streaming/commit/60427b76409380166407cad05c098784feee62cb) · [Guide and reproduction](room-graphics.md) · [Windows measurements and hashes](evidence/windows-0.2.159-room-graphics.json)
+
+- Windows scene rooms can show an announcement, approved product details or a moderated viewer question. Operators review both layouts before confirming a display. They can run the Pet Street poll, preview the leading scene and publish the totals separately. A scene needs no presenter, model or platform account for a recording-only rehearsal.
+- One local recording held a product card beyond three seconds and then stopped controller renewals. The worker removed the card while recording continued. A second room sent landscape and portrait RTMP to local receivers. Removing the selected comment on output 2 cleared its graphic. The two original connections remained active.
+- The simulated poll and the paired synthetic YouTube and Twitch feeds each finished with 1, 2, 0 and 0 votes. The paired run included a duplicate vote, a deletion, a ban and matching identifiers on different platforms. Previewing option 2 kept the live scene unchanged. Closing the desk removed the confirmed result. Both histories recorded six overlay events and passed export privacy checks.
+- Across two MP4s and two loopback receivers the tests decoded 1895 frames. All 24 on-screen samples contained text and accent pixels in the expected region. Both regions were clear at all 16 off-screen samples. The independent studio also passed its card, rotation, poll and rehearsal regressions.
+- Windows x64 passed 889 default Rust tests (270 ignored), 4 Node tests and 40 additional integration test executions. Formatting, strict Windows and Mac cross-target Clippy, portable verification and node package checks passed. Regression covered room moderation, Mandarin speech, local model review, voice controls, external relay, team recovery and same-host room transfer.
+- Real provider accounts, remote playback, physical devices, prolonged operation, separate machines, signing, installation and native Mac execution remain unverified for this version.
+
 ## 2026-12-28 · 0.2.158 Comment moderation in Windows rooms
 
 [Source a5c4f0e](https://github.com/jihuisoftware/orange-streaming/commit/a5c4f0ece36c49b513e72d9a02f09eeecbb109c6) · [Guide and reproduction](room-comments.md) · [Windows measurements and hashes](evidence/windows-0.2.158-room-comments.json)
