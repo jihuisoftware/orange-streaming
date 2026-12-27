@@ -567,6 +567,9 @@ impl eframe::App for Studio {
             }
         }
         if previous_view != self.view || changed_room {
+            if previous_view == View::Team {
+                self.team.leave();
+            }
             if previous_view == View::Rooms {
                 self.overview.leave();
             }

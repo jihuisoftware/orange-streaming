@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.163 交付状态
+# Orange Streaming · 0.2.164 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.164 adds [team multiview](team-multiview.md) to the shared desktop and service. Team members can check multiple current shows and their landscape and portrait pictures. Operators and administrators can switch an individual scene show to standby and confirm its return. The service uses the existing membership, generation, queue and audit checks on schema 24. The Windows exercise uses separate processes on one machine.
 
 Version 0.2.163 adds an optional [multiview](room-multiview.md) to the Windows room overview. Each page shows up to four local rooms with destination and recording health. A room can enter emergency standby independently. Restoration needs explicit confirmation tied to the session, standby state and current scene version. Public playback and separate physical computers remain unverified.
 

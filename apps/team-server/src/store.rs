@@ -263,6 +263,9 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Multiview { after, cursors } => Reply::Multiview(
+            crate::control::multiview::read(&tx, team, &user, after, &cursors).await?,
+        ),
         Action::Preview {
             id,
             generation,

@@ -18,6 +18,8 @@ mod gateway;
 mod links;
 #[path = "media_fade.rs"]
 pub(super) mod media_fade;
+#[path = "multiview.rs"]
+pub(super) mod multiview;
 #[path = "nodes.rs"]
 mod nodes;
 #[path = "preview.rs"]

@@ -10,6 +10,7 @@ mod quality;
 mod recovery;
 pub(crate) mod scenes;
 mod versions;
+mod wall;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -191,6 +192,9 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::CheckBooking { .. }) => {
                 "请核对开播时间、时长、模型标签和团队服务版本"
             }
+            StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Multiview { .. }) => {
+                "服务未接受多房间监看请求"
+            }
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Book { .. }) => {
                 "请核对场景、角色、模型标签、开播时间和节目单。排期须在未来 366 天内"
             }
@@ -206,6 +210,8 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
     }
     let limit = if matches!(op, Action::Preview { .. }) {
         72 * 1024
+    } else if matches!(op, Action::Multiview { .. }) {
+        768 * 1024
     } else {
         4 * 1024 * 1024
     };
@@ -249,6 +255,7 @@ pub struct Panel {
     scenes: scenes::Library,
     billing: billing::Panel,
     schedule: calendar::Editor,
+    wall: wall::Panel,
     base: String,
     token: String,
     session: Option<Workspace>,
@@ -276,6 +283,7 @@ impl Default for Panel {
             scenes: Default::default(),
             billing: Default::default(),
             schedule: Default::default(),
+            wall: Default::default(),
             base: "http://127.0.0.1:7843".into(),
             token: String::new(),
             session: None,
@@ -320,6 +328,10 @@ impl Panel {
         });
         self.pending = Some(rx);
     }
+    #[cfg(windows)]
+    pub(crate) fn leave(&mut self) {
+        self.wall = Default::default();
+    }
     fn clear(&mut self) {
         let base = self.base.clone();
         *self = Self {
@@ -336,7 +348,9 @@ impl Panel {
         };
         self.pending = None;
         match msg {
-            Ok(Reply::Preview(_)) => self.status = "预览响应与当前请求不符".into(),
+            Ok(Reply::Preview(_) | Reply::Multiview(_)) => {
+                self.status = "预览响应与当前请求不符".into()
+            }
             Err(e) => {
                 self.schedule.invalidate_check();
                 if e.status == Some(StatusCode::UNAUTHORIZED) {
@@ -591,6 +605,11 @@ impl Panel {
             s.member.name,
             s.member.role.label()
         ));
+        if self.wall.show(ui, s, &self.base, self.token.trim()) {
+            self.clear();
+            self.status = "成员权限或连接已变化，请重新连接团队。".into();
+            return None;
+        }
         let role = s.member.role;
         let mut op = None;
         let mut copy = None;

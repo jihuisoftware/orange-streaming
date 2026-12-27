@@ -304,6 +304,8 @@
 
 **0.2.163** · [Windows multiview](room-multiview.md) can monitor local rooms together, including both programme layouts, recording status and destination progress. Each tile has its own asynchronous connection. Emergency cover and return apply to the selected room and session. Exiting the overview releases the tiles.
 
+**0.2.164** · [Team multiview](team-multiview.md) uses authenticated, bounded pages to monitor up to four shows and eight programme pictures at once. Operators can cover one scene programme while other rooms continue. A node transfer invalidates the old generation's pictures and commands. Revoking a viewer removes their live view on the next authorization check.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

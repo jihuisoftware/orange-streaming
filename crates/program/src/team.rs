@@ -1,5 +1,6 @@
 pub mod answers;
 pub mod media_fade;
+pub mod multiview;
 pub mod preflight;
 pub mod programme;
 pub mod recovery;
@@ -158,6 +159,12 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Multiview {
+        #[serde(default)]
+        after: i64,
+        #[serde(default)]
+        cursors: Vec<multiview::Cursor>,
+    },
     Preview {
         id: i64,
         generation: i32,
@@ -296,6 +303,7 @@ impl Action {
     pub fn permission(&self) -> Role {
         match self {
             Self::Workspace
+            | Self::Multiview { .. }
             | Self::Preview { .. }
             | Self::Assets { .. }
             | Self::Scenes { .. }
@@ -355,6 +363,7 @@ impl Action {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum Reply {
+    Multiview(multiview::Page),
     Preview(Preview),
     AssetChosen(Room),
     ScenesChosen(Room),

@@ -1,5 +1,6 @@
 pub(crate) mod answers;
 mod media_fade;
+pub(crate) mod multiview;
 mod programme;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;

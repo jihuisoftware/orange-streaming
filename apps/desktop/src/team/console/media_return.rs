@@ -3,7 +3,7 @@
 use eframe::egui;
 use orange_program::{
     mix::media_fade::{MAX_MS, percent},
-    team::{Console, LiveCue, media_fade::Edit},
+    team::{LiveCue, media_fade::Edit, multiview::Controls},
 };
 use std::time::{Duration, Instant};
 
@@ -14,13 +14,13 @@ enum Mode {
     Fade,
 }
 
-pub(super) enum Decision {
+pub(in crate::team) enum Decision {
     Wait,
     Cancel,
     Confirm(LiveCue),
 }
 
-pub(super) struct Return {
+pub(in crate::team) struct Return {
     scene: u64,
     mix: Option<u64>,
     mode: Option<Mode>,
@@ -28,27 +28,31 @@ pub(super) struct Return {
     ms: u16,
 }
 impl Return {
-    fn mix(c: &Console) -> Option<u64> {
+    fn mix(c: &Controls) -> Option<u64> {
         c.media_fade
             .filter(|_| c.media_return)
             .map(|s| s.reading.revision)
     }
-    pub(super) fn new(c: &Console, scene: u64) -> Self {
+    pub(in crate::team) fn new(c: &Controls) -> Self {
         let mix = Self::mix(c);
         Self {
-            scene,
+            scene: c.scene.revision,
             mix,
             mode: mix.is_none().then_some(Mode::Held),
             target: 25,
             ms: 1000,
         }
     }
-    pub(super) fn matches(&self, c: &Console) -> bool {
-        c.scene_control.is_some_and(|s| {
-            s.backup && s.revision == self.scene && !s.pending && s.blocked_by.is_none()
-        }) && self.mix == Self::mix(c)
+    pub(in crate::team) fn matches(&self, c: &Controls) -> bool {
+        let s = c.scene;
+        s.backup
+            && s.revision == self.scene
+            && !s.pending
+            && s.blocked_by.is_none()
+            && (!c.media_return || c.media_fade.is_some())
+            && self.mix == Self::mix(c)
     }
-    fn choice(&self, c: &Console, fresh: Option<Instant>) -> Option<LiveCue> {
+    fn choice(&self, c: &Controls, fresh: Option<Instant>) -> Option<LiveCue> {
         let mode = self.mode?;
         if let Some(revision) = self.mix {
             let (target, fade_ms) = if mode == Mode::Silent {
@@ -63,7 +67,7 @@ impl Return {
                 fade_ms,
             };
             if fresh.is_none_or(|t| t.elapsed() >= Duration::from_secs(3))
-                || !c.media_fade?.allows_return(c.scene_control?, edit)
+                || !c.media_fade?.allows_return(c.scene, edit)
             {
                 return None;
             }
@@ -76,10 +80,10 @@ impl Return {
             backup: false,
         })
     }
-    pub(super) fn show(
+    pub(in crate::team) fn show(
         &mut self,
         ui: &mut egui::Ui,
-        c: &Console,
+        c: &Controls,
         fresh: Option<Instant>,
     ) -> Decision {
         if !self.matches(c) {

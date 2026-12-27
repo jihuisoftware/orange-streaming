@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.163 adds an opt-in multiview to **总览**. Use it to check simultaneous programmes and put one room on standby without changing the selected room or pausing the other shows.
 
+For scheduled room programmes on playout nodes, open [team multiview](team-multiview.md) in the team workspace.
+
 ## Operator workflow
 
 1. Start recordings or broadcasts in two local Windows rooms. Return to **总览** and select **开启多房间监看**. The overview shows up to four running rooms per page. Use **上一组** and **下一组** for additional rooms.
@@ -28,7 +30,7 @@ Use a fresh PowerShell session with the local worker build, FFmpeg and access to
 cargo test --locked --workspace -q -- room_monitor:: multiview:: scene_plan::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.163/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.164/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

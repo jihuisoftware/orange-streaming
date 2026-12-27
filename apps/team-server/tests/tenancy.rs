@@ -159,7 +159,13 @@ async fn postgres_team_media_fades_follow_the_leased_scene() {
 async fn postgres_team_media_return_with_legacy_playout() {
     isolated_database(Exercise::LegacyMedia).await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "temporary PostgreSQL, three playout workers and two native desktop clients"]
+async fn postgres_team_multiview_tracks_two_rooms_and_transfer() {
+    isolated_database(Exercise::Multiview).await;
+}
 enum Exercise {
+    Multiview,
     LegacyMedia,
     MediaFade,
     Versions,
@@ -247,6 +253,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Multiview) {
+        scheduling::multiview::verify(&dsn, dir.path()).await;
+        return;
+    }
     if matches!(exercise, Exercise::MediaFade | Exercise::LegacyMedia) {
         scheduling::media_fade::verify(&dsn, dir.path(), matches!(exercise, Exercise::LegacyMedia))
             .await;

@@ -31,8 +31,14 @@ pub async fn read(
     }
     let key = canvas.key();
     let state=tx.query_opt("SELECT s.attempts=$3 AND s.state='sending' AND s.ends>extract(epoch FROM clock_timestamp())
-        AND s.heartbeat>=extract(epoch FROM clock_timestamp())-6,r.canvases ? $4
-        FROM os_schedules s JOIN os_routes r ON r.id=s.route WHERE s.team=$1 AND s.id=$2 FOR SHARE OF s",
+        AND os_publisher_live(s.heartbeat,s.granted_at)
+        AND s.heartbeat>=extract(epoch FROM clock_timestamp())-6,r.canvases ? $4,
+        s.scene_digest IS NOT NULL,(c.value->'scene_control')::text,
+        EXISTS(SELECT 1 FROM os_live_cues q WHERE q.schedule=s.id AND q.generation=s.attempts
+            AND q.kind='scene_switch' AND q.state IN ('queued','claimed'))
+        FROM os_schedules s JOIN os_routes r ON r.id=s.route AND r.team=s.team AND r.room=s.room
+        LEFT JOIN os_control_status c ON c.schedule=s.id AND c.generation=s.attempts
+        WHERE s.team=$1 AND s.id=$2 FOR SHARE OF s",
         &[&team,&show,&generation,&key]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
     if state.get::<_, Option<bool>>(0) != Some(true) {
         return Err(StatusCode::CONFLICT);
@@ -46,10 +52,23 @@ pub async fn read(
         RETURNING sample,greatest(0,extract(epoch FROM clock_timestamp()-captured)*1000)::bigint,
         CASE WHEN sample IS DISTINCT FROM $4 AND captured>clock_timestamp()-($5::bigint*interval '1 millisecond') THEN jpeg END",
         &[&show,&generation,&key,&after,&(PREVIEW_FRESH_MS as i64)]).await.map_err(|_|DB)?;
+    // The same generation can switch to a private standby slate and
+    // back. A previously fresh JPEG is no longer valid across a switch.
+    let minimum = if state.get::<_, bool>(2) {
+        state
+            .get::<_, Option<&str>>(3)
+            .and_then(|v| serde_json::from_str::<orange_program::team::SceneControl>(v).ok())
+            .filter(|s| !s.pending && !state.get::<_, bool>(4))
+            .and_then(|s| s.sample_48k)
+    } else {
+        Some(0)
+    };
     let age: i64 = row.get(1);
-    let sample = row
-        .get::<_, Option<i64>>(0)
-        .filter(|_| age < PREVIEW_FRESH_MS as i64);
+    let sample = row.get::<_, Option<i64>>(0).filter(|v| {
+        *v >= 0
+            && minimum.is_some_and(|floor| (*v as u64) >= floor)
+            && age < PREVIEW_FRESH_MS as i64
+    });
     Ok(Preview {
         show,
         generation,

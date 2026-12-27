@@ -1,5 +1,14 @@
 mod media_fade;
-mod media_return;
+pub(super) mod media_return;
+use orange_program::team::multiview::Controls;
+
+fn controls(c: &Console) -> Option<Controls> {
+    Some(Controls {
+        scene: c.scene_control?,
+        media_fade: c.media_fade,
+        media_return: c.media_return,
+    })
+}
 mod programme;
 mod replies;
 use eframe::egui;
@@ -94,7 +103,11 @@ impl Panel {
         {
             self.review = c.draft.clone().unwrap_or_default();
         }
-        if self.restore.as_ref().is_some_and(|v| !v.matches(&c)) {
+        if self
+            .restore
+            .as_ref()
+            .is_some_and(|v| controls(&c).is_none_or(|data| !v.matches(&data)))
+        {
             self.restore = None;
         }
         self.media_fade.reconcile(&c);
@@ -201,7 +214,8 @@ impl Panel {
                 });
             }
         }
-        if let Some(control) = c.scene_control {
+        if let Some(current) = controls(c) {
+            let control = current.scene;
             if self.waiting() {
                 ui.spinner();
                 ui.label("正在等待节点确认首个切换画面…");
@@ -248,7 +262,7 @@ impl Panel {
                 );
             } else if control.backup {
                 if let Some(prompt) = &mut self.restore {
-                    match prompt.show(ui, c, self.refreshed) {
+                    match prompt.show(ui, &current, self.refreshed) {
                         media_return::Decision::Confirm(cue) => {
                             self.restore = None;
                             return self.cue(s, status, cue);
@@ -266,7 +280,7 @@ impl Panel {
                         _ => {}
                     }
                 } else if ui.button("恢复主场景…").clicked() {
-                    self.restore = Some(media_return::Return::new(c, control.revision));
+                    self.restore = Some(media_return::Return::new(&current));
                 }
             } else {
                 let switch = ui
