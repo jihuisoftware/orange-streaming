@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.120 Scene layer motion
+
+[Source dc6cffb](https://github.com/jihuisoftware/orange-streaming/commit/dc6cffb287e1542ffe2cfb2795ed9f10c3a9658c) · [Controls, example frames and reproduction steps](layer-motion.md) · [Windows measurements and package hashes](evidence/windows-0.2.120-layer-motion.json)
+
+- The studio and room editor now support per-canvas keyframes for position, size and opacity. The timeline starts at scene activation. The two sides of a transition keep independent clocks. Operators can inspect the first pass, drag selected keys, change timing and interpolation, copy a track between layouts and undo edits. Old scenes omit motion settings.
+- The built-in [Orange Dawn waiting scene](../assets/templates/OrangeDawn.orange-scene) uses 12 layers, 11 of them animated in both layouts. The team test published it as a standby, downloaded it to a new room and compared all layers before and after profile backup and restore. Both comparisons passed without starting the room. The disposable PostgreSQL test also checked isolation and permission changes.
+- At 25 and 30 fps the native test held a preloaded scene for 900 ms, rejected a changed key and verified two dissolves, a reverse leg and a fresh take. Across two local receivers and the portrait recording it decoded 882 frames. It checked 210 blank frames and measured 639 rectangles. The other 33 transition frames were below the geometry threshold. The largest observed edge difference was 0.661 pixels on the reduced 160 × 90 or 90 × 160 analysis frames. The maximum brightness difference was 2.22 levels out of 255.
+- All 632 default tests passed with 201 ignored. Seven selected interop tests, the team rehearsal and four Node tests passed separately. Regressions covered all 15 animated scene transitions, media fades, trimmed captions, chroma key and the 2D, GLB and VRM presenter paths. Formatting and strict Clippy passed for Windows x64 and both Mac targets. Built the portable directory, x64 MSI and node ZIP. The manifest and node executable comparisons passed. Device, platform, endurance, physical multi-node, installation, upgrade and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.119 Media layer fades
 
 [Source 343541a](https://github.com/jihuisoftware/orange-streaming/commit/343541ab7895fdfb30c317732edf9254cfaf99c5) · [Settings and reproduction steps](media-fades.md) · [Windows measurements and package hashes](evidence/windows-0.2.119-media-fades.json)
