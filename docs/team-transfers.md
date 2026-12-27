@@ -43,7 +43,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming -- team::scenes::
 cargo test --locked -p orange-team-server --bin orange-team-server -- scenes::
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.147/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.148/orange-team-server.exe).Path
 node tools/test-support/team-studio.mjs target/team-transfer-check.json
 ```
 

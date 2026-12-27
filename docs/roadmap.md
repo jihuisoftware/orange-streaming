@@ -272,6 +272,8 @@
 
 **0.2.147** · [Programme versions](programme-versions.md) let the operator compare and reuse selected scripts and gestures from a local session or a booking in the same team. The destination retains its presenters, catalogue, output routes and review settings. The calendar flags unsaved changes before booking.
 
+**0.2.148** · [Canvas editing](canvas-editing.md) adds edge and corner resizing, aspect lock, snap guides and alignment to a frame with optional margins. An in-progress drag blocks a new take from the editor. The two canvas layouts and individual motion keys remain independent.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

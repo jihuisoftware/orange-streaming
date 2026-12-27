@@ -13,6 +13,7 @@ mod host;
 #[cfg(any(windows, target_os = "macos"))]
 mod listening;
 mod passthrough;
+mod placement;
 mod preload;
 mod publish;
 mod rooms;

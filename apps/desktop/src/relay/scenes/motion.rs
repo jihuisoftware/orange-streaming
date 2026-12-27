@@ -174,15 +174,23 @@ impl Timeline {
         });
     }
 
+    pub(super) fn edit_time(&self, layer: &Layer, canvas: Canvas) -> Option<u32> {
+        let Some(track) = layer.motion.get(canvas) else {
+            return Some(0);
+        };
+        self.selected()
+            .filter(|&ms| ms == 0 || track.keys.iter().any(|k| k.at_ms == ms))
+    }
+
     pub(super) fn bounds_mut<'a>(
         &self,
         layer: &'a mut Layer,
         canvas: Canvas,
     ) -> Option<&'a mut Rect> {
-        if layer.motion.get(canvas).is_none() || self.selected() == Some(0) {
+        let ms = self.edit_time(layer, canvas)?;
+        if ms == 0 {
             return Some(&mut layer.layout_mut(canvas).bounds);
         }
-        let ms = self.selected()?;
         layer
             .motion
             .slot(canvas)

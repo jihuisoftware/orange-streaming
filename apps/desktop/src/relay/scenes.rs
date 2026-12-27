@@ -18,6 +18,9 @@ mod layouts;
 mod masks;
 mod media;
 mod motion;
+mod placement;
+#[cfg(test)]
+pub(crate) use placement::tests::Desk as PlacementDesk;
 mod ticker;
 mod timer;
 pub(crate) use media::transport;
@@ -47,7 +50,7 @@ pub(crate) struct Editor {
     capture: capture::Panel,
     host: host::Host,
     render_error: Option<&'static str>,
-    origin: Option<Rect>,
+    placement: placement::Tools,
     motion: motion::Timeline,
     masks: masks::Panel,
     start: Instant,
@@ -80,7 +83,7 @@ impl Editor {
             capture: Default::default(),
             host: Default::default(),
             render_error: None,
-            origin: None,
+            placement: Default::default(),
             masks: Default::default(),
             motion,
             start: Instant::now(),
@@ -128,6 +131,7 @@ impl Editor {
     pub fn ready(&self) -> Option<&Scene> {
         (self.error.is_empty()
             && !self.masks.active()
+            && !self.placement.active()
             && (self.preview.is_some() || self.deck.current().mask_count() == 0)
             && self.capture.frames.issues.is_empty()
             && self
@@ -158,6 +162,7 @@ impl Editor {
     #[cfg(windows)]
     pub fn stop_preview(&mut self) {
         self.masks = Default::default();
+        self.placement.cancel();
         self.media.stop();
         self.host.stop();
         self.capture = Default::default();
@@ -245,7 +250,7 @@ impl Editor {
         self.motion = motion::Timeline::for_scene(self.deck.current());
         self.masks = Default::default();
         self.layer = self.deck.current().layers.last().map(|l| l.id);
-        self.origin = None;
+        self.placement.cancel();
     }
 
     #[cfg(windows)]
@@ -260,6 +265,7 @@ impl Editor {
     pub fn pending(&self) -> bool {
         self.saved != self.deck
             || self.masks.active()
+            || self.placement.active()
             || self.media.transferring()
             || self.media.audition.pending()
     }
@@ -305,7 +311,9 @@ impl Editor {
         let ready = self.ready().is_some();
         // An offline template can travel without local devices or a matching actor.
         // ImageStore rechecks all assets on export. Airing still requires ready().
-        let exportable = self.saved == self.deck && self.deck.current().validate().is_ok();
+        let exportable = !self.placement.active()
+            && self.saved == self.deck
+            && self.deck.current().validate().is_ok();
         self.media
             .bundles(ui, &mut self.deck, exportable, ready, &self.host);
         let count = self
@@ -591,6 +599,14 @@ impl Editor {
             self.inspector(ui);
             self.preview_scene(ui, &before, canvas_before);
         }
+        // A missing image response (for example, a compositor failure)
+        // must not leave an abandoned drag blocking future scene changes.
+        if self.placement.active() && !ui.input(|i| i.pointer.primary_down()) {
+            self.placement.cancel();
+            self.preview = None;
+            self.render_error = None;
+            ui.ctx().request_repaint();
+        }
         self.capture.focus(self.deck.current(), self.layer);
         let changed = before != self.deck;
         if changed {
@@ -623,9 +639,11 @@ impl Editor {
                 ui.visuals().error_fg_color,
                 format!("草稿未保存：{}", self.error),
             );
+        } else if self.placement.active() {
+            ui.weak("松开保存到当前画幅 · Esc 取消 · Shift 拖角保持比例 · Alt 暂停吸附");
         } else if self.deck == self.saved {
             ui.weak(
-                "本地预览 · 草稿已保存。画布上可拖动已选图层，位置和裁剪按各自画幅的千分比设置。",
+                "本地预览 · 草稿已保存。拖动图层移动，拖动控制点缩放。位置和裁剪按各自画幅的千分比设置。",
             );
         }
     }
@@ -770,7 +788,8 @@ impl Editor {
         if let Some(id) = self.layer
             && self.masks.controls(ui, scene, id, self.canvas)
         {
-            self.origin = None;
+            self.placement.cancel();
+            self.preview = None;
             if scene
                 .layers
                 .iter()
@@ -789,6 +808,7 @@ impl Editor {
     }
     fn preview_scene(&mut self, ui: &mut egui::Ui, before: &Deck, canvas_before: Canvas) {
         if before != &self.deck || canvas_before != self.canvas {
+            self.placement.cancel();
             self.preview = None;
             self.render_error = None;
         }
@@ -797,6 +817,7 @@ impl Editor {
         if self.media.resolve(ui, self.deck.current()) {
             self.draw(ui);
         } else {
+            self.placement.cancel();
             if self.host.independent && self.media.audition.active() {
                 self.media.preview(
                     ui,
@@ -814,6 +835,17 @@ impl Editor {
         let scene = &mut self.deck.scenes[i];
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.compare_clean, "对比净版录像");
+            if !self.masks.active()
+                && self.placement.controls(
+                    ui,
+                    scene.layers.iter_mut().find(|l| Some(l.id) == self.layer),
+                    self.canvas,
+                    &self.motion,
+                )
+            {
+                self.preview = None;
+                self.render_error = None;
+            }
             if self.compare_clean {
                 ui.weak("左侧为节目草稿，右侧为净版参考。录像方式在输出设置中选择。");
             } else if scene.layers.iter().any(|l| l.overlay) {
@@ -836,15 +868,20 @@ impl Editor {
                 }
                 return;
             }
-            let mut mixer =
-                match Compositor::with_pictures(scene, self.canvas, true, self.media.pictures()) {
-                    Ok(mixer) => mixer,
-                    Err(e) => {
-                        self.render_error = Some(e);
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                };
+            let staged = self.placement.staged(scene, self.canvas, &self.motion);
+            let mut mixer = match Compositor::with_pictures(
+                staged.as_ref().unwrap_or(scene),
+                self.canvas,
+                true,
+                self.media.pictures(),
+            ) {
+                Ok(mixer) => mixer,
+                Err(e) => {
+                    self.render_error = Some(e);
+                    ui.ctx().request_repaint();
+                    return;
+                }
+            };
             let size = mixer.size();
             let mut pixels = vec![0; size[0] * size[1] * 4];
             mixer.render_scene(
@@ -969,62 +1006,12 @@ impl Editor {
             }
             return;
         }
-        let screen = |l: &Layer| {
-            let base = l.layout(canvas).bounds;
-            let b = l
-                .motion
-                .get(canvas)
-                .map_or(base, |track| track.at(base, motion_clock).0);
-            let point = |x, y| {
-                res.rect.min
-                    + egui::vec2(x as f32 * res.rect.width(), y as f32 * res.rect.height())
-                        / SCALE as f32
-            };
-            egui::Rect::from_min_max(point(b.x, b.y), point(b.x + b.w, b.y + b.h))
-        };
-        if (res.clicked() || res.drag_started())
-            && let Some(pos) = ui
-                .input(|i| i.pointer.press_origin())
-                .or_else(|| res.interact_pointer_pos())
+        if self
+            .placement
+            .interact(ui, &res, scene, canvas, &self.motion, &mut self.layer)
         {
-            self.layer = scene
-                .layers
-                .iter()
-                .rev()
-                .find(|l| !music(l) && l.layout(canvas).visible && screen(l).contains(pos))
-                .map(|l| l.id);
-        }
-        if let Some(layer) = scene
-            .layers
-            .iter_mut()
-            .find(|l| !music(l) && Some(l.id) == self.layer && l.layout(canvas).visible)
-        {
-            if res.drag_started() && !layer.locked {
-                self.origin = self.motion.bounds_mut(layer, canvas).copied();
-            }
-            if res.dragged()
-                && let Some(origin) = self.origin
-                && !layer.locked
-                && let Some(b) = self.motion.bounds_mut(layer, canvas)
-            {
-                let delta = res.total_drag_delta().unwrap_or_default();
-                b.x = (origin.x as f32 + delta.x / res.rect.width() * SCALE as f32)
-                    .round()
-                    .clamp(0., (SCALE - b.w) as f32) as u16;
-                b.y = (origin.y as f32 + delta.y / res.rect.height() * SCALE as f32)
-                    .round()
-                    .clamp(0., (SCALE - b.h) as f32) as u16;
-                self.preview = None;
-            }
-            ui.painter().rect_stroke(
-                screen(layer),
-                0.,
-                (1.5, egui::Color32::from_rgb(255, 164, 46)),
-                egui::StrokeKind::Inside,
-            );
-        }
-        if res.drag_stopped() {
-            self.origin = None;
+            self.preview = None;
+            ui.ctx().request_repaint();
         }
     }
 }

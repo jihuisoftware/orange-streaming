@@ -16,6 +16,8 @@ For a visible countdown that follows the same scene clock, see [scene timers](sc
 
 ## Edit a track
 
+Select the start or a specific key to [resize and align the layer](canvas-editing.md) on the draft. Editing the selected key leaves the other keys and the opposite canvas intact.
+
 1. Select a canvas and an unlocked visual layer. Set the initial position and dimensions. Under **图层动效**, choose **添加位置关键帧**, **淡入显示** or **缩至右下角**. These shortcuts create an editable key at one second.
 2. Select **起点** or a time button. Drag the layer in the preview, or edit its coordinates and dimensions. A drag changes only the selected position. The regular layout supplies the starting rectangle. Each key also has an opacity multiplier, applied on top of layout opacity and any [media fade](media-fades.md).
 3. Choose how to reach the selected key. **匀速** is linear, **缓入缓出** eases at both ends and **瞬切** holds the previous state until the key. Use **追加一帧** to extend a track, or seek on **首轮定位** and choose **在此插帧**. Insertion samples the curve at that point. A new smooth key also changes the easing on the two adjacent intervals.
@@ -68,7 +70,7 @@ The default suite covers interpolation, first-pass seeking, malformed data, cach
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.147/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.148/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- transitions::motion:: --ignored --test-threads=1 --nocapture
 ```
 
@@ -78,7 +80,7 @@ For an isolated team transfer and profile restore, use a matching server and the
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.147/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.148/orange-team-server.exe).Path
 node tools/test-support/team-studio.mjs "target/interop/team-motion-$([guid]::NewGuid()).json"
 ```
 

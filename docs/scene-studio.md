@@ -25,6 +25,8 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 ## 制作与监看
 
+在画布上[缩放和对齐图层](../packaging/windows/studio.md#在画布上缩放和对齐图层)。拖动控制点调整大小，按住 Shift 拖角保持比例，按 Esc 取消。
+
 在预览画布上[框选来源区域](../packaging/windows/studio.md#遮挡来源中的局部区域)后，黑色遮挡会跟随原画面。移交包内的图片和视频仍是未遮挡的原件。
 
 点「添加动效示例」可打开内置的[橘色日出暖场](../assets/templates/OrangeDawn.orange-scene)。用[图层动效与关键帧](../packaging/windows/studio.md#图层动效与关键帧)分别设置横竖屏上的位置、大小和透明度。
@@ -203,7 +205,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.147/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.148/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture
