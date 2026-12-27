@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.140 Live media cues
+
+[Source fd79aa7](https://github.com/jihuisoftware/orange-streaming/commit/fd79aa7230fbb8e065d319025f9c72f23c774c47) · [Guide and reproduction](live-media-cues.md) · [Windows measurements and hashes](evidence/windows-0.2.140-live-media-cues.json)
+
+- Both local desks can prepare one position in a playing file, then confirm playback or a silent hold. The independent studio also has per-file transport, volume and audio sends. The original decoder stays live until confirmation. Readiness expires after 90 seconds. Changes to the scene, standby or transport invalidate a pending position.
+- Two local receivers and a clean MP4 produced 603 decoded frames across both trials, with 279 frames at 25 fps and 324 frames at 30 fps. Every frame matched the expected hold, resume and loop sequence at a colour sample and a masked point. The worst RGB channel difference was 3 out of 255. Both RTMP connections stayed open in each trial. The tests checked cadence across 1032 AAC packets. The 500 Hz background amplitude stayed at or above 4087 during adjustments. The strongest excluded file tone in the sampled clean recording windows was 1 in signed 16-bit PCM.
+- MP4, WAV, MP3 and M4A retained the previous player when the test library was missing. A valid preparation held the selected block at 575 ms and resumed with sound. The desktop test discarded an earlier cue, reopened a ready position, held at 3794 ms and returned to the 500 ms in point. The armed take fired 159360 programme samples later, on the first 25 fps boundary after the 3295 ms excerpt. The recording closed normally and the saved scene stayed unchanged.
+- Windows x64 passed 781 default Rust tests (240 ignored), 4 Node checks and 24 additional integration tests. Formatting, workspace Clippy and strict checks for both Mac targets passed. The Windows portable build, unsigned MSI and node ZIP were produced. Both file inventories and the packaged worker hashes were verified.
+- Physical devices, public platform accounts, long runs, failover on independent machines, installation and upgrades, signing and native macOS testing remain open.
+
 ## 2026-12-27 · 0.2.139 Live layer controls
 
 [Source 07fcf09](https://github.com/jihuisoftware/orange-streaming/commit/07fcf09063617e6901668d56018163024b7c442f) · [Guide and reproduction](live-layers.md) · [Windows measurements and hashes](evidence/windows-0.2.139-live-layers.json)

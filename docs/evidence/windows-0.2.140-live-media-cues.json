@@ -1,0 +1,548 @@
+{
+  "schema": 1,
+  "version": "0.2.140",
+  "revision": "fd79aa7230fbb8e065d319025f9c72f23c774c47",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host. Isolated local studio and classic room workers, loopback RTMP streams, local MP4s and generated files. The desktop fixture drives the egui controls in memory. Physical capture, speaker playback, public accounts, endurance, physical node failover, installation and upgrade, signing and native macOS execution remain separate checks.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 781,
+      "failed": 0,
+      "ignored": 240
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 24,
+      "interop": {
+        "passed": 20,
+        "filters": [
+          "media_cue::",
+          "media::",
+          "layer_mix::",
+          "routing::taps::",
+          "clean::clean_view_isolates",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "effects::blackout::",
+          "standby::emergency_covers_both_outputs_recording_and_monitor_until_confirmed",
+          "slideshow::slideshow_transport_and_automatic_pages_follow_the_scene_clock"
+        ],
+        "cases": [
+          "clean::clean_view_isolates_same_canvas_graphics_audio_and_replay",
+          "effects::blackout::shared_exclusions_survive_crop_rotation_and_a_live_dissolve",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "layer_mix::layer_mix_batches_preserve_recording_audio_and_dissolve_boundaries",
+          "layer_mix::presenter_levels::hides_one_presenter_view_while_the_other_keeps_running",
+          "media::fades::media_fades_follow_trimmed_loops_on_both_canvases_and_recording",
+          "media::media_take_reaches_both_canvases_in_sync",
+          "media::native_decoder_reads_mp4_and_music",
+          "media::silent_video_can_be_transferred_and_played_without_an_audio_reader",
+          "media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording",
+          "media::subtitles::excerpt::compressed_and_pcm_audio_trim_to_identical_logical_lengths",
+          "media::subtitles::excerpt::silent_video_posters_and_reloads_use_the_selected_original_time",
+          "media::subtitles::trimmed_subtitles_audio_and_picture_stay_inside_the_playback_window",
+          "media::video_and_looped_music_survive_pause_hide_restart_and_missing_take",
+          "media_cue::media_cue_holds_then_plays_and_loops_without_exposing_prepared_frames",
+          "media_cue::media_cue_native_formats_keep_the_live_decoder_on_missing_files",
+          "routing::taps::monitor_routes_pair_portrait_frames_across_a_cut_and_standby",
+          "routing::taps::monitor_taps_follow_the_selected_picture_and_mix_across_recording_boundaries",
+          "slideshow::slideshow_transport_and_automatic_pages_follow_the_scene_clock",
+          "standby::emergency_covers_both_outputs_recording_and_monitor_until_confirmed"
+        ]
+      },
+      "desktop": {
+        "passed": 4,
+        "filters": [
+          "media_cue_buttons_recover_a_prepared_position_and_retime_a_media_end_take",
+          "draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead",
+          "media_end_honours_both_trim_points_after_pause_and_background_reopen",
+          "layer_mix_panel_applies_only_on_confirmation_and_reverses_after_background_handoff"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "e7ac97598c95c29668c714d5eb93177c86414db3a3f5991aed4ef19193f9ef51",
+    "OrangeStreaming-0.2.140-x64.msi": "b3e43d57fd3eb4fa467465cbe3597832178d7fbab9d8cb4f66b67418a35006b0",
+    "orange-media-worker.exe": "f94ae9d3d8bcb599b5e275656ce4729dd1412578dd0f2961a631361f26701fde",
+    "portable.json": "dbd6823e21491742ccbe4c080ea967d13a7e79f4f203c4663c7b1258d8c560c4",
+    "orange-team-server.exe": "595470b6b3476dc9f36de534cc366f08bd6a3b3bc2a54f279c8d0bf8afa5e1a4",
+    "orange-streaming.exe": "0b11c78641c895e46b6eaafb4fee81dbdbf0f53ca496b764ecdac3e22324f335",
+    "OrangeStreaming-Node-0.2.140-x64.zip": "ac09e46fa5a462801d69064a064f9c1aefbdcd7e631b77f11ad4bd1c994b7267"
+  },
+  "method": "apps/media-worker/tests/interop/media_cue.rs decodes landscape and portrait streams and a portrait clean MP4. A source mask and colour sample are compared on each 540p frame after scaling to 160 by 100. The maximum allowed RGB channel difference is 18. Video timestamps advance one programme frame. Successive AAC timestamps differ by 19 to 24 ms. Each output has four 200 ms windows of 48 kHz signed 16-bit mono PCM with measured amplitudes at 500, 700, 1100 and 1600 Hz. The minimum background amplitude is measured in overlapping 200 ms windows spaced 50 ms apart around hold, playback and wrap. A 1000 to 20000 ms excerpt jumps to 7023 ms on hold, then plays from 18877 ms before looping to the in point. File audio is sent to the network at 50 percent and excluded from the recording. Four native file formats are checked at 575 ms with a missing library and a valid library. apps/desktop/src/production/tests/media_cue.rs checks a cancelled cue, a background handoff, a silent hold at the final millisecond and a confirmed jump to the saved in point during an armed media-end take.",
+  "cues": {
+    "total_decoded_frames": 603,
+    "total_aac_packets": 1032,
+    "worst_rgb_channel_difference": 3,
+    "minimum_background_tone": 4087,
+    "max_excluded_file_tone": 1,
+    "tone_frequencies_hz": [
+      500,
+      700,
+      1100,
+      1600
+    ],
+    "phases": [
+      "original",
+      "held",
+      "resumed_near_end",
+      "loop_from_in_point"
+    ],
+    "trials": [
+      {
+        "events": [
+          {
+            "outcome": "discarded",
+            "revision": 2,
+            "sample_48k": 24960,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 0,
+              "source_ms": 7023,
+              "version": 0
+            }
+          },
+          {
+            "outcome": "changed",
+            "revision": 3,
+            "sample_48k": 30720,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 0,
+              "source_ms": 12000,
+              "version": 0
+            }
+          },
+          {
+            "outcome": "held",
+            "revision": 5,
+            "sample_48k": 63360,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 3,
+              "source_ms": 7023,
+              "version": 0
+            }
+          },
+          {
+            "outcome": "playing",
+            "revision": 7,
+            "sample_48k": 94080,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 4,
+              "source_ms": 18877,
+              "version": 0
+            }
+          }
+        ],
+        "fps": 25,
+        "history_redacted": true,
+        "outputs": [
+          {
+            "audio_packets": 175,
+            "clean": false,
+            "frames": 93,
+            "max_rgb_error": 3,
+            "minimum_bed": 4087,
+            "phases": [
+              33,
+              16,
+              29,
+              15
+            ],
+            "tone_levels": [
+              [
+                4093,
+                2451,
+                0,
+                0
+              ],
+              [
+                4094,
+                0,
+                0,
+                0
+              ],
+              [
+                4101,
+                0,
+                0,
+                2459
+              ],
+              [
+                4090,
+                2453,
+                0,
+                0
+              ]
+            ],
+            "wrap_sample": 149760
+          },
+          {
+            "audio_packets": 175,
+            "clean": false,
+            "frames": 93,
+            "max_rgb_error": 3,
+            "minimum_bed": 4087,
+            "phases": [
+              33,
+              16,
+              29,
+              15
+            ],
+            "tone_levels": [
+              [
+                4093,
+                2451,
+                0,
+                0
+              ],
+              [
+                4094,
+                0,
+                0,
+                0
+              ],
+              [
+                4101,
+                0,
+                0,
+                2459
+              ],
+              [
+                4090,
+                2453,
+                0,
+                0
+              ]
+            ],
+            "wrap_sample": 149760
+          },
+          {
+            "audio_packets": 175,
+            "clean": true,
+            "frames": 93,
+            "max_rgb_error": 3,
+            "minimum_bed": 4094,
+            "phases": [
+              33,
+              16,
+              29,
+              15
+            ],
+            "tone_levels": [
+              [
+                4095,
+                0,
+                0,
+                0
+              ],
+              [
+                4094,
+                0,
+                0,
+                0
+              ],
+              [
+                4094,
+                1,
+                0,
+                0
+              ],
+              [
+                4094,
+                0,
+                0,
+                0
+              ]
+            ],
+            "wrap_sample": 149760
+          }
+        ],
+        "record_clip_audio": false,
+        "same_connections": true,
+        "studio": true,
+        "volume_percent": 50
+      },
+      {
+        "events": [
+          {
+            "outcome": "discarded",
+            "revision": 2,
+            "sample_48k": 20800,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 0,
+              "source_ms": 7023,
+              "version": 0
+            }
+          },
+          {
+            "outcome": "changed",
+            "revision": 3,
+            "sample_48k": 27200,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 0,
+              "source_ms": 12000,
+              "version": 0
+            }
+          },
+          {
+            "outcome": "held",
+            "revision": 5,
+            "sample_48k": 59200,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 3,
+              "source_ms": 7023,
+              "version": 0
+            }
+          },
+          {
+            "outcome": "playing",
+            "revision": 7,
+            "sample_48k": 88000,
+            "target": {
+              "gate": 0,
+              "layer": 1,
+              "media_revision": 4,
+              "source_ms": 18877,
+              "version": 0
+            }
+          }
+        ],
+        "fps": 30,
+        "history_redacted": true,
+        "outputs": [
+          {
+            "audio_packets": 169,
+            "clean": false,
+            "frames": 108,
+            "max_rgb_error": 3,
+            "minimum_bed": 4087,
+            "phases": [
+              37,
+              18,
+              34,
+              19
+            ],
+            "tone_levels": [
+              [
+                4090,
+                2454,
+                0,
+                0
+              ],
+              [
+                4095,
+                0,
+                0,
+                0
+              ],
+              [
+                4101,
+                0,
+                0,
+                2460
+              ],
+              [
+                4086,
+                2453,
+                0,
+                0
+              ]
+            ],
+            "wrap_sample": 142400
+          },
+          {
+            "audio_packets": 169,
+            "clean": false,
+            "frames": 108,
+            "max_rgb_error": 3,
+            "minimum_bed": 4087,
+            "phases": [
+              37,
+              18,
+              34,
+              19
+            ],
+            "tone_levels": [
+              [
+                4090,
+                2454,
+                0,
+                0
+              ],
+              [
+                4095,
+                0,
+                0,
+                0
+              ],
+              [
+                4101,
+                0,
+                0,
+                2460
+              ],
+              [
+                4086,
+                2453,
+                0,
+                0
+              ]
+            ],
+            "wrap_sample": 142400
+          },
+          {
+            "audio_packets": 169,
+            "clean": true,
+            "frames": 108,
+            "max_rgb_error": 3,
+            "minimum_bed": 4094,
+            "phases": [
+              37,
+              18,
+              34,
+              19
+            ],
+            "tone_levels": [
+              [
+                4095,
+                1,
+                0,
+                0
+              ],
+              [
+                4095,
+                0,
+                0,
+                0
+              ],
+              [
+                4094,
+                0,
+                0,
+                0
+              ],
+              [
+                4095,
+                0,
+                0,
+                0
+              ]
+            ],
+            "wrap_sample": 142400
+          }
+        ],
+        "record_clip_audio": false,
+        "same_connections": true,
+        "studio": false,
+        "volume_percent": 50
+      }
+    ],
+    "desk_run": {
+      "draft_preserved": true,
+      "events": [
+        {
+          "outcome": "discarded",
+          "revision": 2,
+          "sample_48k": 42240,
+          "target": {
+            "gate": 0,
+            "layer": 1,
+            "media_revision": 0,
+            "source_ms": 500,
+            "version": 0
+          }
+        },
+        {
+          "outcome": "held",
+          "revision": 4,
+          "sample_48k": 78720,
+          "target": {
+            "gate": 0,
+            "layer": 1,
+            "media_revision": 0,
+            "source_ms": 3794,
+            "version": 0
+          }
+        },
+        {
+          "outcome": "playing",
+          "revision": 6,
+          "sample_48k": 138240,
+          "target": {
+            "gate": 0,
+            "layer": 1,
+            "media_revision": 1,
+            "source_ms": 500,
+            "version": 0
+          }
+        }
+      ],
+      "reattached": true,
+      "sealed": true,
+      "triggered_48k": 297600,
+      "trim_ms": [
+        500,
+        3795
+      ]
+    },
+    "files": [
+      {
+        "first_block_peak": 4185,
+        "format": "mp4",
+        "held_silently": true,
+        "missing_kept_original": true,
+        "position": 27600
+      },
+      {
+        "first_block_peak": 4095,
+        "format": "wav",
+        "held_silently": true,
+        "missing_kept_original": true,
+        "position": 27600
+      },
+      {
+        "first_block_peak": 3890,
+        "format": "mp3",
+        "held_silently": true,
+        "missing_kept_original": true,
+        "position": 27600
+      },
+      {
+        "first_block_peak": 4173,
+        "format": "m4a",
+        "held_silently": true,
+        "missing_kept_original": true,
+        "position": 27600
+      }
+    ]
+  }
+}
