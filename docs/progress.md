@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.124 Asset-free scene layouts
+
+[Source 610b424](https://github.com/jihuisoftware/orange-streaming/commit/610b424fed232a2e0287744746c18a40e2dbb3a9) · [Guide and receiver frames](asset-free-layouts.md) · [Three-scene example](../assets/templates/StudioSet.orange-layout) · [Windows measurements and hashes](evidence/windows-0.2.124-layouts.json)
+
+- Independent studio and room editors can export one design or an entire scene set to an asset-free layout. It preserves style, placement, motion, masks and numbered content slots. The file excludes the original wording, names, media, asset identifiers and capture bindings. Ordinary scene and room packages continue to include source files.
+- The recipient selects pages, supplies local content or explicitly omits slots, and appends the set in one undo step. Duplicate file references share assignments. Cancelling before confirmation does not copy selected files. Failed validation leaves the scene list unchanged. Replacement media starts muted from the beginning and devices require a new binding.
+- The Windows test exported a three-scene layout with private markers and removed the source directory. Replacements included a generated logo and video, local captions, new text and a built-in presenter. Two loopback receivers stayed connected through both takes. Each output, including the MP4, decoded 132 frames and showed 36 caption frames. The full audio peak was zero on all three outputs despite a tone in the replacement video. The pixel checks covered 362 frames outside the cut margins.
+- The default suite passed 659 tests with 208 ignored. Ten explicitly selected native Rust tests and four Node tests passed separately. Regressions covered 2D, GLB and VRM overlays, masks, motion, media fades, caption timing, preview seeking and automatic takes. Formatting and strict Clippy passed on Windows x64 and both Mac targets. Built the portable directory, x64 MSI and node ZIP. Verified the manifest and matching node executables. Device, platform, sustained streaming, physical multi-node, installation, upgrade and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.123 Rectangular source masks
 
 [Source 3520b8e](https://github.com/jihuisoftware/orange-streaming/commit/3520b8ec4b13cc2bdfb15b0dcfee6bffa18273a3) · [Operator instructions, scope and reproduction](source-masks.md) · [Windows measurements and package hashes](evidence/windows-0.2.123-source-masks.json)

@@ -1,0 +1,463 @@
+{
+  "schema": 1,
+  "version": "0.2.124",
+  "revision": "610b424fed232a2e0287744746c18a40e2dbb3a9",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "One Windows x64 development host, separate temporary author and recipient directories, generated local footage, the packaged media and avatar workers, two local loopback receivers and local MP4 recording. No live device, public account, endurance, production nodes, installer, upgrade or native Mac acceptance.",
+  "sha256": {
+    "orange-avatar-worker.exe": "610786c48214863293a44484ab8570e7020ebcc8f3486031948a8ff38bac4e3d",
+    "orange-media-worker.exe": "0312a33540a96dc81dc6602c9218487b53bd23d8aef1c1541c73178af8792bb7",
+    "portable.json": "12a275e3252f1abc7f16c9cbee38786abea3a8bdc7a9e4bb031dd91a70ba7ca2",
+    "orange-team-server.exe": "3ce2ce79be2aa08a90922e13e6d7c42c87e7c39bdb7f9b840211d07c3675979a",
+    "OrangeStreaming-0.2.124-x64.msi": "6ca49845dcc14ec49eae9220f8e22028e5cac21756f5229e94d16ccd46a090dc",
+    "OrangeStreaming-Node-0.2.124-x64.zip": "a8bc39b1467dab08284b4ece373791480a4304c91a9741f31da08d1eaa7b31a6",
+    "orange-streaming.exe": "0ee22c3e214a203ad75863382590b587fea97217739d8dee91052245556adbfe"
+  },
+  "example_sha256": {
+    "windows-0.2.124-layout-tall-0.png": "c07299dbdbd46a2bf587643e41d50056660e1f4ba960284179250b25a2281acf",
+    "windows-0.2.124-layout-wide-2.png": "cdd6ab53f620cd5af27bf4bf0715bd793d81af8332c1d20057653873f1216b1c",
+    "windows-0.2.124-layout-tall-2.png": "16f12b6da15c4887dd40ca5678d6adad42f0a0ecce149e79e3bf15cff2c70544",
+    "windows-0.2.124-layout-wide-1.png": "66d84dc23d1ebd617b8926bca9b05351d4ae11bf99a807eaca5a071c5f6af8ee",
+    "windows-0.2.124-layout-tall-1.png": "9c006f91426b3cb9a7d3a43da84bd646e340bc661079c56c9ff365cad6b663c5",
+    "windows-0.2.124-layout-wide-0.png": "432a1a14327e8479d997ee35ed1f7163df61c536d927f27018aabe2406d5f85e",
+    "StudioSet.orange-layout": "15e20662ece22a5e73024b3ff3ee65236a8a9dbd82b9ada92359bccbf043b92c"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 659,
+      "failed": 0,
+      "ignored": 208
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "explicit_rust_tests": 10,
+    "interop": {
+      "passed": 6,
+      "filters": [
+        "layouts::",
+        "media::fades::",
+        "media::subtitles::trimmed_subtitles_audio_and_picture_stay_inside_the_playback_window",
+        "transitions::motion::",
+        "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+        "effects::blackout::"
+      ]
+    },
+    "desktop": {
+      "passed": 4,
+      "filters": [
+        "production::tests::seeking::",
+        "media_end_honours_both_trim_points_after_pause_and_background_reopen",
+        "a_verified_local_video_provides_the_first_frame_on_both_canvases"
+      ]
+    }
+  },
+  "method": {
+    "source": "Fill StudioSet with private markers and references without readable source files. Export three pages. Check for fingerprints, private copy, original trim and subtitle offset markers. Remove the source directory. The bundled sample uses six slots, including a shared title. Export gives each of its three titles a new slot, producing eight.",
+    "recipient": "Select replacement text, a generated logo, a synthetic sailboat MP4 with a 700 Hz tone, local SRT subtitles and the built-in duck. Check mute, full-file playback, zero caption shift, no device bindings and no pattern tone. Verify presenter activation on the second scene and departure on the closing scene.",
+    "outputs": "Landscape and portrait loopback, then landscape MP4. Decode at 640 x 360 or 360 x 640. Check the logo throughout all three scenes and the cyan sky only in the middle scene. In the subtitle band compare white pixels with the 400 to 1600 ms cue, allowing 40 ms at its edges. Omit 100 ms either side of scene cuts from these pixel tests. Check full decoded audio for unintended sound.",
+    "desktop": "Default tests cover the multi-scene button workflow, undo and redo, cancellation, explicit omission, local file failure, validation, source grouping and both layouts. Separate native fixtures cover draft isolation, optional video posters and timed media ends."
+  },
+  "summary": {
+    "decoded_frames": 396,
+    "checked_frames": 362,
+    "highest_output_pcm_peak": 0
+  },
+  "layout": {
+    "actor_activated": true,
+    "muted_replacement": true,
+    "original_tone_checked": true,
+    "outputs": [
+      {
+        "checked": [
+          32,
+          60,
+          28
+        ],
+        "frames": 132,
+        "min_logo_pixels": 566,
+        "peak": 0,
+        "portrait": false,
+        "subtitle_frames": 36
+      },
+      {
+        "checked": [
+          32,
+          60,
+          28
+        ],
+        "frames": 132,
+        "min_logo_pixels": 756,
+        "peak": 0,
+        "portrait": true,
+        "subtitle_frames": 36
+      },
+      {
+        "checked": [
+          32,
+          61,
+          29
+        ],
+        "frames": 132,
+        "min_logo_pixels": 566,
+        "peak": 0,
+        "portrait": false,
+        "subtitle_frames": 36
+      }
+    ],
+    "private_markers_absent": true,
+    "same_connections": true,
+    "slots": 8,
+    "source_discarded": true,
+    "takes": [
+      54400,
+      160000
+    ],
+    "version": "0.2.124"
+  },
+  "masks": [
+    {
+      "fps": 25,
+      "invalid_take_rejected": true,
+      "original_marker_present": true,
+      "outputs": [
+        {
+          "frames": 97,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 48,
+          "public_white_frames": 46,
+          "verified_black_before_after": [
+            45,
+            45
+          ]
+        },
+        {
+          "frames": 97,
+          "max_red_pixels": 0,
+          "portrait": true,
+          "public_cyan_frames": 48,
+          "public_white_frames": 46,
+          "verified_black_before_after": [
+            45,
+            45
+          ]
+        },
+        {
+          "frames": 97,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 48,
+          "public_white_frames": 46,
+          "verified_black_before_after": [
+            45,
+            45
+          ]
+        }
+      ],
+      "preflight_warning": true,
+      "round_trip": true,
+      "same_connections": true
+    },
+    {
+      "fps": 30,
+      "invalid_take_rejected": true,
+      "original_marker_present": true,
+      "outputs": [
+        {
+          "frames": 119,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 58,
+          "public_white_frames": 56,
+          "verified_black_before_after": [
+            57,
+            55
+          ]
+        },
+        {
+          "frames": 119,
+          "max_red_pixels": 0,
+          "portrait": true,
+          "public_cyan_frames": 58,
+          "public_white_frames": 56,
+          "verified_black_before_after": [
+            57,
+            55
+          ]
+        },
+        {
+          "frames": 119,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 58,
+          "public_white_frames": 56,
+          "verified_black_before_after": [
+            57,
+            55
+          ]
+        }
+      ],
+      "preflight_warning": true,
+      "round_trip": true,
+      "same_connections": true
+    }
+  ],
+  "media_fades": [
+    {
+      "fps": 25,
+      "excerpt_ms": 2177,
+      "same_connections": true,
+      "max_luma_error": 8
+    },
+    {
+      "fps": 30,
+      "excerpt_ms": 2177,
+      "same_connections": true,
+      "max_luma_error": 9
+    }
+  ],
+  "motion": [
+    {
+      "fps": 25,
+      "same_connections": true,
+      "changed_key_rejected": true,
+      "max_edge_error_px": 0.6133333333333297
+    },
+    {
+      "fps": 30,
+      "same_connections": true,
+      "changed_key_rejected": true,
+      "max_edge_error_px": 0.6604444444444368
+    }
+  ],
+  "subtitle_regressions": [
+    {
+      "fps": 25,
+      "clip_ms": 2957,
+      "same_connections": true,
+      "looped": true,
+      "restarted": true,
+      "worst_subtitle_edge_ms": 6
+    },
+    {
+      "fps": 30,
+      "clip_ms": 2957,
+      "same_connections": true,
+      "looped": true,
+      "restarted": true,
+      "worst_subtitle_edge_ms": 30
+    }
+  ],
+  "avatar_regressions": [
+    {
+      "actor": "orange-duck",
+      "layout": "landscape",
+      "scene_revision": 0,
+      "foreground": 7653,
+      "corner_delta": 2
+    },
+    {
+      "actor": "orange-duck",
+      "layout": "portrait",
+      "scene_revision": 0,
+      "foreground": 7650,
+      "corner_delta": 2
+    },
+    {
+      "actor": "orange-duck",
+      "layout": "landscape",
+      "scene_revision": 1,
+      "foreground": 7284,
+      "corner_delta": 1
+    },
+    {
+      "actor": "orange-duck",
+      "layout": "portrait",
+      "scene_revision": 1,
+      "foreground": 7277,
+      "corner_delta": 1
+    },
+    {
+      "actor": "studio-fox",
+      "layout": "landscape",
+      "scene_revision": 0,
+      "foreground": 5822,
+      "corner_delta": 2
+    },
+    {
+      "actor": "studio-fox",
+      "layout": "portrait",
+      "scene_revision": 0,
+      "foreground": 5842,
+      "corner_delta": 2
+    },
+    {
+      "actor": "studio-fox",
+      "layout": "landscape",
+      "scene_revision": 1,
+      "foreground": 5914,
+      "corner_delta": 1
+    },
+    {
+      "actor": "studio-fox",
+      "layout": "portrait",
+      "scene_revision": 1,
+      "foreground": 5947,
+      "corner_delta": 1
+    },
+    {
+      "actor": "seed-san",
+      "layout": "landscape",
+      "scene_revision": 0,
+      "foreground": 10046,
+      "corner_delta": 2
+    },
+    {
+      "actor": "seed-san",
+      "layout": "portrait",
+      "scene_revision": 0,
+      "foreground": 10026,
+      "corner_delta": 2
+    },
+    {
+      "actor": "seed-san",
+      "layout": "landscape",
+      "scene_revision": 1,
+      "foreground": 6604,
+      "corner_delta": 1
+    },
+    {
+      "actor": "seed-san",
+      "layout": "portrait",
+      "scene_revision": 1,
+      "foreground": 6622,
+      "corner_delta": 1
+    }
+  ],
+  "seek_regressions": [
+    {
+      "end_sample": 161280,
+      "fps": 25,
+      "outputs": [
+        {
+          "peak_preview_frequency": 3.621688069408527,
+          "programme_windows": 18,
+          "red_frames": 92
+        },
+        {
+          "peak_preview_frequency": 3.621688069408527,
+          "programme_windows": 18,
+          "red_frames": 92
+        },
+        {
+          "peak_preview_frequency": 3.621688069408527,
+          "programme_windows": 18,
+          "red_frames": 92
+        }
+      ],
+      "preview_positions_ms": [
+        1000,
+        19300,
+        26300,
+        26260,
+        26300,
+        28999
+      ],
+      "programme_revision": 0,
+      "same_connections": true,
+      "stable_hold_ms": 1300,
+      "start_sample": 59520,
+      "trim_ms": [
+        1000,
+        29000
+      ],
+      "unchanged_draft": true,
+      "version": "0.2.124"
+    },
+    {
+      "end_sample": 161600,
+      "fps": 30,
+      "outputs": [
+        {
+          "peak_preview_frequency": 3.621688069408527,
+          "programme_windows": 18,
+          "red_frames": 110
+        },
+        {
+          "peak_preview_frequency": 3.621688069408527,
+          "programme_windows": 18,
+          "red_frames": 110
+        },
+        {
+          "peak_preview_frequency": 3.621688069408527,
+          "programme_windows": 18,
+          "red_frames": 110
+        }
+      ],
+      "preview_positions_ms": [
+        1000,
+        19300,
+        26300,
+        26260,
+        26300,
+        28999
+      ],
+      "programme_revision": 0,
+      "same_connections": true,
+      "stable_hold_ms": 1300,
+      "start_sample": 59200,
+      "trim_ms": [
+        1000,
+        29000
+      ],
+      "unchanged_draft": true,
+      "version": "0.2.124"
+    }
+  ],
+  "automation_regressions": [
+    {
+      "fps": 25,
+      "background": true,
+      "range": {
+        "end_ms": 3795,
+        "start_ms": 500
+      },
+      "skipped_frames": [
+        0,
+        0
+      ],
+      "same_connections": true,
+      "expected_switch_48k": 485760,
+      "triggered_48k": 485760
+    },
+    {
+      "fps": 30,
+      "background": true,
+      "range": {
+        "end_ms": 3795,
+        "start_ms": 500
+      },
+      "skipped_frames": [
+        0,
+        0
+      ],
+      "same_connections": true,
+      "expected_switch_48k": 468800,
+      "triggered_48k": 468800
+    }
+  ]
+}
