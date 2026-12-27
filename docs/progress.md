@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.164 Team multiview and generation-safe standby
+
+[Source 2bb84c5](https://github.com/jihuisoftware/orange-streaming/commit/2bb84c59e3ed0ff8247d8630bdc2f4279bb21563) · [Operator guide and reproduction](team-multiview.md) · [Windows measurements and hashes](evidence/windows-0.2.164-team-multiview.json)
+
+- The shared team workspace can display four active shows and up to eight programme pictures per page. The service derives team membership from the active connection and scopes pictures by show, generation and layout. Each row reports the latest sending and retry counts. During switching the service withholds old pictures until the applied scene boundary is known.
+- Administrators and operators can cover one scene programme and review its return with the existing media gain controls. Viewers receive no scene controls. The test rejected a viewer command and returned an empty roster to a different team. Revoking the connected viewer cleared the active pictures on the next authorization check.
+- The Windows fixture used temporary PostgreSQL, a real local HTTP service, three logical playout processes and two native desk test clients. Two simultaneous shows sent four local RTMP streams. Pointer events drove the first room into standby and back. A cancelled return made no change. The next return faded media from zero to full gain in 1000 ms starting at programme sample 291840. The service recorded one media return audit.
+- The first room transferred to a second node process. The viewer dropped the old generation's frames. An obsolete command could not control the new generation. Its two new receivers decoded 94 and 94 silent standby frames. The second room stayed on the original generation with both connections unchanged.
+- Across six receiver files the test decoded 1198 frames. The first two receivers contained 82 and 82 standby frames. The largest absolute PCM peak inside the covered interval was 0. The other room stayed green with an audible tone in every checked half-second interval.
+- Windows x64 passed 907 default Rust tests (281 ignored), 4 Node tests and 68 additional integration test executions. Formatting, strict Windows and Mac cross-target Clippy, portable verification and node package checks passed.
+- All workers ran on one computer with local media and loopback receivers. Physical node failover, prolonged operation, public viewing, real devices, signing, installation and native Mac execution remain open for this version.
+
 ## 2026-12-28 · 0.2.163 Multi-room monitoring and standby in Windows
 
 [Source 31bf9f1](https://github.com/jihuisoftware/orange-streaming/commit/31bf9f1e3667137972bfefca611e3583ff1a3414) · [Operator guide and reproduction](room-multiview.md) · [Local measurements and hashes](evidence/windows-0.2.163-room-multiview.json)
