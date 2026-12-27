@@ -1,0 +1,2719 @@
+{
+  "schema": 1,
+  "version": "0.2.152",
+  "revision": "226622404b7117794986f9943a76666e98e7bb4f",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host. Pointer events in the desktop test build, the packaged media worker, a generated 750 Hz WAV, local Mandarin speech, a software listener and isolated loopback FFmpeg receivers. No production channels, physical input tests, long runs, installer execution or native Mac testing.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 861,
+      "failed": 0,
+      "ignored": 257
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 29,
+      "studio": {
+        "passed": 13,
+        "filters": [
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control",
+          "media_fade_is_independent_per_bus_and_survives_reattachment",
+          "monitor_routes_compare_clean_output_and_explicitly_switch_local_playback",
+          "session_bound_monitor_playback",
+          "layer_reuse_keeps_masks_and_audio_when_a_source_appears_twice",
+          "crop_windows_reach_both_receivers_after_confirmation",
+          "canvas_placement_stays_private_until_a_preloaded_take",
+          "independent_dual_output",
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "clean_view_recording_only_reopens_with_the_same_private_picture",
+          "rehearse_a_poll_without_destinations_and_end_it_early",
+          "independent_portable_assets"
+        ]
+      },
+      "media": {
+        "passed": 8,
+        "filters": [
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "rotation": {
+        "passed": 6,
+        "filters": [
+          "production::tests::rotation::"
+        ]
+      },
+      "silent_cards": {
+        "passed": 1,
+        "filters": [
+          "production::tests::scene_cards::shipped_pet_street_room_times_four_cards_after_confirmed_takes"
+        ]
+      },
+      "spoken_cards": {
+        "passed": 1,
+        "filters": [
+          "production::tests::scene_cards::read_the_pet_street_cards_without_a_presenter_or_model"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "847ef75cfcf0167711ddf1a125ce9cbbbb3c8c2e7056194d09dc8451b9386916",
+    "OrangeStreaming-0.2.152-x64.msi": "ee4f90d6daea83a28ac6c410f940706155553ddfdbe47c301c8dbd21340e3402",
+    "orange-media-worker.exe": "c725653ee384be8be37fd550c042f7bfe4cd4e16f15000bac25ae061e0d62c84",
+    "portable.json": "b997945c61539a5c52d1c443391e1cf602e9c6514c490922c09382a6c55619a9",
+    "orange-team-server.exe": "1c25334f0877d0282b86765a7f450e576372098af149263e7445583323bf4233",
+    "OrangeStreaming-Node-0.2.152-x64.zip": "e210dc923a66cd95692251a2683c5df7f2c6a786a8213e979d07fa0e7fd6beb7",
+    "orange-streaming.exe": "4720f2617d62af51ba348fecc3dba4f89a804559ff5060d9eddf28fcd06efea8"
+  },
+  "method": "apps/desktop/src/production/tests/media_fade/playlist.rs plays a 750 Hz reference tone at 48 kHz. Pointer input launches a saved two-entry playlist for two rounds. The first entry uses a cut and a 600 ms ramp. The second uses a 400 ms dissolve and an 800 ms ramp. The operator pauses after the first cut, sets streaming to 25 percent, resumes and reattaches after the next take. Compare four exported fade start samples with the matching playlist trigger samples. A null stream target on the three later receipts means the operator kept control. The programmed recording and monitor changes still apply. Outputs are ordered landscape RTMP, portrait RTMP, MP4 and software monitor. Lane numbers 0, 1 and 2 indicate stream, recording and monitor. Measure RMS in 80 ms windows against an unattenuated reference on that output. Each point gives the centre sample, expected level and observed level in ten-thousandths. The accepted deviation is 8.5 percentage points. Packet errors are deviations from nominal AAC cadence, relative to the first packet. Event gains are in millionths. Totals cover only the two automated fade runs. Other checks include standalone live fades, media selection, placement, scene timing, preset compatibility, linked cards and playlist endings.",
+  "trials": [
+    {
+      "ends": [
+        67200,
+        284160,
+        380160,
+        495360
+      ],
+      "events": [
+        {
+          "fade_ms": 600,
+          "from": [
+            1000000,
+            1000000,
+            1000000
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 1,
+            "requested": {
+              "fade_ms": 600,
+              "targets": {
+                "monitor": 100,
+                "recording": 25,
+                "stream": 50
+              }
+            },
+            "round": 1,
+            "run": 1,
+            "scene": 2
+          },
+          "revision": 1,
+          "sample_48k": 67200,
+          "to": [
+            500000,
+            250000,
+            1000000
+          ]
+        },
+        {
+          "fade_ms": 0,
+          "from": [
+            500000,
+            250000,
+            1000000
+          ],
+          "outcome": "applied",
+          "revision": 2,
+          "sample_48k": 144000,
+          "to": [
+            250000,
+            null,
+            null
+          ]
+        },
+        {
+          "fade_ms": 800,
+          "from": [
+            250000,
+            250000,
+            1000000
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 2,
+            "requested": {
+              "fade_ms": 800,
+              "targets": {
+                "monitor": 0,
+                "recording": 75,
+                "stream": 100
+              }
+            },
+            "round": 1,
+            "run": 1,
+            "scene": 1
+          },
+          "revision": 3,
+          "sample_48k": 264960,
+          "to": [
+            null,
+            750000,
+            0
+          ]
+        },
+        {
+          "fade_ms": 600,
+          "from": [
+            250000,
+            750000,
+            0
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 1,
+            "requested": {
+              "fade_ms": 600,
+              "targets": {
+                "monitor": 100,
+                "recording": 25,
+                "stream": 50
+              }
+            },
+            "round": 2,
+            "run": 1,
+            "scene": 2
+          },
+          "revision": 4,
+          "sample_48k": 380160,
+          "to": [
+            null,
+            250000,
+            1000000
+          ]
+        },
+        {
+          "fade_ms": 800,
+          "from": [
+            250000,
+            250000,
+            1000000
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 2,
+            "requested": {
+              "fade_ms": 800,
+              "targets": {
+                "monitor": 0,
+                "recording": 75,
+                "stream": 100
+              }
+            },
+            "round": 2,
+            "run": 1,
+            "scene": 1
+          },
+          "revision": 5,
+          "sample_48k": 476160,
+          "to": [
+            null,
+            750000,
+            0
+          ]
+        }
+      ],
+      "fps": 25,
+      "manual_revision": 2,
+      "outputs": [
+        {
+          "aac_packets": 572,
+          "lane": 0,
+          "max_error": 0.0016404523738131616,
+          "max_time_error_us": 667,
+          "origin_48k": 0,
+          "points": [
+            [
+              76800,
+              8333,
+              8350
+            ],
+            [
+              91200,
+              5833,
+              5846
+            ],
+            [
+              112800,
+              5000,
+              5003
+            ],
+            [
+              158400,
+              2500,
+              2498
+            ],
+            [
+              274560,
+              2500,
+              2498
+            ],
+            [
+              288960,
+              2500,
+              2497
+            ],
+            [
+              310560,
+              2500,
+              2497
+            ],
+            [
+              389760,
+              2500,
+              2498
+            ],
+            [
+              404160,
+              2500,
+              2498
+            ],
+            [
+              425760,
+              2500,
+              2498
+            ],
+            [
+              485760,
+              2500,
+              2498
+            ],
+            [
+              500160,
+              2500,
+              2498
+            ],
+            [
+              521760,
+              2500,
+              2498
+            ]
+          ],
+          "samples": 585728
+        },
+        {
+          "aac_packets": 572,
+          "lane": 0,
+          "max_error": 0.0016404523738131616,
+          "max_time_error_us": 667,
+          "origin_48k": 0,
+          "points": [
+            [
+              76800,
+              8333,
+              8350
+            ],
+            [
+              91200,
+              5833,
+              5846
+            ],
+            [
+              112800,
+              5000,
+              5003
+            ],
+            [
+              158400,
+              2500,
+              2498
+            ],
+            [
+              274560,
+              2500,
+              2498
+            ],
+            [
+              288960,
+              2500,
+              2497
+            ],
+            [
+              310560,
+              2500,
+              2497
+            ],
+            [
+              389760,
+              2500,
+              2498
+            ],
+            [
+              404160,
+              2500,
+              2498
+            ],
+            [
+              425760,
+              2500,
+              2498
+            ],
+            [
+              485760,
+              2500,
+              2498
+            ],
+            [
+              500160,
+              2500,
+              2498
+            ],
+            [
+              521760,
+              2500,
+              2498
+            ]
+          ],
+          "samples": 585728
+        },
+        {
+          "aac_packets": 572,
+          "lane": 1,
+          "max_error": 0.0017932053864986308,
+          "max_time_error_us": 0,
+          "origin_48k": 0,
+          "points": [
+            [
+              76800,
+              7500,
+              7518
+            ],
+            [
+              91200,
+              3750,
+              3767
+            ],
+            [
+              112800,
+              2500,
+              2497
+            ],
+            [
+              158400,
+              2500,
+              2498
+            ],
+            [
+              274560,
+              3750,
+              3758
+            ],
+            [
+              288960,
+              5625,
+              5636
+            ],
+            [
+              310560,
+              7500,
+              7483
+            ],
+            [
+              389760,
+              5833,
+              5846
+            ],
+            [
+              404160,
+              3333,
+              3344
+            ],
+            [
+              425760,
+              2500,
+              2498
+            ],
+            [
+              485760,
+              3750,
+              3758
+            ],
+            [
+              500160,
+              5625,
+              5636
+            ],
+            [
+              521760,
+              7500,
+              7511
+            ]
+          ],
+          "samples": 585728
+        },
+        {
+          "lane": 2,
+          "max_error": 0.002060425812853095,
+          "origin_48k": 38400,
+          "points": [
+            [
+              76800,
+              10000,
+              10000
+            ],
+            [
+              91200,
+              10000,
+              10000
+            ],
+            [
+              112800,
+              10000,
+              10000
+            ],
+            [
+              158400,
+              10000,
+              10000
+            ],
+            [
+              274560,
+              7500,
+              7504
+            ],
+            [
+              288960,
+              3750,
+              3760
+            ],
+            [
+              310560,
+              0,
+              0
+            ],
+            [
+              389760,
+              3333,
+              3354
+            ],
+            [
+              404160,
+              8333,
+              8341
+            ],
+            [
+              425760,
+              10000,
+              10000
+            ],
+            [
+              485760,
+              7500,
+              7504
+            ],
+            [
+              500160,
+              3750,
+              3760
+            ],
+            [
+              521760,
+              0,
+              0
+            ]
+          ],
+          "samples": 545280
+        }
+      ],
+      "pause_verified": true,
+      "preset_round_trip": true,
+      "reattached": true,
+      "same_connections": true,
+      "stale_launch_rejected": true,
+      "starts": [
+        67200,
+        264960,
+        380160,
+        476160
+      ]
+    },
+    {
+      "ends": [
+        67200,
+        286400,
+        382400,
+        497600
+      ],
+      "events": [
+        {
+          "fade_ms": 600,
+          "from": [
+            1000000,
+            1000000,
+            1000000
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 1,
+            "requested": {
+              "fade_ms": 600,
+              "targets": {
+                "monitor": 100,
+                "recording": 25,
+                "stream": 50
+              }
+            },
+            "round": 1,
+            "run": 1,
+            "scene": 2
+          },
+          "revision": 1,
+          "sample_48k": 67200,
+          "to": [
+            500000,
+            250000,
+            1000000
+          ]
+        },
+        {
+          "fade_ms": 0,
+          "from": [
+            500000,
+            250000,
+            1000000
+          ],
+          "outcome": "applied",
+          "revision": 2,
+          "sample_48k": 145600,
+          "to": [
+            250000,
+            null,
+            null
+          ]
+        },
+        {
+          "fade_ms": 800,
+          "from": [
+            250000,
+            250000,
+            1000000
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 2,
+            "requested": {
+              "fade_ms": 800,
+              "targets": {
+                "monitor": 0,
+                "recording": 75,
+                "stream": 100
+              }
+            },
+            "round": 1,
+            "run": 1,
+            "scene": 1
+          },
+          "revision": 3,
+          "sample_48k": 267200,
+          "to": [
+            null,
+            750000,
+            0
+          ]
+        },
+        {
+          "fade_ms": 600,
+          "from": [
+            250000,
+            750000,
+            0
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 1,
+            "requested": {
+              "fade_ms": 600,
+              "targets": {
+                "monitor": 100,
+                "recording": 25,
+                "stream": 50
+              }
+            },
+            "round": 2,
+            "run": 1,
+            "scene": 2
+          },
+          "revision": 4,
+          "sample_48k": 382400,
+          "to": [
+            null,
+            250000,
+            1000000
+          ]
+        },
+        {
+          "fade_ms": 800,
+          "from": [
+            250000,
+            250000,
+            1000000
+          ],
+          "outcome": "applied",
+          "playlist": {
+            "index": 2,
+            "requested": {
+              "fade_ms": 800,
+              "targets": {
+                "monitor": 0,
+                "recording": 75,
+                "stream": 100
+              }
+            },
+            "round": 2,
+            "run": 1,
+            "scene": 1
+          },
+          "revision": 5,
+          "sample_48k": 478400,
+          "to": [
+            null,
+            750000,
+            0
+          ]
+        }
+      ],
+      "fps": 30,
+      "manual_revision": 2,
+      "outputs": [
+        {
+          "aac_packets": 566,
+          "lane": 0,
+          "max_error": 0.0016404523738131616,
+          "max_time_error_us": 667,
+          "origin_48k": 0,
+          "points": [
+            [
+              76800,
+              8333,
+              8350
+            ],
+            [
+              91200,
+              5833,
+              5846
+            ],
+            [
+              112800,
+              5000,
+              5003
+            ],
+            [
+              160000,
+              2500,
+              2497
+            ],
+            [
+              276800,
+              2500,
+              2498
+            ],
+            [
+              291200,
+              2500,
+              2498
+            ],
+            [
+              312800,
+              2500,
+              2498
+            ],
+            [
+              392000,
+              2500,
+              2498
+            ],
+            [
+              406400,
+              2500,
+              2498
+            ],
+            [
+              428000,
+              2500,
+              2498
+            ],
+            [
+              488000,
+              2500,
+              2498
+            ],
+            [
+              502400,
+              2500,
+              2498
+            ],
+            [
+              524000,
+              2500,
+              2498
+            ]
+          ],
+          "samples": 579584
+        },
+        {
+          "aac_packets": 566,
+          "lane": 0,
+          "max_error": 0.0016404523738131616,
+          "max_time_error_us": 667,
+          "origin_48k": 0,
+          "points": [
+            [
+              76800,
+              8333,
+              8350
+            ],
+            [
+              91200,
+              5833,
+              5846
+            ],
+            [
+              112800,
+              5000,
+              5003
+            ],
+            [
+              160000,
+              2500,
+              2497
+            ],
+            [
+              276800,
+              2500,
+              2498
+            ],
+            [
+              291200,
+              2500,
+              2498
+            ],
+            [
+              312800,
+              2500,
+              2498
+            ],
+            [
+              392000,
+              2500,
+              2498
+            ],
+            [
+              406400,
+              2500,
+              2498
+            ],
+            [
+              428000,
+              2500,
+              2498
+            ],
+            [
+              488000,
+              2500,
+              2498
+            ],
+            [
+              502400,
+              2500,
+              2498
+            ],
+            [
+              524000,
+              2500,
+              2498
+            ]
+          ],
+          "samples": 579584
+        },
+        {
+          "aac_packets": 566,
+          "lane": 1,
+          "max_error": 0.001792932593877139,
+          "max_time_error_us": 0,
+          "origin_48k": 0,
+          "points": [
+            [
+              76800,
+              7500,
+              7518
+            ],
+            [
+              91200,
+              3750,
+              3767
+            ],
+            [
+              112800,
+              2500,
+              2497
+            ],
+            [
+              160000,
+              2500,
+              2497
+            ],
+            [
+              276800,
+              3750,
+              3758
+            ],
+            [
+              291200,
+              5625,
+              5636
+            ],
+            [
+              312800,
+              7500,
+              7485
+            ],
+            [
+              392000,
+              5833,
+              5846
+            ],
+            [
+              406400,
+              3333,
+              3344
+            ],
+            [
+              428000,
+              2500,
+              2498
+            ],
+            [
+              488000,
+              3750,
+              3758
+            ],
+            [
+              502400,
+              5625,
+              5640
+            ],
+            [
+              524000,
+              7500,
+              7485
+            ]
+          ],
+          "samples": 579584
+        },
+        {
+          "lane": 2,
+          "max_error": 0.002060425812853095,
+          "origin_48k": 38400,
+          "points": [
+            [
+              76800,
+              10000,
+              10000
+            ],
+            [
+              91200,
+              10000,
+              10000
+            ],
+            [
+              112800,
+              10000,
+              10000
+            ],
+            [
+              160000,
+              10000,
+              10000
+            ],
+            [
+              276800,
+              7500,
+              7504
+            ],
+            [
+              291200,
+              3750,
+              3760
+            ],
+            [
+              312800,
+              0,
+              0
+            ],
+            [
+              392000,
+              3333,
+              3354
+            ],
+            [
+              406400,
+              8333,
+              8341
+            ],
+            [
+              428000,
+              10000,
+              10000
+            ],
+            [
+              488000,
+              7500,
+              7504
+            ],
+            [
+              502400,
+              3750,
+              3760
+            ],
+            [
+              524000,
+              0,
+              0
+            ]
+          ],
+          "samples": 539520
+        }
+      ],
+      "pause_verified": true,
+      "preset_round_trip": true,
+      "reattached": true,
+      "same_connections": true,
+      "stale_launch_rejected": true,
+      "starts": [
+        67200,
+        267200,
+        382400,
+        478400
+      ]
+    }
+  ],
+  "totals": {
+    "outputs": 8,
+    "windows": 104,
+    "aac_packets": 3414,
+    "max_gain_error_points": 0.2060425812853095,
+    "max_time_error_us": 667,
+    "automatic": 8,
+    "skipped_stream_targets": 6
+  },
+  "fixture_retry": {
+    "initial": "The shared scratch profile already held the same room after the first card case. The second import was rejected as a duplicate.",
+    "resolution": "Reran both exact tests in separate empty profiles. The passing integration count includes the isolated runs once each. The reproduction guide now uses separate profiles."
+  },
+  "regression": {
+    "fade": {
+      "trials": [
+        {
+          "cut_48k": 211200,
+          "events": [
+            {
+              "fade_ms": 1000,
+              "from": [
+                1000000,
+                1000000,
+                1000000
+              ],
+              "outcome": "applied",
+              "revision": 1,
+              "sample_48k": 65280,
+              "to": [
+                0,
+                250000,
+                null
+              ]
+            },
+            {
+              "fade_ms": 3000,
+              "from": [
+                0,
+                250000,
+                1000000
+              ],
+              "outcome": "applied",
+              "revision": 2,
+              "sample_48k": 168960,
+              "to": [
+                1000000,
+                0,
+                250000
+              ]
+            },
+            {
+              "fade_ms": 3000,
+              "from": [
+                1000000,
+                0,
+                250000
+              ],
+              "outcome": "applied",
+              "revision": 3,
+              "sample_48k": 337920,
+              "to": [
+                250000,
+                1000000,
+                0
+              ]
+            },
+            {
+              "fade_ms": 0,
+              "from": [
+                770000,
+                306667,
+                173333
+              ],
+              "outcome": "held",
+              "revision": 4,
+              "sample_48k": 382080,
+              "to": [
+                770000,
+                306667,
+                173333
+              ]
+            },
+            {
+              "fade_ms": 500,
+              "from": [
+                770000,
+                306667,
+                173333
+              ],
+              "outcome": "applied",
+              "revision": 5,
+              "sample_48k": 474240,
+              "to": [
+                1000000,
+                1000000,
+                1000000
+              ]
+            }
+          ],
+          "export_matches": true,
+          "fps": 25,
+          "outputs": [
+            {
+              "aac_packets": 540,
+              "base_rms": 2889.830951118364,
+              "lane": 0,
+              "max_error": 0.0018251733215050026,
+              "max_time_error_us": 667,
+              "origin_48k": 0,
+              "points": [
+                [
+                  74880,
+                  8000,
+                  8018
+                ],
+                [
+                  89280,
+                  5000,
+                  5014
+                ],
+                [
+                  103680,
+                  2000,
+                  2016
+                ],
+                [
+                  125280,
+                  0,
+                  0
+                ],
+                [
+                  188160,
+                  1333,
+                  1336
+                ],
+                [
+                  245760,
+                  5333,
+                  5343
+                ],
+                [
+                  290880,
+                  8467,
+                  8482
+                ],
+                [
+                  321600,
+                  10000,
+                  10000
+                ],
+                [
+                  357120,
+                  9000,
+                  9017
+                ],
+                [
+                  486240,
+                  8850,
+                  8867
+                ],
+                [
+                  515040,
+                  10000,
+                  10001
+                ],
+                [
+                  394080,
+                  0,
+                  0
+                ],
+                [
+                  440640,
+                  7700,
+                  7707
+                ]
+              ],
+              "samples": 552960
+            },
+            {
+              "aac_packets": 540,
+              "base_rms": 2889.830951118364,
+              "lane": 0,
+              "max_error": 0.0018251733215050026,
+              "max_time_error_us": 667,
+              "origin_48k": 0,
+              "points": [
+                [
+                  74880,
+                  8000,
+                  8018
+                ],
+                [
+                  89280,
+                  5000,
+                  5014
+                ],
+                [
+                  103680,
+                  2000,
+                  2016
+                ],
+                [
+                  125280,
+                  0,
+                  0
+                ],
+                [
+                  188160,
+                  1333,
+                  1336
+                ],
+                [
+                  245760,
+                  5333,
+                  5343
+                ],
+                [
+                  290880,
+                  8467,
+                  8482
+                ],
+                [
+                  321600,
+                  10000,
+                  10000
+                ],
+                [
+                  357120,
+                  9000,
+                  9017
+                ],
+                [
+                  486240,
+                  8850,
+                  8867
+                ],
+                [
+                  515040,
+                  10000,
+                  10001
+                ],
+                [
+                  394080,
+                  0,
+                  0
+                ],
+                [
+                  440640,
+                  7700,
+                  7707
+                ]
+              ],
+              "samples": 552960
+            },
+            {
+              "aac_packets": 540,
+              "base_rms": 2889.830951118364,
+              "lane": 1,
+              "max_error": 0.0019662964005927597,
+              "max_time_error_us": 0,
+              "origin_48k": 0,
+              "points": [
+                [
+                  74880,
+                  8500,
+                  8518
+                ],
+                [
+                  89280,
+                  6250,
+                  6264
+                ],
+                [
+                  103680,
+                  4000,
+                  4010
+                ],
+                [
+                  125280,
+                  2500,
+                  2498
+                ],
+                [
+                  188160,
+                  2167,
+                  2170
+                ],
+                [
+                  245760,
+                  1167,
+                  1168
+                ],
+                [
+                  290880,
+                  383,
+                  383
+                ],
+                [
+                  321600,
+                  0,
+                  0
+                ],
+                [
+                  357120,
+                  1333,
+                  1336
+                ],
+                [
+                  486240,
+                  6533,
+                  6553
+                ],
+                [
+                  515040,
+                  10000,
+                  10001
+                ],
+                [
+                  394080,
+                  0,
+                  0
+                ],
+                [
+                  440640,
+                  3067,
+                  3066
+                ]
+              ],
+              "samples": 552960
+            },
+            {
+              "base_rms": 2895.659742398958,
+              "lane": 2,
+              "max_error": 0.0010849793289418042,
+              "origin_48k": 38400,
+              "points": [
+                [
+                  74880,
+                  10000,
+                  10000
+                ],
+                [
+                  89280,
+                  10000,
+                  10000
+                ],
+                [
+                  103680,
+                  10000,
+                  10000
+                ],
+                [
+                  125280,
+                  10000,
+                  10000
+                ],
+                [
+                  188160,
+                  9000,
+                  8999
+                ],
+                [
+                  245760,
+                  6000,
+                  5999
+                ],
+                [
+                  290880,
+                  3650,
+                  3649
+                ],
+                [
+                  321600,
+                  2500,
+                  2499
+                ],
+                [
+                  357120,
+                  2167,
+                  2165
+                ],
+                [
+                  486240,
+                  5867,
+                  5878
+                ],
+                [
+                  515040,
+                  10000,
+                  10000
+                ],
+                [
+                  394080,
+                  0,
+                  0
+                ],
+                [
+                  440640,
+                  1733,
+                  1732
+                ]
+              ],
+              "samples": 512640
+            }
+          ],
+          "reattached": true,
+          "resume_48k": 426240,
+          "retry_deduplicated": true,
+          "same_connections": true,
+          "stale_gate_rejected": true,
+          "stale_revision_rejected": true
+        },
+        {
+          "cut_48k": 209600,
+          "events": [
+            {
+              "fade_ms": 1000,
+              "from": [
+                1000000,
+                1000000,
+                1000000
+              ],
+              "outcome": "applied",
+              "revision": 1,
+              "sample_48k": 64000,
+              "to": [
+                0,
+                250000,
+                null
+              ]
+            },
+            {
+              "fade_ms": 3000,
+              "from": [
+                0,
+                250000,
+                1000000
+              ],
+              "outcome": "applied",
+              "revision": 2,
+              "sample_48k": 166400,
+              "to": [
+                1000000,
+                0,
+                250000
+              ]
+            },
+            {
+              "fade_ms": 3000,
+              "from": [
+                1000000,
+                0,
+                250000
+              ],
+              "outcome": "applied",
+              "revision": 3,
+              "sample_48k": 336000,
+              "to": [
+                250000,
+                1000000,
+                0
+              ]
+            },
+            {
+              "fade_ms": 0,
+              "from": [
+                775000,
+                300000,
+                175000
+              ],
+              "outcome": "held",
+              "revision": 4,
+              "sample_48k": 379200,
+              "to": [
+                775000,
+                300000,
+                175000
+              ]
+            },
+            {
+              "fade_ms": 500,
+              "from": [
+                775000,
+                300000,
+                175000
+              ],
+              "outcome": "applied",
+              "revision": 5,
+              "sample_48k": 476800,
+              "to": [
+                1000000,
+                1000000,
+                1000000
+              ]
+            }
+          ],
+          "export_matches": true,
+          "fps": 30,
+          "outputs": [
+            {
+              "aac_packets": 554,
+              "base_rms": 2890.0229267130535,
+              "lane": 0,
+              "max_error": 0.0017173922591979807,
+              "max_time_error_us": 667,
+              "origin_48k": 0,
+              "points": [
+                [
+                  73600,
+                  8000,
+                  8017
+                ],
+                [
+                  88000,
+                  5000,
+                  5013
+                ],
+                [
+                  102400,
+                  2000,
+                  2015
+                ],
+                [
+                  124000,
+                  0,
+                  0
+                ],
+                [
+                  185600,
+                  1333,
+                  1336
+                ],
+                [
+                  243200,
+                  5333,
+                  5342
+                ],
+                [
+                  288320,
+                  8467,
+                  8482
+                ],
+                [
+                  319040,
+                  10000,
+                  10000
+                ],
+                [
+                  355200,
+                  9000,
+                  9016
+                ],
+                [
+                  488800,
+                  8875,
+                  8891
+                ],
+                [
+                  517600,
+                  10000,
+                  10001
+                ],
+                [
+                  391200,
+                  0,
+                  0
+                ],
+                [
+                  440000,
+                  7750,
+                  7750
+                ]
+              ],
+              "samples": 567296
+            },
+            {
+              "aac_packets": 554,
+              "base_rms": 2890.0229267130535,
+              "lane": 0,
+              "max_error": 0.0017173922591979807,
+              "max_time_error_us": 667,
+              "origin_48k": 0,
+              "points": [
+                [
+                  73600,
+                  8000,
+                  8017
+                ],
+                [
+                  88000,
+                  5000,
+                  5013
+                ],
+                [
+                  102400,
+                  2000,
+                  2015
+                ],
+                [
+                  124000,
+                  0,
+                  0
+                ],
+                [
+                  185600,
+                  1333,
+                  1336
+                ],
+                [
+                  243200,
+                  5333,
+                  5342
+                ],
+                [
+                  288320,
+                  8467,
+                  8482
+                ],
+                [
+                  319040,
+                  10000,
+                  10000
+                ],
+                [
+                  355200,
+                  9000,
+                  9016
+                ],
+                [
+                  488800,
+                  8875,
+                  8891
+                ],
+                [
+                  517600,
+                  10000,
+                  10001
+                ],
+                [
+                  391200,
+                  0,
+                  0
+                ],
+                [
+                  440000,
+                  7750,
+                  7750
+                ]
+              ],
+              "samples": 567296
+            },
+            {
+              "aac_packets": 554,
+              "base_rms": 2890.0229267130535,
+              "lane": 1,
+              "max_error": 0.0019373253697063664,
+              "max_time_error_us": 0,
+              "origin_48k": 0,
+              "points": [
+                [
+                  73600,
+                  8500,
+                  8516
+                ],
+                [
+                  88000,
+                  6250,
+                  6263
+                ],
+                [
+                  102400,
+                  4000,
+                  4010
+                ],
+                [
+                  124000,
+                  2500,
+                  2498
+                ],
+                [
+                  185600,
+                  2167,
+                  2169
+                ],
+                [
+                  243200,
+                  1167,
+                  1167
+                ],
+                [
+                  288320,
+                  383,
+                  383
+                ],
+                [
+                  319040,
+                  0,
+                  0
+                ],
+                [
+                  355200,
+                  1333,
+                  1336
+                ],
+                [
+                  488800,
+                  6500,
+                  6519
+                ],
+                [
+                  517600,
+                  10000,
+                  10001
+                ],
+                [
+                  391200,
+                  0,
+                  0
+                ],
+                [
+                  440000,
+                  3000,
+                  3003
+                ]
+              ],
+              "samples": 567296
+            },
+            {
+              "base_rms": 2895.659742398958,
+              "lane": 2,
+              "max_error": 0.0010802209886441316,
+              "origin_48k": 38400,
+              "points": [
+                [
+                  73600,
+                  10000,
+                  10000
+                ],
+                [
+                  88000,
+                  10000,
+                  10000
+                ],
+                [
+                  102400,
+                  10000,
+                  10000
+                ],
+                [
+                  124000,
+                  10000,
+                  10000
+                ],
+                [
+                  185600,
+                  9000,
+                  8999
+                ],
+                [
+                  243200,
+                  6000,
+                  5999
+                ],
+                [
+                  288320,
+                  3650,
+                  3649
+                ],
+                [
+                  319040,
+                  2500,
+                  2499
+                ],
+                [
+                  355200,
+                  2167,
+                  2165
+                ],
+                [
+                  488800,
+                  5875,
+                  5886
+                ],
+                [
+                  517600,
+                  10000,
+                  10000
+                ],
+                [
+                  391200,
+                  0,
+                  0
+                ],
+                [
+                  440000,
+                  1750,
+                  1749
+                ]
+              ],
+              "samples": 526080
+            }
+          ],
+          "reattached": true,
+          "resume_48k": 425600,
+          "retry_deduplicated": true,
+          "same_connections": true,
+          "stale_gate_rejected": true,
+          "stale_revision_rejected": true
+        }
+      ],
+      "totals": {
+        "outputs": 8,
+        "windows": 104,
+        "aac_packets": 3282,
+        "max_gain_error_points": 0.19662964005927597,
+        "max_time_error_us": 667,
+        "events": 10
+      }
+    },
+    "finishes": [
+      {
+        "background": true,
+        "events": [
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "final_hold",
+          "stopping"
+        ],
+        "first": 78720,
+        "fps": 25,
+        "outputs": [
+          {
+            "audio_samples": 317440,
+            "frames": 165,
+            "tone_last": 315057,
+            "tone_start": 222715
+          },
+          {
+            "audio_samples": 317440,
+            "frames": 165,
+            "tone_last": 315057,
+            "tone_start": 222715
+          },
+          {
+            "audio_samples": 317440,
+            "frames": 165,
+            "tone_last": 315057,
+            "tone_start": 222715
+          }
+        ],
+        "reason": "playlist_stop",
+        "recording_only_audio": false,
+        "recording_sealed": true,
+        "rejoined": false,
+        "second": 222720,
+        "stop": 316800,
+        "trim_ms": [
+          220,
+          2143
+        ],
+        "version": "0.2.152"
+      },
+      {
+        "background": true,
+        "events": [
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "final_hold",
+          "stopping"
+        ],
+        "first": 78400,
+        "fps": 30,
+        "outputs": [
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315019,
+            "tone_start": 222394
+          },
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315019,
+            "tone_start": 222394
+          },
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315019,
+            "tone_start": 222394
+          }
+        ],
+        "reason": "playlist_stop",
+        "recording_only_audio": false,
+        "recording_sealed": true,
+        "rejoined": true,
+        "second": 222400,
+        "stop": 315200,
+        "trim_ms": [
+          220,
+          2143
+        ],
+        "version": "0.2.152"
+      },
+      {
+        "background": true,
+        "events": [
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "final_hold",
+          "stopping"
+        ],
+        "first": 76800,
+        "fps": 30,
+        "outputs": [
+          {
+            "audio_samples": 314368,
+            "frames": 196,
+            "silent_peak": 0
+          },
+          {
+            "audio_samples": 314368,
+            "frames": 196,
+            "silent_peak": 0
+          },
+          {
+            "audio_samples": 314368,
+            "frames": 196,
+            "tone_last": 313110,
+            "tone_start": 220794
+          }
+        ],
+        "reason": "playlist_stop",
+        "recording_only_audio": true,
+        "recording_sealed": true,
+        "rejoined": true,
+        "second": 220800,
+        "stop": 313600,
+        "trim_ms": [
+          220,
+          2143
+        ],
+        "version": "0.2.152"
+      }
+    ],
+    "linked": [
+      {
+        "spoken": false,
+        "version": "0.2.152",
+        "applied_48k": [
+          78720,
+          645120,
+          1307520,
+          1969920
+        ],
+        "due_48k": [
+          126720,
+          693120,
+          1355520,
+          2017920
+        ],
+        "confirmation_required": true,
+        "redacted": true,
+        "continued": true,
+        "lost": 0,
+        "retries": 0
+      },
+      {
+        "spoken": true,
+        "version": "0.2.152",
+        "applied_48k": [
+          96000,
+          662400,
+          1324800,
+          1987200
+        ],
+        "due_48k": [
+          144000,
+          710400,
+          1372800,
+          2035200
+        ],
+        "confirmation_required": true,
+        "redacted": true,
+        "continued": true,
+        "lost": 0,
+        "retries": 0
+      }
+    ],
+    "reuse": {
+      "trials": [
+        {
+          "clips": 2,
+          "cut_48k": 115200,
+          "distinct_media": 1,
+          "early_take_blocked": true,
+          "fps": 25,
+          "outputs": [
+            {
+              "aac_packets": 201,
+              "after": 47,
+              "before": 60,
+              "canvas": "landscape",
+              "clean": false,
+              "frames": 107,
+              "max_pts_error_us": [
+                0,
+                667
+              ],
+              "origin_48k": 0,
+              "overlay_frames": 47,
+              "red_pixels": 0,
+              "rms": [
+                2892,
+                2894
+              ],
+              "size": [
+                320,
+                180
+              ]
+            },
+            {
+              "aac_packets": 201,
+              "after": 47,
+              "before": 60,
+              "canvas": "portrait",
+              "clean": false,
+              "frames": 107,
+              "max_pts_error_us": [
+                0,
+                667
+              ],
+              "origin_48k": 0,
+              "overlay_frames": 47,
+              "red_pixels": 0,
+              "rms": [
+                2892,
+                2894
+              ],
+              "size": [
+                180,
+                320
+              ]
+            },
+            {
+              "aac_packets": 201,
+              "after": 47,
+              "before": 60,
+              "canvas": "landscape",
+              "clean": true,
+              "frames": 107,
+              "max_pts_error_us": [
+                0,
+                0
+              ],
+              "origin_48k": 0,
+              "overlay_frames": 0,
+              "red_pixels": 0,
+              "rms": [
+                2892,
+                2894
+              ],
+              "size": [
+                320,
+                180
+              ]
+            }
+          ],
+          "round_trip": true,
+          "same_connections": true,
+          "saved_edits": 1,
+          "silent": false,
+          "source_unchanged": true
+        },
+        {
+          "clips": 2,
+          "cut_48k": 116800,
+          "distinct_media": 1,
+          "early_take_blocked": true,
+          "fps": 30,
+          "outputs": [
+            {
+              "aac_packets": 202,
+              "after": 56,
+              "before": 73,
+              "canvas": "landscape",
+              "clean": false,
+              "frames": 129,
+              "max_pts_error_us": [
+                667,
+                667
+              ],
+              "origin_48k": 0,
+              "overlay_frames": 56,
+              "red_pixels": 0,
+              "rms": [
+                2892,
+                0
+              ],
+              "size": [
+                320,
+                180
+              ]
+            },
+            {
+              "aac_packets": 202,
+              "after": 56,
+              "before": 73,
+              "canvas": "portrait",
+              "clean": false,
+              "frames": 129,
+              "max_pts_error_us": [
+                667,
+                667
+              ],
+              "origin_48k": 0,
+              "overlay_frames": 56,
+              "red_pixels": 0,
+              "rms": [
+                2892,
+                0
+              ],
+              "size": [
+                180,
+                320
+              ]
+            },
+            {
+              "aac_packets": 202,
+              "after": 56,
+              "before": 73,
+              "canvas": "portrait",
+              "clean": true,
+              "frames": 129,
+              "max_pts_error_us": [
+                0,
+                0
+              ],
+              "origin_48k": 0,
+              "overlay_frames": 0,
+              "red_pixels": 0,
+              "rms": [
+                2892,
+                0
+              ],
+              "size": [
+                180,
+                320
+              ]
+            }
+          ],
+          "round_trip": true,
+          "same_connections": true,
+          "saved_edits": 1,
+          "silent": true,
+          "source_unchanged": true
+        }
+      ],
+      "totals": {
+        "frames": 708,
+        "aac_packets": 1209,
+        "red_pixels": 0,
+        "max_audio_change_percent": 0.06915629322268327,
+        "max_silent_rms": 0,
+        "max_pts_error_us": 667,
+        "clean_overlay_frames": 0
+      }
+    },
+    "crop": {
+      "trials": [
+        {
+          "clean_recording": true,
+          "connections_kept": true,
+          "cut_48k": 105600,
+          "early_take_blocked": true,
+          "fps": 25,
+          "landscape": {
+            "h": 902,
+            "w": 802,
+            "x": 100,
+            "y": 49
+          },
+          "outputs": [
+            {
+              "aac_packets": 192,
+              "after_peak": 4303,
+              "before_peak": 0,
+              "first_new_frame": 55,
+              "frames": 102,
+              "max_black_pixels": 2304,
+              "max_mask_edge_error": 0.4588528678304158,
+              "max_pts_error_us": [
+                0,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "red_pixels": 0,
+              "scaled_size": [
+                320,
+                180
+              ]
+            },
+            {
+              "aac_packets": 192,
+              "after_peak": 4303,
+              "before_peak": 0,
+              "first_new_frame": 55,
+              "frames": 102,
+              "max_black_pixels": 7656,
+              "max_mask_edge_error": 0.9721115537848561,
+              "max_pts_error_us": [
+                0,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": true,
+              "red_pixels": 0,
+              "scaled_size": [
+                180,
+                320
+              ]
+            },
+            {
+              "aac_packets": 192,
+              "after_peak": 4303,
+              "before_peak": 0,
+              "first_new_frame": 55,
+              "frames": 102,
+              "max_black_pixels": 2304,
+              "max_mask_edge_error": 0.4588528678304158,
+              "max_pts_error_us": [
+                0,
+                0
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "red_pixels": 0,
+              "scaled_size": [
+                320,
+                180
+              ]
+            }
+          ],
+          "portrait": {
+            "h": 502,
+            "w": 446,
+            "x": 277,
+            "y": 249
+          },
+          "preview_held": true,
+          "round_trip": true,
+          "video": true
+        },
+        {
+          "clean_recording": true,
+          "connections_kept": true,
+          "cut_48k": 107200,
+          "early_take_blocked": true,
+          "fps": 30,
+          "landscape": {
+            "h": 902,
+            "w": 802,
+            "x": 99,
+            "y": 49
+          },
+          "outputs": [
+            {
+              "aac_packets": 193,
+              "after_peak": 0,
+              "before_peak": 0,
+              "first_new_frame": 67,
+              "frames": 123,
+              "max_black_pixels": 2304,
+              "max_mask_edge_error": 0.05985037406483684,
+              "max_pts_error_us": [
+                667,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "red_pixels": 0,
+              "scaled_size": [
+                320,
+                180
+              ]
+            },
+            {
+              "aac_packets": 193,
+              "after_peak": 0,
+              "before_peak": 0,
+              "first_new_frame": 67,
+              "frames": 123,
+              "max_black_pixels": 7744,
+              "max_mask_edge_error": 0.8000000000000114,
+              "max_pts_error_us": [
+                667,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": true,
+              "red_pixels": 0,
+              "scaled_size": [
+                180,
+                320
+              ]
+            },
+            {
+              "aac_packets": 193,
+              "after_peak": 0,
+              "before_peak": 0,
+              "first_new_frame": 67,
+              "frames": 123,
+              "max_black_pixels": 7744,
+              "max_mask_edge_error": 0.8000000000000114,
+              "max_pts_error_us": [
+                0,
+                0
+              ],
+              "origin_48k": 0,
+              "portrait": true,
+              "red_pixels": 0,
+              "scaled_size": [
+                180,
+                320
+              ]
+            }
+          ],
+          "portrait": {
+            "h": 500,
+            "w": 444,
+            "x": 278,
+            "y": 250
+          },
+          "preview_held": true,
+          "round_trip": true,
+          "video": false
+        }
+      ],
+      "totals": {
+        "frames": 675,
+        "aac_packets": 1155,
+        "red_pixels": 0,
+        "max_mask_edge_error": 0.9721115537848561,
+        "max_pts_error_us": 667
+      }
+    },
+    "placement": {
+      "totals": {
+        "frames": 672,
+        "aac_packets": 1149,
+        "guide_colour_pixels": 0,
+        "max_edge_error": 0,
+        "max_pts_error_us": 667
+      },
+      "placements": [
+        {
+          "clean_recording": true,
+          "connections_kept": true,
+          "cut_48k": 105600,
+          "during_drag_take_blocked": true,
+          "fps": 25,
+          "landscape": {
+            "h": 300,
+            "w": 700,
+            "x": 200,
+            "y": 200
+          },
+          "outputs": [
+            {
+              "aac_packets": 192,
+              "expected_edges": [
+                64,
+                36,
+                288,
+                90
+              ],
+              "first_new_frame": 55,
+              "frames": 102,
+              "guide_colour_pixels": 0,
+              "max_edge_error": 0,
+              "max_pts_error_us": [
+                0,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "scaled_size": [
+                320,
+                180
+              ]
+            },
+            {
+              "aac_packets": 192,
+              "expected_edges": [
+                72,
+                32,
+                162,
+                192
+              ],
+              "first_new_frame": 55,
+              "frames": 102,
+              "guide_colour_pixels": 0,
+              "max_edge_error": 0,
+              "max_pts_error_us": [
+                0,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": true,
+              "scaled_size": [
+                180,
+                320
+              ]
+            },
+            {
+              "aac_packets": 192,
+              "expected_edges": [
+                64,
+                36,
+                288,
+                90
+              ],
+              "first_new_frame": 55,
+              "frames": 102,
+              "guide_colour_pixels": 0,
+              "max_edge_error": 0,
+              "max_pts_error_us": [
+                0,
+                0
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "scaled_size": [
+                320,
+                180
+              ]
+            }
+          ],
+          "portrait": {
+            "h": 500,
+            "w": 500,
+            "x": 400,
+            "y": 100
+          },
+          "preload_consumed": true,
+          "preview_held": true
+        },
+        {
+          "clean_recording": true,
+          "connections_kept": true,
+          "cut_48k": 105600,
+          "during_drag_take_blocked": true,
+          "fps": 30,
+          "landscape": {
+            "h": 300,
+            "w": 700,
+            "x": 200,
+            "y": 200
+          },
+          "outputs": [
+            {
+              "aac_packets": 191,
+              "expected_edges": [
+                64,
+                36,
+                288,
+                90
+              ],
+              "first_new_frame": 66,
+              "frames": 122,
+              "guide_colour_pixels": 0,
+              "max_edge_error": 0,
+              "max_pts_error_us": [
+                667,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "scaled_size": [
+                320,
+                180
+              ]
+            },
+            {
+              "aac_packets": 191,
+              "expected_edges": [
+                72,
+                32,
+                162,
+                192
+              ],
+              "first_new_frame": 66,
+              "frames": 122,
+              "guide_colour_pixels": 0,
+              "max_edge_error": 0,
+              "max_pts_error_us": [
+                667,
+                667
+              ],
+              "origin_48k": 0,
+              "portrait": true,
+              "scaled_size": [
+                180,
+                320
+              ]
+            },
+            {
+              "aac_packets": 191,
+              "expected_edges": [
+                64,
+                36,
+                288,
+                90
+              ],
+              "first_new_frame": 66,
+              "frames": 122,
+              "guide_colour_pixels": 0,
+              "max_edge_error": 0,
+              "max_pts_error_us": [
+                0,
+                0
+              ],
+              "origin_48k": 0,
+              "portrait": false,
+              "scaled_size": [
+                320,
+                180
+              ]
+            }
+          ],
+          "portrait": {
+            "h": 500,
+            "w": 500,
+            "x": 400,
+            "y": 100
+          },
+          "preload_consumed": true,
+          "preview_held": true
+        }
+      ]
+    },
+    "motion": [
+      {
+        "changed_key_rejected": true,
+        "duplicate_accepted_once": true,
+        "fps": 25,
+        "preload_hold_ms": 900,
+        "receivers": [
+          {
+            "counts": [
+              32,
+              8,
+              20,
+              35,
+              8,
+              26
+            ],
+            "frames": 134,
+            "max_edge_error_px": 0.6133333333333297,
+            "max_luma_error": 1,
+            "portrait": false
+          },
+          {
+            "counts": [
+              32,
+              8,
+              20,
+              35,
+              8,
+              26
+            ],
+            "frames": 134,
+            "max_edge_error_px": 0.6000000000000085,
+            "max_luma_error": 1.4000000000000057,
+            "portrait": true
+          }
+        ],
+        "recording": {
+          "counts": [
+            32,
+            8,
+            20,
+            35,
+            8,
+            26
+          ],
+          "frames": 134,
+          "max_edge_error_px": 0.6000000000000085,
+          "max_luma_error": 1.4000000000000057,
+          "portrait": true
+        },
+        "round_trip": true,
+        "same_connections": true,
+        "take_samples_48k": [
+          48000,
+          172800,
+          207360
+        ]
+      },
+      {
+        "changed_key_rejected": true,
+        "duplicate_accepted_once": true,
+        "fps": 30,
+        "preload_hold_ms": 900,
+        "receivers": [
+          {
+            "counts": [
+              38,
+              10,
+              24,
+              42,
+              9,
+              31
+            ],
+            "frames": 160,
+            "max_edge_error_px": 0.6604444444444368,
+            "max_luma_error": 1.7500000000000995,
+            "portrait": false
+          },
+          {
+            "counts": [
+              38,
+              10,
+              24,
+              42,
+              9,
+              31
+            ],
+            "frames": 160,
+            "max_edge_error_px": 0.6373333333333164,
+            "max_luma_error": 2.215094444444418,
+            "portrait": true
+          }
+        ],
+        "recording": {
+          "counts": [
+            38,
+            10,
+            24,
+            42,
+            9,
+            31
+          ],
+          "frames": 160,
+          "max_edge_error_px": 0.6373333333333164,
+          "max_luma_error": 2.215094444444418,
+          "portrait": true
+        },
+        "round_trip": true,
+        "same_connections": true,
+        "take_samples_48k": [
+          46400,
+          171200,
+          206400
+        ]
+      }
+    ],
+    "automatic": [
+      {
+        "fps": 25,
+        "same_connections": true,
+        "skipped_frames": [
+          0,
+          0
+        ],
+        "events": 6,
+        "media_samples": 231840
+      },
+      {
+        "fps": 30,
+        "same_connections": true,
+        "skipped_frames": [
+          0,
+          0
+        ],
+        "events": 6,
+        "media_samples": 231840
+      }
+    ],
+    "clean": {
+      "encoder_count": 1,
+      "frames": 37,
+      "next_run_default": true,
+      "portrait": true,
+      "reattached": true,
+      "sealed": true
+    }
+  }
+}

@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.152 Playlist audio
+
+[Source 2266224](https://github.com/jihuisoftware/orange-streaming/commit/226622404b7117794986f9943a76666e98e7bb4f) · [Guide and reproduction](playlist-audio.md) · [Windows measurements and hashes](evidence/windows-0.2.152-playlist-audio.json)
+
+- Each independent studio playlist item can set separate media levels for streaming, recording and monitoring. Fades start on the first accepted frame of a take. They continue during a pause in playlist advancement. Manual changes protect just the affected lanes for the rest of that run, including later rounds.
+- Lists with these cues use version 3 and need a 0.2.152 reader. Tests covered standalone files, saved rooms, handoff, mixed card links, older lists and stale launch checks. The saved data excludes live control permissions and revision numbers.
+- Both the 25 fps and 30 fps runs played two rounds with a cut and a 400 ms dissolve. All 8 automated cue receipts matched the playlist trigger samples. After the first item the operator took streaming to 25%. The remaining 6 requested stream changes were skipped while recording and monitoring continued on schedule. The test closed and reattached the controller without reconnecting the streams.
+- Four RTMP feeds, two MP4s and two software monitor runs yielded 104 measured 80 ms windows. The largest relative RMS error was 0.21 percentage points. The encoded outputs contained 3414 AAC packets with a maximum timing deviation of 667 µs from nominal cadence.
+- Windows x64 passed 861 default Rust tests (257 ignored), 4 Node tests and 29 additional integration tests. Regression included two-round media rotation, linked cards with and without local narration, session timing and automatic recording closure. The first combined card run reused one profile and the second import correctly rejected the duplicate room name. Both cases passed with their own fresh profile. The [card guide](scene-cards.md) now uses that procedure. Local Mandarin speech ran outside the sandbox.
+- Formatting, strict Windows Clippy and cross-target checks for both Mac architectures passed. The portable build, unsigned MSI and node ZIP were produced and checked. Physical equipment, real accounts, endurance, separate nodes, signing, installation and native macOS operation remain open.
+
 ## 2026-12-27 · 0.2.151 Live media fades
 
 [Source 488af3e](https://github.com/jihuisoftware/orange-streaming/commit/488af3ec131c48f041670e33da87b2fbeec1cd18) · [Guide and reproduction](live-media-fades.md) · [Windows measurements and hashes](evidence/windows-0.2.151-live-media-fades.json)

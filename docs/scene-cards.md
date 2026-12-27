@@ -62,16 +62,24 @@ The [worker](../apps/media-worker/src/scenes/playlist/cue.rs) prepares both orie
 
 The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) imports the committed file into an empty profile and checks that exporting the same inputs reproduces its bytes. Run the regular tests with `cargo test --workspace --locked`.
 
-The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a new scratch directory and adjust the FFmpeg location if needed.
+The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a fresh profile for each case. Both tests import the same room name and expect the first imported room to be number 2. Adjust the FFmpeg location if needed.
 
 ```powershell
 $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.152/orange-media-worker.exe).Path
-$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/scene-cards-104).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-cargo test --workspace --locked --bin orange-streaming -- production::tests::scene_cards:: --include-ignored --test-threads=1 --nocapture
+$cases = @(
+    'shipped_pet_street_room_times_four_cards_after_confirmed_takes',
+    'read_the_pet_street_cards_without_a_presenter_or_model'
+)
+foreach ($case in $cases) {
+    $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/cards-$([guid]::NewGuid())").FullName
+    Write-Output "$case $env:ORANGE_OUTPUT_TEST_HOME"
+    cargo test --workspace --locked --bin orange-streaming -- "production::tests::scene_cards::$case" --ignored --exact --test-threads=1 --nocapture
+    if ($LASTEXITCODE) { throw "Failed $case" }
+}
 ```
 
-Inspect `scene-cards/verified.json` inside the scratch directory. It records take and due samples, history and a count of dark pixels over three rows before, during and after each card in the MP4 and both received videos. The checks cover local scheduling and visibility. They do not measure public platform latency.
+Inspect `scene-cards/verified.json` in the silent profile and `spoken-street/verified.json` in the narrated profile. Each report records take and due samples, history and a count of dark pixels over three rows before, during and after each card in the MP4 and both received videos. The checks cover local scheduling and visibility. They do not measure public platform latency.
 
 ## Artwork
 
