@@ -1,4 +1,5 @@
 use super::*;
+mod catalogue;
 use orange_avatar::Asset;
 use orange_program::{
     materials::Card,

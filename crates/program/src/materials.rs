@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
+pub mod revision;
+
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
@@ -210,41 +212,10 @@ impl Catalog {
 
     /// A CSV import is atomic and always enters draft state. Identical imports cannot silently replace approved facts.
     pub fn import_csv(&mut self, bytes: &[u8]) -> Result<usize, String> {
-        if bytes.len() > 256 * 1024 {
-            return Err("CSV 超过 256 KiB".into());
-        }
-        let mut csv = csv::ReaderBuilder::new()
-            .trim(csv::Trim::All)
-            .from_reader(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes));
-        let headers = csv.headers().map_err(|e| e.to_string())?;
-        if !headers
-            .iter()
-            .eq(["编号", "类型", "名称", "别名", "事实", "话术"])
-        {
-            return Err("CSV 表头应为：编号,类型,名称,别名,事实,话术".into());
-        }
+        let incoming = revision::read(bytes)?;
         let mut next = self.clone();
         let before = next.cards.len();
-        for row in csv.records() {
-            let row = row.map_err(|e| e.to_string())?;
-            let kind = match &row[1] {
-                "商品" => Type::Product,
-                "知识" => Type::Knowledge,
-                _ => return Err("类型应为商品或知识".into()),
-            };
-            next.cards.push(Card {
-                code: row[0].into(),
-                kind,
-                title: row[2].into(),
-                aliases: row[3].into(),
-                facts: row[4].into(),
-                script: row[5].into(),
-                approved: false,
-            });
-            if next.cards.len() > Self::MAX {
-                return Err("导入后超过房间资料数量上限".into());
-            }
-        }
+        next.cards.extend(incoming.into_iter().map(|(c, _)| c));
         next.validate()?;
         let count = next.cards.len() - before;
         *self = next;

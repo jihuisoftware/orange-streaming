@@ -15,6 +15,8 @@ For a Pet Street session, download [PetStreet.csv](../assets/templates/PetStreet
 
 Try approving just **豆豆的红球** and use its script for a recording-only product announcement. To try name matching, approve **橘子** before launch. A viewer question containing **小橘猫** will bring that cat's entry to the top of the operator's suggestions.
 
+Use [catalogue updates](catalogue-updates.md) to check a revised product list and reconcile approved scripts before launch.
+
 ## Answer a selected comment
 
 For an ambiguous question, use [指定资料…](answer-sources.md) to limit the model or manual editor to one to three approved entries for that question. The standard selection paths below remain available.
@@ -52,7 +54,7 @@ The [voice worker](../apps/media-worker/src/live_voice.rs) reserves a turn witho
 Run `cargo test --locked --workspace` for the standard regressions. The opt-in [speech fixtures](../apps/desktop/src/production/chat/tests/studio/manual.rs) use local Mandarin synthesis, the built-in duck presenter, a fresh scratch profile, packaged workers and FFmpeg. They need no microphone, platform authorization or model. On Windows, adjust the FFmpeg directory to match your installation.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.130/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.131/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/operator-replies-106).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::tests::studio::manual:: --ignored --test-threads=1 --nocapture

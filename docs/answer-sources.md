@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.130 lets the operator choose one to three approved products or knowledge entries for a single comment in the independent studio. Use this when a question such as “How much is this one?” could refer to several items. The choice expires with the selection. The next question starts without those choices.
 
+To revise prices or product descriptions before the next show, [compare a catalogue update](catalogue-updates.md). An answer in an existing session continues to use the catalogue frozen at launch.
+
 ## At the desk
 
 1. Before launching the show, review and save products and knowledge in **商品与知识**. Put verifiable information in the facts field. A script can provide suggested wording for a human editor. Enable a virtual presenter and bring the character on air.
@@ -33,7 +35,7 @@ cargo test --workspace --locked --lib -- picks_bind explicit_sources
 cargo test --workspace --locked --bin orange-media-worker -- source_bound_questions
 cargo test --workspace --locked --bin orange-streaming -- production::chat::sources:: source_history_uses
 cargo xtask package-portable
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.130/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.131/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = Split-Path -Parent (Get-Command ffmpeg.exe).Source
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/answer-sources-$([guid]::NewGuid())").FullName
 $env:ORANGE_TEST_NATIVE_MODEL = "gemma4:26b"

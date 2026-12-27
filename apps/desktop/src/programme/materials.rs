@@ -1,7 +1,8 @@
 use eframe::egui;
+mod revision;
 use orange_program::{
     materials::{Card, Catalog, Type},
-    rundown::{Kind, Rundown, Segment},
+    rundown::Rundown,
 };
 use std::io::{Read, Write};
 const TEMPLATE: &[u8] = include_bytes!("../../../../assets/templates/room-materials.csv");
@@ -11,9 +12,20 @@ pub struct Materials {
     index: usize,
     status: String,
     undo: Option<(usize, Card)>,
+    batch: revision::Panel,
 }
 impl Materials {
     pub fn show(&mut self, ui: &mut egui::Ui, sheet: &mut Rundown) -> bool {
+        match self.batch.show(ui, sheet) {
+            revision::View::Editor => {}
+            revision::View::Reviewing => return false,
+            revision::View::Changed(index, status) => {
+                self.status = status;
+                self.index = index;
+                self.undo = None;
+                return true;
+            }
+        }
         let catalog = &mut sheet.materials;
         let mut changed = false;
         let mut add_segment = None;
@@ -193,15 +205,7 @@ impl Materials {
                         )
                         .clicked()
                     {
-                        add_segment = Some(Segment {
-                            kind: if c.kind == Type::Product {
-                                Kind::Product
-                            } else {
-                                Kind::Narration
-                            },
-                            title: c.title.clone(),
-                            text: c.script.clone(),
-                        });
+                        add_segment = c.segment();
                     }
                 });
                 if ui.button("移除本条资料").clicked() {

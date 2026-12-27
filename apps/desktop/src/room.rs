@@ -592,6 +592,56 @@ impl RoomStore {
 mod tests {
     use super::*;
     #[test]
+    fn catalogue_and_matching_script_are_one_room_revision() {
+        use orange_program::materials::{
+            Card,
+            revision::{Batch, Choice, Decision},
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rooms.sqlite");
+        let mut db = RoomStore::initialize(Connection::open(&path).unwrap()).unwrap();
+        let mut room = db.load().unwrap();
+        let old = Card {
+            code: "ABC".into(),
+            title: "Old".into(),
+            facts: "Old facts".into(),
+            script: "Old script".into(),
+            approved: true,
+            ..Default::default()
+        };
+        room.rundown.items.push(old.segment().unwrap());
+        room.rundown.materials.cards.push(old);
+        db.save(&mut room).unwrap();
+        let mut stale = db.load().unwrap();
+        let before = room.revision;
+        let plan = Batch::open(
+            &room.rundown,
+            "编号,类型,名称,别名,事实,话术\nABC,知识,New,,New facts,New script\n".as_bytes(),
+        )
+        .unwrap();
+        plan.apply(
+            &mut room.rundown,
+            &[Decision {
+                choice: Choice::Approve,
+                replace: [0].into_iter().collect(),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+        db.save(&mut room).unwrap();
+        assert_eq!(room.revision, before + 1);
+        assert!(db.save(&mut stale).is_err());
+        drop(db);
+        let reopened = RoomStore::initialize(Connection::open(path).unwrap())
+            .unwrap()
+            .load()
+            .unwrap();
+        assert_eq!(reopened.rundown.materials.cards[0].facts, "New facts");
+        assert_eq!(reopened.rundown.items[0].text, "New script");
+        assert_eq!(room.rundown, reopened.rundown);
+    }
+
+    #[test]
     fn offline_recording_never_reads_or_replaces_saved_targets() {
         let mut store = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
         let mut room = store.load().unwrap();

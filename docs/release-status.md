@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.130 交付状态
+# Orange Streaming · 0.2.131 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.131 adds [reviewed catalogue updates](catalogue-updates.md). Export a room's materials, inspect changes and version conflicts, and choose which approved lines to copy into the rundown. The running show keeps its launch snapshot.
 
 Version 0.2.130 adds [per-comment answer sources](answer-sources.md). Operators can select up to three approved products or knowledge entries for one viewer question. Both local model and manual drafts require approval. The session archive links back to the original reviewed materials.
 

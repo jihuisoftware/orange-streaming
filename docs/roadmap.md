@@ -238,6 +238,8 @@
 
 **0.2.130** · [Per-comment answer sources](answer-sources.md) let operators resolve ambiguous product questions using one to three reviewed entries from the room at launch. The worker checks the selected versions and keeps the turn separate from personal dialogue. Real platform and native Mac verification remain open.
 
+**0.2.131** · [Catalogue updates](catalogue-updates.md) support CSV comparisons, per-entry approval and optional updates to matching rundown segments. One undo restores the previous draft if it is still current. The same editor works in the independent studio and Windows rooms. Real channel and native Mac checks remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
