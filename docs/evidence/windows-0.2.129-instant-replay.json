@@ -1,0 +1,406 @@
+{
+  "schema": 1,
+  "version": "0.2.129",
+  "revision": "e0ac3f5c4cdb21ec8fca5d11addbb58671e792b5",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "One Windows x64 development host with generated pictures and tones, local recording and disposable loopback RTMP. Tests cover the packaged media worker, the Rust desktop interface and native playback. This run does not cover physical capture or storage failures, live platform accounts, long sessions, physical nodes, installation, upgrades or native macOS.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 706,
+      "failed": 0,
+      "ignored": 215
+    },
+    "worker_replay_tests_rerun": 7,
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "interop": {
+      "passed": 5,
+      "filters": [
+        "routing::instant::",
+        "recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+        "recording::mp4::rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous",
+        "routing::private_recording_started_late_can_pause_resume_and_restart_without_leaking",
+        "recording::bookmarks::"
+      ]
+    },
+    "desktop_controls_rerun": 2,
+    "desktop_replay": {
+      "passed": 1,
+      "filter": "history::review::tests::reopen_saved_replay_from_archive_and_seek_past_the_first_split"
+    },
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true
+  },
+  "method": [
+    "Ran a 25 fps landscape MP4 and a 30 fps portrait FLV recording. Each run used a 10 second replay window, two-second recording segments and a rolling policy keeping one finalized segment. Saved during the first continuous interval and again after pause and resume. Verified that stopping and starting recording did not enable buffering on the new run.",
+    "Demuxed streamed and saved files independently. Matched the full sequence of encoded replay video hashes against consecutive frames on the receiver. Decoded every replay picture. Checked the video and AAC packet cadence, audio coverage at the end, and 500, 1000 and 1500 Hz components over multiple audio windows. The reference amplitudes correspond to separate stream, recording and monitor sends.",
+    "Tested reordered H.264 over two loopback RTMP connections with stereo 44.1 kHz AAC. Preserved the largest decodable video prefix covered by received sound, trimmed the corresponding audio interval and checked both ends. Tail values in microseconds are the audio coverage end minus the video presentation end. Perceived sync and platform delay require separate tests.",
+    "Opened one long saved replay from each session via the desktop archive controls. Sought to three seconds with native playback muted, past the first original recording split, and prepared a highlight selection. The archive test uses a local session database independent of the operator profile."
+  ],
+  "initial_external_trial": {
+    "scope": "Pre-fix development build on the same synthetic external feed. The missing final audio prompted a change to the clip end selection.",
+    "tail_us": [
+      -151180,
+      -103175
+    ]
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "0d744e31442ce6b1ab036fcd5bdab3bb7e7cf54ca83cd5c815a83b4e3e0c5111",
+    "orange-media-worker.exe": "54b6314b517511265cc777b96dce00a8004d0daef27bf7a59050a10101ade03b",
+    "OrangeStreaming-Node-0.2.129-x64.zip": "357f342c65fbcca580600afdfae5b5ce8cf06aa75236112cd25aa2b59b8fdb81",
+    "portable.json": "32b3ff8eab64c787a04af0522adfa0476436b2a47f56c4d67743d512eb6e509a",
+    "orange-team-server.exe": "6f55aab5fdfd6ea6c9b9ade1c99980b73982d8068479e07eeccf60c834548da6",
+    "OrangeStreaming-0.2.129-x64.msi": "0a42d2ca686686b1cc5aca35d969a9d1dd8d2f6c0d4741b3d7b09685a9ccd7eb",
+    "orange-streaming.exe": "1763d323881f1b8bd44c30f16bbd1af5a654a290b2c991290bc93a16d5fa6516"
+  },
+  "summary": {
+    "replays": 6,
+    "matched_video_packets": 535,
+    "stream_video_packets": 676,
+    "stream_audio_windows": 122,
+    "replay_audio_windows": 89,
+    "isolated_frequencies_hz": {
+      "stream": 500,
+      "recording": 1000,
+      "monitor": 1500
+    },
+    "external_tail_us": [
+      19274,
+      10158
+    ]
+  },
+  "local": [
+    {
+      "buffered_bytes": 173821,
+      "buffered_ms": 9800,
+      "canvas": "landscape",
+      "clips": [
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 48,
+          "bytes": 190916,
+          "duration_ms": 9840,
+          "frames": 246,
+          "number": 1,
+          "recording_bands": [
+            0.01595415299221474,
+            4096.083248853772,
+            0.15406010042644258
+          ],
+          "tail_us": -334
+        },
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 6,
+          "bytes": 30354,
+          "duration_ms": 1440,
+          "frames": 36,
+          "number": 2,
+          "recording_bands": [
+            0.06710333684110538,
+            4094.895829525233,
+            0.25251318835719855
+          ],
+          "tail_us": -667
+        }
+      ],
+      "container": "mp4",
+      "duplicate_refused": true,
+      "expired_segments": 6,
+      "fps": 25,
+      "new_run_disabled": true,
+      "paused_bytes": 0,
+      "same_connection": true,
+      "stale_refused": true,
+      "stream_audio_windows": 71,
+      "stream_bands": [
+        4094.6743806014847,
+        0.38058017812962713,
+        0.1830932220959674
+      ],
+      "stream_frames": 362
+    },
+    {
+      "buffered_bytes": 124757,
+      "buffered_ms": 5966,
+      "canvas": "portrait",
+      "clips": [
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 29,
+          "bytes": 135588,
+          "duration_ms": 6018,
+          "frames": 180,
+          "number": 1,
+          "recording_bands": [
+            0.06700028214236517,
+            4094.8963051394085,
+            0.2530859780592305
+          ],
+          "tail_us": 17999
+        },
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 6,
+          "bytes": 35202,
+          "duration_ms": 1451,
+          "frames": 43,
+          "number": 2,
+          "recording_bands": [
+            0.018940085255702108,
+            4095.4676441284223,
+            0.3097220621187768
+          ],
+          "tail_us": 17333
+        }
+      ],
+      "container": "flv",
+      "duplicate_refused": true,
+      "expired_segments": 4,
+      "fps": 30,
+      "new_run_disabled": true,
+      "paused_bytes": 0,
+      "same_connection": true,
+      "stale_refused": true,
+      "stream_audio_windows": 51,
+      "stream_bands": [
+        4094.6743806014847,
+        0.38058017812962713,
+        0.1830932220959674
+      ],
+      "stream_frames": 314
+    }
+  ],
+  "external": [
+    {
+      "all_video_hashes_match": true,
+      "cleared_on_disconnect": true,
+      "decoded_frames": 14,
+      "duration_ms": 660,
+      "first_audio_delay_us": 21995,
+      "part": 1,
+      "stereo_44100": true,
+      "tail_us": 19274
+    },
+    {
+      "all_video_hashes_match": true,
+      "cleared_on_disconnect": true,
+      "decoded_frames": 16,
+      "duration_ms": 731,
+      "first_audio_delay_us": 0,
+      "part": 2,
+      "stereo_44100": true,
+      "tail_us": 10158
+    }
+  ],
+  "archive": [
+    {
+      "canvas": "landscape",
+      "clip": 1,
+      "duration_48k": 472320,
+      "highlight_frames": 87,
+      "muted": true,
+      "paused_at_48k": 144000
+    },
+    {
+      "canvas": "portrait",
+      "clip": 1,
+      "duration_48k": 288864,
+      "highlight_frames": 105,
+      "muted": true,
+      "paused_at_48k": 144000
+    }
+  ],
+  "regression": {
+    "bookmarks": {
+      "duplicate_refused": true,
+      "future_clock_refused": true,
+      "invalid_note_refused": true,
+      "marks": [
+        {
+          "at_ms": 800,
+          "category": "product",
+          "decoded_frames": 37,
+          "number": 1,
+          "part": 1,
+          "remuxed": false,
+          "run": 1,
+          "source_error_ms": 0
+        },
+        {
+          "at_ms": 534,
+          "category": "interaction",
+          "decoded_frames": 29,
+          "number": 2,
+          "part": 2,
+          "remuxed": false,
+          "run": 1,
+          "source_error_ms": 0.66700000000003
+        },
+        {
+          "at_ms": 667,
+          "category": "highlight",
+          "decoded_frames": 33,
+          "number": 3,
+          "part": 3,
+          "remuxed": false,
+          "run": 1,
+          "source_error_ms": 0.33299999999997
+        },
+        {
+          "at_ms": 866,
+          "category": "review",
+          "decoded_frames": 39,
+          "number": 4,
+          "part": 1,
+          "remuxed": true,
+          "run": 2,
+          "source_error_ms": 0.6669999999999163
+        }
+      ],
+      "other_room_denied": true,
+      "paused_and_stopped_refused": true,
+      "private_note_absent_from_status_and_export": true,
+      "stale_run_refused": true,
+      "stale_segment_refused": true,
+      "stale_session_refused": true
+    },
+    "rolling": {
+      "continuous_frames": 187,
+      "expired": 2,
+      "identical_video_packets": 37,
+      "kept": [
+        {
+          "audio_packets": 69,
+          "end": 1.48,
+          "end_delta_ms": 2.000333333333288,
+          "first_audio": 0.01,
+          "frames": 37,
+          "last_audio": 1.460667,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "duration": "1.480000",
+              "height": 720,
+              "r_frame_rate": "25/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "duration": "1.482000",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        },
+        {
+          "audio_packets": 69,
+          "end": 1.48,
+          "end_delta_ms": 8.000333333333293,
+          "first_audio": 0.016,
+          "frames": 37,
+          "last_audio": 1.466667,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "duration": "1.480000",
+              "height": 720,
+              "r_frame_rate": "25/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "duration": "1.488000",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        }
+      ]
+    },
+    "private_audio_restart": {
+      "continuous_windows": 34,
+      "frames": 175,
+      "recorded_bands": [
+        [
+          0.016888337104718404,
+          4096.0837796777,
+          0.15428549670357722
+        ],
+        [
+          0.06758816120813196,
+          4094.8965919776533,
+          0.2530212467596484
+        ],
+        [
+          0.01786988313589046,
+          4095.465764212641,
+          0.30897696975637456
+        ]
+      ]
+    },
+    "reordered_highlights": [
+      {
+        "all_packet_hashes_match": true,
+        "bytes": 25833,
+        "connection": 0,
+        "matched_decode_and_presentation_times": true,
+        "native_blocks_with_video": 20,
+        "range": {
+          "audio_delay": 4494,
+          "audio_end": 38286,
+          "audio_packets": 33,
+          "audio_rate": 44100,
+          "decode_start_90k": 90000,
+          "end_90k": 169200,
+          "frames": 20,
+          "from_ms": 531,
+          "last_picture_90k": 165600,
+          "payload_bytes": 23293,
+          "previous_key_90k": 7200,
+          "start_90k": 97200,
+          "to_ms": 1945
+        },
+        "stereo_44100": true
+      },
+      {
+        "all_packet_hashes_match": true,
+        "bytes": 27399,
+        "connection": 1,
+        "matched_decode_and_presentation_times": true,
+        "native_blocks_with_video": 20,
+        "range": {
+          "audio_delay": 4494,
+          "audio_end": 38286,
+          "audio_packets": 33,
+          "audio_rate": 44100,
+          "decode_start_90k": 90000,
+          "end_90k": 169200,
+          "frames": 20,
+          "from_ms": 531,
+          "last_picture_90k": 165600,
+          "payload_bytes": 24859,
+          "previous_key_90k": 7200,
+          "start_90k": 97200,
+          "to_ms": 1945
+        },
+        "stereo_44100": true
+      }
+    ]
+  }
+}

@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.129 Instant replay across recording splits
+
+[Source e0ac3f5](https://github.com/jihuisoftware/orange-streaming/commit/e0ac3f5c4cdb21ec8fca5d11addbb58671e792b5) · [Controls and local reproduction](instant-replay.md) · [Windows measurements and hashes](evidence/windows-0.2.129-instant-replay.json)
+
+- Operators can enable a 10, 15, 30 or 60 second buffer during local recording and press F4 to save the latest decodable passage as a separate MP4. Each new recording starts with caching off. The recording mix and canvas determine the replay. Ordinary file splits preserve continuity, while pause, disconnect and format changes invalidate earlier media.
+- A 25 fps landscape recording and a 30 fps portrait recording used two-second segments and kept one finalized segment each. The first saves lasted 9.840 and 6.018 seconds. The archive reopened both after rolling expiry and sought past the first split. The two receivers kept their connections. Checks covered 122 stream and 89 replay audio windows, keeping recording-only sound out of the stream and monitor-only sound out of the replay.
+- In an early external RTMP trial with B pictures, audio ended 151 and 103 ms before the final video coverage. The replay writer now stops before a video reference that needs more audio coverage and bounds AAC to the retained picture interval. The two packaged tests preserved 44.1 kHz stereo. Audio ended 19.274 and 10.158 ms after video, within one AAC packet. All 535 video packets across six replays matched their sources.
+- The default workspace suite passed 706 tests with 215 ignored. Five additional media tests, one native desktop archive test and four Node tests passed. Formatting and strict Clippy passed on Windows and both Mac targets. Built the portable directory, MSI and node ZIP and verified the manifest and matching node executables. Physical device and disk trials, platforms, long runs, installation, upgrades, physical nodes and native Mac acceptance remain open.
+
 ## 2026-12-27 · 0.2.128 Live recording bookmarks
 
 [Source e09f28d](https://github.com/jihuisoftware/orange-streaming/commit/e09f28dcfd9e426d1234c36ea3966bf71d8ddcd6) · [Controls and local reproduction](recording-bookmarks.md) · [Windows measurements and hashes](evidence/windows-0.2.128-recording-bookmarks.json)
