@@ -33,6 +33,76 @@ fn draw_until(panel: &mut History, ctx: &egui::Context, ready: impl Fn(&History)
     }
 }
 
+pub(crate) fn select_programme_version(root: &Path, id: &str) -> crate::programme::reuse::Review {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let mut archive = Archive::new(root, 1);
+    archive.history.refresh(&ctx, 1);
+    draw_until(&mut archive.history, &ctx, |h| h.detail.is_some());
+    assert_eq!(archive.history.detail.as_ref().unwrap().0, id);
+    let mut draw = |events| {
+        ctx.run(
+            egui::RawInput {
+                focused: true,
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960., 2600.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| archive.history.show(ui, 1));
+            },
+        )
+    };
+    draw(vec![]);
+    let pos = draw(vec![])
+        .shapes
+        .into_iter()
+        .find_map(|s| {
+            if let egui::Shape::Text(t) = s.shape
+                && t.galley.job.text == "核对并复用本场台词和动作"
+            {
+                let r = t.visual_bounding_rect().intersect(s.clip_rect);
+                return r.is_positive().then_some(r.center());
+            }
+            None
+        })
+        .expect("history should offer a script");
+    for pressed in [true, false] {
+        draw(vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            },
+        ]);
+    }
+    let review = archive.take_review().unwrap();
+    assert!(archive.take_review().is_none());
+    review
+}
+
+#[test]
+fn programme_versions_history_recognizes_an_opening_without_segments() {
+    let dir = tempfile::tempdir().unwrap();
+    let launch = Launch {
+        id: "b".repeat(32),
+        title: "Test".into(),
+        room_id: 1,
+        revision: 4,
+        actor_key: "orange-duck".into(),
+    };
+    let mut journal = Journal::begin(dir.path(), &launch, "scene", "Welcome", &[]).unwrap();
+    journal.close("operator_stop").unwrap();
+    let review = select_programme_version(dir.path(), &launch.id);
+    assert_eq!(review.source.opening, "Welcome");
+    assert!(review.source.items.is_empty());
+}
+
 #[test]
 fn studio_history_keeps_room_one_separate_and_redacts_reports() {
     let t = tempfile::tempdir().unwrap();

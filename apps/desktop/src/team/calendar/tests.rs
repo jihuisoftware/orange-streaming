@@ -89,6 +89,20 @@ fn preference_is_explicit_and_scoped_to_the_current_booking() {
     ctx.style_mut(|s| s.animation_time = 0.);
     let toggle = "本次优先由已安装该模型的执行端开播";
     let submit = "提交已保存版本 4 的播出排期";
+    editor.draft_changed(true);
+    let (unsaved, action) = frame(&ctx, &mut editor, &room, Role::Operator, vec![]);
+    assert!(action.is_none());
+    assert!(
+        !unsaved
+            .iter()
+            .any(|(label, _)| label == submit || label == "检查排期条件")
+    );
+    assert!(
+        unsaved
+            .iter()
+            .any(|(label, _)| label.contains("未提交的团队草稿"))
+    );
+    editor.draft_changed(false);
     let (empty, _) = frame(&ctx, &mut editor, &room, Role::Operator, vec![]);
     assert!(!empty.iter().any(|(label, _)| label == toggle));
     assert!(act(&ctx, &mut editor, &room, "完整本地标签，例如 demo:3b").is_none());

@@ -88,6 +88,12 @@ impl Archive {
             active: false,
         }
     }
+    pub(crate) fn take_review(&mut self) -> Option<crate::programme::reuse::Review> {
+        let picked = self.history.reuse.take()?;
+        self.visible = false;
+        self.history.stop_playback();
+        Some(picked)
+    }
     pub(crate) fn visible(&self) -> bool {
         self.visible
     }
@@ -120,6 +126,7 @@ impl Archive {
 
 #[derive(Default)]
 pub struct History {
+    pub(crate) reuse: Option<crate::programme::reuse::Review>,
     library: Library,
     search: String,
     recovery: recovery::Panel,
@@ -380,7 +387,8 @@ impl History {
             }
             if r.mode == "native"
                 || (r.mode == "scene"
-                    && (!r.rundown.items.is_empty()
+                    && (!r.opening.trim().is_empty()
+                        || !r.rundown.items.is_empty()
                         || !r.rundown.presenters.is_empty()
                         || !r.rundown.materials.cards.is_empty()))
             {
@@ -437,6 +445,26 @@ impl History {
                         }
                     },
                 );
+                if (!r.opening.trim().is_empty() || !r.rundown.items.is_empty())
+                    && ui.button("核对并复用本场台词和动作").clicked()
+                {
+                    let script =
+                        orange_program::rundown::reuse::Script::capture(&r.opening, &r.rundown);
+                    if script.valid_source() {
+                        let start = self
+                            .rows
+                            .iter()
+                            .find(|row| row.id == *id)
+                            .map_or(id.as_str(), |row| row.start.as_str());
+                        self.reuse = Some(crate::programme::reuse::Review::new(
+                            format!("{start} · 版本 {}", r.revision),
+                            script,
+                        ));
+                        ui.ctx().request_repaint();
+                    } else {
+                        self.error = "冻结的节目内容不完整，无法复用".into();
+                    }
+                }
                 if r.mode == "native"
                     && !self.library.studio()
                     && ui

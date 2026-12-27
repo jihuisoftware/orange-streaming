@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.146 交付状态
+# Orange Streaming · 0.2.147 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.147 adds [programme reuse](programme-versions.md) from local history and team bookings. Compare scripts, select an opening or individual items, and replace or append to the next draft. The team client and service use schema 24.
 
 Version 0.2.146 adds [timed presenter gestures](scripted-gestures.md) to openings and scheduled speech. Operators can override them live. Upgrade the team service, clients and all nodes before saving marked programmes. The database stays at schema 24.
 

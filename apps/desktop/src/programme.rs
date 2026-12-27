@@ -4,10 +4,12 @@ use eframe::egui;
 mod captions;
 pub(crate) mod gestures;
 mod materials;
+pub(crate) mod reuse;
 use orange_program::rundown::{AfterInsert, Kind, Rundown, Segment};
 
 #[derive(Default)]
 pub struct Editor {
+    changes: reuse::Changes,
     captions: captions::Editor,
     materials: materials::Materials,
     show_materials: bool,
@@ -31,12 +33,14 @@ impl Editor {
         playing: bool,
     ) -> Option<Audition> {
         let mut audition = None;
+        let reused = self.reuse(ui, &mut room.opening, &mut room.rundown);
         if self.edit(ui, &mut room.rundown, Some(playing), &mut |text| {
             audition = Some(match text {
                 Some(line) => Audition::Speak(line),
                 None => Audition::Stop,
             })
-        }) {
+        }) || reused
+        {
             self.status = match store.save(room) {
                 Ok(()) => format!("已保存 · 草稿版本 {}", room.revision),
                 Err(e) => format!("草稿未保存：{e}"),

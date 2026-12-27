@@ -1,6 +1,8 @@
 //! Versioned, serializable content shared by room drafts, frozen broadcasts and the playout engine.
 use serde::{Deserialize, Serialize};
 
+pub mod reuse;
+
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AfterInsert {
@@ -115,11 +117,14 @@ impl Rundown {
         if !(5..=180).contains(&self.insert_wait_secs) {
             return Err("插播等待上限应为 5 至 180 秒".into());
         }
-        if self.items.len() > Self::MAX {
+        Self::validate_items(&self.items, ready)
+    }
+    fn validate_items(items: &[Segment], ready: bool) -> Result<(), String> {
+        if items.len() > Self::MAX {
             return Err("一个节目单最多 64 段".into());
         }
         let mut size = 0;
-        for (i, s) in self.items.iter().enumerate() {
+        for (i, s) in items.iter().enumerate() {
             if !crate::gesture::script::valid(&s.gestures) {
                 return Err(format!("请检查第 {} 段的形象动作时间和数量", i + 1));
             }

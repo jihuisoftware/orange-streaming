@@ -403,6 +403,12 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
                 rooms,
             })
         }
+        Action::ProgrammeVersions { room, before } => Reply::ProgrammeVersions(
+            crate::schedule::versions::list(&tx, team, room, before).await?,
+        ),
+        Action::ProgrammeVersion { room, show } => {
+            Reply::ProgrammeVersion(crate::schedule::versions::get(&tx, team, room, show).await?)
+        }
         Action::Room { id } => Reply::Room(read_room(&tx, team, id).await?),
         Action::CreateRoom { request_id, draft } => {
             if !draft.validate()

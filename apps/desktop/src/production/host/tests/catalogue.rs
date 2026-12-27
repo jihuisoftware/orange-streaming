@@ -52,7 +52,7 @@ pub(super) fn click(ctx: &egui::Context, draft: &mut Draft, editor: &Editor, lab
     }
 }
 
-fn recorded_voice(file: &Path) -> (usize, i16) {
+pub(super) fn recorded_voice(file: &Path) -> (usize, i16) {
     let bin = path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
     let out = Command::new(bin)
         .args(["-nostdin", "-v", "error", "-xerror", "-i"])

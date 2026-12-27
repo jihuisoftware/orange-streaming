@@ -9,6 +9,7 @@ mod preview;
 mod quality;
 mod recovery;
 pub(crate) mod scenes;
+mod versions;
 use orange_program::team::*;
 use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use std::{
@@ -230,6 +231,8 @@ impl Local<'_> {
 
 pub struct Panel {
     programme: crate::programme::Editor,
+    versions: versions::Panel,
+    saved: Option<Draft>,
     presenter: crate::presenter::Editor,
     library: assets::Library,
     scenes: scenes::Library,
@@ -255,6 +258,8 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             programme: Default::default(),
+            versions: Default::default(),
+            saved: None,
             presenter: Default::default(),
             library: Default::default(),
             scenes: Default::default(),
@@ -327,6 +332,8 @@ impl Panel {
                     self.clear();
                 }
                 if e.status == Some(StatusCode::FORBIDDEN) {
+                    self.versions = Default::default();
+                    self.programme = Default::default();
                     self.members.clear();
                     self.issued = None;
                     self.last_check = Instant::now() - Duration::from_secs(6);
@@ -344,6 +351,11 @@ impl Panel {
                     self.schedule.invalidate_check();
                 }
                 if s.member.role == Role::Viewer {
+                    self.programme = Default::default();
+                    self.versions = Default::default();
+                    if let (Some(r), Some(saved)) = (&mut self.room, &self.saved) {
+                        r.draft.clone_from(saved);
+                    }
                     self.schedule.console = Default::default();
                 }
                 if s.member.role != Role::Admin {
@@ -363,6 +375,8 @@ impl Panel {
                     self.schedule = Default::default();
                 }
                 self.programme = Default::default();
+                self.versions = Default::default();
+                self.saved = Some(room.draft.clone());
                 self.room = Some(room);
                 self.create_id = None;
                 self.status.clear();
@@ -448,6 +462,18 @@ impl Panel {
                 self.status = "用量策略已保存，新排期使用新单价".into();
                 let page = self.billing.first_page();
                 self.send(ctx, page);
+            }
+            Ok(Reply::ProgrammeVersions(page)) => {
+                if !self.versions.accept(page) {
+                    self.status = "节目列表与所选房间不符，请重新读取".into();
+                }
+            }
+            Ok(Reply::ProgrammeVersion(edition)) => {
+                if let Some(review) = self.versions.review(edition) {
+                    self.programme.review(review);
+                } else {
+                    self.status = "节目版本与本次选择不符，请重新核对".into();
+                }
             }
             Ok(Reply::AnswerHistory(page)) => {
                 if !self.schedule.answers.receive(page) {
@@ -654,6 +680,17 @@ impl Panel {
                                 self.schedule.voice_inventory(r.id),
                             );
                         }
+                        if role != Role::Viewer {
+                            if let Some(read) = self.versions.show(ui, &s.rooms, r.id) {
+                                op = Some(read);
+                            }
+                            if self
+                                .programme
+                                .reuse(ui, &mut r.draft.opening, &mut r.draft.rundown)
+                            {
+                                self.status = "草稿已更改，核对后请保存团队草稿".into();
+                            }
+                        }
                         ui.push_id(("team-rundown", r.id), |ui| {
                             ui.collapsing("编辑团队节目单和动作", |ui| {
                                 self.programme
@@ -715,6 +752,8 @@ impl Panel {
                     {
                         copy = Some(Box::new(r.clone()));
                     }
+                    self.schedule
+                        .draft_changed(self.saved.as_ref() != Some(&r.draft));
                     if let Some(next) =
                         self.schedule
                             .show(ui, r, role, &mut self.status, &self.base, &self.token)

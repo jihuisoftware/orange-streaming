@@ -1,6 +1,7 @@
 pub(crate) mod dispatch;
 pub(crate) mod preflight;
 pub(crate) mod transfer;
+pub(crate) mod versions;
 use crate::store::{Api, audit, read_room};
 use axum::http::StatusCode;
 use orange_program::team::{Booking, Calendar, Route, Show};

@@ -270,6 +270,8 @@
 
 **0.2.146** · [Scripted gestures](scripted-gestures.md) follow each segment’s speech and picture timeline. Openings play once per run. The studio, Windows rooms and team bookings preserve action times through edits and playback. Operators can take priority and inspect what ran.
 
+**0.2.147** · [Programme versions](programme-versions.md) let the operator compare and reuse selected scripts and gestures from a local session or a booking in the same team. The destination retains its presenters, catalogue, output routes and review settings. The calendar flags unsaved changes before booking.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

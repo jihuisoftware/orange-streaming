@@ -2,6 +2,8 @@
 
 In 0.2.146 a presenter can greet, blink or end a gesture at chosen points in the room opening and each spoken item. A manual gesture has priority. The feature works with the existing speech and presenter lanes. Ordinary scenes, input relay and manual presenter controls do not require a script.
 
+[Reuse a programme](programme-versions.md) to bring the gestures and words of selected items into another draft. Check the duration again with the new presenter.
+
 ## Prepare the next show
 
 1. In the studio presenter notebook or a Windows room, write the opening and programme text. In a team draft, expand **编辑团队节目单和动作** and use **保存团队草稿** before booking. Update the service, clients and all nodes to 0.2.146 before using these fields. Database schema 24 is unchanged.
@@ -47,7 +49,7 @@ Use Windows x64 with the project FFmpeg tools, packaged workers, and a local Man
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.146/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.147/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- gestures::script:: --ignored --test-threads=1 --nocapture

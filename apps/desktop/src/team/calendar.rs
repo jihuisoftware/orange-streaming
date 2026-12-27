@@ -42,6 +42,7 @@ pub struct Editor {
     start: String,
     minutes: u32,
     check: check::Panel,
+    edited: bool,
     relocate: relocate::Panel,
     request: Option<Booking>,
     stop: Option<i64>,
@@ -64,6 +65,7 @@ impl Default for Editor {
                 .to_string(),
             minutes: 30,
             check: Default::default(),
+            edited: false,
             relocate: Default::default(),
             request: None,
             stop: None,
@@ -102,6 +104,12 @@ impl Editor {
     }
     pub fn clear_transfer(&mut self) {
         self.relocate = Default::default();
+    }
+    pub(super) fn draft_changed(&mut self, edited: bool) {
+        if edited && !self.edited {
+            self.check.invalidate_report();
+        }
+        self.edited = edited;
     }
     pub fn invalidate_check(&mut self) {
         self.check.invalidate_report();
@@ -181,7 +189,12 @@ impl Editor {
             });
         }
         if role != Role::Viewer {
-            if cal.routes.is_empty() {
+            if self.edited {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "本机有未提交的团队草稿。请先保存团队草稿或重新载入房间，再检查或提交新排期。",
+                );
+            } else if cal.routes.is_empty() {
                 ui.label("此房间尚未配置执行端。请在播出工作站载入该房间的推流配置。");
             } else {
                 egui::ComboBox::from_id_salt(("playout-route", room.id))

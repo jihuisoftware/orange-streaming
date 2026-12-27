@@ -344,6 +344,13 @@ impl Panel {
         }
         self.video_path = Some(video);
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn review_script(&mut self, review: crate::programme::reuse::Review) {
+        self.host.review(review);
+        if self.busy() || self.external {
+            self.note = "已选节目版本。请在停止输出并切回场景后，打开虚拟主持设置核对。".into();
+        }
+    }
     pub fn host_profile(&mut self, path: &std::path::Path) {
         self.host = host::Draft::open(path);
     }

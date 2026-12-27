@@ -357,6 +357,10 @@ impl Studio {
         #[cfg(any(windows, target_os = "macos"))]
         self.archive.show(ctx, self.production.busy());
         #[cfg(any(windows, target_os = "macos"))]
+        if let Some(review) = self.archive.take_review() {
+            self.production.review_script(review);
+        }
+        #[cfg(any(windows, target_os = "macos"))]
         {
             self.quick.show(ctx);
             self.notices.show(ctx);

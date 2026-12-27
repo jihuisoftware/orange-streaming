@@ -5,6 +5,7 @@ pub mod recovery;
 pub mod replies;
 pub mod shortlist;
 pub mod transfer;
+pub mod versions;
 use crate::rundown::Rundown;
 use serde::{Deserialize, Serialize};
 
@@ -56,7 +57,7 @@ pub struct RoomSummary {
     pub title: String,
     pub revision: i64,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
     pub title: String,
@@ -216,6 +217,14 @@ pub enum Action {
         revision: i64,
         policy: crate::usage::Policy,
     },
+    ProgrammeVersions {
+        room: i64,
+        before: Option<i64>,
+    },
+    ProgrammeVersion {
+        room: i64,
+        show: i64,
+    },
     AnswerHistory {
         id: i64,
         generation: i32,
@@ -297,6 +306,8 @@ impl Action {
             | Self::AnswerHistory { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
+            | Self::ProgrammeVersions { .. }
+            | Self::ProgrammeVersion { .. }
             | Self::CheckBooking { .. }
             | Self::ChooseAsset { .. }
             | Self::ChooseScenes { .. }
@@ -362,6 +373,8 @@ pub enum Reply {
         id: i64,
         generations: Vec<crate::usage::Detail>,
     },
+    ProgrammeVersions(versions::Page),
+    ProgrammeVersion(versions::Edition),
     AnswerHistory(answers::Page),
     Runs {
         id: i64,

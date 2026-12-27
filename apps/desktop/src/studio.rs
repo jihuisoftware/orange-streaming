@@ -587,6 +587,12 @@ impl eframe::App for Studio {
                     .as_ref()
                     .is_some_and(crate::relay::Relay::has_session),
             );
+            if let Some(review) = self.past.reuse.take() {
+                self.past.stop_playback();
+                self.editor.review(review);
+                self.view = View::Programme;
+                ctx.request_repaint();
+            }
             if let Some(template) = self.past.template.take() {
                 self.template = Some(template);
                 self.creating = true;

@@ -30,6 +30,8 @@ pub(super) mod replies;
 pub(super) mod scenes;
 #[path = "transfer.rs"]
 pub(super) mod transfer;
+#[path = "versions.rs"]
+pub(super) mod versions;
 #[path = "withdrawals.rs"]
 pub(super) mod withdrawals;
 

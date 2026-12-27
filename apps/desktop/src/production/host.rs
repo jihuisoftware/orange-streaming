@@ -205,6 +205,10 @@ impl Draft {
     pub(super) fn preferred_actor(&self) -> Option<&str> {
         self.plan.preferred_actor.as_deref()
     }
+    pub(super) fn review(&mut self, review: crate::programme::reuse::Review) {
+        self.programme.review(review);
+        self.visible = true;
+    }
     pub fn dirty(&self) -> bool {
         self.dirty
     }
@@ -323,6 +327,7 @@ impl Draft {
                     .desired_rows(2),
             )
             .changed();
+        changed |= self.programme.reuse(ui, &mut p.opening, &mut p.sheet);
         changed |= self.programme.edit(ui, &mut p.sheet, None, &mut |_| {});
         if changed {
             p.confirm_voice

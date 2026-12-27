@@ -3,6 +3,8 @@ use super::*;
 mod captions;
 mod catalogue;
 mod gestures;
+#[cfg(any(windows, target_os = "macos"))]
+mod reuse;
 use orange_avatar::Asset;
 use orange_program::{
     materials::Card,
