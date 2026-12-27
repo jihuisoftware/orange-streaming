@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.146 Scripted presenter gestures
+
+[Source 310baa3](https://github.com/jihuisoftware/orange-streaming/commit/310baa3ff23c62bf327d92f3a5e723813b56a8e0) · [Guide and reproduction](scripted-gestures.md) · [Windows measurements and hashes](evidence/windows-0.2.146-scripted-gestures.json)
+
+- Openings and individual speech segments can hold up to eight timed greetings, blinks or stops each. The editor keeps marks when reordering, restoring or updating a segment. Local drafts and team bookings freeze the times. The studio, room and team console show the latest cue result. Session history distinguishes an attempted cue from a returned frame.
+- The 25 fps layered presenter and 30 fps full-screen presenter ran through a pause, manual override and jump back to the same item. All 10 scheduled greetings appeared across the corresponding landscape and portrait receivers and MP4. The six outputs contained 1527 decoded pictures and 2604 AAC packets. The first matching greeting frame arrived within 40.00 ms on the programme clock. The pause shifted the remaining mark by 600.00 and 633.33 ms respectively. Four cues yielded to a manual gesture. The GLB opening-only test skipped an unsupported blink, played a greeting on the first frame at or after 451 ms and finished once with looping enabled.
+- A local two-node team exercise edited the room after booking, switched nodes and waited for an explicit segment choice. The replacement omitted the opening and executed the selected segment’s frozen 70 ms mark. PostgreSQL stayed at schema 24. The local database and Mandarin speech fixtures ran outside the sandbox.
+- Separate regression covered manual gestures with 2D, GLB and VRM presenters, presenter-free preview and output, and external RTMP relay. A 60-second outage on one local destination left the other with zero retries and maximum video and audio gaps of 40 ms and 22 ms. The recovered receiver decoded its first frame 4267 ms after the route reopened.
+- Windows x64 passed 812 default Rust tests (249 ignored), 4 Node tests and 22 additional integration tests. Formatting and strict Clippy passed on Windows with both Apple targets cross-checked. The portable package, unsigned MSI and node ZIP were built and checked. Physical devices, real accounts, separate machines, long runs, installation, signing and native macOS execution remain open.
+
 ## 2026-12-27 · 0.2.145 Live presenter gestures
 
 [Source bddcbe9](https://github.com/jihuisoftware/orange-streaming/commit/bddcbe9bb3fb59b1dff2888ce6fd440891fbba7e) · [Guide and reproduction](presenter-gestures.md) · [Windows measurements and hashes](evidence/windows-0.2.145-presenter-gestures.json)
