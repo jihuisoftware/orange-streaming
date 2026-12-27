@@ -42,7 +42,7 @@ The editor converts a preview drag through the fitted output rectangle, orientat
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.127/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.128/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 cargo test --locked --workspace --test interop -- effects::blackout:: --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- a_verified_local_video_provides_the_first_frame_on_both_canvases --ignored --test-threads=1 --nocapture

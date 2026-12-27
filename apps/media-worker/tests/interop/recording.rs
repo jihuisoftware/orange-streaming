@@ -3,6 +3,8 @@ use super::*;
 const ID: &str = "aaaabbbbccccdddd1111222233334444";
 #[path = "avc_ingest.rs"]
 mod avc_ingest;
+#[path = "bookmarks.rs"]
+mod bookmarks;
 #[path = "mp4.rs"]
 mod mp4;
 #[cfg(any(windows, target_os = "macos"))]

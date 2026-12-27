@@ -50,6 +50,7 @@ pub(super) struct Panel {
     saved: Option<PathBuf>,
     pub(super) replay: Option<PathBuf>,
     preview: bool,
+    pub(super) focus: Option<super::super::marks::Focus>,
 }
 
 impl Panel {
@@ -181,6 +182,18 @@ impl Panel {
     }
 
     pub(super) fn draw_selection(&self, ui: &egui::Ui, rect: egui::Rect, duration: u64) {
+        if let Some(mark) = self.focus
+            && duration > 0
+        {
+            let x = rect.left()
+                + rect.width()
+                    * ((mark.at_ms.saturating_mul(48)).min(duration) as f32 / duration as f32);
+            ui.painter().vline(
+                x,
+                rect.y_range(),
+                egui::Stroke::new(2.0_f32, ui.visuals().warn_fg_color),
+            );
+        }
         let Some(range) = &self.range else {
             return;
         };
@@ -208,6 +221,16 @@ impl Panel {
         };
         let end = frame.duration.div_ceil(48);
         let now = (frame.at / 48).min(end);
+        if let Some(mark) = self.focus
+            && self.range.is_none()
+        {
+            let Some(range) = mark.range(end) else {
+                ui.weak("标记超出该文件的可回放范围，请核对原分段和恢复副本");
+                self.focus = None;
+                return None;
+            };
+            self.change(range, revision);
+        }
         if self.range.is_none() {
             if ui.button("导出高光片段…").clicked() {
                 let start = if frame.ended {
@@ -238,6 +261,20 @@ impl Panel {
                     *self = Self::default();
                 }
             });
+            if let Some(mark) = self.focus {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(format!("标记 #{} · {}", mark.number, timestamp(mark.at_ms)));
+                    if ui.small_button("返回标记").clicked() {
+                        seek = Some(mark.at_ms * 48);
+                    }
+                    if self.pending.is_none()
+                        && ui.small_button("恢复标记选区").clicked()
+                        && let Some(r) = mark.range(end)
+                    {
+                        self.change(r, revision);
+                    }
+                });
+            }
             let Some(mut range) = self.range.clone() else {
                 return;
             };
@@ -325,6 +362,14 @@ impl Panel {
                     timestamp((s.end_90k - s.start_90k) / 90),
                     s.payload_bytes as f64 / 1048576.
                 ));
+                if let Some(m) = self.focus
+                    && !(s.start_90k..s.end_90k).contains(&(m.at_ms * 90))
+                {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        "实际片段未包含该标记，请调整起止点或前移到上个关键帧。",
+                    );
+                }
                 if s.start_90k > s.decode_start_90k {
                     ui.weak(format!(
                         "保留原录像的画面重排序时间，片头约 {} 毫秒后显示首帧。",

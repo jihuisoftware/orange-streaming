@@ -68,6 +68,7 @@ enum Action {
     StartRecording(Recording, Option<u64>),
     PauseRecording(bool, Option<u64>),
     StopRecording(Option<u64>),
+    MarkRecording(orange_sessions::marks::Request),
     TakeScene(u64, Scene, Transition),
     ViewerCheck(orange_program::viewing::Check),
     Review(u64, Option<String>),
@@ -236,7 +237,13 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "scene change pending" => "上一场景正在切换，请稍候",
             "recording changed" => "本场已经开始新一次录制，旧指令未执行，请核对录制状态",
             "recording busy" => "上一次录像尚未结束，请稍候再试",
-            "recording inactive" => "录像已停止，请重新开始录制",
+            "recording mark expired" => "录像画面时间已变化，请刷新后重新标记",
+            "recording inactive" => "录像状态已改变，请重新核对",
+            "recording segment changed" | "recording mark changed" => {
+                "录像分段或标记已变化，请核对后重试"
+            }
+            "invalid recording mark" => "请检查标记备注和本场标记数量",
+            "recording history unavailable" => "本场历史记录不可用或繁忙，标记未保存",
             "audio input already active" => "该音频设备已经接入本场",
             "monitor active" => "请先停止节目监听再更换系统声音",
             "audio input unavailable" | "invalid audio input" => "新音频设备不可用，请重新选择",
@@ -438,6 +445,7 @@ impl Manager {
                 json!({"command":"pause_recording","paused":paused})
             }
             Action::StopRecording(_) => json!({"command":"stop_recording"}),
+            Action::MarkRecording(mark) => json!({"command":"mark_recording","mark":mark}),
             Action::TakeScene(version, scene, transition) => {
                 let mut request = json!({"command":"take_scene","expected":version,"scene":scene,"captures":scene.bindings()});
                 if transition != Transition::default() {

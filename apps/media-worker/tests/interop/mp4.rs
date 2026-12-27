@@ -158,6 +158,7 @@ fn rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous() {
         s["destinations"][0]["state"] == "sending"
             && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 500
     });
+    let at_ms = super::bookmarks::mark(&addr, 0, 1, 1, "highlight");
     let active = wait(&addr, |s| {
         assert_ne!(s["recording"]["state"], "failed", "{s}");
         s["recording"]["parts"] == 3 && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 5400
@@ -193,6 +194,14 @@ fn rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous() {
     assert_eq!(std::fs::read(&retained).unwrap(), kept);
     let history = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 4);
+    assert_eq!(history.recording_marks.len(), 1);
+    assert_eq!(history.recording_marks[0].path, history.recordings[0].path);
+    assert_eq!(history.recording_marks[0].at_ms, at_ms);
+    assert!(history.recordings[0].expired);
+    eprintln!(
+        "Expired bookmark {}",
+        json!({"at_ms":at_ms,"part":1,"expired":true})
+    );
     let video = packets(&root.join("network.flv"), "v");
     assert!(
         video.len() > 140
@@ -501,6 +510,13 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                 .spawn()
                 .unwrap(),
         );
+        wait(&addr, |s| {
+            s["recording"]["parts"] == count
+                && s["recording"]["segment_video_ms"]
+                    .as_u64()
+                    .is_some_and(|v| v >= 700)
+        });
+        super::bookmarks::mark(&addr, count - 1, 1, count, "interaction");
         wait_exit(&mut sender);
         wait(&addr, |s| {
             assert_ne!(s["recording"]["state"], "failed", "{s}");
@@ -511,6 +527,7 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
     wait_exit(&mut worker);
     let history = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 2);
+    assert_eq!(history.recording_marks.len(), 2);
     let proof = evidence("mp4-external");
     for (i, part) in history.recordings.iter().enumerate() {
         assert!(part.complete);
@@ -542,6 +559,21 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                 .unwrap()
                 .windows(2)
                 .any(|w| w[0]["pts"].as_i64().unwrap() > w[1]["pts"].as_i64().unwrap())
+        );
+        let bookmark = &history.recording_marks[1 - i];
+        assert_eq!(bookmark.path, part.path);
+        assert_eq!(bookmark.part, i as u32 + 1);
+        let delta = p["packets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["pts"].as_u64().unwrap().abs_diff(bookmark.at_ms * 90))
+            .min()
+            .unwrap();
+        assert!(delta < 90);
+        eprintln!(
+            "RTMP bookmark {}",
+            json!({"part":bookmark.part,"at_ms":bookmark.at_ms,"nearest_pts_error_90k":delta,"reordered":true})
         );
         let mark = compare_mark(path, i == 0);
         highlight::verify_reordered(path, i);

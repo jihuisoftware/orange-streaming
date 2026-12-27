@@ -296,8 +296,11 @@ fn write_packets(
             if let Some(old) = part.take() {
                 old.finish(spec, shared, retained)?;
             }
+            let mut progress = shared.progress.lock().unwrap();
             if matches!(item, Item::Pause) {
-                shared.progress.lock().unwrap().pending_pauses -= 1;
+                progress.pending_pauses -= 1;
+            } else {
+                progress.pending_boundaries = progress.pending_boundaries.saturating_sub(1);
             }
             continue;
         };
@@ -383,7 +386,22 @@ fn write_packets(
         if first {
             p.path = Some(current.path.clone());
             p.parts = sequence;
+            p.latest_video_ms = None;
+            p.latest_video_at = None;
             p.writing = true;
+        }
+        if kind == 9 {
+            // Late AAC can still belong to the preceding file. Only the
+            // active video's presentation clock can advance a bookmark.
+            let time = if let Some(mux) = &current.mux {
+                mux.last_picture_ms()
+            } else {
+                super::marks::flv_picture_ms(elapsed, &payload)
+            };
+            if time > p.latest_video_ms {
+                p.latest_video_ms = time;
+                p.latest_video_at = Some(std::time::Instant::now());
+            }
         }
         p.bytes += buf.len() as u64;
         p.duration_ms += u64::from(current.duration - previous);

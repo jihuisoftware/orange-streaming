@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.127 交付状态
+# Orange Streaming · 0.2.128 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.128 adds [live recording bookmarks](recording-bookmarks.md). Mark an interaction, product demonstration or review point while recording. After the session, filter the local notes and open the matching segment at the saved picture time with an editable highlight range.
 
 Version 0.2.127 adds [highlight export](recording-highlights.md) to local recording review. Mark a range, check the actual first and last pictures, preview it muted and save a separate MP4 using the original encoded packets.
 

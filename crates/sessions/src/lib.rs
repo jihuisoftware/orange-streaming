@@ -2,6 +2,7 @@
 mod answers;
 pub mod background;
 pub mod connections;
+pub mod marks;
 mod resources;
 mod video_input;
 pub use video_input::CaptureSummary;
@@ -198,6 +199,7 @@ fn db(dir: &Path) -> Result<Connection> {
     db.execute_batch(trial::tracks::SCHEMA)?;
     db.execute_batch(answers::SCHEMA)?;
     db.execute_batch(replay::SCHEMA)?;
+    db.execute_batch(marks::SCHEMA)?;
     Ok(db)
 }
 fn lease(dir: &Path, id: &str) -> Result<File> {
@@ -714,6 +716,7 @@ enum Work {
     Entry(Entry),
     Resources(orange_program::resources::Minute),
     Recording(RecordingFile),
+    Bookmark(marks::Mark, mpsc::SyncSender<bool>),
     RecordingRun(RecordingRun),
     End(String),
 }
@@ -1034,6 +1037,7 @@ pub struct Record {
     pub replay_summary: replay::Summary,
     pub recording_runs: Vec<RecordingRun>,
     pub recordings: Vec<RecordingFile>,
+    pub recording_marks: Vec<marks::Mark>,
     pub copies: Vec<Recovered>,
     pub viewing: Vec<orange_program::viewing::Observation>,
     pub rundown: Rundown,
@@ -1167,6 +1171,7 @@ pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<
                 replay_summary: Default::default(),
                 recording_runs: vec![],
                 recordings: vec![],
+                recording_marks: vec![],
                 copies: vec![],
                 viewing: vec![],
                 rundown: Rundown::default(),
@@ -1191,6 +1196,7 @@ pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<
         record.rundown = serde_json::from_str(&contents)?;
     }
     record.replay_summary = replay::summary(&tx, id)?;
+    record.recording_marks = marks::load(&tx, id)?;
     record.answers = answers::recent(&tx, id, answer_page)?;
     record.trial = trial::load(&tx, id, record.lost)?;
     (record.resources, record.unreadable_resources) = resources::recent(&tx, id)?;
@@ -1421,6 +1427,7 @@ fn write_events(
         };
         let at = now();
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut confirmation = None;
         if let Some(Work::Entry(e)) = work {
             let target = e.target.as_deref().unwrap_or("");
             if let Some(o) = outputs.get_mut(target) {
@@ -1495,6 +1502,8 @@ fn write_events(
                     params![id, file.path],
                 )?;
             }
+        } else if let Some(Work::Bookmark(mark, reply)) = work {
+            confirmation = Some((reply, marks::save(&tx, id, mark)?));
         } else if let Some(Work::End(reason)) = work {
             for (key, o) in &mut outputs {
                 o.advance(at);
@@ -1520,5 +1529,8 @@ fn write_events(
             last_flush = Instant::now();
         }
         tx.commit()?;
+        if let Some((reply, accepted)) = confirmation {
+            let _ = reply.try_send(accepted);
+        }
     }
 }

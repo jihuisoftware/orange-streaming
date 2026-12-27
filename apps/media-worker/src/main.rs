@@ -106,6 +106,9 @@ enum Command {
         expected: u64,
         levels: orange_program::mix::Levels,
     },
+    MarkRecording {
+        mark: orange_sessions::marks::Request,
+    },
     StartRecording {
         #[serde(default)]
         expected_run: Option<u64>,
@@ -541,6 +544,10 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
+        Command::MarkRecording { mark } => match room.recorder.bookmark(mark) {
+            Ok(number) => serde_json::json!({"bookmark_queued":number}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
         Command::StartRecording {
             recording,
             expected_run,

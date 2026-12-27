@@ -135,6 +135,7 @@ pub(crate) struct Panel {
     timer: end_timer::Panel,
     scene_timers: scene_timers::Panel,
     ducking: crate::ducking::Live,
+    marks: crate::history::marks::Live,
     active: Option<worker::Run>,
     chat: chat::Desk,
     card_deck: card_deck::Panel,
@@ -274,6 +275,7 @@ impl Panel {
             timer: Default::default(),
             scene_timers: Default::default(),
             ducking: Default::default(),
+            marks: Default::default(),
             chat: Default::default(),
             card_deck: Default::default(),
             viewer: Default::default(),
@@ -1173,6 +1175,14 @@ impl Panel {
                 }
                 if let Some(e)=rec["error"].as_str(){ui.colored_label(ui.visuals().error_fg_color,e);}
             });
+            if let Some(mark) = self.marks.show(
+                ui,
+                s["session_id"].as_str(),
+                rec,
+                !self.ending && !run.stopping(),
+            ) {
+                run.send(json!({"command":"mark_recording","mark":mark}));
+            }
             dashboard::storage(ui, rec, status);
             if rec["can_redirect"] == true {
                 ui.weak("原录像正在收尾。请选其他目录重新录制。");

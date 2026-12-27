@@ -2,6 +2,7 @@ use eframe::egui;
 use orange_sessions::{Record, Summary};
 use std::sync::mpsc;
 pub(crate) mod calibration;
+pub(crate) mod marks;
 mod recovery;
 mod replays;
 pub(crate) mod review;
@@ -122,6 +123,7 @@ pub struct History {
     search: String,
     recovery: recovery::Panel,
     replays: replays::Panel,
+    marks: marks::Archive,
     replay_message: String,
     review: review::Panel,
     calibration: calibration::Panel,
@@ -501,6 +503,7 @@ impl History {
                     r.recordings.len(),
                     total as f64 / 1048576.
                 ));
+                self.marks.show(ui, id, r, ended, &mut self.review);
                 if ended {
                     self.recovery.inspect_session(ui, &r.recordings);
                 }

@@ -12,6 +12,7 @@ enum Mode {
 }
 
 pub(super) struct Panel {
+    marks: crate::history::marks::Live,
     reserve_mib: u32,
     rolling: bool,
     keep: u16,
@@ -24,6 +25,7 @@ pub(super) struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            marks: Default::default(),
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
             rolling: false,
             keep: 5,
@@ -234,6 +236,16 @@ impl Panel {
                 } else {
                     ui.weak("可在下方重新选择目录并开始录制，新录像将从关键帧开始。");
                 }
+            }
+            if let Some(mark) = self.marks.show(
+                ui,
+                s.session_id.as_deref(),
+                r,
+                !busy
+                    && action.is_none()
+                    && s.received.elapsed() < std::time::Duration::from_secs(3),
+            ) {
+                action = Some(Action::MarkRecording(mark));
             }
             if let Some(path) = r["path"].as_str() {
                 ui.horizontal_wrapped(|ui| {

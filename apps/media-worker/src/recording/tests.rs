@@ -130,6 +130,93 @@ fn private_audio_never_reaches_network_and_encoder_failure_never_substitutes_str
 }
 
 #[test]
+fn bookmarks_follow_the_active_video_clock_across_delayed_audio_and_disconnection() {
+    use orange_sessions::{
+        Journal, Launch,
+        marks::{Category, Request},
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Launch {
+        id: "d".repeat(32),
+        room_id: 1,
+        revision: 1,
+        title: "marker".into(),
+        actor_key: String::new(),
+    };
+    let mut journal = Journal::begin(tmp.path(), &s, "scene", "", &[]).unwrap();
+    let recorder = Arc::new(Recorder::new(Some(journal.reporter())));
+    let feed = Feed::new(recorder.clone(), Some(Canvas::Portrait));
+    headers(&feed);
+    recorder.start(spec(tmp.path())).unwrap();
+    let mark = |version, part| {
+        recorder.bookmark(Request {
+            run: 1,
+            part,
+            version,
+            seen_ms: 0,
+            category: Category::Highlight,
+            note: "private mark".into(),
+        })
+    };
+    let wait = |part: u32, at: u64| {
+        let limit = Instant::now() + Duration::from_secs(4);
+        loop {
+            let v = recorder.status();
+            assert!(!v.to_string().contains("private mark"));
+            if v["parts"] == part && v["segment_video_ms"] == at && v["bookmarks"]["ready"] == true
+            {
+                break;
+            }
+            assert!(Instant::now() < limit, "{v}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    assert!(mark(0, 1).is_err());
+    feed.send(packet(true, 700)).unwrap();
+    // A reference picture reaches 200 ms, then a B picture at 160 ms.
+    feed.send(Message::Video(
+        820,
+        Bytes::from_static(&[0x27, 1, 0, 0, 80, 1]),
+    ))
+    .unwrap();
+    feed.send(packet(false, 860)).unwrap();
+    feed.send(Message::Audio(1060, Bytes::from_static(&[0xaf, 1, 0])))
+        .unwrap();
+    wait(1, 200);
+    assert_eq!(mark(0, 1), Ok(1));
+    assert!(mark(0, 1).is_err());
+    wait(1, 200);
+    feed.send(packet(true, 2720)).unwrap();
+    feed.send(Message::Audio(2710, Bytes::from_static(&[0xaf, 1, 1])))
+        .unwrap();
+    feed.send(packet(false, 2800)).unwrap();
+    wait(2, 80);
+    assert_eq!(mark(1, 1), Err("recording segment changed"));
+    assert_eq!(mark(1, 2), Ok(2));
+    recorder.disconnected();
+    assert!(mark(2, 2).is_err());
+    feed.send(packet(true, 0)).unwrap();
+    feed.send(packet(false, 40)).unwrap();
+    wait(3, 40);
+    assert_eq!(mark(2, 3), Ok(3));
+    recorder.pause(true).unwrap();
+    assert!(mark(3, 3).is_err());
+    recorder.finish();
+    journal.close("operator_stop").unwrap();
+    let record = orange_sessions::record(tmp.path(), 1, &s.id).unwrap();
+    let marks = record
+        .recording_marks
+        .iter()
+        .rev()
+        .map(|m| (m.part, m.at_ms))
+        .collect::<Vec<_>>();
+    assert_eq!(marks, [(1, 200), (2, 80), (3, 40)]);
+    for m in &record.recording_marks {
+        assert_eq!(m.path, record.recordings[m.part as usize - 1].path);
+    }
+}
+
+#[test]
 fn independent_parts_start_at_keyframes_and_preserve_timestamps() {
     let dir = tempfile::tempdir().unwrap();
     let recorder = Arc::new(Recorder::default());

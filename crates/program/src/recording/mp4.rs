@@ -269,6 +269,17 @@ impl Mux {
         track.push(dts, sync, cts, data);
         Ok(())
     }
+    /// Called immediately after accepting a video packet. One millisecond
+    /// of upward rounding keeps a 30 fps seek on the intended picture.
+    pub fn last_picture_ms(&self) -> Option<u64> {
+        let sample = self.video.samples.last()?;
+        Some(
+            sample
+                .dts
+                .checked_add_signed(i64::from(sample.cts))?
+                .div_ceil(90),
+        )
+    }
     pub fn finish(mut self, out: &mut Vec<u8>) -> DurationPatch {
         self.flush(out);
         boxes::index(&self.index, out);

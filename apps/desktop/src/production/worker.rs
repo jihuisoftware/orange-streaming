@@ -176,8 +176,15 @@ impl Connection {
         let reply: Value = serde_json::from_str(&line).map_err(|_| BROKEN)?;
         if let Some(error) = reply.get("error") {
             return Err(match error.as_str() {
+                Some("recording mark expired") => "录像画面时间已变化，请刷新后重新标记",
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",
+                Some("recording segment changed" | "recording changed" | "recording inactive") => {
+                    "录像分段或状态已改变，请重新核对"
+                }
+                Some("invalid recording mark") => "请检查标记备注和本场标记数量",
+                Some("recording history unavailable") => "本场历史记录不可用或繁忙，标记未保存",
+                Some("recording mark changed") => "标记状态已变化，请查看最新标记",
                 Some("retry changed") => "这次重试等待已结束，请核对当前连接",
                 Some("publication review required" | "publish selection changed") => {
                     "节目、线路或确认时限已变化，请重新核对推流目标"

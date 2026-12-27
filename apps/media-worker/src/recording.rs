@@ -1,5 +1,6 @@
 //! The encoder never waits for file I/O. A slow recorder is closed rather
 //! than dropping individual dependent frames or blocking the RTMP senders.
+mod marks;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -85,6 +86,9 @@ struct Progress {
     // A pause stops admission immediately, but only the writer can
     // acknowledge that all earlier data and both parts have been sealed.
     pending_pauses: usize,
+    pending_boundaries: usize,
+    latest_video_ms: Option<u64>,
+    latest_video_at: Option<Instant>,
     in_flight: Option<Instant>,
     max_write_ms: u64,
     expired: u32,
@@ -96,6 +100,13 @@ struct Progress {
     free_bytes: Option<u64>,
     writing: bool,
     failure: Option<Issue>,
+}
+impl Progress {
+    fn mark_position(&self) -> Option<u64> {
+        self.latest_video_at
+            .filter(|at| at.elapsed() < std::time::Duration::from_secs(3))
+            .and(self.latest_video_ms)
+    }
 }
 #[derive(Default)]
 struct Shared {
@@ -172,6 +183,10 @@ struct Job {
     paused: bool,
 }
 impl Job {
+    fn boundary(&mut self) {
+        self.shared.progress.lock().unwrap().pending_boundaries += 1;
+        self.enqueue(Item::Boundary);
+    }
     fn finish_audio(&mut self) {
         let tail = std::mem::take(&mut self.tail);
         if self.tx.is_some() && tail.pending() {
@@ -223,7 +238,7 @@ impl Job {
             "pausing"
         } else if self.paused {
             "paused"
-        } else if p.writing && p.pending_pauses == 0 {
+        } else if p.writing && p.pending_pauses == 0 && p.pending_boundaries == 0 {
             "recording"
         } else {
             "waiting_keyframe"
@@ -248,6 +263,7 @@ impl Job {
             )
         });
         json!({"state":state, "canvas":self.spec.canvas, "parts":p.parts,
+             "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
              "queued_packets":if finished{0}else{self.shared.queued_packets.load(Ordering::Relaxed)},
@@ -265,6 +281,7 @@ impl Job {
 #[derive(Default)]
 pub struct Recorder {
     next: AtomicUsize,
+    marks: Mutex<marks::State>,
     #[cfg(test)]
     inject: Mutex<tests::Injection>,
     // At most one failed writer may finish in the background while its
@@ -410,12 +427,12 @@ impl Recorder {
             && !job.paused
         {
             job.tail = Default::default();
-            job.enqueue(Item::Boundary);
+            job.boundary();
         }
     }
     pub fn disconnected(&self) {
         if let Some(job) = self.job.lock().unwrap().as_mut() {
-            job.enqueue(Item::Boundary);
+            job.boundary();
         }
     }
     #[cfg(test)]
@@ -478,6 +495,9 @@ impl Recorder {
             return Value::Null;
         };
         let mut status = active.status();
+        if let Some(history) = &self.history {
+            status["bookmarks"] = self.marks.lock().unwrap().snapshot(history.status().0);
+        }
         let retiring = self.retiring.lock().unwrap();
         let older = retiring.as_ref().filter(|j| !j.thread.is_finished());
         if let Some(old) = older {
