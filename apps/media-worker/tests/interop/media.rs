@@ -1,3 +1,5 @@
+#[path = "fades.rs"]
+mod fades;
 #[path = "subtitles.rs"]
 mod subtitles;
 use super::pattern::{start_executable, wait_exit};

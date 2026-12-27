@@ -1,3 +1,4 @@
+mod fade;
 mod review;
 mod seek;
 mod trim;
@@ -353,10 +354,13 @@ impl Media {
                     if let Some(l) = scene.layers.iter_mut().find(|l| l.id == id && !l.locked)
                         && let Input::Media { clip } = &mut l.input
                     {
-                        if clip.file != file && (!clip.trim.full() || clip.subtitles.is_some()) {
+                        if clip.file != file
+                            && (!clip.trim.full() || clip.subtitles.is_some() || !clip.fades.off())
+                        {
                             clip.trim = Default::default();
                             clip.subtitles = None;
-                            self.notice = "已更换媒体，原有播放区间和字幕已移除。".into();
+                            clip.fades = Default::default();
+                            self.notice = "已更换媒体，原有播放区间、淡入淡出和字幕已移除。".into();
                         }
                         clip.file = file;
                         return Some(id);
@@ -422,6 +426,10 @@ impl Media {
         self.redraw = true;
         true
     }
+    pub fn presentation(&self, id: u32) -> (Option<u64>, u32) {
+        self.players.presentation(id)
+    }
+    #[cfg(test)]
     pub fn displayed_sample(&self, id: u32) -> Option<u64> {
         self.players.displayed_sample(id)
     }
@@ -547,6 +555,9 @@ impl Media {
                 });
                 clip_sends(ui, &mut clip.sends);
                 let reading = self.players.status_for(layer.id, clip);
+                ui.push_id(("media-fades", scene, layer.id), |ui| {
+                    fade::controls(ui, clip, reading.as_ref())
+                });
                 self.trim.show(ui, (scene, layer.id), clip, reading);
                 if clip.file.format.video() {
                     self.subtitle_controls(ui, scene, layer.id, clip, canvas)
@@ -775,6 +786,7 @@ pub(crate) fn transport(ui: &mut egui::Ui, p: &Playback, live: bool) -> Option<T
                 p.position as f64 / 48000.,
                 p.duration as f64 / 48000.
             ));
+            fade::status(ui, p);
             if !p.trim.full() {
                 ui.label(format!(
                     "选段 {} · 原片 {}",

@@ -117,11 +117,16 @@ impl Pair {
                     Compositor::at_resolution(scene, canvas, true, &pictures, self.resolution)?;
                 let size = c.size();
                 let mut pixels = vec![0; size[0] * size[1] * 4];
-                c.render_timed(0, &mut pixels, &video, |id| {
-                    scene
-                        .clips()
-                        .find(|(layer, _)| *layer == id)
-                        .map(|(_, clip)| clip.trim.start())
+                c.render_media(0, &mut pixels, &video, |id| {
+                    scene.clips().find(|(layer, _)| *layer == id).map_or(
+                        (None, 10_000),
+                        |(_, clip)| {
+                            (
+                                Some(clip.trim.start()),
+                                clip.fades.video.opacity(0, u64::MAX),
+                            )
+                        },
+                    )
                 });
                 Ok(Image { size, pixels })
             };

@@ -222,8 +222,8 @@ impl Prepared {
             Canvas::Landscape => &mut self.wide,
             Canvas::Portrait => &mut self.tall,
         }
-        .render_timed(sample, frame, &self.sampled.frames, |layer| {
-            self.players.displayed_sample(layer)
+        .render_media(sample, frame, &self.sampled.frames, |layer| {
+            self.players.presentation(layer)
         });
     }
 }

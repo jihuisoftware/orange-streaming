@@ -214,6 +214,8 @@
 
 **0.2.118** · [Recording timing checks](recording-timing.md) support local review after an interrupted or completed show. The desktop flags large intervals, reversed or duplicate timestamps, missing audio and unusual differences in track endings. Operators can prioritize affected segments for playback. Real capture and platform acceptance remain open.
 
+**0.2.119** · [Media layer fades](media-fades.md) follow the playback clock of a full file or a selected excerpt. Separate sound and picture settings travel with the scene and apply to rehearsal, recording and publication. Hardware and platform gates remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

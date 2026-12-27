@@ -58,6 +58,13 @@ impl Default for Delay {
     }
 }
 impl Delay {
+    /// Fork the pending samples at a scene handoff without allocating.
+    pub fn copy_from(&mut self, source: &Self) {
+        self.ring.copy_from_slice(&source.ring);
+        self.length = source.length;
+        self.valid = source.valid;
+        self.cursor = source.cursor;
+    }
     pub fn clear(&mut self) {
         self.cursor = 0;
         self.valid = 0;

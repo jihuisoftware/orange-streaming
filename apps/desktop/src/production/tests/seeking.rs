@@ -88,7 +88,7 @@ fn check_preview(ctx: &Context, editor: &mut Editor, ms: u64, channel: usize, su
     }
 }
 
-fn input(dir: &Path) -> Editor {
+fn input(dir: &Path, fade: bool) -> Editor {
     let store = ImageStore::new(&background::root());
     let file = dir.join("source.mp4");
     let status=Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}",std::env::consts::EXE_SUFFIX)))
@@ -117,9 +117,66 @@ fn input(dir: &Path) -> Editor {
     clip.stretch = true;
     let mut deck = Deck::default();
     let mut scene = Scene::new(1, "Seek fixture".into());
+    if fade {
+        scene.background = [0; 3];
+        clip.fades.video = orange_program::scene::media::Fade {
+            in_ms: 2000,
+            out_ms: 2000,
+        };
+    }
     scene.add(Input::Media { clip }).unwrap();
     deck.scenes[0] = scene;
     Editor::with_assets(deck, Ok(store)).independent()
+}
+
+#[test]
+#[ignore = "uses disposable studio storage, native decoder and FFmpeg"]
+fn preview_fade_obeys_trimmed_position_while_paused() {
+    let (dir, _, _) = prepare("fade-seek");
+    let ctx = Context::default();
+    let mut editor = input(&dir, true);
+    let saved = editor.saved_scenes();
+    let until = Instant::now() + Duration::from_secs(10);
+    while editor.ready().is_none() {
+        draw(&ctx, &mut editor, vec![]);
+        assert!(Instant::now() < until);
+        thread::sleep(Duration::from_millis(20));
+    }
+    click(&ctx, &mut editor, "精确定位…");
+    let mut samples = vec![];
+    for (name, ms, c, expected) in [
+        ("到入点", 1000u64, 0, 0u8),
+        ("+1 秒", 2000, 0, 127),
+        ("+1 秒", 3000, 0, 254),
+        ("到末尾", 28999, 2, 0),
+        ("−1 秒", 27999, 2, 127),
+        ("−1 秒", 26999, 2, 254),
+    ] {
+        click(&ctx, &mut editor, name);
+        let until = Instant::now() + Duration::from_secs(8);
+        loop {
+            draw(&ctx, &mut editor, vec![]);
+            if let Some((at, pixels)) = editor.preview_samples(1)
+                && editor.ready().is_some()
+                && at == ms * 48
+            {
+                let observed = pixels[0][c];
+                assert!(
+                    expected.abs_diff(observed) < 6,
+                    "at {ms}ms {observed} vs {expected}"
+                );
+                samples.push((ms, observed));
+                break;
+            }
+            assert!(Instant::now() < until, "seek {ms}");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    assert_eq!(saved, editor.saved_scenes());
+    println!(
+        "Preview fade evidence {}",
+        json!({"samples":samples,"saved_unchanged":true})
+    );
 }
 
 fn decoded(path: &Path, args: &[&str]) -> Vec<u8> {
@@ -196,7 +253,7 @@ fn draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead() {
     for rate in [Rate::Fps25, Rate::Fps30] {
         let (dir, _, mut panel) = prepare(&format!("draft-seek-{}", rate.fps()));
         let ctx = Context::default();
-        let mut editor = input(&dir);
+        let mut editor = input(&dir, false);
         let saved = editor.saved_scenes();
         let until = Instant::now() + Duration::from_secs(10);
         while editor.ready().is_none() {

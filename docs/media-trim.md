@@ -12,6 +12,8 @@ Orange Streaming 0.2.114 lets each local MP4, WAV, M4A or MP3 layer play a chose
 
 Changing a range stops local media audition. Replacing the media with different content clears the playback range and any linked [SRT file](media-subtitles.md). The Windows [operator handbook](../packaging/windows/studio.md#设置素材播放区间) covers the same controls.
 
+[Audio and picture fades](media-fades.md) use the in and out points of the excerpt. They do not change its length.
+
 ## What follows the edit
 
 | Consumer | Behaviour |
@@ -44,7 +46,7 @@ Run `cargo test --workspace --locked` for time parsing, range bounds, layer edit
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.118/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.119/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles:: --ignored --test-threads=1 --nocapture
 ```
 

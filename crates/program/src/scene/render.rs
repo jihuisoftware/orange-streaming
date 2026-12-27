@@ -220,7 +220,7 @@ impl Compositor {
                 columns,
                 rows,
                 surface,
-                opacity: opacity.into(),
+                opacity: u32::from(opacity) * 100,
             });
         }
         bands.sort_unstable();
@@ -260,6 +260,18 @@ impl Compositor {
         frames: &Frames,
         playhead: impl Fn(u32) -> Option<u64>,
     ) {
+        self.render_media(sample, rgba, frames, |id| (playhead(id), 10_000));
+    }
+
+    /// The clock and opacity must be evaluated even for a cached bitmap.
+    /// The latter scales both the picture and its attached subtitles.
+    pub fn render_media(
+        &mut self,
+        sample: u64,
+        rgba: &mut [u8],
+        frames: &Frames,
+        presentation: impl Fn(u32) -> (Option<u64>, u32),
+    ) {
         let mut changed = false;
         for layer in &mut self.layers {
             let Some((id, layout, fit)) = layer.live else {
@@ -285,12 +297,13 @@ impl Compositor {
                 );
                 layer.mask = layer.effects.mask(layer.columns.len(), layer.rows.len());
             }
+            let (playhead, factor) = presentation(id);
+            let opacity = (u32::from(layout.opacity) * factor.min(10_000) + 50) / 100;
+            changed |= layer.opacity != opacity;
+            layer.opacity = opacity;
             // The same decoded texture can cover several different cues.
             if let Some(text) = &mut layer.subtitle {
-                changed |= text.update(
-                    next.and_then(|_| playhead(id)),
-                    [layer.columns.len(), layer.rows.len()],
-                );
+                changed |= text.update(next.and(playhead), [layer.columns.len(), layer.rows.len()]);
             }
             if same {
                 continue;
@@ -430,11 +443,12 @@ impl Compositor {
 #[inline]
 fn blend(dest: &mut [u8; 4], pixel: [u8; 4], opacity: u32) {
     let alpha = u32::from(pixel[3]) * opacity;
-    if alpha == 25500 {
+    if alpha == 2_550_000 {
         *dest = pixel;
     } else if alpha != 0 {
         for (d, src) in dest[..3].iter_mut().zip(pixel) {
-            *d = ((u32::from(src) * alpha + u32::from(*d) * (25500 - alpha) + 12750) / 25500) as u8;
+            *d = ((u32::from(src) * alpha + u32::from(*d) * (2_550_000 - alpha) + 1_275_000)
+                / 2_550_000) as u8;
         }
     }
 }
@@ -443,6 +457,41 @@ fn blend(dest: &mut [u8; 4], pixel: [u8; 4], opacity: u32) {
 mod tests {
     use super::*;
     use crate::scene::{Deck, Rect};
+
+    #[test]
+    fn changing_only_media_opacity_repaints_a_cached_frame_on_each_canvas() {
+        use crate::scene::media::{Clip, Format, MediaFile};
+        let mut s = Scene::new(1, "test".into());
+        s.background = [20, 20, 20];
+        let mut clip = Clip::new(MediaFile {
+            format: Format::Mp4,
+            digest: "c".repeat(64),
+        });
+        clip.stretch = true;
+        s.add(Input::Media { clip }).unwrap();
+        s.layers[0].portrait.opacity = 50;
+        let frames = Frames::from([(
+            1,
+            Arc::new(image::RgbaImage::from_pixel(
+                1,
+                1,
+                image::Rgba([220, 220, 220, 255]),
+            )),
+        )]);
+        for (canvas, half, full) in [(Canvas::Landscape, 120, 220), (Canvas::Portrait, 70, 120)] {
+            let mut mix = Compositor::prepare(&s, canvas, true).unwrap();
+            let mut out = vec![0; 320 * 180 * 4];
+            for (factor, expected) in [(0, 20), (5000, half), (10000, full), (0, 20)] {
+                mix.render_media(0, &mut out, &frames, |_| (Some(0), factor));
+                assert!(
+                    out.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .all(|p| *p == [expected, expected, expected, 255])
+                );
+            }
+        }
+    }
 
     #[test]
     fn presenter_alpha_and_layout_opacity_preserve_background_and_foreground() {

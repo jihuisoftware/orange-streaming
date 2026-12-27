@@ -174,6 +174,8 @@ struct Player {
     /// Image time can differ from the decoder's own position while
     /// following another layout across a transition.
     displayed_sample: Option<u64>,
+    displayed_opacity: u32,
+    fresh: bool,
     rx: Receiver<(u64, Result<Block>)>,
     requests: Arc<Requests>,
     seeking: Option<Selection>,
@@ -222,6 +224,8 @@ impl Player {
             audio: Box::new([0; SAMPLES]),
             follow: None,
             displayed_sample: None,
+            displayed_opacity: 10_000,
+            fresh: false,
             rx,
             requests,
             seeking: None,
@@ -263,19 +267,39 @@ impl Player {
             Transport::Route { sends } => self.clip.sends = sends,
         }
     }
-    fn prepare_audio(&mut self, fresh: bool, ms: u16) {
+    fn prepare_audio(&mut self, shared: Option<&Self>, ms: u16) {
         self.audio.fill(0);
-        if self.paused || self.failure.is_some() || self.buffering {
+        let (block, fresh, silent) = match shared {
+            Some(p) => (
+                p.current.as_ref(),
+                p.fresh,
+                p.paused || p.failure.is_some() || p.buffering,
+            ),
+            None => (
+                self.current.as_ref(),
+                self.fresh,
+                self.paused || self.failure.is_some() || self.buffering,
+            ),
+        };
+        if silent {
             self.delay.clear();
             return;
         }
-        if fresh && let Some(block) = &self.current {
+        if fresh && let Some(block) = block {
             let n = if self.clip.repeat {
                 self.samples
             } else {
                 (block.duration - block.start).min(self.samples as u64) as usize
             };
             self.audio[..n].copy_from_slice(&block.pcm[..n]);
+            self.clip.fades.audio.apply(
+                &mut self.audio[..n],
+                block.start,
+                block.duration,
+                block
+                    .duration
+                    .min(block.file_duration.saturating_sub(self.clip.trim.start())),
+            );
         }
         // A natural end drains the remaining delayed samples. Pause, restart
         // and decoder failure discard only this source's pending audio.
@@ -345,6 +369,7 @@ impl Player {
         let block = self.current.as_ref();
         let pending = self.seeking;
         Playback {
+            fades: self.clip.fades,
             trim: self.clip.trim,
             file_duration: block.map_or_else(
                 || pending.map_or(0, |s| s.file_duration),
@@ -478,6 +503,11 @@ impl Players {
     pub fn displayed_sample(&self, layer: u32) -> Option<u64> {
         self.0.get(&layer)?.displayed_sample
     }
+    pub fn presentation(&self, layer: u32) -> (Option<u64>, u32) {
+        self.0.get(&layer).map_or((None, 10_000), |p| {
+            (p.displayed_sample, p.displayed_opacity)
+        })
+    }
     pub fn status_for(&self, layer: u32, clip: &Clip) -> Option<Playback> {
         self.0
             .get(&layer)
@@ -517,6 +547,9 @@ impl Players {
             std::mem::swap(&mut old.clip, &mut next.clip);
             old.previous_sends = next.previous_sends;
             old.skip = next.skip;
+            // Both layouts share decode position but may have different
+            // fades. Start with identical delayed history on both sides.
+            old.delay.copy_from(&next.delay);
             old.follow = Some(id);
         }
     }
@@ -579,16 +612,16 @@ impl Players {
             player.skip = player.skip.map(|n| n.saturating_sub(N));
             frames.remove(&id);
             let tick = clock / N as u64;
-            let source = if let Some(other) = player.follow {
+            let shared = if let Some(other) = player.follow {
                 let Some(shared) = incoming.and_then(|p| p.0.get(&other)) else {
                     continue;
                 };
-                shared
+                Some(shared)
             } else {
                 match player.advance(tick) {
                     Ok(fresh) => {
-                        player.prepare_audio(fresh, delay_ms);
-                        &*player
+                        player.fresh = fresh;
+                        None
                     }
                     Err(e) => {
                         player.failure = Some(e);
@@ -597,6 +630,8 @@ impl Players {
                     }
                 }
             };
+            player.prepare_audio(shared, delay_ms);
+            let source = shared.unwrap_or(&*player);
             let Some(block) = &source.current else {
                 continue;
             };
@@ -610,9 +645,15 @@ impl Players {
             }
             let displayed = (!source.ended && block.frame.is_some())
                 .then_some(player.clip.trim.start() + block.start);
+            let fade = player.clip.fades.video;
+            let opacity = if source.ended {
+                if fade.out_ms > 0 { 0 } else { 10_000 }
+            } else {
+                fade.opacity(block.start, block.duration)
+            };
             let gain = player.clip.audio.gain();
             if !source.paused
-                && (!source.ended || source.audio.iter().any(|&s| s != 0))
+                && (!source.ended || player.audio.iter().any(|&s| s != 0))
                 && gain != 0
             {
                 let mut peak = 0;
@@ -620,7 +661,7 @@ impl Players {
                     if !sends[n] || !heard.insert((n, player.clip.source_key())) {
                         continue;
                     }
-                    for (out, &sample) in bus[skip[n]..].iter_mut().zip(&source.audio[skip[n]..]) {
+                    for (out, &sample) in bus[skip[n]..].iter_mut().zip(&player.audio[skip[n]..]) {
                         let scaled = i32::from(sample) * gain / 100;
                         peak = peak.max(scaled.unsigned_abs() as u16);
                         *out += scaled;
@@ -629,6 +670,7 @@ impl Players {
                 player.peak = peak;
             }
             player.displayed_sample = displayed;
+            player.displayed_opacity = opacity;
         }
     }
 }
@@ -667,6 +709,8 @@ mod tests {
             audio: Box::new([0; SAMPLES]),
             follow: None,
             displayed_sample: None,
+            displayed_opacity: 10_000,
+            fresh: false,
             rx,
             requests: Arc::new(Requests::default()),
             seeking: None,
@@ -838,6 +882,72 @@ mod tests {
         assert_eq!(next.statuses()[0].position, 0);
         assert!(!next.statuses()[0].finished);
     }
+    #[test]
+    fn separate_fades_follow_one_decoder_and_keep_pending_samples_across_a_take() {
+        use orange_program::scene::media::Fade;
+        let mut outgoing = Players(BTreeMap::from([(1, track(true))]));
+        let mut incoming = Players(BTreeMap::from([(7, track(true))]));
+        let mut left = Frames::new();
+        let mut right = Frames::new();
+        outgoing.sample_outputs(0, &mut left, &mut [[0; SAMPLES]; 3], None, 10);
+        let clip = &mut incoming.0.get_mut(&7).unwrap().clip;
+        clip.fades.audio = Fade {
+            in_ms: 10,
+            out_ms: 10,
+        };
+        clip.fades.video = Fade {
+            in_ms: 0,
+            out_ms: 20,
+        };
+        clip.sends.monitor = false;
+        incoming.continue_from(&mut outgoing);
+        let mut old = [[0; SAMPLES]; 3];
+        let mut new = [[0; SAMPLES]; 3];
+        incoming.sample_outputs(1920, &mut right, &mut new, None, 10);
+        outgoing.sample_outputs(1920, &mut left, &mut old, Some(&incoming), 10);
+        assert!(Arc::ptr_eq(&left[&1], &right[&7]));
+        assert_eq!(outgoing.presentation(1), (Some(1920), 10_000));
+        assert_eq!(incoming.presentation(7), (Some(1920), 6031));
+        assert_eq!(new[0], new[1]);
+        assert_eq!(new[2], [0; SAMPLES]);
+        assert_eq!(&new[0][..480], &[10; 480]);
+        assert_eq!(&old[0][..480], &[10; 480]);
+        assert!(old[0][480..].iter().all(|n| *n == 20));
+        // After 480 delayed samples, the first loop has 580 samples left.
+        assert_eq!(new[0][480], 20);
+        assert_eq!(new[0][819], 10);
+        assert_eq!(&new[0][1059..1061], &[0, 0]);
+        assert_eq!(new[0][1300], 10);
+        assert_eq!(new[0][1540], 20);
+    }
+
+    #[test]
+    fn paused_picture_keeps_its_fade_and_an_invisible_end_does_not_flash_back() {
+        let mut player = track(false);
+        player.clip.hide_at_end = false;
+        player.clip.fades.video.in_ms = 10;
+        player.clip.fades.video.out_ms = 20;
+        player.clip.fades.audio.out_ms = 20;
+        let mut players = Players(BTreeMap::from([(1, player)]));
+        let mut frames = Frames::new();
+        players.sample(0, &mut frames, &mut [0; SAMPLES]);
+        assert_eq!(players.presentation(1), (Some(0), 0));
+        let mut pcm = [0; SAMPLES];
+        players.sample(1920, &mut frames, &mut pcm);
+        assert_eq!(players.presentation(1), (Some(1920), 6031));
+        assert_eq!(pcm[0], 12);
+        assert!(pcm[579..].iter().all(|v| *v == 0));
+        players.control(1, Transport::Pause);
+        let mut silent = [0; SAMPLES];
+        players.sample(3840, &mut frames, &mut silent);
+        assert_eq!(players.presentation(1), (Some(1920), 6031));
+        assert_eq!(silent, [0; SAMPLES]);
+        players.control(1, Transport::Play);
+        players.sample(5760, &mut frames, &mut silent);
+        assert!(frames.contains_key(&1));
+        assert_eq!(players.presentation(1), (None, 0));
+    }
+
     #[test]
     fn shared_file_across_transition_advances_once_and_retains_distinct_faders() {
         let mut a = Players(BTreeMap::from([(1, track(true))]));

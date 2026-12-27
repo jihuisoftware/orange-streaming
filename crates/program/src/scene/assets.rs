@@ -421,6 +421,16 @@ mod subtitle_tests {
                         .all(|&y| (y < h / 2) == (canvas == Canvas::Landscape))
                 );
                 let still = pixels.clone();
+                mixer.render_media(1920, &mut pixels, &frames, |_| (Some(80 * 48), 0));
+                assert!(
+                    pixels
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .all(|p| p[..3] == scene.background)
+                );
+                mixer.render_media(1920, &mut pixels, &frames, |_| (Some(80 * 48), 5000));
+                assert!(pixels.as_chunks::<4>().0.iter().all(|p| p[0] < 150));
                 mixer.render_timed(48_000, &mut pixels, &frames, |_| Some(80 * 48));
                 assert_eq!(still, pixels);
                 mixer.render_timed(50_000, &mut pixels, &frames, |_| Some(160 * 48));

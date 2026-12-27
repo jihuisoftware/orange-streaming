@@ -750,8 +750,8 @@ impl Editor {
                 };
             let size = mixer.size();
             let mut pixels = vec![0; size[0] * size[1] * 4];
-            mixer.render_timed(sample, &mut pixels, &self.capture.frames.frames, |id| {
-                self.media.displayed_sample(id)
+            mixer.render_media(sample, &mut pixels, &self.capture.frames.frames, |id| {
+                self.media.presentation(id)
             });
             if let Err(e) = self.host.credit(scene, self.canvas, size, &mut pixels) {
                 self.render_error = Some(e);
@@ -771,8 +771,8 @@ impl Editor {
         let p = self.preview.as_mut().unwrap();
         if self.media.take_redraw() || p.tick != tick {
             p.mixer
-                .render_timed(sample, &mut p.pixels, &self.capture.frames.frames, |id| {
-                    self.media.displayed_sample(id)
+                .render_media(sample, &mut p.pixels, &self.capture.frames.frames, |id| {
+                    self.media.presentation(id)
                 });
             if let Err(e) = self
                 .host

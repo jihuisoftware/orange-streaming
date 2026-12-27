@@ -313,6 +313,7 @@ mod tests {
 
     fn media() -> Playback {
         Playback {
+            fades: Default::default(),
             trim: Default::default(),
             file_duration: 44760,
             sends: None,

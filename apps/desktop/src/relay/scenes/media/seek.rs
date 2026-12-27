@@ -188,6 +188,7 @@ mod interaction {
             end_ms: Some(29000),
         };
         let status = Playback {
+            fades: Default::default(),
             trim: clip.trim,
             file_duration: 32 * 48000,
             layer: 2,
