@@ -199,6 +199,7 @@ fn one_mandarin_utterance_drives_both_native_previews() {
                 blink: false,
                 greeting: false,
                 greeting_ms: 0,
+                greeting_strength: None,
             };
             let neutral = worker.frame(cue(0, 0)).await.unwrap().image;
             let voiced = worker.frame(cue(peak.0, peak.1)).await.unwrap().image;

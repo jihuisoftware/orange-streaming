@@ -4,6 +4,8 @@ Orange Streaming 0.2.134 lets the presenter use a larger two-line caption on a p
 
 ## Set up a show
 
+[Presenter gestures](presenter-gestures.md) leave the caption source and speech timing unchanged.
+
 1. Open **虚拟主持** in the independent studio or **节目编排** in a Windows room. Under **播报顺序**, enable **画面显示播报字幕和商品段标题** and expand **字幕排版与预览**.
 2. Select **横屏字幕** or **竖屏字幕** to edit one canvas. **大字双行** sets two large yellow lines on a dark background. **留出右下角** uses a left-aligned layout with extra space at the right and bottom. Both presets replace the selected canvas settings.
 3. Choose the line count, text size, margins, alignment and colours. Clear **显示商品标题** on a canvas that should carry speech alone. A product heading uses the left margin and its own top margin and font size. Copying settings replaces the other canvas's style. Reset affects only the selected canvas.
@@ -45,7 +47,7 @@ Use the matching Windows portable workers, a local Mandarin voice and FFmpeg. Th
 cargo test --locked --workspace -- captions::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.144/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.145/orange-media-worker.exe).Path
 cargo test --locked --workspace --test interop -- captions::caption_layout --ignored --test-threads=1 --nocapture
 ```
 

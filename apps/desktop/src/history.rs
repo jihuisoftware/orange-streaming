@@ -689,6 +689,16 @@ impl History {
                         } else {
                             ui.weak("自动切场记录不可读");
                         }
+                    } else if kind == "presenter_gesture" {
+                        if let Ok(event) =
+                            serde_json::from_str::<orange_program::gesture::Event>(detail)
+                            && event.valid()
+                            && event.end_48k.is_some()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("形象动作记录不可读");
+                        }
                     } else if kind == "media_cue" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::scene::media::cue::Event>(detail)
@@ -782,6 +792,8 @@ fn label(value: &str) -> &str {
         "operator_stop" => "手动下播",
         "timer_stop" => "定时结束",
         "playlist_stop" => "轮播结束后自动下播",
+        "presenter_gesture" => "形象动作",
+        "media_cue" => "素材定位",
         "layer_mix" => "现场图层",
         "slideshow" => "图片轮播",
         "scene_text" => "播出文字",

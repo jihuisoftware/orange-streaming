@@ -23,11 +23,32 @@ pub struct Frame {
     pub pid: u32,
     pub sample: u64,
     pub mouth: u8,
+    pub gestures: crate::Gestures,
+    pub greeting: bool,
+    pub blink: bool,
+    strength: Option<u8>,
     at: Instant,
     neutral: Arc<RgbaImage>,
 }
 
 impl Frame {
+    /// Suppress a delayed action picture once the programme has ended
+    /// that action. Never resurrect an older speaking mouth on a stop.
+    pub fn for_live(&self, requested: FrameRequest, earliest: u64) -> (Arc<RgbaImage>, bool) {
+        if self.mouth != 0 && requested.mouth == 0
+            || self.greeting && (!requested.greeting || self.sample < earliest)
+            || self.blink && !requested.blink
+        {
+            return (self.neutral.clone(), false);
+        }
+        (
+            self.image.clone(),
+            self.sample >= earliest
+                && self.strength != Some(0)
+                && self.greeting == requested.greeting
+                && self.blink == requested.blink,
+        )
+    }
     pub fn for_mouth(&self, mouth: u8) -> Arc<RgbaImage> {
         if mouth == 0 && self.mouth != 0 {
             self.neutral.clone()
@@ -36,6 +57,8 @@ impl Frame {
         }
     }
 }
+#[cfg(test)]
+mod tests;
 type Response = std::result::Result<Frame, &'static str>;
 pub struct Feed {
     requests: watch::Sender<FrameRequest>,
@@ -48,6 +71,7 @@ pub fn pose(sample: u64, mouth: u8) -> FrameRequest {
         blink: sample % 172800 >= 167040,
         greeting: false,
         greeting_ms: 0,
+        greeting_strength: None,
     }
 }
 impl Feed {
@@ -158,6 +182,8 @@ async fn render(
         .as_str()
         .map(|text| Credit::new(text.into()).map(Arc::new))
         .transpose()?;
+    let gestures =
+        serde_json::from_value::<crate::Gestures>(h["gestures"].clone()).unwrap_or_default();
     let mut neutral = None;
     loop {
         let first = neutral.is_none();
@@ -201,6 +227,10 @@ async fn render(
             pid,
             sample: stamp,
             mouth: request.mouth,
+            gestures,
+            greeting: request.greeting,
+            blink: request.blink,
+            strength: request.greeting_strength,
             at: Instant::now(),
         })));
     }

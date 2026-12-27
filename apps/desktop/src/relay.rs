@@ -59,6 +59,7 @@ enum StartSource {
 }
 
 enum Action {
+    Gesture(orange_program::gesture::Edit),
     EndTimer(orange_program::end_timer::Edit),
     LayerMix(orange_program::scene::live_layers::Edit),
     Slideshow(orange_program::scene::slideshow::Edit),
@@ -146,6 +147,8 @@ impl Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    gesture: Option<orange_program::gesture::Status>,
     #[serde(default)]
     end_timer: Option<orange_program::end_timer::Status>,
     #[serde(default)]
@@ -280,6 +283,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "slideshow changed" | "slideshow unavailable" => "图片轮播状态已变化，请核对后重试",
             "scene timer changed" | "scene timer unavailable" => {
                 "画面计时器已变化或不可用，请核对后重试"
+            }
+            "presenter gesture changed" | "presenter gesture unavailable" => {
+                "形象或动作已改变，请核对当前播出状态"
             }
             "media cue retiring" => "上一次素材定位仍在关闭，请稍后再试",
             "media cue changed" | "media cue unavailable" => "定位或播出素材已改变，请重新核对",
@@ -453,7 +459,8 @@ impl Manager {
         let stopping = matches!(action, Action::Stop);
         let host_command = matches!(
             action,
-            Action::Speak(..)
+            Action::Gesture(..)
+                | Action::Speak(..)
                 | Action::Ask(..)
                 | Action::Interrupt
                 | Action::Review(..)
@@ -466,6 +473,7 @@ impl Manager {
             _ => None,
         };
         let mut message = match action {
+            Action::Gesture(edit) => json!({"command":"presenter_gesture","edit":edit}),
             Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
             Action::Slideshow(edit) => json!({"command":"slideshow","edit":edit}),
             Action::SceneText(edit) => json!({"command":"scene_text","edit":edit}),
@@ -995,6 +1003,24 @@ impl Relay {
                 );
             }
             let mut action = self.recording.controls(ui, snapshot, generated, self.busy);
+            if let (Some(session), Some(gesture)) =
+                (snapshot.session_id.as_deref(), snapshot.gesture)
+                && let Some(edit) = crate::production::gestures::show(
+                    ui,
+                    session,
+                    gesture,
+                    !self.busy
+                        && !self.closing
+                        && self.end.is_none()
+                        && action.is_none()
+                        && snapshot
+                            .standby
+                            .and_then(standby::Status::clock_gate)
+                            .is_some(),
+                )
+            {
+                action = Some(Action::Gesture(edit));
+            }
             if let (Some(id), Some(timer)) = (snapshot.session_id.as_deref(), snapshot.end_timer)
                 && let Some(edit) = self.timer.live(
                     ui,

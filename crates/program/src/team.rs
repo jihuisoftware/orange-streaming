@@ -384,6 +384,9 @@ pub enum Reply {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LiveCue {
+    Gesture {
+        edit: crate::gesture::Edit,
+    },
     Programme {
         expected: u64,
         scene_revision: Option<u64>,
@@ -420,6 +423,8 @@ pub struct SceneControl {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesture: Option<crate::gesture::Status>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub programme: Option<programme::Programme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

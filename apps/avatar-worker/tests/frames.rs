@@ -49,6 +49,7 @@ fn cue(sample_48k: u64, mouth: u8) -> FrameRequest {
         blink: false,
         greeting: false,
         greeting_ms: 0,
+        greeting_strength: None,
     }
 }
 

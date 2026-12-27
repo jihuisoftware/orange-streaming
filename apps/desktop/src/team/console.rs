@@ -321,6 +321,17 @@ impl Panel {
         if let Some(command) = self.programme.show(ui, c) {
             return self.cue(s, status, command);
         }
+        if let Some(gesture) = c.gesture {
+            let free = !c
+                .requests
+                .iter()
+                .any(|q| q.kind == "gesture" && matches!(q.state.as_str(), "queued" | "claimed"));
+            if let Some(edit) =
+                crate::production::gestures::show(ui, (s.id, c.generation), gesture, free)
+            {
+                return self.cue(s, status, LiveCue::Gesture { edit });
+            }
+        }
         ui.label("发言或问题");
         ui.add(
             egui::TextEdit::multiline(&mut self.text)
@@ -422,13 +433,15 @@ impl Panel {
             ));
         }
         if cue.is_none()
-            && let Some(interval) = self.programme.poll_after(c).or_else(|| {
-                c.audience
-                    .as_ref()?
-                    .replies
-                    .as_ref()
-                    .map(|_| std::time::Duration::from_secs(2))
-            })
+            && let Some(interval) = gesture_poll(c)
+                .or_else(|| self.programme.poll_after(c))
+                .or_else(|| {
+                    c.audience
+                        .as_ref()?
+                        .replies
+                        .as_ref()
+                        .map(|_| std::time::Duration::from_secs(2))
+                })
         {
             ui.ctx().request_repaint_after(interval);
             if ui.is_enabled() && self.refreshed.is_none_or(|t| t.elapsed() >= interval) {
@@ -463,6 +476,19 @@ impl Panel {
         self.retry = None;
     }
 }
+fn gesture_poll(c: &Console) -> Option<std::time::Duration> {
+    let active = c.gesture.is_some_and(|s| {
+        s.pending
+            || s.last
+                .is_some_and(|e| e.phase == orange_program::gesture::Phase::Running)
+    });
+    (active
+        || c.requests
+            .iter()
+            .any(|q| q.kind == "gesture" && matches!(q.state.as_str(), "queued" | "claimed")))
+    .then_some(std::time::Duration::from_millis(350))
+}
+
 fn audience(
     ui: &mut egui::Ui,
     feed: &AudienceFeed,
@@ -777,6 +803,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            gesture: None,
             programme: None,
             recovery: None,
             video_progress: vec![],

@@ -134,6 +134,17 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::CONFLICT if matches!(op, Action::Audience { .. }) => {
                 "评论或播出状态已变化，请刷新中控后重新核对"
             }
+            StatusCode::CONFLICT
+                if matches!(
+                    op,
+                    Action::LiveCue {
+                        cue: orange_program::team::LiveCue::Gesture { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "角色或动作状态已变化，请刷新中控后重试"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }

@@ -6,6 +6,7 @@ mod cards;
 mod config;
 mod encode;
 mod end_timer;
+mod gestures;
 mod handoff;
 mod ingest;
 mod listen;
@@ -47,6 +48,9 @@ enum BackupChoice {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    PresenterGesture {
+        edit: orange_program::gesture::Edit,
+    },
     TeamReply {
         text: String,
     },
@@ -360,6 +364,9 @@ fn snapshot(
         s["mix"] = room.mixer.snapshot();
         s["mix"]["switchable"] = room.local_standby.into();
     }
+    if let Some(gesture) = room.gestures.snapshot() {
+        s["gesture"] = serde_json::json!(gesture);
+    }
     if let Some(timer) = &room.end_timer {
         s["end_timer"] = serde_json::json!(timer.snapshot());
     }
@@ -448,6 +455,7 @@ fn control(
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
+            | Command::PresenterGesture { .. }
             | Command::LayerMix { .. }
             | Command::MediaCue { .. }
             | Command::Slideshow { .. }
@@ -469,6 +477,7 @@ fn control(
             | Command::Script { .. }
             | Command::Interrupt
             | Command::ClearDialogue { .. }
+            | Command::PresenterGesture { .. }
             | Command::BeginQuestion { .. }
     ) {
         match room.handoff.role_command(host_revision) {
@@ -550,6 +559,17 @@ fn control(
             match result {
                 Ok(revision) => serde_json::json!({"cue_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::PresenterGesture { edit } => {
+            let result = standby_permit
+                .as_ref()
+                .filter(|_| !*stop.borrow() && (room.local_standby || supervisor::has_lease()))
+                .ok_or("presenter gesture unavailable")
+                .and_then(|g| room.gestures.request(edit, g.revision(), host_revision));
+            match result {
+                Ok(revision) => serde_json::json!({"gesture_revision":revision}),
+                Err(err) => serde_json::json!({"error":err}),
             }
         }
         Command::LayerMix { edit } => {
@@ -1738,6 +1758,7 @@ async fn worker() -> io::Result<()> {
         recorder.start(spec).map_err(io::Error::other)?;
     }
     let room = Arc::new(Room {
+        gestures: Default::default(),
         cards: (independent()
             && !supervised
             && config.session.is_some()
@@ -1901,6 +1922,7 @@ async fn worker() -> io::Result<()> {
                     && matches!(
                         msg.operator_command,
                         Command::Ask { .. }
+                            | Command::PresenterGesture { .. }
                             | Command::Speak { .. }
                             | Command::Review { .. }
                             | Command::Interrupt

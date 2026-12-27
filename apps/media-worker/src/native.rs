@@ -253,6 +253,7 @@ fn publish(
 }
 
 struct Renderer {
+    gestures: orange_avatar::Gestures,
     _child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
@@ -296,6 +297,7 @@ impl Renderer {
             return Err("角色渲染器未就绪".into());
         }
         Ok(Self {
+            gestures: serde_json::from_value(reply["gestures"].clone()).unwrap_or_default(),
             _child: child,
             input,
             output,
@@ -331,7 +333,7 @@ pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) -> bool {
             .entry(canvas)
             .or_insert_with(|| Feed::new(room.recorder.clone(), Some(canvas)));
     }
-    let recorder = room.recorder.clone();
+    let control = room.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<()> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -342,7 +344,10 @@ pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) -> bool {
         }
     })
     .await;
-    recorder.stop();
+    control
+        .gestures
+        .close(control.config.video.rate.samples() as u64);
+    control.recorder.stop();
     let clean = matches!(result, Ok(Ok(())));
     outputs.finish(clean).await;
     match result {
@@ -562,6 +567,7 @@ async fn produce<const N: usize>(
             blink: (tick * N as u64) % 172800 < 5760,
             greeting: false,
             greeting_ms: 0,
+            greeting_strength: None,
         };
         if let Some(result) = restarting.try_join_next() {
             renderer = result.ok().flatten();
@@ -577,6 +583,13 @@ async fn produce<const N: usize>(
                     .and_then(std::result::Result::ok)
             });
         }
+        let presenter = renderer
+            .as_ref()
+            .and_then(|r| Some((r._child.id()?, r.gestures)));
+        let pose = room
+            .gestures
+            .picture(&room, standby, revision, presenter, pose)
+            .pose;
         if let Some(r) = &mut renderer
             && !matches!(
                 timeout(Duration::from_millis(160), r.frame(pose, &mut variants)).await,
@@ -620,6 +633,10 @@ async fn produce<const N: usize>(
             v.prepare(&room, tick, pose.sample_48k, &mixed);
         }
         let delivery = publish(&mut variants, &sound, pose.sample_48k, &mixed.recording.pcm)?;
+        room.gestures.encoded(
+            pose.sample_48k,
+            delivery.all && !covered && pose.greeting_strength != Some(0),
+        );
         track.encoded(
             voice,
             delivery.any && renderer.is_some() && audible,
@@ -878,7 +895,14 @@ async fn broadcast_scene<const N: usize>(
                 graphic
             })
         });
-        programme.host_pose(sample, mouth);
+        let pose = room.gestures.picture(
+            room,
+            standby,
+            revision,
+            programme.presenter(),
+            orange_avatar::layer::pose(sample, mouth),
+        );
+        let matching_pose = programme.live_pose(pose);
         let mixed = if room.scenes.is_some() {
             inputs.mix_scene(sample, &pcm, &role_pcm)
         } else {
@@ -931,6 +955,8 @@ async fn broadcast_scene<const N: usize>(
         }
         let publish_start = Instant::now();
         let delivery = publish(&mut variants, &sound, sample, &mixed.recording.pcm)?;
+        room.gestures
+            .encoded(sample, delivery.all && ready && matching_pose);
         work.observe(
             room.config.video.rate,
             [

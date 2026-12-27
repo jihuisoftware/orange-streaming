@@ -58,7 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let target=start+std::time::Duration::from_millis(index*40);
                 std::thread::sleep(target.saturating_duration_since(std::time::Instant::now()));
                 let began=std::time::Instant::now();
-                let pose=orange_avatar::Pose{time_ms:index*40,greeting_ms:(index%200*40)as u32,mouth:(index.wrapping_mul(7)%101) as u8,blink:index%90<3,greeting:index%200<35};
+                let pose=orange_avatar::Pose{time_ms:index*40,greeting_strength:None,greeting_ms:(index%200*40)as u32,mouth:(index.wrapping_mul(7)%101) as u8,blink:index%90<3,greeting:index%200<35};
                 std::hint::black_box(actor.render(pose,1280,720).map_err(|e|e.to_string())?);
                 samples.push(began.elapsed().as_micros() as u64);
                 let next=(start.elapsed().as_millis() as u64/40).max(index+1).min(u64::from(seconds)*25);

@@ -142,14 +142,16 @@ impl Prepared {
     pub fn host_pid(&self) -> Option<u32> {
         self.host_frame.as_ref().map(|f| f.pid)
     }
-    pub fn host_pose(&mut self, sample: u64, mouth: u8) {
+    fn pose(&mut self, request: crate::gestures::Picture) -> bool {
         if let Some(feed) = &self.host {
-            feed.request(orange_avatar::layer::pose(sample, mouth));
+            feed.request(request.pose);
         }
         if let Some(frame) = &self.host_frame {
-            self.scene
-                .place_host(&mut self.sampled.frames, frame.for_mouth(mouth));
+            let (picture, matched) = frame.for_live(request.pose, request.earliest);
+            self.scene.place_host(&mut self.sampled.frames, picture);
+            return matched;
         }
+        false
     }
     pub fn paint_credit(&self, canvas: Canvas, pixels: &mut [u8]) -> orange_avatar::Result<()> {
         if self.scene.shows_host(canvas)
@@ -370,18 +372,32 @@ impl OnAir {
         }
         self.current.host_pid()
     }
+    pub fn presenter(&self) -> Option<(u32, orange_avatar::Gestures)> {
+        let frame = self.current.host_frame.as_ref()?;
+        Some((frame.pid, frame.gestures))
+    }
     pub fn host_pose(&mut self, sample: u64, mouth: u8) {
-        self.current.host_pose(sample, mouth);
+        self.live_pose(crate::gestures::Picture {
+            pose: orange_avatar::layer::pose(sample, mouth),
+            earliest: 0,
+        });
+    }
+    pub fn live_pose(&mut self, request: crate::gestures::Picture) -> bool {
+        let matched = self.current.pose(request);
         if let Some(old) = &mut self.outgoing {
             if self.current.has_host() {
                 if let Some(frame) = &self.current.host_frame {
-                    old.scene
-                        .place_host(&mut old.sampled.frames, frame.for_mouth(mouth));
+                    let (picture, _) = frame.for_live(request.pose, request.earliest);
+                    old.scene.place_host(&mut old.sampled.frames, picture);
                 }
             } else {
-                old.host_pose(sample, 0);
+                old.pose(crate::gestures::Picture {
+                    pose: orange_avatar::layer::pose(request.pose.sample_48k, 0),
+                    earliest: 0,
+                });
             }
         }
+        matched
     }
     pub fn paint(&mut self, canvas: Canvas, sample: u64, pixels: &mut [u8]) {
         self.current.paint(canvas, sample, pixels);
@@ -549,6 +565,15 @@ impl Switcher {
             return Err("scene changed");
         }
         submit()
+    }
+    pub fn gesture_visit(&self) -> Option<u64> {
+        let s = self.state.lock().unwrap();
+        let scene = &s.active.as_ref()?.0;
+        (s.pending.is_none()
+            && s.applying.is_none()
+            && !s.playlist.stopping()
+            && self.canvases.iter().any(|&canvas| scene.shows_host(canvas)))
+        .then_some(s.version)
     }
     pub fn host_ready(&self) -> bool {
         let s = self.state.lock().unwrap();

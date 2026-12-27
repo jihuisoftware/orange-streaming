@@ -4,6 +4,8 @@ Orange Streaming 0.2.112 lets an operator or administrator run a booked presente
 
 ## During a broadcast
 
+[Trigger a supported gesture](presenter-gestures.md) without pausing the script or sending a model request. Gesture revisions and segment revisions are independent.
+
 1. Save a team room with a presenter and a nonempty rundown. Book the saved revision. Editing the room later has no effect on the live script.
 2. Open **团队直播中控 → 本场节目单** on the sending show. Check the generation, cycle, segment number, type and title. Choose **刷新中控** for a new reading, or enable **自动更新进度**. Times show the presenter's position in the current segment.
 3. **暂停节目单** pauses scripted speech. It leaves the outputs connected and lets an inserted answer finish. To interrupt a temporary announcement or answer, use **打断本场播报**. Wait for **已暂停** before relying on the cursor. A block already submitted for encoding may advance it once.
@@ -55,8 +57,8 @@ Run `cargo test --workspace --locked` for the cursor, worker, protocol, standby 
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.143/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.144/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.144/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.145/orange-team-server.exe).Path
 $env:ORANGE_TEST_PROGRAMME_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```

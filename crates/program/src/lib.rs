@@ -3,6 +3,7 @@ pub mod calibration;
 pub mod canvas;
 pub mod captions;
 pub mod end_timer;
+pub mod gesture;
 pub mod materials;
 pub mod mix;
 pub mod monitor_feed;

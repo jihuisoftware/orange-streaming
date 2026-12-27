@@ -263,6 +263,52 @@ pub(crate) async fn verify(
     )
     .await;
 
+    let allowed = &first["gesture"];
+    assert_eq!(allowed["greet_ms"], 1200);
+    let gesture = |n: u64| {
+        json!({"operation":"live_cue","id":id,"generation":1,"request_id":format!("{n:032x}"),
+        "cue":{"kind":"gesture","edit":{"revision":allowed["revision"],"action":"greet"}}})
+    };
+    let ask = gesture(7401);
+    for (key, status) in [
+        (outsider, StatusCode::NOT_FOUND),
+        (viewer["token"].as_str().unwrap(), StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(call(c, url, key, ask.clone()).await.0, status);
+    }
+    let requested = ok(c, url, desk.token, ask.clone()).await;
+    let number = requested["requests"][0]["id"].clone();
+    assert_eq!(requested["requests"][0]["kind"], "gesture");
+    assert_eq!(
+        ok(c, url, desk.token, ask).await["requests"][0]["id"],
+        number
+    );
+    let until = Instant::now() + Duration::from_secs(12);
+    let completed = loop {
+        let s = desk.read().await;
+        if s["gesture"]["last"]["phase"] == "completed" && s["requests"][0]["state"] == "accepted" {
+            break s;
+        }
+        assert!(
+            Instant::now() < until,
+            "gesture {:?} {:?}",
+            s["gesture"],
+            s["requests"]
+        );
+        sleep(Duration::from_millis(150)).await;
+    };
+    assert!(completed["gesture"]["last"]["rendered_48k"].is_u64());
+    assert_eq!(completed["remaining_calls"], first["remaining_calls"]);
+    assert!(
+        completed["programme"]["progress"]["position_ms"].as_u64()
+            > first["programme"]["progress"]["position_ms"].as_u64()
+    );
+    desk.refuse(gesture(7402), StatusCode::CONFLICT).await;
+    eprintln!(
+        "Team gesture evidence {}",
+        json!({"action":completed["gesture"]["last"],"viewer_denied":true,"outsider_denied":true,
+       "retry_deduplicated":true,"stale_rejected":true,"model_allowance_unchanged":true,"script_advanced":true})
+    );
     let pause = desk.cue(&first, 731, json!({"action":"pause"}));
     for (key, code) in [
         (outsider, StatusCode::NOT_FOUND),

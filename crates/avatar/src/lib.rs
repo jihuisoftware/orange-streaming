@@ -25,6 +25,9 @@ const CLEAR: Rgba<u8> = Rgba([228, 236, 224, 255]);
 pub struct Pose {
     pub time_ms: u64,
     pub greeting_ms: u32,
+    /// Optional weight for a live skeletal or morph binding. Existing
+    /// rehearsals keep the authored key pose when the weight is absent.
+    pub greeting_strength: Option<u8>,
     pub mouth: u8,
     pub blink: bool,
     pub greeting: bool,
@@ -416,15 +419,24 @@ pub struct FrameRequest {
     pub greeting: bool,
     #[serde(default)]
     pub greeting_ms: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeting_strength: Option<u8>,
 }
 impl FrameRequest {
     pub fn pose(self) -> Result<Pose> {
+        if self
+            .greeting_strength
+            .is_some_and(|n| n > 100 || !self.greeting)
+        {
+            return Err("invalid greeting strength".into());
+        }
         if self.mouth > 100 {
             return Err("mouth must be in 0..=100".into());
         }
         Ok(Pose {
             time_ms: self.sample_48k / 48,
             greeting_ms: self.greeting_ms,
+            greeting_strength: self.greeting_strength,
             mouth: self.mouth,
             blink: self.blink,
             greeting: self.greeting,
@@ -446,6 +458,14 @@ enum Model {
     Layers(Vec<(Layer, RgbaImage)>),
     Mesh(Box<scene::Scene>),
 }
+/// Derived from loaded layers, effective bone bindings and animation clips.
+#[derive(Default, Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Gestures {
+    pub greet_ms: u32,
+    pub blink: bool,
+    pub eased: bool,
+}
 pub struct Character {
     credit: Option<credit::Credit>,
     pub report: String,
@@ -454,6 +474,20 @@ pub struct Character {
     layer_frames: Mutex<VecDeque<(u64, bool, Arc<RgbaImage>)>>,
 }
 impl Character {
+    pub fn gestures(&self) -> Gestures {
+        match &self.model {
+            Model::Layers(layers) => Gestures {
+                greet_ms: if layers.iter().any(|(l, _)| l.greeting == Some(true)) {
+                    1200
+                } else {
+                    0
+                },
+                blink: layers.iter().any(|(l, _)| l.blink == Some(true)),
+                eased: false,
+            },
+            Model::Mesh(scene) => scene.gestures(),
+        }
+    }
     pub fn idle_cycle_ms(&self) -> Option<u64> {
         match &self.model {
             Model::Mesh(s) => s.idle_cycle_ms(),

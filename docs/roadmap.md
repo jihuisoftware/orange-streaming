@@ -266,6 +266,8 @@
 
 **0.2.144** · [Withdrawing a team answer](team-withdrawals.md) can stop one selected turn during preparation, review or speech. The supervisor checks active selections between lease renewals and the worker reports a local release boundary. External notification and playback delays remain open.
 
+**0.2.145** · [Presenter gestures](presenter-gestures.md) expose supported 2D, GLB and VRM actions during a show. Each request belongs to a live rendering process and the current visit. Local playback, speech and both canvases share a programme clock. A change of scene, human handoff or emergency cover ends the action.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

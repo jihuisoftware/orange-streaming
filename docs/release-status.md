@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.144 交付状态
+# Orange Streaming · 0.2.145 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.145 adds [live presenter gestures](presenter-gestures.md) in the studio, Windows rooms and team console. Trigger supported greetings or blinks during playback. The controls use the current character and share the programme clock with speech. Team schema 24 is unchanged.
 
 Version 0.2.144 adds [targeted team answer withdrawal](team-withdrawals.md). Compatible nodes stop a matching answer after a provider removal, ban, source revocation or explicit withdrawal. The history shows confirmed local silence separately from a request. Back up team databases before upgrading to schema 24.
 

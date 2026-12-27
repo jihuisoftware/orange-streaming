@@ -68,6 +68,54 @@ fn direct_vrm_import_keeps_model_bytes_and_versions_both_camera_choices() {
             changes.push(changed);
             assert_eq!(*neutral, *actor.render(Pose::default(), w, h).unwrap());
         }
+        // The half-strength nod must not reuse either cached end pose.
+        let full = actor
+            .render(
+                Pose {
+                    greeting: true,
+                    ..Default::default()
+                },
+                w,
+                h,
+            )
+            .unwrap();
+        let half = actor
+            .render(
+                Pose {
+                    greeting: true,
+                    greeting_strength: Some(50),
+                    ..Default::default()
+                },
+                w,
+                h,
+            )
+            .unwrap();
+        assert!(*half != *full && *half != *neutral);
+        let rest = actor
+            .render(
+                Pose {
+                    greeting: true,
+                    greeting_strength: Some(0),
+                    ..Default::default()
+                },
+                w,
+                h,
+            )
+            .unwrap();
+        assert!(*rest == *neutral);
+        assert!(
+            *full
+                == *actor
+                    .render(
+                        Pose {
+                            greeting: true,
+                            ..Default::default()
+                        },
+                        w,
+                        h
+                    )
+                    .unwrap()
+        );
         let max_eye_y = *changes[1].last().unwrap() / w as usize;
         let min_mouth_y = changes[0][0] / w as usize;
         assert!(max_eye_y < min_mouth_y, "separate eyes and mouth");

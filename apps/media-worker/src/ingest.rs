@@ -16,6 +16,7 @@ use tokio::sync::{Semaphore, watch};
 use tokio::time::timeout;
 
 pub struct Room {
+    pub gestures: crate::gestures::Controller,
     pub cards: Option<crate::cards::Controller>,
     pub end_timer: Option<crate::end_timer::Timer>,
     pub local_handoff: bool,
@@ -36,7 +37,11 @@ pub struct Room {
 
 impl Room {
     pub fn suspend_host(&self) {
-        self.handoff.invalidate();
+        // Only local speaking hosts expose a handoff revision. Visual-only
+        // and supervised presenters fence changes with the standby gate.
+        if self.local_handoff {
+            self.handoff.invalidate();
+        }
         if let Some(voice) = &self.voice {
             voice.cancel();
         }

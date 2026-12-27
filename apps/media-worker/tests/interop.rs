@@ -17,6 +17,8 @@ mod effects;
 #[cfg(windows)]
 #[path = "interop/endurance.rs"]
 mod endurance;
+#[path = "interop/gestures.rs"]
+mod gestures;
 #[path = "interop/host.rs"]
 mod host;
 #[cfg(windows)]

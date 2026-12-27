@@ -576,6 +576,7 @@ impl Characters {
                     mouth,
                     blink,
                     greeting,
+                    greeting_strength: None,
                     greeting_ms: if greeting {
                         900 - self
                             .greet_until

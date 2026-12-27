@@ -10,6 +10,7 @@ pub(crate) mod dashboard;
 pub(crate) mod encoder;
 pub(crate) mod end_timer;
 pub(crate) mod external;
+pub(crate) mod gestures;
 pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod media_desk;
@@ -1423,6 +1424,22 @@ impl Panel {
         let text_gate = (standby["active"] == false && standby["pending"] == false)
             .then(|| standby["revision"].as_u64())
             .flatten();
+        if let Some(session) = s["session_id"].as_str()
+            && let Ok(gesture) = serde_json::from_value(s["gesture"].clone())
+            && let Some(edit) = gestures::show(
+                ui,
+                session,
+                gesture,
+                !self.ending
+                    && !run.stopping()
+                    && text_gate.is_some()
+                    && s["handoff"]["human"] != true
+                    && s["handoff"]["pending"] != true,
+            )
+        {
+            run.send(json!({"command":"presenter_gesture","edit":edit,
+                "host_revision":s["handoff"]["revision"].as_u64().unwrap_or_default()}));
+        }
         if let Some(command) = self.media_desk.show(
             ui,
             s["session_id"].as_str(),

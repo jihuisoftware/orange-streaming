@@ -33,6 +33,7 @@ pub async fn enqueue(
     cue: &LiveCue,
 ) -> Api<i64> {
     let kind = match cue {
+        LiveCue::Gesture { .. } => "gesture",
         LiveCue::Programme { .. } => "programme",
         LiveCue::SwitchScene { .. } => "scene_switch",
         LiveCue::Ask { model, question }
@@ -136,6 +137,24 @@ pub async fn enqueue(
             return Err(StatusCode::CONFLICT);
         }
     }
+    if let LiveCue::Gesture { edit } = cue {
+        let row = tx
+            .query_opt(
+                "SELECT (value->'gesture')::text FROM os_control_status
+            WHERE schedule=$1 AND generation=$2 AND NOT EXISTS (
+              SELECT 1 FROM os_live_cues WHERE schedule=$1 AND generation=$2
+              AND kind='gesture' AND state IN ('queued','claimed'))",
+                &[&id, &generation],
+            )
+            .await
+            .map_err(|_| DB)?;
+        let current = row
+            .and_then(|r| r.get::<_, Option<String>>(0))
+            .and_then(|s| serde_json::from_str::<orange_program::gesture::Status>(&s).ok());
+        if !current.is_some_and(|v| v.allows(*edit)) {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
     if kind == "ask" && remaining(tx, id).await.map_err(|_| DB)? <= 0 {
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
@@ -175,6 +194,11 @@ pub async fn enqueue(
         .map_err(|_| DB)?;
     }
     let detail = match cue {
+        LiveCue::Gesture { edit } => format!(
+            "g{generation} {} v{} #{n}",
+            edit.action.label(),
+            edit.revision
+        ),
         LiveCue::Programme {
             expected,
             operation,
@@ -253,6 +277,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
             .await
             .map_err(|_| DB)?;
     Ok(Console {
+        gesture: serde_json::from_value(status["gesture"].clone()).ok(),
         programme,
         recovery: crate::viewing::recovery::live(tx, team, id, generation).await?,
         video_progress: serde_json::from_value(status["video_progress"].clone())
@@ -411,6 +436,7 @@ pub async fn next(
     let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
     let key = format!("team-{receipt}");
     let command = match cue {
+        LiveCue::Gesture { edit } => json!({"command":"presenter_gesture","edit":edit}),
         LiveCue::Programme {
             expected,
             scene_revision,

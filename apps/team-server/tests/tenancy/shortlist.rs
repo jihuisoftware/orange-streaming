@@ -65,7 +65,7 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap()
         .get(0);
     if previous.is_some() {
-        assert!(matches!(prior, 20..=23));
+        assert!(matches!(prior, 20..=24));
     } else {
         assert_eq!(prior, 24);
     }

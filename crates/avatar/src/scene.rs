@@ -18,7 +18,13 @@ impl Channel {
             Self::Rest => 1.,
             Self::Mouth => f32::from(pose.mouth.min(100)) / 100.,
             Self::Blink => u8::from(pose.blink).into(),
-            Self::Greet => u8::from(pose.greeting).into(),
+            Self::Greet => {
+                if pose.greeting {
+                    f32::from(pose.greeting_strength.unwrap_or(100)) / 100.
+                } else {
+                    0.
+                }
+            }
         }
     }
 }
@@ -195,6 +201,29 @@ impl Scene {
             joints.len(),
             self.morphs.len() + self.rotations.len()
         )
+    }
+    pub(super) fn gestures(&self) -> crate::Gestures {
+        let bound = |channel| {
+            self.rotations
+                .iter()
+                .any(|r| r.control == channel && r.radians != 0.)
+                || self
+                    .morphs
+                    .iter()
+                    .any(|m| m.control == channel && m.weight != 0.)
+        };
+        let greet_ms = match &self.greet {
+            Some(clip) if clip.duration > 0. && clip.duration <= 120. => {
+                (clip.duration * 1000.).ceil() as u32
+            }
+            _ if bound(Channel::Greet) => 1000,
+            _ => 0,
+        };
+        crate::Gestures {
+            greet_ms,
+            blink: bound(Channel::Blink),
+            eased: bound(Channel::Greet),
+        }
     }
     pub(super) fn idle_cycle_ms(&self) -> Option<u64> {
         self.idle
@@ -895,7 +924,11 @@ impl Scene {
         // With morph-driven audio, the opaque torso, clothing and hair have the same
         // geometry for every mouth value. Their depth must also survive composition.
         let bytes = w as usize * h as usize * 8;
-        let cached = self.cache_static && bytes <= 48 * 1024 * 1024;
+        // The static cache only has keys for neutral and full greeting.
+        // A partially applied head rotation must recompute its depth too.
+        let cached = self.cache_static
+            && pose.greeting_strength.is_none_or(|v| v == 100)
+            && bytes <= 48 * 1024 * 1024;
         if cached {
             let mut cache = self.cache.lock().expect("static VRM views");
             if let Some(bg) = cache.iter().find(|bg| {
