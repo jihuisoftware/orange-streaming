@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.119 Media layer fades
+
+[Source 343541a](https://github.com/jihuisoftware/orange-streaming/commit/343541ab7895fdfb30c317732edf9254cfaf99c5) · [Settings and reproduction steps](media-fades.md) · [Windows measurements and package hashes](evidence/windows-0.2.119-media-fades.json)
+
+- Local media layers now support independent audio and picture fade lengths. The editor draws the effective curves and current position. Trimming, seeking, looping and pause all use the selected playback clock. Picture opacity scales attached subtitles and the original layout opacity. Shared decoders preserve progress across a take while each side applies its own fades. Disabled fades leave existing scene fields unchanged.
+- A transferred 2,177 ms excerpt ran at 25 and 30 fps. Two local RTMP receivers and the recording showed the intended ramps on both passes, including 60% portrait opacity. The largest brightness error across 717 sampled frames was 9 on a scale of 255. The largest difference from the expected relative tone level across 72 windows was 3 parts per thousand. Six paused editor positions showed the expected start, midpoint and full brightness without modifying the saved scene.
+- The regression run covered all 15 animated scene transitions, continuous shared audio, trimmed and full-length captions, draft seeking during publication and two automatic takes at the scheduled sample. Both automatic cases reported zero skipped frames on either output.
+- The default suite passed 624 tests with 200 ignored. Eleven selected native Rust tests and four Node tests passed separately. Formatting and strict Clippy passed on Windows x64 and both Apple desktop targets. Built and checked the portable directory, x64 MSI and node ZIP. The node executables matched the portable build. Device, platform, endurance, installation, upgrade and native macOS acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.118 Recording timing checks
 
 [Source c6ab8b6](https://github.com/jihuisoftware/orange-streaming/commit/c6ab8b60180fa670d777f357daefd6b94658d69a) · [Operator guide and regression steps](recording-timing.md) · [Windows measurements and package hashes](evidence/windows-0.2.118-recording-timing.json)
