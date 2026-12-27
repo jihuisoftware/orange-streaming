@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.131 Reviewed catalogue updates
+
+[Source 702859e](https://github.com/jihuisoftware/orange-streaming/commit/702859e93db91b9cc42abd1d19f072cf2f757358) · [CSV workflow and reproduction](catalogue-updates.md) · [Windows measurements and hashes](evidence/windows-0.2.131-catalogue-updates.json)
+
+- The shared programme editor exports a versioned update table. Operators can compare it or a six-column CSV against the room, resolve stale entries, accept drafts and approve individual rows. Omitted entries stay in place. An approved change can replace selected exact copies of the previous script or append a new segment. The review summary includes hidden decisions. The whole update can be undone while the draft remains unchanged.
+- Focused tests covered CSV round trips, duplicate and malformed rows, version conflicts, stale edits, ambiguous scripts, cancelled reviews, size limits and a single Windows room revision for both lists. A stale room save could not overwrite the update.
+- A Windows fixture launched three shows from one synthetic room and edited a separate draft between launch and the first presenter take. The prepared speech durations were 3.53, 10.49 and 3.53 seconds for the original, updated and restored versions. All three recordings decoded with audible speech. Each session retained the expected script and one approved product. The additional draft stayed out of the programme. The file picker path was supplied by the fixture.
+- The default workspace suite passed 723 tests with 218 ignored. Five additional desktop integration tests and four Node tests passed. Formatting and strict Clippy passed on Windows and both Mac targets. Built the portable directory, MSI and node ZIP and checked the manifest and matching node executables. External spreadsheet applications, the native picker, live accounts, physical devices, long sessions, physical nodes, installation, upgrades and native Mac acceptance remain open.
+
 ## 2026-12-27 · 0.2.130 Explicit sources for viewer answers
 
 [Source 73f82cd](https://github.com/jihuisoftware/orange-streaming/commit/73f82cddb6a6f4409f689a24254b664aa4cea222) · [Operator controls and reproduction](answer-sources.md) · [Windows measurements and hashes](evidence/windows-0.2.130-answer-sources.json)

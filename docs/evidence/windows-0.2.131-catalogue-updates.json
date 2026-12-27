@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "version": "0.2.131",
+  "revision": "702859e93db91b9cc42abd1d19f072cf2f757358",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host. Generated room materials, independent local studio, packaged media and avatar workers, Mandarin synthesis, local recording and simulated provider messages with loopback receivers. No real spreadsheet application, native file picker, live account, microphone, physical nodes, endurance, installation, upgrade or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 723,
+      "failed": 0,
+      "ignored": 218
+    },
+    "focused_reruns": 12,
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 5,
+      "filters": [
+        "production::host::tests::catalogue::reviewed_catalogue_preserves_the_running_show_changes_the_next_one_and_rolls_back",
+        "production::chat::tests::studio::manual::insert_an_approved_product_line_without_a_chat_connection",
+        "production::chat::tests::studio::manual::picked::explicit_sources_to_operator_review_and_archive",
+        "production::chat::tests::studio::manual::selected_comment_to_manual_review_speech_and_archive",
+        "production::chat::tests::studio::manual::losing_the_selected_output_stops_the_voice_even_without_a_desk_poll"
+      ]
+    }
+  },
+  "sha256": {
+    "OrangeStreaming-0.2.131-x64.msi": "7a8f9c47a1cb04c180f0f3ff6e58ce4df36c1c35b57996f49738487abdb0f2c0",
+    "orange-avatar-worker.exe": "dfe0f262f01d59d6d70fd6b62701134124e7013d8f32ce01c86252ad741d8f96",
+    "orange-media-worker.exe": "a2edac7e388975de1f08560e63b02f0bcf6130ec327098c350b86cf040222f51",
+    "portable.json": "49a6cef54d0041c03212518b983a6976b14e000ca73eda099f5204bade4be0b6",
+    "orange-team-server.exe": "55c9c70275ac503430e4afb05aa9fce44b82e237f3bafbd16e83c65e8803505a",
+    "OrangeStreaming-Node-0.2.131-x64.zip": "74210f85f6673fab77ece4225dd815a4e5a0c0de423ba005d77ef3d4cdf91555",
+    "orange-streaming.exe": "07632f3fa9f743cfb933e322030289525e0e2d4fa8a03bc86cb0925ee73b300f"
+  },
+  "method": [
+    "Exported a revision CSV from a synthetic notebook, changed an approved product and added a draft knowledge item. Supplied the local path at the native picker boundary. The desktop test used the review controls to approve that row, replace one exact script copy and adopt the new row as a draft.",
+    "Launched three sessions from the same room. A separate draft editor saved an update after the first launch and restored the prior sheet after the second. Each session retained its original launch title before and after the presenter appeared. Checked the stored script and approved catalogue against that launch and verified the local recording was complete.",
+    "Measured speech_ms from the worker's prepared segment. FFmpeg decoded the saved recording to mono at 48 kHz. active_audio_ms counts ten-millisecond windows containing a sample above 650 in absolute value. It is a signal check. The session record supplies the content check.",
+    "Separate automated checks exercised legacy append-only imports, text field round trips, size limits, ambiguous script copies, stale plans and undo, non-overwriting export, cancelled review and the legacy room database revision. A synthetic viewer reply and manual inserts used the existing approval and playback paths."
+  ],
+  "catalogue": {
+    "distinct_sessions": 3,
+    "model": false,
+    "phases": [
+      {
+        "active_audio_ms": 2330,
+        "aired_entries": 1,
+        "diagnostics_redacted": true,
+        "draft_entries": 1,
+        "launch_content_preserved": true,
+        "peak": 18783,
+        "phase": "original",
+        "segments": 1,
+        "speech_ms": 3530
+      },
+      {
+        "active_audio_ms": 7280,
+        "aired_entries": 1,
+        "diagnostics_redacted": true,
+        "draft_entries": 2,
+        "launch_content_preserved": true,
+        "peak": 30735,
+        "phase": "updated",
+        "segments": 1,
+        "speech_ms": 10490
+      },
+      {
+        "active_audio_ms": 2320,
+        "aired_entries": 1,
+        "diagnostics_redacted": true,
+        "draft_entries": 1,
+        "launch_content_preserved": true,
+        "peak": 18701,
+        "phase": "undo",
+        "segments": 1,
+        "speech_ms": 3530
+      }
+    ],
+    "receivers": 0
+  },
+  "regression": {
+    "announcement": {
+      "approved_entries": 1,
+      "catalogue": "PetStreet.csv",
+      "destinations": 0,
+      "model_configured": false,
+      "os": "windows",
+      "recording": {
+        "approved_peak": 24206,
+        "frames": 193,
+        "preapproval_peak": 0
+      },
+      "samples": 244320,
+      "selection_did_not_speak": true,
+      "start_sample_48k": 107520,
+      "version": "0.2.131"
+    },
+    "selected": {
+      "approval_required": true,
+      "conflicting_alias_excluded": true,
+      "draft_ms": 44,
+      "memory_turns": 0,
+      "method": "operator",
+      "original_and_facts_displayed": true,
+      "outputs": [
+        {
+          "approved_peak": 23564,
+          "frames": 133,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 23564,
+          "frames": 133,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 23564,
+          "frames": 133,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "redaction_checked": true,
+      "selected_count": 2,
+      "stale_material_denied": true,
+      "target": 1,
+      "voice_at_48k": 57600,
+      "warm_ms": 0
+    },
+    "manual": {
+      "answers": [
+        "cancelled",
+        "rejected",
+        "finished"
+      ],
+      "approved_replay_candidates": 1,
+      "lost": 0,
+      "memory_turns": 0,
+      "model_configured": false,
+      "operator_review_required": true,
+      "os": "windows",
+      "outputs": [
+        {
+          "approved_peak": 14372,
+          "frames": 174,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 14372,
+          "frames": 174,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 14372,
+          "frames": 174,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "programme": {
+        "samples": 212640,
+        "start_sample_48k": 71040
+      },
+      "redaction_checked": true,
+      "retries": 0,
+      "simulated_chat_inputs": 2,
+      "stale_review_rejected": true,
+      "version": "0.2.131"
+    },
+    "loss": {
+      "approved_then_cancelled": true,
+      "desk_withdrawal_sent": false,
+      "duplicate_idempotent": true,
+      "healthy": {
+        "final_half_second_peak": 0,
+        "samples": 192512,
+        "voice_peak": 10119
+      },
+      "healthy_connection_unchanged": true,
+      "os": "windows",
+      "recording": {
+        "final_half_second_peak": 0,
+        "samples": 192512,
+        "voice_peak": 10119
+      },
+      "silenced_sample_48k": 94080,
+      "stale_commands_rejected": true,
+      "version": "0.2.131"
+    }
+  }
+}
