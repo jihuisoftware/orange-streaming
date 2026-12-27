@@ -1,0 +1,542 @@
+{
+  "schema": 1,
+  "version": "0.2.139",
+  "revision": "07fcf09063617e6901668d56018163024b7c442f",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host. Isolated profiles with local studio and classic room workers, synthetic pictures and a looping tone. Two RTMP receivers on loopback and one clean MP4 per trial. Physical capture and playback, live platform accounts, long runs, physical nodes, installation and upgrades and native macOS operation remain outside this run.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 775,
+      "failed": 0,
+      "ignored": 237
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 16,
+      "interop": {
+        "passed": 12,
+        "filters": [
+          "layer_mix::",
+          "live_text::",
+          "transitions::motion::",
+          "transitions::ticker::",
+          "routing::taps::",
+          "clean::clean_view_isolates",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "effects::blackout::",
+          "standby::emergency_covers_both_outputs_recording_and_monitor_until_confirmed",
+          "slideshow::slideshow_transport_and_automatic_pages_follow_the_scene_clock"
+        ]
+      },
+      "desktop": {
+        "passed": 3,
+        "filters": [
+          "layer_mix_panel_applies_only_on_confirmation_and_reverses_after_background_handoff",
+          "monitor_routes_compare_clean_output_and_explicitly_switch_local_playback",
+          "clean_view_recording_only_reopens_with_the_same_private_picture"
+        ]
+      },
+      "additional_presenter_test": {
+        "passed": 1,
+        "filter": "layer_mix::presenter_levels::",
+        "included_in_layer_mix_module_at_test_revision": true
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "e084ff26c08b3c5d564dcd4675d9673a8e6568b9ecb6e607ef2da2f725bcad6c",
+    "orange-media-worker.exe": "3db04f7192244e7f1c26e0bc58b4854070214f39404f98efff6b92b076033757",
+    "portable.json": "d789cbb948de3fa540116301f219949e2c76962d1c5e173a815fc6a79bede70e",
+    "orange-team-server.exe": "e0cd85818e08418a2174484c6ef5ade6732804b9a4157ef5ca955d01f0f448f2",
+    "OrangeStreaming-0.2.139-x64.msi": "135a11e7ea7f85d85b894fd1b9e5144c41096a9c068473dc8ca62b3d8cb7f2be",
+    "orange-streaming.exe": "9f46e5e7ac6bb11113d45d3ac12f6494da36c82744a80f70a3b0013f3ff3a78f",
+    "OrangeStreaming-Node-0.2.139-x64.zip": "a6f23a02f328e620d6a12dd209875ee4ccb10e9c9fc035614c578bcd399dd15b"
+  },
+  "method": "apps/media-worker/tests/interop/layer_mix.rs checks each decoded 540p output frame at four locations after scaling to 160 by 100. Expected RGB uses original image, source mask, public overlay, locked patch and background colours with sample times from the applied events and scene changes. Per-channel differences must stay below 19. Frame timestamps must advance by one frame. Adjacent AAC timestamps must differ by 19 to 24 ms. Each full 100 ms block of mono 48 kHz signed PCM from the first edit to the dissolve must peak above 600. The test rejects stale sessions, standby generations, revisions and visits and mixed batches containing locked or audio-only layers. Exported events must match the live receipts. apps/desktop/src/production/tests/scene_levels.rs checks a cancelled review, a confirmed fade to zero, reattachment and restoration of the previous target on the original recording.",
+  "layers": {
+    "total_decoded_frames": 597,
+    "total_aac_packets": 1020,
+    "worst_rgb_channel_difference": 4,
+    "lowest_100ms_peak_s16": 4106,
+    "sample_boundaries": [
+      "first_batch",
+      "redirect_left",
+      "instant_batch",
+      "restore_selected_views",
+      "dissolve_start",
+      "dissolve_end",
+      "return_cut"
+    ],
+    "frame_phases": [
+      "original",
+      "first_fade",
+      "interruption_and_hold",
+      "instant_and_hold",
+      "restoration",
+      "outgoing_dissolve",
+      "next_scene",
+      "new_visit"
+    ],
+    "trials": [
+      {
+        "events": [
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 0,
+                "layer": 1,
+                "portrait": 50
+              },
+              {
+                "landscape": 50,
+                "layer": 2,
+                "portrait": 0
+              }
+            ],
+            "fade_ms": 800,
+            "revision": 1,
+            "sample_48k": 24960,
+            "version": 0
+          },
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 100,
+                "layer": 1,
+                "portrait": 0
+              }
+            ],
+            "fade_ms": 520,
+            "revision": 2,
+            "sample_48k": 38400,
+            "version": 0
+          },
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 0,
+                "layer": 1,
+                "portrait": 100
+              },
+              {
+                "landscape": 100,
+                "layer": 2,
+                "portrait": 80
+              }
+            ],
+            "fade_ms": 0,
+            "revision": 3,
+            "sample_48k": 84480,
+            "version": 0
+          },
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 100,
+                "layer": 1
+              },
+              {
+                "layer": 2,
+                "portrait": 100
+              }
+            ],
+            "fade_ms": 600,
+            "revision": 4,
+            "sample_48k": 105600,
+            "version": 0
+          }
+        ],
+        "fps": 25,
+        "history_redacted": true,
+        "outputs": [
+          {
+            "audio_packets": 171,
+            "clean": false,
+            "frames": 91,
+            "max_rgb_error": 4,
+            "min_audio_peak": 4106,
+            "phases": [
+              13,
+              7,
+              24,
+              11,
+              6,
+              10,
+              9,
+              11
+            ],
+            "portrait": false
+          },
+          {
+            "audio_packets": 171,
+            "clean": false,
+            "frames": 91,
+            "max_rgb_error": 4,
+            "min_audio_peak": 4106,
+            "phases": [
+              13,
+              7,
+              24,
+              11,
+              6,
+              10,
+              9,
+              11
+            ],
+            "portrait": true
+          },
+          {
+            "audio_packets": 171,
+            "clean": true,
+            "frames": 91,
+            "max_rgb_error": 4,
+            "min_audio_peak": 4106,
+            "phases": [
+              13,
+              7,
+              24,
+              11,
+              6,
+              10,
+              9,
+              11
+            ],
+            "portrait": true
+          }
+        ],
+        "same_connections": true,
+        "samples_48k": [
+          24960,
+          38400,
+          84480,
+          105600,
+          117120,
+          136320,
+          153600
+        ],
+        "studio": true
+      },
+      {
+        "events": [
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 0,
+                "layer": 1,
+                "portrait": 50
+              },
+              {
+                "landscape": 50,
+                "layer": 2,
+                "portrait": 0
+              }
+            ],
+            "fade_ms": 800,
+            "revision": 1,
+            "sample_48k": 24000,
+            "version": 0
+          },
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 100,
+                "layer": 1,
+                "portrait": 0
+              }
+            ],
+            "fade_ms": 520,
+            "revision": 2,
+            "sample_48k": 36800,
+            "version": 0
+          },
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 0,
+                "layer": 1,
+                "portrait": 100
+              },
+              {
+                "landscape": 100,
+                "layer": 2,
+                "portrait": 80
+              }
+            ],
+            "fade_ms": 0,
+            "revision": 3,
+            "sample_48k": 83200,
+            "version": 0
+          },
+          {
+            "applied": true,
+            "changes": [
+              {
+                "landscape": 100,
+                "layer": 1
+              },
+              {
+                "layer": 2,
+                "portrait": 100
+              }
+            ],
+            "fade_ms": 600,
+            "revision": 4,
+            "sample_48k": 104000,
+            "version": 0
+          }
+        ],
+        "fps": 30,
+        "history_redacted": true,
+        "outputs": [
+          {
+            "audio_packets": 169,
+            "clean": false,
+            "frames": 108,
+            "max_rgb_error": 3,
+            "min_audio_peak": 4106,
+            "phases": [
+              15,
+              8,
+              29,
+              13,
+              7,
+              12,
+              11,
+              13
+            ],
+            "portrait": false
+          },
+          {
+            "audio_packets": 169,
+            "clean": false,
+            "frames": 108,
+            "max_rgb_error": 3,
+            "min_audio_peak": 4106,
+            "phases": [
+              15,
+              8,
+              29,
+              13,
+              7,
+              12,
+              11,
+              13
+            ],
+            "portrait": true
+          },
+          {
+            "audio_packets": 169,
+            "clean": true,
+            "frames": 108,
+            "max_rgb_error": 3,
+            "min_audio_peak": 4106,
+            "phases": [
+              15,
+              8,
+              29,
+              13,
+              7,
+              12,
+              11,
+              13
+            ],
+            "portrait": false
+          }
+        ],
+        "same_connections": true,
+        "samples_48k": [
+          24000,
+          36800,
+          83200,
+          104000,
+          115200,
+          134400,
+          152000
+        ],
+        "studio": false
+      }
+    ],
+    "desk_run": {
+      "cancelled_review_excluded": true,
+      "draft_preserved": true,
+      "events": [
+        {
+          "applied": true,
+          "changes": [
+            {
+              "landscape": 0,
+              "layer": 1
+            }
+          ],
+          "fade_ms": 300,
+          "revision": 1,
+          "sample_48k": 28800,
+          "version": 0
+        },
+        {
+          "applied": true,
+          "changes": [
+            {
+              "landscape": 100,
+              "layer": 1
+            }
+          ],
+          "fade_ms": 0,
+          "revision": 2,
+          "sample_48k": 61440,
+          "version": 0
+        }
+      ],
+      "reattached": true
+    }
+  },
+  "test_revision": "c7787f1f557aa8951ecb478adec68b4195c186ea",
+  "presenters": {
+    "method": "apps/media-worker/tests/interop/presenter_levels.rs uses a portrait RTMP receiver and a clean landscape MP4 at 25 fps. All packets advance one frame. Each test uses three 200 ms fades. After startup and each fade, the centre band of each 160 by 100 picture must contain over 80 pixels with summed absolute RGB channel differences above 75 when the presenter is visible and zero when hidden. A native grayscale crop checks the required VRM credit on both outputs while the actor is hidden. The first attempt using a resized 100-row thumbnail could not resolve the small credit. The final check requires over 20 bright pixels above 150 in the native crop. Credit checks apply only to the VRM fixture. The actor clock and renderer identity are checked after each adjustment.",
+    "checked_phases": [
+      "initial",
+      "landscape_hidden",
+      "portrait_hidden",
+      "both_restored"
+    ],
+    "decoded_frames": 374,
+    "checked_steady_frames": 254,
+    "hidden_vrm_credit_frames": 20,
+    "trials": [
+      {
+        "asset": "orange-duck",
+        "host_clock_advanced": true,
+        "public": {
+          "checked": [
+            12,
+            10,
+            10,
+            10
+          ],
+          "frames": 62,
+          "hidden_credit_frames": 0,
+          "hidden_max_pixels": 0,
+          "portrait": true,
+          "visible_min_pixels": 824
+        },
+        "recording": {
+          "checked": [
+            12,
+            10,
+            10,
+            10
+          ],
+          "frames": 62,
+          "hidden_credit_frames": 0,
+          "hidden_max_pixels": 0,
+          "portrait": false,
+          "visible_min_pixels": 716
+        },
+        "same_connection": true,
+        "same_renderer": true,
+        "samples_48k": [
+          32640,
+          61440,
+          90240
+        ]
+      },
+      {
+        "asset": "studio-fox",
+        "host_clock_advanced": true,
+        "public": {
+          "checked": [
+            12,
+            10,
+            10,
+            10
+          ],
+          "frames": 62,
+          "hidden_credit_frames": 0,
+          "hidden_max_pixels": 0,
+          "portrait": true,
+          "visible_min_pixels": 647
+        },
+        "recording": {
+          "checked": [
+            12,
+            10,
+            10,
+            10
+          ],
+          "frames": 62,
+          "hidden_credit_frames": 0,
+          "hidden_max_pixels": 0,
+          "portrait": false,
+          "visible_min_pixels": 571
+        },
+        "same_connection": true,
+        "same_renderer": true,
+        "samples_48k": [
+          32640,
+          61440,
+          90240
+        ]
+      },
+      {
+        "asset": "seed-san",
+        "host_clock_advanced": true,
+        "public": {
+          "checked": [
+            13,
+            10,
+            10,
+            10
+          ],
+          "frames": 63,
+          "hidden_credit_frames": 10,
+          "hidden_max_pixels": 0,
+          "portrait": true,
+          "visible_min_pixels": 1360
+        },
+        "recording": {
+          "checked": [
+            13,
+            10,
+            10,
+            10
+          ],
+          "frames": 63,
+          "hidden_credit_frames": 10,
+          "hidden_max_pixels": 0,
+          "portrait": false,
+          "visible_min_pixels": 1194
+        },
+        "same_connection": true,
+        "same_renderer": true,
+        "samples_48k": [
+          34560,
+          63360,
+          92160
+        ]
+      }
+    ]
+  }
+}

@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.139 Live layer controls
+
+[Source 07fcf09](https://github.com/jihuisoftware/orange-streaming/commit/07fcf09063617e6901668d56018163024b7c442f) · [Guide and reproduction](live-layers.md) · [Windows measurements and hashes](evidence/windows-0.2.139-live-layers.json)
+
+- The independent studio and Windows room can fade multiple layers together with separate targets for landscape and portrait. An operator can redirect a running fade, restore previous targets or reset every eligible layer. Changes last for the current visit. Playback, sound, capture and automatic actions continue. Lowering opacity can expose underlying content.
+- The packaged worker sent two local RTMP streams and wrote one clean MP4 per trial. Tests decoded 597 frames across the six outputs, with 273 frames at 25 fps and 324 frames at 30 fps. The largest absolute RGB channel difference at the four sampled points was 4 out of 255. Checks covered the source mask, clean overlay exclusion, locked layer, interrupted fades, a dissolve and a fresh visit. The connections stayed open. All 1020 AAC packets were checked for cadence. The lowest peak across full 100 ms blocks of the test tone during adjustments was 4106 in signed 16-bit PCM.
+- The [additional presenter test](https://github.com/jihuisoftware/orange-streaming/commit/c7787f1f557aa8951ecb478adec68b4195c186ea) alternated which canvas hid a 2D, GLB or VRM presenter. It decoded 374 frames and checked visibility on 254 settled frames. Each renderer kept its identity and its clock advanced. The required VRM credit stayed visible on all 20 checked frames with the character hidden. This check uses the native image because a reduced thumbnail lost the small lettering.
+- The desktop test cancelled a review, hid a layer over 300 ms, reattached to the same recording and restored the previous target immediately. The saved layout stayed unchanged. Session export matched the two confirmed desktop edits and all four worker receipts in each trial.
+- Windows x64 passed 775 default Rust tests (237 ignored), 4 Node checks and 16 separately selected integration tests with packaged workers. Formatting and strict Clippy passed for the workspace with additional checks for both Mac architectures. The portable build, unsigned MSI and node ZIP were produced. Portable and node inventories were verified.
+- Real capture and playback devices, public accounts, sustained streaming, physical node failover, installation and upgrades, signing and native macOS testing remain open.
+
 ## 2026-12-27 · 0.2.138 Live output monitoring
 
 [Source 99b41cc](https://github.com/jihuisoftware/orange-streaming/commit/99b41cc68cd9f79f7b9bd912256c8ed688d26ba7) · [Operating and testing the monitor](output-monitoring.md) · [Windows measurements and hashes](evidence/windows-0.2.138-output-monitoring.json)
