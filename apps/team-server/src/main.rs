@@ -1,3 +1,4 @@
+mod alerts;
 mod assets;
 mod audience;
 mod billing;
@@ -186,6 +187,15 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                         eprintln!("publisher lease cleanup unavailable");
                     }
                     tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            });
+            let monitor = pool.clone();
+            tokio::spawn(async move {
+                loop {
+                    if alerts::sweep(&monitor).await.is_err() {
+                        eprintln!("alert sampling unavailable");
+                    }
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                 }
             });
             let maintenance = pool.clone();

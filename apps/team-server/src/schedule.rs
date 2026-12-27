@@ -124,7 +124,7 @@ fn show(row: Row) -> Api<Show> {
         room: row.get(1),
         route: row.get(2),
         revision: row.get(3),
-        title: row.get(4),
+        title: row.get::<_, Option<String>>(4).unwrap_or_default(),
         starts: row.get(5),
         ends: row.get(6),
         starts_utc: row.get(7),

@@ -4,6 +4,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::time::sleep;
+#[path = "alerts.rs"]
+pub(super) mod alerts;
 #[path = "answers.rs"]
 pub(super) mod answers;
 #[path = "billing.rs"]
@@ -124,7 +126,7 @@ async fn fixture_with_nodes(
     servers: &[String],
     node_command: impl Fn() -> Command,
 ) -> Fixture {
-    let token = admin(dsn, &format!("排期组{idx}"))["token"]
+    let token = bootstrap(dsn, &format!("排期组{idx}"), node_command())["token"]
         .as_str()
         .unwrap()
         .to_owned();

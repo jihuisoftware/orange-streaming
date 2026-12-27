@@ -2,7 +2,7 @@
 
 The same standby return choices are available in [team multiview](team-multiview.md) from 0.2.164.
 
-Since Orange Streaming 0.2.153, an operator can lower the music for an announcement, bring it back over half a second or fade out the media at the end of a team show. A scene can run without a presenter. Use matching desktop, service and playout builds. The service continues to use database schema 24.
+Since Orange Streaming 0.2.153, an operator can lower the music for an announcement, bring it back over half a second or fade out the media at the end of a team show. A scene can run without a presenter. Use matching desktop, service and playout builds. The current service uses [schema 25](team-alerts.md).
 
 ## Operate the desk
 
@@ -40,7 +40,7 @@ Run from the workspace root in PowerShell with a local PostgreSQL toolchain and 
 cargo test --locked --workspace -q -- team_media_return team_media_fade team::console::
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.165/orange-team-server.exe).Path
 $env:ORANGE_TEST_MEDIA_FADE_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 $desk = $artifacts | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {
@@ -52,7 +52,7 @@ cargo test --locked --workspace --test tenancy -- postgres_team_media_fades_foll
 
 The fixture decodes each RTMP capture as 48 kHz mono audio. Each measurement compares the RMS over 80 ms with a full-level reference on the same receiver and generation. The three numbers per point are the programme sample, expected ratio and measured ratio. Both ratios use 10,000 for full level. For the one-second fade from silence the expected RMS uses the linear gain over the whole window, including the first 80 ms. The desktop path checks that fade on the first primary frame after transfer and a muted return on the same node. The fixture decodes the green scene and the standby slate frame by frame. It checks the peak in the first 100 ms of the fade and the first 800 ms of the muted return. Omitting the desktop executable runs the plain switch path. This checks local audio delivery, standby and transfer. Physical devices, remote networks, sustained operation and platform accounts need separate trials.
 
-To check the capability boundary, run the same 0.2.154 service with two 0.2.153 playout processes. Retain the previous portable directory alongside the current one. This test checks that a direct combined return is rejected while the ordinary picture switch and live gain controls still work. It deliberately uses two local processes and a disposable database. Keep production components on matching versions.
+For the compatibility check keep a 0.2.153 portable directory alongside the current version. The test starts the older processes on their original schema, then upgrades the service and database while the two supervisors remain running. This test checks that a direct combined return is rejected while the ordinary picture switch and live gain controls still work. It deliberately uses two local processes and a disposable database. Keep production components on matching versions.
 
 ```powershell
 $env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.153/orange-team-server.exe).Path

@@ -6,7 +6,7 @@ In 0.2.146 a presenter can greet, blink or end a gesture at chosen points in the
 
 ## Prepare the next show
 
-1. In the studio presenter notebook or a Windows room, write the opening and programme text. In a team draft, expand **编辑团队节目单和动作** and use **保存团队草稿** before booking. Update the service, clients and all nodes to 0.2.146 before using these fields. Database schema 24 is unchanged.
+1. In the studio presenter notebook or a Windows room, write the opening and programme text. In a team draft, expand **编辑团队节目单和动作** and use **保存团队草稿** before booking. Update the service, clients and all nodes to 0.2.146 before using these fields. The current team service uses [schema 25](team-alerts.md).
 2. Open **开场词形象动作** or **本段形象动作**. Add a greeting, blink or stop. Drag the offset or enter an integer in milliseconds. Each section accepts up to eight marks, from 0 to 3,600,000 ms inclusive, in ascending order with at least 40 ms between marks. The editor constrains each time to its neighbours.
 3. Record locally and review the picture. The greeting duration and available actions depend on the [loaded presenter](presenter-gestures.md). A stop ends the active automatic gesture early. An unsupported action leaves the narration running. Muted layers, cropping and other graphics can hide a valid gesture.
 4. Check the most recent outcome in the live controls. Opening and segment marks stay with the draft when saved. The current show or an existing booking keeps its frozen version. Reordering a segment, restoring it after deletion or [updating its script from a catalogue](catalogue-updates.md) keeps its offsets. Recheck the timing when the words or voice change.
@@ -49,7 +49,7 @@ Use Windows x64 with the project FFmpeg tools, packaged workers, and a local Man
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.164/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.165/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- gestures::script:: --ignored --test-threads=1 --nocapture

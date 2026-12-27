@@ -65,7 +65,7 @@ pub(crate) async fn read(
             show,
             room: row.get(1),
             generation,
-            title: row.get(3),
+            title: row.get::<_, Option<String>>(3).unwrap_or_default(),
             state,
             ends_utc: row.get(5),
             picture: None,

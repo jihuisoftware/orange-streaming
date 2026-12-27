@@ -68,6 +68,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("replies.sql"),
         include_str!("answers.sql"),
         include_str!("answer_silence.sql"),
+        include_str!("alerts.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -263,6 +264,13 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         return Err(StatusCode::FORBIDDEN);
     }
     let reply = match op {
+        Action::Alerts { filter, before } => {
+            Reply::Alerts(crate::alerts::read(&tx, team, &user, filter, before).await?)
+        }
+        Action::AcknowledgeAlert { id } => {
+            crate::alerts::acknowledge(&tx, team, user.id, id).await?;
+            Reply::AlertAcknowledged { id }
+        }
         Action::Multiview { after, cursors } => Reply::Multiview(
             crate::control::multiview::read(&tx, team, &user, after, &cursors).await?,
         ),

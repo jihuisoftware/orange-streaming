@@ -1,4 +1,5 @@
 use eframe::egui;
+mod alerts;
 mod answer_history;
 mod assets;
 mod billing;
@@ -192,6 +193,11 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::CheckBooking { .. }) => {
                 "请核对开播时间、时长、模型标签和团队服务版本"
             }
+            StatusCode::UNPROCESSABLE_ENTITY
+                if matches!(op, Action::Alerts { .. } | Action::AcknowledgeAlert { .. }) =>
+            {
+                "请检查服务是否支持团队告警"
+            }
             StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Multiview { .. }) => {
                 "服务未接受多房间监看请求"
             }
@@ -256,6 +262,7 @@ pub struct Panel {
     billing: billing::Panel,
     schedule: calendar::Editor,
     wall: wall::Panel,
+    alerts: alerts::Panel,
     base: String,
     token: String,
     session: Option<Workspace>,
@@ -284,6 +291,7 @@ impl Default for Panel {
             billing: Default::default(),
             schedule: Default::default(),
             wall: Default::default(),
+            alerts: Default::default(),
             base: "http://127.0.0.1:7843".into(),
             token: String::new(),
             session: None,
@@ -331,6 +339,7 @@ impl Panel {
     #[cfg(windows)]
     pub(crate) fn leave(&mut self) {
         self.wall = Default::default();
+        self.alerts = Default::default();
     }
     fn clear(&mut self) {
         let base = self.base.clone();
@@ -348,6 +357,9 @@ impl Panel {
         };
         self.pending = None;
         match msg {
+            Ok(Reply::Alerts(_) | Reply::AlertAcknowledged { .. }) => {
+                self.status = "告警响应与当前请求不符".into()
+            }
             Ok(Reply::Preview(_) | Reply::Multiview(_)) => {
                 self.status = "预览响应与当前请求不符".into()
             }
@@ -605,7 +617,9 @@ impl Panel {
             s.member.name,
             s.member.role.label()
         ));
-        if self.wall.show(ui, s, &self.base, self.token.trim()) {
+        if self.alerts.show(ui, s, &self.base, self.token.trim())
+            || self.wall.show(ui, s, &self.base, self.token.trim())
+        {
             self.clear();
             self.status = "成员权限或连接已变化，请重新连接团队。".into();
             return None;
@@ -883,6 +897,7 @@ impl Panel {
                             "transfer_cancelled" => "取消迁移播出节点",
                             "node_resumed" => "节点恢复接单",
                             "scene_published" => "发布场景版本",
+                            "alert_acknowledged" => "确认运行告警",
                             "live_cue" => "现场指令",
                             "media_fade_result" => "节点素材音量回执",
                             "media_return_result" => "恢复主场景与素材音量",

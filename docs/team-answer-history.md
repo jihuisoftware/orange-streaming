@@ -25,7 +25,7 @@ The [history query](../apps/team-server/src/control/answers.rs) reads local nume
 
 ## Protocol and upgrade
 
-Back up the team database and route configuration and deploy the desktop, service, supervisors and workers together. [Schema 24](team-withdrawals.md) records stop confirmations. [Schema 23](../apps/team-server/src/answers.sql) preserves available legacy comment links and existing manual completion flags. It cannot identify an older model choice after its original link has already been removed. Missing timing, member decisions and comment numbers remain absent. Rollback requires matching old binaries and a pre-upgrade database backup.
+Back up the team database and route configuration and deploy the desktop, service, supervisors and workers together. [Schema 25](team-alerts.md) adds team alerts. [Schema 24](team-withdrawals.md) records stop confirmations. [Schema 23](../apps/team-server/src/answers.sql) preserves available legacy comment links and existing manual completion flags. It cannot identify an older model choice after its original link has already been removed. Missing timing, member decisions and comment numbers remain absent. Rollback requires matching old binaries and a pre-upgrade database backup.
 
 Send a read request to the team endpoint using the show and generation from the run list.
 
@@ -42,14 +42,14 @@ The response has result `answer_history`. When `data.more` is true, supply the l
 
 ## Reproduction on Windows
 
-Run the workspace regressions and build the portable package. Supply the 0.2.163 team binary for the previous-service check on schema 24. Use a separate test environment with PostgreSQL 17 tools, FFmpeg and a local Mandarin voice. The tests create disposable databases and loopback receivers.
+Run the workspace regressions and build the portable package. Supply the 0.2.164 team binary for the previous-service check on schema 24. Use a separate test environment with PostgreSQL 17 tools, FFmpeg and a local Mandarin voice. The tests create disposable databases and loopback receivers.
 
 ```powershell
 cargo test --workspace --locked
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.163/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.165/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }

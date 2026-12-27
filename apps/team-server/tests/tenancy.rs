@@ -164,7 +164,13 @@ async fn postgres_team_media_return_with_legacy_playout() {
 async fn postgres_team_multiview_tracks_two_rooms_and_transfer() {
     isolated_database(Exercise::Multiview).await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "schema upgrade, temporary PostgreSQL, live output failure and native desk"]
+async fn postgres_team_alerts_persist_acknowledgement_and_recovery() {
+    isolated_database(Exercise::Alerts).await;
+}
 enum Exercise {
+    Alerts,
     Multiview,
     LegacyMedia,
     MediaFade,
@@ -253,6 +259,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Alerts) {
+        scheduling::alerts::verify(&dsn, dir.path()).await;
+        return;
+    }
     if matches!(exercise, Exercise::Multiview) {
         scheduling::multiview::verify(&dsn, dir.path()).await;
         return;
@@ -328,6 +338,7 @@ async fn isolated_database(exercise: Exercise) {
                 | "22"
                 | "23"
                 | "24"
+                | "25"
         ) {
             Some((
                 version.trim() == "2",

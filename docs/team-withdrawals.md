@@ -35,7 +35,7 @@ The supervisor and console receive the confirmation later. Avoid subtracting wal
 
 ## Protocol and upgrade
 
-Back up the database and private route configuration before applying [schema 24](../apps/team-server/src/answer_silence.sql). Upgrade the service, supervisors, workers and desktop together. Rollback requires the earlier matching backup and binaries. Existing history has no retroactive acknowledgement.
+Back up the database and private route configuration before applying [schema 24](../apps/team-server/src/answer_silence.sql) and [schema 25](team-alerts.md). Upgrade the service, supervisors, workers and desktop together. Rollback requires the earlier matching backup and binaries. Existing history has no retroactive acknowledgement.
 
 An operator or administrator can send this decision to the team endpoint. Use values from the same active console response, checking `can_withdraw` on the selected row first.
 
@@ -58,7 +58,7 @@ Use the [team test setup](team-answer-history.md#reproduction-on-windows) with a
 cargo test --workspace --locked -- team_withdrawal
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.165/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }

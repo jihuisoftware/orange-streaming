@@ -1,6 +1,6 @@
 # Monitor scheduled team shows
 
-From Orange Streaming 0.2.164 the team desktop can monitor several programmes without opening or changing their room drafts. Use a matching desktop, service and playout build. The service uses database schema 24. The [local Windows overview](room-multiview.md) remains separate.
+From Orange Streaming 0.2.164 the team desktop can monitor several programmes without opening or changing their room drafts. Use a matching desktop, service and playout build. The current service uses [schema 25](team-alerts.md). The alert inbox works even when programme previews are disabled. The [local Windows overview](room-multiview.md) remains separate.
 
 ## Use the team workspace
 
@@ -27,7 +27,7 @@ Use the repository root and a new PowerShell session. The test launches a dispos
 cargo test --locked --workspace -q -- multiview:: team::wall::
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.165/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $build = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Desktop test build failed' }

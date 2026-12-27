@@ -35,7 +35,7 @@ A transparent presenter uses a replaceable frame slot. If an old gesture picture
 
 The command revision belongs to one renderer process, scene visit, cover revision and presenter handoff. A change invalidates queued work. The local session journal includes completed, missed, replaced, stopped and interrupted actions under `presenter_gesture`. The record contains the action, revision, requested duration, start sample, first matching submitted frame when available and end sample. It excludes asset paths and transcript text.
 
-The team service checks generation, sender ownership, presenter availability and action revision. A retry with the original request ID returns its existing receipt. No model ticket is issued. Upgrade the desktop, team service, supervisor, media and avatar workers together. Team database schema 24 is unchanged.
+The team service checks generation, sender ownership, presenter availability and action revision. A retry with the original request ID returns its existing receipt. No model ticket is issued. Upgrade the desktop, team service, supervisor, media and avatar workers together. The current team service uses [schema 25](team-alerts.md).
 
 ## Local regression
 
@@ -45,7 +45,7 @@ Use a Windows x64 development environment with the project FFmpeg tools. The des
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.164/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.165/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- gestures::presenter_gestures --ignored --test-threads=1 --nocapture

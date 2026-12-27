@@ -65,9 +65,9 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap()
         .get(0);
     if previous.is_some() {
-        assert!(matches!(prior, 20..=24));
+        assert!(matches!(prior, 20..=25));
     } else {
-        assert_eq!(prior, 24);
+        assert_eq!(prior, 25);
     }
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
@@ -106,7 +106,7 @@ pub(super) async fn verify(dsn: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
     let producer = ok(&c, &url, owner, invite("producer", "operator")).await;
     let op = producer["token"].as_str().unwrap();

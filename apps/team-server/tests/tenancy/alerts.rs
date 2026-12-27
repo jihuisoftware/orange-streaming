@@ -1,0 +1,435 @@
+//! Isolated PostgreSQL, a real two-layout playout node, HTTP service
+//! restarts, per-destination interruption and a native operator desk.
+use super::multiview::{Lab, servers, until};
+use super::*;
+
+fn page(filter: &str) -> Value {
+    json!({"operation":"alerts","filter":filter})
+}
+fn entries(data: &Value) -> &[Value] {
+    data["entries"].as_array().unwrap()
+}
+fn ack(id: i64) -> Value {
+    json!({"operation":"acknowledge_alert","id":id})
+}
+async fn wait(c: &Client, url: &str, token: &str, check: impl Fn(&Value) -> bool) -> Value {
+    let end = Instant::now() + Duration::from_secs(18);
+    loop {
+        let data = ok(c, url, token, page("all")).await;
+        if data["fresh"] == true && check(&data) {
+            return data;
+        }
+        assert!(Instant::now() < end, "alert page {data}");
+        sleep(Duration::from_millis(200)).await;
+    }
+}
+fn output(data: &Value, show: i64) -> Option<&Value> {
+    entries(data)
+        .iter()
+        .find(|e| e["show"] == show && e["kind"] == "delivery" && e["destination"] == "out0")
+}
+async fn session(c: &Client, url: &str, f: &Fixture, show: &Value) -> Value {
+    ok(c, url, &f.token, json!({"operation":"console","id":show})).await
+}
+fn connection(snapshot: &Value, id: &str) -> i64 {
+    snapshot["delivery"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["destination"] == id)
+        .unwrap()["connection"]
+        .as_i64()
+        .unwrap()
+}
+
+pub(crate) async fn verify(dsn: &str, root: &Path) {
+    let tools = PathBuf::from(std::env::var_os("ORANGE_TEST_REPLY_TOOLS").unwrap());
+    let previous = std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER").unwrap();
+    let operator = bootstrap(dsn, "Alert team", Command::new(&previous));
+    let token = operator["token"].as_str().unwrap();
+    let c = &Client::builder().no_proxy().build().unwrap();
+    let (old, old_url) = start_with(dsn, Command::new(&previous));
+    let ws = ok(c, &old_url, token, json!({"operation":"workspace"})).await;
+    let team = ws["id"].as_i64().unwrap();
+    let remembered = ok(
+        c,
+        &old_url,
+        token,
+        json!({"operation":"create_room","request_id":"a".repeat(32),
+        "draft":{"title":"Preserved room","opening":"private-intro","rundown":{}}}),
+    )
+    .await;
+    drop(old);
+    let (mut db, connection_job) = tokio_postgres::connect(dsn, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    let handle = tokio::spawn(connection_job);
+    let version = || async {
+        db.query_one("SELECT max(version) FROM os_schema", &[])
+            .await
+            .unwrap()
+            .get::<_, i32>(0)
+    };
+    let prior = version().await;
+    assert!((24..=25).contains(&prior));
+    let route: i64 = db
+        .query_one(
+            "INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
+        VALUES($1,$2,'alert fixture','route-unavailable',ARRAY['redacted'],0) RETURNING id",
+            &[&team, &remembered["id"].as_i64().unwrap()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let seed = |name: &str, start: i64, end: i64, state: &str| {
+        let db = &db;
+        let name = name.to_owned();
+        let state = state.to_owned();
+        async move {
+            db.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,state)
+            SELECT r.team,r.room,r.id,room.created_by,$2,$3,$3,$4,1,jsonb_build_object('title','private-fixture'),$5 FROM os_routes r
+            JOIN os_rooms room ON r.room=room.id WHERE r.id=$1 RETURNING id",
+            &[&route,&name,&start,&end,&state]).await.unwrap().get::<_,i64>(0)
+        }
+    };
+    let past = seed("past", now() - 200, now() - 80, "failed").await;
+    let late = seed("late", now() - 20, now() + 165, "queued").await;
+    let (_service, api) = start(dsn);
+    assert_eq!(version().await, 25);
+    let url = api.as_str();
+    assert_eq!(
+        ok(c, url, token, json!({"operation":"workspace"})).await["rooms"][0]["id"],
+        remembered["id"]
+    );
+    let data = wait(c, url, token, |p| {
+        entries(p)
+            .iter()
+            .any(|e| e["show"] == late && e["kind"] == "late_start")
+    })
+    .await;
+    assert!(entries(&data).iter().all(|e| e["show"] != past));
+    ok(c, url, token, json!({"operation":"stop_booking","id":late})).await;
+    let closed = wait(c, url, token, |p| p["active"] == 0).await;
+    assert_eq!(entries(&closed)[0]["resolution"], "ended");
+    ok(
+        c,
+        url,
+        token,
+        ack(entries(&closed)[0]["id"].as_i64().unwrap()),
+    )
+    .await;
+    let other = admin(dsn, "Other");
+    let foreign = other["token"].as_str().unwrap();
+    let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
+    let viewer = ok(c, url, token, invite("Viewer", "viewer")).await;
+    let member = ok(c, url, token, invite("Operator", "operator")).await;
+    let read = viewer["token"].as_str().unwrap();
+    let desk = member["token"].as_str().unwrap();
+    let lab = Lab {
+        dsn,
+        tools: &tools,
+        root,
+        c,
+        url,
+        token,
+        team,
+    };
+    let addresses = servers();
+    let f = lab.room(62, false, &addresses).await;
+    let mut sinks = receivers(&tools, root, &addresses, "first");
+    let mut command = booking(&f, 0, 170, 1600);
+    command["booking"]["revision"] = 2.into();
+    let show = ok(c, url, token, command).await["id"].clone();
+    let id = show.as_i64().unwrap();
+    wait_state(c, url, &f, &show, "sending").await;
+    let before = wait_outputs(c, url, &f, &show, None).await;
+    let original = connection(&before, "out0");
+    let healthy = connection(&before, "out1");
+    // No desktop or alert client is open when the first listener exits.
+    sleep(Duration::from_millis(1300)).await;
+    drop(sinks.remove(0));
+    sleep(Duration::from_millis(2800)).await;
+    let live = wait(c, url, read, |data| {
+        output(data, id).is_some_and(|e| e["resolution"].is_null())
+    })
+    .await;
+    let first = output(&live, id).unwrap();
+    assert_eq!(first["room"], f.room);
+    assert_eq!(first["generation"], 1);
+    assert!(first["acknowledged_by"].is_null());
+    let alert = first["id"].as_i64().unwrap();
+    assert_eq!(
+        call(c, url, read, ack(alert)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(c, url, foreign, ack(alert)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(entries(&ok(c, url, foreign, page("all")).await).is_empty());
+    let mut native = lab.launch(
+        desk,
+        "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+    );
+    until(&mut native, None).await;
+    let confirmed = ok(c, url, token, page("active")).await;
+    assert_eq!(
+        output(&confirmed, id).unwrap()["acknowledged_by"],
+        member["id"]
+    );
+    assert!(output(&ok(c, url, token, page("unread")).await, id).is_none());
+    let (a, b) = tokio::join!(
+        call(c, url, desk, ack(alert)),
+        call(c, url, desk, ack(alert))
+    );
+    assert_eq!((a.0, b.0), (StatusCode::OK, StatusCode::OK));
+    assert_eq!(
+        call(c, url, token, ack(alert)).await.0,
+        StatusCode::CONFLICT
+    );
+    let active = session(c, url, &f, &show).await;
+    assert_eq!(connection(&active, "out1"), healthy);
+    let (_backup, second_url) = start(dsn);
+    let again = wait(c, &second_url, token, |p| output(p, id).is_some()).await;
+    assert_eq!(output(&again, id).unwrap()["id"], alert);
+    assert_eq!(output(&again, id).unwrap()["acknowledged_by"], member["id"]);
+    assert_eq!(
+        entries(&again)
+            .iter()
+            .filter(|e| e["show"] == id && e["kind"] == "delivery")
+            .count(),
+        1
+    );
+    drop(_service);
+    let url = second_url.as_str();
+    let mut new = receivers(&tools, root, &addresses[..1], "reconnected");
+    let resumed = wait_outputs(c, url, &f, &show, Some(original)).await;
+    assert_eq!(connection(&resumed, "out1"), healthy);
+    let recovered = wait(c, url, token, |p| {
+        output(p, id).is_some_and(|e| e["resolution"] == "recovered")
+    })
+    .await;
+    assert_eq!(output(&recovered, id).unwrap()["id"], alert);
+    assert_eq!(recovered["active"], 0);
+    // Another fault on the same connection slot needs fresh acknowledgement.
+    drop(new.remove(0));
+    let recurrence = wait(c, url, desk, |p| {
+        output(p, id).is_some_and(|e| e["id"] != alert && e["resolution"].is_null())
+    })
+    .await;
+    let next = output(&recurrence, id).unwrap();
+    assert!(next["acknowledged_by"].is_null());
+    let next_id = next["id"].as_i64().unwrap();
+    ok(c, url, desk, ack(alert)).await;
+    assert_eq!(
+        output(&ok(c, url, read, page("unread")).await, id).unwrap()["id"],
+        next_id
+    );
+    let (x, y) = tokio::join!(
+        call(c, url, desk, ack(next_id)),
+        call(c, url, token, ack(next_id))
+    );
+    assert!(matches!(
+        (x.0, y.0),
+        (StatusCode::OK, StatusCode::CONFLICT) | (StatusCode::CONFLICT, StatusCode::OK)
+    ));
+    ok(c, url, token, json!({"operation":"stop_booking","id":show})).await;
+    wait_state(c, url, &f, &show, "ended").await;
+    scenes::end(&mut sinks).await;
+    let final_page = wait(c, url, token, |p| {
+        output(p, id).is_some_and(|e| e["resolution"] == "ended")
+    })
+    .await;
+    assert_eq!(final_page["active"], 0);
+    let raw = final_page.to_string();
+    for secret in [
+        "127.0.0.1",
+        "schedule-test",
+        "private-",
+        "redacted",
+        token,
+        desk,
+    ] {
+        assert!(!raw.contains(secret));
+    }
+    let log = ok(c, url, token, json!({"operation":"events","after":0})).await;
+    let audits = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["action"] == "alert_acknowledged"
+                && (e["subject"] == alert || e["subject"] == next_id)
+        })
+        .count();
+    assert_eq!(audits, 2);
+    let frames = scenes::decode(
+        &tools,
+        &root.join("first-1.flv"),
+        &[
+            "-an",
+            "-vf",
+            "scale=1:1:flags=area",
+            "-fps_mode",
+            "passthrough",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let images = frames.as_chunks::<3>().0;
+    assert!(images.len() >= 100 && images.iter().all(|p| p[1] > 135 && p[0] < 75 && p[2] < 80));
+    let pcm = scenes::decode(
+        &tools,
+        &root.join("first-1.flv"),
+        &["-vn", "-ac", "1", "-ar", "48000", "-f", "s16le"],
+    );
+    let samples = pcm.as_chunks::<2>().0;
+    for block in samples[9600..samples.len() - 9600].as_chunks::<24000>().0 {
+        assert!(
+            block
+                .iter()
+                .map(|v| i16::from_le_bytes(*v).unsigned_abs())
+                .max()
+                .unwrap()
+                > 500
+        );
+    }
+    // A schedule which never obtained a worker still generates a durable alert.
+    let missed = seed("never-started", now() - 50, now() - 1, "queued").await;
+    let last = wait(c, url, token, |p| {
+        entries(p)
+            .iter()
+            .any(|e| e["show"] == missed && e["kind"] == "missed" && e["resolution"] == "ended")
+    })
+    .await;
+    assert_eq!(last["unread"], 1);
+    // Exercise the sampling boundaries separately from the live network
+    // fault. Only these rows use synthetic control readings and history.
+    let tx = db.transaction().await.unwrap();
+    let started = now() - 24;
+    let measured:i64=tx.query_one("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,state,attempts,heartbeat)
+        SELECT r.team,r.room,r.id,room.created_by,'measure',$2,$2,$2::bigint+200,1,jsonb_build_object('title','private'),'sending',2,$3
+        FROM os_routes r JOIN os_rooms room ON r.room=room.id WHERE r.id=$1 RETURNING id",
+        &[&route,&started,&now()]).await.unwrap().get(0);
+    tx.execute(
+        "INSERT INTO os_playout_runs(schedule,generation,runner,began,ended,reason)
+        VALUES($1,1,'earlier',$2::bigint-3,$2,'lease_expired')",
+        &[&measured, &started],
+    )
+    .await
+    .unwrap();
+    let report = json!({"delivery":[{"destination":"audio-only","connection":3,"state":"sending","video_age_ms":4200},
+        {"destination":"fresh","connection":4,"state":"sending","video_age_ms":3000}],
+        "scene_control":{"blocked_by":{"layer":7}}});
+    tx.execute("INSERT INTO os_control_status(schedule,generation,value,received_at) VALUES($1,2,$2::text::jsonb,clock_timestamp())",&[&measured,&report.to_string()]).await.unwrap();
+    tx.commit().await.unwrap();
+    let stalled = wait(c, url, read, |p| {
+        entries(p).iter().filter(|e| e["show"] == measured).count() == 3
+    })
+    .await;
+    assert_eq!(stalled["active"], 2);
+    assert!(
+        entries(&stalled)
+            .iter()
+            .any(|e| e["kind"] == "no_video" && e["destination"] == "audio-only")
+    );
+    assert!(
+        entries(&stalled)
+            .iter()
+            .any(|e| e["kind"] == "blocked_source" && e["generation"] == 2)
+    );
+    assert!(entries(&stalled).iter().any(|e| e["kind"] == "lost_node"
+        && e["generation"] == 1
+        && e["resolution"] == "replaced"));
+    let clear = json!({"delivery":[{"destination":"audio-only","connection":3,"state":"sending","video_age_ms":40}],
+        "scene_control":{"blocked_by":null}});
+    db.execute("UPDATE os_control_status SET value=$2::text::jsonb,received_at=clock_timestamp()-interval '12 seconds' WHERE schedule=$1",
+        &[&measured,&clear.to_string()]).await.unwrap();
+    let stale = wait(c, url, read, |p| {
+        entries(p)
+            .iter()
+            .any(|e| e["show"] == measured && e["kind"] == "status_stale")
+    })
+    .await;
+    assert_eq!(stale["active"], 3);
+    db.execute(
+        "UPDATE os_control_status SET received_at=clock_timestamp() WHERE schedule=$1",
+        &[&measured],
+    )
+    .await
+    .unwrap();
+    let fixed = wait(c, url, read, |p| p["active"] == 0).await;
+    assert_eq!(
+        entries(&fixed)
+            .iter()
+            .filter(|e| e["show"] == measured && e["resolution"] == "recovered")
+            .count(),
+        3
+    );
+    db.execute(
+        "UPDATE os_schedules SET state='ended' WHERE id=$1",
+        &[&measured],
+    )
+    .await
+    .unwrap();
+
+    // Cross a full sampler batch and five display pages. A closed row must
+    // neither appear twice nor be dropped because the next page arrived.
+    db.execute("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,state)
+        SELECT r.team,r.room,r.id,room.created_by,'terminal-'||n,$2,$2,$2::bigint+10,1,jsonb_build_object('title','private'),
+        CASE WHEN n%2=0 THEN 'failed' ELSE 'interrupted' END FROM os_routes r JOIN os_rooms room ON r.room=room.id
+        CROSS JOIN generate_series(1,131) n WHERE r.id=$1",&[&route,&started]).await.unwrap();
+    let newest = wait(c, url, read, |p| p["unread"] == 136).await;
+    assert!(newest["more"] == true && newest["active"] == 0);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut cursor = i64::MAX;
+    let mut older = newest;
+    let mut pages = 0;
+    loop {
+        pages += 1;
+        for entry in entries(&older) {
+            let key = entry["id"].as_i64().unwrap();
+            assert!(key < cursor && seen.insert(key));
+            cursor = key;
+        }
+        if older["more"] != true {
+            break;
+        }
+        older = ok(
+            c,
+            url,
+            read,
+            json!({"operation":"alerts","before":cursor,"filter":"all"}),
+        )
+        .await;
+    }
+    assert_eq!(pages, 5);
+    assert_eq!(seen.len(), 139);
+    assert_eq!(
+        call(c, url, token, json!({"operation":"alerts","before":0}))
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    ok(c,url,token,json!({"operation":"change_member","id":member["id"],"change":{"active":false,"role":"operator"}})).await;
+    assert_eq!(
+        call(c, url, desk, page("all")).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(c, url, desk, ack(next_id)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    eprintln!(
+        "Team alert evidence {}",
+        json!({"from":prior,"to":25,"healthy_frames":images.len(),"healthy_samples":samples.len(),
+        "healthy_connection_kept":true,"two_occurrences":true,"ack_audits":audits,"first_recovered":true,"second_ended":true,
+        "missed":true,"late":true,"service_restarted":true,"another_service":true,"redacted":true,
+        "cross_team_refused":true,"viewer_read_only":true,"revoked":true,"pages":pages,"unique_entries":seen.len(),"stale_report_held":true,"seeded_terminal_rows":131,"replacement_seen":true})
+    );
+    drop(db);
+    handle.await.unwrap().unwrap();
+}

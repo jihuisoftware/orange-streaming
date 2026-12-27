@@ -3,24 +3,24 @@
 use super::*;
 use orange_program::scene::{ImageStore, Input, Scene, media::Clip};
 
-fn servers() -> Vec<String> {
+pub(super) fn servers() -> Vec<String> {
     let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     ports
         .iter()
         .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()))
         .collect()
 }
-struct Lab<'a> {
-    dsn: &'a str,
-    tools: &'a Path,
-    root: &'a Path,
-    c: &'a Client,
-    url: &'a str,
-    token: &'a str,
-    team: i64,
+pub(super) struct Lab<'a> {
+    pub(super) dsn: &'a str,
+    pub(super) tools: &'a Path,
+    pub(super) root: &'a Path,
+    pub(super) c: &'a Client,
+    pub(super) url: &'a str,
+    pub(super) token: &'a str,
+    pub(super) team: i64,
 }
 impl Lab<'_> {
-    async fn room(&self, index: usize, red: bool, addresses: &[String]) -> Fixture {
+    pub(super) async fn room(&self, index: usize, red: bool, addresses: &[String]) -> Fixture {
         let item = ok(
             self.c,
             self.url,
@@ -88,9 +88,9 @@ impl Lab<'_> {
             _agents: agents,
         }
     }
-    fn launch(&self, token: &str, test: &str) -> Service {
+    pub(super) fn launch(&self, token: &str, test: &str) -> Service {
         let mut cmd = Command::new(std::env::var_os("ORANGE_TEST_TEAM_WALL_DESK").unwrap());
-        cmd.arg(format!("team::wall::tests::{test}"))
+        cmd.arg(test)
             .args(["--ignored", "--exact", "--nocapture"])
             .env(
                 "ORANGE_TEST_TEAM_BASE",
@@ -103,7 +103,7 @@ impl Lab<'_> {
         Service(cmd.spawn().unwrap())
     }
 }
-async fn until(child: &mut Service, marker: Option<PathBuf>) {
+pub(super) async fn until(child: &mut Service, marker: Option<PathBuf>) {
     let stop = Instant::now() + Duration::from_secs(60);
     loop {
         if marker.as_ref().is_some_and(|p| p.is_file()) {
@@ -288,7 +288,10 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             .0,
         StatusCode::NOT_FOUND
     );
-    let mut desk = lab.launch(op, "native_team_wall_operator_switch_and_restore");
+    let mut desk = lab.launch(
+        op,
+        "team::wall::tests::native_team_wall_operator_switch_and_restore",
+    );
     until(&mut desk, None).await;
     let before = wait_outputs(c, url, &a, &id, None).await;
     assert_eq!(before["scene_control"]["revision"], 2);
@@ -314,7 +317,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     }
     let mut viewer_desk = lab.launch(
         read,
-        "native_team_wall_viewer_tracks_transfer_and_revocation",
+        "team::wall::tests::native_team_wall_viewer_tracks_transfer_and_revocation",
     );
     until(&mut viewer_desk, Some(root.join("viewer-ready"))).await;
     let options = ok(

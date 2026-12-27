@@ -306,6 +306,8 @@
 
 **0.2.164** · [Team multiview](team-multiview.md) uses authenticated, bounded pages to monitor up to four shows and eight programme pictures at once. Operators can cover one scene programme while other rooms continue. A node transfer invalidates the old generation's pictures and commands. Revoking a viewer removes their live view on the next authorization check.
 
+**0.2.165** · [Team alerts](team-alerts.md) record late starts, interrupted nodes, retrying destinations, stalled video, missing status, protected capture loss and failed or missed shows. The desktop separates unacknowledged occurrences from active problems. Acknowledgement is team-scoped and audited. Only fresh observations can confirm recovery.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

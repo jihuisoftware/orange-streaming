@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod answers;
 pub mod media_fade;
 pub mod multiview;
@@ -159,6 +160,15 @@ pub struct Event {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Alerts {
+        #[serde(default)]
+        filter: alerts::Filter,
+        #[serde(default)]
+        before: Option<i64>,
+    },
+    AcknowledgeAlert {
+        id: i64,
+    },
     Multiview {
         #[serde(default)]
         after: i64,
@@ -303,6 +313,7 @@ impl Action {
     pub fn permission(&self) -> Role {
         match self {
             Self::Workspace
+            | Self::Alerts { .. }
             | Self::Multiview { .. }
             | Self::Preview { .. }
             | Self::Assets { .. }
@@ -315,6 +326,7 @@ impl Action {
             | Self::AnswerHistory { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
+            | Self::AcknowledgeAlert { .. }
             | Self::ProgrammeVersions { .. }
             | Self::ProgrammeVersion { .. }
             | Self::CheckBooking { .. }
@@ -342,6 +354,7 @@ impl Action {
         matches!(
             self,
             Self::CreateRoom { .. }
+                | Self::AcknowledgeAlert { .. }
                 | Self::ChooseAsset { .. }
                 | Self::ChooseScenes { .. }
                 | Self::LiveCue { .. }
@@ -363,6 +376,10 @@ impl Action {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum Reply {
+    Alerts(alerts::Page),
+    AlertAcknowledged {
+        id: i64,
+    },
     Multiview(multiview::Page),
     Preview(Preview),
     AssetChosen(Room),

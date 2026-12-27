@@ -187,9 +187,15 @@ pub(crate) async fn verify(dsn: &str, root: &Path, legacy: bool) {
         std::env::var_os("ORANGE_TEST_MEDIA_FADE_TOOLS").expect("set ORANGE_TEST_MEDIA_FADE_TOOLS"),
     );
     let tools = tools.as_path();
-    let other = admin(dsn, "Other team");
-    let (_service, url) = start(dsn);
-    let url = url.as_str();
+    let old = legacy.then(|| {
+        std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER")
+            .expect("set ORANGE_TEST_OLD_TEAM_SERVER to the 0.2.153 node")
+    });
+    // An old node must attach before the service upgrades schema 24.
+    // Leave both node processes online while replacing the API process.
+    let binary = || old.as_ref().map_or_else(server, Command::new);
+    let other = bootstrap(dsn, "Other team", binary());
+    let (prior_service, prior_url) = start_with(dsn, binary());
     let c = &Client::builder().no_proxy().build().unwrap();
     let dir = root.join("fade");
     std::fs::create_dir(&dir).unwrap();
@@ -198,14 +204,14 @@ pub(crate) async fn verify(dsn: &str, root: &Path, legacy: bool) {
         .each_ref()
         .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()));
     drop(ports);
-    let old = legacy.then(|| {
-        std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER")
-            .expect("set ORANGE_TEST_OLD_TEAM_SERVER to the 0.2.153 node")
-    });
-    let f = fixture_with_nodes(dsn, c, url, &dir, 19, &servers, || {
-        old.as_ref().map_or_else(server, Command::new)
-    })
-    .await;
+    let f = fixture_with_nodes(dsn, c, &prior_url, &dir, 19, &servers, binary).await;
+    let (_service, url) = if legacy {
+        drop(prior_service);
+        start(dsn)
+    } else {
+        (prior_service, prior_url)
+    };
+    let url = url.as_str();
     let wav = dir.join("private-audio.wav");
     run(Command::new(tools.join("ffmpeg"))
         .args([

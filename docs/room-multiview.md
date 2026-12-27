@@ -30,7 +30,7 @@ Use a fresh PowerShell session with the local worker build, FFmpeg and access to
 cargo test --locked --workspace -q -- room_monitor:: multiview:: scene_plan::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.164/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.165/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
