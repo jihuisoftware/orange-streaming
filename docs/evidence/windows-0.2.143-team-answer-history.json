@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "version": "0.2.143",
+  "revision": "9294f9c3beee427778a08a63944ba5c86e956117",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "e7413a9fe84f094def64516abdd9a2dfd3e36099fb56e2b10829b5f194a24a75",
+    "ollama": "0.40.18",
+    "model": "gemma4:26b"
+  },
+  "scope": "Windows x64 development host. Isolated PostgreSQL databases and local HTTP clients, packaged services and playout processes, synthetic comments, local Mandarin synthesis, built-in presenters and two FFmpeg receivers on loopback. A separate service upgrade exercised a pending row in a schema 22 database. No production databases, physical audio devices or public channels were used. Physical nodes, platform authorisation, public playback, endurance, installation, signing and native macOS runs remain separate acceptance checks.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 796,
+      "failed": 0,
+      "ignored": 244
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 9,
+      "local_model": {
+        "passed": 1,
+        "filters": [
+          "postgres_model_answer_history_rejects_withdrawn_approval"
+        ]
+      },
+      "database_upgrade_and_replies": {
+        "passed": 2,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation",
+          "postgres_team_reply_approval_without_model_calls"
+        ]
+      },
+      "database_fresh": {
+        "passed": 1,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ]
+      },
+      "independent_studio": {
+        "passed": 4,
+        "filters": [
+          "selected_comment_to_manual_review_speech_and_archive",
+          "explicit_sources_to_operator_review_and_archive",
+          "losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+          "insert_an_approved_product_line_without_a_chat_connection"
+        ]
+      },
+      "membership_and_programme": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "39fcc3c99fcfd6c75ec7b212ff18df8d21d9d6de21f2ee7b4ae92ef949c854f7",
+    "orange-media-worker.exe": "c9cce1a9ab50ca14bf6be7d3530b9495f9f7d426ff434b49db028971a3a7541f",
+    "portable.json": "49e81f69a2a3045e06bd09e833a9c67610574dbfd1cfcc7aa9913ea5384ba241",
+    "orange-team-server.exe": "cc0ad02074d2a642f50d799a147b8f323131441ba04c4b3951ef0ec6ae800e87",
+    "OrangeStreaming-Node-0.2.143-x64.zip": "1c87a011034398c60da583695280c85755227b54991a064d907a3c1f61b42451",
+    "OrangeStreaming-0.2.143-x64.msi": "901734ce22e40bac3c8cb99a082fbf825042f5427078c8aab849875333b75258",
+    "orange-streaming.exe": "17f90934c5eb34364a82dcdb27d08fd69548d04df4fbbf2a0432541f892ea69f"
+  },
+  "method": "apps/team-server/tests/tenancy/answers.rs submits two synthetic questions to the locally installed model with cloud access disabled. An operator replaces one draft with a fixed approved Mandarin line and the test withdraws the other question before approval. Both RTMP outputs are independently decoded. Onset delta is the absolute difference between the first receiver sample over 800 and the first 20 ms programme window over 650 RMS, after accounting for the stream origin. Samples are 48 kHz signed mono PCM. The tail test starts 200 ms after the approved line and requires an absolute peak under 140. These measurements do not establish the exact words or public viewer latency. apps/team-server/tests/tenancy/replies.rs exercises human-authored speech with zero model calls and reads the record after chat cleanup. The shortlist exercise tests an upgrade and a fresh database. It injects status for a pending review, withdraws the comment before claim, checks a legacy completion and pages through 105 records including 102 generated rows. The test inserts another row after the first page. The membership exercise includes a local handoff and loss of a test supervisor.",
+  "pages": [
+    {
+      "late_insert_excluded": true,
+      "legacy_completion_checked": true,
+      "pages": [
+        50,
+        50,
+        5
+      ],
+      "prior": 22,
+      "queued_review_cancelled": true,
+      "tenant_blocked": true,
+      "viewer_access": true,
+      "visible_after_forget": 3,
+      "wrong_generation_blocked": true
+    },
+    {
+      "late_insert_excluded": true,
+      "legacy_completion_checked": false,
+      "pages": [
+        50,
+        50,
+        5
+      ],
+      "prior": 23,
+      "queued_review_cancelled": true,
+      "tenant_blocked": true,
+      "viewer_access": true,
+      "visible_after_forget": 3,
+      "wrong_generation_blocked": true
+    }
+  ],
+  "manual": {
+    "post_cleanup": true,
+    "progress": {
+      "onset_48k": 136320,
+      "receipt": 1,
+      "samples": 295440,
+      "stage": "finished",
+      "start_48k": 126720,
+      "turn": 1
+    },
+    "redacted": true,
+    "viewer_read": true
+  },
+  "inference": {
+    "after_cleanup": true,
+    "approved": 1,
+    "connections_kept": true,
+    "model_calls": 2,
+    "outputs": [
+      {
+        "early_peak": 0,
+        "first_speech": 1367350,
+        "frames": 1018,
+        "onset_delta_samples": 310,
+        "peak": 29757,
+        "samples": 1951744,
+        "tail_peak": 0
+      },
+      {
+        "early_peak": 0,
+        "first_speech": 1367350,
+        "frames": 1018,
+        "onset_delta_samples": 310,
+        "peak": 29757,
+        "samples": 1951744,
+        "tail_peak": 0
+      }
+    ],
+    "progress": [
+      {
+        "onset_48k": 1367040,
+        "receipt": 1,
+        "samples": 223922,
+        "stage": "finished",
+        "start_48k": 1359360,
+        "turn": 1
+      },
+      {
+        "receipt": 3,
+        "stage": "rejected",
+        "turn": 2
+      }
+    ],
+    "redacted": true,
+    "rejected": 1,
+    "schema": 23,
+    "turns": [
+      1,
+      2
+    ],
+    "withdrawal_blocked": true
+  },
+  "live": {
+    "accepted": 1,
+    "audit_rows": 9,
+    "concurrent_approvals": 2,
+    "connections_kept": true,
+    "distinct_operators": true,
+    "expired_blocked": true,
+    "finished": true,
+    "model_calls": 0,
+    "model_limit": 0,
+    "outputs": [
+      {
+        "early_peak": 0,
+        "first_speech": 136628,
+        "frames": 239,
+        "peak": 30767,
+        "samples": 456704
+      },
+      {
+        "early_peak": 0,
+        "first_speech": 136628,
+        "frames": 239,
+        "peak": 30767,
+        "samples": 456704
+      }
+    ],
+    "pending_drafts": 0,
+    "replaced": true,
+    "retained_payloads": 0,
+    "revoked_blocked": true,
+    "stale_review_blocked": true,
+    "withdrawn_blocked": true
+  },
+  "upgrade": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "busy_blocked": true,
+    "changed_scene_blocked": true,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "no_worker_blocked": true,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 22,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "queued_manual_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 23,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "fresh": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "busy_blocked": true,
+    "changed_scene_blocked": true,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "no_worker_blocked": true,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 23,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "queued_manual_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 23,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "independent_studio": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14372,
+        "frames": 175,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14372,
+        "frames": 175,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14372,
+        "frames": 175,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 71040
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.143"
+  },
+  "team_playout": {
+    "accepted": 4,
+    "completed": true,
+    "duration_ms": 7065,
+    "frozen_entries": 2,
+    "full_screen": {
+      "completed": true,
+      "duration_ms": 5635,
+      "first_sound_ms": [
+        2566,
+        2566
+      ],
+      "invalid_scene_rejected": true,
+      "opening_removed": true,
+      "origin": "lease_expired",
+      "owner_lost": true,
+      "segments": 1
+    },
+    "generations": 2,
+    "invalid_index_rejected": true,
+    "lanes": [
+      {
+        "first_sound_ms": 3505,
+        "primary_at_ms": 880,
+        "speech_span_ms": 6112
+      },
+      {
+        "first_sound_ms": 3505,
+        "primary_at_ms": 880,
+        "speech_span_ms": 6112
+      }
+    ],
+    "next_segment": 1,
+    "opening_removed": true,
+    "ordinary_resume_refused_on_takeover": true,
+    "outsider_denied": true,
+    "pause_acknowledged": true,
+    "pause_position_ms": 1200,
+    "pause_stable_ms": 1150,
+    "replacement_index": 1,
+    "resume_position_ms": 1560,
+    "retry_after_transfer_safe": true,
+    "stale_generation_rejected": true,
+    "stale_revision_rejected": true,
+    "stale_scene_rejected": true,
+    "standby_refused": true,
+    "version": "0.2.143",
+    "viewer_denied": true
+  }
+}

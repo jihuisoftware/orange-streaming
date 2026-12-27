@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.143 Team answer history
+
+[Source 9294f9c](https://github.com/jihuisoftware/orange-streaming/commit/9294f9c3beee427778a08a63944ba5c86e956117) · [Guide and reproduction](team-answer-history.md) · [Windows measurements and hashes](evidence/windows-0.2.143-team-answer-history.json)
+
+- Team members can look up viewer selections by show and playout generation. The archive separates command acceptance, review decisions and local media completion. Pages and clipboard exports omit message bodies, viewer names, drafts and spoken lines. The service checks withdrawal both before accepting a linked model approval and before dispatch.
+- Two synthetic questions reached the installed gemma4:26b model. The operator approved a fixed Mandarin replacement for the first draft. A provider withdrawal blocked approval of the second. After chat cleanup the archive retained one finished and one rejected turn. Both RTMP connections stayed open across 1018 landscape and 1018 portrait frames. The largest voice onset difference was 310 samples (6.46 ms). The largest tail peak after the approved line was 0 in signed 16-bit PCM. The test measures the receiving files, independently of public viewer playback.
+- The separate manual reply used 0 model calls. A read-only member retrieved its timing and approval after cleanup. Tests with isolated PostgreSQL databases verified an upgrade from schema 22 to 23 and a fresh setup. They checked the cancellation of a queued approval, preserved a legacy completion without invented timing and returned pages of 50, 50 and 5 entries despite a newer insert. Back up team data before updating.
+- Windows x64 passed 796 default Rust tests (244 ignored), 4 Node checks and 9 additional integration runs. Strict Clippy passed on Windows and both Mac targets. The portable build, unsigned MSI and node ZIP were produced and their inventories checked. PostgreSQL, the local model server and Mandarin voice tests ran outside the sandbox with temporary profiles.
+- Real accounts, physical devices and nodes, sustained streaming, signing, clean machine deployment and native Mac acceptance remain open.
+
 ## 2026-12-27 · 0.2.142 Operator-written team replies
 
 [Source 35419e5](https://github.com/jihuisoftware/orange-streaming/commit/35419e51ff261ff677bba0309f20168e43b24d74) · [Guide and reproduction](team-replies.md) · [Windows measurements and hashes](evidence/windows-0.2.142-team-replies.json)
