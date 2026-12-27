@@ -177,6 +177,7 @@ impl Card {
             return None;
         }
         Some(Segment {
+            gestures: Vec::new(),
             kind: if self.kind == Type::Product {
                 Kind::Product
             } else {

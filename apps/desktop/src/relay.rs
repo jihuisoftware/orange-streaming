@@ -150,6 +150,8 @@ struct Snapshot {
     #[serde(default)]
     gesture: Option<orange_program::gesture::Status>,
     #[serde(default)]
+    gesture_cue: Option<orange_program::gesture::script::Receipt>,
+    #[serde(default)]
     end_timer: Option<orange_program::end_timer::Status>,
     #[serde(default)]
     ingest: Value,
@@ -1003,6 +1005,7 @@ impl Relay {
                 );
             }
             let mut action = self.recording.controls(ui, snapshot, generated, self.busy);
+            crate::production::gestures::script(ui, snapshot.gesture_cue);
             if let (Some(session), Some(gesture)) =
                 (snapshot.session_id.as_deref(), snapshot.gesture)
                 && let Some(edit) = crate::production::gestures::show(
@@ -1806,6 +1809,7 @@ impl Relay {
                     let mut rundown = room.rundown.clone();
                     if !automatic {
                         rundown.items.clear();
+                        rundown.opening_gestures.clear();
                         rundown.looping = false;
                     }
                     if let Err(e) = rundown.validate(true) {

@@ -2,6 +2,12 @@
 use eframe::egui;
 use orange_program::gesture::{Action, Edit, Phase, Status};
 
+pub(crate) fn script(ui: &mut egui::Ui, receipt: Option<orange_program::gesture::script::Receipt>) {
+    if let Some(cue) = receipt.filter(|r| r.valid()) {
+        ui.weak(format!("最近编排动作 · {}", cue.description()));
+    }
+}
+
 pub(crate) fn show(
     ui: &mut egui::Ui,
     scope: impl std::hash::Hash,

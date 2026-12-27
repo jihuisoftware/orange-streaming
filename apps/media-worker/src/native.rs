@@ -588,7 +588,14 @@ async fn produce<const N: usize>(
             .and_then(|r| Some((r._child.id()?, r.gestures)));
         let pose = room
             .gestures
-            .picture(&room, standby, revision, presenter, pose)
+            .picture(
+                &room,
+                standby,
+                revision,
+                presenter,
+                pose,
+                scripted.as_ref().and_then(|b| b.gesture_frame),
+            )
             .pose;
         if let Some(r) = &mut renderer
             && !matches!(
@@ -901,6 +908,7 @@ async fn broadcast_scene<const N: usize>(
             revision,
             programme.presenter(),
             orange_avatar::layer::pose(sample, mouth),
+            scripted.as_ref().and_then(|b| b.gesture_frame),
         );
         let matching_pose = programme.live_pose(pose);
         let mixed = if room.scenes.is_some() {

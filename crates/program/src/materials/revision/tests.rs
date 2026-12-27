@@ -87,6 +87,10 @@ fn versioned_export_roundtrips_whitespace_quotes_newlines_and_text_prefixes() {
 #[test]
 fn partial_selection_preserves_order_omitted_rows_and_exact_unselected_copies() {
     let mut r = sheet();
+    r.items[2].gestures.push(crate::gesture::script::Mark {
+        at_ms: 1660,
+        action: crate::gesture::Action::Blink,
+    });
     let before = r.clone();
     let data = legacy(
         "cup,商品,试播杯,杯子,49 元,试播杯四十九元。\nHELP,知识,售后,,先联系店员,需要帮助请联系店员。\nDRAFT,商品,预告,,待核对,不播报\n",
@@ -126,6 +130,7 @@ fn partial_selection_preserves_order_omitted_rows_and_exact_unselected_copies() 
     assert_eq!(r.materials.cards[1], before.materials.cards[1]);
     assert_eq!(&r.items[..2], &before.items[..2]);
     assert_eq!(r.items[2].text, "试播杯四十九元。");
+    assert_eq!(r.items[2].gestures, before.items[2].gestures);
     assert_eq!(r.items[3].kind, Kind::Narration);
     let mut frozen = r.clone();
     frozen.freeze(None);

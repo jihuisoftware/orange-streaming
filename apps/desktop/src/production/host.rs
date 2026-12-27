@@ -356,6 +356,20 @@ impl Draft {
         ui.strong(format!(
             "主持 {name} · {opening} · {segments} 段 · {cards} 条已审核资料"
         ));
+        let marks = rundown["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| v["gestures"].as_array().map_or(0, Vec::len))
+            .sum::<usize>()
+            + if host["opening"] != "" {
+                rundown["opening_gestures"].as_array().map_or(0, Vec::len)
+            } else {
+                0
+            };
+        if marks > 0 {
+            ui.label(format!("已编排 {marks} 个形象动作，按每段的画面时间执行。"));
+        }
         if let Some(threads) = host["model_threads"].as_u64().filter(|n| *n > 0) {
             ui.label(format!("本场模型请求使用 {threads} 个 CPU 线程"));
         }

@@ -424,6 +424,8 @@ pub struct SceneControl {
 #[derive(Serialize, Deserialize)]
 pub struct Console {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesture_cue: Option<crate::gesture::script::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesture: Option<crate::gesture::Status>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub programme: Option<programme::Programme>,

@@ -56,6 +56,10 @@ fn fixture_header(base: &Path) -> Header {
     profile.voice.rate_percent = 105;
     presenter.sheet.presenters.insert(key, profile);
     presenter.sheet.items.push(Segment {
+        gestures: vec![orange_program::gesture::script::Mark {
+            action: orange_program::gesture::Action::Greet,
+            at_ms: 600,
+        }],
         title: "杯子".into(),
         text: "这是今天的试播杯。".into(),
         kind: Kind::Product,

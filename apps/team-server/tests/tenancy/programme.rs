@@ -225,8 +225,9 @@ pub(crate) async fn verify(
     )
     .await;
     let draft = json!({"title":"Booked","opening":"欢迎来到宠物街，接下来和我们一起去看不同的小动物。".repeat(7),
-        "rundown":{"items":[{"title":"Park","text":"第一段讲解，沿着街道看小伙伴们玩耍。".repeat(6)},
-                           {"title":"Garden","kind":"closing","text":"第二段讲解。小伙伴们在花园里散步，今天就讲到这里。"}]}});
+        "rundown":{"opening_gestures":[{"at_ms":0,"action":"blink"}],
+        "items":[{"title":"Park","gestures":[{"at_ms":0,"action":"greet"}],"text":"第一段讲解，沿着街道看小伙伴们玩耍。".repeat(6)},
+                           {"title":"Garden","kind":"closing","gestures":[{"at_ms":70,"action":"greet"}],"text":"第二段讲解。小伙伴们在花园里散步，今天就讲到这里。"}]}});
     ok(
         c,
         url,
@@ -252,6 +253,9 @@ pub(crate) async fn verify(
     let first = desk.wait(1, "playing", Some(0), 500).await;
     assert_eq!(first["programme"]["progress"]["count"], 3);
     assert_eq!(first["programme"]["segments"][0]["kind"], "opening");
+    assert!(first["gesture_cue"]["segment"].is_null());
+    assert_eq!(first["gesture_cue"]["outcome"], "started");
+    assert_eq!(first["gesture_cue"]["mark"]["action"], "blink");
     assert!(!first["programme"].to_string().contains("宠物街"));
     // New room content must not retarget either generation.
     ok(
@@ -343,6 +347,9 @@ pub(crate) async fn verify(
         .await;
     let skipped = desk.wait(1, "playing", Some(1), 300).await;
     assert_eq!(skipped["programme"]["segments"][1]["title"], "Park");
+    assert_eq!(skipped["gesture_cue"]["segment"], 1);
+    assert_eq!(skipped["gesture_cue"]["mark"]["action"], "greet");
+    assert_eq!(skipped["gesture_cue"]["outcome"], "started");
     let options = ok(
         c,
         url,
@@ -375,6 +382,7 @@ pub(crate) async fn verify(
     let switched = scenes::switch(c, url, &f, id, 2, 0, false).await;
     sleep(Duration::from_millis(1500)).await;
     let ready = desk.wait(2, "awaiting_segment", None, 0).await;
+    assert!(covered["gesture_cue"].is_null() && ready["gesture_cue"].is_null());
     desk.refuse(desk.cue(&covered, 737, play.clone()), StatusCode::CONFLICT)
         .await;
     desk.refuse(desk.cue(&skipped, 738, play.clone()), StatusCode::CONFLICT)
@@ -392,11 +400,28 @@ pub(crate) async fn verify(
     let start = desk.cue(&ready, 741, play);
     desk.send(&start).await;
     let active = desk.wait(2, "playing", Some(1), 120).await;
+    assert_eq!(active["gesture_cue"]["segment"], 2);
+    assert_eq!(
+        active["gesture_cue"]["mark"],
+        json!({"at_ms":70,"action":"greet"})
+    );
+    assert_eq!(active["gesture_cue"]["outcome"], "started");
     let duration = active["programme"]["progress"]["total_ms"]
         .as_u64()
         .unwrap();
     assert!(duration > 1000);
     let completed = desk.wait(2, "completed", None, 0).await;
+    assert_eq!(completed["gesture"]["last"]["phase"], "completed");
+    assert!(completed["gesture"]["last"]["rendered_48k"].is_u64());
+    assert_eq!(completed["gesture_cue"], active["gesture_cue"]);
+    eprintln!(
+        "Script team evidence {}",
+        json!({
+            "opening":first["gesture_cue"], "first_segment":skipped["gesture_cue"],
+            "replacement":completed["gesture_cue"], "replacement_action":completed["gesture"]["last"],
+            "opening_not_replayed":true,"frozen":true
+        })
+    );
     desk.refuse(
         desk.cue(&completed, 742, json!({"action":"resume"})),
         StatusCode::CONFLICT,

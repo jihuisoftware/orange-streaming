@@ -772,6 +772,7 @@ mod tests {
         );
         source.rundown.looping = true;
         source.rundown.items.push(Segment {
+            gestures: Vec::new(),
             title: "节目一".into(),
             text: "本场的台词".into(),
             kind: Kind::Product,

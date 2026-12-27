@@ -568,12 +568,22 @@ impl Switcher {
     }
     pub fn gesture_visit(&self) -> Option<u64> {
         let s = self.state.lock().unwrap();
-        let scene = &s.active.as_ref()?.0;
-        (s.pending.is_none()
-            && s.applying.is_none()
-            && !s.playlist.stopping()
-            && self.canvases.iter().any(|&canvas| scene.shows_host(canvas)))
-        .then_some(s.version)
+        if s.pending.is_some() || s.playlist.stopping() {
+            return None;
+        }
+        // Pose selection precedes publication. A zero-offset opening or
+        // cut cue must use the incoming visit on its very first frame.
+        let (scene, version) = if let Some(next) = &s.applying {
+            (&next.scene, s.version.checked_add(1)?)
+        } else if let Some((scene, _)) = &s.active {
+            (scene, s.version)
+        } else {
+            return Some(s.version);
+        };
+        self.canvases
+            .iter()
+            .any(|&canvas| scene.shows_host(canvas))
+            .then_some(version)
     }
     pub fn host_ready(&self) -> bool {
         let s = self.state.lock().unwrap();

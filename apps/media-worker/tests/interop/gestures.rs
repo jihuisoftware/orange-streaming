@@ -5,6 +5,8 @@ use super::{
     profiles::{ID, wait, worker},
     *,
 };
+#[path = "script_gestures.rs"]
+mod script;
 use orange_avatar::{Asset, Character, Pose};
 use orange_program::{
     canvas::Canvas,

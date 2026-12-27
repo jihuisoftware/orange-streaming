@@ -268,6 +268,8 @@
 
 **0.2.145** · [Presenter gestures](presenter-gestures.md) expose supported 2D, GLB and VRM actions during a show. Each request belongs to a live rendering process and the current visit. Local playback, speech and both canvases share a programme clock. A change of scene, human handoff or emergency cover ends the action.
 
+**0.2.146** · [Scripted gestures](scripted-gestures.md) follow each segment’s speech and picture timeline. Openings play once per run. The studio, Windows rooms and team bookings preserve action times through edits and playback. Operators can take priority and inspect what ran.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

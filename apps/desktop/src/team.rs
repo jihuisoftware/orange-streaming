@@ -229,6 +229,7 @@ impl Local<'_> {
 }
 
 pub struct Panel {
+    programme: crate::programme::Editor,
     presenter: crate::presenter::Editor,
     library: assets::Library,
     scenes: scenes::Library,
@@ -253,6 +254,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            programme: Default::default(),
             presenter: Default::default(),
             library: Default::default(),
             scenes: Default::default(),
@@ -360,6 +362,7 @@ impl Panel {
                 if self.room.as_ref().is_none_or(|r| r.id != room.id) {
                     self.schedule = Default::default();
                 }
+                self.programme = Default::default();
                 self.room = Some(room);
                 self.create_id = None;
                 self.status.clear();
@@ -651,6 +654,15 @@ impl Panel {
                                 self.schedule.voice_inventory(r.id),
                             );
                         }
+                        ui.push_id(("team-rundown", r.id), |ui| {
+                            ui.collapsing("编辑团队节目单和动作", |ui| {
+                                self.programme
+                                    .edit(ui, &mut r.draft.rundown, None, &mut |_| {});
+                                ui.weak(
+                                    "点「保存团队草稿」后生效。已经排期的节目继续使用冻结版本。",
+                                );
+                            });
+                        });
                         if ui.button("保存团队草稿").clicked() {
                             op = Some(Action::UpdateRoom {
                                 id: r.id,
@@ -663,12 +675,15 @@ impl Panel {
                         if let Some(local) = &local
                             && ui.button("用当前本机节目单替换此草稿的节目单").clicked()
                         {
+                            self.programme = Default::default();
                             r.draft.rundown = local.rundown.clone();
                             self.status = "节目单已载入，保存团队草稿后生效".into();
                         }
                     });
+                    crate::programme::gestures::summary(ui, &r.draft.rundown.opening_gestures);
                     for segment in &r.draft.rundown.items {
                         ui.label(format!("{} · {}", segment.kind.label(), segment.title));
+                        crate::programme::gestures::summary(ui, &segment.gestures);
                     }
                     if let Some(asset) = &r.asset {
                         ui.label(format!(

@@ -124,7 +124,12 @@ impl Batch {
                     .items
                     .iter()
                     .enumerate()
-                    .filter_map(|(i, s)| (s == &segment).then_some(i))
+                    .filter_map(|(i, s)| {
+                        (s.kind == segment.kind
+                            && s.title == segment.title
+                            && s.text == segment.text)
+                            .then_some(i)
+                    })
                     .collect();
                 ambiguous = !matches.is_empty()
                     && cards
@@ -203,7 +208,12 @@ impl Batch {
                     {
                         return Err(format!("无法确认 {code} 对应的节目段落"));
                     }
-                    next.items[i] = segment.clone();
+                    // Timed gestures belong to the operator's segment.
+                    let gestures = std::mem::take(&mut next.items[i].gestures);
+                    next.items[i] = Segment {
+                        gestures,
+                        ..segment.clone()
+                    };
                     summary.replaced += 1;
                 }
             }

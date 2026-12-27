@@ -2,6 +2,7 @@
 use crate::room::{Room, RoomStore};
 use eframe::egui;
 mod captions;
+pub(crate) mod gestures;
 mod materials;
 use orange_program::rundown::{AfterInsert, Kind, Rundown, Segment};
 
@@ -69,6 +70,7 @@ impl Editor {
             .checkbox(&mut sheet.show_captions, "画面显示播报字幕和商品段标题")
             .changed();
         changed |= self.captions.show(ui, sheet, self.index);
+        changed |= gestures::edit(ui, None, &mut sheet.opening_gestures);
         changed |= ui
             .checkbox(&mut sheet.review_answers, "本场模型回答须人工确认后播出")
             .changed();
@@ -118,6 +120,7 @@ impl Editor {
                     (Kind::Closing, "结束语", "谢谢你来到直播间，我们下次再见。"),
                 ]
                 .map(|(kind, title, text)| Segment {
+                    gestures: Vec::new(),
                     kind,
                     title: title.into(),
                     text: text.into(),
@@ -135,6 +138,7 @@ impl Editor {
             {
                 self.index = sheet.items.len();
                 sheet.items.push(Segment {
+                    gestures: Vec::new(),
                     title: format!("段落 {}", self.index + 1),
                     text: String::new(),
                     kind: Kind::Narration,
@@ -187,6 +191,7 @@ impl Editor {
                             .char_limit(2000),
                     )
                     .changed();
+                changed |= gestures::edit(ui, Some(self.index), &mut item.gestures);
                 if let Some(playing) = playing {
                     ui.horizontal(|ui| {
                         if ui

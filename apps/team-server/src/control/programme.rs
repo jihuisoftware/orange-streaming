@@ -17,7 +17,9 @@ fn assemble(
     pending: bool,
 ) -> Option<Programme> {
     if !progress.valid()
-        || draft.rundown.items.is_empty()
+        || !draft
+            .rundown
+            .scripted(if generation == 1 { &draft.opening } else { "" })
         || draft.rundown.looping != progress.looping
     {
         return None;

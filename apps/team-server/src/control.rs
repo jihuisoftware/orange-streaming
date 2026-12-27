@@ -277,6 +277,11 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
             .await
             .map_err(|_| DB)?;
     Ok(Console {
+        gesture_cue: serde_json::from_value::<orange_program::gesture::script::Receipt>(
+            status["gesture_cue"].clone(),
+        )
+        .ok()
+        .filter(|c| c.valid()),
         gesture: serde_json::from_value(status["gesture"].clone()).ok(),
         programme,
         recovery: crate::viewing::recovery::live(tx, team, id, generation).await?,

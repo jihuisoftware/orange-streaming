@@ -131,7 +131,12 @@ async fn host(
             });
     let mut sheet = job.draft.rundown.clone();
     sheet.freeze(Some(asset.content_digest()?));
-    let start = programme_start(&mut sheet, job.generation, job.scene_protocol > 0);
+    let start = programme_start(
+        &mut sheet,
+        job.generation,
+        job.scene_protocol > 0,
+        &job.draft.opening,
+    );
     let opening = if job.generation > 1 {
         ""
     } else {
@@ -148,9 +153,13 @@ fn programme_start(
     sheet: &mut orange_program::rundown::Rundown,
     generation: i32,
     matched: bool,
+    opening: &str,
 ) -> Option<orange_program::team::programme::Start> {
     use orange_program::team::programme::Start;
-    if matched && !sheet.items.is_empty() {
+    if generation > 1 {
+        sheet.opening_gestures.clear();
+    }
+    if matched && sheet.scripted(opening) {
         Some(if generation > 1 {
             Start::AwaitSegment
         } else {
@@ -172,16 +181,19 @@ fn legacy_replacements_do_not_receive_the_frozen_segments() {
     let mut sheet =
         serde_json::from_value(json!({"items":[{"title":"One","text":"test"}],"looping":true}))
             .unwrap();
-    assert_eq!(programme_start(&mut sheet, 1, false), None);
-    assert_eq!(programme_start(&mut sheet, 1, true), Some(Start::Automatic));
+    assert_eq!(programme_start(&mut sheet, 1, false, ""), None);
     assert_eq!(
-        programme_start(&mut sheet, 2, true),
+        programme_start(&mut sheet, 1, true, ""),
+        Some(Start::Automatic)
+    );
+    assert_eq!(
+        programme_start(&mut sheet, 2, true, ""),
         Some(Start::AwaitSegment)
     );
     assert!(sheet.looping && sheet.items.len() == 1);
-    assert_eq!(programme_start(&mut sheet, 2, false), None);
+    assert_eq!(programme_start(&mut sheet, 2, false, ""), None);
     assert!(!sheet.looping && sheet.items.is_empty());
-    assert_eq!(programme_start(&mut sheet, 3, true), None);
+    assert_eq!(programme_start(&mut sheet, 3, true, ""), None);
 }
 
 async fn installed(

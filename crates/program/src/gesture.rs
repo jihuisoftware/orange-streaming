@@ -1,4 +1,5 @@
 //! One short, visual-only presenter action on the live sample clock.
+pub mod script;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

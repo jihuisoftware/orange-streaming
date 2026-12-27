@@ -292,7 +292,7 @@ impl Config {
         if self.host().is_some_and(|h| {
             h.team_programme.is_some_and(|mode| {
                 h.visual_only
-                    || h.rundown.items.is_empty()
+                    || !h.rundown.scripted(&h.opening)
                     || (mode == orange_program::team::programme::Start::AwaitSegment
                         && !h.opening.is_empty())
             })
@@ -304,6 +304,7 @@ impl Config {
                 h.visual_only
                     && (!h.opening.is_empty()
                         || !h.rundown.items.is_empty()
+                        || !h.rundown.opening_gestures.is_empty()
                         || h.model_threads.is_some())
             })
         {

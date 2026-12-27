@@ -321,6 +321,7 @@ impl Panel {
         if let Some(command) = self.programme.show(ui, c) {
             return self.cue(s, status, command);
         }
+        crate::production::gestures::script(ui, c.gesture_cue);
         if let Some(gesture) = c.gesture {
             let free = !c
                 .requests
@@ -803,6 +804,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            gesture_cue: None,
             gesture: None,
             programme: None,
             recovery: None,

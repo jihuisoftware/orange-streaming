@@ -2,6 +2,7 @@ use super::*;
 #[cfg(any(windows, target_os = "macos"))]
 mod captions;
 mod catalogue;
+mod gestures;
 use orange_avatar::Asset;
 use orange_program::{
     materials::Card,

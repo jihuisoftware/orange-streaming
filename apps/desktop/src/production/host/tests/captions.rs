@@ -11,6 +11,7 @@ fn caption_layout_editor_keeps_rehearsal_local_and_freezes_both_canvases() {
     let path = dir.path().join("presenter.json");
     let mut plan = Plan::default();
     plan.sheet.items.push(Segment {
+        gestures: Vec::new(),
         title: "杯子".into(),
         text: "今天介绍这款随行水杯。".into(),
         kind: Kind::Product,

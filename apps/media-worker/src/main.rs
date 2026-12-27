@@ -364,6 +364,9 @@ fn snapshot(
         s["mix"] = room.mixer.snapshot();
         s["mix"]["switchable"] = room.local_standby.into();
     }
+    if let Some(cue) = room.gestures.cue() {
+        s["gesture_cue"] = serde_json::json!(cue);
+    }
     if let Some(gesture) = room.gestures.snapshot() {
         s["gesture"] = serde_json::json!(gesture);
     }
@@ -564,7 +567,11 @@ fn control(
         Command::PresenterGesture { edit } => {
             let result = standby_permit
                 .as_ref()
-                .filter(|_| !*stop.borrow() && (room.local_standby || supervisor::has_lease()))
+                .filter(|_| {
+                    !*stop.borrow()
+                        && (room.local_standby || supervisor::has_lease())
+                        && room.scenes.as_ref().is_none_or(|s| s.host_ready())
+                })
                 .ok_or("presenter gesture unavailable")
                 .and_then(|g| room.gestures.request(edit, g.revision(), host_revision));
             match result {

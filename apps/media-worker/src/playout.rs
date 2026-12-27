@@ -22,6 +22,7 @@ enum Prepared {
     Failed(String),
 }
 struct Run {
+    report: fn(Value),
     timing: Option<crate::live_voice::Timing>,
     items: Vec<Segment>,
     looping: bool,
@@ -52,6 +53,7 @@ impl Run {
         let mut items = Vec::new();
         if !opening.trim().is_empty() {
             items.push(Segment {
+                gestures: sheet.opening_gestures.clone(),
                 title: "房间开场词".into(),
                 text: opening.into(),
                 kind: Kind::Opening,
@@ -61,6 +63,7 @@ impl Run {
         items.extend_from_slice(&sheet.items);
         let index = (!items.is_empty()).then_some(0);
         Self {
+            report: monitor::report,
             timing: None,
             items,
             looping: sheet.looping,
@@ -240,7 +243,7 @@ impl Run {
         Ok(())
     }
     fn note(&self, kind: &str) {
-        monitor::report(
+        (self.report)(
             json!({"script_event":{"kind":kind,"index":self.index,"cycle":self.cycle,"revision":self.revision,"cursor":self.position,"sample_48k":self.clock}}),
         );
     }
@@ -254,6 +257,7 @@ pub struct Player {
     shared: Arc<Shared>,
 }
 pub struct Block<const N: usize> {
+    pub gesture_frame: Option<crate::gestures::ScriptFrame>,
     timing: crate::live_voice::Timing,
     pub caption: Option<crate::captions::Cue>,
     pub pcm: [i16; N],
@@ -269,7 +273,7 @@ impl Player {
         voice: orange_program::presenter::Voice,
         await_segment: bool,
     ) -> Option<Self> {
-        if sheet.items.is_empty() {
+        if !sheet.scripted(opening) {
             return None;
         }
         let mut run = Run::new(opening, sheet);
@@ -367,7 +371,7 @@ impl Player {
         };
         json!({"state":s.status(),"index":s.index,"cycle":s.cycle,"revision":s.revision,"looping":s.looping,"after_insert":s.after,
             "cursor_samples":s.position,"sample_48k":s.clock,"position_ms":s.position as u64*1000/RATE as u64,"total_ms":total,"error":error,
-            "segments":s.items.iter().map(|i|json!({"title":i.title,"kind":i.kind})).collect::<Vec<_>>()})
+            "segments":s.items.iter().map(|i|json!({"title":i.title,"kind":i.kind,"gestures":i.gestures})).collect::<Vec<_>>()})
     }
     pub fn block<const N: usize>(
         &self,
@@ -404,6 +408,16 @@ impl Player {
         let count = (samples.len() - s.position).min(N - silence);
         let start = (s.position + ahead).min(samples.len());
         let visual = &samples[start..(start + N).min(samples.len())];
+        // Use the same visual position as lip sync and captions. Audio
+        // delay can leave the PCM cursor at zero over several blocks.
+        let marks = &s.items[i].gestures;
+        let gesture_frame =
+            (!marks.is_empty() && !visual.is_empty()).then(|| crate::gestures::ScriptFrame {
+                segment: (i >= s.repeat_from).then(|| (i + 1 - s.repeat_from) as u8),
+                cycle: s.cycle,
+                visit: s.epoch + 1,
+                mark: orange_program::gesture::script::due(marks, start, N, samples.len()),
+            });
         let caption = (captions && !visual.is_empty()).then(|| {
             let segment = &s.items[i];
             let title = if segment.kind == Kind::Product {
@@ -429,6 +443,7 @@ impl Player {
         s.mouth = s.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
         s.in_flight = true;
         Some(Block {
+            gesture_frame,
             timing,
             caption,
             pcm,
@@ -515,6 +530,7 @@ mod tests {
         Rundown {
             items: ["第一段", "第二段"]
                 .map(|t| Segment {
+                    gestures: Vec::new(),
                     title: t.into(),
                     text: t.into(),
                     kind: Kind::Narration,
@@ -522,6 +538,79 @@ mod tests {
                 .into(),
             looping: true,
             ..Default::default()
+        }
+    }
+    // Drive encoded blocks without sharing the process-wide session monitor.
+    fn isolated(mut run: Run) -> Player {
+        run.report = |_| {};
+        Player {
+            shared: Arc::new(Shared {
+                state: Mutex::new(run),
+                changed: Condvar::new(),
+            }),
+        }
+    }
+    #[test]
+    fn script_gestures_follow_visual_lookahead_with_a_fractional_audio_delay() {
+        use orange_program::gesture::{Action, script::Mark};
+        let mut sheet = sheet();
+        sheet.items[0].gestures = [0, 40, 80, 120, 160, 200]
+            .map(|at_ms| Mark {
+                at_ms,
+                action: Action::Greet,
+            })
+            .to_vec();
+        let mut run = Run::new("", &sheet);
+        run.armed = true;
+        run.cache.insert(0, Prepared::Audio(vec![4000; 9600]));
+        let p = isolated(run);
+        let mut seen = vec![];
+        for i in 0..8 {
+            let b = p
+                .block::<FRAME_SAMPLES>(None, true, i * 1920, false, 113)
+                .unwrap();
+            if let Some(f) = b.gesture_frame {
+                assert_eq!((f.segment, f.visit, f.cycle), (Some(1), 1, 1));
+                if let Some(m) = f.mark {
+                    seen.push((i, m.at_ms));
+                }
+            }
+            p.encoded(&b);
+        }
+        assert_eq!(seen, [(0, 0), (1, 40), (2, 80), (3, 120), (4, 160)]);
+    }
+    #[test]
+    fn script_gestures_repeat_the_item_but_never_the_opening() {
+        use orange_program::gesture::{Action, script::Mark};
+        let mut sheet = sheet();
+        sheet.items.truncate(1);
+        sheet.opening_gestures = vec![Mark {
+            at_ms: 0,
+            action: Action::Greet,
+        }];
+        sheet.items[0].gestures = vec![Mark {
+            at_ms: 0,
+            action: Action::Blink,
+        }];
+        let mut run = Run::new("One", &sheet);
+        run.armed = true;
+        for index in 0..2 {
+            run.cache.insert(index, Prepared::Audio(vec![5000; 1920]));
+        }
+        let p = isolated(run);
+        for i in 0..4 {
+            let b = p
+                .block::<FRAME_SAMPLES>(None, true, i * 1920, false, 0)
+                .unwrap();
+            let f = b.gesture_frame.unwrap();
+            assert_eq!(f.visit, i + 1);
+            assert_eq!(f.segment, (i > 0).then_some(1));
+            assert_eq!(f.cycle, i.max(1));
+            assert_eq!(
+                f.mark.unwrap().action,
+                if i == 0 { Action::Greet } else { Action::Blink }
+            );
+            p.encoded(&b);
         }
     }
     #[test]

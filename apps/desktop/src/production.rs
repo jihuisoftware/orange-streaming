@@ -1424,6 +1424,7 @@ impl Panel {
         let text_gate = (standby["active"] == false && standby["pending"] == false)
             .then(|| standby["revision"].as_u64())
             .flatten();
+        gestures::script(ui, serde_json::from_value(s["gesture_cue"].clone()).ok());
         if let Some(session) = s["session_id"].as_str()
             && let Ok(gesture) = serde_json::from_value(s["gesture"].clone())
             && let Some(edit) = gestures::show(

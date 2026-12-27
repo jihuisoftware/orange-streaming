@@ -41,6 +41,8 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Segment {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gestures: Vec<crate::gesture::script::Mark>,
     pub title: String,
     pub text: String,
     #[serde(default)]
@@ -50,6 +52,8 @@ pub struct Segment {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rundown {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub opening_gestures: Vec<crate::gesture::script::Mark>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub presenters: std::collections::BTreeMap<String, crate::presenter::Presenter>,
     pub show_captions: bool,
@@ -65,6 +69,7 @@ pub struct Rundown {
 impl Default for Rundown {
     fn default() -> Self {
         Self {
+            opening_gestures: Vec::new(),
             presenters: Default::default(),
             show_captions: false,
             caption_layout: Default::default(),
@@ -78,6 +83,9 @@ impl Default for Rundown {
     }
 }
 impl Rundown {
+    pub fn scripted(&self, opening: &str) -> bool {
+        !self.items.is_empty() || (!self.opening_gestures.is_empty() && !opening.trim().is_empty())
+    }
     pub fn freeze(&mut self, actor_digest: Option<&str>) {
         self.materials.cards.retain(|card| card.approved);
         if let Some(key) = actor_digest {
@@ -88,6 +96,9 @@ impl Rundown {
     pub fn validate(&self, ready: bool) -> Result<(), String> {
         self.materials.validate()?;
         self.caption_layout.validate()?;
+        if !crate::gesture::script::valid(&self.opening_gestures) {
+            return Err("请检查开场词的形象动作时间和数量".into());
+        }
         if self.presenters.len() > 32 {
             return Err("每间房最多保存 32 个角色版本的主持设置".into());
         }
@@ -109,6 +120,9 @@ impl Rundown {
         }
         let mut size = 0;
         for (i, s) in self.items.iter().enumerate() {
+            if !crate::gesture::script::valid(&s.gestures) {
+                return Err(format!("请检查第 {} 段的形象动作时间和数量", i + 1));
+            }
             if s.title.chars().count() > 80 || s.text.chars().count() > 2000 {
                 return Err(format!("第 {} 段超出标题或台词长度", i + 1));
             }

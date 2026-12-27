@@ -396,6 +396,13 @@ impl Entry {
                 return None;
             }
             Some(("auto_scene".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("gesture_cue_event") {
+            let receipt: orange_program::gesture::script::Receipt =
+                serde_json::from_value(value.clone()).ok()?;
+            if !receipt.valid() {
+                return None;
+            }
+            Some(("gesture_cue".into(), serde_json::to_string(&receipt).ok()?))
         } else if let Some(value) = v.get("gesture_event") {
             let event: orange_program::gesture::Event =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1415,6 +1422,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["auto_scene"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "自动切场记录不可读".into();
+            }
+        } else if kind == "gesture_cue" {
+            if let Ok(receipt) =
+                serde_json::from_str::<orange_program::gesture::script::Receipt>(&detail)
+                && receipt.valid()
+            {
+                row["detail"] = receipt.description().into();
+                row["gesture_cue"] = serde_json::to_value(receipt)?;
+            } else {
+                row["detail"] = "节目动作记录不可读".into();
             }
         } else if kind == "presenter_gesture" {
             if let Ok(event) = serde_json::from_str::<orange_program::gesture::Event>(&detail)

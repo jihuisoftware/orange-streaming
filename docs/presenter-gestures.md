@@ -2,6 +2,8 @@
 
 Use **形象动作** to acknowledge a viewer, greet a new audience or blink on cue. The action changes the picture while speech, captions and music continue. Try it first in a local recording. A visual-only scene needs neither a speech engine nor a language model.
 
+You can [schedule actions in advance](scripted-gestures.md). A manual action takes priority over any scripted mark that falls within its duration.
+
 ## During a show
 
 1. Choose a published presenter or a built-in character. In a scene, add its avatar layer and take the scene live. The Windows room also supports a full-screen presenter. The [Windows guide](../packaging/windows/studio.md#形象动作) follows the Chinese controls.
@@ -43,7 +45,7 @@ Use a Windows x64 development environment with the project FFmpeg tools. The des
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.145/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.146/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- gestures::presenter_gestures --ignored --test-threads=1 --nocapture

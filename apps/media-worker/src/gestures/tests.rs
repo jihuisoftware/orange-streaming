@@ -1,4 +1,80 @@
 use super::*;
+fn script(visit: u64, mark: Option<(u32, Action)>) -> Option<ScriptFrame> {
+    Some(ScriptFrame {
+        segment: Some(1),
+        cycle: 1,
+        visit,
+        mark: mark.map(|(at_ms, action)| Mark { at_ms, action }),
+    })
+}
+
+#[test]
+fn script_gestures_never_preempt_manual_actions_or_repeat_a_skipped_mark() {
+    let mut state = State::default();
+    let scope = Some(live());
+    state.tick(scope, pose(0, 0), None);
+    let rev = state
+        .enqueue(
+            Edit {
+                revision: state.revision,
+                action: Action::Greet,
+            },
+            2,
+            6,
+        )
+        .unwrap();
+    let f = script(1, Some((0, Action::Blink)));
+    let (picture, _, cue) = state.tick(scope, pose(1920, 72), f);
+    assert!(picture.pose.greeting && picture.pose.mouth == 72);
+    assert_eq!(cue.unwrap().outcome, Outcome::ManualPriority);
+    let (_, ended, cue) = state.tick(scope, pose(3840, 63), script(1, Some((40, Action::Stop))));
+    assert!(ended.is_none());
+    assert_eq!(cue.unwrap().outcome, Outcome::ManualPriority);
+    assert_eq!(state.revision, rev);
+    let (_, _, cue) = state.tick(scope, pose(54000, 0), f);
+    assert!(cue.is_none());
+    let (_, _, cue) = state.tick(scope, pose(56000, 0), script(2, Some((0, Action::Blink))));
+    assert_eq!(cue.unwrap().outcome, Outcome::Started);
+}
+
+#[test]
+fn script_gestures_stop_on_insert_and_reenter_only_on_a_new_visit() {
+    let mut state = State::default();
+    let scope = Some(live());
+    let f = script(1, Some((0, Action::Greet)));
+    let (picture, _, receipt) = state.tick(scope, pose(0, 10), f);
+    assert_eq!(receipt.unwrap().outcome, Outcome::Started);
+    assert!(picture.pose.greeting);
+    let (picture, end, _) = state.tick(scope, pose(1920, 88), None);
+    assert_eq!(end.unwrap().phase, Phase::Cancelled);
+    assert!(picture.pose.mouth == 88 && !picture.pose.greeting);
+    assert!(state.tick(scope, pose(3840, 0), f).2.is_none());
+    let (_, _, receipt) = state.tick(scope, pose(5760, 0), script(2, Some((0, Action::Greet))));
+    let id = receipt.unwrap().gesture_revision.unwrap();
+    let (_, end, receipt) = state.tick(scope, pose(7680, 0), script(2, Some((40, Action::Stop))));
+    assert_eq!(end.unwrap().revision, id);
+    assert_eq!(receipt.unwrap().gesture_revision, Some(id));
+    let (_, _, receipt) = state.tick(scope, pose(9600, 0), script(2, Some((80, Action::Stop))));
+    assert_eq!(receipt.unwrap().outcome, Outcome::Idle);
+}
+
+#[test]
+fn script_gestures_record_missing_support_without_touching_the_voice() {
+    let mut state = State::default();
+    let mut binding = live();
+    binding.controls.blink = false;
+    let (picture, _, receipt) = state.tick(
+        Some(binding),
+        pose(0, 87),
+        script(1, Some((0, Action::Blink))),
+    );
+    let receipt = receipt.unwrap();
+    assert!(receipt.valid() && receipt.outcome == Outcome::Unsupported);
+    assert_eq!(picture.pose.mouth, 87);
+    assert!(state.last.is_none());
+    let (_, _, receipt) = state.tick(None, pose(1920, 19), script(1, Some((40, Action::Greet))));
+    assert_eq!(receipt.unwrap().outcome, Outcome::Unavailable);
+}
 use orange_avatar::layer::pose;
 fn live() -> Scope {
     Scope {

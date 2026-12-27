@@ -421,6 +421,10 @@ impl History {
                 ui.collapsing(
                     format!("冻结节目单 · {} 段", r.rundown.items.len()),
                     |ui| {
+                        if !r.rundown.opening_gestures.is_empty() {
+                            ui.strong("开场词形象动作");
+                            crate::programme::gestures::summary(ui, &r.rundown.opening_gestures);
+                        }
                         for (i, segment) in r.rundown.items.iter().enumerate() {
                             ui.strong(format!(
                                 "{}　{}　{}",
@@ -429,6 +433,7 @@ impl History {
                                 segment.title
                             ));
                             ui.label(&segment.text);
+                            crate::programme::gestures::summary(ui, &segment.gestures);
                         }
                     },
                 );
@@ -689,6 +694,15 @@ impl History {
                         } else {
                             ui.weak("自动切场记录不可读");
                         }
+                    } else if kind == "gesture_cue" {
+                        if let Ok(cue) =
+                            serde_json::from_str::<orange_program::gesture::script::Receipt>(detail)
+                            && cue.valid()
+                        {
+                            ui.label(cue.description());
+                        } else {
+                            ui.weak("节目动作记录不可读");
+                        }
                     } else if kind == "presenter_gesture" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::gesture::Event>(detail)
@@ -792,6 +806,7 @@ fn label(value: &str) -> &str {
         "operator_stop" => "手动下播",
         "timer_stop" => "定时结束",
         "playlist_stop" => "轮播结束后自动下播",
+        "gesture_cue" => "编排动作",
         "presenter_gesture" => "形象动作",
         "media_cue" => "素材定位",
         "layer_mix" => "现场图层",

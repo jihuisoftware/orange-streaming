@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.131 adds a reviewed CSV update to the shared programme editor. It works in the independent studio presenter notebook and Windows room drafts. Use it to revise prices, replace an obsolete description or import a new group of products before the next show.
 
+Replacing a script through the review keeps its [gesture marks](scripted-gestures.md). Check their timing against the revised speech before booking.
+
 ## Operator workflow
 
 1. Open **节目编排 → 商品与知识**. Choose **导出更新表…** and save a new UTF-8 CSV. It includes all current entries, including drafts, scripts and aliases. Share the file only with trusted editors.
@@ -51,7 +53,7 @@ Use the workspace root. The standard suite exercises the shared parser, conflict
 cargo test --locked --workspace --lib -- materials::
 cargo test --locked --workspace --bin orange-streaming -- programme::materials::revision:: catalogue_and_matching_script
 cargo xtask package-portable
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.145/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.146/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = Split-Path -Parent (Get-Command ffmpeg.exe).Source
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/catalogue-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --bin orange-streaming -- production::host::tests::catalogue:: --ignored --nocapture --test-threads=1
