@@ -2,7 +2,8 @@
 //! A saved show is immutable. The live anchor belongs to one scene visit.
 #[cfg(test)]
 mod tests;
-use super::{Input, Layer, assets::valid_digest};
+pub use super::automation::Link;
+use super::{Input, Layer, Scene, assets::valid_digest};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_SLIDES: usize = 24;
@@ -96,6 +97,24 @@ impl Show {
     }
 }
 
+pub(super) fn valid_end(layer: u32, duration_ms: u32) -> bool {
+    layer > 0
+        && (*DURATION_MS.start()..=(*DURATION_MS.end() * MAX_SLIDES as u32)).contains(&duration_ms)
+}
+impl Scene {
+    /// Only a visible, finite slideshow can signal its natural end.
+    pub fn finite_slideshows(&self) -> impl Iterator<Item = (u32, &Show)> {
+        self.layers.iter().filter_map(|layer| {
+            let show = layer.slideshow()?;
+            (show.end != End::Loop
+                && [layer.landscape, layer.portrait]
+                    .into_iter()
+                    .any(|view| view.visible && view.opacity > 0))
+            .then_some((layer.id, show))
+        })
+    }
+}
+
 impl Layer {
     /// Include repeats. Consumers which own storage deduplicate by digest.
     pub fn image_digests(&self) -> impl Iterator<Item = &str> {
@@ -131,6 +150,16 @@ pub struct Anchor {
     pub paused: bool,
 }
 impl Anchor {
+    pub fn remaining(self, now: u64, duration_ms: u32) -> u64 {
+        (u64::from(duration_ms) * 48).saturating_sub(self.elapsed(now))
+    }
+    /// A paused set still has a remaining duration but no firing sample.
+    pub fn deadline(self, duration_ms: u32) -> Option<u64> {
+        (!self.paused).then(|| {
+            self.since
+                .saturating_add((u64::from(duration_ms) * 48).saturating_sub(self.offset))
+        })
+    }
     pub fn elapsed(self, now: u64) -> u64 {
         if self.paused {
             self.offset
@@ -170,6 +199,8 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
+    #[serde(default, skip_serializing_if = "Link::free")]
+    pub link: Link,
     pub version: u64,
     pub gate: u64,
     pub revision: u64,
@@ -180,6 +211,8 @@ pub struct Edit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Event {
+    #[serde(default, skip_serializing_if = "Link::free")]
+    pub link: Link,
     pub version: u64,
     pub revision: u64,
     pub layer: u32,
@@ -192,7 +225,8 @@ pub struct Event {
 }
 impl Event {
     pub fn valid(&self) -> bool {
-        self.revision > 0
+        self.link.valid()
+            && self.revision > 0
             && self.layer > 0
             && self.total as usize <= MAX_SLIDES
             && (1..=self.total).contains(&self.page)
@@ -212,8 +246,16 @@ impl Event {
         } else {
             "已应用"
         };
+        let link = match self.link {
+            Link::Free => "",
+            Link::Automatic { .. } => " · 联动自动切场",
+            Link::Playlist {
+                final_hold: true, ..
+            } => " · 联动自动下播",
+            Link::Playlist { .. } => " · 联动下一场景",
+        };
         format!(
-            "场景版本 {} · 图片轮播 #{} · {action} · {result} · 第 {}/{} 张 · {:.3} 秒",
+            "场景版本 {} · 图片轮播 #{} · {action} · {result} · 第 {}/{} 张 · {:.3} 秒{link}",
             self.version,
             self.layer,
             self.page,

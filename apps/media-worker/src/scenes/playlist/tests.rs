@@ -62,6 +62,42 @@ fn finish_list(rounds: u32) -> Request {
 }
 
 #[test]
+fn slideshow_end_requires_matching_duration_and_rejects_short_or_looping_sources() {
+    use orange_program::scene::slideshow::{End, Show, Slide};
+    let mut q = list(1, 0);
+    let mut show = Show {
+        slides: vec![Slide {
+            digest: "a".repeat(64),
+            duration_ms: 1000,
+        }],
+        end: End::Loop,
+        ..Default::default()
+    };
+    q.items[0]
+        .scene
+        .add(Input::Slideshow { show: show.clone() })
+        .unwrap();
+    q.items[0].hold = Hold::SlideshowEnd {
+        layer: 1,
+        duration_ms: 1000,
+    };
+    assert!(q.validate(None).is_err());
+    show.end = End::Hide;
+    q.items[0].scene.layers[0].input = Input::Slideshow { show };
+    q.items[0].transition = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 1000,
+    };
+    assert!(q.validate(None).is_err());
+    q.items[0].transition.duration_ms = 400;
+    q.validate(None).unwrap();
+    q.items[0].hold = Hold::SlideshowEnd {
+        layer: 1,
+        duration_ms: 1100,
+    };
+    assert!(q.validate(None).is_err());
+}
+#[test]
 fn timer_hold_rejects_wrong_duration_short_tracks_and_cues_after_expiry() {
     let mut q = list(1, 0);
     let mut t = orange_program::scene::timer::Timer {

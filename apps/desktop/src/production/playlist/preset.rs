@@ -65,6 +65,13 @@ impl Preset {
         if self
             .items
             .iter()
+            .any(|r| matches!(r.entry.hold, Hold::SlideshowEnd { .. }))
+        {
+            return "0.2.136";
+        }
+        if self
+            .items
+            .iter()
             .any(|r| matches!(r.entry.hold, Hold::Countdown { .. }))
         {
             return "0.2.121";

@@ -60,12 +60,6 @@ impl Bank {
 }
 
 impl State {
-    fn timer_link(&self, layer: u32) -> Link {
-        self.automation
-            .timer_link(layer)
-            .or_else(|| self.playlist.timer_link(layer))
-            .unwrap_or(Link::Free)
-    }
     pub(super) fn timer_status(
         &self,
         automatic: &mut Value,
@@ -75,7 +69,7 @@ impl State {
         let mut countdowns = vec![];
         let mut items = vec![];
         for t in &self.timers.entries {
-            let link = self.timer_link(t.layer);
+            let link = self.visual_link(t.layer);
             let reading = t.anchor.display(now, t.countdown);
             if let Some(seconds) = t.countdown {
                 let left = t.anchor.remaining(now, seconds).div_ceil(48);
@@ -106,7 +100,7 @@ impl State {
             && self.pending.is_none()
             && self.applying.is_none()
             && !self.playlist.stopping()
-            && self.timer_link(edit.layer) == edit.link
+            && self.visual_link(edit.layer) == edit.link
     }
 
     pub(super) fn commit_timer(&mut self, sample: u64, gate: Option<u64>) -> Option<Event> {

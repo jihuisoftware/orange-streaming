@@ -29,6 +29,8 @@ The worker confirms the operation on a programme frame. Taking another scene, ch
 
 The controls are available on locally operated scene programmes. Live page commands are separate from [live text edits](live-text.md), per-file playback, automatic scene changes and presenter speech. The playback state and event export identify a layer, operation and page without listing source paths or image digests.
 
+[Slideshow end conditions](slideshow-automation.md) let the independent studio follow the last picture into another scene. Linked controls require confirmation because a page change can affect a pending take or an approved shutdown.
+
 ## Files, limits and privacy
 
 - A scene has a combined limit of 24 slideshow pages. Each page lasts 500–600,000 ms. Reusing a picture still counts as another page.
@@ -46,7 +48,7 @@ Use the packaged Windows media worker and FFmpeg. The desktop test needs a fresh
 cargo test --locked --workspace -- slideshow
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.135/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- slideshow:: --ignored --test-threads=1 --nocapture

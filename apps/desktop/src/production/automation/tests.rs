@@ -1,5 +1,45 @@
 use super::*;
 #[test]
+fn slideshow_end_review_tracks_the_visit_and_transport_revision_only() {
+    let panel = Panel {
+        layer: Some(Source::Slideshow(3)),
+        ..Default::default()
+    };
+    let mut s = json!({"session_id":"seen","source":"publishing","standby":{"active":false,"pending":false,"revision":7},
+        "scene":{"version":4,"pending":false,"media_pending":false,"slideshows":{"end_trigger":true,"revision":2,"pending":false,
+            "items":[{"layer":3,"end":"hold","finished":false,"duration_ms":4567,"total_remaining_ms":3500}]},
+            "preload":{"id":"slot","expected":4,"gate":7,"remaining_ms":12000,"ready":true}}});
+    let plan = |s: &Value| panel.plan(s, "slot", Transition::default());
+    let review = plan(&s).unwrap();
+    assert_eq!(
+        review.request.trigger,
+        Trigger::SlideshowEnd {
+            layer: 3,
+            duration_ms: 4567,
+            slides_revision: 2
+        }
+    );
+    s["scene"]["slideshows"]["items"][0]["total_remaining_ms"] = 859.into();
+    assert!(plan(&s) == Some(review.clone()));
+    for (field, value) in [("pending", true), ("end_trigger", false)] {
+        let mut invalid = s.clone();
+        invalid["scene"]["slideshows"][field] = value.into();
+        assert!(plan(&invalid).is_none());
+    }
+    for (field, value) in [
+        ("finished", json!(true)),
+        ("end", json!("loop")),
+        ("total_remaining_ms", json!(0)),
+    ] {
+        let mut invalid = s.clone();
+        invalid["scene"]["slideshows"]["items"][0][field] = value;
+        assert!(plan(&invalid).is_none());
+    }
+    s["scene"]["slideshows"]["revision"] = 3.into();
+    assert!(plan(&s) != Some(review));
+}
+
+#[test]
 fn approval_is_bound_to_a_live_countdown_but_survives_progress() {
     let panel = Panel {
         layer: Some(Source::Countdown(3, 30)),

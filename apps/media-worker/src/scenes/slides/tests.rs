@@ -23,6 +23,7 @@ fn slideshow_pending_commands_are_scoped_to_one_take_and_standby_gate() {
     s.published(&scene, 48000);
     s.advance_auto(52000, Some(12), 0);
     let request = Edit {
+        link: Link::Free,
         layer: 1,
         version: 0,
         revision: 0,

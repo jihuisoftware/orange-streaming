@@ -12,11 +12,13 @@ Orange Streaming 0.2.116 lets a finite scene playlist close all streams and fini
 
 The choice is scoped to a single review of one session. Returning to the editor, starting another review, loading a preset or switching sessions cannot silently rearm it. The choice is absent from saved room playlists and exported presets. Continuous repeat has no last visit. Older workers do not offer this option. The [Windows operator guide](../packaging/windows/studio.md#轮播结束后自动下播) describes the controls in Chinese.
 
+Choose **图片轮播 #… 播完** for a [slideshow ending](slideshow-automation.md). The image set must hold the last page or hide at the end. Changing pages can change the shutdown time. A set that starts paused waits for the presenter to resume it.
+
 ## Interaction with other controls
 
 | Event | Result |
 | --- | --- |
-| Pause the playlist | A timed hold retains its remaining time. A running media source continues. Pause the media too if needed. Resuming after the file ended can stop the show immediately. |
+| Pause the playlist | A timed hold retains its remaining time. Media, timers and slideshows keep advancing unless paused separately. Resuming after a linked source has ended can stop the show immediately. |
 | A linked narration is already playing | The natural ending waits until the line has finished. A delayed card can miss a short clip. Leave time for unrelated audio or manual announcements. |
 | Fixed-duration final card | When automatic shutdown is selected, its display delay must be shorter than the timed hold. |
 | Stop the playlist or enter standby | The planned playlist stop is cancelled. Returning from standby does not rearm it. |
@@ -46,7 +48,7 @@ A [playlist event](../crates/program/src/scene/playlist.rs) records the current 
 Run `cargo test --workspace --locked` for timing, finite-list validation, invalidation, scene changes, narration, session checks and one-run consent. On Windows use a new disposable profile with FFmpeg and the packaged worker.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.135/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.136/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/playlist-finish-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

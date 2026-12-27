@@ -37,6 +37,8 @@ In 0.2.105 or later, try the [Pet Street poll](audience-polls.md#rehearse-in-pet
 - Choose **保存本房间轮播**. The saved deck supplies the content. Reordering cards preserves links. Changing a card's words, colour, position or duration invalidates links to that version unless an identical copy remains. Select a replacement or **不显示** and save again. Changing the scene on an item clears its link.
 - Check all linked text at confirmation. Only cards referenced by the playlist go to the worker. Later edits cannot change the confirmed show. The independent deck's gaps and round count have no effect on these timings.
 
+For a [slideshow end condition](slideshow-automation.md), allow enough time for both the incoming transition and the card delay. Advancing pictures manually can shorten the time available for a delayed card.
+
 ## Control a running show
 
 | Action | Effect |
@@ -63,7 +65,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a new scratch directory and adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.135/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.136/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/scene-cards-104).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::tests::scene_cards:: --include-ignored --test-threads=1 --nocapture

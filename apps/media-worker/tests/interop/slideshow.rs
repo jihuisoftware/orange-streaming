@@ -13,6 +13,9 @@ use orange_program::{
     video::{Profile, Rate},
 };
 
+#[path = "slide_end.rs"]
+mod automation;
+
 const COLOURS: [[u8; 3]; 3] = [[212, 45, 38], [29, 210, 64], [33, 55, 226]];
 
 fn gallery(store: &ImageStore, root: &Path) -> Scene {

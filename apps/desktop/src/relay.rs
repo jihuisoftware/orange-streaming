@@ -548,6 +548,7 @@ type Job = (Action, Option<(String, u64)>);
 pub struct Relay {
     planner: crate::production::capacity::Planner,
     timer: crate::production::end_timer::Panel,
+    slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
     scene_timers: crate::production::scene_timers::Panel,
     capture_scope: orange_capture::Scope,
@@ -646,6 +647,7 @@ impl Relay {
             preflight: Default::default(),
             planner: Default::default(),
             timer: Default::default(),
+            slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
             video: Default::default(),
@@ -1020,8 +1022,9 @@ impl Relay {
                 ) {
                     action = Some(Action::SceneText(edit));
                 }
-                if let Some(edit) = crate::production::slideshow::controls(
+                if let Some(edit) = self.slides.controls(
                     ui,
+                    snapshot.session_id.as_deref(),
                     &snapshot.scene,
                     snapshot.standby.and_then(standby::Status::clock_gate),
                     !self.busy && !self.closing && self.end.is_none() && action.is_none(),

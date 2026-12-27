@@ -136,6 +136,9 @@ impl Run {
         self.deadline = match hold {
             Hold::Seconds { seconds } => Some(sample.saturating_add(u64::from(seconds) * 48000)),
             Hold::MediaEnd { .. } => None,
+            Hold::SlideshowEnd { duration_ms, .. } => {
+                Some(scene_start.saturating_add(u64::from(duration_ms) * 48))
+            }
             Hold::Countdown { seconds, .. } => {
                 Some(scene_start.saturating_add(u64::from(seconds) * 48_000))
             }
@@ -172,13 +175,15 @@ pub(super) struct Playlist {
     last: Option<Event>,
 }
 impl Playlist {
-    pub(super) fn timer_link(
+    pub(super) fn visual_link(
         &self,
         layer: u32,
-    ) -> Option<orange_program::scene::timer::live::Link> {
+    ) -> Option<orange_program::scene::automation::Link> {
         let run = self.active.as_ref()?;
-        if !run.taking && matches!(run.hold(),Some(Hold::Countdown{layer:id,..}) if id==layer) {
-            Some(orange_program::scene::timer::live::Link::Playlist {
+        if !run.taking
+            && matches!(run.hold(),Some(Hold::Countdown{layer:id,..}|Hold::SlideshowEnd{layer:id,..}) if id==layer)
+        {
+            Some(orange_program::scene::automation::Link::Playlist {
                 run: run.event.run,
                 final_hold: run.final_hold,
             })
@@ -256,6 +261,7 @@ impl Switcher {
         let mut s = self.state.lock().unwrap();
         if s.playlist.busy()
             || s.timers.pending()
+            || s.slides.pending()
             || request.finish_after.is_some_and(|hold| {
                 request.rounds == 0
                     || !hold.valid()
@@ -416,6 +422,9 @@ impl Switcher {
         }
         if s.command.is_some() {
             return;
+        }
+        if let Some(Hold::SlideshowEnd { layer, duration_ms }) = run.hold() {
+            run.deadline = s.slides.deadline(s.scene_start, layer, duration_ms);
         }
         if let Some(Hold::Countdown { layer, seconds }) = run.hold() {
             run.deadline = s.timers.deadline(s.scene_start, layer, seconds);

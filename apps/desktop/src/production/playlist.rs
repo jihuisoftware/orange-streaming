@@ -42,11 +42,17 @@ impl Entry {
         scene.validate()?;
         self.transition.validate().map_err(|_| "请检查转场时长")?;
         if !self.hold.after_transition(self.transition) {
+            if matches!(self.hold, Hold::SlideshowEnd { .. }) {
+                return Err("图片轮播整组时长必须长于本项切入转场");
+            }
             return Err("画面倒计时必须长于本项切入转场");
         }
         if !self.hold.supports(scene) {
             if matches!(self.hold, Hold::Countdown { .. }) {
                 return Err("画面倒计时已更改，请重新选择计时器");
+            }
+            if matches!(self.hold, Hold::SlideshowEnd { .. }) {
+                return Err("图片轮播内容、时长、显隐或循环方式已变化，请重新选择");
             }
             return Err("请检查停留时间，或选择未循环的媒体图层");
         }
@@ -109,6 +115,8 @@ pub(super) fn summary(s: &Value) -> Option<String> {
         "正在转场".to_owned()
     } else if list["paused"] == true {
         "轮播暂停".to_owned()
+    } else if list["slideshow_paused"] == true {
+        "等待图片轮播继续".to_owned()
     } else if list["timer_paused"] == true {
         "等待画面计时器继续".to_owned()
     } else if list["narration"]["preparing"] == true {
@@ -187,6 +195,7 @@ impl Panel {
             || live["pending"] != false
             || live["media_pending"] != false
             || live["timers"]["pending"] == true
+            || live["slideshows"]["pending"] == true
             || !live["preload"].is_null()
             || live["playlist"]["active"] == true
             || live["automatic"]["event"]["phase"] == "armed"
@@ -197,6 +206,11 @@ impl Panel {
         }
         let mut items = vec![];
         for step in &self.entries {
+            if matches!(step.hold, Hold::SlideshowEnd { .. })
+                && live["slideshows"]["end_trigger"] != true
+            {
+                return Err("当前媒体进程不支持按图片轮播结束切场，请更新后再试");
+            }
             let scene = step.scene(scenes)?;
             if let Some(key) = scene.host()
                 && s["host"]["digest"] != key
@@ -306,19 +320,29 @@ impl Panel {
                 let label = format!("待切画面含 {captures} 个采集图层，准备时会提前接入。");
                 ui.colored_label(ui.visuals().warn_fg_color, label);
             }
-            if let Some(Hold::MediaEnd { layer }) = if final_hold { e.finish_after } else { e.wait }
-                && !taking
-            {
-                ui.weak(format!("等待当前图层 #{layer} 播完。开启循环会停止轮播。"));
-            }
             let paused = list["paused"] == true;
+            let hold = if final_hold { e.finish_after } else { e.wait };
+            if !taking {
+                match hold {
+                    Some(Hold::MediaEnd { layer }) => {
+                        ui.weak(format!("等待当前图层 #{layer} 播完。开启循环会停止轮播。"));
+                    }
+                    Some(Hold::SlideshowEnd { layer, .. }) => {
+                        ui.weak(format!("等待图片轮播 #{layer} 播完。翻页、重播或暂停图片将改变触发时间。"));
+                        if paused && list["slideshow_paused"] != true {
+                            ui.weak("暂停场景轮播不会暂停图片。如果图片已播完，继续轮播会触发切场或已确认的自动下播。");
+                        }
+                    }
+                    _ => ()
+                }
+            }
             let changing = taking || list["immediate"] == true;
             let send = |op: Operation| {
                 run.send(json!({
                     "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
                 }));
             };
-            if paused && list["timer_paused"]!=true && matches!(if final_hold{e.finish_after}else{e.wait}, Some(Hold::Countdown{..})){
+            if paused && list["timer_paused"] != true && matches!(hold, Some(Hold::Countdown { .. })) {
                 ui.weak("计时器继续运行。若已归零，继续轮播将触发切换或已确认的自动下播。");
             }
             if let Some(hold) = e.finish_after {
@@ -430,6 +454,16 @@ impl Panel {
                 );
             }
             if let Some(scene) = scenes.iter().find(|s| s.id == entry.id) {
+                for (layer, show) in scene.finite_slideshows() {
+                    ui.selectable_value(
+                        &mut entry.hold,
+                        Hold::SlideshowEnd {
+                            layer,
+                            duration_ms: show.duration_ms(),
+                        },
+                        format!("图片轮播 #{layer} 播完"),
+                    );
+                }
                 for (layer, seconds) in scene.countdowns() {
                     ui.selectable_value(
                         &mut entry.hold,
@@ -448,6 +482,12 @@ impl Panel {
                 }
             }
         });
+        if let Hold::SlideshowEnd { duration_ms, .. } = entry.hold {
+            ui.weak(format!(
+                "图片轮播共 {:.2} 秒，从转场首帧开始。暂停场景轮播时图片仍可继续播放。",
+                duration_ms as f64 / 1000.
+            ));
+        }
         if matches!(entry.hold, Hold::Countdown { .. }) {
             ui.weak("计时从第一帧开始，包含切入转场。暂停轮播时画面继续计时。");
         }
@@ -594,6 +634,16 @@ impl Panel {
                                 )
                             }
                         ));
+                        if let Hold::SlideshowEnd { layer, .. } = entry.hold
+                            && scene
+                                .finite_slideshows()
+                                .any(|(id, show)| id == layer && show.start_paused)
+                        {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                "此组图片上场时暂停，需手动继续播放。",
+                            );
+                        }
                         self.cards.review(ui, *entry);
                         if narrator.is_some_and(|n| n.available(*entry, scenes)) {
                             ui.push_id(("narration", index), |ui| {

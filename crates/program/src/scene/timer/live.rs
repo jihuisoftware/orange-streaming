@@ -14,13 +14,7 @@ pub enum Action {
     Set { seconds: u32 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Link {
-    Free,
-    Automatic { revision: u64 },
-    Playlist { run: u64, final_hold: bool },
-}
+pub use crate::scene::automation::Link;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -46,7 +46,7 @@ Run from the workspace root. The second command group uses a packaged Windows wo
 ```powershell
 cargo test --locked --workspace -- ticker
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.135/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked --workspace --test interop -- transitions::ticker:: --ignored --test-threads=1 --nocapture
 ```

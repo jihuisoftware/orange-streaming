@@ -41,7 +41,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming -- history::
 For the Windows native checks, use a fresh disposable directory and a verified portable build. Use the same FFmpeg and ffprobe setup as in [recording boundary tests](recording-boundaries.md#local-regression). The rolling test generates a local programme, exercises retention, clicks through the batch controls, copies the report and decodes the final frame window with sound disabled. The interruption test terminates only its own isolated test worker.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.135/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::docked_recording_and_rolling_retention production::tests::interrupted_studio_history_and_copy --ignored --test-threads=1 --nocapture

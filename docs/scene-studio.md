@@ -161,6 +161,8 @@ Mac 本机构建选择回环复验时另建独立的 `rooms` 目录。结果文�
 
 用「+ 图片轮播」添加 PNG 或 JPEG，在同一层设置各张时长、顺序和结束方式。开播后也可[暂停和手动翻页](../packaging/windows/studio.md#添加图片轮播)。
 
+在独立工作台可以[让图片播完后自动切场](../packaging/windows/studio.md#图片播完后切场)，也可以将图片结束设为场景轮播的等待条件。
+
 ## 滚动文字
 
 点击「+ 滚动文字」添加公告条，也可在文字图层上开启滚动。可设置左右方向、速度、循环间距、底色和单次播放，详见[滚动文字操作说明](../packaging/windows/studio.md#添加滚动文字)。
@@ -199,7 +201,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.135/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

@@ -27,6 +27,77 @@ fn live() -> Value {
 }
 
 #[test]
+fn slideshow_end_roundtrip_matches_order_and_never_persists_stop_approval() {
+    use orange_program::scene::slideshow::{End, Show, Slide};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("finish.orange-playlist");
+    let mut scene = Scene::new(2, "Presentation".into());
+    scene
+        .add(Input::Slideshow {
+            show: Show {
+                slides: vec![
+                    Slide {
+                        digest: "a".repeat(64),
+                        duration_ms: 500,
+                    },
+                    Slide {
+                        digest: "b".repeat(64),
+                        duration_ms: 950,
+                    },
+                ],
+                end: End::Hold,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    let hold = Hold::SlideshowEnd {
+        layer: 1,
+        duration_ms: 1450,
+    };
+    let mut p = Panel {
+        entries: vec![Entry {
+            hold,
+            ..Entry::new(2)
+        }],
+        rounds: 1,
+        ..Default::default()
+    };
+    let mut s = live();
+    let mut scenes = [scene];
+    assert!(p.freeze(&scenes, &s).is_err());
+    s["scene"]["slideshows"] = json!({"end_trigger":true,"pending":false});
+    s["scene"]["playlist_finish"] = true.into();
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.end_after_last = true;
+    assert_eq!(
+        preset::Preset::snapshot(&p, &scenes)
+            .unwrap()
+            .minimum_room_reader(),
+        "0.2.136"
+    );
+    p.save(&path, &scenes).unwrap();
+    p.submit(&scenes, &s, |request| {
+        assert_eq!(request["playlist"]["finish_after"], json!(hold));
+        true
+    })
+    .unwrap();
+    let raw = std::fs::read_to_string(&path).unwrap();
+    assert!(!raw.contains("finish_after") && !raw.contains(&"a".repeat(64)));
+    let mut restored = Panel::default();
+    restored.load(&path, &scenes).unwrap();
+    assert!(!restored.end_after_last);
+    assert_eq!(restored.entries[0].hold, hold);
+    assert!(restored.freeze(&scenes, &s).unwrap().payload["playlist"]["finish_after"].is_null());
+    if let Input::Slideshow { show } = &mut scenes[0].layers[0].input {
+        show.slides.reverse();
+    }
+    assert!(restored.load(&path, &scenes).is_err());
+    if let Input::Slideshow { show } = &mut scenes[0].layers[0].input {
+        show.slides[0].duration_ms += 1;
+    }
+    assert!(restored.freeze(&scenes, &s).is_err());
+}
+#[test]
 fn timer_hold_roundtrips_without_stop_permission_and_rejects_stale_edits() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("clock.orange-playlist");

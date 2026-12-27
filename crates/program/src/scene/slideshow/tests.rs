@@ -30,6 +30,93 @@ fn sample() -> Show {
 }
 
 #[test]
+fn slideshow_end_uses_exact_samples_and_a_paused_anchor_has_no_deadline() {
+    use crate::scene::{
+        playlist::{Hold, delay_fits},
+        transition::{Effect, Transition},
+    };
+    let mut list = sample();
+    list.slides[0].duration_ms = 501;
+    list.end = End::Hold;
+    let duration_ms = list.duration_ms();
+    let hold = Hold::SlideshowEnd {
+        layer: 1,
+        duration_ms,
+    };
+    let mut s = Scene::new(1, "Demo".into());
+    s.add(Input::Slideshow { show: list.clone() }).unwrap();
+    assert!(hold.supports(&s));
+    assert!(
+        !Hold::SlideshowEnd {
+            layer: 1,
+            duration_ms: 499
+        }
+        .valid()
+    );
+    assert!(
+        !Hold::SlideshowEnd {
+            layer: 1,
+            duration_ms: 14_400_001
+        }
+        .valid()
+    );
+    let tr = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 1280,
+    };
+    assert!(delay_fits(0, hold, tr, false));
+    assert!(!delay_fits(1, hold, tr, false));
+    let a = list.initial();
+    let paused = a.change(&list, 1777, Action::Pause).unwrap();
+    assert_eq!(paused.deadline(duration_ms), None);
+    let remain = u64::from(duration_ms) * 48 - 1777;
+    assert_eq!(paused.remaining(9_000_000, duration_ms), remain);
+    let resumed = paused.change(&list, 123_000, Action::Resume).unwrap();
+    assert_eq!(resumed.deadline(duration_ms), Some(123_000 + remain));
+    let jumped = resumed
+        .change(&list, 124_000, Action::Jump { page: 3 })
+        .unwrap();
+    assert_eq!(jumped.deadline(duration_ms), Some(172_000));
+    let restart = jumped.change(&list, 130_000, Action::Restart).unwrap();
+    assert_eq!(
+        restart.deadline(duration_ms),
+        Some(130_000 + u64::from(duration_ms) * 48)
+    );
+    s.layers[0].landscape.visible = false;
+    s.layers[0].portrait.opacity = 0;
+    assert!(!hold.supports(&s));
+    s.layers[0].landscape.visible = true;
+    list.end = End::Loop;
+    s.layers[0].input = Input::Slideshow { show: list };
+    assert!(!hold.supports(&s));
+}
+#[test]
+fn slideshow_end_keeps_the_legacy_unlinked_transport_wire_format() {
+    let raw =
+        serde_json::json!({"version":7,"gate":2,"layer":4,"revision":3,"action":{"kind":"pause"}});
+    let mut edit: Edit = serde_json::from_value(raw.clone()).unwrap();
+    assert_eq!(edit.link, Link::Free);
+    assert_eq!(serde_json::to_value(edit).unwrap(), raw);
+    edit.link = Link::Playlist {
+        run: 8,
+        final_hold: true,
+    };
+    let saved = serde_json::to_value(edit).unwrap();
+    assert_eq!(saved["link"]["final_hold"], true);
+    assert_ne!(saved, raw);
+    let history = serde_json::json!({"version":7,"layer":4,"revision":4,"action":{"kind":"pause"},
+        "applied":true,"sample_48k":1920,"page":2,"total":3,"paused":true});
+    let mut restored: Event = serde_json::from_value(history.clone()).unwrap();
+    assert!(restored.valid());
+    assert_eq!(serde_json::to_value(restored).unwrap(), history);
+    restored.link = Link::Playlist {
+        run: 0,
+        final_hold: true,
+    };
+    assert!(!restored.valid());
+}
+
+#[test]
 fn slideshow_uses_exact_sample_boundaries_and_preserves_partial_holds() {
     let mut s = sample();
     s.validate().unwrap();

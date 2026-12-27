@@ -20,6 +20,7 @@ struct Review {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
     Media(u32),
+    Slideshow(u32),
     Countdown(u32, u32),
 }
 
@@ -55,6 +56,8 @@ pub(crate) fn summary(snapshot: &Value) -> Option<String> {
     let state = &snapshot["scene"]["automatic"];
     let when = if state["immediate"] == true {
         "即将切入".to_owned()
+    } else if state["slideshow_paused"] == true {
+        "等待图片轮播继续".to_owned()
     } else if state["timer_paused"] == true {
         "等待画面计时器继续".to_owned()
     } else if let Some(ms) = state["remaining_ms"].as_u64() {
@@ -108,6 +111,11 @@ impl Panel {
                 label,
                 e.transition.effect.label()
             ));
+            if let Trigger::SlideshowEnd { layer, .. } = e.trigger {
+                ui.weak(format!(
+                    "等待图片轮播 #{layer} 播完。暂停会延后切场，翻页或重播会重新计算剩余时间。"
+                ));
+            }
             if let Trigger::MediaEnd { layer, .. } = e.trigger {
                 let playback = s["scene"]["media"]
                     .as_array()
@@ -173,6 +181,30 @@ impl Panel {
                 seconds,
                 timer_revision: live["timers"]["revision"].as_u64().unwrap_or(0),
             }
+        } else if let Some(Source::Slideshow(layer)) = self.layer {
+            let slides = &live["slideshows"];
+            if slides["end_trigger"] != true || slides["pending"] != false {
+                return None;
+            }
+            let item = slides["items"]
+                .as_array()?
+                .iter()
+                .find(|r| r["layer"] == layer)?;
+            if item["finished"] != false
+                || !matches!(item["end"].as_str(), Some("hold" | "hide"))
+                || !item["total_remaining_ms"].as_u64().is_some_and(|n| n > 0)
+            {
+                return None;
+            }
+            let trigger = Trigger::SlideshowEnd {
+                layer,
+                duration_ms: item["duration_ms"].as_u64()?.try_into().ok()?,
+                slides_revision: slides["revision"].as_u64()?,
+            };
+            if !trigger.valid() {
+                return None;
+            }
+            trigger
         } else if let Some(Source::Media(layer)) = self.layer {
             if !live["media"].as_array()?.iter().any(|m| {
                 m["layer"] == layer
@@ -220,6 +252,20 @@ impl Panel {
         }
         if let Some(review) = self.review.clone() {
             ui.group(|ui| {
+                if let Trigger::SlideshowEnd { layer, .. } = review.request.trigger
+                    && let Some(row) = s["scene"]["slideshows"]["items"]
+                        .as_array()
+                        .and_then(|v| v.iter().find(|r| r["layer"] == layer))
+                {
+                    let ms = row["total_remaining_ms"].as_u64().unwrap_or(0);
+                    ui.label(format!(
+                        "沿用当前进度，整组剩余 {:.2} 秒。确认不会重播图片。",
+                        ms as f64 / 1000.
+                    ));
+                    if row["paused"] == true {
+                        ui.weak("图片轮播已暂停。确认后需继续播放，才会自动切场。");
+                    }
+                }
                 if let Trigger::Countdown { layer, .. } = review.request.trigger {
                     let live = &s["scene"]["countdowns"];
                     if live.as_array().is_some_and(|items| {
@@ -316,7 +362,31 @@ impl Panel {
                         }
                     }
                 }
+                let slides = &s["scene"]["slideshows"];
+                if slides["end_trigger"] == true
+                    && let Some(items) = slides["items"].as_array()
+                {
+                    for item in items {
+                        if let Some(layer) = item["layer"].as_u64() {
+                            let finite =
+                                item["total_remaining_ms"].as_u64().is_some_and(|ms| ms > 0);
+                            ui.add_enabled_ui(finite, |ui| {
+                                ui.selectable_value(
+                                    &mut self.layer,
+                                    Some(Source::Slideshow(layer as u32)),
+                                    format!("图片轮播 #{layer} 播完"),
+                                )
+                                .on_disabled_hover_text(
+                                    "请选用未播完的「停在末张」或「播完隐藏」图片轮播。",
+                                );
+                            });
+                        }
+                    }
+                }
                 let review = self.plan(s, slot, transition);
+                if matches!(self.layer, Some(Source::Slideshow(..))) && review.is_none() {
+                    ui.weak("请确认预载仍有效，图片轮播未结束且未循环。");
+                }
                 if matches!(self.layer, Some(Source::Countdown(..))) && review.is_none() {
                     ui.weak("请确认预载仍有效且选中的画面计时器尚未归零。");
                 }

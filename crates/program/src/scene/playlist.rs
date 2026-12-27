@@ -12,6 +12,9 @@ pub fn delay_fits(seconds: u16, hold: Hold, transition: Transition, last: bool) 
             || match hold {
                 Hold::Seconds { seconds: duration } => u32::from(seconds) < duration,
                 Hold::MediaEnd { .. } => true,
+                Hold::SlideshowEnd { duration_ms, .. } => {
+                    u64::from(seconds) * 48_000 + transition.samples() < u64::from(duration_ms) * 48
+                }
                 Hold::Countdown {
                     seconds: duration, ..
                 } => {
@@ -27,6 +30,7 @@ pub const MAX_COMMAND: u64 = MAX_SCENES as u64 * 64 * 1024 + 8192;
 pub enum Hold {
     Seconds { seconds: u32 },
     MediaEnd { layer: u32 },
+    SlideshowEnd { layer: u32, duration_ms: u32 },
     Countdown { layer: u32, seconds: u32 },
 }
 impl Hold {
@@ -34,6 +38,9 @@ impl Hold {
         match self {
             Self::Seconds { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
             Self::MediaEnd { layer } => layer != 0,
+            Self::SlideshowEnd { layer, duration_ms } => {
+                super::slideshow::valid_end(layer, duration_ms)
+            }
             Self::Countdown { layer, seconds } => {
                 layer != 0 && (1..=crate::end_timer::MAX_SECONDS).contains(&seconds)
             }
@@ -46,18 +53,30 @@ impl Hold {
                 Self::Countdown { layer, seconds } => {
                     scene.countdowns().any(|item| item == (layer, seconds))
                 }
+                Self::SlideshowEnd { layer, duration_ms } => scene
+                    .finite_slideshows()
+                    .any(|(id, show)| id == layer && show.duration_ms() == duration_ms),
                 Self::MediaEnd { layer } => {
                     scene.clips().any(|(id, clip)| id == layer && !clip.repeat)
                 }
             }
     }
     pub fn after_transition(self, transition: Transition) -> bool {
-        !matches!(self, Self::Countdown{seconds,..} if u64::from(seconds)*48_000<=transition.samples())
+        match self {
+            Self::Countdown { seconds, .. } => u64::from(seconds) * 48_000 > transition.samples(),
+            Self::SlideshowEnd { duration_ms, .. } => {
+                u64::from(duration_ms) * 48 > transition.samples()
+            }
+            _ => true,
+        }
     }
     pub fn label(self) -> String {
         match self {
             Self::Seconds { seconds } => format!("停留 {}", crate::end_timer::duration(seconds)),
             Self::MediaEnd { layer } => format!("图层 #{layer} 播完"),
+            Self::SlideshowEnd { layer, duration_ms } => {
+                format!("图片轮播 #{layer} 播完（{} ms）", duration_ms)
+            }
             Self::Countdown { layer, seconds } => format!("计时器 #{layer} 归零（{seconds} 秒）"),
         }
     }

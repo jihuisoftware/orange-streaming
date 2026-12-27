@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Trigger {
+    SlideshowEnd {
+        layer: u32,
+        duration_ms: u32,
+        slides_revision: u64,
+    },
     After {
         seconds: u32,
     },
@@ -20,6 +25,35 @@ pub enum Trigger {
         media_revision: u64,
     },
 }
+/// The approved action associated with a specific visual source visit.
+/// A pending transport edit cannot silently acquire a new link.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Link {
+    #[default]
+    Free,
+    Automatic {
+        revision: u64,
+    },
+    Playlist {
+        run: u64,
+        final_hold: bool,
+    },
+}
+
+impl Link {
+    pub fn free(&self) -> bool {
+        *self == Self::Free
+    }
+    pub fn valid(self) -> bool {
+        match self {
+            Self::Free => true,
+            Self::Automatic { revision } => revision > 0,
+            Self::Playlist { run, .. } => run > 0,
+        }
+    }
+}
+
 fn is_initial(value: &u64) -> bool {
     *value == 0
 }
@@ -28,6 +62,9 @@ impl Trigger {
     pub fn valid(self) -> bool {
         match self {
             Self::After { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
+            Self::SlideshowEnd {
+                layer, duration_ms, ..
+            } => super::slideshow::valid_end(layer, duration_ms),
             Self::MediaEnd { layer, .. } => layer > 0,
             Self::Countdown { layer, seconds, .. } => {
                 layer > 0 && (1..=crate::end_timer::MAX_SECONDS).contains(&seconds)
@@ -37,6 +74,7 @@ impl Trigger {
     pub fn label(self) -> String {
         match self {
             Self::After { seconds } => format!("倒计时 {}", crate::end_timer::duration(seconds)),
+            Self::SlideshowEnd { layer, .. } => format!("图片轮播 #{layer} 播完"),
             Self::MediaEnd { layer, .. } => format!("媒体图层 #{layer} 播完"),
             Self::Countdown { layer, seconds, .. } => {
                 format!("计时器 #{layer} 归零（{seconds} 秒）")

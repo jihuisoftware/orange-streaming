@@ -135,6 +135,7 @@ pub(crate) struct Panel {
     review: Option<Review>,
     planner: capacity::Planner,
     timer: end_timer::Panel,
+    slides: slideshow::Panel,
     scene_text: scene_text::Panel,
     scene_timers: scene_timers::Panel,
     ducking: crate::ducking::Live,
@@ -277,6 +278,7 @@ impl Panel {
             review: None,
             planner: Default::default(),
             timer: Default::default(),
+            slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
             ducking: Default::default(),
@@ -1395,9 +1397,13 @@ impl Panel {
         ) {
             run.send(json!({"command":"scene_text","edit":edit}));
         }
-        if let Some(edit) =
-            slideshow::controls(ui, &s["scene"], text_gate, !self.ending && !run.stopping())
-        {
+        if let Some(edit) = self.slides.controls(
+            ui,
+            s["session_id"].as_str(),
+            &s["scene"],
+            text_gate,
+            !self.ending && !run.stopping(),
+        ) {
             run.send(json!({"command":"slideshow","edit":edit}));
         }
         // A reattached session does not inherit this editor's product notes.

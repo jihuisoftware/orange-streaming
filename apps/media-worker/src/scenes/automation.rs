@@ -22,14 +22,15 @@ pub(super) struct Automation {
     last: Option<Event>,
 }
 impl Automation {
-    pub(super) fn timer_link(
+    pub(super) fn visual_link(
         &self,
         layer: u32,
-    ) -> Option<orange_program::scene::timer::live::Link> {
+    ) -> Option<orange_program::scene::automation::Link> {
         self.plan.as_ref()?;
         let event = self.last?;
-        if matches!(event.trigger, Trigger::Countdown{layer:id,..} if layer==id) {
-            Some(orange_program::scene::timer::live::Link::Automatic {
+        if matches!(event.trigger, Trigger::Countdown{layer:id,..}|Trigger::SlideshowEnd{layer:id,..} if layer==id)
+        {
+            Some(orange_program::scene::automation::Link::Automatic {
                 revision: event.revision,
             })
         } else {
@@ -117,6 +118,7 @@ impl State {
             || req.prior == u64::MAX
             || self.automation.active()
             || self.timers.pending()
+            || self.slides.pending()
             || self.playlist.busy()
             || self.pending.is_some()
             || self.applying.is_some()
@@ -126,6 +128,24 @@ impl State {
             return Err(CHANGED);
         }
         req.transition.validate()?;
+        if let Trigger::SlideshowEnd {
+            layer,
+            duration_ms,
+            slides_revision,
+        } = req.trigger
+            && (slides_revision != self.slides.revision
+                || !self.active.as_ref().is_some_and(|(scene, _)| {
+                    scene
+                        .finite_slideshows()
+                        .any(|(id, show)| id == layer && show.duration_ms() == duration_ms)
+                })
+                || self
+                    .slides
+                    .deadline(self.scene_start, layer, duration_ms)
+                    .is_some_and(|due| due <= self.automation.clock))
+        {
+            return Err("automatic slideshow changed");
+        }
         if let Trigger::Countdown {
             layer,
             seconds,
@@ -199,6 +219,9 @@ impl Switcher {
                     .ok_or(CHANGED)?,
             ),
             Trigger::MediaEnd { .. } => None,
+            Trigger::SlideshowEnd {
+                layer, duration_ms, ..
+            } => s.slides.deadline(s.scene_start, layer, duration_ms),
             Trigger::Countdown { layer, seconds, .. } => {
                 s.timers.deadline(s.scene_start, layer, seconds)
             }
@@ -309,6 +332,12 @@ impl Switcher {
             return false;
         };
         let event = state.automation.last.as_mut().unwrap();
+        if let Trigger::SlideshowEnd {
+            layer, duration_ms, ..
+        } = event.trigger
+        {
+            plan.due = state.slides.deadline(state.scene_start, layer, duration_ms);
+        }
         if let Trigger::Countdown { layer, seconds, .. } = event.trigger {
             plan.due = state.timers.deadline(state.scene_start, layer, seconds);
         }
@@ -402,6 +431,130 @@ mod tests {
         assert!(e.valid());
         e.phase
     }
+    fn with_slides() -> Switcher {
+        use orange_program::scene::{
+            Input,
+            slideshow::{End, Show, Slide},
+        };
+        let mut scene = Scene::new(1, "Slides".into());
+        scene
+            .add(Input::Slideshow {
+                show: Show {
+                    slides: vec![Slide {
+                        digest: "a".repeat(64),
+                        duration_ms: 1501,
+                    }],
+                    end: End::Hide,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        let s = Switcher::default();
+        s.published(&scene, 48000);
+        s.advance_auto(72000, Some(2), 0);
+        s
+    }
+
+    #[test]
+    fn slideshow_end_arms_mid_page_rejects_stale_timing_and_fires_once() {
+        let s = with_slides();
+        let trigger = Trigger::SlideshowEnd {
+            layer: 1,
+            duration_ms: 1501,
+            slides_revision: 0,
+        };
+        let request = |trigger| Request {
+            expected: 0,
+            gate: 2,
+            prior: 0,
+            trigger,
+            transition: Transition::default(),
+        };
+        for bad in [
+            Trigger::SlideshowEnd {
+                layer: 1,
+                duration_ms: 1501,
+                slides_revision: 1,
+            },
+            Trigger::SlideshowEnd {
+                layer: 2,
+                duration_ms: 1501,
+                slides_revision: 0,
+            },
+            Trigger::SlideshowEnd {
+                layer: 1,
+                duration_ms: 1500,
+                slides_revision: 0,
+            },
+        ] {
+            assert!(s.state.lock().unwrap().can_arm(request(bad)).is_err());
+        }
+        arm(&s, trigger, 0);
+        assert_eq!(s.status()["automatic"]["remaining_ms"], 1001);
+        let last = 48000 + 1501 * 48;
+        s.advance_auto(last - 1, Some(2), 0);
+        assert!(s.begin_frame(last - 1).is_none());
+        s.advance_auto(last, Some(2), 0);
+        let next = s.begin_frame(last).unwrap();
+        s.published(&next.scene, last);
+        assert_eq!(phase(&s), Phase::Applied);
+        assert_eq!(s.status()["automatic"]["event"]["triggered_48k"], last);
+        let ended = with_slides();
+        ended.advance_auto(last, Some(2), 0);
+        assert!(
+            ended
+                .state
+                .lock()
+                .unwrap()
+                .can_arm(request(trigger))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn slideshow_end_cancel_invalidates_review_and_queued_transport() {
+        use orange_program::scene::slideshow::{Action, Edit, Link};
+        let s = with_slides();
+        let trigger = Trigger::SlideshowEnd {
+            layer: 1,
+            duration_ms: 1501,
+            slides_revision: 0,
+        };
+        arm(&s, trigger, 0);
+        let mut edit = Edit {
+            link: Link::Free,
+            action: Action::Pause,
+            layer: 1,
+            version: 0,
+            revision: 0,
+            gate: 2,
+        };
+        assert!(s.edit_slides(edit, 2).is_err());
+        edit.link = Link::Automatic { revision: 1 };
+        s.edit_slides(edit, 2).unwrap();
+        s.control_auto(1, false, Some(2)).unwrap();
+        let mut blank = Prepared::new(Scene::new(2, "Blank".into()), Some(&s)).unwrap();
+        s.commit_slides(&mut blank, 73920, Some(2));
+        assert_eq!(s.status()["slideshows"]["last"]["applied"], false);
+        assert_eq!(s.status()["slideshows"]["items"][0]["paused"], false);
+        assert!(
+            s.edit_slides(
+                Edit {
+                    revision: 1,
+                    ..edit
+                },
+                2
+            )
+            .is_err()
+        );
+        let covered = with_slides();
+        arm(&covered, trigger, 0);
+        covered.advance_auto(73920, None, 0);
+        assert_eq!(phase(&covered), Phase::Covered);
+        covered.advance_auto(135000, Some(4), 0);
+        assert!(covered.begin_frame(135000).is_none());
+    }
+
     #[test]
     fn scene_timer_never_restarts_when_armed_and_never_arms_after_zero() {
         use orange_program::scene::timer::Timer;

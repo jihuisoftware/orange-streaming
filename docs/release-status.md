@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.135 交付状态
+# Orange Streaming · 0.2.136 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.136 adds [slideshow end conditions](slideshow-automation.md) to the independent studio. A finite set can trigger a prepared scene, advance a playlist or end a separately approved final hold. Linked page controls identify which action will move.
 
 Version 0.2.135 adds [slideshow layers](slideshows.md) to local scene programmes. Presenters can step through a set of images, run it automatically, pause on a page and resume. The two layouts share a clock. Other layers and audio keep playing.
 

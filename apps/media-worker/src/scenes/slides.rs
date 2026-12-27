@@ -5,19 +5,31 @@ mod tests;
 use super::{Prepared, Scene, State, Switcher, Value, json};
 use orange_program::scene::{
     Layer,
-    slideshow::{Anchor, Edit, Event, Show},
+    slideshow::{Anchor, Edit, Event, Link, Show},
 };
 use std::collections::BTreeMap;
 
 const CHANGED: &str = "slideshow changed";
 #[derive(Default)]
 pub(super) struct Bank {
-    revision: u64,
+    pub(super) revision: u64,
     queued: Option<Edit>,
     anchors: BTreeMap<u32, Anchor>,
     last: Option<Event>,
 }
 impl Bank {
+    pub(super) fn begin(&mut self, scene: &Scene) {
+        *self = Self::default();
+        for (id, show) in scene.finite_slideshows() {
+            self.anchors.insert(id, show.initial());
+        }
+    }
+    pub(super) fn deadline(&self, origin: u64, layer: u32, duration_ms: u32) -> Option<u64> {
+        self.anchors
+            .get(&layer)?
+            .deadline(duration_ms)
+            .map(|n| origin.saturating_add(n))
+    }
     pub(super) fn pending(&self) -> bool {
         self.queued.is_some()
     }
@@ -36,24 +48,48 @@ fn visible(l: &Layer) -> bool {
 }
 
 impl State {
-    pub(super) fn slide_status(&self, scene: &Scene) -> Value {
+    pub(super) fn slide_status(
+        &self,
+        scene: &Scene,
+        automatic: &mut Value,
+        playlist: &mut Value,
+    ) -> Value {
         let now = self.automation.clock.saturating_sub(self.scene_start);
-        let items: Vec<_> = scene
-            .layers
-            .iter()
-            .filter(|l| visible(l))
-            .filter_map(|l| {
-                let show = l.slideshow()?;
-                let anchor = self.slides.anchor(l.id, show);
-                let pos = show.at(anchor.elapsed(now))?;
-                Some(
-                    json!({"layer":l.id,"total":show.slides.len(),"page":pos.index+1,
-                "remaining_ms":pos.remaining_ms,"paused":anchor.paused,"finished":pos.finished,
-                "hidden":pos.hidden,"end":show.end}),
-                )
-            })
-            .collect();
-        json!({"revision":self.slides.revision,"pending":self.slides.pending(),"items":items,"last":self.slides.last})
+        let mut items = Vec::new();
+        for layer in scene.layers.iter().filter(|l| visible(l)) {
+            let Some(show) = layer.slideshow() else {
+                continue;
+            };
+            let anchor = self.slides.anchor(layer.id, show);
+            let Some(pos) = show.at(anchor.elapsed(now)) else {
+                continue;
+            };
+            let link = self.visual_link(layer.id);
+            let duration_ms = show.duration_ms();
+            let remaining = (show.end != orange_program::scene::slideshow::End::Loop)
+                .then(|| anchor.remaining(now, duration_ms).div_ceil(48));
+            let linked = match link {
+                Link::Automatic { .. } => Some(&mut *automatic),
+                Link::Playlist { .. } => Some(&mut *playlist),
+                Link::Free => None,
+            };
+            if let Some(view) = linked {
+                // Transport commits after the deadline check. Reflect the new
+                // anchor immediately, even when there is no firing sample.
+                view["remaining_ms"] = json!(remaining);
+                view["slideshow_paused"] = anchor.paused.into();
+            }
+            items.push(json!({
+                "layer": layer.id, "total": show.slides.len(), "page": pos.index + 1,
+                "remaining_ms": pos.remaining_ms, "paused": anchor.paused, "finished": pos.finished,
+                "hidden": pos.hidden, "end": show.end, "duration_ms": duration_ms,
+                "total_remaining_ms": remaining, "link": link
+            }));
+        }
+        json!({
+            "end_trigger": true, "revision": self.slides.revision, "pending": self.slides.pending(),
+            "items": items, "last": self.slides.last
+        })
     }
     fn show_for(&self, edit: Edit) -> Option<&Show> {
         self.active
@@ -67,6 +103,7 @@ impl State {
     fn accepts_slide_edit(&self, edit: Edit, gate: Option<u64>) -> bool {
         gate == Some(edit.gate)
             && self.version == edit.version
+            && self.visual_link(edit.layer) == edit.link
             && self.pending.is_none()
             && self.applying.is_none()
             && !self.playlist.stopping()
@@ -84,10 +121,18 @@ impl Switcher {
         }
         let show = s.show_for(edit).ok_or(CHANGED)?;
         let now = s.automation.clock.saturating_sub(s.scene_start);
-        s.slides
-            .anchor(edit.layer, show)
-            .change(show, now, edit.action)
-            .ok_or(CHANGED)?;
+        let anchor = s.slides.anchor(edit.layer, show);
+        // A linked end decision runs before transport on the next frame.
+        // Never acknowledge a command that would already miss that frame.
+        if !edit.link.free()
+            && anchor.remaining(
+                now.saturating_add(self.profile.rate.samples() as u64),
+                show.duration_ms(),
+            ) == 0
+        {
+            return Err(CHANGED);
+        }
+        anchor.change(show, now, edit.action).ok_or(CHANGED)?;
         s.slides.revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
         s.slides.queued = Some(edit);
         Ok(s.slides.revision)
@@ -109,6 +154,7 @@ impl Switcher {
             .at(current.elapsed(elapsed))
             .expect("validated active slideshow");
         let event = Event {
+            link: edit.link,
             version: edit.version,
             revision: s.slides.revision,
             layer: edit.layer,
