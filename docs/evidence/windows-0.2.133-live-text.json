@@ -1,0 +1,339 @@
+{
+  "schema": 1,
+  "version": "0.2.133",
+  "revision": "adee9fb9450c1f8930fc28aeaf5ca11736e0dcc9",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host with packaged workers, local independent studio, classic room, generated assets, loopback receivers and recordings. Physical devices, real channels, sustained operation, multi-host isolation, installation, upgrade and native macOS execution and migration remain open.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 735,
+      "failed": 0,
+      "ignored": 222
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 12,
+      "interop": {
+        "passed": 11,
+        "filters": [
+          "live_text::",
+          "transitions::ticker::",
+          "transitions::motion::",
+          "timers::",
+          "effects::blackout::",
+          "layouts::",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "media::subtitles::trimmed_subtitles_audio_and_picture_stay_inside_the_playback_window"
+        ]
+      },
+      "desktop": {
+        "passed": 1,
+        "filters": [
+          "live_text_panel_reviews_new_copy_and_reopens_the_same_visit"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "OrangeStreaming-0.2.133-x64.msi": "8261a764767e45599f11c7b40f1b9289199237b100a3b295d5a13e04ac4f2724",
+    "OrangeStreaming-Node-0.2.133-x64.zip": "08a8fe32012ace5642a5ce004a365a6fda0755ade91395b19e68a4a240908425",
+    "orange-avatar-worker.exe": "8904bf8b02572141e4536adf88c17a5ac42ce89373c87226fee2c5338e6cb494",
+    "orange-media-worker.exe": "a648f2a101fadbfdc23ce76e0ba7919eb28a2524f6e73a043da75e4ab90ebbd7",
+    "portable.json": "24ca30dcc6c662943ed5caa394dc8091996ebd53dbd9fa0fcfb3246f829faf22",
+    "orange-team-server.exe": "3ff7c6a1f5da4b9e60cf6bfa21c81fc15642665773b764008ff44b4790bf4e09",
+    "orange-streaming.exe": "bd37642b5212492aaee2f6b3b73d24ddf8a4edcdcc87c99e797e4d27b897056c"
+  },
+  "method": "apps/media-worker/tests/interop/live_text.rs decodes the static title and scrolling line on each frame. The test compares observed positions and visibility with accepted samples and redacted history. Classic room playback uses a local WAV and a countdown. apps/desktop/src/production/tests/live_text.rs types and reviews a new title, cancels an earlier review and hands an active recording to the background before reattaching.",
+  "live_text": {
+    "fixture": {
+      "outputs": [
+        "1280x720 local RTMP",
+        "720x1280 local RTMP",
+        "1280x720 local MP4"
+      ],
+      "clock_hz": 48000,
+      "stage_counts": [
+        "opening blank",
+        "original title and ticker",
+        "title replaced",
+        "title hidden",
+        "title shown",
+        "title restored",
+        "ticker replayed",
+        "ticker hidden",
+        "ticker replaced",
+        "take preloaded blank",
+        "return with authored wording"
+      ],
+      "times_48k": "Start of each stage after the opening blank, using worker sample receipts. Video packet timestamps plus receiver origins are rounded to programme frames.",
+      "visible_samples": [
+        "first pass",
+        "replay",
+        "replacement",
+        "return"
+      ],
+      "ticker_widths_px": "Peak widths of original and replacement glyphs in the measured entry window, decoded at one quarter resolution."
+    },
+    "decoded_frames": 762,
+    "runs": [
+      {
+        "fps": 25,
+        "preload_preserved": true,
+        "receipts": 7,
+        "receivers": [
+          {
+            "frames": 116,
+            "portrait": false,
+            "stage_counts": [
+              2,
+              12,
+              9,
+              9,
+              9,
+              8,
+              16,
+              9,
+              16,
+              9,
+              17
+            ],
+            "ticker_widths_px": [
+              10,
+              30
+            ],
+            "visible_samples": [
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          {
+            "frames": 116,
+            "portrait": true,
+            "stage_counts": [
+              2,
+              12,
+              9,
+              9,
+              9,
+              8,
+              16,
+              9,
+              16,
+              9,
+              17
+            ],
+            "ticker_widths_px": [
+              10,
+              30
+            ],
+            "visible_samples": [
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        ],
+        "recording": {
+          "frames": 116,
+          "portrait": false,
+          "stage_counts": [
+            2,
+            12,
+            9,
+            9,
+            9,
+            8,
+            16,
+            9,
+            16,
+            9,
+            17
+          ],
+          "ticker_widths_px": [
+            10,
+            30
+          ],
+          "visible_samples": [
+            9,
+            9,
+            9,
+            9
+          ]
+        },
+        "redacted": true,
+        "rejected_stale_requests": true,
+        "same_connections": true,
+        "times_48k": [
+          3840,
+          26880,
+          44160,
+          61440,
+          78720,
+          94080,
+          124800,
+          142080,
+          172800,
+          190080
+        ]
+      },
+      {
+        "fps": 30,
+        "preload_preserved": true,
+        "receipts": 7,
+        "receivers": [
+          {
+            "frames": 138,
+            "portrait": false,
+            "stage_counts": [
+              2,
+              15,
+              10,
+              11,
+              11,
+              10,
+              18,
+              10,
+              20,
+              10,
+              21
+            ],
+            "ticker_widths_px": [
+              9,
+              30
+            ],
+            "visible_samples": [
+              11,
+              11,
+              11,
+              11
+            ]
+          },
+          {
+            "frames": 138,
+            "portrait": true,
+            "stage_counts": [
+              2,
+              15,
+              10,
+              11,
+              11,
+              10,
+              18,
+              10,
+              20,
+              10,
+              21
+            ],
+            "ticker_widths_px": [
+              9,
+              30
+            ],
+            "visible_samples": [
+              11,
+              11,
+              11,
+              11
+            ]
+          }
+        ],
+        "recording": {
+          "frames": 138,
+          "portrait": false,
+          "stage_counts": [
+            2,
+            15,
+            10,
+            11,
+            11,
+            10,
+            18,
+            10,
+            20,
+            10,
+            21
+          ],
+          "ticker_widths_px": [
+            9,
+            30
+          ],
+          "visible_samples": [
+            11,
+            11,
+            11,
+            11
+          ]
+        },
+        "redacted": true,
+        "rejected_stale_requests": true,
+        "same_connections": true,
+        "times_48k": [
+          3200,
+          27200,
+          43200,
+          60800,
+          78400,
+          94400,
+          123200,
+          139200,
+          171200,
+          187200
+        ]
+      }
+    ],
+    "classic": {
+      "media_position_and_sample": [
+        [
+          49920,
+          49920
+        ],
+        [
+          51840,
+          51840
+        ],
+        [
+          76800,
+          76800
+        ]
+      ],
+      "remaining_ms": [
+        58960,
+        58920,
+        58400
+      ],
+      "sealed": true,
+      "wrong_session_rejected": true
+    },
+    "desk": {
+      "actions": [
+        "replace",
+        "hide",
+        "show",
+        "show",
+        "restore"
+      ],
+      "cancelled_review_excluded": true,
+      "copy_redacted": true,
+      "finished_both_canvases": true,
+      "reattached": true
+    }
+  }
+}

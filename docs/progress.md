@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.133 Live text controls
+
+[Source adee9fb](https://github.com/jihuisoftware/orange-streaming/commit/adee9fb9450c1f8930fc28aeaf5ca11736e0dcc9) · [Operator workflow and reproduction](live-text.md) · [Windows measurements and hashes](evidence/windows-0.2.133-live-text.json)
+
+- Operators can review a temporary replacement for an unlocked title or announcement, hide it, show or replay it, and restore the original text. Both canvases change together. The worker preserves keyframes, preloads and media transport. Each new scene visit starts with the saved copy.
+- The studio test cancelled a draft, approved another, hid the layer, reattached to a background recording and recovered the live state. After replay and restore, the five accepted actions appeared in history without the wording. A classic room test rejected a stale session and kept its WAV position aligned with the programme clock as the countdown advanced.
+- Two packaged worker runs at 25 and 30 fps applied seven changes each. FFmpeg decoded 762 video frames in total from two local RTMP receivers and an MP4 recording at each rate. Title width, blank intervals and ticker visibility matched the frame receipts. Both connections stayed open through the preloaded take and re-entry.
+- The workspace passed 735 tests with 222 ignored by default. Eleven selected interop tests and one desktop test passed separately. Four Node tests, formatting and strict Clippy on Windows and both Mac targets passed. Verified the portable files and compared all three node executables. Installation, upgrades, real devices and accounts, endurance, multi-host operation and native Mac migration remain open.
+
 ## 2026-12-27 · 0.2.132 Scrolling text
 
 [Source 6fe382c](https://github.com/jihuisoftware/orange-streaming/commit/6fe382c9d49d859a77ed0d8034fb96e9a8006928) · [Guide and reproduction](scrolling-text.md) · [Windows measurements and hashes](evidence/windows-0.2.132-scrolling-text.json)
