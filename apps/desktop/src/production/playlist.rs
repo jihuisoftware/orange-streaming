@@ -41,7 +41,13 @@ impl Entry {
             .ok_or("请替换已删除的场景")?;
         scene.validate()?;
         self.transition.validate().map_err(|_| "请检查转场时长")?;
+        if !self.hold.after_transition(self.transition) {
+            return Err("画面倒计时必须长于本项切入转场");
+        }
         if !self.hold.supports(scene) {
+            if matches!(self.hold, Hold::Countdown { .. }) {
+                return Err("画面倒计时已更改，请重新选择计时器");
+            }
             return Err("请检查停留时间，或选择未循环的媒体图层");
         }
         Ok(scene)
@@ -235,7 +241,12 @@ impl Panel {
         }
         let last = self.entries.last().ok_or("请先添加场景")?;
         if last.cue.is_some_and(|c| {
-            !orange_program::scene::playlist::delay_fits(c.delay_seconds, last.hold, false)
+            !orange_program::scene::playlist::delay_fits(
+                c.delay_seconds,
+                last.hold,
+                last.transition,
+                false,
+            )
         }) {
             return Err("末项卡片延时须短于停留时间，请返回编辑");
         }
@@ -304,6 +315,9 @@ impl Panel {
                     "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
                 }));
             };
+            if paused && matches!(if final_hold{e.finish_after}else{e.wait}, Some(Hold::Countdown{..})){
+                ui.weak("计时器继续运行。若已归零，继续轮播将触发切换或已确认的自动下播。");
+            }
             if let Some(hold) = e.finish_after {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
@@ -413,6 +427,13 @@ impl Panel {
                 );
             }
             if let Some(scene) = scenes.iter().find(|s| s.id == entry.id) {
+                for (layer, seconds) in scene.countdowns() {
+                    ui.selectable_value(
+                        &mut entry.hold,
+                        Hold::Countdown { layer, seconds },
+                        format!("计时器 #{layer} 归零（{seconds} 秒）"),
+                    );
+                }
                 for (layer, clip) in scene.clips() {
                     if !clip.repeat {
                         ui.selectable_value(
@@ -424,6 +445,9 @@ impl Panel {
                 }
             }
         });
+        if matches!(entry.hold, Hold::Countdown { .. }) {
+            ui.weak("计时从第一帧开始，包含切入转场。暂停轮播时画面继续计时。");
+        }
         if last {
             ui.weak("默认切入末项后保留画面。若在核对时勾选自动下播，将按此条件结束本场。");
         }

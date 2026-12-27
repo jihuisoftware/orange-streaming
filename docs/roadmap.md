@@ -218,6 +218,8 @@
 
 **0.2.120** · [Scene layer motion](layer-motion.md) adds keyframes for position, size and opacity. Both layouts run on the scene clock, including the overlapping portion of a transition. Operators can rehearse and edit the first pass without changing the live programme. Device and platform gates remain open.
 
+**0.2.121** · [Scene timers](scene-timers.md) connect a visible countdown to a prepared take, a playlist advance or a separately confirmed final stop. The scene clock includes the incoming transition. Physical acceptance remains deferred.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

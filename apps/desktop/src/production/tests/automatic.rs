@@ -178,6 +178,74 @@ fn colour(dir: &Path, id: u32, rgb: [u8; 3]) -> Editor {
     Editor::with_assets(deck, Ok(ImageStore::new(dir))).independent()
 }
 
+#[test]
+#[ignore = "local studio, native worker and disposable output folder"]
+fn visible_countdown_can_be_selected_after_it_has_started() {
+    let (dir, _, mut panel) = prepare("scene-countdown");
+    let blank = colour(&dir, 1, [0; 3]);
+    let mut next = colour(&dir, 2, [50, 125, 20]);
+    let mut opener = Scene::new(3, "Private opener".into());
+    let timer = orange_program::scene::timer::Timer {
+        countdown: Some(6),
+        finish: orange_program::scene::timer::Finish::Message {
+            text: "private-on-screen".into(),
+        },
+        ..Default::default()
+    };
+    opener.add(Input::Timer { timer }).unwrap();
+    panel.open = true;
+    begin(&mut panel, &blank);
+    wait(run(&panel), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 450
+    });
+    run(&panel)
+        .fixture_command(json!({"command":"take_scene","expected":0,"scene":opener}))
+        .unwrap();
+    let now = wait(run(&panel), |s| {
+        s["scene"]["version"] == 1
+            && s["scene"]["countdowns"][0]["remaining_ms"]
+                .as_u64()
+                .is_some_and(|n| n < 4700)
+    });
+    let start = now["scene"]["sample_48k"].as_u64().unwrap();
+    assert!(!now.to_string().contains("private-on-screen"));
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let click = |p: &mut Panel, editor: &mut Editor, label: &str| {
+        preload::click_in(&ctx, p, editor, label, &["private-on-screen"])
+    };
+    click(&mut panel, &mut next, "预载预览素材");
+    preload::ready(run(&panel));
+    click(&mut panel, &mut next, "计时器 #1 归零");
+    click(&mut panel, &mut next, "安排切场…");
+    assert!(panel.automatic.reviewing());
+    click(&mut panel, &mut next, "确认自动切场");
+    let armed = wait(run(&panel), |s| {
+        s["scene"]["automatic"]["event"]["phase"] == "armed"
+    });
+    assert!(
+        armed["scene"]["automatic"]["remaining_ms"]
+            .as_u64()
+            .is_some_and(|n| n < 4700)
+    );
+    let done = wait(run(&panel), |s| s["scene"]["version"] == 2);
+    assert_eq!(done["scene"]["id"], 2);
+    stop(&mut panel);
+    let history = events(now["session_id"].as_str().unwrap(), &["private-on-screen"]);
+    assert_eq!(history.len(), 3);
+    assert_eq!(
+        history[0]["trigger"],
+        json!({"kind":"countdown","layer":1,"seconds":6})
+    );
+    assert_eq!(history[1]["triggered_48k"], start + 6 * 48000);
+    assert_eq!(history[2]["phase"], "applied");
+    println!(
+        "Countdown controls evidence {}",
+        json!({"start_48k":start,"events":history,
+        "source_text_redacted":true,"recording_sealed":true})
+    );
+}
+
 fn tone(dir: &Path) -> Scene {
     let file = dir.join("fixture.wav");
     let tool = path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));

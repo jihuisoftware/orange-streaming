@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Trigger {
     After { seconds: u32 },
+    Countdown { layer: u32, seconds: u32 },
     MediaEnd { layer: u32, media_revision: u64 },
 }
 impl Trigger {
@@ -14,12 +15,16 @@ impl Trigger {
         match self {
             Self::After { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
             Self::MediaEnd { layer, .. } => layer > 0,
+            Self::Countdown { layer, seconds } => {
+                layer > 0 && (1..=crate::end_timer::MAX_SECONDS).contains(&seconds)
+            }
         }
     }
     pub fn label(self) -> String {
         match self {
             Self::After { seconds } => format!("倒计时 {}", crate::end_timer::duration(seconds)),
             Self::MediaEnd { layer, .. } => format!("媒体图层 #{layer} 播完"),
+            Self::Countdown { layer, seconds } => format!("计时器 #{layer} 归零（{seconds} 秒）"),
         }
     }
 }

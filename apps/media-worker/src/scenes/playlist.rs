@@ -90,6 +90,7 @@ impl Request {
             item.scene.bind(std::mem::take(&mut item.captures))?;
             item.transition.validate()?;
             if !item.hold.supports(&item.scene)
+                || !item.hold.after_transition(item.transition)
                 || item.scene.host().is_some_and(|key| Some(key) != actor)
             {
                 return Err(INVALID);
@@ -127,7 +128,7 @@ impl Run {
             self.event.wait
         }
     }
-    fn wait_for(&mut self, hold: Hold, sample: u64) {
+    fn wait_for(&mut self, hold: Hold, sample: u64, scene_start: u64) {
         self.ticket = Arc::new(());
         self.last_pose = None;
         self.taking = false;
@@ -135,12 +136,15 @@ impl Run {
         self.deadline = match hold {
             Hold::Seconds { seconds } => Some(sample.saturating_add(u64::from(seconds) * 48000)),
             Hold::MediaEnd { .. } => None,
+            Hold::Countdown { seconds, .. } => {
+                Some(scene_start.saturating_add(u64::from(seconds) * 48_000))
+            }
         };
     }
     fn due(&self, sample: u64) -> bool {
         self.paused.is_none() && (self.early || self.deadline.is_some_and(|d| sample >= d))
     }
-    fn advance(&mut self, sample: u64) -> bool {
+    fn advance(&mut self, sample: u64, scene_start: u64) -> bool {
         let wait = self.item().hold;
         if self.event.index == self.event.total {
             if self.event.rounds != 0 && self.event.round >= self.event.rounds as u64 {
@@ -154,7 +158,7 @@ impl Run {
         self.event.wait = Some(wait);
         self.event.transition = self.item().transition;
         self.event.target = self.item().scene.id;
-        self.wait_for(wait, sample);
+        self.wait_for(wait, sample, scene_start);
         true
     }
 }
@@ -438,12 +442,12 @@ impl Switcher {
         s.playlist
             .applied(sample, s.version, self.reporter.as_ref());
         let run = s.playlist.active.as_mut().unwrap();
-        if run.advance(sample) {
+        if run.advance(sample, s.scene_start) {
             self.log_playlist(s, Phase::Loading);
             self.load_next.notify_one();
         } else if let Some(hold) = run.event.finish_after {
             run.final_hold = true;
-            run.wait_for(hold, sample);
+            run.wait_for(hold, sample, s.scene_start);
             self.log_playlist(s, Phase::FinalHold);
         } else {
             self.end_playlist(s, Phase::Complete);

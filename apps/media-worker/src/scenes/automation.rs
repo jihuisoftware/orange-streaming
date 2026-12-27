@@ -111,6 +111,16 @@ impl State {
             return Err(CHANGED);
         }
         req.transition.validate()?;
+        if let Trigger::Countdown { layer, seconds } = req.trigger
+            && (!self
+                .active
+                .as_ref()
+                .is_some_and(|(scene, _)| scene.countdowns().any(|c| c == (layer, seconds)))
+                || self.scene_start.saturating_add(u64::from(seconds) * 48_000)
+                    <= self.automation.clock)
+        {
+            return Err("automatic countdown changed");
+        }
         if let Trigger::MediaEnd {
             layer,
             media_revision,
@@ -167,6 +177,11 @@ impl Switcher {
                     .ok_or(CHANGED)?,
             ),
             Trigger::MediaEnd { .. } => None,
+            Trigger::Countdown { seconds, .. } => Some(
+                s.scene_start
+                    .checked_add(48_000 * u64::from(seconds))
+                    .ok_or(CHANGED)?,
+            ),
         };
         let revision = request.prior + 1;
         next.transition = request.transition;
@@ -358,6 +373,47 @@ mod tests {
         let e: Event = serde_json::from_value(s.status()["automatic"]["event"].clone()).unwrap();
         assert!(e.valid());
         e.phase
+    }
+    #[test]
+    fn scene_timer_never_restarts_when_armed_and_never_arms_after_zero() {
+        use orange_program::scene::timer::Timer;
+        let mut a = Scene::new(1, "A".into());
+        a.add(orange_program::scene::Input::Timer {
+            timer: Timer {
+                countdown: Some(3),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+        let s = Switcher::default();
+        s.published(&a, 48000);
+        s.advance_auto(144000, Some(2), 0);
+        let trigger = Trigger::Countdown {
+            layer: 1,
+            seconds: 3,
+        };
+        arm(&s, trigger, 0);
+        assert_eq!(s.status()["automatic"]["remaining_ms"], 1000);
+        s.advance_auto(191999, Some(2), 0);
+        assert!(s.begin_frame(191999).is_none());
+        s.advance_auto(192000, Some(2), 0);
+        assert!(s.begin_frame(192000).is_some());
+
+        let s = Switcher::default();
+        s.published(&a, 48000);
+        s.advance_auto(192000, Some(2), 0);
+        let request = Request {
+            trigger,
+            transition: Transition::default(),
+            gate: 2,
+            expected: 0,
+            prior: 0,
+        };
+        assert_eq!(
+            s.state.lock().unwrap().can_arm(request),
+            Err("automatic countdown changed")
+        );
+        assert!(s.begin_frame(192000).is_none());
     }
     #[test]
     fn programmed_takes_use_the_clock_keep_their_frozen_target_and_only_fire_once() {

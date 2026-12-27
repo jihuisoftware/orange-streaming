@@ -9,15 +9,23 @@ use orange_program::scene::{
 };
 use serde_json::{Value, json};
 
+#[cfg(test)]
+mod tests;
 #[derive(Clone, PartialEq, Eq)]
 struct Review {
     session: String,
     slot: String,
     request: Request,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Media(u32),
+    Countdown(u32, u32),
+}
+
 pub(super) struct Panel {
     seconds: u32,
-    layer: Option<u32>,
+    layer: Option<Source>,
     review: Option<Review>,
     error: Option<&'static str>,
 }
@@ -147,7 +155,16 @@ impl Panel {
         {
             return None;
         }
-        let trigger = if let Some(layer) = self.layer {
+        let trigger = if let Some(Source::Countdown(layer, seconds)) = self.layer {
+            if !live["countdowns"].as_array()?.iter().any(|t| {
+                t["layer"] == layer
+                    && t["seconds"] == seconds
+                    && t["remaining_ms"].as_u64().is_some_and(|n| n > 0)
+            }) {
+                return None;
+            }
+            Trigger::Countdown { layer, seconds }
+        } else if let Some(Source::Media(layer)) = self.layer {
             if !live["media"].as_array()?.iter().any(|m| {
                 m["layer"] == layer
                     && m["finished"] == false
@@ -194,6 +211,19 @@ impl Panel {
         }
         if let Some(review) = self.review.clone() {
             ui.group(|ui| {
+                if let Trigger::Countdown { layer, .. } = review.request.trigger {
+                    let live = &s["scene"]["countdowns"];
+                    if let Some(ms) = live
+                        .as_array()
+                        .and_then(|items| items.iter().find(|t| t["layer"] == layer))
+                        .and_then(|t| t["remaining_ms"].as_u64())
+                    {
+                        ui.label(format!(
+                            "跟随播出中的计时器，剩余 {} 秒。确认不会重新计时。",
+                            ms.div_ceil(1000)
+                        ));
+                    }
+                }
                 let when = review.request.trigger.label();
                 ui.strong(format!("{when}后切入「{}」", scene.name));
                 ui.label(format!(
@@ -227,7 +257,7 @@ impl Panel {
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label("自动切场");
-                ui.selectable_value(&mut self.layer, None, "倒计时");
+                ui.selectable_value(&mut self.layer, None, "确认后计时");
                 if self.layer.is_none() {
                     ui.add(
                         egui::DragValue::new(&mut self.seconds)
@@ -244,7 +274,7 @@ impl Panel {
                             ui.add_enabled_ui(enabled, |ui| {
                                 ui.selectable_value(
                                     &mut self.layer,
-                                    Some(layer as u32),
+                                    Some(Source::Media(layer as u32)),
                                     format!("图层 #{layer} 播完"),
                                 )
                                 .on_disabled_hover_text("请选择未播完、关闭循环的媒体。");
@@ -252,7 +282,28 @@ impl Panel {
                         }
                     }
                 }
+                if let Some(items) = s["scene"]["countdowns"].as_array() {
+                    for item in items {
+                        if let (Some(id), Some(secs), Some(left)) = (
+                            item["layer"].as_u64(),
+                            item["seconds"].as_u64(),
+                            item["remaining_ms"].as_u64(),
+                        ) {
+                            ui.add_enabled_ui(left > 0, |ui| {
+                                ui.selectable_value(
+                                    &mut self.layer,
+                                    Some(Source::Countdown(id as u32, secs as u32)),
+                                    format!("计时器 #{id} 归零"),
+                                );
+                                ui.weak(format!("剩 {} 秒", left.div_ceil(1000)));
+                            });
+                        }
+                    }
+                }
                 let review = self.plan(s, slot, transition);
+                if matches!(self.layer, Some(Source::Countdown(..))) && review.is_none() {
+                    ui.weak("请确认预载仍有效且选中的画面计时器尚未归零。");
+                }
                 if ui
                     .add_enabled(review.is_some(), egui::Button::new("安排切场…"))
                     .clicked()

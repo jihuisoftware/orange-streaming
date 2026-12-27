@@ -167,24 +167,37 @@ impl Media {
                         .map(Some)
                 });
             }
-            if ui
-                .add_enabled(
-                    !self.busy() && deck.scenes.len() < MAX_SCENES,
-                    egui::Button::new("添加动效示例"),
-                )
-                .on_hover_text("橘色日出 · 静音暖场，分别设置横竖屏动效，无需摄像头。")
-                .clicked()
-            {
-                self.transfer_task(ui.ctx(), |store| {
-                    let data = include_bytes!(concat!(
-                        env!("CARGO_MANIFEST_DIR"),
-                        "/../../assets/templates/OrangeDawn.orange-scene"
-                    ));
-                    store?
-                        .import_scene_from(&data[..])
-                        .map(Transfer::Imported)
-                        .map(Some)
-                });
+            for (timer, title) in [(false, "添加动效示例"), (true, "添加倒计时暖场")] {
+                if ui
+                    .add_enabled(
+                        !self.busy() && deck.scenes.len() < MAX_SCENES,
+                        egui::Button::new(title),
+                    )
+                    .on_hover_text(if timer {
+                        "橘色日出与 60 秒画面倒计时。可改时长，默认不会切场或下播。"
+                    } else {
+                        "橘色日出 · 静音暖场，分别设置横竖屏动效，无需摄像头。"
+                    })
+                    .clicked()
+                {
+                    self.transfer_task(ui.ctx(), move |store| {
+                        let data = include_bytes!(concat!(
+                            env!("CARGO_MANIFEST_DIR"),
+                            "/../../assets/templates/OrangeDawn.orange-scene"
+                        ));
+                        let mut scene = store?.import_scene_from(&data[..])?;
+                        if timer {
+                            scene.name = "橘色日出 · 倒计时".into();
+                            let layer = scene.layers.last_mut().ok_or("暖场示例缺少标题图层")?;
+                            layer.input = Input::Timer {
+                                timer: Default::default(),
+                            };
+                            layer.motion = Default::default();
+                            super::timer::place(layer, true);
+                        }
+                        Ok(Some(Transfer::Imported(scene)))
+                    });
+                }
             }
             if ui
                 .add_enabled(

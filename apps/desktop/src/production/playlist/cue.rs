@@ -128,7 +128,7 @@ impl Library {
                     "原卡片已修改或缺失，请保存匹配的卡组、重选或取消关联。",
                 );
             }
-            if !delay_fits(link.delay_seconds, entry.hold, last) {
+            if !delay_fits(link.delay_seconds, entry.hold, entry.transition, last) {
                 ui.colored_label(ui.visuals().warn_fg_color, "延时必须短于本项的停留时间。");
             }
         }
@@ -183,6 +183,7 @@ impl Panel {
                 if !delay_fits(
                     cue.delay_seconds,
                     item.hold,
+                    item.transition,
                     self.rounds == 1 && i + 1 == self.entries.len(),
                 ) {
                     return Err("信息卡延时需短于本项停留时间");

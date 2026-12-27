@@ -1,4 +1,5 @@
 mod subtitles;
+mod timer;
 use super::capture::Frames;
 use super::effects::{Edge, Effects, Filter, Rotation};
 use super::motion::{Clock, Track};
@@ -13,6 +14,7 @@ enum Surface {
 }
 
 struct Draw {
+    timer: Option<Box<timer::Face>>,
     subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
     filter: Option<Box<Filter>>,
@@ -145,12 +147,23 @@ impl Compositor {
             if !visible || opacity == 0 {
                 continue;
             }
+            let mut face = None;
             let surface = match &layer.input {
                 Input::Media { clip } if !clip.file.format.video() => continue,
                 Input::Media { .. } => Surface::Colour(MISSING),
                 Input::Capture { .. } | Input::Avatar { .. } => Surface::Colour(MISSING),
                 Input::Solid { rgb } => Surface::Colour(*rgb),
                 Input::Pattern => Surface::Bars,
+                Input::Timer { timer } => {
+                    let (clock, bitmap) = timer::Face::prepare(
+                        timer,
+                        w * u32::from(b.w) / u32::from(SCALE),
+                        h * u32::from(b.h) / u32::from(SCALE),
+                        ((u32::from(timer.size) * resolution.short_edge() + 360) / 720) as u16,
+                    )?;
+                    face = Some(Box::new(clock));
+                    Surface::Bitmap(bitmap)
+                }
                 Input::Image { digest, .. } => Surface::Bitmap(pictures.get(digest)?),
                 Input::Text { text, rgb, size } => {
                     let tw = w * u32::from(b.w) / u32::from(SCALE);
@@ -216,6 +229,7 @@ impl Compositor {
                 )?));
             }
             layers.push(Draw {
+                timer: face,
                 subtitle,
                 effects,
                 filter: Filter::prepare(effects),
@@ -299,6 +313,18 @@ impl Compositor {
     ) {
         let mut changed = false;
         for layer in &mut self.layers {
+            if let (Some(timer), Surface::Bitmap(bitmap)) = (&mut layer.timer, &mut layer.surface) {
+                let (Clock::Running(elapsed) | Clock::Inspect(elapsed)) = clock;
+                changed |= timer.update(elapsed, bitmap);
+                // Hiding includes the layer border, even over clear pixels.
+                if timer.hidden() {
+                    layer.opacity = 0;
+                    continue;
+                }
+                if layer.motion.is_none() {
+                    layer.opacity = u32::from(layer.layout.opacity) * 100;
+                }
+            }
             if layer.motion.is_none() && layer.live.is_none() {
                 continue;
             }

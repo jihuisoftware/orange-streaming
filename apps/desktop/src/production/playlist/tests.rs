@@ -27,6 +27,48 @@ fn live() -> Value {
 }
 
 #[test]
+fn timer_hold_roundtrips_without_stop_permission_and_rejects_stale_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("clock.orange-playlist");
+    let mut scene = Scene::new(1, "clock".into());
+    scene
+        .add(Input::Timer {
+            timer: Default::default(),
+        })
+        .unwrap();
+    let mut plan = Panel::default();
+    let mut entry = Entry::new(1);
+    entry.hold = Hold::Countdown {
+        layer: 1,
+        seconds: 60,
+    };
+    plan.entries.push(entry);
+    plan.rounds = 1;
+    let mut s = live();
+    s["scene"]["playlist_finish"] = true.into();
+    let scenes = [scene];
+    let preset = preset::Preset::snapshot(&plan, &scenes).unwrap();
+    assert_eq!(preset.minimum_room_reader(), "0.2.121");
+    plan.save(&path, &scenes).unwrap();
+    let mut next = Panel::default();
+    next.load(&path, &scenes).unwrap();
+    assert_eq!(next.entries, plan.entries);
+    assert!(!next.end_after_last);
+    let frozen = next.freeze(&scenes, &s).unwrap();
+    assert!(frozen.payload["playlist"]["finish_after"].is_null());
+    assert_eq!(
+        frozen.payload["playlist"]["items"][0]["hold"]["kind"],
+        "countdown"
+    );
+    let mut edited = scenes;
+    if let Input::Timer { timer } = &mut edited[0].layers[0].input {
+        timer.countdown = Some(20);
+    }
+    assert!(next.load(&path, &edited).is_err());
+    assert!(next.freeze(&edited, &s).is_err());
+}
+
+#[test]
 fn consent_to_end_is_bound_to_one_finite_review_and_never_exported() {
     let dir = tempfile::tempdir().unwrap();
     let scenes = orange_program::scene::Deck::default().scenes;

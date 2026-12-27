@@ -168,6 +168,15 @@ impl Header {
             .filter(|l| matches!(l.input, Input::Capture { .. }))
             .count();
         ui.strong(&self.title);
+        if self
+            .deck
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.layers)
+            .any(|l| matches!(l.input, Input::Timer { .. }))
+        {
+            ui.weak("含画面计时器，接收工作台和播出节点需要 0.2.121 或更新版本。");
+        }
         ui.label(format!(
             "{} 个场景 · {} 段节目 · {} 条资料 · {} 个自定义角色版本",
             self.deck.scenes.len(),

@@ -370,6 +370,7 @@ struct Applying {
 }
 #[derive(Default)]
 struct State {
+    scene_start: u64,
     host_present: bool,
     host_pid: Option<u32>,
     host_sample: Option<u64>,
@@ -623,9 +624,11 @@ impl Switcher {
             state.version += 1;
             self.auto_result(&mut state, Phase::Applied, sample);
             state.last_transition = next.transition;
+            state.scene_start = next.start;
             state.active = Some((next.scene, sample));
             self.playlist_applied(&mut state, sample);
         } else if state.active.is_none() {
+            state.scene_start = sample;
             state.active = Some((scene.clone(), sample));
         } else {
             return None;
@@ -670,7 +673,18 @@ impl Switcher {
                 }
             })
             .collect::<Vec<_>>();
+        let countdowns: Vec<_> = active
+            .countdowns()
+            .map(|(layer, seconds)| {
+                let deadline = state
+                    .scene_start
+                    .saturating_add(u64::from(seconds) * 48_000);
+                json!({"layer":layer,"seconds":seconds,
+                "remaining_ms":deadline.saturating_sub(state.automation.clock).div_ceil(48)})
+            })
+            .collect();
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
+            "countdowns":countdowns,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
             "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),

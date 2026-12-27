@@ -6,12 +6,18 @@ use serde::{Deserialize, Serialize};
 pub const MAX_ROUNDS: u32 = 999;
 pub const MAX_CARD_DELAY: u16 = 3600;
 
-pub fn delay_fits(seconds: u16, hold: Hold, last: bool) -> bool {
+pub fn delay_fits(seconds: u16, hold: Hold, transition: Transition, last: bool) -> bool {
     seconds <= MAX_CARD_DELAY
         && (last
             || match hold {
                 Hold::Seconds { seconds: duration } => u32::from(seconds) < duration,
                 Hold::MediaEnd { .. } => true,
+                Hold::Countdown {
+                    seconds: duration, ..
+                } => {
+                    u64::from(seconds) * 48_000 + transition.samples()
+                        < u64::from(duration) * 48_000
+                }
             })
 }
 pub const MAX_COMMAND: u64 = MAX_SCENES as u64 * 64 * 1024 + 8192;
@@ -21,27 +27,38 @@ pub const MAX_COMMAND: u64 = MAX_SCENES as u64 * 64 * 1024 + 8192;
 pub enum Hold {
     Seconds { seconds: u32 },
     MediaEnd { layer: u32 },
+    Countdown { layer: u32, seconds: u32 },
 }
 impl Hold {
     pub fn valid(self) -> bool {
         match self {
             Self::Seconds { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
             Self::MediaEnd { layer } => layer != 0,
+            Self::Countdown { layer, seconds } => {
+                layer != 0 && (1..=crate::end_timer::MAX_SECONDS).contains(&seconds)
+            }
         }
     }
     pub fn supports(self, scene: &Scene) -> bool {
         self.valid()
             && match self {
                 Self::Seconds { .. } => true,
+                Self::Countdown { layer, seconds } => {
+                    scene.countdowns().any(|item| item == (layer, seconds))
+                }
                 Self::MediaEnd { layer } => {
                     scene.clips().any(|(id, clip)| id == layer && !clip.repeat)
                 }
             }
     }
+    pub fn after_transition(self, transition: Transition) -> bool {
+        !matches!(self, Self::Countdown{seconds,..} if u64::from(seconds)*48_000<=transition.samples())
+    }
     pub fn label(self) -> String {
         match self {
             Self::Seconds { seconds } => format!("停留 {}", crate::end_timer::duration(seconds)),
             Self::MediaEnd { layer } => format!("图层 #{layer} 播完"),
+            Self::Countdown { layer, seconds } => format!("计时器 #{layer} 归零（{seconds} 秒）"),
         }
     }
 }

@@ -37,6 +37,7 @@ impl super::Request {
                 if !orange_program::scene::playlist::delay_fits(
                     cue.delay_seconds,
                     item.hold,
+                    item.transition,
                     final_visit,
                 ) {
                     return Err(invalid);

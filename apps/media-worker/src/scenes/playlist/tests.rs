@@ -62,6 +62,86 @@ fn finish_list(rounds: u32) -> Request {
 }
 
 #[test]
+fn timer_hold_rejects_wrong_duration_short_tracks_and_cues_after_expiry() {
+    let mut q = list(1, 0);
+    let mut t = orange_program::scene::timer::Timer {
+        countdown: Some(2),
+        ..Default::default()
+    };
+    q.items[0]
+        .scene
+        .add(Input::Timer { timer: t.clone() })
+        .unwrap();
+    q.items[0].hold = Hold::Countdown {
+        layer: 1,
+        seconds: 3,
+    };
+    assert!(q.validate(None).is_err());
+    q.items[0].hold = Hold::Countdown {
+        layer: 1,
+        seconds: 2,
+    };
+    q.items[0].transition = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 2000,
+    };
+    assert!(q.validate(None).is_err());
+    q.items[0].transition.duration_ms = 1000;
+    q.validate(None).unwrap();
+    let item = &q.items[0];
+    let fits = orange_program::scene::playlist::delay_fits;
+    assert!(fits(0, item.hold, item.transition, false));
+    assert!(!fits(1, item.hold, item.transition, false));
+    t.countdown = None;
+    q.items[0].scene.layers[0].input = Input::Timer { timer: t };
+    assert!(q.validate(None).is_err());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn timer_counts_during_the_incoming_transition_and_a_paused_final_hold() {
+    let s = current();
+    let mut q = list(1, 0);
+    q.items.truncate(1);
+    q.items[0]
+        .scene
+        .add(Input::Timer {
+            timer: orange_program::scene::timer::Timer {
+                countdown: Some(2),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    q.items[0].hold = Hold::Countdown {
+        layer: 1,
+        seconds: 2,
+    };
+    q.items[0].transition = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 400,
+    };
+    q.finish_after = Some(q.items[0].hold);
+    q.validate(None).unwrap();
+    let id = s.start_playlist(q).unwrap();
+    loaded(&s);
+    let start = 3840;
+    let next = tick(&s, start).unwrap();
+    assert!(s.published(&next.scene, start).is_none());
+    assert!(!s.advance_auto(start + 19200, Some(4), 0));
+    s.published(&next.scene, start + 19200).unwrap();
+    assert_eq!(snapshot(&s)["remaining_ms"], 1600);
+    s.control_playlist(id, revision(&s), Operation::Pause, Some(4))
+        .unwrap();
+    assert!(!s.advance_auto(start + 144000, Some(4), 0));
+    assert_eq!(snapshot(&s)["remaining_ms"], 0);
+    assert_eq!(s.status()["countdowns"][0]["remaining_ms"], 0);
+    s.control_playlist(id, revision(&s), Operation::Resume, Some(4))
+        .unwrap();
+    assert!(s.advance_auto(start + 145920, Some(4), 0));
+    assert_eq!(snapshot(&s)["event"]["phase"], "stopping");
+}
+
+#[test]
 fn auto_stop_requires_a_finite_run_and_matching_last_hold() {
     let mut request = finish_list(0);
     assert!(request.validate(None).is_err());

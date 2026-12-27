@@ -465,6 +465,59 @@ fn editor_import_relink_and_text_preserve_the_original_layout() {
 }
 
 #[test]
+fn timer_layer_rehearsal_is_local_and_the_opening_preset_keeps_the_original_scene() {
+    use orange_program::scene::timer::Finish;
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    ui.click("+ 计时器");
+    ui.click("30 秒");
+    ui.click("显示文字");
+    let saved = ui.store.scenes().unwrap();
+    assert_eq!(saved.current().countdowns().next(), Some((2, 30)));
+    ui.click("查看归零");
+    assert_eq!(
+        ui.editor.motion.clock(),
+        orange_program::scene::motion::Clock::Inspect(30 * 48000)
+    );
+    ui.click("预览最后 5 秒");
+    ui.click("暂停计时与动效");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    ui.click("画面正计时");
+    let now = ui.store.scenes().unwrap();
+    assert!(now.current().countdowns().next().is_none());
+    assert!(
+        matches!(&now.current().layers[1].input,Input::Timer{timer} if timer.finish==Finish::Zero)
+    );
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    ui.click("添加倒计时暖场");
+    ui.settle_media();
+    let deck = ui.store.scenes().unwrap();
+    assert_eq!(deck.scenes[..saved.scenes.len()], saved.scenes);
+    assert_eq!(deck.current().countdowns().next(), Some((12, 60)));
+    if let Some(dir) = std::env::var_os("ORANGE_TEST_TIMER_EXAMPLE") {
+        let folder = std::path::PathBuf::from(dir);
+        orange_program::scene::ImageStore::new(&folder)
+            .export_scene(deck.current(), &folder.join("DawnCountdown.orange-scene"))
+            .unwrap();
+        for (canvas, name, seconds) in [
+            (Canvas::Landscape, "landscape", 15),
+            (Canvas::Portrait, "portrait", 55),
+        ] {
+            let mut c = Compositor::prepare(deck.current(), canvas, false).unwrap();
+            let [w, h] = c.size();
+            let mut pixels = vec![0; w * h * 4];
+            c.render(seconds * 48_000, &mut pixels);
+            let path = folder.join(format!("{name}.png"));
+            assert!(!path.exists());
+            image::save_buffer(path, &pixels, w as u32, h as u32, image::ColorType::Rgba8).unwrap();
+        }
+    }
+    assert_eq!(deck.current().layers.len(), MAX_LAYERS);
+    assert!(ui.editor.ready().is_some());
+}
+
+#[test]
 fn motion_keys_drag_independently_rehearse_copy_undo_and_reopen() {
     use orange_program::scene::motion::{Interpolation, Repeat};
     let mut ui = Ui::new();

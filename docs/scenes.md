@@ -16,6 +16,10 @@
 
 只使用前两个场景时，无需配置角色、音色或 AI 模型。选用虚拟形象时，沿用现有的角色库、排练、人设、语音和打断功能。
 
+## 0.2.121 Scene timers
+
+[Timers](scene-timers.md) support count-up and countdown, an optional progress bar, warning colour and a final message. Time begins on the first accepted frame. The desktop can rehearse the final seconds and the local worker can use the approved layer as a switch condition.
+
 ## 0.2.120 Scene motion
 
 [Layer motion](layer-motion.md) uses a separate timeline on each canvas. Keyframes travel with the scene and never carry native device bindings. Motion starts on the first programme frame after activation. Draft timing controls do not alter the live scene, media transport or mixing.
@@ -231,7 +235,7 @@ FLV 和分片 MP4 共用录制队列、关键帧分段、暂停恢复和低空�
 
 按[长期开发目标](roadmap.md)先交付 Windows，后续交付 macOS。场景包保存媒体源的逻辑标识、素材摘要、原始图片与音视频、角色版本标识和布局。设备标识与窗口句柄只存在于本机运行期间，授权状态和密钥不随场景传输。换电脑后先检查缺失项，在预览里重新绑定来源。
 
-0.2.120 的[独立场景制作](scene-studio.md)和 Windows 直播房间共用编辑器。导出只要求已保存的有效场景以及可核对的所有素材。设备未绑定、角色未匹配、当地缺少字体或解码器时可移交模板。开播仍需通过本机预览与媒体检查。Mac 端已接入文件解码、试听、本机采集和设备绑定代码，仍需原生验证。[采集与权限](native-capture.md) · [原生媒体接口与校准](native-media.md)
+0.2.121 的[独立场景制作](scene-studio.md)和 Windows 直播房间共用编辑器。导出只要求已保存的有效场景以及可核对的所有素材。设备未绑定、角色未匹配、当地缺少字体或解码器时可移交模板。开播仍需通过本机预览与媒体检查。Mac 端已接入文件解码、试听、本机采集和设备绑定代码，仍需原生验证。[采集与权限](native-capture.md) · [原生媒体接口与校准](native-media.md)
 
 独立房间的 `playlist.json` 和外部 `.orange-playlist` 使用相同的版本 1 设置格式。列表绑定场景编号和可移交内容摘要，摘要不含本机设备绑定。带轮播的 `.orange-room` 标记为 `ORROOM02`，要求有一份合法且与场景匹配的列表。原格式 `ORROOM01` 不含轮播，仍可读写。单场景文件和场景草稿格式保持不变。[移交与兼容](scene-studio.md#房间移交)
 

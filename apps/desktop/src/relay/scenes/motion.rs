@@ -23,7 +23,9 @@ impl Default for Timeline {
 impl Timeline {
     pub(super) fn for_scene(scene: &Scene) -> Self {
         let mut viewer = Self::default();
-        if scene.layers.iter().any(|l| !l.motion.empty()) {
+        if scene.layers.iter().any(|l| {
+            !l.motion.empty() || matches!(l.input, orange_program::scene::Input::Timer { .. })
+        }) {
             viewer.play(0);
         }
         viewer
@@ -32,13 +34,13 @@ impl Timeline {
         self.offset_ms + self.start.map_or(0, |s| s.elapsed().as_millis() as u64)
     }
 
-    fn inspect(&mut self, ms: u32) {
+    pub(super) fn inspect(&mut self, ms: u32) {
         self.editing = true;
         self.offset_ms = u64::from(ms);
         self.start = None;
     }
 
-    fn play(&mut self, ms: u64) {
+    pub(super) fn play(&mut self, ms: u64) {
         self.offset_ms = ms;
         self.editing = false;
         self.start = Some(Instant::now());
@@ -59,7 +61,13 @@ impl Timeline {
     pub(super) fn transport(&mut self, ui: &mut egui::Ui, scene: &Scene) {
         let mut end = 0;
         let mut repeats = false;
+        let mut timed = false;
         for l in &scene.layers {
+            if let orange_program::scene::Input::Timer { timer } = &l.input {
+                timed = true;
+                end = end.max(timer.countdown.unwrap_or(3600).saturating_mul(1000));
+                repeats |= timer.countdown.is_none();
+            }
             for c in [Canvas::Landscape, Canvas::Portrait] {
                 if let Some(t) = l.motion.get(c) {
                     end = end.max(t.duration_ms());
@@ -76,22 +84,50 @@ impl Timeline {
             self.inspect(end);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button("重播动效").clicked() {
+            if ui
+                .small_button(if timed {
+                    "重播计时与动效"
+                } else {
+                    "重播动效"
+                })
+                .clicked()
+            {
                 self.play(0);
             }
             if self.start.is_some() {
-                if ui.small_button("暂停动效").clicked() {
+                if ui
+                    .small_button(if timed {
+                        "暂停计时与动效"
+                    } else {
+                        "暂停动效"
+                    })
+                    .clicked()
+                {
                     self.offset_ms = self.elapsed();
                     self.start = None;
                 }
-            } else if ui.small_button("播放动效").clicked() {
+            } else if ui
+                .small_button(if timed {
+                    "播放计时与动效"
+                } else {
+                    "播放动效"
+                })
+                .clicked()
+            {
                 self.play(if !repeats && now >= u64::from(end) {
                     0
                 } else {
                     now
                 });
             }
-            if ui.small_button("动效起点").clicked() {
+            if ui
+                .small_button(if timed {
+                    "场景起点"
+                } else {
+                    "动效起点"
+                })
+                .clicked()
+            {
                 self.inspect(0);
             }
             ui.label(format!("{:.2} 秒", self.elapsed() as f64 / 1000.));
@@ -102,7 +138,9 @@ impl Timeline {
                         .text("首轮定位")
                         .suffix(" ms"),
                 )
-                .on_hover_text("只定位图层动效的第一轮。素材、声音和正在播出的场景继续运行。")
+                .on_hover_text(
+                    "只定位草稿中的计时器和首轮动效。素材、声音和正在播出的场景继续运行。",
+                )
                 .changed()
             {
                 self.inspect(ms);

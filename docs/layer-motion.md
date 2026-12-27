@@ -12,6 +12,8 @@ The following frames were rendered by the scene compositor at 2.4 seconds. The t
 | --- | --- |
 | ![Landscape waiting scene](evidence/windows-0.2.120-orange-dawn-landscape.png) | ![Portrait waiting scene](evidence/windows-0.2.120-orange-dawn-portrait.png) |
 
+For a visible countdown that follows the same scene clock, see [scene timers](scene-timers.md).
+
 ## Edit a track
 
 1. Select a canvas and an unlocked visual layer. Set the initial position and dimensions. Under **图层动效**, choose **添加位置关键帧**, **淡入显示** or **缩至右下角**. These shortcuts create an editable key at one second.
@@ -62,7 +64,7 @@ The default suite covers interpolation, first-pass seeking, malformed data, cach
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.120/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.121/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- transitions::motion:: --ignored --test-threads=1 --nocapture
 ```
 
@@ -72,7 +74,7 @@ For an isolated team transfer and profile restore, use a matching server and the
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.120/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.121/orange-team-server.exe).Path
 node tools/test-support/team-studio.mjs "target/interop/team-motion-$([guid]::NewGuid()).json"
 ```
 

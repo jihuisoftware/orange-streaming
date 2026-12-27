@@ -62,6 +62,13 @@ impl Preset {
         Ok(())
     }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self
+            .items
+            .iter()
+            .any(|r| matches!(r.entry.hold, Hold::Countdown { .. }))
+        {
+            return "0.2.121";
+        }
         if self.needs_cards() {
             return "0.2.104";
         }
@@ -142,6 +149,7 @@ impl Preset {
                 && !orange_program::scene::playlist::delay_fits(
                     link.delay_seconds,
                     r.entry.hold,
+                    r.entry.transition,
                     self.rounds == 1 && index + 1 == self.items.len(),
                 )
             {
@@ -150,6 +158,7 @@ impl Preset {
             if r.entry.id == 0
                 || r.entry.transition.validate().is_err()
                 || !r.entry.hold.valid()
+                || !r.entry.hold.after_transition(r.entry.transition)
                 || r.scene_sha256.len() != 64
                 || !r
                     .scene_sha256

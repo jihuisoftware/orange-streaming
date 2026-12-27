@@ -16,6 +16,7 @@ mod effects;
 mod host;
 mod media;
 mod motion;
+mod timer;
 #[cfg(windows)]
 pub(super) use media::transport;
 use orange_program::scene::capture::Kind;
@@ -134,8 +135,10 @@ impl Editor {
             && self.host.ready(self.deck.current())
             && (self.preview.is_some()
                 || !self.deck.current().layers.iter().any(|l| {
-                    matches!(l.input, Input::Text { .. } | Input::Image { .. })
-                        || matches!(&l.input,Input::Media{clip} if clip.subtitles.is_some())
+                    matches!(
+                        l.input,
+                        Input::Text { .. } | Input::Image { .. } | Input::Timer { .. }
+                    ) || matches!(&l.input,Input::Media{clip} if clip.subtitles.is_some())
                 })))
         .then(|| self.saved.current())
     }
@@ -407,6 +410,23 @@ impl Editor {
                     {
                         self.media.pick(ui.ctx(), scene.id, None);
                     }
+                    if ui
+                        .button("+ 计时器")
+                        .on_hover_text("添加观众可见的倒计时或正计时，不会自动结束本场。")
+                        .clicked()
+                    {
+                        self.layer = scene
+                            .add(Input::Timer {
+                                timer: Default::default(),
+                            })
+                            .ok();
+                        if let Some(l) = scene.layers.last_mut()
+                            && self.layer.is_some()
+                        {
+                            timer::place(l, false);
+                            self.motion.play(0);
+                        }
+                    }
                     if ui.button("+ 文字").clicked() {
                         self.layer = scene
                             .add(Input::Text {
@@ -631,6 +651,7 @@ impl Editor {
                     }
                     Input::Capture { source, .. } => capture::label(source),
                     Input::Pattern => "测试信号",
+                    Input::Timer { .. } => "计时器",
                     Input::Solid { .. } => "色块",
                     Input::Image { .. } => "图片",
                     Input::Text { .. } => "文字",
@@ -677,6 +698,9 @@ impl Editor {
         }
         if let Some(layer) = scene.layers.iter_mut().find(|l| Some(l.id) == self.layer) {
             ui.add_enabled_ui(!layer.locked, |ui| {
+                if let Input::Timer {timer}=&mut layer.input {
+                    ui.push_id(("timer",scene.id,layer.id),|ui|timer::controls(ui,timer,&mut self.motion));
+                }
                 self.media.properties(ui, scene.id, layer, self.canvas);
                 if music(layer) {
                     return;

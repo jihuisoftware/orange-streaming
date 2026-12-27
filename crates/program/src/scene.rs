@@ -13,6 +13,7 @@ pub mod motion;
 pub mod playlist;
 mod render;
 pub mod subtitles;
+pub mod timer;
 pub mod timing;
 pub mod transition;
 mod typography;
@@ -94,6 +95,9 @@ pub enum Input {
         target: Option<capture::Target>,
     },
     Pattern,
+    Timer {
+        timer: timer::Timer,
+    },
     Solid {
         rgb: [u8; 3],
     },
@@ -234,6 +238,7 @@ impl Scene {
                     }
                 }
                 Input::Media { clip } => clip.validate()?,
+                Input::Timer { timer } => timer.validate()?,
                 Input::Image { digest, .. } if !assets::valid_digest(digest) => {
                     return Err("图片标识无效");
                 }

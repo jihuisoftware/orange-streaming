@@ -190,6 +190,7 @@ impl Connection {
                     "轮播或当前场景已改变，请重新核对"
                 }
                 Some("invalid playlist") => "轮播列表无效，请核对图层、角色和转场",
+                Some("automatic countdown changed") => "画面计时器已归零或更改，原场景保持不变",
                 Some("automatic take changed") => "自动切场已变化，请核对当前场景和安排",
                 Some("automatic take active") => "请先取消正在等待的自动切场",
                 Some("automatic media changed") => {
