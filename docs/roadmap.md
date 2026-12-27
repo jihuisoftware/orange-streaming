@@ -228,6 +228,8 @@
 
 **0.2.125** · [Team scene transfers](team-transfers.md) resume from an acknowledged upload part or a validated download range. The desktop keeps progress for the lifetime of the task. Deployment through production proxies, sustained poor connectivity and maximum-size packages still need field checks.
 
+**0.2.126** · [Speech ducking](speech-ducking.md) can follow the microphone, the presenter or either input and lower media, system audio or both. Each output has independent detection and gain ramps. Live edits keep the current sends, devices and faders. Physical input levels, echo and native Mac behavior still need verification.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

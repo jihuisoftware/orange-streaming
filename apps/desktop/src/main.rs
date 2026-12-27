@@ -4,6 +4,7 @@
 mod characters;
 #[cfg(windows)]
 mod dialogue;
+mod ducking;
 #[cfg(any(windows, target_os = "macos"))]
 mod history;
 #[cfg(any(windows, target_os = "macos"))]

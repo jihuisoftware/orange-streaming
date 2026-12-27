@@ -2,6 +2,9 @@
 use serde::{Deserialize, Serialize};
 /// Wide media sums, ordered as stream, recording and monitor.
 pub type MediaBuses<const N: usize = { crate::monitor_feed::SAMPLES }> = [[i32; N]; 3];
+mod ducking;
+use ducking::Duck;
+pub use ducking::{DuckTarget, DuckTrigger, Ducking};
 mod effects;
 mod routing;
 pub use effects::{Delay, Effects, MAX_MS};
@@ -46,6 +49,8 @@ pub struct Levels {
     pub presenter: Fader,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub duck_background: bool,
+    #[serde(default, skip_serializing_if = "Ducking::is_default")]
+    pub ducking: Ducking,
     pub microphone: Fader,
     pub system: Fader,
     pub mute_all: bool,
@@ -53,6 +58,7 @@ pub struct Levels {
 impl Levels {
     pub fn valid(self) -> bool {
         self.effects.valid()
+            && self.ducking.valid()
             && [self.programme, self.presenter, self.microphone, self.system]
                 .iter()
                 .all(|f| f.percent <= 150)
@@ -91,6 +97,11 @@ pub struct Meter {
     pub presenter: u16,
     #[serde(default)]
     pub reduction_percent: u8,
+    #[serde(default)]
+    pub system_reduction_percent: u8,
+    /// Highest 10 ms RMS among audible, selected speech inputs in the last block.
+    #[serde(default)]
+    pub duck_rms: u16,
     pub microphone: u16,
     pub system: u16,
     pub output: u16,
@@ -125,42 +136,10 @@ pub struct SceneMix {
     limiter: Limiter,
     duck: Duck,
 }
-#[derive(Default)]
-struct Duck {
-    detector_samples: u16,
-    energy: [i64; 2],
-    hold: u16,
-    reduction: i64,
-    previous_triggers: [bool; 2],
-}
-
-impl Duck {
-    // 256 units per percentage point. Move to -12 dB in 40 ms, hold for
-    // 240 ms after speech, then return to unity over 400 ms.
-    const UNITY: i64 = 25600;
-    fn background_gain(&mut self, presenter: i64, mic: i64) -> i64 {
-        self.energy[0] += presenter * presenter;
-        self.energy[1] += mic * mic;
-        self.detector_samples += 1;
-        if self.detector_samples == 480 {
-            if self.energy.iter().any(|&e| e >= 480 * 512 * 512) {
-                self.hold = 11520;
-            }
-            self.energy = [0; 2];
-            self.detector_samples = 0;
-        }
-        if self.hold > 0 {
-            self.hold -= 1;
-            self.reduction = (self.reduction + 10).min(19200);
-        } else {
-            self.reduction = (self.reduction - 1).max(0);
-        }
-        Self::UNITY - self.reduction
-    }
-}
 impl SceneMix {
     pub fn reset_mic(&mut self) {
         self.mic_delay.clear();
+        self.duck.clear_mic();
         self.noise = Noise::default();
     }
     pub fn reset_system(&mut self) {
@@ -193,7 +172,6 @@ impl SceneMix {
             levels.system,
         ]
         .map(|f| i64::from(f.gain()));
-        let triggers = [voice_gain > 0, mic_gain > 0];
         meter.microphone = mic.iter().map(|n| n.unsigned_abs()).max().unwrap_or(0);
         meter.system = system.iter().map(|n| n.unsigned_abs()).max().unwrap_or(0);
         let mut mic = *mic;
@@ -214,14 +192,7 @@ impl SceneMix {
             self.system_delay
                 .apply(levels.effects.system_ms, &mut system);
         }
-        if !levels.duck_background || levels.mute_all {
-            self.duck = Duck::default();
-        } else if self.duck.previous_triggers != triggers {
-            // Never let samples queued before a fader mute trigger a new dip.
-            self.duck.energy = [0; 2];
-            self.duck.detector_samples = 0;
-            self.duck.previous_triggers = triggers;
-        }
+        let active = self.duck.begin(levels);
         let wide: [i32; N] = std::array::from_fn(|i| {
             meter.programme = meter
                 .programme
@@ -232,15 +203,15 @@ impl SceneMix {
             }
             let voice = i64::from(presenter[i]) * voice_gain;
             let microphone = i64::from(mic[i]) * mic_gain;
-            let gain = if levels.duck_background {
-                self.duck.background_gain(voice / 100, microphone / 100)
+            let [media_gain, desktop_gain] = if active {
+                self.duck.gains(voice / 100, microphone / 100)
             } else {
-                Duck::UNITY
+                [Duck::UNITY; 2]
             };
-            let sum = (i64::from(programme[i]) * music_gain * gain / Duck::UNITY
+            let sum = (i64::from(programme[i]) * music_gain * media_gain / Duck::UNITY
                 + voice
                 + microphone
-                + i64::from(system[i]) * system_gain)
+                + i64::from(system[i]) * system_gain * desktop_gain / Duck::UNITY)
                 / 100;
             sum.clamp(i32::MIN.into(), i32::MAX.into()) as i32
         });
@@ -257,7 +228,14 @@ impl SceneMix {
             }
         }
         meter.output = output.iter().map(|n| n.unsigned_abs()).max().unwrap_or(0);
-        meter.reduction_percent = ((self.duck.reduction + 128) / 256) as u8;
+        meter.duck_rms = self.duck.rms();
+        let [media, desktop] = self.duck.reductions();
+        if music_gain > 0 {
+            meter.reduction_percent = media;
+        }
+        if system_gain > 0 {
+            meter.system_reduction_percent = desktop;
+        }
         (output, meter)
     }
 }

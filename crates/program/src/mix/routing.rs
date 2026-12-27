@@ -1,5 +1,5 @@
 //! Per-destination sums with independent ducking, limiter and input histories.
-use super::{Levels, Meter, SceneMix};
+use super::{DuckTrigger, Levels, Meter, SceneMix};
 use crate::monitor_feed::{RATE, SAMPLES};
 use serde::{Deserialize, Serialize};
 
@@ -151,7 +151,11 @@ impl Bus {
             if old != channels {
                 self.mixer.limiter = Default::default();
             }
-            if old.presenter != channels.presenter || old.microphone != channels.microphone {
+            if (old.presenter != channels.presenter
+                && levels.ducking.trigger != DuckTrigger::Microphone)
+                || (old.microphone != channels.microphone
+                    && levels.ducking.trigger != DuckTrigger::Presenter)
+            {
                 self.mixer.duck = Default::default();
             }
             if channels.programme && !old.programme {

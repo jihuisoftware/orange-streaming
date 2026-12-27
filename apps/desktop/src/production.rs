@@ -134,6 +134,7 @@ pub(crate) struct Panel {
     planner: capacity::Planner,
     timer: end_timer::Panel,
     scene_timers: scene_timers::Panel,
+    ducking: crate::ducking::Live,
     active: Option<worker::Run>,
     chat: chat::Desk,
     card_deck: card_deck::Panel,
@@ -272,6 +273,7 @@ impl Panel {
             planner: Default::default(),
             timer: Default::default(),
             scene_timers: Default::default(),
+            ducking: Default::default(),
             chat: Default::default(),
             card_deck: Default::default(),
             viewer: Default::default(),
@@ -1331,14 +1333,25 @@ impl Panel {
                 }
             }
             if let Some(v)=s["mix"]["version"].as_u64(){
-                if let Ok(mix)=editor.studio_mix() && ui.button("应用调音台参数").clicked(){
-                    run.send(json!({"command":"set_levels","expected":v,"levels":mix.levels}));
+                if let Ok(mix)=editor.studio_mix() {
+                    let mut levels=mix.levels;
+                    let supported=s["mix"]["custom_ducking"]==true;
+                    let compatible=supported || levels.ducking.is_default() || !levels.duck_background;
+                    if ui.add_enabled(compatible,egui::Button::new("应用调音台参数"))
+                        .on_disabled_hover_text("当前媒体进程不支持自定义讲话压低，请先关闭或恢复默认值。")
+                        .clicked(){
+                        if !supported {levels.ducking=Default::default();}
+                        run.send(json!({"command":"set_levels","expected":v,"levels":levels}));
+                    }
                 }
                 if ui.button("断开播出音频输入").clicked(){run.send(json!({"command":"disconnect_audio_inputs"}));}
             }
         });
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
+        if let Some(cmd) = self.ducking.show(ui, s, !self.ending && !run.stopping()) {
+            run.send(cmd);
+        }
         if let Some(edit) = self
             .scene_timers
             .show(ui, s, !self.ending && !run.stopping())

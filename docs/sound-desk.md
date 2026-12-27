@@ -12,6 +12,10 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 4. 试录使用 25 fps 的预览时钟，每个声音块为 40 毫秒。重复重绘不会重复写入声音。编辑器卡顿或暂停刷新造成时钟跳变时，超出追赶上限的空档补静音，并显示补入的块数。正式长录请使用「录制与推流」或 Windows 直播中控。
 5. 增减输入或切换场景会停止本次试录，已取得的部分可继续另存。切换场景还会断开预览输入。收起调音台不会断开设备。点击「断开预览音频」结束预览设备输入和试听。音频设备选择、演练设置与试录均不写入场景包或房间。
 
+## 试验讲话压低
+
+在双测试音模式下，选「讲话时自动压低背景音 → 仅麦克风 → 仅系统声音」，将「降至」设为 40%。从推流列取消麦克风，录制列保留两路。推流列的 660 Hz 测试音应维持原音量，录制列的 660 Hz 会压低 60%，440 Hz 不变。观察触发电平和阈值标线，另存试录后可回放。角色语音需在本机场景播出时测试。详见[操作指南](../packaging/windows/studio.md#讲话时自动压低背景音)和[信号验证](speech-ducking.md#local-regression)。
+
 ## 开播前核对声音去向
 
 在独立工作台点「检查本场设置」或在 Windows 房间点「开播前检查」，查看「开场声音去向」。推流、录像、监听分别列出允许通过的音源，包含麦克风、系统声音、测试音、角色发言和媒体图层编号。
@@ -28,7 +32,7 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.125/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.126/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
 ```
 
@@ -52,7 +56,7 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 在「调音台」运行「音频共享自检」，或在 Windows 免安装版中使用下列命令。选一个新目录，每轮都检查合成音频、节目路由、预览重连和模拟快慢时钟。测试不读取设备。
 
 ```powershell
-node tools/test-support/audio-check.mjs target/portable-0.2.125/orange-streaming.exe target/interop/audio-095 10
+node tools/test-support/audio-check.mjs target/portable-0.2.126/orange-streaming.exe target/interop/audio-095 10
 ```
 
 报告中的 `programme.verified_samples` 是已逐点核对的采样数。首块失败时可能为 0。某项计数缺失表示该项没有读数。自检如果收到媒体进程的错误回执，会区分采样不连续、缓冲丢弃、音频缺口、路由错误和实例变化。只有收到有效就绪回执且实例编号不同，才会提示预览和节目没有共用实例。报告不写入实例编号、设备名称或进程原始消息。
@@ -153,7 +157,7 @@ cargo test --workspace --locked --test interop live_audio_input_changes_preserve
 
 选择「选择麦克风」或「选择系统声音」后查看可用来源，点击具体设备的「连接」按钮才会打开采集。可以取消尚未完成的选择。Mac 读取来源列表时可能需要先处理系统权限对话框。权限拒绝后，请按界面提示到系统设置重新授权并再选设备。
 
-- 麦克风接入后，调节输入音量、静音、延迟或降噪阈值。开启「说话压低背景」会按各路实际送入的声音判断是否压低素材音量。静音不会释放输入设备。
+- 麦克风接入后，调节输入音量、静音、延迟或降噪阈值。开启[讲话时自动压低背景音](speech-ducking.md)后，每路按自己的声音去向决定是否压低素材和系统声音。静音不会释放输入设备。
 - 系统声音可能包含其他应用、通话和通知。只在有权采集时连接。请先佩戴耳机，再把必要的轨道送入监听并点击「试听混音」。试听音量独立，初始为 40%。
 - Windows 使用 WASAPI 读取所选录音设备或指定播放设备的回环。若系统声音采集设备与默认试听输出相同，阻止播放。切换默认输出后需确认设备并重新打开试听。
 - Mac 开发路径通过 [AVCaptureAudioDataOutput](https://developer.apple.com/documentation/avfoundation/avcaptureaudiodataoutput) 获取经用户授权的麦克风声音。系统声音使用 ScreenCaptureKit [音频订阅](https://developer.apple.com/documentation/screencapturekit/scstreamoutputtype/audio)，只添加音频输出，并配置[排除当前进程的声音](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/excludescurrentprocessaudio)。关联的显示器用于建立采集，不能用来隔离单个窗口。采集进程还会从共享内容列表中排除工作台应用的声音。如果无法识别工作台应用，系统声音采集会停止并提示重选。实际声源范围、试听隔离与权限仍需在 Mac 上核对。

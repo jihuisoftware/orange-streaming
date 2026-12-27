@@ -114,7 +114,7 @@ impl Mixer {
     }
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
-        json!({"version":s.version,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
+        json!({"version":s.version,"custom_ducking":true,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
@@ -328,6 +328,56 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use orange_program::monitor_feed::SAMPLES;
+    #[test]
+    fn ducking_settings_validate_and_apply_only_at_a_block_boundary() {
+        use orange_program::mix::{DuckTrigger, Ducking};
+        let mixer = Mixer::new(None);
+        let mut inputs = mixer.open(None);
+        let mut l = Levels {
+            duck_background: true,
+            ducking: Ducking {
+                floor_percent: 40,
+                trigger: DuckTrigger::Presenter,
+                attack_ms: 10,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        l.routes.recording.presenter = false;
+        let bed = [[10000; SAMPLES]; 3];
+        let voice = [2000; SAMPLES];
+        inputs.begin();
+        assert_eq!(mixer.set(0, l), Ok(1));
+        assert_eq!(mixer.set(0, l), Ok(1));
+        let initial = inputs.mix_scene(0, &bed, &voice);
+        assert_eq!(initial.stream.pcm, [12000; SAMPLES]);
+        assert_eq!(mixer.snapshot()["applied_version"], 0);
+        let changed = inputs.mix_scene(1920, &bed, &voice);
+        assert_eq!(changed.stream.pcm[SAMPLES - 1], 6000);
+        assert_eq!(changed.recording.pcm, [10000; SAMPLES]);
+        assert_eq!(mixer.snapshot()["custom_ducking"], true);
+        assert_eq!(mixer.snapshot()["outputs"]["stream"]["duck_rms"], 2000);
+        assert_eq!(mixer.snapshot()["outputs"]["recording"]["duck_rms"], 0);
+        assert_eq!(mixer.snapshot()["applied_sample"], 1920);
+        assert_eq!(
+            mixer.snapshot()["outputs"]["stream"]["reduction_percent"],
+            60
+        );
+        assert_eq!(
+            mixer.snapshot()["outputs"]["recording"]["reduction_percent"],
+            0
+        );
+        l.ducking.floor_percent = 15;
+        assert!(mixer.set(0, l).is_err());
+        l.ducking.attack_ms = 0;
+        assert!(mixer.set(1, l).is_err());
+        assert_eq!(mixer.snapshot()["version"], 1);
+        assert_eq!(
+            inputs.mix_scene(3840, &bed, &voice).stream.pcm,
+            [6000; SAMPLES]
+        );
+    }
+
     #[test]
     fn role_onset_uses_the_role_fader_even_when_the_media_fader_is_muted() {
         let mixer = Mixer::new(None);

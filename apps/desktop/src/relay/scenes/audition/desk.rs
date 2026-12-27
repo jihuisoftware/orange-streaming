@@ -464,12 +464,20 @@ impl Desk {
                         ],
                     );
                 }
+                crate::ducking::controls(ui, &mut self.levels, true);
+                if self.levels.duck_background {
+                    crate::ducking::detector(
+                        ui,
+                        self.levels.ducking.threshold_db,
+                        self.meters.map(|m| m.duck_rms),
+                    );
+                    ui.weak("预演不含角色语音。开播后可在「本场讲话压低」中单独调整。");
+                }
                 if self.active() || media {
                     ui.horizontal_wrapped(|ui| {
                         let l = &mut self.levels;
                         ui.checkbox(&mut l.mute_all, "全场静音");
                         if self.mic.live() {
-                            ui.checkbox(&mut l.duck_background, "说话压低背景");
                             let mut noise = l.effects.noise_floor_db.is_some();
                             if ui.checkbox(&mut noise, "麦克风降噪").changed() {
                                 l.effects.noise_floor_db = noise.then_some(-48)
@@ -491,6 +499,7 @@ impl Desk {
                         {
                             ui.label(label);
                             level(ui, meter.output);
+                            crate::ducking::meter(ui, meter);
                             if meter.clipped {
                                 ui.colored_label(ui.visuals().warn_fg_color, "过载");
                             }
@@ -589,6 +598,77 @@ mod tests {
         }
         2. * real.hypot(imag) / pcm.len() as f64
     }
+    #[test]
+    fn ducking_trial_preserves_mic_and_isolates_the_system_and_media_beds() {
+        use orange_program::mix::{DuckTarget, DuckTrigger, Ducking};
+        let mut desk = rig();
+        desk.levels.duck_background = true;
+        desk.levels.ducking = Ducking {
+            trigger: DuckTrigger::Microphone,
+            target: DuckTarget::System,
+            floor_percent: 40,
+            attack_ms: 25,
+            hold_ms: 250,
+            release_ms: 250,
+            ..Default::default()
+        };
+        desk.levels.routes.stream.microphone = false;
+        desk.levels.routes.monitor.microphone = true;
+        desk.levels.routes.monitor.system = true;
+        let mut stream = Trial::default();
+        let mut monitor = Trial::default();
+        desk.trial.start(0);
+        stream.start(0);
+        monitor.start(0);
+        for tick in 0..250 {
+            match tick {
+                50 => desk.levels.ducking.target = DuckTarget::Both,
+                100 => desk.levels.ducking.target = DuckTarget::Media,
+                150 => desk.levels.ducking.trigger = DuckTrigger::Presenter,
+                200 => desk.levels.duck_background = false,
+                _ => {}
+            }
+            let music = Lane {
+                source: Some(Source::Tone { hz: 880 }),
+                ..Default::default()
+            }
+            .read(tick, false);
+            let out = desk.mix(tick, &[music.pcm.map(i32::from); 3]);
+            stream.push(tick, &out.stream.pcm);
+            monitor.push(tick, &out.monitor.pcm);
+        }
+        let values = [&stream, &desk.trial, &monitor].map(|bus| {
+            assert_eq!(bus.seconds(), 10.);
+            assert_eq!(bus.gaps, 0);
+            [0, 2, 4, 6, 8].map(|sec| {
+                let at = 48000 * sec + 24000;
+                [440., 660., 880.].map(|hz| magnitude(&bus.pcm[at..at + 48000], hz))
+            })
+        });
+        let active = [
+            [4096, 1638, 4096],
+            [4096, 1638, 1638],
+            [4096, 4096, 1638],
+            [4096; 3],
+            [4096; 3],
+        ];
+        let expected = [[[0, 4096, 4096]; 5], active, active];
+        for (v, want) in values
+            .iter()
+            .flatten()
+            .flatten()
+            .zip(expected.iter().flatten().flatten())
+        {
+            assert!((v - f64::from(*want)).abs() < 2., "{values:?}");
+        }
+        eprintln!(
+            "Desk ducking evidence {}",
+            serde_json::json!({"frequencies":[440,660,880],
+                "order":["stream","recording","monitor"],"seconds":10,"gaps":0,
+                "phases":["system","both","media","presenter_only","off"],"amplitudes":values})
+        );
+    }
+
     #[test]
     fn measured_routing_silence_and_offset_on_the_recording_bus() {
         let mut desk = rig();

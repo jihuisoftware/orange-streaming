@@ -314,6 +314,9 @@ pub(super) fn sound(ui: &mut egui::Ui, s: &Value) {
                 .on_hover_text(
                     "媒体进程最近一个混音块的峰值。推流、录制与监听列的电平不代表已连接输出。",
                 );
+                if let Ok(m) = serde_json::from_value(outputs[k].clone()) {
+                    crate::ducking::meter(ui, m);
+                }
             }
         }
     });

@@ -102,7 +102,7 @@ impl Panel {
         ui.collapsing("节目混音 · 麦克风与系统声音",|ui|{
             ui.label("选择设备后，开始本场时采集声音。仅用于语音提问的麦克风请保持关闭。系统声音包括所选播放设备上的其他应用和通知。");
             if source==Source::Scene {
-                scene_controls(ui,&mut self.levels,None);
+                scene_controls(ui,&mut self.levels,None,true);
             } else {
                 controls(ui,"节目原声",&mut self.levels.programme,None);
             }
@@ -189,7 +189,8 @@ impl Panel {
                 }
             }
             if s.mode == "scene" && s.mix["meter"]["presenter"].is_number() {
-                scene_controls(ui, draft, Some(meter));
+                scene_controls(ui, draft, Some(meter), s.mix["custom_ducking"] == true);
+                crate::ducking::live_detector(ui, &s.mix, levels);
             } else {
                 controls(ui, "节目原声", &mut draft.programme, Some(meter.programme));
             }
@@ -275,6 +276,7 @@ impl Panel {
 
 fn output_meter(ui: &mut egui::Ui, meter: Meter) {
     peak(ui, meter.output);
+    crate::ducking::meter(ui, meter);
     if meter.clipped {
         ui.colored_label(ui.visuals().error_fg_color, "削波，请降低增益");
     }
@@ -363,7 +365,7 @@ fn processing(ui: &mut egui::Ui, fx: &mut Effects, source: Source, mic: bool, sy
         if ui.button("重置音频处理").clicked() {*fx=Effects::default();}
     });
 }
-fn scene_controls(ui: &mut egui::Ui, levels: &mut Levels, meter: Option<Meter>) {
+fn scene_controls(ui: &mut egui::Ui, levels: &mut Levels, meter: Option<Meter>, supported: bool) {
     controls(
         ui,
         "素材与测试音",
@@ -376,17 +378,7 @@ fn scene_controls(ui: &mut egui::Ui, levels: &mut Levels, meter: Option<Meter>) 
         &mut levels.presenter,
         meter.map(|m| m.presenter),
     );
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut levels.duck_background, "讲话时自动压低素材音量")
-            .on_hover_text(
-                "麦克风或角色语音达到阈值时，将素材与测试音降至原音量的 25%。系统声音不受影响。",
-            );
-        if let Some(m) = meter
-            && m.reduction_percent > 0
-        {
-            ui.weak(format!("当前降低 {}%", m.reduction_percent));
-        }
-    });
+    crate::ducking::controls(ui, levels, supported);
 }
 fn controls(ui: &mut egui::Ui, name: &str, level: &mut Fader, value: Option<u16>) {
     ui.push_id(name, |ui| {
