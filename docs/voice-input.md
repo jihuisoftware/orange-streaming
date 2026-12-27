@@ -1,10 +1,20 @@
-# Voice questions in the independent studio
+# Voice questions in local broadcasts
 
-Starting in 0.2.156, holding F8 or the question button requests [mute locks](input-mutes.md) on the programme microphone and system sound. This lets an operator ask a presenter a question without sending those live inputs to the audience, local recording or programme monitor during capture. It also works with recording alone.
+In the independent studio from 0.2.156 and Windows rooms from 0.2.157, holding F8 or the question button requests [mute locks](input-mutes.md) on the programme microphone and system sound. This lets an operator ask a presenter a question without sending those live inputs to the audience, local recording or programme monitor during capture. It also works with recording alone.
+
+## Windows rooms
+
+Choose a full-screen avatar or bring a presenter layer into a scene. The model selection starts with the rehearsal model. Use **直播问答模型 · 可选预热** before launch or **直播问答** during output. The **读取本机模型** and **预热模型** buttons query the local service. Warm-up sends the model name and runtime options without a question. It can take longer than a warm reply. The service can unload an idle model. Ordinary broadcasts do not need a model.
+
+Live questions now default to draft review, even when a model was selected during rehearsal. Choose the question microphone explicitly. Leave the question box empty and opt in to automatic submission if desired. Room answer approval is still enforced. Monitor playback is paused while arming and collecting the question. Resuming playback uses the saved local gain and leaves input locks alone.
+
+The [room adapter](../apps/desktop/src/relay/voice.rs) checks the session and the live presenter. The media worker accepts a full-screen question only for scene version zero and the currently rendering process. For a layer it checks the active scene and renderer together. A pending cut, new speaker, stale state, emergency standby or human takeover prevents a late question from being submitted. Keep the desktop and media worker on the same version.
+
+[Windows room instructions](../packaging/windows/studio.md#在房间中向角色提问)
 
 ## Operator workflow
 
-1. Bring the presenter into the live scene. Open **本机模型问答**, click **读取提问麦克风** and choose a device. Use matching desktop and worker versions.
+1. Bring the presenter on air. Open **本机模型问答** in the independent studio or **直播问答** in a Windows room, click **读取提问麦克风** and choose a device. Use matching desktop and worker versions.
 2. Hold **按住提问 · F8** or F8. **Wait for the question input meter before speaking.** The media worker must confirm a block mixed with both programme inputs locked. When a presenter is speaking, the desk also waits for the interrupted turn to stop. Releasing early, losing focus or waiting more than three seconds cancels capture. The input locks may already have taken effect.
 3. Release to transcribe. By default, review or discard the local draft. The separate automatic submission option skips draft review. It does not bypass presenter answer approval. If a script was interrupted, resume it explicitly.
 4. **The two mute locks stay on.** After the question, review the desired gain and sends and release each input separately in the live controls. The locks persist through a device switch, standby and reconnect. Ending the programme clears them.
@@ -15,13 +25,30 @@ If the audience should hear the programme microphone or system feed, select **�
 
 ### What remains audible and visible
 
-The scene picture, media files, test tone and other content can continue. Muting programme inputs does not stop the devices themselves. Previously buffered audio can still reach a receiver. The dedicated question recording is used for local transcription. If a question is submitted, the presenter's answer or subtitles may disclose its contents. Capturing the studio window could also show the draft. The feature is specific to the independent studio. External relays, scheduled team shows and the original room question controls use their own workflows.
+The scene picture, media files, test tone and other content can continue. Muting programme inputs does not stop the devices themselves. Previously buffered audio can still reach a receiver. The dedicated question recording is used for local transcription. If a question is submitted, the presenter's answer or subtitles may disclose its contents. Capturing the studio window could also show the draft. The original rehearsal controls, external relays and scheduled team shows keep their own workflows.
 
 ## Worker and desktop checks
 
 The [desktop](../apps/desktop/src/production/host/controls/dictation.rs) binds each held gesture to the session, scene, renderer, handoff, standby and dialogue state. A private gesture asks the [media worker](../apps/media-worker/src/main.rs) to reserve the input controls. A competing gesture cannot interrupt a protected turn. The [mixer](../apps/media-worker/src/mixer/mutes.rs) issues a ticket and queues both locks. The first complete audio block processed after the request supplies its sample position. A block already in progress cannot confirm a new ticket.
 
 The recorder starts only after the acknowledgement and a matching reading arrive. A superseded ticket, an invalid binding or a loss of protection discards late results. An active reservation prevents both unlock operations. Cancelling or completing the local task releases the reservation. If the desktop disappears, the worker lets the reservation expire after 45 seconds. Expiry only makes manual release available. The locks remain. Session exports contain lock events and programme times without the device IDs or the question PCM.
+
+## Windows room regression
+
+Run the local regression setup below through the environment settings first. Use a separate scratch directory for the room database and recordings. The test checks that the scratch directory and the Windows application data override match. The override is limited to this PowerShell session and restored after the run.
+
+```powershell
+$prior = $env:LOCALAPPDATA
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+try {
+    $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+    cargo test --locked --workspace --bin orange-streaming -- protected_questions_in_native_and_scene_rooms --ignored --test-threads=1 --nocapture
+} finally {
+    $env:LOCALAPPDATA = $prior
+}
+```
+
+The [room exercise](../apps/desktop/src/relay/voice/tests/live.rs) connects the Windows room manager to a packaged worker, a local RTMP receiver and an MP4 recorder. Each built-in presenter runs once full-screen and once in a scene. The fixture warms the installed model, keeps the original mix for one manual draft, discards it, then interrupts a spoken line and asks a protected question. The approval policy alternates. It checks the frozen review mode, stale submissions, attempted unlocks, presenter audio and the continued stream connection. No physical audio input is used.
 
 ## Local regression
 
@@ -36,7 +63,7 @@ For the Windows integration exercises, use a local copy of FFmpeg, the installed
 ```powershell
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.156/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.157/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-media-worker -- question_input_locks_are_audible_only_after_separate_releases --ignored --test-threads=1 --nocapture

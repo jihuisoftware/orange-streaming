@@ -4,6 +4,10 @@
 mod controls;
 use crate::relay::scenes::Editor;
 pub(super) use controls::Live;
+#[cfg(windows)]
+pub(crate) use controls::dictation::{Route as VoiceRoute, Voice as Questions};
+#[cfg(windows)]
+pub(crate) use controls::model::Model as RoomModel;
 use eframe::egui;
 use orange_program::rundown::Rundown;
 use serde::{Deserialize, Serialize};

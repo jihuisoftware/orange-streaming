@@ -13,12 +13,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, serde::Serialize)]
 pub(super) struct Status {
     pub revision: u64,
     human: bool,
     pending: bool,
     sample_48k: Option<u64>,
+}
+impl Status {
+    pub(super) fn can_ask(self) -> bool {
+        !self.human && !self.pending
+    }
 }
 pub(super) struct Panel {
     address: SocketAddr,

@@ -46,16 +46,18 @@ fn press_question(
     scene: u64,
     generation: u64,
 ) -> std::result::Result<u64, &'static str> {
-    run.begin_question(
-        s["handoff"]["revision"].as_u64().unwrap() + revision,
-        s["scene"]["version"].as_u64().unwrap() + scene,
-        s["cue"]["generation"].as_u64().unwrap_or(0) + generation,
-        None,
-    )
-    .unwrap()
-    .recv_timeout(Duration::from_secs(3))
-    .unwrap()
-    .map(|v| v.generation)
+    worker::QuestionChannel::Studio(run)
+        .begin_question(
+            s["handoff"]["revision"].as_u64().unwrap() + revision,
+            s["scene"]["version"].as_u64().unwrap() + scene,
+            s["cue"]["generation"].as_u64().unwrap_or(0) + generation,
+            None,
+            None,
+        )
+        .unwrap()
+        .recv_timeout(Duration::from_secs(3))
+        .unwrap()
+        .map(|v| v.generation)
 }
 fn interrupt(run: &worker::Run, active: &Value) -> Value {
     for (rev, scene, generation) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {

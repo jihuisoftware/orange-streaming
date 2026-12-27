@@ -8,7 +8,7 @@ enum Task {
     Warm(String, Instant),
 }
 #[derive(Default)]
-pub(super) struct Model {
+pub(crate) struct Model {
     name: String,
     budget: Option<usize>,
     choices: Vec<String>,
@@ -18,6 +18,13 @@ pub(super) struct Model {
     error: Option<String>,
 }
 impl Model {
+    #[cfg(windows)]
+    pub(crate) fn for_room(rehearsal: &str) -> Self {
+        Self {
+            name: rehearsal.to_owned(),
+            ..Self::default()
+        }
+    }
     pub fn threads(&self) -> Option<usize> {
         self.budget
             .or_else(orange_dialogue::local_threads)

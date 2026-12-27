@@ -253,10 +253,14 @@ enum Command {
     },
     BeginQuestion {
         scene_version: u64,
+        #[serde(default)]
+        renderer_pid: Option<u32>,
         generation: u64,
     },
     ProtectQuestion {
         scene_version: u64,
+        #[serde(default)]
+        renderer_pid: Option<u32>,
         generation: u64,
         standby_revision: u64,
         interrupt: bool,
@@ -379,6 +383,14 @@ fn snapshot(
                 s["answer_sources_version"] = 1.into();
             }
             s["dictation_timing"] = voice.dictation_timing();
+            if room.local_handoff
+                && room.local_standby
+                && room.config.mix.is_some()
+                && let Some(host) = room.config.speaking_host()
+            {
+                s["voice_input"] =
+                    serde_json::json!({"version":1,"review":host.rundown.review_answers});
+            }
         }
     }
     if room.config.mix.is_some() {
@@ -466,6 +478,24 @@ fn check_comment(room: &Room, tag: live_voice::Selection) -> Result<(), &'static
         return Err("comment destination changed");
     }
     Ok(())
+}
+
+/// A full-screen presenter has no scene visits. Reserve version zero for
+/// that path and require the current renderer identity. Older independent
+/// scene clients can still request a stop using just their scene version.
+fn question_source(room: &Room, version: u64, pid: Option<u32>) -> bool {
+    if !room.local_handoff || !room.local_standby || !monitor::accepts_native_cues() {
+        return false;
+    }
+    if let Some(s) = &room.scenes {
+        return match pid {
+            Some(pid) => s.with_host(version, pid, || Ok(())).is_ok(),
+            None => independent() && s.host_ready() && s.can_resume(Some(version)),
+        };
+    }
+    room.config.native.is_some()
+        && version == 0
+        && pid.is_some_and(|id| monitor::full_screen_renderer() == Some(id))
 }
 
 fn control(
@@ -959,11 +989,14 @@ fn control(
                     {
                         return Err("dictation changed");
                     }
-                    room.scenes.as_ref().ok_or("scene changed")?.with_host(
-                        d.scene_version,
-                        d.renderer_pid,
-                        || v.submit_checked(request_id, prompt, false, Some(d)),
-                    )?
+                    let submit = || v.submit_checked(request_id, prompt, false, Some(d));
+                    if let Some(s) = &room.scenes {
+                        s.with_host(d.scene_version, d.renderer_pid, submit)?
+                    } else if question_source(room, d.scene_version, Some(d.renderer_pid)) {
+                        submit()?
+                    } else {
+                        return Err("dictation changed");
+                    }
                 } else {
                     v.submit(request_id, prompt, false)?
                 };
@@ -1000,29 +1033,23 @@ fn control(
             // Cleanup is valid after a scene change or an emergency cover.
             // It only removes the interlock. Both mute locks remain set.
             let finished =
-                independent() && room.local_handoff && room.mixer.finish_question(ticket);
+                room.local_handoff && room.local_standby && room.mixer.finish_question(ticket);
             serde_json::json!({"finished":finished})
         }
         Command::ProtectQuestion {
             scene_version,
+            renderer_pid,
             generation,
             standby_revision,
             interrupt,
         } => {
-            if !independent()
-                || !room.local_handoff
-                || !room.local_standby
-                || room.config.mix.is_none()
+            if room.config.mix.is_none()
                 || room.config.session.is_none()
                 || *stop.borrow()
                 || standby_permit
                     .as_ref()
                     .is_none_or(|s| s.revision() != standby_revision)
-                || !room
-                    .scenes
-                    .as_ref()
-                    .is_some_and(|s| s.host_ready() && s.can_resume(Some(scene_version)))
-                || !monitor::accepts_native_cues()
+                || !question_source(room, scene_version, renderer_pid)
             {
                 return serde_json::json!({"error":"question input unavailable"});
             }
@@ -1052,17 +1079,13 @@ fn control(
         }
         Command::BeginQuestion {
             scene_version,
+            renderer_pid,
             generation,
         } => {
             let Some(voice) = room.voice.as_ref().filter(|_| room.local_handoff) else {
                 return serde_json::json!({"error":"no live presenter"});
             };
-            if !room
-                .scenes
-                .as_ref()
-                .is_some_and(|s| s.host_ready() && s.can_resume(Some(scene_version)))
-                || !monitor::accepts_native_cues()
-            {
+            if *stop.borrow() || !question_source(room, scene_version, renderer_pid) {
                 return serde_json::json!({"error":"scene changed"});
             }
             match voice.interrupt_for_question(generation, || {

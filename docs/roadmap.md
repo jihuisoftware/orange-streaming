@@ -290,6 +290,8 @@
 
 **0.2.156** · [Voice questions](voice-input.md) use the live input locks before opening the question microphone. The operator can keep the mix for one question. This choice is independent of approval and automatic model submission.
 
+**0.2.157** · The Windows room desk uses the same [voice controls](voice-input.md#windows-rooms) for a full-screen presenter and an avatar layer. The operator can warm a model before broadcast, review a transcript and opt in to release-triggered questions. The media worker checks the current renderer, session, approval policy and turn before accepting automatic submissions.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

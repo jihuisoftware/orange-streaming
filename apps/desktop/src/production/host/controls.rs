@@ -1,5 +1,5 @@
-mod dictation;
-mod model;
+pub(super) mod dictation;
+pub(super) mod model;
 use crate::production::{nonce, worker::Run};
 use eframe::egui;
 use serde_json::{Value, json};
@@ -622,7 +622,12 @@ impl Live {
             self.model.show(ui);
             if self.voice_allowed && self.waiting.is_none() {
                 self.voice.mode(ui, self.voice_route(review_required));
-                self.voice.show(ui, s, &mut self.question, Some(run));
+                self.voice.show(
+                    ui,
+                    s,
+                    &mut self.question,
+                    Some(crate::production::worker::QuestionChannel::Studio(run)),
+                );
             }
             ui.add(
                 egui::TextEdit::multiline(&mut self.question)

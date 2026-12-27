@@ -1,4 +1,3 @@
-use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
 use eframe::egui;
 use orange_program::signal::TestPattern;
@@ -21,6 +20,7 @@ pub(crate) mod scenes;
 mod standby;
 pub(crate) mod transitions;
 mod video;
+mod voice;
 use orange_program::mix::{Levels, Mix};
 use orange_program::recording::Recording;
 use orange_program::scene::Scene;
@@ -80,7 +80,7 @@ enum Action {
     ViewerCheck(orange_program::viewing::Check),
     Review(u64, Option<String>),
     Script(String, u64, Value),
-    Ask(String, String, String),
+    Ask(String, Value),
     Inspect(Canvas, bool, Option<Tap>),
     Start(
         Vec<(String, Target)>,
@@ -198,6 +198,12 @@ struct Snapshot {
     programme: Value,
     #[serde(default)]
     cue: Value,
+    #[serde(default)]
+    dialogue_memory: Value,
+    #[serde(default)]
+    dictation_timing: Value,
+    #[serde(default)]
+    voice_input: Value,
     source_error: Option<String>,
     destinations: Vec<Output>,
 }
@@ -295,6 +301,13 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             }
             "presenter gesture changed" | "presenter gesture unavailable" => {
                 "形象或动作已改变，请核对当前播出状态"
+            }
+            "question input busy" => "正在保护语音提问，请等待转写完成。",
+            "input mute changed" | "input mute unavailable" => {
+                "节目输入或静音状态已变化，请重新核对。"
+            }
+            "dictation expired" | "dictation changed" => {
+                "语音提问已超时或主持状态变化，请重新提问。"
             }
             "media cue retiring" => "上一次素材定位仍在关闭，请稍后再试",
             "media cue changed" | "media cue unavailable" => "定位或播出素材已改变，请重新核对",
@@ -530,8 +543,10 @@ impl Manager {
                     Some(*check),
                 );
             }
-            Action::Ask(id, model, question) => {
-                json!({"command":"ask","request_id":id,"model":model,"question":question})
+            Action::Ask(id, mut cmd) => {
+                cmd["command"] = "ask".into();
+                cmd["request_id"] = id.into();
+                cmd
             }
             Action::Speak(id, text) => json!({"command":"speak","request_id":id,"text":text}),
             Action::Interrupt => json!({"command":"interrupt"}),
@@ -618,10 +633,10 @@ pub struct Relay {
     review_text: String,
     input: SocketAddr,
     inspecting: bool,
-    mic: Microphone,
+    mic: voice::Panel,
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
-    model: String,
+    model: crate::production::host::RoomModel,
     source: Source,
     pattern: Option<pattern::Panel>,
     scenes: Option<scenes::Editor>,
@@ -720,10 +735,10 @@ impl Relay {
             review_text: String::new(),
             input: manager.input,
             inspecting: false,
-            mic: Microphone::default(),
+            mic: voice::Panel::new(manager),
             preview: None,
             question: String::new(),
-            model: rehearsal_model.to_owned(),
+            model: crate::production::host::RoomModel::for_room(rehearsal_model),
             source: Source::Actor,
             pattern: None,
             scenes: None,
@@ -766,7 +781,7 @@ impl Relay {
         room: &mut Room,
         settings: &mut crate::listening::Settings,
     ) {
-        self.mic.guard(ui.ctx());
+        self.model.tick(ui.ctx());
         if let Ok(reply) = self.replies.try_recv() {
             self.busy = false;
             self.closing = false;
@@ -843,7 +858,9 @@ impl Relay {
                 Err(e) => self.error = e.to_string(),
             }
         }
-        let interval = if self
+        let interval = if self.mic.listening() {
+            Duration::from_millis(40)
+        } else if self
             .snapshot
             .as_ref()
             .is_some_and(|s| s.scene["pending"] == true)
@@ -900,6 +917,12 @@ impl Relay {
                 ui.selectable_value(&mut self.source, Source::Actor, "虚拟角色");
                 ui.selectable_value(&mut self.source, Source::Pattern, "测试信号");
             });
+            if matches!(self.source, Source::Actor | Source::Scene) {
+                ui.collapsing("直播问答模型 · 可选预热", |ui| {
+                    ui.weak("先读取或输入本机 Ollama 模型名称，再点预热。普通直播无需启用。");
+                    self.model.show(ui);
+                });
+            }
             if self.source == Source::Actor {
                 ui.label(format!("当前角色 · {actor_name}"));
                 ui.label("在「角色排练」选择 2D 或 3D 形象并编辑开场词，开播后由角色播报。");
@@ -1502,50 +1525,64 @@ impl Relay {
                 }
                 ui.separator();
                 ui.strong("直播问答");
-                ui.horizontal(|ui| {
-                    ui.label("本机 Ollama 模型");
-                    ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(128));
-                });
-                let mut send = false;
-                match self.mic.ui(ui) {
-                    Some(Input::Pressed) => {
-                        action = Some(Action::Interrupt);
-                        self.mic.begin(ui.ctx());
+                self.model.show(ui);
+                let ask_model = if self.model.can_ask() {
+                    self.model.name()
+                } else {
+                    ""
+                };
+                let automatic = if action.is_none()
+                    && self.end.is_none()
+                    && !self.closing
+                    && (!self.busy || self.inspecting)
+                {
+                    self.mic.show(ui, snapshot, ask_model, &mut self.question)
+                } else {
+                    if self.end.is_some() || self.closing || !ui.input(|i| i.focused) {
+                        self.mic.cancel();
+                    } else {
+                        self.mic.drop_capture();
                     }
-                    Some(Input::Question(text, auto_send)) => {
-                        self.question = text;
-                        send = auto_send && !self.model.trim().is_empty();
-                    }
-                    None => (),
-                }
+                    None
+                };
+                self.listening.question(self.mic.listening(), settings);
                 ui.add(
                     egui::TextEdit::multiline(&mut self.question)
                         .desired_rows(2)
                         .char_limit(800)
                         .hint_text("向正在直播的角色提问"),
                 );
-                if ui
+                let typed = ui
                     .add_enabled(
                         !self.busy
+                            && action.is_none()
                             && !self.question.trim().is_empty()
-                            && !self.model.trim().is_empty(),
-                        egui::Button::new("回答并播出"),
+                            && !ask_model.is_empty()
+                            && snapshot.cue["state"] != "awaiting_review",
+                        egui::Button::new(if snapshot.voice_input["review"] == true {
+                            "生成待审回答"
+                        } else {
+                            "回答并播出"
+                        }),
                     )
-                    .clicked()
-                    || send
-                {
-                    self.mic.cancel();
+                    .clicked();
+                let ask = if typed {
+                    Some(json!({"command":"ask","model":ask_model,"question":self.question.trim()}))
+                } else if self.question.is_empty() {
+                    automatic
+                } else {
+                    None
+                };
+                if let Some(cmd) = ask {
+                    self.mic.drop_capture();
                     match crate::secrets::token() {
-                        Ok(id) => {
-                            action = Some(Action::Ask(
-                                id,
-                                self.model.trim().into(),
-                                self.question.trim().into(),
-                            ))
-                        }
+                        Ok(id) => action = Some(Action::Ask(id, cmd)),
                         Err(e) => self.error = e.to_string(),
                     }
                 }
+            } else {
+                self.mic.cancel();
+                self.listening.question(false, settings);
             }
             let elapsed = snapshot.received.elapsed().as_millis() as u64;
             crate::resources::live(ui, snapshot.resources.as_ref());

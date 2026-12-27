@@ -563,6 +563,7 @@ impl Settings {
 }
 #[cfg(windows)]
 pub struct Panel {
+    asking: bool,
     addr: SocketAddr,
     token: String,
     live: Option<Live>,
@@ -573,6 +574,7 @@ pub struct Panel {
 impl Panel {
     pub fn new(addr: SocketAddr, token: String) -> Self {
         Self {
+            asking: false,
             addr,
             token,
             live: None,
@@ -605,6 +607,13 @@ impl Panel {
             self.stop();
         }
     }
+    pub fn question(&mut self, active: bool, settings: &Settings) {
+        self.asking = active;
+        if let Some(live) = &self.live {
+            live.control
+                .volume(if active { 0 } else { settings.prefs.gain() });
+        }
+    }
     pub fn needs_snapshot(&self) -> bool {
         self.live
             .as_ref()
@@ -628,7 +637,11 @@ impl Panel {
                 restart = self.selector.tap == Tap::Monitor;
                 self.stop();
             } else {
-                live.control.volume(settings.prefs.gain());
+                live.control.volume(if self.asking {
+                    0
+                } else {
+                    settings.prefs.gain()
+                });
             }
         }
         if self.active() {
@@ -641,7 +654,10 @@ impl Panel {
                 self.token.clone(),
                 session.into(),
                 canvas,
-                settings.prefs.clone(),
+                Prefs {
+                    muted: self.asking || settings.prefs.muted,
+                    ..settings.prefs.clone()
+                },
                 ui.ctx().clone(),
                 Policy {
                     tap: self.selector.tap,

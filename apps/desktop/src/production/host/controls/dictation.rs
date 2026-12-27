@@ -84,14 +84,30 @@ struct Binding {
     generation: u64,
 }
 fn binding(s: &Value) -> Option<Binding> {
-    if !present(s) {
+    if s["standby"]["fallback"] == true {
+        return None;
+    }
+    let (scene, renderer) = if s["mode"] == "native" {
+        if s["programme"]["rendering"] != true {
+            return None;
+        }
+        (0, s["programme"]["renderer_pid"].as_u64()?)
+    } else if present(s) {
+        (
+            s["scene"]["version"].as_u64()?,
+            s["scene"]["renderer_pid"].as_u64()?,
+        )
+    } else {
+        return None;
+    };
+    if renderer == 0 {
         return None;
     }
     Some(Binding {
         session: s["session_id"].as_str()?.to_owned(),
-        scene: s["scene"]["version"].as_u64()?,
+        scene,
         handoff: gate(s)?,
-        renderer: s["scene"]["renderer_pid"].as_u64()?.try_into().ok()?,
+        renderer: renderer.try_into().ok()?,
         memory: s["dialogue_memory"]["revision"].as_u64()?,
         standby: s["standby"]["revision"].as_u64()?,
         generation: s["cue"]["generation"].as_u64().unwrap_or(0),
@@ -207,13 +223,13 @@ impl Drop for Job {
     }
 }
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct Route {
+pub(crate) struct Route {
     pub model: String,
     pub audience: bool,
     pub review: bool,
 }
 #[derive(Default)]
-pub(super) struct Voice {
+pub(crate) struct Voice {
     consent: Option<Route>,
     keep_inputs: Option<KeepInputs>,
     #[cfg(all(test, windows))]
@@ -587,7 +603,7 @@ impl Voice {
         ui: &mut egui::Ui,
         s: &Value,
         target: &mut String,
-        run: Option<&super::Run>,
+        run: Option<crate::production::worker::QuestionChannel<'_>>,
     ) {
         let Some(bind) = binding(s) else {
             self.cancel();
@@ -686,7 +702,14 @@ impl Voice {
                         gate: bind.standby,
                         interrupt,
                     });
-                    match run.begin_question(bind.handoff, bind.scene, bind.generation, permit) {
+                    let renderer = (s["voice_input"]["version"] == 1).then_some(bind.renderer);
+                    match run.begin_question(
+                        bind.handoff,
+                        bind.scene,
+                        bind.generation,
+                        renderer,
+                        permit,
+                    ) {
                         Ok(response) => {
                             self.interrupt = Some(Pending {
                                 before: bind,

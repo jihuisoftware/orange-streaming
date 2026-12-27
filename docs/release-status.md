@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.156 交付状态
+# Orange Streaming · 0.2.157 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.157 extends [protected voice questions](voice-input.md#windows-rooms) to Windows rooms with full-screen presenters or avatar layers. Both the independent studio and the room desk now offer local model warm-up, draft review and opt-in submission on release. The room format and team schema 24 remain unchanged.
 
 Version 0.2.156 protects [voice questions in the independent studio](voice-input.md). The default gesture waits for the media worker to confirm both input mute locks and any required interruption. The locks stay on until explicitly released. Operators can keep the original mix for one gesture. The room format and team schema 24 are unchanged.
 

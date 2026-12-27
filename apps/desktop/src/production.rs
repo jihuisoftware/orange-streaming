@@ -29,7 +29,7 @@ pub(crate) mod scene_text;
 pub(crate) mod scene_timers;
 pub(crate) mod slideshow;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod transition_preview;
 mod watch;
 #[cfg(windows)]

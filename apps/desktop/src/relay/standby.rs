@@ -1,6 +1,6 @@
 //! Use a separate connection while the normal controller is preloading a cut.
 use super::*;
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, serde::Serialize)]
 pub(super) struct Status {
     trigger: Option<orange_program::scene::capture::Loss>,
     blocked_by: Option<orange_program::scene::capture::Loss>,

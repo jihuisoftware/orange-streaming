@@ -133,7 +133,7 @@ fn output_review_is_bound_to_scene_profile_and_destinations() {
     assert!(panel.config(&editor, &nonce().unwrap()).is_err());
 }
 
-pub(super) fn path(name: &str) -> PathBuf {
+pub(crate) fn path(name: &str) -> PathBuf {
     std::env::var_os(name)
         .expect("isolated native test environment")
         .into()
@@ -210,7 +210,7 @@ pub(super) fn begin(p: &mut Panel, editor: &Editor) {
     review.report = Some(report);
     p.confirm(editor, &ctx).unwrap();
 }
-pub(super) fn movies(dir: &std::path::Path) -> Vec<PathBuf> {
+pub(crate) fn movies(dir: &std::path::Path) -> Vec<PathBuf> {
     let mut files: Vec<_> = fs::read_dir(dir)
         .unwrap()
         .map(|f| f.unwrap().path())
@@ -493,14 +493,14 @@ fn independent_local_recording() {
     );
 }
 
-pub(super) struct Receiver(Child);
+pub(crate) struct Receiver(Child);
 impl Drop for Receiver {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
 }
-pub(super) fn listen(dir: &std::path::Path, addr: &str, name: &str) -> Receiver {
+pub(crate) fn listen(dir: &std::path::Path, addr: &str, name: &str) -> Receiver {
     let tool = path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
     Receiver(
         Command::new(tool)
@@ -537,7 +537,7 @@ pub(super) fn listen(dir: &std::path::Path, addr: &str, name: &str) -> Receiver 
             .unwrap(),
     )
 }
-pub(super) fn finish(r: &mut Receiver) {
+pub(crate) fn finish(r: &mut Receiver) {
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(s) = r.0.try_wait().unwrap() {

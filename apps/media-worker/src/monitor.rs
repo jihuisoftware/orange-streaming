@@ -573,6 +573,15 @@ pub fn cue_generation() -> u64 {
         .expect("monitor lock");
     m.cue["generation"].as_u64().unwrap_or(0)
 }
+pub fn full_screen_renderer() -> Option<u32> {
+    let m = MONITOR.get()?.lock().ok()?;
+    if m.source != "publishing" || m.programme["rendering"] != true {
+        return None;
+    }
+    u32::try_from(m.programme["renderer_pid"].as_u64()?)
+        .ok()
+        .filter(|&pid| pid != 0)
+}
 pub fn accepts_native_cues() -> bool {
     let m = MONITOR
         .get()

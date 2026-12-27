@@ -2,7 +2,7 @@
 
 Orange Streaming 0.2.155 can keep a programme microphone or system feed silent while the picture, scene audio and presenter continue. The same lock covers all stream destinations, recording and the programme monitor. The locks belong to the running media process. They survive a controller reconnect, a device change and a return from standby.
 
-From 0.2.156 the independent studio also applies both locks when an operator [asks the presenter a voice question](voice-input.md). A temporary guard prevents either release during the gesture. When the guard ends, both inputs stay muted until individually released.
+The independent studio (0.2.156) and Windows room broadcasts (0.2.157) also apply both locks when an operator [asks the presenter a voice question](voice-input.md). A temporary guard prevents either release during the gesture. When the guard ends, both inputs stay muted until individually released.
 
 ## Use the controls
 
@@ -29,7 +29,7 @@ Run in PowerShell from the Rust workspace. Use FFmpeg and FFprobe from one direc
 cargo test --locked --workspace -q -- input_mute
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.156/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.157/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
