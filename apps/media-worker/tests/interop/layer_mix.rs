@@ -12,6 +12,9 @@ use orange_program::{
     video::{Profile, Rate, Resolution},
 };
 
+#[path = "presenter_levels.rs"]
+mod presenter_levels;
+
 const BLUE: [u8; 3] = [18, 37, 108];
 const RED: [u8; 3] = [216, 45, 38];
 const GREEN: [u8; 3] = [39, 198, 84];

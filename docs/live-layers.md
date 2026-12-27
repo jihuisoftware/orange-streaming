@@ -43,4 +43,8 @@ cargo test --locked --workspace --test interop -- layer_mix:: --ignored --test-t
 cargo test --locked --workspace --bin orange-streaming -- layer_mix_panel_applies_only_on_confirmation_and_reverses_after_background_handoff --ignored --test-threads=1 --nocapture
 ```
 
-The [worker test](../apps/media-worker/tests/interop/layer_mix.rs) decodes both RTMP receivers and the clean MP4 at 25 and 30 fps. It compares an image, its source mask, an excluded overlay and a locked patch against expected colours for every frame. It checks AAC packet timing, a repeating test tone, interrupted fades, a dissolve, scene re-entry and exported receipts. The [desktop test](../apps/desktop/src/production/tests/scene_levels.rs) exercises cancellation, confirmation, handoff and reversal. Real capture devices, public accounts, sustained load and native Mac runs remain separate acceptance work.
+The [worker test](../apps/media-worker/tests/interop/layer_mix.rs) decodes both RTMP receivers and the clean MP4 at 25 and 30 fps. It compares an image, its source mask, an excluded overlay and a locked patch against expected colours for every frame. It checks AAC packet timing, a repeating test tone, interrupted fades, a dissolve, scene re-entry and exported receipts. The [desktop test](../apps/desktop/src/production/tests/scene_levels.rs) exercises cancellation, confirmation, handoff and reversal.
+
+The [presenter test](../apps/media-worker/tests/interop/presenter_levels.rs) alternates which canvas hides the presenter. It checks 2D, GLB and VRM in a portrait RTMP stream and a landscape clean recording, monitors the renderer process and animation clock, and looks for the VRM credit at native resolution while the character is hidden. Both packaged workers must be in the same directory.
+
+Real capture devices, public accounts, sustained load and native Mac runs remain separate acceptance work.
