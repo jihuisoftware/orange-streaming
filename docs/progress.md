@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.118 Recording timing checks
+
+[Source c6ab8b6](https://github.com/jihuisoftware/orange-streaming/commit/c6ab8b60180fa670d777f357daefd6b94658d69a) · [Operator guide and regression steps](recording-timing.md) · [Windows measurements and package hashes](evidence/windows-0.2.118-recording-timing.json)
+
+- Studio and room history now inspect the timestamps of a selected FLV or fragmented MP4, or scan all original segments of a finished session. Operators can cancel, filter for segments needing review, copy timing reports without file paths and jump to muted MP4 frame and waveform review. The scanner counts only complete tags or validated fragment pairs. A missing track or uncertain ending remains visible.
+- The Windows test generated short audio with the 0.2.116 worker. The inspector correctly flagged the 25 fps FLV ending 58.667 ms early and the 30 fps MP4 ending 45.333 ms early, as well as both review copies. Across 11 current recordings the audio extended 0.666 to 18.667 ms beyond the picture, within one AAC unit. None triggered a tail warning. The largest difference from the packet and frame-count reference across all 15 files was 1 µs. Packet coverage alone does not measure lip sync.
+- The desktop skipped two expired originals, inspected both retained segments, copied the redacted report and decoded a 30-frame window at the end with sound disabled. An interrupted worker left a separate recoverable 50-frame recording. The storage simulation ran six attempts with two receivers, each receiving 615 frames. Copies of the two partial writes yielded 12 and 17 frames.
+- The default suite passed 618 tests with 198 ignored. Twelve explicitly selected Rust tests and four Node tests passed separately. Formatting and strict Clippy passed on Windows x64 and both Apple desktop targets. Built the portable directory, x64 MSI and node ZIP. The portable manifest and node executable comparison passed. Hardware, accounts, sustained operation, installation, upgrade and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.117 Audio coverage at recording boundaries
 
 [Source 85c18b3](https://github.com/jihuisoftware/orange-streaming/commit/85c18b36ef52215e300a282ffa80166d6aad6ec1) · [Operation and regression steps](recording-boundaries.md) · [Before and after measurements](evidence/windows-0.2.117-recording-boundaries.json)

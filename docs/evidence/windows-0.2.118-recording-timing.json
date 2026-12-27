@@ -1,0 +1,717 @@
+{
+  "schema": 1,
+  "version": "0.2.118",
+  "revision": "c6ab8b60180fa670d777f357daefd6b94658d69a",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "One Windows development machine. Synthetic scenes and presenter, local encoders, disposable profiles, isolated FFmpeg receivers and simulated storage faults. Device, platform, endurance, install, upgrade and native macOS acceptance remain deferred.",
+  "sha256": {
+    "OrangeStreaming-Node-0.2.118-x64.zip": "45f370f2b7908b7f468514df9fefa932d4b3360fb4ed2f8b616fa027432ef5aa",
+    "OrangeStreaming-0.2.118-x64.msi": "e98f7fd191fe2252298b10ecc1ea38d52f16f3fca67f1d16749a7fc6ddb3dc87",
+    "orange-avatar-worker.exe": "2dfdd41b53d0888edd4cab1285781f6a06d29b5ca4ecd0df7da0b10ce720914f",
+    "orange-media-worker.exe": "903b36669418976ff1258296a17c5781dd1333de90b1ffea3f3fc6cfac2f61db",
+    "portable.json": "eda1e9c4eef75b15018f18c0f6e7901e841c667d91455a1b688cfa6546867fa9",
+    "orange-team-server.exe": "d36114d025647e37a1621a4cc21ea3bb292db7ce1de281c39d9c3b2cbb41e7cf",
+    "orange-streaming.exe": "669f7e2a1e3573f07b6a866145e92290f58760fa520dd2d7eff675c3cafd6876"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 618,
+      "failed": 0,
+      "ignored": 198
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "explicit_rust_tests": 12,
+    "interop": {
+      "passed": 9,
+      "filters": [
+        "routing::boundary::",
+        "routing::private_recording_started_late_can_pause_resume_and_restart_without_leaking",
+        "routing::local_only_uses_recording_selection_with_no_publish_target",
+        "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+        "recording::record_only_segments_pause_resume_and_history",
+        "recording::external_input_reconnect_starts_a_new_decodable_recording",
+        "recording::recording_can_fail_and_restart_without_interrupting_the_stream"
+      ]
+    },
+    "desktop": {
+      "passed": 2,
+      "filters": [
+        "production::tests::docked_recording_and_rolling_retention",
+        "production::tests::interrupted_studio_history_and_copy"
+      ]
+    },
+    "storage": {
+      "passed": 1,
+      "filters": [
+        "live_faults_are_isolated_and_recording_can_resume"
+      ],
+      "node_report_checked": true
+    }
+  },
+  "method": {
+    "reference": "FFprobe video frame count at the programme rate, and final AAC timestamp relative to the first picture plus 1024 samples. Unqualified coverage_delta, video_end and audio_end are in 48 kHz samples. The timing inspector uses packet metadata and microseconds. Compare within 2 ms. A unit of positive padding is allowed.",
+    "signals": "Decode AAC with FFmpeg. Tone masks 1 and 2 identify 500 and 1000 Hz. Mask 7 checks the complete three-tone recording mix. A null mask indicates the silent full-screen presenter. Loopback output is a continuity check and is excluded from the count of inspected Orange files.",
+    "legacy": "Generate two fresh recordings with the previous affected worker. Verify a short tail on the FLV, the MP4 remux, the MP4 original and its recovery copy.",
+    "archive": "The desktop test selects session inspection in history, copies the redacted result and opens muted frame review for the final retained segment. The interrupted session uses a separate isolated worker and recovery directory.",
+    "storage": "The packaging-profile test binary injects delays, low space and partial writes while two local receivers continue. These faults are absent from package binaries."
+  },
+  "summary": {
+    "current_recordings": 11,
+    "flagged_current": 0,
+    "current_tail_range_us": [
+      666,
+      18667
+    ],
+    "legacy_recordings": 2,
+    "flagged_legacy": 2,
+    "flagged_legacy_copies": 2,
+    "compared_files": 15,
+    "max_absolute_tail_difference_from_reference_us": 1
+  },
+  "legacy": {
+    "worker_version": "0.2.116",
+    "worker_sha256": "f8e35349f0b359215abb5e2332c5b085650efd115cf90edb5cc41bbaecfa07d5",
+    "files": [
+      {
+        "container": "flv",
+        "fps": 25,
+        "recording": {
+          "aac_packets": 76,
+          "audio_end": 77824,
+          "coverage_delta": -2816,
+          "frames": 42,
+          "max_foreign_amplitude": 0,
+          "packet_timing": {
+            "audio_end_us": 1621333,
+            "audio_intervals": 0,
+            "estimated_fps": 25,
+            "flagged": true,
+            "tail_us": -58667,
+            "video_end_us": 1680000,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 0,
+          "tone_mask": 7,
+          "video_end": 80640
+        },
+        "review_copy": {
+          "aac_packets": 76,
+          "audio_end": 77824,
+          "coverage_delta": -2816,
+          "frames": 42,
+          "max_foreign_amplitude": 0,
+          "packet_timing": {
+            "audio_end_us": 1621333,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": true,
+            "tail_us": -58667,
+            "video_end_us": 1680000,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 0,
+          "tone_mask": 7,
+          "video_end": 80640
+        }
+      },
+      {
+        "container": "mp4",
+        "fps": 30,
+        "recording": {
+          "aac_packets": 76,
+          "audio_end": 77824,
+          "coverage_delta": -2176,
+          "frames": 50,
+          "max_foreign_amplitude": 0,
+          "packet_timing": {
+            "audio_end_us": 1621333,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": true,
+            "tail_us": -45333,
+            "video_end_us": 1666666,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 0,
+          "tone_mask": 7,
+          "video_end": 80000
+        },
+        "review_copy": {
+          "aac_packets": 76,
+          "audio_end": 77824,
+          "coverage_delta": -2176,
+          "frames": 50,
+          "max_foreign_amplitude": 0,
+          "packet_timing": {
+            "audio_end_us": 1621333,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": true,
+            "tail_us": -45333,
+            "video_end_us": 1666666,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 0,
+          "tone_mask": 7,
+          "video_end": 80000
+        }
+      }
+    ]
+  },
+  "recording_cuts": [
+    {
+      "container": "flv",
+      "fps": 25,
+      "parts": [
+        {
+          "aac_packets": 72,
+          "audio_end": 73696,
+          "coverage_delta": 736,
+          "frames": 38,
+          "max_foreign_amplitude": 12.11706089452039,
+          "packet_timing": {
+            "audio_end_us": 1535333,
+            "audio_intervals": 0,
+            "estimated_fps": 25,
+            "flagged": false,
+            "tail_us": 15333,
+            "video_end_us": 1520000,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 768,
+          "tone_mask": 2,
+          "video_end": 72960
+        },
+        {
+          "aac_packets": 64,
+          "audio_end": 65920,
+          "coverage_delta": 640,
+          "frames": 34,
+          "max_foreign_amplitude": 11.476571594489474,
+          "packet_timing": {
+            "audio_end_us": 1373333,
+            "audio_intervals": 0,
+            "estimated_fps": 25,
+            "flagged": false,
+            "tail_us": 13333,
+            "video_end_us": 1360000,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 640,
+          "tone_mask": 2,
+          "video_end": 65280
+        },
+        {
+          "aac_packets": 56,
+          "audio_end": 57952,
+          "coverage_delta": 352,
+          "frames": 30,
+          "max_foreign_amplitude": 7.452008820048283,
+          "packet_timing": {
+            "audio_end_us": 1207333,
+            "audio_intervals": 0,
+            "estimated_fps": 25,
+            "flagged": false,
+            "tail_us": 7333,
+            "video_end_us": 1200000,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 384,
+          "tone_mask": 2,
+          "video_end": 57600
+        }
+      ],
+      "paused_marker": true,
+      "private": true,
+      "reason": "operator_stop",
+      "same_connection": true,
+      "sealed": true,
+      "stable_pause": true,
+      "stale_stop_rejected": true,
+      "stream": {
+        "aac_packets": 291,
+        "audio_end": 297952,
+        "coverage_delta": 352,
+        "frames": 155,
+        "max_foreign_amplitude": 8.023480199340627,
+        "samples_after_signal": 384,
+        "tone_mask": 1,
+        "video_end": 297600
+      },
+      "version": "0.2.118"
+    },
+    {
+      "container": "mp4",
+      "fps": 30,
+      "parts": [
+        {
+          "aac_packets": 72,
+          "audio_end": 73728,
+          "coverage_delta": 128,
+          "frames": 46,
+          "max_foreign_amplitude": 10.789045245013666,
+          "packet_timing": {
+            "audio_end_us": 1535999,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": false,
+            "tail_us": 2666,
+            "video_end_us": 1533333,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 119,
+          "tone_mask": 1,
+          "video_end": 73600
+        },
+        {
+          "aac_packets": 64,
+          "audio_end": 65776,
+          "coverage_delta": 176,
+          "frames": 41,
+          "max_foreign_amplitude": 7.861957274902002,
+          "packet_timing": {
+            "audio_end_us": 1370333,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": false,
+            "tail_us": 3667,
+            "video_end_us": 1366666,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 186,
+          "tone_mask": 1,
+          "video_end": 65600
+        },
+        {
+          "aac_packets": 198,
+          "audio_end": 203232,
+          "coverage_delta": 32,
+          "frames": 127,
+          "max_foreign_amplitude": 11.58542341973134,
+          "packet_timing": {
+            "audio_end_us": 4233999,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": false,
+            "tail_us": 666,
+            "video_end_us": 4233333,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 1,
+          "tone_mask": 1,
+          "video_end": 203200
+        }
+      ],
+      "paused_marker": false,
+      "private": false,
+      "reason": "timer_stop",
+      "same_connection": true,
+      "sealed": true,
+      "stable_pause": true,
+      "stale_stop_rejected": true,
+      "stream": {
+        "aac_packets": 386,
+        "audio_end": 395248,
+        "coverage_delta": 48,
+        "frames": 247,
+        "max_foreign_amplitude": 11.58542341973134,
+        "samples_after_signal": 1,
+        "tone_mask": 1,
+        "video_end": 395200
+      },
+      "version": "0.2.118"
+    },
+    {
+      "container": "mp4",
+      "fps": 30,
+      "parts": [
+        {
+          "aac_packets": 72,
+          "audio_end": 73728,
+          "coverage_delta": 128,
+          "frames": 46,
+          "max_foreign_amplitude": 12.11706089452039,
+          "packet_timing": {
+            "audio_end_us": 1535999,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": false,
+            "tail_us": 2666,
+            "video_end_us": 1533333,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 115,
+          "tone_mask": 2,
+          "video_end": 73600
+        },
+        {
+          "aac_packets": 64,
+          "audio_end": 65920,
+          "coverage_delta": 320,
+          "frames": 41,
+          "max_foreign_amplitude": 13.665833234100194,
+          "packet_timing": {
+            "audio_end_us": 1373333,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": false,
+            "tail_us": 6667,
+            "video_end_us": 1366666,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 304,
+          "tone_mask": 2,
+          "video_end": 65600
+        },
+        {
+          "aac_packets": 56,
+          "audio_end": 57968,
+          "coverage_delta": 368,
+          "frames": 36,
+          "max_foreign_amplitude": 7.452008820048283,
+          "packet_timing": {
+            "audio_end_us": 1207666,
+            "audio_intervals": 0,
+            "estimated_fps": null,
+            "flagged": false,
+            "tail_us": 7666,
+            "video_end_us": 1200000,
+            "video_intervals": 0
+          },
+          "samples_after_signal": 384,
+          "tone_mask": 2,
+          "video_end": 57600
+        }
+      ],
+      "paused_marker": true,
+      "private": true,
+      "reason": "operator_stop",
+      "same_connection": true,
+      "sealed": true,
+      "stable_pause": true,
+      "stale_stop_rejected": true,
+      "stream": {
+        "aac_packets": 291,
+        "audio_end": 297952,
+        "coverage_delta": 352,
+        "frames": 186,
+        "max_foreign_amplitude": 8.023480199340627,
+        "samples_after_signal": 384,
+        "tone_mask": 1,
+        "video_end": 297600
+      },
+      "version": "0.2.118"
+    }
+  ],
+  "local_only": [
+    {
+      "fps": 25,
+      "presenter": false,
+      "recording": {
+        "aac_packets": 81,
+        "audio_end": 82944,
+        "coverage_delta": 384,
+        "frames": 43,
+        "max_foreign_amplitude": 0,
+        "packet_timing": {
+          "audio_end_us": 1727999,
+          "audio_intervals": 0,
+          "estimated_fps": null,
+          "flagged": false,
+          "tail_us": 7999,
+          "video_end_us": 1720000,
+          "video_intervals": 0
+        },
+        "samples_after_signal": 326,
+        "tone_mask": 7,
+        "video_end": 82560
+      }
+    },
+    {
+      "fps": 30,
+      "presenter": true,
+      "recording": {
+        "aac_packets": 79,
+        "audio_end": 80896,
+        "coverage_delta": 896,
+        "frames": 50,
+        "max_foreign_amplitude": 0,
+        "packet_timing": {
+          "audio_end_us": 1685333,
+          "audio_intervals": 0,
+          "estimated_fps": null,
+          "flagged": false,
+          "tail_us": 18667,
+          "video_end_us": 1666666,
+          "video_intervals": 0
+        },
+        "samples_after_signal": null,
+        "tone_mask": null,
+        "video_end": 80000
+      }
+    }
+  ],
+  "session_inspection": {
+    "redacted": true,
+    "report": {
+      "complete": true,
+      "schema": "orange.session-timing.v1",
+      "segments": [
+        {
+          "closed": true,
+          "needs_review": false,
+          "segment": 1,
+          "status": "expired"
+        },
+        {
+          "closed": true,
+          "needs_review": false,
+          "segment": 2,
+          "status": "expired"
+        },
+        {
+          "closed": true,
+          "inspection": {
+            "audio_packets": 94,
+            "container": "mp4",
+            "file_bytes": 70209,
+            "frames": 50,
+            "indexed": true,
+            "timing": {
+              "audio": {
+                "duplicates": 0,
+                "end_us": 2015333,
+                "first_irregular_us": null,
+                "first_pts_us": 10000,
+                "large_intervals": 0,
+                "longest_interval_at_us": 52666,
+                "longest_interval_us": 21334,
+                "reversals": 0
+              },
+              "audio_rate": 48000,
+              "estimated_video_fps": null,
+              "video": {
+                "duplicates": 0,
+                "end_us": 2000000,
+                "first_irregular_us": null,
+                "first_pts_us": 0,
+                "large_intervals": 0,
+                "longest_interval_at_us": 0,
+                "longest_interval_us": 40000,
+                "reversals": 0
+              }
+            },
+            "valid_bytes": 70209
+          },
+          "needs_review": false,
+          "segment": 3,
+          "size_changed": false,
+          "status": "inspected",
+          "tail_us": 15333,
+          "unusual_tail": false
+        },
+        {
+          "closed": true,
+          "inspection": {
+            "audio_packets": 56,
+            "container": "mp4",
+            "file_bytes": 46034,
+            "frames": 30,
+            "indexed": true,
+            "timing": {
+              "audio": {
+                "duplicates": 0,
+                "end_us": 1210666,
+                "first_irregular_us": null,
+                "first_pts_us": 16000,
+                "large_intervals": 0,
+                "longest_interval_at_us": 58666,
+                "longest_interval_us": 21334,
+                "reversals": 0
+              },
+              "audio_rate": 48000,
+              "estimated_video_fps": null,
+              "video": {
+                "duplicates": 0,
+                "end_us": 1200000,
+                "first_irregular_us": null,
+                "first_pts_us": 0,
+                "large_intervals": 0,
+                "longest_interval_at_us": 0,
+                "longest_interval_us": 40000,
+                "reversals": 0
+              }
+            },
+            "valid_bytes": 46034
+          },
+          "needs_review": false,
+          "segment": 4,
+          "size_changed": false,
+          "status": "inspected",
+          "tail_us": 10666,
+          "unusual_tail": false
+        }
+      ],
+      "total": 4
+    },
+    "review": {
+      "center_48k": 33600,
+      "end_48k": 58128,
+      "frames": 30,
+      "muted": true,
+      "paused": true,
+      "peak_bins": 1211,
+      "start_48k": 0
+    }
+  },
+  "interrupted_session": {
+    "active_recovery_refused": true,
+    "audio_packets": 91,
+    "copy_registered": true,
+    "discarded_bytes": 0,
+    "frames": 50,
+    "indexed": true,
+    "original_preserved": true,
+    "os": "windows",
+    "reason": "worker_lost",
+    "version": "0.2.118"
+  },
+  "simulated_storage": {
+    "completed_frames": [
+      50,
+      50,
+      34,
+      35,
+      50,
+      36,
+      50,
+      50,
+      50,
+      33,
+      15,
+      15,
+      15
+    ],
+    "max_write_ms": 3500,
+    "peak_packets": 192,
+    "recovered_frames": [
+      12,
+      17
+    ],
+    "reserve_mib": 64,
+    "runs": [
+      {
+        "bytes": 206864,
+        "canvas": "portrait",
+        "closed": true,
+        "container": "mp4",
+        "duration_ms": 5333,
+        "fault": "queue_packets",
+        "max_write_ms": 3500,
+        "number": 1,
+        "parts": 3,
+        "peak_queued_bytes": 91682,
+        "peak_queued_packets": 192,
+        "reserve_mib": 64,
+        "retention_failed": false
+      },
+      {
+        "bytes": 50543,
+        "canvas": "portrait",
+        "closed": true,
+        "container": "flv",
+        "duration_ms": 1320,
+        "fault": null,
+        "max_write_ms": 2,
+        "number": 2,
+        "parts": 1,
+        "peak_queued_bytes": 7245,
+        "peak_queued_packets": 3,
+        "reserve_mib": 64,
+        "retention_failed": false
+      },
+      {
+        "bytes": 126178,
+        "canvas": "portrait",
+        "closed": true,
+        "container": "mp4",
+        "duration_ms": 3384,
+        "fault": "reserve",
+        "max_write_ms": 4,
+        "number": 3,
+        "parts": 2,
+        "peak_queued_bytes": 7249,
+        "peak_queued_packets": 3,
+        "reserve_mib": 64,
+        "retention_failed": false
+      },
+      {
+        "bytes": 91533,
+        "canvas": "portrait",
+        "closed": true,
+        "container": "mp4",
+        "duration_ms": 2674,
+        "fault": "disk_full",
+        "max_write_ms": 3,
+        "number": 4,
+        "parts": 2,
+        "peak_queued_bytes": 7249,
+        "peak_queued_packets": 3,
+        "reserve_mib": 64,
+        "retention_failed": false
+      },
+      {
+        "bytes": 93169,
+        "canvas": "portrait",
+        "closed": true,
+        "container": "flv",
+        "duration_ms": 2621,
+        "fault": "disk_full",
+        "max_write_ms": 3,
+        "number": 5,
+        "parts": 2,
+        "peak_queued_bytes": 7252,
+        "peak_queued_packets": 3,
+        "reserve_mib": 64,
+        "retention_failed": false
+      },
+      {
+        "bytes": 196424,
+        "canvas": "portrait",
+        "closed": true,
+        "container": "mp4",
+        "duration_ms": 5084,
+        "fault": null,
+        "max_write_ms": 10,
+        "number": 6,
+        "parts": 5,
+        "peak_queued_bytes": 25344,
+        "peak_queued_packets": 3,
+        "reserve_mib": 64,
+        "retention_failed": false
+      }
+    ],
+    "simulated_free_mib": 48,
+    "streams": [
+      615,
+      615
+    ],
+    "warning_busy_ms": 2042,
+    "warning_packets": 146
+  }
+}
