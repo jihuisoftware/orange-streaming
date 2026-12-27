@@ -20,8 +20,7 @@ mod media;
 mod motion;
 mod ticker;
 mod timer;
-#[cfg(windows)]
-pub(super) use media::transport;
+pub(crate) use media::transport;
 use orange_program::scene::capture::Kind;
 #[cfg(all(test, windows))]
 mod tests;

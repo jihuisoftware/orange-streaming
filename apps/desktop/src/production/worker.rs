@@ -208,6 +208,10 @@ impl Connection {
                 Some("scene text changed" | "scene text unavailable") => {
                     "播出文字或场景已变化，请核对节目监看后重试"
                 }
+                Some("media cue retiring") => "上一次素材定位仍在关闭，请稍后再试",
+                Some("media changed" | "media cue changed" | "media cue unavailable") => {
+                    "定位或播出素材已改变，请重新核对"
+                }
                 Some("invalid layer mix" | "layer mix changed" | "layer mix unavailable") => {
                     "现场图层已变化或不可调整，请重新核对"
                 }

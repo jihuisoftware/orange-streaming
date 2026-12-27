@@ -84,6 +84,9 @@ enum Command {
         expected: u64,
         human: bool,
     },
+    MediaCue {
+        edit: orange_program::scene::media::cue::Edit,
+    },
     LayerMix {
         edit: orange_program::scene::live_layers::Edit,
     },
@@ -378,7 +381,8 @@ fn snapshot(
             s["preview"]["sample_48k"].as_u64(),
             s["scene"]["sample_48k"]
                 .as_u64()
-                .max(s["scene"]["layer_mix"]["last"]["sample_48k"].as_u64()),
+                .max(s["scene"]["layer_mix"]["last"]["sample_48k"].as_u64())
+                .max(s["scene"]["media_cue"]["last"]["sample_48k"].as_u64()),
         ) && pic < cut
         {
             s["preview"] = serde_json::Value::Null;
@@ -442,6 +446,7 @@ fn control(
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
             | Command::LayerMix { .. }
+            | Command::MediaCue { .. }
             | Command::Slideshow { .. }
             | Command::SceneTimer { .. }
     ) {
@@ -528,6 +533,19 @@ fn control(
                 }
             }) {
                 Ok(revision) => serde_json::json!({"revision":revision,"human":human}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::MediaCue { edit } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.local_standby && room.config.session.is_some() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("media cue unavailable")
+                .and_then(|(s, p)| s.edit_media_cue(edit, p.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"cue_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

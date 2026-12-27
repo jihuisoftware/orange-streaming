@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.139 交付状态
+# Orange Streaming · 0.2.140 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.140 adds [live media cues](live-media-cues.md) and brings per-file transport to the independent studio. Prepare a position, then switch playback or hold the picture at the next eligible programme frame. The current decoder continues until confirmation.
 
 Version 0.2.139 adds [live layer controls](live-layers.md). Stage separate picture levels for each canvas, fade several layers at once and restore the previous targets. The changes last for one scene visit. Audio and source playback continue.
 

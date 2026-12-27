@@ -2,7 +2,9 @@
 //! layer once and shares the same image between all output canvases.
 #[cfg(any(target_os = "macos", test))]
 mod argb;
+mod cue;
 mod requests;
+pub use cue::{Cue, CueRetirement};
 use requests::Requests;
 #[cfg(any(windows, target_os = "macos"))]
 mod decoder;
@@ -108,7 +110,7 @@ fn decode(
             let mut pos = initial;
             let mut tail: Option<Block> = None;
             while requests.current() == epoch {
-                // Only the first pass starts at the preview seek target.
+                // Only the first pass starts at the selected position.
                 // Subsequent loops need the original in point, including
                 // any head samples used to complete a fractional block.
                 let seek = if run == 0 { initial } else { 0 };
@@ -194,8 +196,20 @@ impl Drop for Player {
 }
 impl Player {
     fn new(store: &ImageStore, clip: &Clip, samples: usize, max_edge: u32) -> Result<Self> {
+        Self::starting_at(store, clip, samples, max_edge, 0)
+    }
+    fn starting_at(
+        store: &ImageStore,
+        clip: &Clip,
+        samples: usize,
+        max_edge: u32,
+        position: u64,
+    ) -> Result<Self> {
         let (tx, rx) = mpsc::sync_channel(3);
         let requests = Arc::new(Requests::default());
+        if position != 0 {
+            requests.select(position);
+        }
         let control = requests.clone();
         let folder = store.clone();
         let media = clip.clone();
@@ -679,7 +693,7 @@ impl Players {
 mod tests {
     use super::*;
     use orange_program::scene::media::{Format, MediaFile};
-    fn track(repeat: bool) -> Player {
+    pub(super) fn track(repeat: bool) -> Player {
         let mut clip = Clip::new(MediaFile {
             digest: "f".repeat(64),
             format: Format::Mp4,

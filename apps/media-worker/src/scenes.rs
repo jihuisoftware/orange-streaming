@@ -1,5 +1,6 @@
 mod automation;
 mod levels;
+mod media_cue;
 pub(crate) mod playlist;
 mod preload;
 mod quality;
@@ -159,6 +160,15 @@ impl Prepared {
         }
         Ok(())
     }
+    fn sample_inputs(&mut self, sample: u64, track: bool) {
+        self.motion_origin.get_or_insert(sample);
+        self.sampled = self.inputs.sample();
+        if track {
+            self.quality.observe(&self.scene, &self.sampled, sample);
+        }
+        self.host_frame = self.host.as_ref().and_then(|f| f.latest().ok());
+    }
+
     fn sample<const N: usize>(
         &mut self,
         switcher: Option<&Switcher>,
@@ -167,12 +177,6 @@ impl Prepared {
         incoming: Option<&Self>,
         delay_ms: u16,
     ) {
-        self.motion_origin.get_or_insert(sample);
-        self.sampled = self.inputs.sample();
-        if switcher.is_some() {
-            self.quality.observe(&self.scene, &self.sampled, sample);
-        }
-        self.host_frame = self.host.as_ref().and_then(|f| f.latest().ok());
         if let Some(s) = switcher
             && let Some((layer, op)) = s.state.lock().unwrap().command.take()
         {
@@ -287,6 +291,12 @@ impl OnAir {
         pcm: &mut MediaBuses<N>,
         delay_ms: u16,
     ) -> bool {
+        let changed = self.sample_inputs(switcher, sample);
+        self.sample_media(switcher, sample, pcm, delay_ms);
+        changed
+    }
+
+    pub fn sample_inputs(&mut self, switcher: Option<&Switcher>, sample: u64) -> bool {
         let mut changed = false;
         if let Some(mut next) = switcher.and_then(|s| s.begin_frame(sample)) {
             self.start = sample;
@@ -301,21 +311,35 @@ impl OnAir {
             }
             changed = true;
         }
-        self.current.sample(switcher, sample, pcm, None, delay_ms);
+        self.current.sample_inputs(sample, switcher.is_some());
         let elapsed = sample - self.start;
         if self.outgoing.is_some() && elapsed >= self.current.transition.samples() {
             self.outgoing = None;
             changed = true;
         }
         if let Some(old) = &mut self.outgoing {
+            old.sample_inputs(sample, false);
+            changed = true;
+        }
+        changed
+    }
+
+    pub fn sample_media<const N: usize>(
+        &mut self,
+        switcher: Option<&Switcher>,
+        sample: u64,
+        pcm: &mut MediaBuses<N>,
+        delay_ms: u16,
+    ) {
+        self.current.sample(switcher, sample, pcm, None, delay_ms);
+        if let Some(old) = &mut self.outgoing {
+            let elapsed = sample - self.start;
             let mut audio = [[0; N]; 3];
             old.sample(None, sample, &mut audio, Some(&self.current), delay_ms);
             for (a, b) in audio.iter().zip(pcm) {
                 self.current.transition.mix(elapsed, a, b);
             }
-            changed = true;
         }
-        changed
     }
     // Called only after checking source health. Delayed pictures must never
     // conceal a missing input or outlive a standby transition.
@@ -422,6 +446,7 @@ struct State {
     media_sample: Option<u64>,
     command: Option<(u32, Transport)>,
     media_revision: u64,
+    cue: media_cue::Bank,
     instances: std::collections::BTreeMap<u32, u64>,
     capture_readings: Vec<orange_program::scene::capture::health::Reading>,
     delays: std::collections::BTreeMap<u32, orange_program::scene::timing::Status>,
@@ -542,6 +567,7 @@ impl Switcher {
             || state.pending.is_some()
             || state.applying.is_some()
             || state.command.is_some()
+            || state.cue.pending()
             || state.media_revision != revision
             || !state.media.iter().any(|p| p.layer == layer)
         {
@@ -550,8 +576,8 @@ impl Switcher {
         if matches!(cmd,Transport::Volume{fader} if fader.percent>150) {
             return Err("invalid levels");
         }
+        state.media_revision = state.media_revision.checked_add(1).ok_or("media changed")?;
         state.command = Some((layer, cmd));
-        state.media_revision += 1;
         Ok(state.media_revision)
     }
     // Do not hold the frame lock while verifying files, decoding or drawing text.
@@ -696,6 +722,7 @@ impl Switcher {
             state.last_transition = next.transition;
             state.texts = Default::default();
             state.levels = Default::default();
+            state.cue.new_visit();
             state.slides.begin(&next.scene);
             state.timers.begin(&next.scene);
             state.scene_start = next.start;
@@ -757,8 +784,10 @@ impl Switcher {
             "countdowns":countdowns,"timers":timers,"texts":state.texts.status(active),
             "slideshows":slideshows,
             "layer_mix":self.layer_status(&state,active),
+            "media_cue":state.cue.status,
+            "cue_layers":active.layers.iter().filter(|l|!l.locked && matches!(l.input,Input::Media{..})).map(|l|l.id).collect::<Vec<_>>(),
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
-            "automatic":automatic,"playlist":playlist,"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "automatic":automatic,"playlist":playlist,"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some() || state.cue.pending(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }

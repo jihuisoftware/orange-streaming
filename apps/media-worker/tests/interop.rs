@@ -34,6 +34,8 @@ mod listening;
 mod live_text;
 #[path = "interop/media.rs"]
 mod media;
+#[path = "interop/media_cue.rs"]
+mod media_cue;
 #[path = "interop/pattern.rs"]
 mod pattern;
 #[path = "interop/preflight.rs"]

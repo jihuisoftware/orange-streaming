@@ -689,6 +689,15 @@ impl History {
                         } else {
                             ui.weak("自动切场记录不可读");
                         }
+                    } else if kind == "media_cue" {
+                        if let Ok(event) =
+                            serde_json::from_str::<orange_program::scene::media::cue::Event>(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("素材定位记录不可读");
+                        }
                     } else if kind == "layer_mix" {
                         if let Ok(event) = serde_json::from_str::<
                             orange_program::scene::live_layers::Event,

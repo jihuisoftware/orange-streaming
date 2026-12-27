@@ -12,6 +12,7 @@ pub(crate) mod end_timer;
 pub(crate) mod external;
 pub(crate) mod host;
 pub(crate) mod inputs;
+pub(crate) mod media_desk;
 pub(crate) mod monitor;
 pub(crate) mod playlist;
 mod preload;
@@ -136,6 +137,7 @@ pub(crate) struct Panel {
     review: Option<Review>,
     planner: capacity::Planner,
     timer: end_timer::Panel,
+    media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
     slides: slideshow::Panel,
     scene_text: scene_text::Panel,
@@ -292,6 +294,7 @@ impl Panel {
             review: None,
             planner: Default::default(),
             timer: Default::default(),
+            media_desk: Default::default(),
             layer_mix: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
@@ -1420,6 +1423,15 @@ impl Panel {
         let text_gate = (standby["active"] == false && standby["pending"] == false)
             .then(|| standby["revision"].as_u64())
             .flatten();
+        if let Some(command) = self.media_desk.show(
+            ui,
+            s["session_id"].as_str(),
+            &s["scene"],
+            text_gate,
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(command.message());
+        }
         if let Some(edit) = self.layer_mix.show(
             ui,
             s["session_id"].as_str(),

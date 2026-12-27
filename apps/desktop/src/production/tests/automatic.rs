@@ -248,6 +248,8 @@ fn visible_countdown_can_be_selected_after_it_has_started() {
 
 #[path = "live_text.rs"]
 mod live_text;
+#[path = "media_cue.rs"]
+mod media_cue;
 #[path = "scene_levels.rs"]
 mod scene_levels;
 #[path = "slideshow.rs"]

@@ -64,7 +64,7 @@ enum Action {
     Slideshow(orange_program::scene::slideshow::Edit),
     SceneText(orange_program::scene::live_text::Edit),
     SceneTimer(orange_program::scene::timer::live::Edit),
-    MediaControl(u64, u64, u32, orange_program::scene::media::Transport),
+    Media(crate::production::media_desk::Command),
     DisconnectAudioInputs,
     SwitchInput(crate::production::inputs::Request),
     SetLevels(u64, Levels),
@@ -281,6 +281,8 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "scene timer changed" | "scene timer unavailable" => {
                 "画面计时器已变化或不可用，请核对后重试"
             }
+            "media cue retiring" => "上一次素材定位仍在关闭，请稍后再试",
+            "media cue changed" | "media cue unavailable" => "定位或播出素材已改变，请重新核对",
             "media changed" => "媒体播放状态已变化，请刷新后重试",
             "clean encoder failed" => "净版编码器不可用，请结束本场后检查录像设置",
             "recording view changed" => "本场录像方式与画幅已固定，请核对录像设置",
@@ -468,9 +470,7 @@ impl Manager {
             Action::Slideshow(edit) => json!({"command":"slideshow","edit":edit}),
             Action::SceneText(edit) => json!({"command":"scene_text","edit":edit}),
             Action::SceneTimer(edit) => json!({"command":"scene_timer","edit":edit}),
-            Action::MediaControl(version, revision, layer, transport) => {
-                json!({"command":"media_control","version":version,"revision":revision,"layer":layer,"transport":transport})
-            }
+            Action::Media(command) => command.message(),
             Action::SwitchInput(request) => request.command(),
             Action::DisconnectAudioInputs => json!({"command":"disconnect_audio_inputs"}),
             Action::SetLevels(expected, levels) => {
@@ -574,6 +574,7 @@ type Job = (Action, Option<(String, u64)>);
 pub struct Relay {
     planner: crate::production::capacity::Planner,
     timer: crate::production::end_timer::Panel,
+    media_desk: crate::production::media_desk::Panel,
     layer_mix: crate::production::scene_levels::Panel,
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
@@ -675,6 +676,7 @@ impl Relay {
             preflight: Default::default(),
             planner: Default::default(),
             timer: Default::default(),
+            media_desk: crate::production::media_desk::Panel::expanded(),
             layer_mix: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
@@ -1078,22 +1080,14 @@ impl Relay {
                 ) {
                     action = Some(Action::Slideshow(edit));
                 }
-                if let Some(list) = snapshot.scene["media"].as_array()
-                    && let Some(revision) = snapshot.scene["media_revision"].as_u64()
-                {
-                    ui.add_enabled_ui(
-                        !self.busy && !pending && snapshot.scene["media_pending"] != true,
-                        |ui| {
-                            for item in list {
-                                if let Ok(p) = serde_json::from_value(item.clone())
-                                    && let Some(op) = scenes::transport(ui, &p, true)
-                                {
-                                    action =
-                                        Some(Action::MediaControl(version, revision, p.layer, op));
-                                }
-                            }
-                        },
-                    );
+                if let Some(command) = self.media_desk.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &snapshot.scene,
+                    snapshot.standby.and_then(standby::Status::clock_gate),
+                    !self.busy && !self.closing && self.end.is_none() && action.is_none(),
+                ) {
+                    action = Some(Action::Media(command));
                 }
                 if let Some(sources) = snapshot.scene["capture_sources"].as_array() {
                     for source in sources {

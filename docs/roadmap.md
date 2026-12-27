@@ -256,6 +256,8 @@
 
 **0.2.139** · [Live layer controls](live-layers.md) let operators change multiple picture levels together during a scene. Landscape and portrait targets can differ. The worker preserves the live result and previous targets through a desktop handoff. A new visit starts with the original layout.
 
+**0.2.140** · [Live media cues](live-media-cues.md) prepare one file position while the current scene keeps playing. An explicit confirmation updates both canvases and the selected audio routes. A failed preparation leaves the original player in place.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

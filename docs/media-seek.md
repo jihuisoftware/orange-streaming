@@ -28,7 +28,7 @@ Browsing the text alone leaves playback unchanged. Jumping to a cue only moves t
 
 ## What happens during a show
 
-The desktop sends these commands directly to [the draft player](../crates/capture/src/player.rs). There is no new network or live transport command. A normal cut uses the saved in point. Existing rules for sharing a progressing file across a transition still apply. The preview position does not become a new starting point for the worker or change an armed media-end trigger.
+The desktop sends these commands directly to [the draft player](../crates/capture/src/player.rs). Draft navigation sends no live transport command. To reposition the on-air file, prepare and confirm a [live media cue](live-media-cues.md) in the programme controls. A normal cut uses the saved in point. Existing rules for sharing a progressing file across a transition still apply. The preview position does not become a new starting point for the worker or change an armed media-end trigger.
 
 The [request state](../crates/capture/src/player/requests.rs) keeps the latest target on the existing decoder thread. Each request carries a new generation. A late image, audio block or failure from an older request cannot replace the new selection. The player clears buffered samples and media delay, and the studio invalidates queued audition audio and the affected cached texture. The decoder seeks with preroll, then selects the picture covering the requested source time. A resumed loop returns to its original in point after the first partial pass.
 
@@ -40,7 +40,7 @@ On Windows, use an isolated studio profile, an installed Chinese font, FFmpeg an
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.139/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.140/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/seek-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --bin orange-streaming -- production::tests::seeking::draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead --ignored --exact --test-threads=1 --nocapture
 ```

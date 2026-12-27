@@ -39,6 +39,9 @@ fn eligible(s: &Value) -> bool {
 }
 fn current_picture(s: &Value, at: u64) -> bool {
     eligible(s)
+        && s["scene"]["media_cue"]["last"]["sample_48k"]
+            .as_u64()
+            .is_none_or(|sample| at >= sample)
         && s["scene"]["layer_mix"]["last"]["sample_48k"]
             .as_u64()
             .is_none_or(|sample| at >= sample)

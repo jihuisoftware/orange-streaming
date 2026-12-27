@@ -787,7 +787,7 @@ async fn broadcast_scene<const N: usize>(
                 return result;
             }
         }
-        programme.advance(room.scenes.as_ref(), sample, &mut pcm, delay);
+        programme.sample_inputs(room.scenes.as_ref(), sample);
         let standby = room
             .standby
             .capture_frame(prior, programme.capture_loss(&canvases), || {
@@ -799,10 +799,12 @@ async fn broadcast_scene<const N: usize>(
             && let Some(s) = &room.scenes
         {
             let gate = (!standby.active).then(|| standby.revision());
+            s.advance_media_cue(&mut programme.current, sample, gate);
             s.commit_layers(&mut programme.current, sample, gate);
             s.commit_text(&mut programme.current, sample, gate);
             s.commit_slides(&mut programme.current, sample, gate);
         }
+        programme.sample_media(room.scenes.as_ref(), sample, &mut pcm, delay);
         if standby.active {
             opening = None;
             inputs.silence();

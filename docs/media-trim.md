@@ -26,6 +26,8 @@ Changing a range stops local media audition. Replacing the media with different 
 | Mixer | Copies of the same file and range contribute at most once to each audio bus. Separate ranges have independent audio. Mute or reroute layers to prevent unwanted overlap. |
 | Export and sharing | The complete original and linked subtitle file travel in the scene or room package. The recipient can clear the range. Remove sensitive sections from the source file before importing it if they must stay private. |
 
+[Live media cues](live-media-cues.md) use the same original timecodes. A jump preserves this range for restarts and loops.
+
 The video uses the source picture covering the selected presentation time. Native seek accuracy depends on the source timestamps and local decoder. Inspect the boundary frames and listen to both ends of important edits.
 
 ## Format and timing
@@ -46,7 +48,7 @@ Run `cargo test --workspace --locked` for time parsing, range bounds, layer edit
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.139/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.140/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles:: --ignored --test-threads=1 --nocapture
 ```
 

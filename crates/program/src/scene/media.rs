@@ -2,6 +2,7 @@
 //! from a scene, a controller command or a portable package.
 use super::{Input, Scene, assets::valid_digest};
 use crate::mix::Fader;
+pub mod cue;
 mod fade;
 mod trim;
 pub use fade::{Fade, Fades};
