@@ -45,7 +45,7 @@ Use a Windows x64 development environment with the project FFmpeg tools. The des
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- gestures::presenter_gestures --ignored --test-threads=1 --nocapture

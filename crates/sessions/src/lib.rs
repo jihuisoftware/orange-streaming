@@ -5,6 +5,7 @@ pub mod clips;
 pub mod connections;
 pub mod marks;
 mod resources;
+mod scene_plan;
 mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
@@ -192,7 +193,9 @@ fn db(dir: &Path) -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS broadcast_events(
           seq INTEGER PRIMARY KEY,session TEXT NOT NULL REFERENCES broadcasts(id),at INTEGER NOT NULL,
           target TEXT NOT NULL,kind TEXT NOT NULL,detail TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);")?;
+        CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);
+        CREATE INDEX IF NOT EXISTS run_scene_plans ON broadcast_events(session,seq DESC)
+            WHERE kind IN ('auto_scene','playlist');")?;
     db.execute_batch(timeline::SCHEMA)?;
     db.execute_batch(resources::SCHEMA)?;
     db.execute_batch(connections::SCHEMA)?;
@@ -1001,6 +1004,8 @@ pub struct RunningRoom {
     pub retrying: u32,
     pub targets: u32,
     pub stale: bool,
+    /// Validated from the most recent scene event. Never a control token.
+    pub scene_plan: Option<String>,
 }
 pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
     let mut db = db(dir)?;
@@ -1010,18 +1015,30 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
         .prepare(
             "SELECT b.room_id,MAX(0,?1-b.started),COUNT(t.id),
         SUM(CASE WHEN t.state='sending' THEN 1 ELSE 0 END),
-        SUM(CASE WHEN t.state='retrying' THEN 1 ELSE 0 END),?1-b.seen>10000
+        SUM(CASE WHEN t.state='retrying' THEN 1 ELSE 0 END),?1-b.seen>10000,
+        b.lost,e.kind,CASE WHEN length(CAST(e.detail AS BLOB))<=4096 THEN e.detail END
         FROM broadcasts b LEFT JOIN broadcast_targets t ON t.session=b.id
+        LEFT JOIN broadcast_events e ON e.seq=(
+            SELECT seq FROM broadcast_events WHERE session=b.id AND kind IN ('auto_scene','playlist')
+            ORDER BY seq DESC LIMIT 1)
         WHERE b.ended IS NULL GROUP BY b.id ORDER BY b.room_id",
         )?
         .query_map([now()], |r| {
+            let stale=r.get::<_,bool>(5)?;
+            let scene_plan=if stale || r.get::<_,i64>(6)?!=0{
+                None
+            }else{
+                r.get::<_,String>(7).ok().zip(r.get::<_,String>(8).ok())
+                    .and_then(|(kind,detail)|scene_plan::summary(&kind,&detail))
+            };
             Ok(RunningRoom {
+                scene_plan,
                 id: r.get(0)?,
                 elapsed_ms: r.get(1)?,
                 targets: r.get(2)?,
                 sending: r.get(3)?,
                 retrying: r.get(4)?,
-                stale: r.get(5)?,
+                stale,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

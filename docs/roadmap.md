@@ -300,6 +300,8 @@
 
 **0.2.161** · [Windows room playlists](room-playlists.md) run in the media worker. A room can rotate a saved set of scenes, display linked product cards, narrate selected entries and close all outputs after an approved final hold. Approval is local to a single run. Stopping rotation frees the switcher for a manual take.
 
+**0.2.162** · [Windows scene rooms](room-switching.md) share the independent studio’s transition rehearsal, asset preloading and one-time switch controls. A confirmed target stays fixed across edits and desk restarts. The room overview identifies scheduled takes and playlist steps without displaying private scene names.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -1005,6 +1005,9 @@ impl Overview {
                     }
                     if r.stale {
                         ui.label("最近一次记录超过 10 秒，请在中控查看实时状态。");
+                    } else if let Some(plan) = &r.scene_plan {
+                        ui.label(plan)
+                            .on_hover_text("根据最近的切场记录显示。请进入直播中控确认实时进度。");
                     }
                 } else if self.last.is_some() {
                     ui.label("待开播");

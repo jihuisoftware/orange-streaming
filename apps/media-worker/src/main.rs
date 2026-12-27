@@ -430,7 +430,8 @@ fn snapshot(
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
     if let Some(scenes) = &room.scenes {
         s["scene"] = scenes.status();
-        if room.supports_playlist() {
+        if room.supports_scene_controls() {
+            s["scene"]["take_version"] = 1.into();
             s["scene"]["playlist_version"] = 1.into();
             s["scene"]["playlist_fade_version"] = 1.into();
         }
@@ -805,7 +806,7 @@ fn control(
             let outcome = room
                 .scenes
                 .as_ref()
-                .filter(|_| independent() && room.local_standby && !*stop.borrow())
+                .filter(|_| room.supports_scene_controls() && !*stop.borrow())
                 .ok_or("automatic take unavailable")
                 .and_then(|s| {
                     s.control_auto(revision, take_now, permit.as_ref().map(|p| p.revision()))
@@ -848,7 +849,7 @@ fn control(
             match room
                 .scenes
                 .as_ref()
-                .filter(|_| room.supports_playlist() && !*stop.borrow())
+                .filter(|_| room.supports_scene_controls() && !*stop.borrow())
                 .ok_or("playlist unavailable")
                 .and_then(|s| {
                     s.control_playlist(
@@ -1207,7 +1208,7 @@ async fn management(
     }
     if count > SCENE_COMMAND_LIMIT as usize
         && (object.get("command").and_then(|v| v.as_str()) != Some("start_playlist")
-            || !room.supports_playlist())
+            || !room.supports_scene_controls())
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -1449,7 +1450,7 @@ async fn management_reply(
     }
     if let Command::StartPlaylist { mut playlist } = cmd {
         let result = async {
-            if !room.supports_playlist() || *stop.borrow() {
+            if !room.supports_scene_controls() || *stop.borrow() {
                 return Err("playlist unavailable");
             }
             let s = room.scenes.as_ref().ok_or("not a scene programme")?;
@@ -1491,7 +1492,7 @@ async fn management_reply(
     } = cmd
     {
         let run = async {
-            if !independent() || !room.local_standby || *stop.borrow() {
+            if !room.supports_scene_controls() || *stop.borrow() {
                 return Err("automatic take unavailable");
             }
             let switcher = room.scenes.as_ref().ok_or("not a scene programme")?;
@@ -1530,10 +1531,8 @@ async fn management_reply(
     } = cmd
     {
         let frame = room.standby.frame();
-        let reply = if independent()
-            && room.local_standby
-            && room.config.session.is_some()
-            && !room.config.preview_only()
+        let reply = if room.supports_scene_controls()
+            && !*stop.borrow()
             && frame.revision() == gate
             && let Some(switcher) = &room.scenes
         {
@@ -2188,7 +2187,7 @@ async fn worker() -> io::Result<()> {
         })
     });
     let loader = room
-        .supports_playlist()
+        .supports_scene_controls()
         .then(|| tokio::spawn(scenes::playlist::load(room.clone(), stopped.clone())));
     let mut clients = JoinSet::new();
     let mut upstreams = JoinSet::new();

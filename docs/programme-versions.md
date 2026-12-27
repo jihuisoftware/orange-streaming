@@ -42,7 +42,7 @@ Use Windows x64 with the project FFmpeg tools, local Mandarin voice and PostgreS
 ```powershell
 cargo test --locked --workspace
 cargo xtask package-portable
-$build = (Resolve-Path target/portable-0.2.161).Path
+$build = (Resolve-Path target/portable-0.2.162).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $build 'orange-media-worker.exe'
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName

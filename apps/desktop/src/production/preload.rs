@@ -5,6 +5,44 @@ use eframe::egui;
 use orange_program::scene::Scene;
 use serde_json::{Value, json};
 
+/// The independent studio and Windows room share intent validation and
+/// the command payloads. Each desk owns its own asynchronous transport.
+pub(crate) enum Control<'a> {
+    Studio(&'a worker::Run),
+    #[cfg(windows)]
+    Room(&'a mut Option<Value>),
+}
+impl Control<'_> {
+    fn try_command(&mut self, cmd: Value) -> bool {
+        match self {
+            Self::Studio(run) => run.try_command(cmd),
+            #[cfg(windows)]
+            Self::Room(out) if out.is_none() => {
+                **out = Some(cmd);
+                true
+            }
+            #[cfg(windows)]
+            Self::Room(_) => false,
+        }
+    }
+    pub(super) fn preload(&mut self, id: &str, cmd: Value) -> bool {
+        match self {
+            Self::Studio(run) => run.preload(id, cmd),
+            #[cfg(windows)]
+            Self::Room(_) => self.try_command(cmd),
+        }
+    }
+    pub(crate) fn send(&mut self, cmd: Value) {
+        match self {
+            Self::Studio(run) => run.send(cmd),
+            #[cfg(windows)]
+            Self::Room(_) => {
+                let _ = self.try_command(cmd);
+            }
+        }
+    }
+}
+
 struct Intent {
     id: String,
     version: u64,
@@ -12,7 +50,7 @@ struct Intent {
     scene: Scene,
 }
 #[derive(Default)]
-pub(super) struct Panel {
+pub(crate) struct Panel {
     intent: Option<Intent>,
     error: Option<&'static str>,
 }
@@ -29,27 +67,28 @@ impl Intent {
     }
 }
 
-pub(super) enum Take {
+pub(crate) enum Take {
     Disabled,
     Direct,
     Loaded(String),
 }
 
 impl Panel {
-    pub(super) fn show(
+    pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
-        run: &worker::Run,
-        status: &worker::State,
+        run: &mut Control<'_>,
+        snapshot: &Value,
+        loading_slot: Option<&str>,
         preview: Option<&Scene>,
         enabled: bool,
     ) -> Take {
-        let scene = &status.snapshot["scene"];
+        let scene = &snapshot["scene"];
         let slot = &scene["preload"];
         let Some(version) = scene["version"].as_u64() else {
             return Take::Disabled;
         };
-        let Some(gate) = status.snapshot["standby"]["revision"].as_u64() else {
+        let Some(gate) = snapshot["standby"]["revision"].as_u64() else {
             return Take::Direct;
         };
         if self
@@ -62,7 +101,7 @@ impl Panel {
         }
         let mut result = Take::Disabled;
         if self.intent.is_none() && slot.is_null() {
-            if status.loading_slot.is_some() {
+            if loading_slot.is_some() {
                 ui.label("正在结束上一次预载…");
                 return result;
             }
@@ -87,7 +126,7 @@ impl Panel {
         } else {
             ui.horizontal_wrapped(|ui| {
                 if let Some(intent) = &self.intent {
-                    if status.loading_slot.as_deref() == Some(&intent.id) {
+                    if loading_slot == Some(intent.id.as_str()) {
                         ui.spinner();
                         ui.label(if slot["activating"] == true {
                             "正在接入待切来源，原节目继续…"
@@ -114,9 +153,14 @@ impl Panel {
                     ui.label("另有预载素材，请先取消");
                 }
                 if ui.button("取消预载").clicked() {
-                    let id = slot["id"]
-                        .as_str()
-                        .or_else(|| self.intent.as_ref().map(|v| v.id.as_str()));
+                    // A stale desk may still hold an intent when a different
+                    // operator has already reserved the slot. Cancel our own
+                    // ticket first, never a replacement by accident.
+                    let id = self
+                        .intent
+                        .as_ref()
+                        .map(|v| v.id.as_str())
+                        .or_else(|| slot["id"].as_str());
                     if let Some(id) = id
                         && run.try_command(json!({"command":"release_preload","slot":id}))
                     {

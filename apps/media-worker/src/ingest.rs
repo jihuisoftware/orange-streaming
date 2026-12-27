@@ -38,7 +38,7 @@ pub struct Room {
 impl Room {
     // The card controller is created only for local, authenticated scene
     // sessions. Previews, external sources and supervised nodes never get it.
-    pub(crate) fn supports_playlist(&self) -> bool {
+    pub(crate) fn supports_scene_controls(&self) -> bool {
         self.local_standby && self.scenes.is_some() && self.cards.is_some()
     }
     pub fn suspend_host(&self) {

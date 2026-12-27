@@ -97,6 +97,93 @@ pub(super) fn port() -> SocketAddr {
         .local_addr()
         .unwrap()
 }
+pub(super) fn manager() -> Manager {
+    Manager {
+        executable: path("ORANGE_TEST_MEDIA_WORKER"),
+        input: "127.0.0.1:0".parse().unwrap(),
+        address: port(),
+        token: crate::secrets::token().unwrap(),
+        ingest_key: "local".into(),
+    }
+}
+
+/// One isolated, host-free room with a real worker, MP4 and optional
+/// landscape and portrait receivers. The caller owns shutdown and decode.
+pub(super) fn local_scene<'m>(
+    manager: &'m Manager,
+    dir: &Path,
+    room_id: i64,
+    revision: i64,
+    intro: super::Scene,
+    live: bool,
+) -> (
+    Session<'m>,
+    Vec<crate::production::tests::Receiver>,
+    Snapshot,
+) {
+    use super::{Mix, Platform, Recording, StartSource, Target};
+    use crate::production::tests::listen;
+    let id = crate::secrets::token().unwrap();
+    let source = StartSource::Scene(intro, None);
+    let session = orange_sessions::Launch {
+        id: id.clone(),
+        room_id,
+        revision,
+        title: "Local scene".into(),
+        actor_key: "scene".into(),
+    };
+    let recording: Recording = serde_json::from_value(
+        json!({"directory":dir,"canvas":"landscape","container":"mp4","segment_seconds":120}),
+    )
+    .unwrap();
+    let mut sinks = vec![];
+    let mut targets = vec![];
+    for (i, (name, platform, canvas)) in [
+        ("one", Platform::Youtube, Canvas::Landscape),
+        ("two", Platform::Twitch, Canvas::Portrait),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if !live {
+            continue;
+        }
+        let address = port().to_string();
+        sinks.push(listen(dir, &address, name));
+        targets.push((
+            format!("output-{}", i + 1),
+            Target {
+                trust_anchor: None,
+                combined: String::new(),
+                canvas,
+                platform,
+                server: format!("rtmp://{address}/live"),
+                key: "studio-check".into(),
+            },
+        ));
+    }
+    manager
+        .start(
+            targets,
+            source,
+            Some(session),
+            Some(recording),
+            Some(Mix::default()),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+    let run = Session(manager, id);
+    let initial = run.wait(|s| {
+        s.card["room_lease"] == true
+            && s.destinations.len() == if live { 2 } else { 0 }
+            && s.destinations.iter().all(|d| d.current(0).is_some())
+            && s.recording["duration_ms"].as_u64().unwrap_or(0) > 1050
+    });
+
+    (run, sinks, initial)
+}
+
 pub(super) fn peaks(file: &Path, origin: u64, start: u64, end: u64, answer: u64) -> Value {
     let bytes = Command::new(path("FFMPEG_BIN").join("ffmpeg.exe"))
         .args(["-nostdin", "-v", "error", "-xerror", "-i"])

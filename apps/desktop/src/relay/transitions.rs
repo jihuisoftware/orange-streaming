@@ -38,7 +38,7 @@ impl Panel {
             duration_ms,
         }
     }
-    #[cfg(any(windows, test))]
+    #[cfg(test)]
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,

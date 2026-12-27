@@ -44,7 +44,7 @@ cargo test --locked --workspace --bin orange-streaming -- chat::cards::deck:: ca
 The optional Windows test exercises the packaged worker, synthetic messages, an MP4 recorder and two FFmpeg listeners on loopback. Use an empty scratch directory.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/card-deck-103).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::deck::tests:: --include-ignored --test-threads=1 --nocapture

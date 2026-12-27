@@ -1,6 +1,6 @@
 //! Frozen launch settings for the independent studio. No platform key, local
 //! audio endpoint or capture binding ever enters the portable scene package.
-mod automation;
+pub(crate) mod automation;
 mod background;
 pub(crate) mod backup;
 pub(crate) mod capacity;
@@ -18,7 +18,7 @@ pub(crate) mod media_desk;
 pub(crate) mod media_fade;
 pub(crate) mod monitor;
 pub(crate) mod playlist;
-mod preload;
+pub(crate) mod preload;
 mod publication;
 mod record_live;
 mod rehearsal;
@@ -30,7 +30,7 @@ pub(crate) mod scene_timers;
 pub(crate) mod slideshow;
 #[cfg(test)]
 pub(crate) mod tests;
-mod transition_preview;
+pub(crate) mod transition_preview;
 mod watch;
 #[cfg(windows)]
 pub(crate) use watch::continuity;
@@ -1587,17 +1587,25 @@ impl Panel {
             &mut self.playlist,
             list_enabled && scene["playlist"]["active"] != true,
         );
+        let mut commands = preload::Control::Studio(run);
         if self.playlist.show(
             ui,
             editor,
             Some((run, s)),
             list_enabled,
             self.card_deck.saved_cards(),
-        ) || self.automatic.active(ui, run, s, !self.ending)
+        ) || self.automatic.active(ui, &mut commands, s, !self.ending)
         {
             self.preload = Default::default();
         } else {
-            let take = self.preload.show(ui, run, status, ready, enabled);
+            let take = self.preload.show(
+                ui,
+                &mut commands,
+                s,
+                status.loading_slot.as_deref(),
+                ready,
+                enabled,
+            );
             if !matches!(take, preload::Take::Loaded(_)) || !enabled {
                 self.automatic.clear();
             }
@@ -1632,8 +1640,14 @@ impl Panel {
                     && s["standby"]["active"] == false
                     && let preload::Take::Loaded(id) = take
                 {
-                    self.automatic
-                        .schedule(ui, run, s, ready, &id, self.transition.selected());
+                    self.automatic.schedule(
+                        ui,
+                        &mut commands,
+                        s,
+                        ready,
+                        &id,
+                        self.transition.selected(),
+                    );
                 }
             }
         }

@@ -119,7 +119,7 @@ struct Selection {
     entries: Vec<(u32, Transition)>,
 }
 #[derive(Default)]
-pub(super) struct Preview {
+pub(crate) struct Preview {
     open: bool,
     ids: [Source; 2],
     selection: Option<Selection>,
@@ -350,7 +350,7 @@ impl Preview {
 
     /// Return whether the window was active during this frame, even when
     /// closed by the window control on the same frame as an F9 press.
-    pub(super) fn show(
+    pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
         editor: &Editor,

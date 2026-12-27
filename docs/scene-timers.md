@@ -23,7 +23,7 @@ For changes during a show, see [live timer controls](live-timers.md). Pausing a 
 | Desired outcome | Operator action |
 | --- | --- |
 | Keep broadcasting the scene | Add the timer only. The completion style controls what stays visible. |
-| Switch once | Preload a target from the [independent studio](studio-output.md#安排下一次自动切场). Under **自动切场**, select **计时器 #… 归零**, review and confirm. The worker follows the countdown already on air. If it has ended, the request is rejected. |
+| Switch once | Preload a target from the [independent studio](studio-output.md#安排下一次自动切场) or a [Windows room](room-switching.md). Under **自动切场**, select **计时器 #… 归零**, review and confirm. The worker follows the countdown already on air. If it has ended, the request is rejected. |
 | Run a sequence | Select **计时器 #… 归零** as a [playlist hold](studio-output.md#场景轮播). The selected duration must exceed the incoming transition. A timer with a changed duration, an elapsed timer or a countdown disabled on both canvases cannot satisfy the saved condition. |
 | End after the final countdown | Use a finite playlist and explicitly approve [ending on the last item](playlist-end.md). A saved playlist never grants consent to stop the programme. |
 
@@ -59,7 +59,7 @@ Run the default suite and the following native tests on Windows with the matchin
 ```powershell
 cargo test --locked --workspace
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- timers:: --ignored --test-threads=1 --nocapture

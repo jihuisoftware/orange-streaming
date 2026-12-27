@@ -1,6 +1,6 @@
 //! Automate a single approved take, not the mutable editor. All timing,
 //! cancellation and the final source check are owned by the media worker.
-use super::worker::Run;
+use super::preload::Control;
 use eframe::egui;
 use orange_program::scene::{
     Scene,
@@ -24,7 +24,7 @@ enum Source {
     Countdown(u32, u32),
 }
 
-pub(super) struct Panel {
+pub(crate) struct Panel {
     seconds: u32,
     layer: Option<Source>,
     review: Option<Review>,
@@ -75,17 +75,17 @@ pub(crate) fn summary(snapshot: &Value) -> Option<String> {
 }
 
 impl Panel {
-    pub(super) fn reviewing(&self) -> bool {
+    pub(crate) fn reviewing(&self) -> bool {
         self.review.is_some()
     }
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.review = None;
         self.error = None;
     }
-    pub(super) fn active(
+    pub(crate) fn active(
         &mut self,
         ui: &mut egui::Ui,
-        run: &Run,
+        run: &mut Control<'_>,
         s: &Value,
         enabled: bool,
     ) -> bool {
@@ -237,10 +237,10 @@ impl Panel {
         })
     }
 
-    pub(super) fn schedule(
+    pub(crate) fn schedule(
         &mut self,
         ui: &mut egui::Ui,
-        run: &Run,
+        run: &mut Control<'_>,
         s: &Value,
         scene: &Scene,
         slot: &str,

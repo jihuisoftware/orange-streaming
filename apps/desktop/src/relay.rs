@@ -22,6 +22,7 @@ mod preflight;
 mod recording;
 pub(crate) mod scenes;
 mod standby;
+mod switching;
 pub(crate) mod transitions;
 mod video;
 mod voice;
@@ -246,7 +247,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     };
     let scene_request = matches!(
         value["command"].as_str(),
-        Some("take_scene" | "replace_backup" | "start_playlist")
+        Some("take_scene" | "replace_backup" | "start_playlist" | "arm_scene" | "preload_scene")
     );
     socket.set_read_timeout(Some(Duration::from_secs(if scene_request {
         16
@@ -255,12 +256,17 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     })))?;
     socket.set_write_timeout(Some(Duration::from_secs(2)))?;
     value["token"] = token.into();
-    if value["command"] == "start_playlist" {
-        // Avoid a separate TCP write per JSON token for a full scene list.
+    if scene_request {
+        // A single write avoids per-field round trips on large scene graphs.
         let mut bytes = serde_json::to_vec(&value).map_err(io::Error::other)?;
         bytes.push(b'\n');
-        if bytes.len() as u64 > orange_program::scene::playlist::MAX_COMMAND {
-            return Err(io::Error::other("轮播内容过大，请精简后重试。"));
+        let limit = if value["command"] == "start_playlist" {
+            orange_program::scene::playlist::MAX_COMMAND
+        } else {
+            64 * 1024
+        };
+        if bytes.len() as u64 > limit {
+            return Err(io::Error::other("场景或轮播内容过大，请精简后重试。"));
         }
         socket.write_all(&bytes)?;
     } else {
@@ -333,6 +339,11 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             }
             "dictation expired" | "dictation changed" => {
                 "语音提问已超时或主持状态变化，请重新提问。"
+            }
+            "preload changed" | "invalid preload" => "预载已过期或与预览不匹配，请取消后重新预载。",
+            "automatic take active" => "请先取消当前自动切场安排。",
+            "automatic take unavailable" | "automatic take changed" => {
+                "切场条件或节目状态已改变，请重新核对预览。"
             }
             "playlist active" => "请先停止场景轮播再手动切场。",
             "playlist changed" | "playlist unavailable" => {
@@ -681,7 +692,7 @@ pub struct Relay {
     source: Source,
     pattern: Option<pattern::Panel>,
     scenes: Option<scenes::Editor>,
-    transitions: transitions::Panel,
+    switching: switching::Desk,
     announce: String,
     inputs: [Target; 2],
     ingest_key: String,
@@ -712,6 +723,7 @@ impl Relay {
         self.playlist.list.revert();
     }
     pub fn cancel_input(&mut self) {
+        self.switching.leave();
         self.card_deck.cancel_review();
         self.playlist.list.clear_review();
         self.comments.close();
@@ -803,7 +815,7 @@ impl Relay {
             source: Source::Actor,
             pattern: None,
             scenes: None,
-            transitions: transitions::Panel::default(),
+            switching: switching::Desk::new(manager),
             announce: String::new(),
             inputs,
             ingest_key: manager.ingest_key.clone(),
@@ -919,6 +931,7 @@ impl Relay {
                 Err(e) => self.error = e.to_string(),
             }
         }
+        self.switching.poll(self.snapshot.as_ref());
         self.comments.poll(
             self.snapshot.as_ref().filter(|_| !self.closing),
             &room.rundown.materials,
@@ -1019,6 +1032,7 @@ impl Relay {
                 self.mixer.setup(ui, source);
             }
         }
+        let mut previewing = false;
         if source == Source::Scene {
             if self.scenes.is_none() {
                 match store.scenes() {
@@ -1045,6 +1059,25 @@ impl Relay {
                 editor.use_capture_scope(&self.capture_scope);
                 editor.select_actor(asset, actor_name);
                 ui.group(|ui| editor.show(ui, store, room));
+                let actual = self
+                    .snapshot
+                    .as_ref()
+                    .and_then(|s| serde_json::from_value(s.programme["profile"].clone()).ok());
+                let editable = !self.starting
+                    && !self.closing
+                    && !self.card_deck.reviewing()
+                    && !self.comments.editing_card()
+                    && self.snapshot.as_ref().is_none_or(|s| {
+                        s.scene["playlist"]["active"] != true && !self.switching.locks_playlist(s)
+                    });
+                previewing = self.switching.rehearsal.show(
+                    ui,
+                    editor,
+                    actual.as_ref().unwrap_or(&self.video.profile),
+                    &mut self.switching.manual,
+                    &mut self.playlist.list,
+                    editable,
+                );
                 if self.snapshot.is_none() {
                     self.playlist.show(
                         ui,
@@ -1156,6 +1189,7 @@ impl Relay {
                         !self.closing
                             && self.end.is_none()
                             && !reviewing_graphics
+                            && !self.switching.locks_playlist(snapshot)
                             && action.is_none(),
                     )
                 });
@@ -1356,29 +1390,45 @@ impl Relay {
                         snapshot.scene["name"].as_str().unwrap_or("场景"),
                         version + 1
                     ));
-                    if let Some(draft) = self.scenes.as_ref().and_then(|s| s.ready()) {
-                        if let Some(key) = draft.host()
-                            && snapshot.host["digest"].as_str() != Some(key)
-                        {
-                            ui.label(
-                                "本场未预留这个版本的形象，请使用本场绑定的角色或下场再切入。",
-                            );
-                            return;
-                        }
-                        if let Some(spec) = self.transitions.show(
-                            ui,
-                            &draft.name,
-                            !self.busy
-                                && !pending
-                                && !reviewing_graphics
-                                && !playlist_busy
-                                && action.is_none(),
-                            snapshot.scene.get("transition").is_some(),
-                        ) {
-                            action = Some(Action::TakeScene(version, draft.clone(), spec));
-                        }
-                    }
                 });
+                let draft = self.scenes.as_ref().and_then(|s| s.ready());
+                let enabled = !self.closing
+                    && self.end.is_none()
+                    && !pending
+                    && !reviewing_graphics
+                    && !playlist_busy
+                    && action.is_none();
+                if snapshot.scene["take_version"] == 1 {
+                    self.switching.show(
+                        ui,
+                        snapshot,
+                        draft,
+                        enabled && (!self.busy || self.inspecting),
+                        previewing,
+                    );
+                } else if let Some(draft) = draft {
+                    // Older room workers only understand direct takes.
+                    if draft
+                        .host()
+                        .is_some_and(|key| snapshot.host["digest"] != key)
+                    {
+                        ui.label("本场未预留这个版本的形象，请使用本场绑定的角色或下场再切入。");
+                    } else if let Some(spec) = ui
+                        .horizontal_wrapped(|ui| {
+                            self.switching.manual.controls(
+                                ui,
+                                &draft.name,
+                                enabled && !self.busy,
+                                snapshot.scene.get("transition").is_some(),
+                                "切到直播",
+                                !previewing,
+                            )
+                        })
+                        .inner
+                    {
+                        action = Some(Action::TakeScene(version, draft.clone(), spec));
+                    }
+                }
             }
             if generated && snapshot.source == "publishing" {
                 if !human && let Some(segments) = snapshot.rundown["segments"].as_array() {

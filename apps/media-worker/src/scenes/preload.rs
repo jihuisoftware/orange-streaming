@@ -1,4 +1,4 @@
-//! A single off-air asset cache for the independent desk. It owns no device
+//! A single off-air asset cache for a local scene desk. It owns no device
 //! subscriptions and never advances the media clock. Only an explicit take
 //! matching the exact scene, bindings and live revisions can consume it.
 use super::{Prepared, Scene, Stage, Switcher, Transition, Value, json};

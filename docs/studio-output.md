@@ -36,7 +36,7 @@
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
 ```
 
@@ -54,7 +54,7 @@ cargo test --locked -p orange-media-worker --test interop recording::avc_ingest:
 先在仓库根目录准备免安装包、包含 ffmpeg 和 ffprobe 的目录及未使用的临时目录。以下命令使用测试图、合成测试音和本机回环接收端。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/timer-095).FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked -p orange-streaming --bin orange-streaming -- --include-ignored --test-threads=1 --nocapture production::tests::timed:: relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
@@ -124,7 +124,7 @@ node tools/test-support/end-timer.mjs $env:ORANGE_OUTPUT_TEST_HOME
 使用本地合成节目和三个独立媒体进程分别接收横屏、竖屏和转推。下列命令在已准备好 FFmpeg 的 Windows 项目目录运行，不使用真实平台。第一组实际重建工作台，验证未确认时没有连接、重接后继续录像、选路、停止、恢复和过期操作拒绝。第二组核对先停录后推流、再开录时保持原连接。最后用独立解码器检查第一组五份文件。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/deferred-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::deferred:: --include-ignored --test-threads=1 --nocapture
@@ -165,7 +165,7 @@ node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 ### 转场预演
 
-在独立工作台打开「录制与推流 → 本机场景 → 转场预演…」。开播前和播出时都能使用。预演不切换节目，不启动新采集或输出。已有节目与采集继续运行。外部 RTMP 直转仍在上游切场。
+在独立工作台打开「录制与推流 → 本机场景 → 转场预演…」。Windows 房间请打开「直播中控 → 场景制作」，在场景编辑区下方点「转场预演…」。开播前和播出时都能使用。预演不切换节目，不启动新采集或输出。已有节目与采集继续运行。外部 RTMP 直转仍在上游切场。
 
 1. 选择两个已保存的场景，也可选择示例全屏或画中画。用「交换」检查反方向。横竖屏同时显示，蓝色代表采集，橙色代表形象，绿色代表视频。勾选「读取本地视频首帧」可用导入的 MP4 首帧代替视频色块。预演使用静态画面，不播放声音。
 2. 选择切入效果。除直接切换外，时长为 120 至 2000 毫秒，步长 40 毫秒。点击「播放预演」、暂停、循环或拖动帧滑块。可逐帧检查边缘和效果终点。预演窗口打开时暂停 F9 切场快捷键。
@@ -176,11 +176,11 @@ node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 ### 预载下一场景
 
-在独立工作台使用本机场景开播后，先编辑下一场景。在「节目监看」下方点「预载预览素材」。媒体进程会提前载入两种画幅的图文、音视频首帧及当前场次已配置的角色。原节目继续，预载本身不会切场，也不会打开新的采集设备。预览中已选设备仍按原设置采集。
+使用本机场景开始录制或推流，编辑好下一场景。在独立工作台的「节目监看」下方或 Windows 房间的「直播中控」中点「预载预览素材」。媒体进程会提前载入两种画幅的图文、音视频首帧及当前场次已配置的角色。原节目继续，预载本身不会切场，也不会打开新的采集设备。预览中已选设备仍按原设置采集。
 
-- 显示「素材已预载」后，核对预览，选择转场，再点「切到预览」或按 F9。采集设备要在切入时重新检查，角色渲染器也需要可用的新画面。切入前检查失败时保留原节目。
-- 每个独立房间一次只能预载一个场景。预载完成后最多保留 60 秒。更换预览、改变图层或重新绑定设备后，F9 不能把原先预载的内容切入。可回到完全相同的预览，或点「取消预载」再重新准备。
-- 尚未确认自动切场时，备用状态变化、切入其他场景、转入后台或超时都会使预载失效。出现失效提示时请取消后重试。需要立即遮挡时仍可按 F6。外部 RTMP 由上游切场。
+- 显示「素材已预载」后，核对预览，选择转场，再点「切到预览」（Windows 房间为「切到直播」）或按 F9。采集设备要在切入时重新检查，角色渲染器也需要可用的新画面。切入前检查失败时保留原节目。
+- 每间房一次只能预载一个场景。预载完成后最多保留 60 秒。更换预览、改变图层或重新绑定设备后，F9 不能把原先预载的内容切入。可回到完全相同的预览，或点「取消预载」再重新准备。
+- 备用状态变化、切入其他场景或超时会使普通预载失效。独立工作台转入后台也会清除普通预载。Windows 房间重新打开中控后若提示另有预载，请先核对并取消，再自行准备。出现失效提示时请取消后重试。需要立即遮挡时仍可按 F6。外部 RTMP 由上游切场。
 
 未选择预载时也可直接切场。预载涉及额外的解码器和内存，结束或取消后会释放未使用的资源。选择预载后仍可以更改转场类型和时长。预载的本地媒体不会从等待时间开始播放。转场共用的循环文件沿用原有的连续播放规则。
 
@@ -248,7 +248,7 @@ cargo test -p orange-streaming production::tests::preload:: -- --ignored --nocap
 以下用例使用内置角色、色块场景、合成短音和本机收流端。Windows 窗口用例只采集测试程序自己创建的色块窗口。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/rotation-097).FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
@@ -269,11 +269,13 @@ cargo test --locked -p orange-media-worker --test interop capture::playlist_stop
 
 例如，想让开场片播完后自动切到演示画面，可以先把开场片放在正在播出的场景里，再到预览准备演示画面。
 
-1. 在「独立场景制作 → 录制与推流」里点「预载预览素材」。显示「素材已预载」后，选择直接切换、交叉淡化、淡出到黑场或擦除。
+1. 在独立工作台的「录制与推流」或 Windows 房间的「直播中控」里点「预载预览素材」。显示「素材已预载」后，选择直接切换、交叉淡化、淡出到黑场或擦除。
 2. 在「自动切场」旁选择「确认后计时」并填写秒数，或选择播出中的「计时器 #… 归零」直接沿用画面剩余时间。也可选「图层 #… 播完」，适用于未播完且关闭循环的本地视频或音频。可以先暂停该媒体，安排好后再继续播放。
-3. 点「安排切场…」，核对场景、转场、等待条件和设备。**点「确认自动切场」就会接入待切画面所用的采集设备。** 待切画面和声音在切入前不会输出。请等顶栏显示待切场景编号，确认安排生效。
+3. 点「安排切场…」，核对场景、转场、等待条件和设备。**点「确认自动切场」就会接入待切画面所用的采集设备。** 待切画面和声音在切入前不会输出。请核对待切场景编号与等待条件，确认安排生效。
 4. 待切内容按确认时的预览锁定。后续编辑不改变它。可以点「立即切入已安排场景」提前执行，或点「取消自动切场」后再准备其他内容。等待期间 F9 不会替换这份安排。
 5. 「确认后计时」从媒体进程接入来源、接受安排时开始，按节目时钟运行。按片尾切换会等待播放恢复，重新播放后按新的结束位置执行。打开循环、媒体报错或进入备用都将取消片尾安排。进入备用也会取消倒计时切场，恢复主节目时不会补切。
+
+Windows 房间在 0.2.162 或更新的媒体进程中支持预载和单次自动切场。「总览」会显示各房间最近记录的待切场景或轮播进度。记录过期或不完整时不显示安排，实际状态以直播中控为准。
 
 单次自动切场只安排下一次切入。连续安排多个场景请使用「场景轮播」。普通预载有 60 秒期限，确认生效后的安排会保留到执行、取消或下播。转入后台后已确认的安排继续执行，待切设备也会保持接入。若不希望后台切场，请先取消并核对状态。切入前如发现目标不可用，原场景继续。外部 RTMP 直转仍由上游切场。
 
@@ -282,7 +284,7 @@ cargo test --locked -p orange-media-worker --test interop capture::playlist_stop
 在仓库根目录运行下面的命令，使用未占用的测试目录。操作测试覆盖手动提前、备用取消、旧指令失效和 2D 主持人。双路测试还需要 FFmpeg 和 ffprobe。Windows 的最后一项只采集专门创建的测试色块窗口。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/automatic-096).FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
@@ -397,7 +399,7 @@ Windows 独立工作台默认不保存推流目标。在「录制与推流」里
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -480,7 +482,7 @@ node tools/test-support/recording-review.mjs "$env:ORANGE_OUTPUT_TEST_HOME/revie
 复验会操作工作台中的逐帧按钮、起音查找和复制报告，再以 FFmpeg 对照实际闪帧和音频采样。另可用以下命令生成 25、30 fps 各一份已知时差的录像，先保持同步，再分别将测试音和画面延迟 200 ms。每个标记都与独立解码的闪光时间和起音对比，同时检查定位区间内每一帧的显示时间。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/marks-$([guid]::NewGuid())").FullName
 cargo test --locked -p orange-media-worker --test interop calibration::mp4_reference_measures_both_directions_and_live_adjustment -- --ignored --exact --nocapture
 ```
@@ -575,7 +577,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```

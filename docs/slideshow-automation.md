@@ -1,6 +1,6 @@
 # Switch scenes when a slideshow finishes
 
-Orange Streaming 0.2.136 lets a finite [slideshow layer](slideshows.md) determine when to take the next scene. The independent studio can also use the end of a presentation as the final condition of a show. See the [operator steps](../packaging/windows/studio.md#图片播完后切场).
+Orange Streaming 0.2.136 lets a finite [slideshow layer](slideshows.md) determine when to take the next scene. Both the independent studio and [Windows rooms](room-switching.md) can use a finite slideshow to trigger a switch or end a playlist. See the [operator steps](../packaging/windows/studio.md#图片播完后切场).
 
 ## Prepare an ending
 
@@ -57,7 +57,7 @@ Use an isolated test directory with the packaged Windows worker and FFmpeg.
 cargo test --locked --workspace -- slideshow_end
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- slideshow::automation:: --ignored --test-threads=1 --nocapture

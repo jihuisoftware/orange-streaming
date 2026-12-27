@@ -5,11 +5,11 @@ use crate::{
     production::{
         chat::cards::card_pixels,
         playlist::preset::Preset,
-        tests::{finish, listen, movies, path},
+        tests::{finish, movies, path},
     },
     relay::{
-        Action, Canvas, Mix, Platform, Recording, Scene, StartSource, Target,
-        live_tests::{Session, click, port},
+        Action, Scene,
+        live_tests::{Session, click, local_scene, manager},
     },
 };
 use orange_program::scene::{Deck, card::deck::Deck as Cards};
@@ -206,74 +206,13 @@ fn exercise(voice: bool) {
         assert!(scene_bytes > 65536);
     }
     db.save_scenes(&mut room, &deck).unwrap();
-    let manager = Manager {
-        executable: path("ORANGE_TEST_MEDIA_WORKER"),
-        input: "127.0.0.1:0".parse().unwrap(),
-        address: port(),
-        token: crate::secrets::token().unwrap(),
-        ingest_key: "local".into(),
-    };
-    let id = crate::secrets::token().unwrap();
+    let manager = manager();
     let mut intro = Scene::new(3, "Intro".to_owned());
     intro.background = [6, 9, 12];
     intro.tone = false;
-    let source = StartSource::Scene(intro, None);
-    let session = orange_sessions::Launch {
-        id: id.clone(),
-        room_id: room.id,
-        revision: room.revision,
-        title: "Playlist".into(),
-        actor_key: "scene".into(),
-    };
-    let recording: Recording = serde_json::from_value(
-        json!({"directory":dir,"canvas":"landscape","container":"mp4","segment_seconds":120}),
-    )
-    .unwrap();
-    let mut sinks = vec![];
-    let mut targets = vec![];
-    for (i, (name, platform, canvas)) in [
-        ("one", Platform::Youtube, Canvas::Landscape),
-        ("two", Platform::Twitch, Canvas::Portrait),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        if !live {
-            continue;
-        }
-        let address = port().to_string();
-        sinks.push(listen(&dir, &address, name));
-        targets.push((
-            format!("output-{}", i + 1),
-            Target {
-                trust_anchor: None,
-                combined: String::new(),
-                canvas,
-                platform,
-                server: format!("rtmp://{address}/live"),
-                key: "studio-check".into(),
-            },
-        ));
-    }
-    manager
-        .start(
-            targets,
-            source,
-            Some(session),
-            Some(recording),
-            Some(Mix::default()),
-            None,
-        )
-        .unwrap()
-        .unwrap();
-    let mut run = Session(&manager, id.clone());
-    let initial = run.wait(|s| {
-        s.card["room_lease"] == true
-            && s.destinations.len() == if live { 2 } else { 0 }
-            && s.destinations.iter().all(|d| d.current(0).is_some())
-            && s.recording["duration_ms"].as_u64().unwrap_or(0) > 1050
-    });
-
+    let (mut run, mut sinks, initial) =
+        local_scene(&manager, &dir, room.id, room.revision, intro, live);
+    let id = run.1.clone();
     assert_eq!(initial.scene["playlist_version"], 1);
     let root = orange_sessions::user_data().unwrap();
     let opts = Some(&run);
@@ -308,6 +247,13 @@ fn exercise(voice: bool) {
             later.scene["playlist"]["remaining_ms"]
         );
         pause_samples = time(&later) - time(&paused);
+        let overview = orange_sessions::running(&root).unwrap();
+        assert!(overview.iter().any(|r| {
+            r.id == room.id
+                && r.scene_plan
+                    .as_ref()
+                    .is_some_and(|p| p.contains("已暂停轮播"))
+        }));
         op = Operator::open(&db, &manager);
         op.press(opts, "继续轮播");
         op.wait(&run, |s| s.scene["playlist"]["paused"] == false);

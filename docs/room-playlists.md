@@ -2,6 +2,8 @@
 
 From Orange Streaming 0.2.161 a Windows room can run up to 32 scene entries, including repeats. The media worker prepares one successor at a time. A local recording is enough to rehearse. Neither a viewer account nor a model is needed. This feature applies to **直播中控 → 场景制作**. Full-screen actor broadcasts, external RTMP relays and supervised team jobs keep their existing controls.
 
+For a [single scheduled take](room-switching.md), stop the playlist before preloading another scene. The operator can check the most recent playlist step in the room overview.
+
 ## Run a local rehearsal
 
 1. Prepare at least two scenes with clearly different backgrounds. Save changes and review both canvas layouts. If the scenes contain a presenter, reserve that exact actor for the show. Check all device bindings before confirmation. The next scene can open a capture source before it goes on air.
@@ -32,7 +34,7 @@ Use a fresh PowerShell session with FFmpeg available at the example path or adju
 cargo test --locked --workspace -q -- room_playlist production::playlist:: scenes::playlist::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     foreach ($test in 'windows_room_playlist_handoff_and_autonomous_finish', 'windows_room_playlist_reads_only_the_approved_cards') {
