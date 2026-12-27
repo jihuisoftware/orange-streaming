@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.149 Source cropping
+
+[Source 7cf384d](https://github.com/jihuisoftware/orange-streaming/commit/7cf384d1c3d206db02fc9707008ce9848d0b2b04) · [Guide and reproduction](source-cropping.md) · [Windows measurements and hashes](evidence/windows-0.2.149-source-cropping.json)
+
+- The studio and Windows room can frame bitmap inputs on the composited draft. Operators can move a crop, adjust individual edges or corners, or start with the layer's aspect ratio or a preset. Preview shows the result before committing one edit. The existing scene format preserves both canvas layouts.
+- Mapping tests exercised all quarter turns, mirror and flip combinations, existing crops and minimum dimensions. Editor tests checked selection in either direction, pan, resize, a simulated source resolution change, an orientation switch, Escape, layer locking, undo, redo and reopening. Crop edges round to the nearest source unit. Mask edges still round outwards.
+- The 25 fps run used an MP4 with a test tone. The 30 fps run used a still PNG with silent output. Both included landscape and rotated portrait crops, a scene package round trip, preloading and a confirmed take. A premature F9 did not change the programme. Both RTMP receivers and the clean recording switched on the expected frame. Across 648 decoded frames the test found no exposed red marker pixels. Maximum mask edge error was 0.97 px at 320 × 180 or 180 × 320. The six outputs contained 1113 AAC packets. Maximum deviation from nominal audio or video cadence was 667 µs.
+- Windows x64 passed 834 default Rust tests (254 ignored), 4 Node tests and 19 additional integration tests. Formatting and strict Clippy passed on Windows and both Mac architectures were cross-checked. The Windows portable build, unsigned MSI and node ZIP were built and checked.
+- A crop changes framing only. The original media can still travel in a package. Physical cameras, windows and displays, real provider playback, endurance, signing, installation and native macOS execution remain open.
+
 ## 2026-12-27 · 0.2.148 Canvas editing
 
 [Source 586ac21](https://github.com/jihuisoftware/orange-streaming/commit/586ac21344700d828f356b417e1ebd38ec6a1676) · [Guide and reproduction](canvas-editing.md) · [Windows measurements and hashes](evidence/windows-0.2.148-canvas-editing.json)
