@@ -61,7 +61,12 @@ impl Update {
             let n = tag["number"].as_i64().filter(|n| *n > 0)?;
             let target = tag["target"].as_u64().filter(|n| (1..=16).contains(n))?;
             let connection = tag["connection"].as_i64().filter(|n| *n > 0)?;
-            Some((n, format!("target-{target}"), connection))
+            let prefix = match tag.get("room_output") {
+                None | Some(Value::Bool(false)) => "target",
+                Some(Value::Bool(true)) => "output",
+                _ => return None,
+            };
+            Some((n, format!("{prefix}-{target}"), connection))
         } else {
             None
         };

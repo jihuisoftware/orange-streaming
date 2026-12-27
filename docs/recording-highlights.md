@@ -32,7 +32,7 @@ From the workspace root on Windows, put FFmpeg and FFprobe on the path for the i
 cargo test --locked --workspace --lib -- recording::recovery
 cargo test --locked --workspace --bin orange-streaming -- history::review::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.157/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.158/orange-media-worker.exe).Path
 $env:ORANGE_TEST_HIGHLIGHT_DIR = (New-Item -ItemType Directory -Path "target/highlights-$([guid]::NewGuid())").FullName
 cargo test --locked --workspace --test interop -- recording::mp4::highlight:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- history::review::highlight::tests::export_from_review_marks_and_reopen_in_the_native_player --ignored --exact --test-threads=1 --nocapture

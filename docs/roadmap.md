@@ -292,6 +292,8 @@
 
 **0.2.157** · The Windows room desk uses the same [voice controls](voice-input.md#windows-rooms) for a full-screen presenter and an avatar layer. The operator can warm a model before broadcast, review a transcript and opt in to release-triggered questions. The media worker checks the current renderer, session, approval policy and turn before accepting automatic submissions.
 
+**0.2.158** · The [Windows room inbox](room-comments.md) shares the independent studio’s comment collectors and shortlist. Each selected reply stays bound to its session, source output and connection. Review requires the original selection to remain available. History retains the source and local answer number.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

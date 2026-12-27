@@ -11,7 +11,10 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+mod comments;
 mod handoff;
+#[cfg(test)]
+mod live_tests;
 mod mixer;
 mod pattern;
 mod preflight;
@@ -204,6 +207,12 @@ struct Snapshot {
     dictation_timing: Value,
     #[serde(default)]
     voice_input: Value,
+    #[serde(default)]
+    room_comments: Value,
+    #[serde(default)]
+    manual_answer_version: Option<u64>,
+    #[serde(default)]
+    answer_sources_version: Option<u64>,
     source_error: Option<String>,
     destinations: Vec<Output>,
 }
@@ -634,6 +643,7 @@ pub struct Relay {
     input: SocketAddr,
     inspecting: bool,
     mic: voice::Panel,
+    comments: comments::Panel,
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
     model: crate::production::host::RoomModel,
@@ -661,6 +671,9 @@ impl Relay {
                 .is_some_and(|s| s.session_id.is_some())
     }
     pub fn cancel_input(&mut self) {
+        self.comments.close();
+        self.review_id = None;
+        self.review_text.clear();
         if let Some(editor) = &mut self.scenes {
             editor.stop_preview();
         }
@@ -736,6 +749,7 @@ impl Relay {
             input: manager.input,
             inspecting: false,
             mic: voice::Panel::new(manager),
+            comments: comments::Panel::new(manager),
             preview: None,
             question: String::new(),
             model: crate::production::host::RoomModel::for_room(rehearsal_model),
@@ -858,6 +872,10 @@ impl Relay {
                 Err(e) => self.error = e.to_string(),
             }
         }
+        self.comments.poll(
+            self.snapshot.as_ref().filter(|_| !self.closing),
+            &room.rundown.materials,
+        );
         let interval = if self.mic.listening() {
             Duration::from_millis(40)
         } else if self
@@ -1039,6 +1057,14 @@ impl Relay {
                 );
             }
             let mut action = self.recording.controls(ui, snapshot, generated, self.busy);
+            let can_select = !human
+                && !self.closing
+                && self.end.is_none()
+                && !self.mic.listening()
+                && action.is_none()
+                && (!self.busy || self.inspecting);
+            self.comments
+                .show(ui, snapshot, can_select, self.model.last_warm());
             crate::production::gestures::script(ui, snapshot.gesture_cue);
             if let (Some(session), Some(gesture)) =
                 (snapshot.session_id.as_deref(), snapshot.gesture)
@@ -1461,6 +1487,14 @@ impl Relay {
                     }
                 });
                 if let Some(state) = snapshot.cue["state"].as_str() {
+                    if let Some(number) = snapshot.cue["comment"]["number"].as_u64()
+                        && state != "awaiting_review"
+                    {
+                        ui.strong(format!(
+                            "目标 {} · 观众选答 #{number}",
+                            snapshot.cue["comment"]["target"]
+                        ));
+                    }
                     ui.label(match state {
                         "thinking" => "正在等待本机模型回答",
                         "synthesizing" => "正在合成语音",
@@ -1485,29 +1519,18 @@ impl Relay {
                         self.review_id = Some(id);
                         self.review_text = snapshot.cue["draft"].as_str().unwrap_or("").into();
                     }
-                    ui.label("待审核回答");
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.review_text)
-                            .desired_rows(3)
-                            .char_limit(2000),
-                    );
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(
-                                !self.busy && !self.review_text.trim().is_empty(),
-                                egui::Button::new("批准并播出"),
-                            )
-                            .clicked()
-                        {
-                            action = Some(Action::Review(id, Some(self.review_text.trim().into())));
-                        }
-                        if ui
-                            .add_enabled(!self.busy, egui::Button::new("丢弃回答"))
-                            .clicked()
-                        {
-                            action = Some(Action::Review(id, None));
-                        }
-                    });
+                    if let Some(review) = self.comments.review(
+                        ui,
+                        snapshot,
+                        id,
+                        self.busy || action.is_some(),
+                        &mut self.review_text,
+                    ) {
+                        action = Some(review);
+                    }
+                } else {
+                    self.review_id = None;
+                    self.review_text.clear();
                 }
                 if let Some(refs) = snapshot.cue["material_refs"].as_array()
                     && !refs.is_empty()

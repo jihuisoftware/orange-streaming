@@ -3,6 +3,12 @@ use super::*;
 
 const PAGE: usize = 80;
 
+#[derive(Clone, Copy)]
+pub(crate) struct Presenter<'a> {
+    pub revision: Option<u64>,
+    pub warmed: Option<(&'a str, std::time::Duration)>,
+}
+
 impl Desk {
     pub(in crate::production) fn show(
         &mut self,
@@ -10,6 +16,19 @@ impl Desk {
         s: &Value,
         run: &Run,
         speaker: Option<&Live>,
+    ) {
+        let presenter = speaker.map(|host| Presenter {
+            revision: host.selection_revision(s),
+            warmed: host.last_warm(),
+        });
+        self.show_with(ui, s, presenter, |cmd| run.try_command(cmd));
+    }
+    pub(crate) fn show_with(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        speaker: Option<Presenter<'_>>,
+        send: impl FnOnce(Value) -> bool,
     ) {
         if self.sources.is_empty() {
             return;
@@ -32,7 +51,7 @@ impl Desk {
                     return;
                 }
                 if let Some(host) = speaker {
-                    if let Some((name, age)) = host.last_warm() {
+                    if let Some((name, age)) = host.warmed {
                         ui.horizontal_wrapped(|ui| {
                             ui.weak(format!(
                                 "{} 秒前预热过 {name}，服务可能已卸载模型。",
@@ -43,7 +62,7 @@ impl Desk {
                             }
                         });
                     } else {
-                        ui.weak("首次载入模型可能导致回答超时。可先在「本机模型问答」中预热。");
+                        ui.weak("首次载入模型可能导致回答超时。可先在问答区预热。");
                     }
                     ui.add(
                         egui::TextEdit::singleline(&mut self.model)
@@ -52,7 +71,7 @@ impl Desk {
                     );
                     ui.weak("「生成待审回答」会将选中的问题交给本机模型。评论回答必须先审核，未批准不会播出。");
                     if s["manual_answer_version"] == 1 {
-                        ui.weak("选择「人工拟答」后，在上方主持区写答复或选择已审核话术，无需模型。");
+                        ui.weak("选择「人工拟答」后，在主持区写答复或选择已审核话术，无需模型。");
                     }
                 } else {
                     ui.weak(if s["card"].is_object() {
@@ -63,8 +82,8 @@ impl Desk {
                 }
 
                 if self.picking.is_some() {
-                    let revision = speaker.and_then(|v| v.selection_revision(s));
-                    self.picker_ui(ui, s, revision, |cmd| run.try_command(cmd));
+                    let revision = speaker.and_then(|v| v.revision);
+                    self.picker_ui(ui, s, revision, send);
                     return;
                 }
                 if let Some((id, pick)) = self.audience(ui, s, speaker) {
@@ -75,15 +94,15 @@ impl Desk {
                             }
                         }
                         AudienceAction::Manual => {
-                            if let Some(rev) = speaker.and_then(|v| v.selection_revision(s))
-                                && let Err(e) = self.select_answer(id, s, rev, AnswerMode::Operator, |cmd| run.try_command(cmd))
+                            if let Some(rev) = speaker.and_then(|v| v.revision)
+                                && let Err(e) = self.select_answer(id, s, rev, AnswerMode::Operator, send)
                             {
                                 self.note = e.into();
                             }
                         }
                         AudienceAction::Answer => {
-                            if let Some(speaker) = speaker
-                                && let Err(e) = self.pick(id, s, run, speaker)
+                            if let Some(rev) = speaker.and_then(|v|v.revision)
+                                && let Err(e) = self.submit(id, s, rev, send)
                             {
                                 self.note = e.into();
                             }
@@ -273,7 +292,7 @@ impl Desk {
         &mut self,
         ui: &mut egui::Ui,
         s: &Value,
-        speaker: Option<&Live>,
+        speaker: Option<Presenter<'_>>,
     ) -> Option<(RowId, AudienceAction)> {
         ui.horizontal_wrapped(|ui| {
             if self.sources.len() > 1
@@ -300,7 +319,7 @@ impl Desk {
             self.page = 0;
         }
         let filtered = self.only_focused || !self.filter.trim().is_empty();
-        let ready = speaker.is_some_and(|v| v.selection_revision(s).is_some()) && !self.busy();
+        let ready = speaker.is_some_and(|v| v.revision.is_some()) && !self.busy();
         let model = !self.model.trim().is_empty() && self.model.trim().len() <= 256;
         let mut page = self.page;
         let rows = self.rows();

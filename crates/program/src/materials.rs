@@ -154,6 +154,13 @@ impl Catalog {
         }
         Ok(())
     }
+    /// Bind a room desk to the same ordered, approved cards as its worker.
+    /// Only this digest crosses the control connection on reattachment.
+    pub fn broadcast_digest(&self) -> String {
+        let cards = self.cards.iter().filter(|c| c.approved).collect::<Vec<_>>();
+        let bytes = serde_json::to_vec(&cards).expect("serializable material cards");
+        format!("{:x}", Sha256::digest(bytes))
+    }
     pub fn published(&self) -> Self {
         Self {
             cards: self.cards.iter().filter(|c| c.approved).cloned().collect(),

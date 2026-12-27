@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.157 交付状态
+# Orange Streaming · 0.2.158 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.158 adds [YouTube and Twitch moderation to Windows rooms](room-comments.md). The desk can filter and shortlist comments without a presenter. A live presenter can read an approved operator reply or a reviewed model draft. Real channel trials remain open. No room or database migration is required.
 
 Version 0.2.157 extends [protected voice questions](voice-input.md#windows-rooms) to Windows rooms with full-screen presenters or avatar layers. Both the independent studio and the room desk now offer local model warm-up, draft review and opt-in submission on release. The room format and team schema 24 remain unchanged.
 
@@ -147,7 +149,7 @@ Version 0.2.100 adds [post-show review of individual replies](answer-replay.md).
 | 交付范围 | 要补的开发或集成 | 正式验收需要的证据 |
 |---|---|---|
 | Windows 个人首发，M0–M5 | 完成目标设备兼容性修复、签名发行和用户操作手册复核 | 干净环境安装、升级与恢复。摄像头和音频设备拔插、回声、权限、慢盘及满盘。用真实设备分别跑通普通直播与角色混播 |
-| 平台与互动，M4、M9 | 确定两个获授权的首发平台，按授权能力补齐评论和状态适配。独立工作台可[同时读取 YouTube 和 Twitch 评论](studio-output.md#同时管理多个聊天室)并分别查询开播状态，仍需真实频道联调，尚未指定首发平台 | 两个不同平台同时试播 4 小时，核对观看端和单路恢复。至少一个平台完成真实留言、选答、审核、播报和回看 |
+| 平台与互动，M4、M9 | 确定两个获授权的首发平台，按授权能力补齐评论和状态适配。独立工作台和 Windows 房间可[同时读取 YouTube 和 Twitch 评论](studio-output.md#同时管理多个聊天室)并分别查询开播状态，仍需真实频道联调，尚未指定首发平台 | 两个不同平台同时试播 4 小时，核对观看端和单路恢复。至少一个平台完成真实留言、选答、审核、播报和回看 |
 | 中文交互与角色，M2、M3、M8 | 确定发布所用模型、音色和硬件组合，按实测改进时延和接管 | 用真实语音输入和 2D、GLB、VRM 核验。预热后首音频 P95 ≤ 3 秒，打断后旧回答停止 P95 ≤ 250 ms，混播背景声连续 |
 | 团队完整版，M6–M10 | 完成实际节点部署、调度与故障恢复联调，复核计量、配额和隔离 | 两团队、两房间、两台独立节点、四路输出连续 24 小时。故障期间健康路持续、无重复发送、账单不重复。节点确认失联后 90 秒内恢复或出现备用画面 |
 | macOS 后续发行 | 验证旧 Windows 房间移交、共享团队界面和按键语音提问，完成原生应用签名与公证 | Mac 实机安装升级、权限拒绝与恢复、普通直播和角色混播、平台与长播。使用自定义素材和真实设备复核场景往返。固定测试场景与旧房间已完成[跨系统往返](https://github.com/jihuisoftware/orange-streaming/actions/runs/51259975048/job/158347075294) |

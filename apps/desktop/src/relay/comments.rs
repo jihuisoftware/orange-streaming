@@ -1,0 +1,322 @@
+//! A Windows room owns its collectors only while this desk is present.
+//! The playout process owns the selection sequence across reconnects.
+use super::{Action, Manager, Snapshot, request};
+use crate::production::chat::{Desk, Presenter};
+use eframe::egui;
+use orange_program::materials::Catalog;
+use serde_json::{Value, json};
+use std::{net::SocketAddr, sync::mpsc, time::Duration};
+
+#[cfg(test)]
+mod tests;
+
+pub(super) struct Panel {
+    address: SocketAddr,
+    token: String,
+    active: Option<Session>,
+}
+struct Session {
+    id: String,
+    desk: Desk,
+    control: Control,
+    catalog_changed: bool,
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.desk.release_with(|cmd| self.control.send(cmd));
+    }
+}
+
+// One FIFO for submissions and removals. A quick deletion cannot overtake
+// a slow selection. Only the matching local acknowledgement can authorize
+// review or withdrawal, even if another desk used the same sequence number.
+type Ack = (u64, u64);
+struct Control {
+    commands: mpsc::SyncSender<Value>,
+    replies: mpsc::Receiver<Result<Ack, &'static str>>,
+    accepted: Option<Ack>,
+    error: Option<&'static str>,
+}
+impl Control {
+    fn new(address: SocketAddr, token: String, session: String) -> Self {
+        let (commands, requests) = mpsc::sync_channel::<Value>(8);
+        let (send, replies) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut owner: Option<Ack> = None;
+            for mut cmd in requests {
+                let kind = cmd["command"].as_str().unwrap_or_default();
+                let withdrawal = kind == "withdraw_comment";
+                if withdrawal {
+                    if owner.is_none_or(|(n, _)| cmd["number"] != n) {
+                        continue;
+                    }
+                } else if !matches!(kind, "ask" | "prepare_answer")
+                    || cmd["comment"]["room_output"] != true
+                {
+                    continue;
+                }
+                let number = cmd["comment"]["number"].as_u64();
+                cmd["session_id"] = session.clone().into();
+                let reply = request(address, &token, cmd);
+                if withdrawal {
+                    if !reply.is_ok_and(|v| {
+                        v.is_some_and(|ack| owner.is_some_and(|(n, _)| ack["withdrawn"] == n))
+                    }) {
+                        let _ = send.send(Err("撤回未获确认，请核对本场播报并在必要时打断。"));
+                    }
+                    owner = None;
+                    continue;
+                }
+                owner = reply
+                    .ok()
+                    .flatten()
+                    .and_then(|r| Some((number?, r["generation"].as_u64()?)));
+                let _ = send.send(owner.ok_or("选答未获确认，请核对主持、评论和线路状态。"));
+            }
+        });
+        Self {
+            commands,
+            replies,
+            accepted: None,
+            error: None,
+        }
+    }
+    fn send(&mut self, cmd: Value) -> bool {
+        // A removal on another channel can reference an earlier choice.
+        // Do not clear the current review while the control thread ignores it.
+        let relevant = cmd["command"] != "withdraw_comment"
+            || self.accepted.is_none_or(|(n, _)| cmd["number"] == n);
+        if self.commands.try_send(cmd).is_err() {
+            return false;
+        }
+        if relevant {
+            self.accepted = None;
+            self.error = None;
+        }
+        true
+    }
+    fn tick(&mut self) {
+        while let Ok(reply) = self.replies.try_recv() {
+            match reply {
+                Ok(ack) => self.accepted = Some(ack),
+                Err(e) => {
+                    self.accepted = None;
+                    self.error = Some(e);
+                }
+            }
+        }
+    }
+}
+impl Snapshot {
+    fn comment_state(&self) -> Value {
+        let age = self.received.elapsed().as_millis() as u64;
+        let routes=self.destinations.iter().map(|d|json!({
+            "destination":d.destination,"enabled":d.enabled,"state":d.state,"connection":d.connection,
+            "progress_age_ms":d.progress_age_ms.map(|n|n.saturating_add(age))
+        })).collect::<Vec<_>>();
+        json!({
+            "session_id":self.session_id,"source":self.source,"mode":self.mode,
+            "room_comments":self.room_comments,
+            "manual_answer_version":self.manual_answer_version,"answer_sources_version":self.answer_sources_version,
+            "scene":{"version":self.scene["version"],"renderer_pid":self.scene["renderer_pid"],
+                "pending":self.scene["pending"],"host_present":self.scene["host_present"]},
+            "programme":{"renderer_pid":self.programme["renderer_pid"],"rendering":self.programme["rendering"]},
+            "cue":self.cue,"standby":self.standby,"handoff":self.handoff,"destinations":routes
+        })
+    }
+    fn selection_revision(&self) -> Option<u64> {
+        if self.mix["question_input"]["ticket"]
+            .as_u64()
+            .is_some_and(|id| id != 0)
+            || self.dialogue_memory["busy"] == true
+            || matches!(
+                self.cue["state"].as_str(),
+                Some("thinking" | "synthesizing" | "speaking" | "approved" | "awaiting_review")
+            )
+        {
+            return None;
+        }
+        self.voice_state()?;
+        Some(self.handoff?.revision)
+    }
+}
+impl Panel {
+    pub fn new(manager: &Manager) -> Self {
+        Self {
+            address: manager.address,
+            token: manager.token.clone(),
+            active: None,
+        }
+    }
+    pub fn close(&mut self) {
+        self.active = None;
+    }
+    pub fn poll(&mut self, s: Option<&Snapshot>, library: &Catalog) {
+        let Some(s) = s.filter(|s| {
+            s.room_comments["version"] == 1 && s.session_id.is_some() && s.source != "failed"
+        }) else {
+            self.close();
+            return;
+        };
+        let id = s.session_id.as_deref().unwrap();
+        if self.active.as_ref().is_none_or(|v| v.id != id) {
+            self.close();
+            let targets = s
+                .destinations
+                .iter()
+                .filter_map(|d| {
+                    let n = d
+                        .destination
+                        .strip_prefix("output-")?
+                        .parse::<usize>()
+                        .ok()?;
+                    (d.platform.studio_comments()
+                        && (1..=16).contains(&n)
+                        && d.destination == format!("output-{n}"))
+                    .then_some((n, d.platform))
+                })
+                .collect::<Vec<_>>();
+            if targets.is_empty() {
+                return;
+            }
+            let mut desk =
+                Desk::from_platforms(targets, s.room_comments["last"].as_u64().unwrap_or(0));
+            let mut catalog_changed = false;
+            if let Some(hash) = s.room_comments["catalog"].as_str() {
+                if library.broadcast_digest() == hash {
+                    desk.bind_materials(&library.cards);
+                } else {
+                    catalog_changed = true;
+                }
+            }
+            self.active = Some(Session {
+                id: id.into(),
+                desk,
+                control: Control::new(self.address, self.token.clone(), id.into()),
+                catalog_changed,
+            });
+        }
+        let session = self.active.as_mut().unwrap();
+        session.control.tick();
+        session
+            .desk
+            .poll(&s.comment_state(), false, |cmd| session.control.send(cmd));
+    }
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Snapshot,
+        enabled: bool,
+        warmed: Option<(&str, Duration)>,
+    ) {
+        let Some(session) = self
+            .active
+            .as_mut()
+            .filter(|v| Some(&v.id) == s.session_id.as_ref())
+        else {
+            return;
+        };
+        if let Some(error) = session.control.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
+        if session.catalog_changed {
+            ui.weak("房间资料与开播版本不同，本次接回不提供资料选择与快捷话术。");
+        }
+        let speaker = (s.manual_answer_version == Some(1)).then(|| Presenter {
+            revision: if enabled {
+                s.selection_revision()
+            } else {
+                None
+            },
+            warmed,
+        });
+        session
+            .desk
+            .show_with(ui, &s.comment_state(), speaker, |cmd| {
+                session.control.send(cmd)
+            });
+    }
+    fn answer_editor(&self, ui: &mut egui::Ui, s: &Snapshot, text: &mut String) -> bool {
+        let origin = &s.cue["comment"];
+        if origin.is_null() {
+            return true;
+        }
+        let Some(session) = self
+            .active
+            .as_ref()
+            .filter(|v| Some(&v.id) == s.session_id.as_ref())
+        else {
+            return false;
+        };
+        if origin["room_output"] != true
+            || !session
+                .control
+                .accepted
+                .is_some_and(|(n, g)| origin["number"] == n && s.cue["generation"] == g)
+        {
+            return false;
+        }
+        session.desk.answer_editor(ui, &s.comment_state(), text)
+    }
+    pub fn review(
+        &self,
+        ui: &mut egui::Ui,
+        s: &Snapshot,
+        id: u64,
+        busy: bool,
+        text: &mut String,
+    ) -> Option<Action> {
+        let comment = &s.cue["comment"];
+        if !comment.is_null() {
+            ui.strong(format!(
+                "目标 {} · 观众选答 #{}",
+                comment["target"], comment["number"]
+            ));
+        }
+        let available = s.received.elapsed() < Duration::from_secs(3)
+            && s.cue["review_remaining_ms"] != 0
+            && self.answer_editor(ui, s, text);
+        if !available {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "等待最新选答与原评论确认。已撤回、断线或超时的回答不能批准。",
+            );
+        } else {
+            if s.cue["manual"] == true {
+                ui.strong("人工拟答 · 不调用模型");
+            } else {
+                ui.label("待审核回答");
+            }
+            if let Some(ms) = s.cue["review_remaining_ms"].as_u64() {
+                ui.weak(format!("审核剩余 {} 秒", ms.div_ceil(1000)));
+            }
+            if !comment.is_null() {
+                ui.weak("批准后向所有节目目标播报，可能进入录像。不会在聊天室发帖。");
+            }
+            ui.add(
+                egui::TextEdit::multiline(text)
+                    .desired_rows(3)
+                    .char_limit(2000),
+            );
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    !busy && available && !text.trim().is_empty(),
+                    egui::Button::new("批准并播出"),
+                )
+                .clicked()
+            {
+                Some(Action::Review(id, Some(text.trim().into())))
+            } else if ui
+                .add_enabled(!busy, egui::Button::new("丢弃回答"))
+                .clicked()
+            {
+                Some(Action::Review(id, None))
+            } else {
+                None
+            }
+        })
+        .inner
+    }
+}

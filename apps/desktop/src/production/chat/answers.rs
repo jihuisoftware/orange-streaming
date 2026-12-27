@@ -119,7 +119,7 @@ fn choices(
         });
 }
 impl Desk {
-    pub(in crate::production) fn bind_materials(&mut self, cards: &[Card]) {
+    pub(crate) fn bind_materials(&mut self, cards: &[Card]) {
         self.picking = None;
         self.answer = None;
         self.library = Catalog {
@@ -147,12 +147,7 @@ impl Desk {
         }
     }
 
-    pub(in crate::production) fn answer_editor(
-        &self,
-        ui: &mut egui::Ui,
-        s: &Value,
-        text: &mut String,
-    ) -> bool {
+    pub(crate) fn answer_editor(&self, ui: &mut egui::Ui, s: &Value, text: &mut String) -> bool {
         let cue = &s["cue"];
         if !self.reviewable(cue) {
             return false;

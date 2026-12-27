@@ -150,11 +150,20 @@ impl Desk {
             || s["handoff"]["pending"] != false
             || s["standby"]["active"] != false
             || s["standby"]["pending"] != false
-            || s["scene"]["pending"] != false
-            || s["scene"]["host_present"] != true
+            || s["standby"]["fallback"] == true
         {
             return None;
         }
+        let (scene, renderer) = if s["mode"] == "native" && s["programme"]["rendering"] == true {
+            (0, s["programme"]["renderer_pid"].as_u64()?)
+        } else if s["scene"]["pending"] == false && s["scene"]["host_present"] == true {
+            (
+                s["scene"]["version"].as_u64()?,
+                s["scene"]["renderer_pid"].as_u64()?,
+            )
+        } else {
+            return None;
+        };
         let row = src
             .inbox
             .pending
@@ -166,9 +175,9 @@ impl Desk {
                 link: connection(s, id.target)?,
                 epoch: src.poll_epoch,
                 host: s["handoff"]["revision"].as_u64()?,
-                scene: s["scene"]["version"].as_u64()?,
+                scene,
                 standby: s["standby"]["revision"].as_u64()?,
-                renderer: s["scene"]["renderer_pid"].as_u64()?,
+                renderer,
             },
             row,
         ))

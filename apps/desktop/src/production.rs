@@ -4,7 +4,7 @@ mod automation;
 mod background;
 pub(crate) mod backup;
 pub(crate) mod capacity;
-mod chat;
+pub(crate) mod chat;
 pub(crate) use chat::cards::deck as card_deck;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;

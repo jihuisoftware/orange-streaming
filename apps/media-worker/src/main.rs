@@ -378,7 +378,7 @@ fn snapshot(
                 s["cue"]["review_remaining_ms"] =
                     voice.review_remaining_ms(id).unwrap_or_default().into();
             }
-            if independent() && room.local_handoff {
+            if room.local_handoff {
                 s["manual_answer_version"] = 1.into();
                 s["answer_sources_version"] = 1.into();
             }
@@ -392,6 +392,14 @@ fn snapshot(
                     serde_json::json!({"version":1,"review":host.rundown.review_answers});
             }
         }
+    }
+    if !independent() && !supervisor::has_lease() && room.config.session.is_some() {
+        let voice = room.voice.as_ref().filter(|_| room.local_handoff);
+        s["room_comments"] = serde_json::json!({
+            "version":1,
+            "last":voice.map_or(0,|v|v.last_selection()),
+            "catalog":voice.map(|v|v.catalog_digest.as_str())
+        });
     }
     if room.config.mix.is_some() {
         s["mix"] = room.mixer.snapshot();
@@ -464,8 +472,9 @@ fn snapshot(
 }
 
 fn check_comment(room: &Room, tag: live_voice::Selection) -> Result<(), &'static str> {
-    let target = format!("target-{}", tag.target);
+    let target = tag.destination();
     if !room.local_handoff
+        || tag.room_output == independent()
         || tag.number == 0
         || tag.connection <= 0
         || !room
@@ -925,7 +934,7 @@ fn control(
         } => match room
             .voice
             .as_ref()
-            .filter(|_| independent() && !*stop.borrow())
+            .filter(|_| room.local_handoff && !*stop.borrow())
             .ok_or("no live presenter")
             .and_then(|v| {
                 check_comment(room, comment)?;
@@ -961,7 +970,7 @@ fn control(
                     check_comment(room, tag)?;
                 }
                 if sources.is_some()
-                    && (!independent()
+                    && (!room.local_handoff
                         || comment.is_none()
                         || audience
                         || dictation.is_some()

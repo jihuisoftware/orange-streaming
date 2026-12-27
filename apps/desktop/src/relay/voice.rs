@@ -18,7 +18,7 @@ pub(super) struct Panel {
     voice: Questions,
 }
 impl Snapshot {
-    fn voice_state(&self) -> Option<Value> {
+    pub(super) fn voice_state(&self) -> Option<Value> {
         if self.source != "publishing"
             || self.received.elapsed() >= Duration::from_secs(3)
             || !matches!(self.mode.as_str(), "native" | "scene")

@@ -20,13 +20,19 @@ use tokio::sync::watch;
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Selection {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub room_output: bool,
     pub number: u64,
     pub target: u8,
     pub connection: i64,
 }
 impl Selection {
+    pub fn destination(self) -> String {
+        let family = if self.room_output { "output" } else { "target" };
+        format!("{family}-{}", self.target)
+    }
     pub fn sending(self) -> bool {
-        monitor::connection_is_sending(&format!("target-{}", self.target), self.connection)
+        monitor::connection_is_sending(&self.destination(), self.connection)
     }
 }
 
@@ -179,6 +185,7 @@ impl State {
 
 pub struct Voice {
     materials: Arc<Catalog>,
+    pub catalog_digest: String,
     review_answers: bool,
     wait_limit: Duration,
     generation: Arc<AtomicU64>,
@@ -237,6 +244,7 @@ impl Voice {
             }
         });
         Ok(Self {
+            catalog_digest: materials.broadcast_digest(),
             materials,
             review_answers,
             wait_limit,
@@ -244,6 +252,9 @@ impl Voice {
             jobs,
             state,
         })
+    }
+    pub fn last_selection(&self) -> u64 {
+        self.state.lock().expect("live voice").last_selection
     }
     pub fn dictation_timing(&self) -> serde_json::Value {
         self.state.lock().expect("live voice").timings.last.clone()
@@ -942,6 +953,7 @@ mod tests {
         assert_eq!(s.history.len(), 6);
         assert_eq!(Origin::Operator.context(&s)[0].question, "提问2");
         let selection = Origin::Studio(Selection {
+            room_output: false,
             number: 1,
             target: 1,
             connection: 4,
@@ -984,6 +996,7 @@ mod tests {
         };
         let picks = cat.pick(&[0]).unwrap();
         let tag = Selection {
+            room_output: false,
             number: 2,
             target: 1,
             connection: 5,

@@ -68,7 +68,7 @@ impl Model {
     pub fn name(&self) -> &str {
         self.name.trim()
     }
-    pub(super) fn last_warm(&self) -> Option<(&str, Duration)> {
+    pub(crate) fn last_warm(&self) -> Option<(&str, Duration)> {
         let (name, _, at) = self.warmed.as_ref()?;
         (name == self.name() && self.can_ask()).then(|| (name.as_str(), at.elapsed()))
     }

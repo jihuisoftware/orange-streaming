@@ -5,6 +5,8 @@ pub(crate) mod cards;
 mod collector;
 mod inbox;
 mod panel;
+#[cfg(windows)]
+pub(crate) use panel::Presenter;
 mod sources;
 mod status;
 mod twitch;
@@ -29,7 +31,7 @@ fn now() -> i64 {
 /// Destinations are frozen at launch or recovered from the running worker.
 /// The presenter has only one voice, even with several active chat rooms.
 #[derive(Default)]
-pub(super) struct Desk {
+pub(crate) struct Desk {
     // Snapshot approved material once. Reattaching has no trusted local notebook.
     library: orange_program::materials::Catalog,
     answer: Option<answers::Selection>,
@@ -111,7 +113,11 @@ impl Default for Source {
     }
 }
 fn destination(snapshot: &Value, number: usize) -> Option<&Value> {
-    let id = format!("target-{number}");
+    let id = if snapshot["room_comments"]["version"] == 1 {
+        format!("output-{number}")
+    } else {
+        format!("target-{number}")
+    };
     snapshot["destinations"]
         .as_array()?
         .iter()
@@ -251,17 +257,29 @@ impl Source {
 
 impl Desk {
     pub(super) fn new(destinations: &[Destination], number: u64) -> Self {
+        Self::from_platforms(
+            destinations
+                .iter()
+                .enumerate()
+                .map(|(i, d)| (i + 1, d.platform)),
+            number,
+        )
+    }
+
+    pub(crate) fn from_platforms(
+        destinations: impl IntoIterator<Item = (usize, Platform)>,
+        number: u64,
+    ) -> Self {
         let start = now();
         let sources = destinations
-            .iter()
-            .enumerate()
-            .filter(|(_, d)| d.platform.studio_comments())
-            .map(|(i, d)| {
+            .into_iter()
+            .filter(|(i, p)| (1..=16).contains(i) && p.studio_comments())
+            .map(|(target, platform)| {
                 (
-                    i + 1,
+                    target,
                     Source {
-                        target: i + 1,
-                        platform: d.platform,
+                        target,
+                        platform,
                         start,
                         ..Default::default()
                     },
@@ -276,6 +294,39 @@ impl Desk {
         }
     }
 
+    #[cfg(all(test, windows))]
+    pub(crate) fn fixture_channel(
+        &mut self,
+        target: usize,
+        model: &str,
+    ) -> Box<dyn Fn(orange_youtube::Event)> {
+        self.model = model.into();
+        let (tx, rx) = tokio::sync::mpsc::channel(64);
+        let source = self.sources.get_mut(&target).unwrap();
+        let twitch = source.platform == Platform::Twitch;
+        source.video = "fixture-channel".into();
+        source.login = "fixture_local".into();
+        source.connect(Feed::new(rx).0);
+        if twitch {
+            tx.try_send(Update::Twitch(Notice::Ready)).unwrap();
+        }
+        Box::new(move |event| {
+            let update = if twitch {
+                Update::Twitch(Notice::Event(event))
+            } else {
+                Update::Page(orange_youtube::Page {
+                    channel: "fixture-channel".into(),
+                    chat: "fixture-chat".into(),
+                    next: None,
+                    wait_ms: 1250,
+                    ended: false,
+                    events: vec![event],
+                })
+            };
+            tx.try_send(update).unwrap();
+        })
+    }
+
     fn disconnect_all(&mut self) {
         self.answer = None;
         self.picking = None;
@@ -288,10 +339,16 @@ impl Desk {
     }
 
     pub(super) fn release(&mut self, run: &Run) -> Result<(), &'static str> {
+        self.release_with(|cmd| run.try_command(cmd))
+    }
+    pub(crate) fn release_with(
+        &mut self,
+        send: impl FnMut(Value) -> bool,
+    ) -> Result<(), &'static str> {
         self.disconnect_all();
         self.cards.release();
         self.polls = Default::default();
-        self.withdraw(|cmd| run.try_command(cmd))
+        self.withdraw(send)
     }
 
     // A late removal in A must never cancel the next selection in B.
@@ -339,7 +396,10 @@ impl Desk {
             editor,
         );
     }
-    fn poll(&mut self, s: &Value, stopping: bool, mut send: impl FnMut(Value) -> bool) {
+    pub(crate) fn poll(&mut self, s: &Value, stopping: bool, mut send: impl FnMut(Value) -> bool) {
+        if let Some(latest) = s["room_comments"]["last"].as_u64() {
+            self.number = self.number.max(latest);
+        }
         for source in self.sources.values_mut() {
             source.tick(s, stopping);
         }
@@ -395,6 +455,7 @@ impl Desk {
         self.pending.is_some() || self.sources.values().any(|v| v.inbox.withdraw.is_some())
     }
 
+    #[cfg(test)]
     fn pick(
         &mut self,
         id: RowId,
@@ -470,6 +531,9 @@ impl Desk {
         let number = self.number.checked_add(1).ok_or("本场选答编号已用完")?;
         let mut cmd = json!({"request_id":nonce()?,"host_revision":revision,
             "comment":{"target":target,"connection":connection,"number":number}});
+        if s["room_comments"]["version"] == 1 {
+            cmd["comment"]["room_output"] = true.into();
+        }
         if mode == AnswerMode::Operator {
             cmd["command"] = "prepare_answer".into();
         } else {
