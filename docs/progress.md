@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.161 Automated scene playlists in Windows rooms
+
+[Source ff373d2](https://github.com/jihuisoftware/orange-streaming/commit/ff373d228693958914eff80de06b5207e5b487a7) · [Operator workflow and reproduction](room-playlists.md) · [Local measurements and hashes](evidence/windows-0.2.161-room-playlists.json)
+
+- A Windows room can save and run a scene playlist with up to 32 entries. The desk supports fixed holds, layer end conditions, transitions, media fades, linked cards, optional narration and a separately approved final stop. Closing the Windows room desk leaves the confirmed run active. The operator can rejoin, pause, resume, advance or stop it.
+- Scene and card references are checked against the room database on save and final confirmation. Tests covered concurrent windows, switching rooms, stale settings, corrupt content, backup and restore, and handoff with a matching card deck. Portable settings exclude device bindings, text, narration permission and final-stop approval.
+- The first room saved and reopened its list, held a pause across desk reattachment for 1.32 seconds and advanced early. The desk cancelled automatic shutdown, stopped rotation and took a scene manually. The worker rejected a wrong session, a stale resume and an earlier run's stop. The 32-entry list expanded to 123456 bytes of scene objects. The monitor media gain reached 50 percent while the stream and recording controls stayed at 100 percent.
+- Two final lists ran after the operator panel was dropped. Each held a red scene for six seconds, switched to blue with an 800 ms push and stopped six seconds after the second transition completed. The archive recorded the expected final hold and shutdown. Both MP4s were complete. Both local RTMP connections remained on their first attempt.
+- Across 1633 decoded frames, 1120 background checks, 8 visible card samples and 16 blank samples passed. The recording-only room required separate approval for system narration. Its two spoken peaks were 28550 and 26844 in 16-bit PCM. The unvoiced programme stayed silent in the same windows.
+- Windows x64 passed 898 default Rust tests (273 ignored), 4 Node tests and 50 additional integration test executions. The regression covered independent studio playlists, moderation, voice and model review, card rotation, team recovery, external relay and same-host handoff. Formatting, strict Windows and Mac cross-target Clippy, portable checks and the node package comparison passed.
+- The tests used loopback receivers and isolated profiles on one machine. Native macOS execution, public channels, external viewers, physical devices, separate machines, prolonged operation, signing and installation remain unverified for this release.
+
 ## 2026-12-28 · 0.2.160 Saved card rotation in Windows scene rooms
 
 [Source ecfa8d0](https://github.com/jihuisoftware/orange-streaming/commit/ecfa8d0d5a3ff8e4ec94a05793f186e6dcf46d68) · [Windows desk and reproduction](room-graphics.md#rotate-prepared-cards) · [Measurements and hashes](evidence/windows-0.2.160-room-card-decks.json)
