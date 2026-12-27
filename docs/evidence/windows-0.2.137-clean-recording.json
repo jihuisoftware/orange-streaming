@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "version": "0.2.137",
+  "revision": "c4e6a70f40365f47711e0ddf19877cfe76033f41",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host, generated stills, synthetic test tone, packaged workers, FFmpeg loopback receivers, local Windows Mandarin speech service and built-in VRM presenter. Physical capture and drivers, public accounts, sustained operation, physical nodes, installation and upgrade, native Mac operation and cross-platform scene migration remain pending.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 765,
+      "failed": 0,
+      "ignored": 231
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 12,
+      "interop": {
+        "passed": 10,
+        "filters": [
+          "clean::clean_view_isolates",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "effects::blackout::",
+          "standby::emergency_covers_both_outputs_recording_and_monitor_until_confirmed",
+          "routing::private_recording_started_late_can_pause_resume_and_restart_without_leaking",
+          "routing::local_only_uses_recording_selection_with_no_publish_target",
+          "routing::instant::",
+          "recording::record_only_segments_pause_resume_and_history",
+          "transitions::four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock",
+          "slideshow::slideshow_transport_and_automatic_pages_follow_the_scene_clock"
+        ]
+      },
+      "desktop": {
+        "passed": 1,
+        "filters": [
+          "clean_view_recording_only_reopens_with_the_same_private_picture"
+        ]
+      },
+      "speech": {
+        "passed": 1,
+        "filters": [
+          "clean::clean_view_excludes"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "OrangeStreaming-0.2.137-x64.msi": "9c927caa97777612699f5e77a3e8624da7d4a252fd0c7bf5f33fbdfeed03b984",
+    "orange-avatar-worker.exe": "63da285b7cd5e3ad7a99f897631bc8805d805fa0524ae252128f920d94a71b3c",
+    "orange-media-worker.exe": "92f95f4b068b484eea1f1bf46102b4f4c33dfa58cbe8f31dac3e9b87e07465d3",
+    "portable.json": "22d12ec0d1efbfa9f0789d8e30cf98206039989d6007c6ec218b4ea3627b0d42",
+    "orange-team-server.exe": "584f11cdc0861f382f4c3affb21bd7e5f291ac565058cb78c9d0b30758219276",
+    "orange-streaming.exe": "2fd9448f6d6aa7b16315e4e892df1d7365bdb0f9a420abbe4f48f44995af6471",
+    "OrangeStreaming-Node-0.2.137-x64.zip": "6d5862685b7f2b10447c5d20f10442e7ab35c8cbf97d27be921e03a5834d852f"
+  },
+  "method": "apps/media-worker/tests/interop/clean.rs compares marked graphics, transitions, cards, standby, a source exclusion, private audio, replay files and restarted recordings. A separate speech trial checks public captions and titles against the clean file and checks model credit on both pictures. apps/desktop/src/production/tests/clean.rs uses the recording-only path and reattaches after backgrounding. Counts for public and local frames cover the shared-canvas trials only. The desktop and VRM fixtures report their own frame counts.",
+  "clean_view": {
+    "outputs": [
+      "960x540 loopback RTMP",
+      "540x960 loopback RTMP",
+      "clean recording in one of those orientations"
+    ],
+    "counts": [
+      "uncovered outside the transition before standby",
+      "400 ms dissolve",
+      "custom standby",
+      "main scene after returning"
+    ],
+    "clock_hz": 48000,
+    "measurement": "FFmpeg decoded each video frame to 160 by 100 RGB, checked colours at the marked graphic, source mask, background and card. Timeline entries use worker sample receipts. Test tone peaks are absolute 16-bit mono values. Replays and restarted files were decoded independently.",
+    "public_frames": 610,
+    "recorded_frames": 232,
+    "replays": 70,
+    "restarted": 30,
+    "packets": 1438,
+    "max_rgb_error": 4,
+    "runs": [
+      {
+        "container": "mp4",
+        "fps": 25,
+        "receivers": [
+          {
+            "audio": 261,
+            "card_frames": 50,
+            "clean": false,
+            "counts": [
+              68,
+              10,
+              13,
+              48
+            ],
+            "max_rgb_error": 3,
+            "peak": 0,
+            "video": 139
+          },
+          {
+            "audio": 261,
+            "card_frames": 50,
+            "clean": false,
+            "counts": [
+              68,
+              10,
+              13,
+              48
+            ],
+            "max_rgb_error": 4,
+            "peak": 0,
+            "video": 139
+          }
+        ],
+        "recording": {
+          "audio": 199,
+          "card_frames": 50,
+          "clean": true,
+          "counts": [
+            68,
+            10,
+            13,
+            15
+          ],
+          "max_rgb_error": 3,
+          "peak": 4180,
+          "video": 106
+        },
+        "recording_canvas": "landscape",
+        "replay_frames": 32,
+        "restart_frames": 14,
+        "same_connections": true,
+        "timeline": {
+          "card": 1920,
+          "cover": 149760,
+          "resume": 174720,
+          "transition": 111360
+        },
+        "video_encoders": 3,
+        "wrong_view_rejected": true
+      },
+      {
+        "container": "flv",
+        "fps": 30,
+        "receivers": [
+          {
+            "audio": 260,
+            "card_frames": 59,
+            "clean": false,
+            "counts": [
+              81,
+              12,
+              15,
+              58
+            ],
+            "max_rgb_error": 3,
+            "peak": 0,
+            "video": 166
+          },
+          {
+            "audio": 260,
+            "card_frames": 59,
+            "clean": false,
+            "counts": [
+              81,
+              12,
+              15,
+              58
+            ],
+            "max_rgb_error": 4,
+            "peak": 0,
+            "video": 166
+          }
+        ],
+        "recording": {
+          "audio": 197,
+          "card_frames": 59,
+          "clean": true,
+          "counts": [
+            81,
+            12,
+            15,
+            18
+          ],
+          "max_rgb_error": 4,
+          "peak": 4138,
+          "video": 126
+        },
+        "recording_canvas": "portrait",
+        "replay_frames": 38,
+        "restart_frames": 16,
+        "same_connections": true,
+        "timeline": {
+          "card": 3200,
+          "cover": 148800,
+          "resume": 172800,
+          "transition": 110400
+        },
+        "video_encoders": 3,
+        "wrong_view_rejected": true
+      }
+    ],
+    "studio": {
+      "encoder_count": 1,
+      "frames": 43,
+      "next_run_default": true,
+      "portrait": true,
+      "reattached": true,
+      "sealed": true
+    },
+    "presenter": {
+      "network": {
+        "audio_peak": 28409,
+        "avatar_frames": 42,
+        "credit_frames": 42,
+        "frames": 42,
+        "speech_frames": 41,
+        "title_frames": 41
+      },
+      "recording": {
+        "audio_peak": 28409,
+        "avatar_frames": 42,
+        "credit_frames": 42,
+        "frames": 42,
+        "speech_frames": 0,
+        "title_frames": 0
+      }
+    }
+  }
+}

@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.137 Clean recordings
+
+[Source c4e6a70](https://github.com/jihuisoftware/orange-streaming/commit/c4e6a70f40365f47711e0ddf19877cfe76033f41) · [Operator guide and reproduction](clean-recording.md) · [Windows measurements and hashes](evidence/windows-0.2.137-clean-recording.json)
+
+- The studio and classic Windows room editor now compare the full draft with a clean view. Mark layers for exclusion and enable clean recording before launch. Marking a layer leaves its audio routing intact. The clean view omits live cards and presenter captions while preserving source masks, attribution and standby.
+- At 25 and 30 fps the packaged worker published both canvases and encoded a separate local view on one of them. FFmpeg checked 610 public frames, 232 initial recording frames, 70 replay frames and 30 frames after recording restarted. The picture checks included a marked graphic, a live card, a dissolve, source masking and a custom standby. Both public audio tracks were silent in each trial while the recording contained the private test tone.
+- In a separate VRM trial all 42 frames of each output carried the character and its required credit. The public receiver showed the product heading and speech caption on 41 frames. The clean file contained neither panel and retained the spoken audio. The recording-only desktop test used one video encoder, reopened the same background session and checked 43 decoded frames.
+- The workspace passed 765 tests with 231 ignored by default. Twelve selected desktop and worker tests and four Node tests passed separately. Formatting, strict Clippy on Windows and both Mac targets, the portable manifest and node executable comparisons passed. Physical devices and encoder limits, real accounts, sustained operation, multi-host trials, installation, upgrades and native Mac migration remain open.
+
 ## 2026-12-27 · 0.2.136 Slideshow end conditions
 
 [Source c64c242](https://github.com/jihuisoftware/orange-streaming/commit/c64c242694d2f80f2ada509d06b84c41295f510f) · [Scheduling and reproduction](slideshow-automation.md) · [Windows measurements and hashes](evidence/windows-0.2.136-slideshow-automation.json)
