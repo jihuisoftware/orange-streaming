@@ -19,6 +19,7 @@ mod masks;
 mod media;
 mod motion;
 mod placement;
+mod reuse;
 #[cfg(test)]
 pub(crate) use placement::tests::Desk as PlacementDesk;
 mod ticker;
@@ -52,6 +53,7 @@ pub(crate) struct Editor {
     render_error: Option<&'static str>,
     placement: placement::Tools,
     crop: placement::crop::Panel,
+    reuse: Option<orange_program::scene::reuse::Selection>,
     motion: motion::Timeline,
     masks: masks::Panel,
     start: Instant,
@@ -86,6 +88,7 @@ impl Editor {
             render_error: None,
             placement: Default::default(),
             crop: Default::default(),
+            reuse: None,
             masks: Default::default(),
             motion,
             start: Instant::now(),
@@ -135,6 +138,7 @@ impl Editor {
             && !self.masks.active()
             && !self.placement.active()
             && !self.crop.active()
+            && self.reuse.is_none()
             && (self.preview.is_some() || self.deck.current().mask_count() == 0)
             && self.capture.frames.issues.is_empty()
             && self
@@ -167,6 +171,7 @@ impl Editor {
         self.masks = Default::default();
         self.placement.cancel();
         self.crop = Default::default();
+        self.reuse = None;
         self.media.stop();
         self.host.stop();
         self.capture = Default::default();
@@ -200,6 +205,7 @@ impl Editor {
     }
 
     fn release_bindings(&mut self) {
+        self.reuse = None;
         for deck in std::iter::once(&mut self.deck)
             .chain(std::iter::once(&mut self.saved))
             .chain(self.undo.iter_mut())
@@ -256,6 +262,7 @@ impl Editor {
         self.layer = self.deck.current().layers.last().map(|l| l.id);
         self.placement.cancel();
         self.crop = Default::default();
+        self.reuse = None;
     }
 
     #[cfg(windows)]
@@ -272,6 +279,7 @@ impl Editor {
             || self.masks.active()
             || self.placement.active()
             || self.crop.active()
+            || self.reuse.is_some()
             || self.media.transferring()
             || self.media.audition.pending()
     }
@@ -321,8 +329,10 @@ impl Editor {
             && !self.placement.active()
             && self.saved == self.deck
             && self.deck.current().validate().is_ok();
-        self.media
-            .bundles(ui, &mut self.deck, exportable, ready, &self.host);
+        if self.reuse.is_none() {
+            self.media
+                .bundles(ui, &mut self.deck, exportable, ready, &self.host);
+        }
         let count = self
             .deck
             .scenes
@@ -353,6 +363,28 @@ impl Editor {
                 }
             });
         }
+        if let Some(pick) = &mut self.reuse {
+            match reuse::show(ui, &self.deck, pick) {
+                reuse::Action::Review => {
+                    ui.add_enabled_ui(false, |ui| self.preview_scene(ui, &before, canvas_before));
+                    return;
+                }
+                reuse::Action::Cancel => {
+                    self.reuse = None;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                reuse::Action::Apply(p) => {
+                    let destination = self.deck.selected_index();
+                    self.deck.scenes[destination] = p.scene;
+                    self.select_top();
+                    self.capture.cancel();
+                    self.preview = None;
+                    self.render_error = None;
+                    ui.ctx().request_repaint();
+                }
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             ui.strong("场景草稿");
             for scene in &self.deck.scenes {
@@ -369,6 +401,22 @@ impl Editor {
                     .char_limit(40)
                     .hint_text("场景名称"),
             );
+            if ui
+                .add_enabled(
+                    !self.pending() && !self.media.busy() && self.error.is_empty(),
+                    egui::Button::new("复用图层"),
+                )
+                .on_hover_text("复制当前场景或同一房间其他场景的图层，可同时选择多层。")
+                .clicked()
+            {
+                self.reuse = Some(orange_program::scene::reuse::Selection {
+                    source: self.deck.selected,
+                    layers: self.layer.into_iter().collect(),
+                    ..Default::default()
+                });
+                self.capture.cancel();
+                ui.ctx().request_repaint();
+            }
             let can_add = self.deck.scenes.len() < MAX_SCENES;
             for (label, copy) in [("新建场景", false), ("复制场景", true)] {
                 if ui.add_enabled(can_add, egui::Button::new(label)).clicked()
@@ -717,24 +765,7 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             ui.label("图层（上层在前）");
             for l in scene.layers.iter().rev() {
-                let kind = match l.input {
-                    Input::Avatar { .. } => "虚拟形象",
-                    Input::Media { ref clip } => {
-                        if clip.file.format.video() {
-                            "视频"
-                        } else {
-                            "音乐"
-                        }
-                    }
-                    Input::Capture { source, .. } => capture::label(source),
-                    Input::Pattern => "测试信号",
-                    Input::Timer { .. } => "计时器",
-                    Input::Solid { .. } => "色块",
-                    Input::Image { .. } => "图片",
-                    Input::Slideshow { .. } => "图片轮播",
-                    Input::Text { .. } if l.ticker.is_some() => "滚动文字",
-                    Input::Text { .. } => "文字",
-                };
+                let kind = layer_kind(l);
                 ui.selectable_value(&mut self.layer, Some(l.id), format!("{kind} #{}", l.id));
             }
         });
@@ -1059,6 +1090,27 @@ impl Editor {
             self.preview = None;
             ui.ctx().request_repaint();
         }
+    }
+}
+
+fn layer_kind(l: &Layer) -> &'static str {
+    match l.input {
+        Input::Avatar { .. } => "虚拟形象",
+        Input::Media { ref clip } => {
+            if clip.file.format.video() {
+                "视频"
+            } else {
+                "音乐"
+            }
+        }
+        Input::Capture { source, .. } => capture::label(source),
+        Input::Pattern => "测试信号",
+        Input::Timer { .. } => "计时器",
+        Input::Solid { .. } => "色块",
+        Input::Image { .. } => "图片",
+        Input::Slideshow { .. } => "图片轮播",
+        Input::Text { .. } if l.ticker.is_some() => "滚动文字",
+        Input::Text { .. } => "文字",
     }
 }
 

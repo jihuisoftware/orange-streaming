@@ -8,6 +8,8 @@ To share just the design without the original files or wording, export an [asset
 
 [Crop the visible source](source-cropping.md) to frame it. Existing exclusions keep their original source coordinates. Check the masks again on both layouts after changing the crop.
 
+When [reusing layers](layer-reuse.md), check the summary for inherited masks. A mask missing from the destination may need to cover all pages of a copied slideshow. Selecting the original mask owner too can preserve the individual page boundaries.
+
 ## In the studio or a Windows room
 
 1. Select an unlocked source in the draft. Expand **局部遮挡**. If something private is already on air, use the emergency standby control first. Editing a draft does not change the live programme or anything already sent.
@@ -46,7 +48,7 @@ The editor converts a preview drag through the fitted output rectangle, orientat
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.149/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.150/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 cargo test --locked --workspace --test interop -- effects::blackout:: --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- a_verified_local_video_provides_the_first_frame_on_both_canvases --ignored --test-threads=1 --nocapture

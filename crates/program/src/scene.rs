@@ -16,6 +16,7 @@ pub mod motion;
 pub mod playlist;
 pub mod privacy;
 mod render;
+pub mod reuse;
 pub mod slideshow;
 pub mod subtitles;
 pub mod ticker;
@@ -213,12 +214,16 @@ impl Scene {
             next_layer: 1,
         }
     }
+    fn allocate_layer_id(&mut self) -> Result<u32, &'static str> {
+        let id = self.next_layer;
+        self.next_layer = id.checked_add(1).ok_or("图层编号已用尽")?;
+        Ok(id)
+    }
     pub fn add(&mut self, input: Input) -> Result<u32, &'static str> {
         if self.layers.len() >= MAX_LAYERS {
             return Err("图层数量已达上限");
         }
-        let id = self.next_layer;
-        self.next_layer = id.checked_add(1).ok_or("图层编号已用尽")?;
+        let id = self.allocate_layer_id()?;
         self.layers.push(Layer {
             overlay: false,
             ticker: None,

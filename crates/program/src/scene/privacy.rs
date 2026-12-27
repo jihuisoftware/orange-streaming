@@ -28,7 +28,7 @@ impl Layer {
         Ok(())
     }
 
-    fn shares_source(&self, other: &Layer) -> bool {
+    fn receives_masks_from(&self, other: &Layer) -> bool {
         match (&self.input, &other.input) {
             (Input::Image { .. } | Input::Slideshow { .. }, _) => self
                 .image_digests()
@@ -41,7 +41,7 @@ impl Layer {
                 Input::Capture {
                     target: Some(b), ..
                 },
-            ) => self.needs_capture() && other.needs_capture() && a.same_source(b),
+            ) => other.needs_capture() && a.same_source(b),
             _ => false,
         }
     }
@@ -51,9 +51,17 @@ impl Scene {
     /// Captures are matched only while bound. A hidden acquisition layer
     /// has no binding on a worker, even when the editor remembers one.
     pub fn masks_for(&self, layer: &Layer) -> Vec<Rect> {
+        if matches!(layer.input, Input::Capture { .. }) && !layer.needs_capture() {
+            return layer.masks.clone();
+        }
+        self.masks_when_visible(layer)
+    }
+    /// A hidden capture copied to a different scene may later be shown
+    /// without the original visible peers. Preserve their exclusions too.
+    pub(super) fn masks_when_visible(&self, layer: &Layer) -> Vec<Rect> {
         let mut all = layer.masks.clone();
         for other in &self.layers {
-            if other.id != layer.id && !other.masks.is_empty() && layer.shares_source(other) {
+            if other.id != layer.id && !other.masks.is_empty() && layer.receives_masks_from(other) {
                 for r in &other.masks {
                     if !all.contains(r) {
                         all.push(*r);

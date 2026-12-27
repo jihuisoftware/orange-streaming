@@ -103,6 +103,28 @@ impl Ui {
 }
 
 #[test]
+fn layer_reuse_legacy_room_saves_with_one_revision() {
+    let mut ui = Ui::new();
+    ui.click("画中画");
+    let version = ui.room.revision;
+    let deck = ui.store.scenes().unwrap();
+    ui.click("复用图层");
+    assert_eq!(ui.store.scenes().unwrap(), deck);
+    ui.click("加入当前草稿");
+    let after = ui.store.scenes().unwrap();
+    assert_eq!(ui.room.revision, version + 1);
+    assert_eq!(after.current().layers.len(), 2);
+    assert_eq!(
+        after.current().layers[1].landscape,
+        after.current().layers[0].landscape
+    );
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), deck);
+    ui.click("重做");
+    assert_eq!(ui.store.scenes().unwrap(), after);
+}
+
+#[test]
 fn presenter_selection_is_versioned_and_never_replaced_implicitly() {
     let mut ui = Ui::new();
     let actor = |id: &str| orange_avatar::Asset::Builtin { id: id.into() };

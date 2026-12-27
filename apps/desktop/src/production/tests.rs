@@ -11,6 +11,7 @@ mod deferred;
 #[cfg(any(windows, target_os = "macos"))]
 mod fanout;
 mod host;
+mod layer_reuse;
 #[cfg(any(windows, target_os = "macos"))]
 mod listening;
 mod passthrough;

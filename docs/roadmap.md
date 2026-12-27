@@ -276,6 +276,8 @@
 
 **0.2.149** · [Source cropping](source-cropping.md) supports dragging a selection, moving or resizing it and matching a layer or aspect ratio. A proposed crop uses the draft compositor and keeps source masks in place. Each canvas retains its own framing.
 
+**0.2.150** · [Layer reuse](layer-reuse.md) copies a selection from another scene or the current one. The editor keeps both layouts, stacking order, masks and media references. Operators can silence the new media layers and explicitly choose individual local device bindings. The group adds one undo step.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

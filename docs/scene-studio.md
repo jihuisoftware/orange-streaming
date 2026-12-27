@@ -25,6 +25,8 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 ## 制作与监看
 
+在当前场景点[复用图层](../packaging/windows/studio.md#复用场景中的图层)，可从同一房间里的场景批量加入图层。选择当前场景可原位复制。
+
 在画布上[裁剪来源](../packaging/windows/studio.md#在画布上裁剪来源)，先预览取景，确认后仅应用到当前画幅。
 
 在画布上[缩放和对齐图层](../packaging/windows/studio.md#在画布上缩放和对齐图层)。拖动控制点调整大小，按住 Shift 拖角保持比例，按 Esc 取消。
@@ -207,7 +209,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.149/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.150/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture
