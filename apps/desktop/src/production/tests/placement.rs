@@ -5,7 +5,13 @@ use crate::relay::scenes::PlacementDesk;
 use orange_program::scene::{Input, Rect, Scene};
 use std::path::Path;
 
-fn verify(file: &Path, rate: Rate, origin: u64, cut: u64, portrait: bool, bounds: Rect) -> Value {
+pub(super) struct Frames {
+    pub size: [usize; 2],
+    pub counts: [usize; 2],
+    pub gaps: [u64; 2],
+    pub rgb: Vec<u8>,
+}
+pub(super) fn decode(file: &Path, rate: Rate, portrait: bool) -> Frames {
     let tool = |name: &str| {
         Command::new(path("FFMPEG_BIN").join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
     };
@@ -77,6 +83,22 @@ fn verify(file: &Path, rate: Rate, origin: u64, cut: u64, portrait: bool, bounds
     assert!(raw.status.success());
     let stride = w * h * 3;
     assert_eq!(raw.stdout.len(), counts[0] * stride);
+    Frames {
+        size: [w, h],
+        counts,
+        gaps,
+        rgb: raw.stdout,
+    }
+}
+
+fn verify(file: &Path, rate: Rate, origin: u64, cut: u64, portrait: bool, bounds: Rect) -> Value {
+    let Frames {
+        size: [w, h],
+        counts,
+        gaps,
+        rgb,
+    } = decode(file, rate, portrait);
+    let stride = w * h * 3;
     let edge = |v: u16, len: usize| (v as usize * len + 500) / 1000;
     let expected = [
         edge(bounds.x, w),
@@ -87,7 +109,7 @@ fn verify(file: &Path, rate: Rate, origin: u64, cut: u64, portrait: bool, bounds
     let mut worst = 0;
     let mut first = None;
     let mut leaked = 0;
-    for (i, frame) in raw.stdout.chunks_exact(stride).enumerate() {
+    for (i, frame) in rgb.chunks_exact(stride).enumerate() {
         let mut area = [w, h, 0, 0];
         let mut green = 0;
         let mut red = 0;

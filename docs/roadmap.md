@@ -274,6 +274,8 @@
 
 **0.2.148** · [Canvas editing](canvas-editing.md) adds edge and corner resizing, aspect lock, snap guides and alignment to a frame with optional margins. An in-progress drag blocks a new take from the editor. The two canvas layouts and individual motion keys remain independent.
 
+**0.2.149** · [Source cropping](source-cropping.md) supports dragging a selection, moving or resizing it and matching a layer or aspect ratio. A proposed crop uses the draft compositor and keeps source masks in place. Each canvas retains its own framing.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

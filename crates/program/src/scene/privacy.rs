@@ -101,27 +101,101 @@ pub struct View {
     pub(super) flip: bool,
 }
 
+enum Projection {
+    Mask,
+    Crop,
+}
+
 impl View {
     /// Convert a half-open box on the canvas back to source thousandths.
-    /// Round outwards and expand small selections to the minimum extent.
+    /// Round masks outwards and expand small selections to the minimum extent.
     pub fn selection(&self, [left, top, right, bottom]: [usize; 4]) -> Option<Rect> {
-        let axis = |lo: usize,
-                    hi: usize,
-                    offset: usize,
-                    n: usize,
-                    reverse: bool,
-                    start: u16,
-                    length: u16| {
-            let a = lo.saturating_sub(offset).min(n);
-            let b = hi.saturating_sub(offset).min(n);
+        self.project(
+            [
+                left.saturating_sub(self.left),
+                top.saturating_sub(self.top),
+                right.saturating_sub(self.left),
+                bottom.saturating_sub(self.top),
+            ],
+            [self.width, self.height],
+            Projection::Mask,
+        )
+    }
+
+    /// The editor can pick between preview pixels. Express the window in
+    /// thousandths of this fitted view, keeping precision on small insets.
+    /// Never enlarge a tiny crop beyond the selected part of the source.
+    pub fn source_crop(&self, window: Rect) -> Option<Rect> {
+        if !window.valid() || self.width == 0 || self.height == 0 || self.source.contains(&0) {
+            return None;
+        }
+        self.project(
+            [
+                window.x.into(),
+                window.y.into(),
+                (window.x + window.w).into(),
+                (window.y + window.h).into(),
+            ],
+            [SCALE as usize; 2],
+            Projection::Crop,
+        )
+    }
+
+    /// Largest centred window with the requested aspect in actual source
+    /// pixels after rotation. Preview stretch and letterboxing do not change it.
+    pub fn centred_window(&self, [width, height]: [u32; 2]) -> Option<Rect> {
+        if width == 0 || height == 0 || self.source.contains(&0) {
+            return None;
+        }
+        let [mut w, mut h] = [
+            self.source[0] as f64 * f64::from(self.crop.w),
+            self.source[1] as f64 * f64::from(self.crop.h),
+        ];
+        if self.rotation.swaps() {
+            std::mem::swap(&mut w, &mut h);
+        }
+        let scale = (f64::from(width) * h) / (f64::from(height) * w);
+        let (w, h) = if scale >= 1. {
+            (SCALE, (f64::from(SCALE) / scale).round() as u16)
+        } else {
+            ((f64::from(SCALE) * scale).round() as u16, SCALE)
+        };
+        let window = Rect {
+            x: (SCALE - w) / 2,
+            y: (SCALE - h) / 2,
+            w,
+            h,
+        };
+        self.source_crop(window).map(|_| window)
+    }
+
+    fn project(
+        &self,
+        [left, top, right, bottom]: [usize; 4],
+        [width, height]: [usize; 2],
+        mode: Projection,
+    ) -> Option<Rect> {
+        let axis = |lo: usize, hi: usize, n: usize, reverse: bool, start: u16, length: u16| {
+            let (a, b) = (lo.min(n), hi.min(n));
             if a >= b {
                 return None;
             }
             let (a, b) = if reverse { (n - b, n - a) } else { (a, b) };
-            let x = start + (a * usize::from(length) / n) as u16;
-            let end = start + (b * usize::from(length)).div_ceil(n) as u16;
-            let size = (end - x).max(10);
-            Some((x.min(SCALE - size), size))
+            let (a, b) = (a * usize::from(length), b * usize::from(length));
+            match mode {
+                Projection::Mask => {
+                    let x = start + (a / n) as u16;
+                    let end = start + b.div_ceil(n) as u16;
+                    let size = (end - x).max(10);
+                    Some((x.min(SCALE - size), size))
+                }
+                Projection::Crop => {
+                    let nearest = |edge: usize| ((edge + n / 2) / n) as u16;
+                    let x = nearest(a);
+                    let size = nearest(b) - x;
+                    (size >= 10).then_some((start + x, size))
+                }
+            }
         };
         let c = self.crop;
         let swap = self.rotation.swaps();
@@ -133,8 +207,7 @@ impl View {
         let horizontal = axis(
             left,
             right,
-            self.left,
-            self.width,
+            width,
             self.mirror ^ matches!(self.rotation, Rotation::Right | Rotation::Half),
             cx,
             cw,
@@ -142,8 +215,7 @@ impl View {
         let vertical = axis(
             top,
             bottom,
-            self.top,
-            self.height,
+            height,
             self.flip ^ matches!(self.rotation, Rotation::Left | Rotation::Half),
             cy,
             ch,

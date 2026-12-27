@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.148 交付状态
+# Orange Streaming · 0.2.149 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.149 adds [source cropping](source-cropping.md) on the draft canvas. Frame a source inside its visible image, preview the result and apply it to one orientation. The original media stays intact. Scene files and team schema 24 are unchanged.
 
 Version 0.2.148 adds [direct layer resizing, snapping and alignment](canvas-editing.md) to the studio and Windows room. The selected layout or motion key changes on release. Placement controls stay in the editor. Scene files and team schema 24 are unchanged.
 

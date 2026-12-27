@@ -2,6 +2,8 @@
 
 The studio and Windows room use the same draft editor. In 0.2.148 you can resize a layer directly on either canvas and line up an inset, title or presenter with nearby content. These operations require no device or AI service. The [Windows guide](../packaging/windows/studio.md#在画布上缩放和对齐图层) uses the labels in the application.
 
+To change which part of a source appears within the layer, use [source cropping](source-cropping.md). Resizing the layer changes its placement on the canvas.
+
 ## Place a picture in a corner
 
 1. Choose the landscape canvas, select the layer from the picture or layer list and check that it is unlocked and visible. The orange outline shows the layer's placement rectangle. Grey outlines indicate a locked layer or an animation position that cannot be edited.
@@ -33,7 +35,7 @@ Use the workspace root and a fresh disposable profile. The [pointer tests](../ap
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.148/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.149/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- canvas_placement_stays_private_until_a_preloaded_take --ignored --test-threads=1 --nocapture
 ```

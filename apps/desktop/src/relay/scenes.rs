@@ -51,6 +51,7 @@ pub(crate) struct Editor {
     host: host::Host,
     render_error: Option<&'static str>,
     placement: placement::Tools,
+    crop: placement::crop::Panel,
     motion: motion::Timeline,
     masks: masks::Panel,
     start: Instant,
@@ -84,6 +85,7 @@ impl Editor {
             host: Default::default(),
             render_error: None,
             placement: Default::default(),
+            crop: Default::default(),
             masks: Default::default(),
             motion,
             start: Instant::now(),
@@ -132,6 +134,7 @@ impl Editor {
         (self.error.is_empty()
             && !self.masks.active()
             && !self.placement.active()
+            && !self.crop.active()
             && (self.preview.is_some() || self.deck.current().mask_count() == 0)
             && self.capture.frames.issues.is_empty()
             && self
@@ -163,6 +166,7 @@ impl Editor {
     pub fn stop_preview(&mut self) {
         self.masks = Default::default();
         self.placement.cancel();
+        self.crop = Default::default();
         self.media.stop();
         self.host.stop();
         self.capture = Default::default();
@@ -251,6 +255,7 @@ impl Editor {
         self.masks = Default::default();
         self.layer = self.deck.current().layers.last().map(|l| l.id);
         self.placement.cancel();
+        self.crop = Default::default();
     }
 
     #[cfg(windows)]
@@ -266,6 +271,7 @@ impl Editor {
         self.saved != self.deck
             || self.masks.active()
             || self.placement.active()
+            || self.crop.active()
             || self.media.transferring()
             || self.media.audition.pending()
     }
@@ -311,7 +317,8 @@ impl Editor {
         let ready = self.ready().is_some();
         // An offline template can travel without local devices or a matching actor.
         // ImageStore rechecks all assets on export. Airing still requires ready().
-        let exportable = !self.placement.active()
+        let exportable = !self.crop.active()
+            && !self.placement.active()
             && self.saved == self.deck
             && self.deck.current().validate().is_ok();
         self.media
@@ -541,6 +548,13 @@ impl Editor {
         });
         self.masks
             .retain(self.deck.current(), self.canvas, self.layer, ui.ctx());
+        if self
+            .crop
+            .retain(self.deck.current(), self.canvas, self.layer, ui.ctx())
+        {
+            self.preview = None;
+            self.render_error = None;
+        }
         if self.host.independent {
             ui.add_space(6.);
             let card = egui::Frame::group(ui.style())
@@ -639,6 +653,8 @@ impl Editor {
                 ui.visuals().error_fg_color,
                 format!("草稿未保存：{}", self.error),
             );
+        } else if self.crop.active() {
+            ui.weak("裁剪尚未保存 · 预览后点「应用裁剪」 · Esc 取消");
         } else if self.placement.active() {
             ui.weak("松开保存到当前画幅 · Esc 取消 · Shift 拖角保持比例 · Alt 暂停吸附");
         } else if self.deck == self.saved {
@@ -689,6 +705,13 @@ impl Editor {
         jump
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
+        if self.crop.active() {
+            ui.strong("画布裁剪");
+            ui.label("拖出要保留的区域。拖动选区可平移，边角控制点可调整范围。按住 Shift 拖角保持选框比例。");
+            ui.label("比例按钮按当前来源像素居中取景。选框外的黑边不参与裁剪。");
+            ui.weak("只更改当前画幅的来源裁剪。应用后仍可撤销。需要扩大原区域时，请先在图层属性里重置裁剪。");
+            return;
+        }
         let index = self.deck.selected_index();
         let scene = &mut self.deck.scenes[index];
         ui.horizontal_wrapped(|ui| {
@@ -818,6 +841,7 @@ impl Editor {
             self.draw(ui);
         } else {
             self.placement.cancel();
+            self.crop.cancel(Some("素材已变化，裁剪已取消。"));
             if self.host.independent && self.media.audition.active() {
                 self.media.preview(
                     ui,
@@ -836,6 +860,16 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.compare_clean, "对比净版录像");
             if !self.masks.active()
+                && !self.placement.active()
+                && self
+                    .crop
+                    .controls(ui, scene, self.canvas, self.layer, &mut self.motion)
+            {
+                self.preview = None;
+                self.render_error = None;
+            }
+            if !self.masks.active()
+                && !self.crop.active()
                 && self.placement.controls(
                     ui,
                     scene.layers.iter_mut().find(|l| Some(l.id) == self.layer),
@@ -852,7 +886,9 @@ impl Editor {
                 ui.weak("含净版隐藏图层。普通录像仍显示这些图层。");
             }
         });
-        self.motion.transport(ui, scene);
+        if !self.crop.active() {
+            self.motion.transport(ui, scene);
+        }
         let motion_clock = self.motion.clock();
         let tick = self.start.elapsed().as_millis() as u64 / 40;
         let sample = tick * u64::from(SAMPLE_RATE) / 25;
@@ -868,7 +904,10 @@ impl Editor {
                 }
                 return;
             }
-            let staged = self.placement.staged(scene, self.canvas, &self.motion);
+            let staged = self
+                .crop
+                .staged(scene)
+                .or_else(|| self.placement.staged(scene, self.canvas, &self.motion));
             let mut mixer = match Compositor::with_pictures(
                 staged.as_ref().unwrap_or(scene),
                 self.canvas,
@@ -999,6 +1038,13 @@ impl Editor {
         };
         let canvas = self.canvas;
         self.masks.retain(scene, canvas, self.layer, ui.ctx());
+        if self.crop.active() {
+            if self.crop.draw(ui, &res, scene, &p.mixer) {
+                self.preview = None;
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
         if self.masks.active() {
             if self.masks.draw(ui, &res, scene, &p.mixer) {
                 self.preview = None;

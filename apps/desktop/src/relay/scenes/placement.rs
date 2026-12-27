@@ -1,5 +1,6 @@
 //! Positioning is a preview operation. During a drag the compositor sees a
 //! temporary copy and a release commits at most one rectangle to the deck.
+pub(crate) mod crop;
 mod geometry;
 mod overlay;
 #[cfg(test)]

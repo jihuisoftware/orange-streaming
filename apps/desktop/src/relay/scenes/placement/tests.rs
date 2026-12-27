@@ -35,16 +35,19 @@ pub(crate) struct Desk {
 
 impl Desk {
     pub fn new(dir: &Path) -> Self {
+        Self::with_deck(dir, solid_deck())
+    }
+    pub fn with_deck(dir: &Path, deck: Deck) -> Self {
         let ctx = egui::Context::default();
         ctx.style_mut(|s| s.animation_time = 0.);
         Self {
-            editor: Editor::with_assets(solid_deck(), Ok(ImageStore::new(dir))).independent(),
+            editor: Editor::with_assets(deck, Ok(ImageStore::new(dir))).independent(),
             ctx,
             saves: vec![],
             modifiers: Modifiers::NONE,
         }
     }
-    fn draw(&mut self, events: Vec<Event>) -> egui::FullOutput {
+    pub(crate) fn draw(&mut self, events: Vec<Event>) -> egui::FullOutput {
         self.ctx.run(
             egui::RawInput {
                 focused: true,
@@ -88,7 +91,7 @@ impl Desk {
         self.button(pos, false);
     }
 
-    fn button(&mut self, pos: Pos2, pressed: bool) {
+    pub(crate) fn button(&mut self, pos: Pos2, pressed: bool) {
         self.draw(vec![
             Event::PointerMoved(pos),
             Event::PointerButton {
@@ -100,7 +103,7 @@ impl Desk {
         ]);
     }
 
-    fn area(&mut self) -> egui::Rect {
+    pub(crate) fn area(&mut self) -> egui::Rect {
         self.draw(vec![]);
         let out = self.draw(vec![]);
         let id = self.editor.preview.as_ref().unwrap().texture.id();

@@ -430,6 +430,59 @@ fn layout_review_blocks_a_take_and_adding_a_set_is_undoable() {
 }
 
 #[test]
+fn canvas_crop_is_a_single_legacy_room_edit_and_keeps_the_mask_and_asset() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("sample.png");
+    image::RgbaImage::from_pixel(640, 360, image::Rgba([20, 120, 200, 255]))
+        .save(&file)
+        .unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let store = orange_program::scene::ImageStore::new(tmp.path());
+    ui.editor.media.use_store(store.clone());
+    let src = file.clone();
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, None, move || Some(src));
+    ui.settle_media();
+    ui.click("局部遮挡");
+    ui.click("遮挡上沿");
+    ui.click("锁定");
+    ui.click("画布裁剪");
+    assert!(!ui.editor.crop.active());
+    ui.click("锁定");
+    let before = ui.store.scenes().unwrap();
+    let version = ui.room.revision;
+    ui.click("画布裁剪");
+    assert!(ui.editor.pending());
+    ui.click("1:1");
+    ui.click("预览裁剪");
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    assert_eq!(ui.room.revision, version);
+    ui.click("应用裁剪");
+    ui.settle_media();
+    let saved = ui.store.scenes().unwrap();
+    let mut expected = before.clone();
+    let index = expected.selected_index();
+    let layer = expected.scenes[index].layers.last_mut().unwrap();
+    assert_eq!(layer.masks.len(), 1);
+    layer.landscape.crop = Rect {
+        x: 218,
+        y: 0,
+        w: 563,
+        h: 1000,
+    };
+    assert_eq!(saved, expected);
+    assert_eq!(ui.room.revision, version + 1);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    ui.click("重做");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+}
+
+#[test]
 fn canvas_blackout_is_one_edit_and_does_not_move_or_rewrite_the_source() {
     let mut ui = Ui::new();
     ui.ctx.style_mut(|s| s.animation_time = 0.);
