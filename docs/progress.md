@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.151 Live media fades
+
+[Source 488af3e](https://github.com/jihuisoftware/orange-streaming/commit/488af3ec131c48f041670e33da87b2fbeec1cd18) · [Guide and reproduction](live-media-fades.md) · [Windows measurements and hashes](evidence/windows-0.2.151-live-media-fades.json)
+
+- Local scene programmes have separate media gain controls for streaming, recording and monitoring. The operator can change multiple lanes together, set a duration from 0 to 10 seconds and retarget an active fade. The worker applies the envelope before adding microphone, system and presenter audio. The existing gain, mute, routing and ducking controls still apply.
+- At 25 and 30 fps a three-second fade crossed a preloaded scene change. Emergency cover stopped the next fade at the current levels and silenced the programme. After returning and reconnecting to the same session the desk restored the three gains in 500 ms. Stale and duplicate requests were checked. All 10 observed receipts matched the exported session records.
+- The two landscape and two portrait RTMP feeds, two MP4s and two software monitor runs yielded 104 measured 80 ms windows. Maximum deviation from the expected relative RMS was 0.20 percentage points. The six encoded outputs contained 3354 AAC packets with a maximum timestamp deviation of 667 µs from nominal cadence.
+- Windows x64 passed 852 default Rust tests (256 ignored), 4 Node tests and 30 additional integration tests. Regression included local Mandarin speech, interruption, ducking, monitoring and independent recording. Speech tests used the local Windows service outside the sandbox. Formatting, strict Windows Clippy and cross-target checks for both Mac architectures passed.
+- Built and checked the Windows portable package, unsigned MSI and node ZIP. Physical microphones and speaker paths, real providers, separate machines, endurance, signing, installation and native Mac operation remain open.
+
 ## 2026-12-27 · 0.2.150 Layer reuse
 
 [Source 359f744](https://github.com/jihuisoftware/orange-streaming/commit/359f7449c0fcb90536d7aadb219d4206dbda634c) · [Guide and reproduction](layer-reuse.md) · [Windows measurements and hashes](evidence/windows-0.2.150-layer-reuse.json)
