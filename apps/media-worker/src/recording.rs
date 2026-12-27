@@ -18,7 +18,7 @@ use std::time::Instant;
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc::{self, SyncSender},
     },
     thread::{self, JoinHandle},
@@ -139,6 +139,7 @@ impl Shared {
         if let (Some(reporter), Some((number, spec))) = (&self.history, &self.run) {
             let p = self.progress.lock().unwrap();
             reporter.recording_run(Run {
+                clean: spec.clean,
                 number: *number,
                 container: spec.container,
                 canvas: spec.canvas,
@@ -265,7 +266,7 @@ impl Job {
                     .min(u128::from(u64::MAX)) as u64,
             )
         });
-        json!({"state":state, "canvas":self.spec.canvas, "parts":p.parts,
+        json!({"state":state, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
@@ -283,6 +284,7 @@ impl Job {
 
 #[derive(Default)]
 pub struct Recorder {
+    clean_failed: AtomicBool,
     next: AtomicUsize,
     marks: Mutex<marks::State>,
     saves: Mutex<replay::Saves>,
@@ -316,6 +318,9 @@ impl Recorder {
     pub fn start_if(&self, spec: Recording, expected: Option<u64>) -> Result<(), &'static str> {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
+        if self.clean_failed.load(Ordering::Acquire) {
+            return Err("clean encoder failed");
+        }
         let mut retiring = self.retiring.lock().unwrap();
         if retiring.as_ref().is_some_and(|j| j.thread.is_finished()) {
             *retiring = None;
@@ -488,6 +493,18 @@ impl Recorder {
                 && j.shared.progress.lock().unwrap().failure.is_none()
         })
     }
+    pub fn video_failed(&self) {
+        let mut guard = self.job.lock().unwrap();
+        self.clean_failed.store(true, Ordering::Release);
+        if let Some(job) = guard.as_mut()
+            && job.spec.clean
+            && job.tx.is_some()
+        {
+            job.shared.fail(Fault::Video.into());
+            job.replay.disable();
+            job.tx = None;
+        }
+    }
     pub fn audio_failed(&self) {
         if let Some(job) = self.job.lock().unwrap().as_mut() {
             job.shared.fail(Fault::Audio.into());
@@ -507,6 +524,7 @@ impl Recorder {
             return Value::Null;
         };
         let mut status = active.status();
+        let failed = self.clean_failed.load(Ordering::Acquire);
         if active.tx.is_none() || status["state"] == "failed" || active.thread.is_finished() {
             active.replay.disable();
         } else {
@@ -528,6 +546,11 @@ impl Recorder {
         } else if status["state"] == "failed" && status["can_restart"] == false {
             status["can_redirect"] = true.into();
             status["busy_directory"] = json!(active.spec.directory);
+        }
+        if failed {
+            status["can_restart"] = false.into();
+            status["can_redirect"] = false.into();
+            status["clean_encoder_failed"] = true.into();
         }
         status
     }

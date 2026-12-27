@@ -29,6 +29,8 @@ The two canvases share the audio cursor. The worker estimates the current charac
 
 A visible card reserves the vertical area of its full animation. A product title can move up to clear an upper card. When the speech panel would touch a lower card, the renderer moves it above the card for that interval. The configured margins remain in the draft. The presenter captions disappear on human takeover and resume with speech after handback. [Video subtitles](media-subtitles.md) use the media clock. [Live text](live-text.md) controls authored text layers independently.
 
+With [clean recording](clean-recording.md) selected, the network programme still receives presenter captions and product titles. The recording omits both graphics. Check the recording mix separately for the voice.
+
 ## Room and worker compatibility
 
 The layout travels with the rundown. In the independent studio, it is saved with the presenter notebook. In classic Windows rooms it is saved in the room database. The running show keeps the settings frozen at launch. Rehearsal choices, the sample text and the simulated card are local. A standalone scene package excludes the presenter notebook.
@@ -43,7 +45,7 @@ Use the matching Windows portable workers, a local Mandarin voice and FFmpeg. Th
 cargo test --locked --workspace -- captions::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.137/orange-media-worker.exe).Path
 cargo test --locked --workspace --test interop -- captions::caption_layout --ignored --test-threads=1 --nocapture
 ```
 

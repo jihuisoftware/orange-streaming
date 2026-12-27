@@ -5,6 +5,7 @@ use super::*;
 mod audience_poll;
 mod automatic;
 mod background;
+mod clean;
 mod deferred;
 #[cfg(any(windows, target_os = "macos"))]
 mod fanout;
@@ -213,6 +214,16 @@ pub(super) fn movies(dir: &std::path::Path) -> Vec<PathBuf> {
     files.sort();
     files
 }
+fn reviewed(frozen: Value) -> Review {
+    let mut report = Report::default();
+    report.add("编码器", Status::Pass, "测试");
+    Review {
+        frozen,
+        rx: mpsc::channel().1,
+        report: Some(report),
+    }
+}
+
 #[test]
 fn recording_rehearsal_excludes_targets_and_invalidates_both_confirmations() {
     let tmp = tempfile::tempdir().unwrap();
@@ -224,15 +235,6 @@ fn recording_rehearsal_excludes_targets_and_invalidates_both_confirmations() {
     panel
         .destinations
         .push(destination("127.0.0.1:30009", Canvas::Landscape));
-    let reviewed = |frozen| {
-        let mut report = Report::default();
-        report.add("编码器", Status::Pass, "测试");
-        Review {
-            frozen,
-            rx: mpsc::channel().1,
-            report: Some(report),
-        }
-    };
     for external in [false, true] {
         panel.external = external;
         panel.review = Some(reviewed(panel.config(&editor, &nonce().unwrap()).unwrap()));

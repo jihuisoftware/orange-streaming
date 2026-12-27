@@ -14,6 +14,8 @@ A normal file split with unchanged media configuration keeps the buffer intact. 
 
 After the show, refresh the session archive, expand **即时回放** and choose **回放录像**. Playback opens muted. You can [trim the saved MP4](recording-highlights.md) further. **F5** continues to create a [bookmark](recording-bookmarks.md) without creating a media file. See the [Windows instructions](../packaging/windows/studio.md#保存即时回放).
 
+With [clean recording](clean-recording.md) enabled, replays use the clean picture. Check the content exposed beneath omitted overlays as well as the recording mix before sharing.
+
 ## Recording behavior
 
 - The [buffer](../apps/media-worker/src/recording/replay.rs) receives only packets admitted to the selected recording canvas. It stores at most 64 MiB of encoded payload and 8192 packets. It evicts dependent video until a complete keyframe start remains and discards corresponding earlier audio. The limits exclude codec headers, queue bookkeeping and a snapshot undergoing export. A pending snapshot can hold another full window as the active buffer advances.
@@ -30,7 +32,7 @@ Use the workspace root on Windows with FFmpeg and FFprobe on the path. The deskt
 cargo test --workspace --locked --bin orange-media-worker -- recording::replay::
 cargo test --workspace --locked --bin orange-streaming -- history::instant::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.137/orange-media-worker.exe).Path
 $env:ORANGE_TEST_REPLAY_DIR = (New-Item -ItemType Directory -Path "target/replays-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop -- routing::instant:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets --ignored --test-threads=1 --nocapture
 cargo test --workspace --locked --bin orange-streaming -- history::review::tests::reopen_saved_replay_from_archive_and_seek_past_the_first_split --ignored --exact --nocapture

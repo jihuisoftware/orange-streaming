@@ -15,6 +15,7 @@ pub(super) struct Panel {
     marks: crate::history::marks::Live,
     instant: crate::history::instant::Live,
     reserve_mib: u32,
+    clean: bool,
     rolling: bool,
     keep: u16,
     container: Container,
@@ -29,6 +30,7 @@ impl Default for Panel {
             marks: Default::default(),
             instant: Default::default(),
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
+            clean: false,
             rolling: false,
             keep: 5,
             container: Container::Flv,
@@ -40,7 +42,15 @@ impl Default for Panel {
     }
 }
 impl Panel {
+    pub fn clean_choice(&mut self, ui: &mut egui::Ui, scene: bool) {
+        if scene && self.enabled() {
+            crate::production::clean_choice(ui, &mut self.clean);
+        } else {
+            self.clean = false;
+        }
+    }
     pub fn started(&mut self) {
+        self.clean = false;
         self.rolling = false;
     }
     pub fn streaming(&self) -> bool {
@@ -51,6 +61,7 @@ impl Panel {
     }
     fn selection(&self, generated: bool) -> Option<Recording> {
         let spec = Recording {
+            clean: self.clean,
             reserve_mib: self.reserve_mib,
             keep_recent: self.rolling.then_some(self.keep),
             container: self.container,
@@ -99,8 +110,11 @@ impl Panel {
             ui.selectable_value(&mut self.container, Container::Flv, "FLV");
             ui.selectable_value(&mut self.container, Container::Mp4, "MP4（分片）");
             if generated {
-                let available = |c| {
+                let available = |c: Canvas| {
                     live.is_none_or(|s| {
+                        if s.recording["clean"] == true {
+                            return s.recording["canvas"] == c.key();
+                        }
                         s.recording_canvas == Some(c)
                             || s.destinations.iter().any(|d| d.canvas == Some(c))
                     })
@@ -171,6 +185,10 @@ impl Panel {
     ) -> Option<Action> {
         let mut action = None;
         let r = &s.recording;
+        let clean = r["clean"] == true;
+        if clean {
+            ui.strong("本场使用净版录像 · 即时回放沿用净版");
+        }
         let state = r["state"].as_str().unwrap_or("off");
         ui.group(|ui| {
             ui.horizontal_wrapped(|ui| {
@@ -270,7 +288,11 @@ impl Panel {
             if matches!(state, "off" | "failed" | "stopped") && s.session_id.is_some() {
                 ui.collapsing("设置并开始本地录制", |ui| {
                     self.options(ui, generated, Some(s));
-                    let spec = self.selection(generated);
+                    let mut spec = self.selection(generated);
+                    if clean && let Some(settings) = &mut spec {
+                        settings.clean = true;
+                        settings.canvas = serde_json::from_value(r["canvas"].clone()).ok();
+                    }
                     let directory_free = spec.as_ref().is_some_and(|s| {
                         r["busy_directory"]
                             .as_str()

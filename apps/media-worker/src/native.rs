@@ -1,4 +1,5 @@
 pub(crate) mod backup;
+mod clean;
 #[cfg(windows)]
 pub(crate) mod hardware;
 use crate::config::NativeSource;
@@ -56,6 +57,9 @@ fn encoder_health(variants: &[Variant]) -> Vec<serde_json::Value> {
 }
 
 struct Variant {
+    clean_only: bool,
+    private: Option<Box<clean::Lane>>,
+    failed: bool,
     slate: Vec<u8>,
     covered: bool,
     refresh: bool,
@@ -95,6 +99,9 @@ impl Variant {
         if key {
             self.next_refresh = tick + u64::from(video.rate.fps()).div_ceil(2);
         }
+        if self.failed {
+            return;
+        }
         match &mut self.encoder {
             Encoder::Direct(enc) => {
                 if key {
@@ -123,6 +130,14 @@ fn finish_audio<const N: usize>(
     }
     let packets = audio.finish(end, recorder)?;
     for variant in variants {
+        if let Some(private) = &variant.private
+            && private.audio(&packets).is_err()
+        {
+            variant.feed.recording_video_failed();
+        }
+        if variant.failed {
+            continue;
+        }
         variant
             .feed
             .audio(&packets.stream, packets.recording.as_deref())?;
@@ -141,26 +156,52 @@ fn publish(
     #[cfg(windows)]
     let until = std::time::Instant::now() + Duration::from_millis(55);
     let mut sent = 0;
+    let mut disabled = 0;
+    let multiple = variants.len() > 1;
     for v in &mut *variants {
-        match &mut v.encoder {
-            Encoder::Direct(enc) => {
-                for packet in enc.frame(&v.rgba)? {
-                    v.feed.native_picture(packet, at, recording)?;
-                }
-            }
-            #[cfg(windows)]
-            Encoder::Hardware(lane) => {
-                if !lane.finish(until, &v.feed, at, recording)? {
-                    continue;
-                }
-            }
+        if v.failed {
+            disabled += 1;
+            continue;
         }
-        v.feed.audio(&sound.stream, sound.recording.as_deref())?;
-        sent += 1;
+        // An independent recorder has its own feed and AVC headers. Even
+        // after an error the network feed stays disconnected from the writer.
+        if let Some(private) = &mut v.private
+            && private.publish(sound, at, recording).is_err()
+        {
+            v.feed.recording_video_failed();
+            v.private = None;
+        }
+        let result = (|| -> Result<bool> {
+            match &mut v.encoder {
+                Encoder::Direct(enc) => {
+                    for packet in enc.frame(&v.rgba)? {
+                        v.feed.native_picture(packet, at, recording)?;
+                    }
+                }
+                #[cfg(windows)]
+                Encoder::Hardware(lane) => {
+                    if !lane.finish(until, &v.feed, at, recording)? {
+                        return Ok(false);
+                    }
+                }
+            }
+            v.feed.audio(&sound.stream, sound.recording.as_deref())?;
+            Ok(true)
+        })();
+        match result {
+            Ok(true) => sent += 1,
+            Ok(false) => (),
+            Err(_) if v.clean_only && multiple => {
+                v.feed.recording_video_failed();
+                v.failed = true;
+                disabled += 1;
+            }
+            Err(e) => return Err(e),
+        }
     }
     Ok(Delivery {
         any: sent > 0,
-        all: sent == variants.len(),
+        all: sent + disabled == variants.len(),
     })
 }
 
@@ -355,9 +396,22 @@ async fn produce<const N: usize>(
         .host()
         .filter(|s| s.rundown.show_captions)
         .map(|s| s.rundown.caption_layout);
-    for (canvas, feed) in feeds {
+    let mut extra = room.config.clean_encoder();
+    for (canvas, mut feed) in feeds {
         let (w, h) = room.config.video.resolution.size(canvas);
         let (encoder, header) = Encoder::open(&room.config.video, canvas)?;
+        let private = if extra.as_ref().is_some_and(|(c, _)| *c == canvas) {
+            let (_, profile) = extra.take().unwrap();
+            feed.publish_only();
+            Some(clean::Lane::new(
+                &profile,
+                canvas,
+                room.recorder.clone(),
+                audio.header()?,
+            )?)
+        } else {
+            None
+        };
         feed.send(header)?;
         feed.send(audio.header()?)?;
         let mut metadata = rml_rtmp::sessions::StreamMetadata::new();
@@ -373,6 +427,9 @@ async fn produce<const N: usize>(
         feed.send(Message::Metadata(metadata))?;
         views.push([w, h]);
         variants.push(Variant {
+            clean_only: room.config.clean_canvas() == Some(canvas) && private.is_none(),
+            private,
+            failed: false,
             slate: room
                 .config
                 .standby
@@ -784,15 +841,23 @@ async fn broadcast_scene<const N: usize>(
         for variant in &mut variants {
             if !standby.active {
                 programme.paint(variant.canvas, picture_time, &mut variant.rgba);
-                if let Some(graphic) = &card {
-                    graphic.paint(variant.canvas, &mut variant.rgba);
-                }
-                if ready && let (Some(cue), Some(overlay)) = (caption, &mut variant.captions) {
-                    overlay.paint(
-                        cue,
-                        &mut variant.rgba,
-                        card.as_ref().map(|frame| frame.graphic(variant.canvas)),
-                    );
+                if variant.clean_only {
+                    programme.paint_clean(variant.canvas, picture_time, &mut variant.rgba);
+                } else {
+                    if let Some(clean) = &mut variant.private {
+                        programme.paint_clean(variant.canvas, picture_time, &mut clean.pixels);
+                        programme.paint_credit(variant.canvas, &mut clean.pixels)?;
+                    }
+                    if let Some(graphic) = &card {
+                        graphic.paint(variant.canvas, &mut variant.rgba);
+                    }
+                    if ready && let (Some(cue), Some(overlay)) = (caption, &mut variant.captions) {
+                        overlay.paint(
+                            cue,
+                            &mut variant.rgba,
+                            card.as_ref().map(|frame| frame.graphic(variant.canvas)),
+                        );
+                    }
                 }
                 programme.paint_credit(variant.canvas, &mut variant.rgba)?;
             }
@@ -802,6 +867,12 @@ async fn broadcast_scene<const N: usize>(
                 && let Some(standin) = &mut backup
             {
                 standin.paint(variant.canvas, backup_sample, &mut variant.rgba);
+            }
+            // Standby always wins, including opaque replacement scenes.
+            if standby.active
+                && let Some(clean) = &mut variant.private
+            {
+                clean.pixels.copy_from_slice(&variant.rgba);
             }
             variant.prepare(room, tick, sample, &mixed.monitor.pcm);
         }
@@ -846,7 +917,10 @@ async fn broadcast_scene<const N: usize>(
             monitor::report(json!({"programme":{
                 "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps, "frame_work":work,
                 "renderer_pid":pid,"mouth":mouth,"host_available":ready,
-                "profile":room.config.video,"encoder_health":encoder_health(&variants),"video_encoders":variants.len(), "audio_encoders":audio.count()
+                "profile":room.config.video,"encoder_health":encoder_health(&variants),
+                "video_encoders":variants.iter().map(|v|usize::from(!v.failed)+usize::from(v.private.is_some())).sum::<usize>(),
+                "clean_recording_canvas":room.config.clean_canvas(),
+                "audio_encoders":audio.count()
             }}));
             measured_since = Instant::now();
             measured_frames = 0;

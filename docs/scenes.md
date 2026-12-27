@@ -16,6 +16,10 @@
 
 只使用前两个场景时，无需配置角色、音色或 AI 模型。选用虚拟形象时，沿用现有的角色库、排练、人设、语音和打断功能。
 
+## 0.2.137 Clean recording view
+
+A layer can be [excluded from a clean recording](clean-recording.md) on either canvas. The renderer rebuilds only the affected spans of the sampled scene. It applies the transition to both pictures at the same step. Live cards and presenter speech captions are added to the programme picture. Required attribution and standby take precedence over both views.
+
 ## 0.2.136 Slideshow end conditions
 
 A [finite slideshow can trigger a scene change](slideshow-automation.md) or determine the end of a playlist item. A linked transport operation follows the active visit and the approved action. Its history record contains the layer, time and linkage. Automatic shutdown remains a separate per-run choice.
@@ -178,7 +182,7 @@ A saved [card deck](card-decks.md) lives in `card-deck.json`, independently of t
 
 ## 0.2.10 视频输出与节目时钟
 
-本机房间独立保存分辨率、帧率、目标码率及可选的 Windows 软件或硬件编码器标识。场景布局仍以千分比保存，移交时不携带本机编码器标识。每次启动冻结一份输出配置，横竖屏共用采样位置，每种画幅只编码一次。场景合成、文字、角色渲染和模型署名使用实际画布尺寸。
+本机房间独立保存分辨率、帧率、目标码率及可选的 Windows 软件或硬件编码器标识。场景布局仍以千分比保存，移交时不携带本机编码器标识。每次启动冻结一份输出配置，横竖屏共用采样位置，同画幅的常规输出共用编码。若选择净版录像并推送同一画幅，则为录像另行编码。场景合成、文字、角色渲染和模型署名使用实际画布尺寸。
 
 Windows 使用硬件编码时，每个画幅最多交给编码线程一帧，两个画幅共用 55 ms 的返回等待时间。发生超时，节目继续前进，不再给该线程积压工作。迟到的结果会被丢弃。编码器报错后由同一线程重新打开原设备，退避从 250 ms 起，最长 4 秒。中断画幅同时跳过音频和视频，恢复前要求当前节目时间的关键帧，重新发送视频配置。中断画幅的录像收尾，恢复后从新分段开始。按画幅记录中断与恢复，播出目标的漏帧统计在同一连接恢复发送时计入跳过的帧。备用、交接和切场的完成回执等到所有画幅都有输出。预览和本机监听在编码前采样，不能证明接收端看到画面。
 
@@ -295,7 +299,7 @@ FLV 和分片 MP4 共用录制队列、关键帧分段、暂停恢复和低空�
 
 按[长期开发目标](roadmap.md)先交付 Windows，后续交付 macOS。场景包保存媒体源的逻辑标识、素材摘要、原始图片与音视频、角色版本标识和布局。设备标识与窗口句柄只存在于本机运行期间，授权状态和密钥不随场景传输。换电脑后先检查缺失项，在预览里重新绑定来源。
 
-0.2.136 的[独立场景制作](scene-studio.md)和 Windows 直播房间共用编辑器。导出只要求已保存的有效场景以及可核对的所有素材。设备未绑定、角色未匹配、当地缺少字体或解码器时可移交模板。开播仍需通过本机预览与媒体检查。Mac 端已接入文件解码、试听、本机采集和设备绑定代码，仍需原生验证。[采集与权限](native-capture.md) · [原生媒体接口与校准](native-media.md)
+0.2.137 的[独立场景制作](scene-studio.md)和 Windows 直播房间共用编辑器。导出只要求已保存的有效场景以及可核对的所有素材。设备未绑定、角色未匹配、当地缺少字体或解码器时可移交模板。开播仍需通过本机预览与媒体检查。Mac 端已接入文件解码、试听、本机采集和设备绑定代码，仍需原生验证。[采集与权限](native-capture.md) · [原生媒体接口与校准](native-media.md)
 
 独立房间的 `playlist.json` 和外部 `.orange-playlist` 使用相同的版本 1 设置格式。列表绑定场景编号和可移交内容摘要，摘要不含本机设备绑定。带轮播的 `.orange-room` 标记为 `ORROOM02`，要求有一份合法且与场景匹配的列表。原格式 `ORROOM01` 不含轮播，仍可读写。单场景文件和场景草稿格式保持不变。[移交与兼容](scene-studio.md#房间移交)
 

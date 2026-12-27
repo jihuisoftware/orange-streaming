@@ -124,6 +124,10 @@ pub enum Input {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
+    /// Omit this visual only from a separately selected clean recording.
+    /// Audio routing and all source privacy protections remain unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overlay: bool,
     /// Scroll within a text layer's window, independently of motion of the window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticker: Option<ticker::Ticker>,
@@ -215,6 +219,7 @@ impl Scene {
         let id = self.next_layer;
         self.next_layer = id.checked_add(1).ok_or("图层编号已用尽")?;
         self.layers.push(Layer {
+            overlay: false,
             ticker: None,
             masks: Vec::new(),
             motion: Default::default(),
@@ -272,6 +277,11 @@ impl Scene {
                     return Err("文字需为 1–120 字，最多 4 行，字号 12–160");
                 }
                 _ => {}
+            }
+            if layer.overlay
+                && matches!(&layer.input,Input::Media{clip} if !clip.file.format.video())
+            {
+                return Err("纯音频素材没有可排除的画面");
             }
             if !layer.motion.empty()
                 && matches!(&layer.input,Input::Media{clip} if !clip.file.format.video())

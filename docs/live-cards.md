@@ -22,6 +22,8 @@ The [operator guide](../packaging/windows/studio.md#直播信息卡) includes th
 
 [Presenter captions](presenter-captions.md) reserve space for the moving card. Use the caption rehearsal to check upper and lower positions on both canvases before launch.
 
+[Clean recordings](clean-recording.md) omit live cards and polls. Their spoken narration can remain audible through the recording mix.
+
 ## Lifecycle
 
 - [The editor](../apps/desktop/src/production/chat/cards.rs) binds a preview to a session, a scene version, a standby revision, the current card revision, the output resolution and the exact edited content. A change invalidates confirmation. Comment approval also requires the same pending or selected row on the original sending connection.
@@ -35,7 +37,7 @@ The [operator guide](../packaging/windows/studio.md#直播信息卡) includes th
 Use a local FFmpeg installation and a new scratch directory. The fixture supplies synthetic messages, a dark test scene and two loopback RTMP receivers. It does not contact either platform or require AI.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.136/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.137/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/cards-102).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::tests:: --include-ignored --test-threads=1 --nocapture

@@ -33,6 +33,8 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 顶栏的「录制与推流」可以展开或收起右侧控制栏。实际输出和预览分别操作。窗口较窄时，图层按钮合并在「+ 添加图层」菜单，属性区在画布下方。展开调音台和主持设置后可拖动窗口。详见[工作台布局](studio-output.md#工作台布局)及[磁盘空间与保留](studio-output.md#磁盘空间与保留)。
 
+勾选「对比净版录像」可同时检查完整草稿和移除指定图层的画面。开播时要另行选择[净版录像](../packaging/windows/studio.md#净版录像)。
+
 ## 第一次试录
 
 1. 打开 Orange Streaming。在 Windows 的「直播间总览」或独立场景制作顶栏点「本机试录 10 秒」。Mac 开发版直接在场景制作顶栏操作。
@@ -201,7 +203,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.137/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

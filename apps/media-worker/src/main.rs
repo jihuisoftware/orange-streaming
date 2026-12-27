@@ -591,6 +591,9 @@ fn control(
                 {
                     return Err("recording canvas unavailable");
                 }
+                if !room.config.accepts_recording(&recording) {
+                    return Err("recording view changed");
+                }
                 room.recorder.start_if(recording, expected_run)
             });
             match result {

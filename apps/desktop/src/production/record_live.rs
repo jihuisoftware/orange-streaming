@@ -35,7 +35,9 @@ pub(super) struct Panel {
 impl Request {
     fn matches(&self, s: &Value, external: bool, available: [bool; 2]) -> bool {
         let rec = &s["recording"];
-        s["session_id"] == self.session
+        self.spec.clean == (rec["clean"] == true)
+            && (!self.spec.clean || rec["canvas"] == json!(self.spec.canvas))
+            && s["session_id"] == self.session
             && (rec.is_null() && self.run == 0
                 || rec["run"] == self.run
                     && (rec["can_restart"] == true || rec["can_redirect"] == true))
@@ -205,7 +207,10 @@ impl Panel {
             if ui.button("选择目录并设置录像…").clicked()
                 && let Some(folder) = rfd::FileDialog::new().pick_folder()
             {
-                let canvas = if external {
+                let clean = rec["clean"] == true;
+                let canvas = if clean {
+                    serde_json::from_value(rec["canvas"].clone()).ok()
+                } else if external {
                     None
                 } else if available[0] {
                     Some(Canvas::Landscape)
@@ -213,6 +218,9 @@ impl Panel {
                     Some(Canvas::Portrait)
                 };
                 self.select(session, number, folder, canvas);
+                if let Some(request) = &mut self.draft {
+                    request.spec.clean = clean;
+                }
             }
             return;
         }
@@ -231,7 +239,11 @@ impl Panel {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                if external {
+                if draft.spec.clean {
+                    if let Some(canvas) = draft.spec.canvas {
+                        ui.strong(format!("净版录像 · {}", canvas.label()));
+                    }
+                } else if external {
                     ui.label("上游原画幅");
                 } else {
                     for (c, enabled) in [Canvas::Landscape, Canvas::Portrait]
@@ -347,6 +359,26 @@ mod tests {
         json!({"session_id":"one","recording":{"run":3,"state":"failed","can_redirect":true,"busy_directory":"other"}})
     }
 
+    #[test]
+    fn clean_view_restarts_are_bound_to_the_checked_recording_canvas() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut panel = Panel::default();
+        panel.select("one", 3, tmp.path().to_owned(), Some(Canvas::Portrait));
+        panel.draft.as_mut().unwrap().spec.clean = true;
+        let mut state = snapshot();
+        state["recording"]["clean"] = true.into();
+        state["recording"]["canvas"] = "portrait".into();
+        panel.check(&Default::default());
+        panel.wait_for_check();
+        assert_eq!(
+            panel.command(&state, false, [true, true]).unwrap()["recording"]["clean"],
+            true
+        );
+        state["recording"]["canvas"] = "landscape".into();
+        assert!(panel.command(&state, false, [true, true]).is_none());
+        state["recording"]["clean"] = false.into();
+        assert!(panel.command(&state, false, [true, true]).is_none());
+    }
     #[test]
     fn restart_checks_settings_slot_and_session_before_confirmation() {
         let tmp = tempfile::tempdir().unwrap();

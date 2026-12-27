@@ -46,6 +46,7 @@ fn cut(dir: &std::path::Path) -> Cut {
         window: buffer.window,
         tail: Default::default(),
         spec: Recording {
+            clean: false,
             container: Container::Flv,
             canvas: None,
             reserve_mib: 64,

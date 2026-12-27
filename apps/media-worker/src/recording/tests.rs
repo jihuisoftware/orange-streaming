@@ -50,6 +50,7 @@ impl Injection {
 
 fn spec(dir: &std::path::Path) -> Recording {
     Recording {
+        clean: false,
         reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
         keep_recent: None,
         container: Default::default(),
@@ -58,6 +59,42 @@ fn spec(dir: &std::path::Path) -> Recording {
         segment_seconds: 2,
     }
 }
+#[test]
+fn clean_view_never_uses_a_network_frame_after_a_private_encoder_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = spec(dir.path());
+    r.clean = true;
+    let recorder = Arc::new(Recorder::default());
+    recorder.start(r.clone()).unwrap();
+    let mut feed = Feed::new(recorder.clone(), r.canvas);
+    feed.publish_only();
+    let (_, mut rx) = feed.subscribe();
+    headers(&feed);
+    feed.native_picture(packet(true, 0), 0, &[0; 1920]).unwrap();
+    feed.audio(
+        &[],
+        Some(&[Message::Audio(0, Bytes::from_static(&[0xaf, 1, 2]))]),
+    )
+    .unwrap();
+    assert_eq!(recorder.status()["peak_queued_packets"], 0);
+    feed.recording_video_failed();
+    assert_eq!(recorder.status()["fault"], "video");
+    assert_eq!(recorder.status()["can_restart"], false);
+    assert!(recorder.start(r).is_err());
+    feed.native_picture(packet(true, 40), 1920, &[0; 1920])
+        .unwrap();
+    let mut times = vec![];
+    while let Ok(value) = rx.try_recv() {
+        if let Message::Video(t, data) = value.message
+            && data[1] == 1
+        {
+            times.push(t);
+        }
+    }
+    assert_eq!(times, [0, 40]);
+    recorder.stop();
+}
+
 fn packet(key: bool, ts: u32) -> Message {
     Message::Video(
         ts,

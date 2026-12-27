@@ -476,6 +476,9 @@ impl History {
             if !r.recording_runs.is_empty() {
                 ui.strong("录制与磁盘状态");
                 for run in &r.recording_runs {
+                    if run.clean {
+                        ui.strong("净版录像");
+                    }
                     ui.group(|ui|{
                         ui.label(format!("第 {} 次 · {} · {} 段 · {:.1} 秒 · {:.2} MiB",run.number,run.container.extension().to_ascii_uppercase(),run.parts,run.duration_ms as f64/1000.,run.bytes as f64/1048576.));
                         let last=run.last_free_mib.map_or("未读取".to_owned(),|n|format!("{n} MiB"));

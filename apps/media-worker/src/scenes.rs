@@ -238,6 +238,13 @@ impl Prepared {
             );
         }
     }
+    fn clean_frame(&self, canvas: Canvas, frame: &mut [u8]) {
+        match canvas {
+            Canvas::Landscape => &self.wide,
+            Canvas::Portrait => &self.tall,
+        }
+        .clean_frame(frame);
+    }
     pub fn paint(&mut self, canvas: Canvas, sample: u64, frame: &mut [u8]) {
         match canvas {
             Canvas::Landscape => &mut self.wide,
@@ -355,6 +362,21 @@ impl OnAir {
         self.current.paint(canvas, sample, pixels);
         if let Some(old) = &mut self.outgoing {
             old.paint(canvas, sample, &mut self.scratch);
+            self.current.transition.paint_at(
+                sample - self.start,
+                self.current.resolution.size(canvas).0 as usize,
+                &self.scratch,
+                pixels,
+                self.current.rate,
+            );
+        }
+    }
+    /// Call after paint on this canvas. Both views see exactly the same
+    /// sampled inputs, live overrides, privacy masks and transition time.
+    pub fn paint_clean(&mut self, canvas: Canvas, sample: u64, pixels: &mut [u8]) {
+        self.current.clean_frame(canvas, pixels);
+        if let Some(old) = &self.outgoing {
+            old.clean_frame(canvas, &mut self.scratch);
             self.current.transition.paint_at(
                 sample - self.start,
                 self.current.resolution.size(canvas).0 as usize,

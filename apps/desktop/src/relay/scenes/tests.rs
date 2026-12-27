@@ -516,6 +516,30 @@ fn canvas_blackout_is_one_edit_and_does_not_move_or_rewrite_the_source() {
 }
 
 #[test]
+fn clean_view_compare_is_local_and_editing_is_undoable() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    ui.click("+ 色块");
+    let before = ui.store.scenes().unwrap();
+    ui.click("净版录像隐藏");
+    let after = ui.store.scenes().unwrap();
+    assert!(after.current().layers.last().unwrap().overlay);
+    ui.click("对比净版录像");
+    ui.draw(vec![]);
+    let preview = ui.editor.preview.as_ref().unwrap();
+    assert_eq!(
+        preview.clean.as_ref().unwrap().size(),
+        preview.texture.size()
+    );
+    assert_ne!(preview.clean.as_ref().unwrap().id(), preview.texture.id());
+    assert_eq!(ui.store.scenes().unwrap(), after);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    ui.click("对比净版录像");
+    ui.draw(vec![]);
+    assert!(ui.editor.preview.as_ref().unwrap().clean.is_none());
+}
+#[test]
 fn slideshow_editor_batch_reorder_rehearsal_and_undo_are_atomic() {
     use orange_program::scene::{
         ImageStore,

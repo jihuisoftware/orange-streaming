@@ -38,6 +38,7 @@ fn exercise(
     expected: Fault,
 ) -> Vec<PathBuf> {
     let spec = Recording {
+        clean: false,
         reserve_mib: MIN_RESERVE_MIB,
         keep_recent,
         container: Container::Mp4,

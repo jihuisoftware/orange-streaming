@@ -10,6 +10,8 @@ mod captions;
 #[cfg(windows)]
 #[path = "interop/capture.rs"]
 mod capture;
+#[path = "interop/clean.rs"]
+mod clean;
 #[path = "interop/effects.rs"]
 mod effects;
 #[cfg(windows)]

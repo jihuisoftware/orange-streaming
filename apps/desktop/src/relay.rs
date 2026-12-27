@@ -270,6 +270,8 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
                 "画面计时器已变化或不可用，请核对后重试"
             }
             "media changed" => "媒体播放状态已变化，请刷新后重试",
+            "clean encoder failed" => "净版编码器不可用，请结束本场后检查录像设置",
+            "recording view changed" => "本场录像方式与画幅已固定，请核对录像设置",
             "recording canvas unavailable" => "当前场次未生成该画幅，请重新选择",
             _ if scene_request => "场景未切换，请检查采集来源、音视频、图片和字体后重试",
             _ => "媒体进程拒绝操作",
@@ -864,6 +866,7 @@ impl Relay {
         let generated = source != Source::External;
         if self.snapshot.is_none() {
             self.recording.configure(ui, generated);
+            self.recording.clean_choice(ui, source == Source::Scene);
             if generated {
                 self.video.show(ui, store, room.id);
                 self.standby.setup(ui, store, room.id);

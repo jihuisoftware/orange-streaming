@@ -43,6 +43,7 @@ The [Windows guide](../packaging/windows/studio.md#只分享布局不带素材) 
 | Page order, layer order, lock and visibility, background, layout bounds, crop, colour effects, opacity, masks and motion | Room and scene names, original IDs, original wording, timer messages and font files |
 | [Scrolling text](scrolling-text.md) direction, speed, gap, entry, repeat and background | Announcement text and current scroll position |
 | [Slideshow](slideshows.md) order, per-page duration, end mode, paused start and stretch | Image contents, file names and active page. Omitting an image removes its pages |
+| [Clean recording](clean-recording.md) exclusion on each visual layer | Per-show recording choice and directory |
 | Timer mode, duration, size, warning colours and end style | Runtime positions, live edits, scheduled actions and stop approval |
 | Media type, repeat, stretch, hide-at-end, fades, audio sends and caption placement | Asset bytes, filenames, content digests, trim range, audio gain, caption shift and unmute state |
 | Presenter slot, capture kind, delay and loss protection | Actor identity, model, voice, device selection, paths, account information and streaming destinations |
@@ -56,7 +57,7 @@ The [format implementation](../crates/program/src/scene/blueprint.rs) uses a bou
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.136/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.137/orange-media-worker.exe).Path
 $env:ORANGE_TEST_LAYOUT_FRAMES = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --test interop -- layouts:: --ignored --test-threads=1 --nocapture
 ```

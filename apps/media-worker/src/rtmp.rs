@@ -85,6 +85,7 @@ pub struct Routed {
 }
 #[derive(Clone)]
 pub struct Feed {
+    record: bool,
     tx: broadcast::Sender<Routed>,
     video_number: Arc<std::sync::atomic::AtomicU64>,
     want_key: Arc<AtomicBool>,
@@ -99,6 +100,7 @@ impl Feed {
         canvas: Option<orange_program::canvas::Canvas>,
     ) -> Self {
         Self {
+            record: true,
             recorder,
             canvas,
             tx: broadcast::channel(128).0,
@@ -108,6 +110,14 @@ impl Feed {
         }
     }
 
+    /// The network producer must never deliver its AVC, AAC or replay
+    /// headers to a recorder served by a separate picture encoder.
+    pub fn publish_only(&mut self) {
+        self.record = false;
+    }
+    pub fn recording_video_failed(&self) {
+        self.recorder.video_failed();
+    }
     pub fn send(&self, msg: Message) -> Result<()> {
         self.dispatch(msg, true, true, None)
     }
@@ -123,7 +133,9 @@ impl Feed {
         for packet in stream {
             self.dispatch(packet.clone(), recording.is_none(), false, None)?;
         }
-        if let Some(packets) = recording {
+        if self.record
+            && let Some(packets) = recording
+        {
             let headers = self.headers.lock().expect("feed header lock");
             for packet in packets {
                 self.recorder.send(self.canvas, &headers, packet);
@@ -158,7 +170,7 @@ impl Feed {
         }
         let mut headers = self.headers.lock().expect("feed header lock");
         headers.update(&msg);
-        if include_recorder {
+        if self.record && include_recorder {
             self.recorder
                 .send_frame(self.canvas, &headers, &msg, recording);
         }
@@ -192,7 +204,7 @@ impl Feed {
     #[cfg(windows)]
     pub fn encoder_gap(&self, first: bool) {
         self.video_number.fetch_add(1, Ordering::Relaxed);
-        if first {
+        if first && self.record {
             self.recorder.encoder_gap(self.canvas);
         }
     }

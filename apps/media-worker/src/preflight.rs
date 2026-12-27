@@ -110,12 +110,14 @@ fn devices(cfg: &Config, r: &mut Report) {
 fn encoders(cfg: &Config) -> Result<(usize, bool, bool), &'static str> {
     let mut text = true;
     let mut video = vec![];
-    for c in [Canvas::Landscape, Canvas::Portrait] {
-        if !cfg.has_canvas(c) {
-            continue;
-        }
-        let (w, h) = cfg.video.resolution.size(c);
-        let mut enc = VideoEncoder::new(w, h, &cfg.video)
+    let outputs = [Canvas::Landscape, Canvas::Portrait]
+        .into_iter()
+        .filter(|&c| cfg.has_canvas(c))
+        .map(|c| (c, cfg.video.clone()))
+        .chain(cfg.clean_encoder());
+    for (c, profile) in outputs {
+        let (w, h) = profile.resolution.size(c);
+        let mut enc = VideoEncoder::new(w, h, &profile)
             .map_err(|_| "无法初始化所选 H.264 编码器，请重新读取编码器或降低视频规格")?;
         enc.header().map_err(|_| "无法读取 H.264 配置")?;
         let (image, shown) = cfg.standby.render(c, cfg.video.resolution)?;
@@ -192,6 +194,8 @@ pub fn inspect(raw: &str) -> Report {
             | "来源中断保护需要本机中控"
             | "备用画面提示语应为 1–24 个可见字符" => reason,
             "视频编码器标识无效"
+            | "净版录像需要本机场景和固定的录像画幅"
+            | "外部转推不支持净版录像"
             | "视频目标码率应在 500–12000 kbps 之间"
             | "只能为本机播出节目设置视频规格" => reason,
             _ => "请检查房间配置、推流地址、推流码、证书与录像设置",
@@ -404,6 +408,14 @@ pub fn inspect(raw: &str) -> Report {
             );
         }
     }
+    if let Some(canvas) = cfg.clean_canvas() {
+        let extra = if cfg.clean_encoder().is_some() {
+            "同画幅推流将增加一路系统默认 H.264 编码。"
+        } else {
+            "该画幅只录制净版。"
+        };
+        r.add("净版录像",Warning,format!("{} · 不含信息卡、播报字幕和指定图层。请检查下方画面，声音仍按录像混音发送。{extra}",canvas.label()));
+    }
     match encoders(&cfg) {
         Ok((count, text, hardware)) => {
             if !text {
@@ -417,7 +429,7 @@ pub fn inspect(raw: &str) -> Report {
                 "编码器",
                 Pass,
                 format!(
-                    "{} · {count} 种画幅已生成 H.264 关键帧，AAC 试编码成功{}",
+                    "{} · {count} 路编码已生成 H.264 关键帧，AAC 试编码成功{}",
                     cfg.video.description(),
                     if hardware {
                         " · 硬件编码已通过多帧检查"

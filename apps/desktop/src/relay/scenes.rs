@@ -30,6 +30,7 @@ struct Preview {
     mixer: Compositor,
     pixels: Vec<u8>,
     texture: egui::TextureHandle,
+    clean: Option<egui::TextureHandle>,
     tick: u64,
     motion_clock: orange_program::scene::motion::Clock,
 }
@@ -41,6 +42,7 @@ pub(crate) struct Editor {
     redo: Vec<Deck>,
     layer: Option<u32>,
     canvas: Canvas,
+    compare_clean: bool,
     preview: Option<Preview>,
     media: media::Media,
     capture: capture::Panel,
@@ -73,6 +75,7 @@ impl Editor {
             redo: vec![],
             layer,
             canvas: Canvas::Landscape,
+            compare_clean: false,
             preview: None,
             media: media::Media::new(store),
             capture: Default::default(),
@@ -706,6 +709,7 @@ impl Editor {
                     let l = &mut scene.layers[i];
                     if !music(l) {
                         ui.checkbox(&mut l.layout_mut(self.canvas).visible, "显示");
+                        ui.checkbox(&mut l.overlay,"净版录像隐藏").on_hover_text("只在本场选择净版录像时生效。图层下方内容会露出，声音去向仍由混音设置决定。");
                     }
                     if let Input::Solid { rgb } = &mut l.input {
                         ui.color_edit_button_srgb(rgb);
@@ -809,6 +813,14 @@ impl Editor {
     fn draw(&mut self, ui: &mut egui::Ui) {
         let i = self.deck.selected_index();
         let scene = &mut self.deck.scenes[i];
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.compare_clean, "对比净版录像");
+            if self.compare_clean {
+                ui.weak("左侧为节目草稿，右侧为净版参考。录像方式在输出设置中选择。");
+            } else if scene.layers.iter().any(|l| l.overlay) {
+                ui.weak("含净版隐藏图层。普通录像仍显示这些图层。");
+            }
+        });
         self.motion.transport(ui, scene);
         let motion_clock = self.motion.clock();
         let tick = self.start.elapsed().as_millis() as u64 / 40;
@@ -855,12 +867,14 @@ impl Editor {
                 mixer,
                 pixels,
                 texture,
+                clean: None,
                 tick,
                 motion_clock,
             });
         }
         let p = self.preview.as_mut().unwrap();
-        if self.media.take_redraw() || p.tick != tick || p.motion_clock != motion_clock {
+        let redraw = self.media.take_redraw() || p.tick != tick || p.motion_clock != motion_clock;
+        if redraw {
             p.mixer.render_scene(
                 sample,
                 motion_clock,
@@ -882,6 +896,29 @@ impl Editor {
             p.tick = tick;
             p.motion_clock = motion_clock;
         }
+        if !self.compare_clean {
+            p.clean = None;
+        } else if redraw || p.clean.is_none() {
+            let mut pixels = vec![0; p.pixels.len()];
+            p.mixer.clean_frame(&mut pixels);
+            if let Err(e) = self
+                .host
+                .credit(scene, self.canvas, p.mixer.size(), &mut pixels)
+            {
+                self.render_error = Some(e);
+                return;
+            }
+            let image = egui::ColorImage::from_rgba_unmultiplied(p.mixer.size(), &pixels);
+            if let Some(texture) = &mut p.clean {
+                texture.set(image, egui::TextureOptions::LINEAR);
+            } else {
+                p.clean = Some(ui.ctx().load_texture(
+                    "clean-draft",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+        }
         ui.ctx().request_repaint_after(Duration::from_millis(40));
         let size = p.texture.size_vec2();
         let cap = if self.host.independent {
@@ -895,19 +932,30 @@ impl Editor {
         } else {
             1.5
         };
-        let scale = (ui.available_width() / size.x).clamp(0.1, cap);
+        let available = if self.compare_clean {
+            (ui.available_width() - ui.spacing().item_spacing.x) / 2.
+        } else {
+            ui.available_width()
+        };
+        let scale = (available / size.x).clamp(0.1, cap);
         let offset = if self.host.independent {
-            ((ui.available_width() - size.x * scale) * 0.5).max(0.)
+            ((available - size.x * scale) * if self.compare_clean { 1. } else { 0.5 }).max(0.)
         } else {
             0.
         };
         let image = egui::Image::from_texture(&p.texture)
             .fit_to_exact_size(size * scale)
             .sense(egui::Sense::click_and_drag());
-        let res = if offset > 0. {
+        let res = if offset > 0. || p.clean.is_some() {
             ui.horizontal(|ui| {
-                ui.add_space(offset);
-                ui.add(image)
+                if offset > 0. {
+                    ui.add_space(offset);
+                }
+                let response = ui.add(image);
+                if let Some(clean) = &p.clean {
+                    ui.add(egui::Image::from_texture(clean).fit_to_exact_size(size * scale));
+                }
+                response
             })
             .inner
         } else {

@@ -445,6 +445,7 @@ mod tests {
             actor_key: "test_pattern".into(),
         };
         let recording = Recording {
+            clean: false,
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
             keep_recent: None,
             container: Default::default(),

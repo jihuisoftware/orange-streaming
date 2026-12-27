@@ -125,6 +125,36 @@ impl Config {
                 .any(|d| d.canvas.unwrap_or_default() == canvas)
                 || self.recording.as_ref().and_then(|r| r.canvas) == Some(canvas))
     }
+    pub fn clean_canvas(&self) -> Option<orange_program::canvas::Canvas> {
+        self.recording
+            .as_ref()
+            .filter(|r| r.clean)
+            .and_then(|r| r.canvas)
+    }
+
+    /// Reserve an additional encoder only if stream and clean recording
+    /// share a canvas. Keep the private encoder independent of the RTMP device.
+    pub fn clean_encoder(
+        &self,
+    ) -> Option<(
+        orange_program::canvas::Canvas,
+        orange_program::video::Profile,
+    )> {
+        let canvas = self.clean_canvas()?;
+        self.destinations
+            .iter()
+            .any(|d| d.canvas.unwrap_or_default() == canvas)
+            .then(|| {
+                let mut profile = self.video.clone();
+                profile.encoder = None;
+                (canvas, profile)
+            })
+    }
+
+    pub fn accepts_recording(&self, r: &orange_program::recording::Recording) -> bool {
+        self.clean_canvas()
+            .map_or(!r.clean, |canvas| r.clean && r.canvas == Some(canvas))
+    }
     pub fn generated(&self) -> bool {
         self.native.is_some() || self.test_pattern.is_some() || self.scene.is_some()
     }
@@ -143,6 +173,14 @@ impl Config {
 
     pub fn validate(&self) -> Result<(), &'static str> {
         self.video.validate()?;
+        if self.recording.as_ref().is_some_and(|r| r.clean)
+            && (self.scene.is_none()
+                || self.team_switch.is_some()
+                || self.session.is_none()
+                || self.clean_canvas().is_none())
+        {
+            return Err("净版录像需要本机场景和固定的录像画幅");
+        }
         if let Some(seconds) = self.end_after_secs
             && (!(1..=orange_program::end_timer::MAX_SECONDS).contains(&seconds)
                 || self.session.is_none()
@@ -390,6 +428,34 @@ impl Destination {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clean_view_reserves_only_a_shared_canvas_and_locks_the_picture_for_restarts() {
+        use orange_program::{canvas::Canvas, scene::Scene};
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg:Config=serde_json::from_value(serde_json::json!({"listen":"127.0.0.1:0","app":"live","stream_key":"unused",
+            "scene":Scene::new(1,"Presentation".into()),"control_token":"a".repeat(32),
+            "session":{"id":"a".repeat(32),"title":"fixture","actor_key":"scene","revision":1,"room_id":1},
+            "recording":{"directory":dir.path(),"canvas":"portrait","clean":true,"segment_seconds":60},
+            "destinations":[{"id":"wide","server":"rtmp://127.0.0.1/live","stream_key":"fixture","canvas":"landscape"}]})).unwrap();
+        cfg.validate().unwrap();
+        assert!(cfg.clean_encoder().is_none());
+        cfg.destinations[0].canvas = Some(Canvas::Portrait);
+        assert_eq!(cfg.clean_encoder().unwrap().0, Canvas::Portrait);
+        let mut spec = cfg.recording.clone().unwrap();
+        assert!(cfg.accepts_recording(&spec));
+        spec.clean = false;
+        assert!(!cfg.accepts_recording(&spec));
+        spec.clean = true;
+        spec.canvas = Some(Canvas::Landscape);
+        assert!(!cfg.accepts_recording(&spec));
+        cfg.scene = None;
+        cfg.test_pattern = Some(Default::default());
+        assert!(cfg.validate().is_err());
+        cfg.test_pattern = None;
+        assert!(cfg.validate().is_err());
+        cfg.recording.as_mut().unwrap().clean = false;
+        assert!(!cfg.accepts_recording(&spec));
+    }
     #[test]
     fn only_explicit_loopback_is_excluded_from_the_network_estimate() {
         for (host, local) in [

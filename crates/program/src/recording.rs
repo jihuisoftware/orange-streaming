@@ -28,6 +28,7 @@ pub enum Fault {
     QueueBytes,
     QueuePackets,
     Audio,
+    Video,
     Writer,
 }
 impl Fault {
@@ -43,6 +44,7 @@ impl Fault {
             Self::QueueBytes => "录像待写数据达到容量上限，请换用更快的磁盘",
             Self::QueuePackets => "录像待写包数达到上限，请检查磁盘写入速度",
             Self::Audio => "录像音轨编码失败，本次录制已停止",
+            Self::Video => "净版录像编码失败，已停止录像。本场不会改录推流画面。",
             Self::Writer => "录像写入线程异常退出，请检查最后一段",
         }
     }
@@ -52,6 +54,8 @@ impl Fault {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clean: bool,
     pub number: u64,
     pub container: Container,
     pub canvas: Option<Canvas>,
@@ -90,6 +94,9 @@ impl Container {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recording {
+    /// Fixed at launch for native scenes. Replays use this same view.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clean: bool,
     #[serde(default = "default_reserve", skip_serializing_if = "legacy_reserve")]
     pub reserve_mib: u32,
     /// An explicit, per-run opt-in. None always preserves every segment.
@@ -127,6 +134,9 @@ impl Recording {
         }
         if !self.directory.is_absolute() || self.directory.as_os_str().len() > 2048 {
             return Err("请选择本机录像目录");
+        }
+        if self.clean && !generated {
+            return Err("外部转推不支持净版录像");
         }
         if self.canvas.is_some() != generated {
             return Err("录像画幅与节目源不匹配");

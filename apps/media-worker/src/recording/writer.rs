@@ -434,6 +434,7 @@ mod tests {
     fn capacity_loss_finishes_the_last_complete_tag() {
         let dir = tempfile::tempdir().unwrap();
         let spec = Recording {
+            clean: false,
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
             keep_recent: None,
             container: Container::Flv,

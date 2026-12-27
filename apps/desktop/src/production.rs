@@ -166,6 +166,7 @@ fn canvas(ui: &mut egui::Ui, value: &mut Canvas) {
 }
 fn default_recording(directory: PathBuf) -> Recording {
     Recording {
+        clean: false,
         directory,
         canvas: Some(Canvas::Landscape),
         segment_seconds: 1800,
@@ -174,6 +175,17 @@ fn default_recording(directory: PathBuf) -> Recording {
         reserve_mib: 128,
     }
 }
+pub(crate) fn clean_choice(ui: &mut egui::Ui, enabled: &mut bool) {
+    ui.checkbox(enabled, "净版录像");
+    if *enabled {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            "录像与即时回放将去掉信息卡、播报字幕及标记的图层。下方内容可能露出，请先对比净版。",
+        );
+        ui.weak("保留来源遮挡、模型署名和备用画面。声音按录像混音发送。同画幅推流需额外一路编码，本场录像画幅固定。");
+    }
+}
+
 fn recording_limits(ui: &mut egui::Ui, rec: &mut Recording) {
     use orange_program::recording::{MAX_RESERVE_MIB, MIN_RESERVE_MIB};
     ui.collapsing("磁盘空间与保留", |ui| {
@@ -378,6 +390,7 @@ impl Panel {
         let mut recording = self.recording.clone();
         if let Some(rec) = &mut recording {
             if self.external {
+                rec.clean = false;
                 rec.canvas = None;
             }
             rec.validate(!self.external)?;
@@ -486,6 +499,7 @@ impl Panel {
         // policy forward to a subsequent recording or session.
         if let Some(rec) = &mut self.recording {
             rec.keep_recent = None;
+            rec.clean = false;
         }
         self.timer = Default::default();
         self.chat = chat::Desk::new(&self.destinations, 0);
@@ -909,6 +923,11 @@ impl Panel {
             }
         });
         if let Some(rec) = &mut self.recording {
+            if self.external {
+                rec.clean = false;
+            } else {
+                clean_choice(ui, &mut rec.clean);
+            }
             recording_limits(ui, rec);
             ui.label(format!(
                 "本机录像 · {} · 预留 {} MiB",
@@ -1115,6 +1134,12 @@ impl Panel {
                         self.destinations.len()
                     ));
                     self.host.confirmation(ui, &r.frozen);
+                    if r.frozen["recording"]["clean"] == true {
+                        let omitted = r.frozen["scene"]["layers"].as_array().map_or(0, |layers| {
+                            layers.iter().filter(|l| l["overlay"] == true).count()
+                        });
+                        ui.colored_label(ui.visuals().warn_fg_color,format!("本场净版录像 · 当前场景排除 {omitted} 个标记图层，不录信息卡与播报字幕。请核对被遮住的内容。"));
+                    }
                     if !r.frozen["mix"]["microphone"].is_null() {
                         ui.colored_label(ui.visuals().warn_fg_color, "含本机麦克风");
                     }
@@ -1175,6 +1200,10 @@ impl Panel {
         crate::resources::live(ui, resources.as_ref());
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
+            if rec["clean"] == true {
+                ui.strong("本场使用净版录像 · 即时回放沿用净版");
+                ui.weak("同画幅推流时监看显示完整节目。单独录制的画幅显示净版。");
+            }
             ui.horizontal_wrapped(|ui|{
                 let text=match status{"pausing"=>"正在暂停，保存末段","paused"=>"录像已暂停","recording"=>"录像中","failed"=>"录像失败","stopped"=>"录像已停止","finishing"=>"正在收尾",_=>"等待关键帧"};
                 ui.label(format!("{text} · {:.1} 秒 · {} 段",rec["duration_ms"].as_u64().unwrap_or(0) as f64/1000.,rec["parts"].as_u64().unwrap_or(0)));

@@ -250,6 +250,8 @@
 
 **0.2.136** · [Slideshow automation](slideshow-automation.md) uses the same programme samples as the pictures. An operator can pause a linked presentation or revise its timing by changing pages. A saved playlist retains the hold condition. Stopping all outputs requires approval for the current run.
 
+**0.2.137** · [Clean recordings](clean-recording.md) let the director compare two pictures in the draft and keep selected graphics out of recordings and replays. The renderer samples each input once. When streaming the same canvas, an additional local H.264 encoder serves the recording.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

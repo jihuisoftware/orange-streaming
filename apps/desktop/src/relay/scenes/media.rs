@@ -464,6 +464,9 @@ impl Media {
                             clip.fades = Default::default();
                             self.notice = "已更换媒体，原有播放区间、淡入淡出和字幕已移除。".into();
                         }
+                        if !file.format.video() {
+                            l.overlay = false;
+                        }
                         if !file.format.video() && !l.motion.empty() {
                             self.notice =
                                 "已换成音频，原有选段、字幕、淡化和画面动效已移除。".into();

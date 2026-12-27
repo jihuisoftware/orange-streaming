@@ -184,6 +184,8 @@ impl Connection {
                 Some("invalid answer sources") => "指定资料与本场审核版本不符，请重新核对",
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",
+                Some("clean encoder failed") => "净版录像编码器已停止，请先核对本场状态",
+                Some("recording view changed") => "本场录像方式与画幅已固定，请核对录像设置",
                 Some("recording segment changed" | "recording changed" | "recording inactive") => {
                     "录像分段或状态已改变，请重新核对"
                 }

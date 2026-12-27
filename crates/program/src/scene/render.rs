@@ -23,6 +23,7 @@ enum TimedText {
 }
 
 struct Draw {
+    overlay: bool,
     slides: Option<Box<slides::Player>>,
     maskable: Option<u32>,
     coverage: Option<Box<blackout::Coverage>>,
@@ -241,6 +242,7 @@ impl Compositor {
                 )?));
             }
             let mut draw = Draw {
+                overlay: layer.overlay,
                 maskable: layer.supports_masks().then_some(layer.id),
                 coverage: if let Some(player) = &mut slides {
                     player.take_coverage()
@@ -528,75 +530,138 @@ impl Compositor {
                 }
             }
             let (line, remaining) = self.cache[y * stride..end * stride].split_at_mut(stride);
-            let row = line.as_chunks_mut::<4>().0;
-            row[lo..hi].fill(self.background);
-            for layer in &self.layers {
-                if layer.opacity == 0
-                    || (layer.hide_missing && matches!(layer.surface, Surface::Colour(_)))
-                {
-                    continue;
-                }
-                if y < layer.top || y >= layer.top + layer.rows.len() {
-                    continue;
-                }
-                let x0 = lo.max(layer.left);
-                let x1 = hi.min(layer.left + layer.columns.len());
-                if x0 >= x1 {
-                    continue;
-                }
-                let sy = layer.rows[y - layer.top];
-                let offset = |stride| {
-                    if layer.effects.rotation.swaps() {
-                        sy
-                    } else {
-                        sy * stride
-                    }
-                };
-                let src = match &layer.surface {
-                    Surface::Bars => &pixels[offset(self.width)..],
-                    Surface::Colour([r, g, b]) => &[[*r, *g, *b, 255]][..],
-                    Surface::Bitmap(img) => {
-                        &img.as_raw().as_chunks::<4>().0[offset(img.width() as usize)..]
-                    }
-                };
-                let first = x0 - layer.left;
-                let columns = &layer.columns[first..];
-                let dest = &mut row[x0..x1];
-                let missing = layer.live.is_some() && matches!(layer.surface, Surface::Colour(_));
-                let blocked = layer.coverage.as_ref().and_then(|m| m.line(y - layer.top));
-                if missing || (blocked.is_none() && layer.filter.is_none() && layer.mask.is_empty())
-                {
-                    for (dest, &x) in dest.iter_mut().zip(columns) {
-                        blend(dest, src[x], layer.opacity);
-                    }
-                } else {
-                    let edge = layer.mask.get(y - layer.top);
-                    for (i, (dest, &x)) in dest.iter_mut().zip(columns).enumerate() {
-                        let mut pixel =
-                            if blocked.is_some_and(|(bits, cols)| cols[first + i] & bits != 0) {
-                                // Never sample the excluded colour or alpha. The keyer
-                                // and colour corrections cannot reveal those pixels.
-                                [0, 0, 0, 255]
-                            } else if let Some(filter) = &layer.filter {
-                                filter.apply(src[x])
-                            } else {
-                                src[x]
-                            };
-                        if let Some(edge) = edge {
-                            let dx = first + i;
-                            let depth = dx.min(layer.columns.len() - 1 - dx);
-                            pixel = edge.apply(pixel, depth, layer.effects.border_rgb);
-                        }
-                        blend(dest, pixel, layer.opacity);
-                    }
-                }
-                if let Some(text) = &layer.subtitle {
-                    text.paint(layer, dest, first, y - layer.top);
-                }
-            }
+            compose(
+                line,
+                &self.layers,
+                pixels,
+                self.background,
+                y,
+                lo..hi,
+                false,
+            );
             for rest in remaining.chunks_exact_mut(stride) {
                 rest[lo * 4..hi * 4].copy_from_slice(&line[lo * 4..hi * 4]);
             }
+        }
+    }
+
+    /// Derive a second view from the exact already-sampled frame. Do not
+    /// advance any clock, change an input, or mutate the programme cache.
+    pub fn clean_frame(&self, rgba: &mut [u8]) {
+        rgba.copy_from_slice(&self.cache);
+        if !self.layers.iter().any(|l| l.overlay && l.opacity != 0) {
+            return;
+        }
+        let stride = self.width * 4;
+        let pixels = self.pattern.as_chunks::<4>().0;
+        for band in self.bands.windows(2) {
+            let (y, end) = (band[0], band[1]);
+            let mut area = self.width..0;
+            for layer in &self.layers {
+                if layer.overlay
+                    && layer.opacity > 0
+                    && y >= layer.top
+                    && y < layer.top + layer.rows.len()
+                {
+                    area.start = area.start.min(layer.left);
+                    area.end = area.end.max(layer.left + layer.columns.len());
+                }
+            }
+            if area.is_empty() {
+                continue;
+            }
+            let (line, rest) = rgba[y * stride..end * stride].split_at_mut(stride);
+            compose(
+                line,
+                &self.layers,
+                pixels,
+                self.background,
+                y,
+                area.clone(),
+                true,
+            );
+            let bytes = area.start * 4..area.end * 4;
+            for row in rest.chunks_exact_mut(stride) {
+                row[bytes.clone()].copy_from_slice(&line[bytes.clone()]);
+            }
+        }
+    }
+}
+
+fn compose(
+    line: &mut [u8],
+    layers: &[Draw],
+    pixels: &[[u8; 4]],
+    background: [u8; 4],
+    y: usize,
+    area: std::ops::Range<usize>,
+    clean: bool,
+) {
+    let row = line.as_chunks_mut::<4>().0;
+    let width = row.len();
+    let (lo, hi) = (area.start, area.end);
+    row[lo..hi].fill(background);
+    for layer in layers {
+        if (clean && layer.overlay)
+            || layer.opacity == 0
+            || (layer.hide_missing && matches!(layer.surface, Surface::Colour(_)))
+        {
+            continue;
+        }
+        if y < layer.top || y >= layer.top + layer.rows.len() {
+            continue;
+        }
+        let x0 = lo.max(layer.left);
+        let x1 = hi.min(layer.left + layer.columns.len());
+        if x0 >= x1 {
+            continue;
+        }
+        let sy = layer.rows[y - layer.top];
+        let offset = |stride| {
+            if layer.effects.rotation.swaps() {
+                sy
+            } else {
+                sy * stride
+            }
+        };
+        let src = match &layer.surface {
+            Surface::Bars => &pixels[offset(width)..],
+            Surface::Colour([r, g, b]) => &[[*r, *g, *b, 255]][..],
+            Surface::Bitmap(img) => {
+                &img.as_raw().as_chunks::<4>().0[offset(img.width() as usize)..]
+            }
+        };
+        let first = x0 - layer.left;
+        let columns = &layer.columns[first..];
+        let dest = &mut row[x0..x1];
+        let missing = layer.live.is_some() && matches!(layer.surface, Surface::Colour(_));
+        let blocked = layer.coverage.as_ref().and_then(|m| m.line(y - layer.top));
+        if missing || (blocked.is_none() && layer.filter.is_none() && layer.mask.is_empty()) {
+            for (dest, &x) in dest.iter_mut().zip(columns) {
+                blend(dest, src[x], layer.opacity);
+            }
+        } else {
+            let edge = layer.mask.get(y - layer.top);
+            for (i, (dest, &x)) in dest.iter_mut().zip(columns).enumerate() {
+                let mut pixel = if blocked.is_some_and(|(bits, cols)| cols[first + i] & bits != 0) {
+                    // Never sample the excluded colour or alpha. The keyer
+                    // and colour corrections cannot reveal those pixels.
+                    [0, 0, 0, 255]
+                } else if let Some(filter) = &layer.filter {
+                    filter.apply(src[x])
+                } else {
+                    src[x]
+                };
+                if let Some(edge) = edge {
+                    let dx = first + i;
+                    let depth = dx.min(layer.columns.len() - 1 - dx);
+                    pixel = edge.apply(pixel, depth, layer.effects.border_rgb);
+                }
+                blend(dest, pixel, layer.opacity);
+            }
+        }
+        if let Some(text) = &layer.subtitle {
+            text.paint(layer, dest, first, y - layer.top);
         }
     }
 }
@@ -617,6 +682,8 @@ fn blend(dest: &mut [u8; 4], pixel: [u8; 4], opacity: u32) {
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod ticker_tests;
 
+#[cfg(test)]
+mod clean_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

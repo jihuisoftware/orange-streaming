@@ -152,6 +152,8 @@ enum Source {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Item {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    overlay: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ticker: Option<super::ticker::Ticker>,
     source: Source,
@@ -535,6 +537,7 @@ impl Page {
                 dest.landscape = layer.landscape;
                 dest.portrait = layer.portrait;
                 dest.motion.clone_from(&layer.motion);
+                dest.overlay = layer.overlay;
                 dest.ticker = layer.ticker;
                 dest.masks.clone_from(&layer.masks);
                 dest.video_delay_ms = layer.video_delay_ms;
@@ -575,6 +578,7 @@ impl Blueprint {
                     portrait: l.portrait,
                     masks: l.masks.clone(),
                     motion: l.motion.clone(),
+                    overlay: l.overlay,
                     ticker: l.ticker,
                     video_delay_ms: l.video_delay_ms,
                     locked: l.locked,
