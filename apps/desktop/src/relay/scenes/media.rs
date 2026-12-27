@@ -202,6 +202,7 @@ impl Media {
                                 timer: Default::default(),
                             };
                             layer.motion = Default::default();
+                            layer.ticker = None;
                             super::timer::place(layer, true);
                         }
                         Ok(Some(Transfer::Imported(scene)))
@@ -665,7 +666,11 @@ impl Media {
                 ui.horizontal_wrapped(|ui| {
                     ui.color_edit_button_srgb(rgb);
                     ui.add(egui::DragValue::new(size).range(12..=160).prefix("字号 "));
-                    ui.weak("最多 4 行，超出图层时等比缩小");
+                    ui.weak(if layer.ticker.is_some() {
+                        "最多 4 行，换行按空格滚动，字号随高度调整"
+                    } else {
+                        "最多 4 行，超出图层时等比缩小"
+                    });
                 });
                 ui.add(
                     egui::TextEdit::multiline(text)

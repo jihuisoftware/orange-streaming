@@ -18,6 +18,7 @@ mod layouts;
 mod masks;
 mod media;
 mod motion;
+mod ticker;
 mod timer;
 #[cfg(windows)]
 pub(super) use media::transport;
@@ -464,6 +465,15 @@ impl Editor {
                             };
                         }
                     }
+                    if ui
+                        .button("+ 滚动文字")
+                        .on_hover_text("添加可循环或只播放一次的横向公告条。")
+                        .clicked()
+                        && let Ok(id) = ticker::add(scene)
+                    {
+                        self.layer = Some(id);
+                        self.motion.play(0);
+                    }
                     for source in [Kind::Window, Kind::Display, Kind::Camera] {
                         if ui.button(format!("+ {}", capture::label(source))).clicked() {
                             self.layer = scene
@@ -668,6 +678,7 @@ impl Editor {
                     Input::Timer { .. } => "计时器",
                     Input::Solid { .. } => "色块",
                     Input::Image { .. } => "图片",
+                    Input::Text { .. } if l.ticker.is_some() => "滚动文字",
                     Input::Text { .. } => "文字",
                 };
                 ui.selectable_value(&mut self.layer, Some(l.id), format!("{kind} #{}", l.id));
@@ -716,6 +727,9 @@ impl Editor {
                     ui.push_id(("timer",scene.id,layer.id),|ui|timer::controls(ui,timer,&mut self.motion));
                 }
                 self.media.properties(ui, scene.id, layer, self.canvas);
+                if matches!(layer.input,Input::Text{..}) {
+                    ui.push_id(("ticker",scene.id,layer.id),|ui|ticker::controls(ui,layer,&mut self.motion));
+                }
                 if music(layer) {
                     return;
                 }

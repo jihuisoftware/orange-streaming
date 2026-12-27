@@ -590,6 +590,43 @@ fn editor_import_relink_and_text_preserve_the_original_layout() {
 }
 
 #[test]
+fn ticker_round_trips_through_room_edits_and_rehearsal_does_not_change_the_saved_text() {
+    use orange_program::scene::{motion::Clock, ticker::Direction};
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    ui.click("+ 滚动文字");
+    ui.click("向右滚动");
+    ui.click("从边缘进入");
+    ui.click("循环滚动");
+    ui.click("文字条底色");
+    let saved = ui.store.scenes().unwrap();
+    let l = &saved.current().layers[1];
+    let t = l.ticker.unwrap();
+    assert_eq!(t.direction, Direction::Right);
+    assert!(t.from_edge && !t.repeat && t.background.is_none());
+    assert_ne!(l.landscape.bounds, l.portrait.bounds);
+    ui.click("动效起点");
+    assert_eq!(ui.editor.motion.clock(), Clock::Inspect(0));
+    ui.click("重播滚动");
+    assert!(matches!(ui.editor.motion.clock(), Clock::Running(_)));
+    ui.click("暂停动效");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    ui.click("开启滚动文字");
+    let plain = ui.store.scenes().unwrap();
+    assert!(plain.current().layers[1].ticker.is_none());
+    assert_eq!(plain.current().layers[1].input, l.input);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    let reopened = Editor::new(saved);
+    assert!(matches!(reopened.motion.clock(), Clock::Running(_)));
+    ui.click("+ 文字");
+    ui.click("开启滚动文字");
+    assert_eq!(
+        ui.store.scenes().unwrap().current().layers[2].ticker,
+        Some(Default::default())
+    );
+}
+#[test]
 fn timer_layer_rehearsal_is_local_and_the_opening_preset_keeps_the_original_scene() {
     use orange_program::scene::timer::Finish;
     let mut ui = Ui::new();

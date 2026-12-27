@@ -15,6 +15,7 @@ pub mod playlist;
 pub mod privacy;
 mod render;
 pub mod subtitles;
+pub mod ticker;
 pub mod timer;
 pub mod timing;
 pub mod transition;
@@ -118,6 +119,9 @@ pub enum Input {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
+    /// Scroll within a text layer's window, independently of motion of the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticker: Option<ticker::Ticker>,
     /// Source-relative blackouts. The original file and capture frames stay intact.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub masks: Vec<Rect>,
@@ -206,6 +210,7 @@ impl Scene {
         let id = self.next_layer;
         self.next_layer = id.checked_add(1).ok_or("图层编号已用尽")?;
         self.layers.push(Layer {
+            ticker: None,
             masks: Vec::new(),
             motion: Default::default(),
             video_delay_ms: 0,
@@ -263,6 +268,12 @@ impl Scene {
                 && matches!(&layer.input,Input::Media{clip} if !clip.file.format.video())
             {
                 return Err("纯音频素材不能设置画面关键帧");
+            }
+            if let Some(ticker) = layer.ticker {
+                if !matches!(layer.input, Input::Text { .. }) {
+                    return Err("只有文字图层可以滚动");
+                }
+                ticker.validate()?;
             }
             layer.motion.validate()?;
             layer.validate_masks()?;

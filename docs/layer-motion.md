@@ -32,6 +32,8 @@ The compositor evaluates the current pose from elapsed time. A skipped frame doe
 
 **An invisible moment is still part of the running scene.** Reducing keyframe opacity to zero does not release a camera, disable capture protection, silence a source or stop a presenter. Use the normal source, mixer, standby and takeover controls for those operations. Audio-only layers support audio fades and have no picture track.
 
+A [scrolling announcement](scrolling-text.md) shares the take clock. The layer track moves or fades its viewport while the text scrolls inside it.
+
 ## Portable scene data
 
 The optional `motion` field is stored on a layer. Positions and dimensions are thousandths of the canvas. The track below makes a layer visible while shrinking it to a lower-right inset, then holds it there.
@@ -64,7 +66,7 @@ The default suite covers interpolation, first-pass seeking, malformed data, cach
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.131/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.132/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- transitions::motion:: --ignored --test-threads=1 --nocapture
 ```
 
@@ -74,7 +76,7 @@ For an isolated team transfer and profile restore, use a matching server and the
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.131/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.132/orange-team-server.exe).Path
 node tools/test-support/team-studio.mjs "target/interop/team-motion-$([guid]::NewGuid()).json"
 ```
 

@@ -138,6 +138,8 @@ enum Source {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Item {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ticker: Option<super::ticker::Ticker>,
     source: Source,
     landscape: Layout,
     portrait: Layout,
@@ -419,6 +421,7 @@ impl Page {
                 } => "显示器",
                 Source::Pattern {} => "测试",
                 Source::Solid { .. } => "色块",
+                Source::Text { .. } if l.ticker.is_some() => "滚动文字",
                 Source::Text { .. } => "文字",
                 Source::Timer { .. } => "计时器",
             };
@@ -471,6 +474,7 @@ impl Page {
                 dest.landscape = layer.landscape;
                 dest.portrait = layer.portrait;
                 dest.motion.clone_from(&layer.motion);
+                dest.ticker = layer.ticker;
                 dest.masks.clone_from(&layer.masks);
                 dest.video_delay_ms = layer.video_delay_ms;
                 dest.locked = layer.locked;
@@ -510,6 +514,7 @@ impl Blueprint {
                     portrait: l.portrait,
                     masks: l.masks.clone(),
                     motion: l.motion.clone(),
+                    ticker: l.ticker,
                     video_delay_ms: l.video_delay_ms,
                     locked: l.locked,
                 })

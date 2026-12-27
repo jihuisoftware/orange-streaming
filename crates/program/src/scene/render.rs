@@ -14,10 +14,16 @@ enum Surface {
     Bitmap(Arc<RgbaImage>),
 }
 
+enum TimedText {
+    Timer(u32, Box<timer::Face>),
+    Ticker(Box<super::ticker::Face>),
+}
+
 struct Draw {
     maskable: Option<u32>,
     coverage: Option<Box<blackout::Coverage>>,
-    timer: Option<(u32, Box<timer::Face>)>,
+    timed: Option<TimedText>,
+    ticker_changed: bool,
     subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
     filter: Option<Box<Filter>>,
@@ -150,7 +156,7 @@ impl Compositor {
             if !visible || opacity == 0 {
                 continue;
             }
-            let mut face = None;
+            let mut timed = None;
             let surface = match &layer.input {
                 Input::Media { clip } if !clip.file.format.video() => continue,
                 Input::Media { .. } => Surface::Colour(MISSING),
@@ -164,20 +170,34 @@ impl Compositor {
                         h * u32::from(b.h) / u32::from(SCALE),
                         ((u32::from(timer.size) * resolution.short_edge() + 360) / 720) as u16,
                     )?;
-                    face = Some(Box::new(clock));
+                    timed = Some(TimedText::Timer(layer.id, Box::new(clock)));
                     Surface::Bitmap(bitmap)
                 }
                 Input::Image { digest, .. } => Surface::Bitmap(pictures.get(digest)?),
                 Input::Text { text, rgb, size } => {
                     let tw = w * u32::from(b.w) / u32::from(SCALE);
                     let th = h * u32::from(b.h) / u32::from(SCALE);
-                    Surface::Bitmap(Arc::new(super::typography::label(
-                        text,
-                        *rgb,
-                        ((u32::from(*size) * resolution.short_edge() + 360) / 720) as u16,
-                        tw,
-                        th,
-                    )?))
+                    if let Some(style) = layer.ticker {
+                        let (crawl, bitmap) = super::ticker::Face::prepare(
+                            style,
+                            text,
+                            *size,
+                            *rgb,
+                            tw,
+                            th,
+                            resolution.short_edge(),
+                        )?;
+                        timed = Some(TimedText::Ticker(crawl));
+                        Surface::Bitmap(bitmap)
+                    } else {
+                        Surface::Bitmap(Arc::new(super::typography::label(
+                            text,
+                            *rgb,
+                            ((u32::from(*size) * resolution.short_edge() + 360) / 720) as u16,
+                            tw,
+                            th,
+                        )?))
+                    }
                 }
             };
             let (sw, sh) = match &surface {
@@ -203,7 +223,7 @@ impl Compositor {
                 // Animated bounds may reach scanlines outside the initial
                 // rectangle. Never copy a stale band across a moving edge.
                 bands.extend(0..height);
-            } else if dynamic.is_some() {
+            } else if dynamic.is_some() || layer.ticker.is_some() {
                 bands.extend(top..top + rows.len());
             }
             let effects = layout.effects;
@@ -234,7 +254,8 @@ impl Compositor {
             let mut draw = Draw {
                 maskable: layer.supports_masks().then_some(layer.id),
                 coverage: blackout::Coverage::new(scene.masks_for(layer)),
-                timer: face.map(|face| (layer.id, face)),
+                timed,
+                ticker_changed: false,
                 subtitle,
                 effects,
                 filter: Filter::prepare(effects),
@@ -315,7 +336,10 @@ impl Compositor {
         if let Some((_, timer)) = self
             .layers
             .iter_mut()
-            .filter_map(|d| d.timer.as_mut())
+            .filter_map(|d| match d.timed.as_mut()? {
+                TimedText::Timer(id, timer) => Some((*id, timer)),
+                TimedText::Ticker(_) => None,
+            })
             .find(|(id, _)| *id == layer)
         {
             timer.anchor = anchor;
@@ -332,13 +356,20 @@ impl Compositor {
     ) {
         let mut changed = false;
         for layer in &mut self.layers {
-            if let (Some((_, timer)), Surface::Bitmap(bitmap)) =
-                (&mut layer.timer, &mut layer.surface)
-            {
+            if let (Some(timed), Surface::Bitmap(bitmap)) = (&mut layer.timed, &mut layer.surface) {
                 let (Clock::Running(elapsed) | Clock::Inspect(elapsed)) = clock;
-                changed |= timer.update(elapsed, bitmap);
+                let hidden = match timed {
+                    TimedText::Ticker(ticker) => {
+                        layer.ticker_changed = ticker.update(elapsed, bitmap);
+                        ticker.hidden()
+                    }
+                    TimedText::Timer(_, timer) => {
+                        changed |= timer.update(elapsed, bitmap);
+                        timer.hidden()
+                    }
+                };
                 // Hiding includes the layer border, even over clear pixels.
-                if timer.hidden() {
+                if hidden {
                     layer.opacity = 0;
                     continue;
                 }
@@ -419,7 +450,7 @@ impl Compositor {
             && !self
                 .layers
                 .iter()
-                .any(|l| matches!(l.surface, Surface::Bars))
+                .any(|l| l.ticker_changed || matches!(l.surface, Surface::Bars))
         {
             return;
         }
@@ -461,11 +492,17 @@ impl Compositor {
             };
             if !initial {
                 for l in &self.layers {
-                    if !matches!(l.surface, Surface::Bars) || y < l.top || y >= l.top + l.rows.len()
-                    {
+                    if y < l.top || y >= l.top + l.rows.len() {
                         continue;
                     }
-                    if let Some((x0, x1)) = changed[l.rows[y - l.top]] {
+                    // Recompose the entire ticker viewport, including any
+                    // pixels vacated by the previous glyphs or backing plate.
+                    if l.ticker_changed {
+                        lo = lo.min(l.left);
+                        hi = hi.max(l.left + l.columns.len());
+                    } else if matches!(l.surface, Surface::Bars)
+                        && let Some((x0, x1)) = changed[l.rows[y - l.top]]
+                    {
                         lo = lo.min(l.left + l.columns.partition_point(|&x| x < x0));
                         hi = hi.max(l.left + l.columns.partition_point(|&x| x < x1));
                     }
@@ -560,6 +597,9 @@ fn blend(dest: &mut [u8; 4], pixel: [u8; 4], opacity: u32) {
         }
     }
 }
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod ticker_tests;
 
 #[cfg(test)]
 mod tests {

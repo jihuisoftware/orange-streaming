@@ -16,6 +16,12 @@ fn sample() -> Scene {
             rgb: [5, 7, 10],
         })
         .unwrap();
+    scene.layers[0].ticker = Some(crate::scene::ticker::Ticker {
+        speed: 208,
+        background: None,
+        repeat: false,
+        ..Default::default()
+    });
     scene.layers[0].locked = true;
     scene.layers[0].landscape.visible = false;
     scene.layers[0].portrait.visible = false;
@@ -170,6 +176,8 @@ fn transfer_has_no_source_names_identifiers_messages_cues_or_device_handles() {
     assert_eq!(result.masks_for(&result.layers[3]), [Rect::FULL]);
     assert_eq!(result.layers[6].video_delay_ms, 110);
     assert!(result.layers[0].locked);
+    assert_eq!(result.layers[0].ticker, source.layers[0].ticker);
+    assert!(matches!(&result.layers[0].input,Input::Text{text,..} if text=="local title"));
     for (_, c) in result.clips() {
         assert_eq!(c.file.digest, "2".repeat(64));
         assert_eq!(c.subtitles.as_ref().unwrap().shift_ms, 0);

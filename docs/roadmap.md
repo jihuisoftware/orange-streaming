@@ -240,6 +240,8 @@
 
 **0.2.131** · [Catalogue updates](catalogue-updates.md) support CSV comparisons, per-entry approval and optional updates to matching rundown segments. One undo restores the previous draft if it is still current. The same editor works in the independent studio and Windows rooms. Real channel and native Mac checks remain open.
 
+**0.2.132** · [Scrolling text](scrolling-text.md) adds repeatable or single-pass announcements to the studio and Windows room editor. Each canvas has its own placement. Both use the scene clock from the start of the take. Real channel and native Mac checks remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

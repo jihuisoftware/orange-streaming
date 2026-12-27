@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.131 交付状态
+# Orange Streaming · 0.2.132 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.132 adds [scrolling text](scrolling-text.md) to the scene editor and shared compositor. A text layer can repeat across the picture or clear after one pass. Draft rehearsal and scene takes use separate clocks.
 
 Version 0.2.131 adds [reviewed catalogue updates](catalogue-updates.md). Export a room's materials, inspect changes and version conflicts, and choose which approved lines to copy into the rundown. The running show keeps its launch snapshot.
 

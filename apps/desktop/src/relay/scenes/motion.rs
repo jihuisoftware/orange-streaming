@@ -24,7 +24,9 @@ impl Timeline {
     pub(super) fn for_scene(scene: &Scene) -> Self {
         let mut viewer = Self::default();
         if scene.layers.iter().any(|l| {
-            !l.motion.empty() || matches!(l.input, orange_program::scene::Input::Timer { .. })
+            !l.motion.empty()
+                || l.ticker.is_some()
+                || matches!(l.input, orange_program::scene::Input::Timer { .. })
         }) {
             viewer.play(0);
         }
@@ -76,6 +78,18 @@ impl Timeline {
                 repeats |= timer.countdown.is_none();
             }
             for c in [Canvas::Landscape, Canvas::Portrait] {
+                if let (Some(ticker), super::Input::Text { text, size, .. }) = (l.ticker, &l.input)
+                {
+                    let duration = ticker.first_pass_ms(
+                        text,
+                        *size,
+                        c,
+                        l.layout(c).bounds,
+                        orange_program::video::Resolution::P720,
+                    );
+                    end = end.max(duration.unwrap_or(1000));
+                    repeats |= ticker.repeat;
+                }
                 if let Some(t) = l.motion.get(c) {
                     end = end.max(t.duration_ms());
                     repeats |= t.repeat != Repeat::Once;
@@ -146,7 +160,7 @@ impl Timeline {
                         .suffix(" ms"),
                 )
                 .on_hover_text(
-                    "只定位草稿中的计时器和首轮动效。素材、声音和正在播出的场景继续运行。",
+                    "只定位草稿中的计时器、滚动文字和首轮动效。素材、声音和正在播出的场景继续运行。",
                 )
                 .changed()
             {

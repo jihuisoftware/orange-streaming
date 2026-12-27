@@ -170,7 +170,15 @@ fn measure(file: &Path, portrait: bool, origin: u64, times: [u64; 3], rate: Rate
     json!({"portrait":portrait,"frames":video.len(),"counts":counts,"max_edge_error_px":worst_edge,"max_luma_error":worst_level})
 }
 
-fn trial(rate: Rate) -> Value {
+/// Run the same preload, dissolve, cut and re-entry sequence for different
+/// test patterns, each with an independent decoder-side measurement.
+pub(super) fn trial(
+    rate: Rate,
+    scene: Scene,
+    hold_ms: u64,
+    modify: fn(&mut Value),
+    measure: fn(&Path, bool, u64, [u64; 3], Rate) -> Value,
+) -> Value {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let profile = root.join(crate::WORKER_PROFILE).join("SceneStudio");
@@ -178,9 +186,9 @@ fn trial(rate: Rate) -> Value {
     blank.background = [0; 3];
     let store = ImageStore::new(&profile);
     let file = root.join("marker.orange-scene");
-    store.export_scene(&target(), &file).unwrap();
+    store.export_scene(&scene, &file).unwrap();
     let animated = store.import_scene(&file).unwrap();
-    assert_eq!(animated, target());
+    assert_eq!(animated, scene);
     let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     let servers = ports
         .each_ref()
@@ -219,7 +227,7 @@ fn trial(rate: Rate) -> Value {
     let request = json!({"command":"take_scene","expected":0,"preload":slot,"scene":animated,"captures":{},"session_id":ID,
         "transition":{"effect":"dissolve","duration_ms":400}});
     let mut changed = request.clone();
-    changed["scene"]["layers"][0]["motion"]["portrait"]["keys"][0]["opacity"] = 42.into();
+    modify(&mut changed["scene"]["layers"][0]);
     assert!(admin(&addr, changed)["error"].is_string());
     assert_eq!(admin(&addr, request.clone())["accepted"], 1);
     let switched = |version: u64| {
@@ -228,7 +236,7 @@ fn trial(rate: Rate) -> Value {
             .unwrap()
     };
     let first = switched(1) - 19_200;
-    std::thread::sleep(Duration::from_millis(2150));
+    std::thread::sleep(Duration::from_millis(hold_ms));
     assert_eq!(admin(&addr, request)["accepted"], 1);
     let back = json!({"command":"take_scene","expected":1,"scene":blank,"session_id":ID,
         "transition":{"effect":"dissolve","duration_ms":400}});
@@ -284,7 +292,13 @@ fn trial(rate: Rate) -> Value {
 #[ignore = "packaged worker with two local receivers and FFmpeg"]
 fn keyframes_start_on_take_continue_through_transitions_and_restart_on_reentry() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        let report = trial(rate);
+        let report = trial(
+            rate,
+            target(),
+            2150,
+            |layer| layer["motion"]["portrait"]["keys"][0]["opacity"] = 42.into(),
+            measure,
+        );
         eprintln!("Motion evidence {report}");
     }
 }
