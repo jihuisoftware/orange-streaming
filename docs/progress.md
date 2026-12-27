@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.158 Comment moderation in Windows rooms
+
+[Source a5c4f0e](https://github.com/jihuisoftware/orange-streaming/commit/a5c4f0ece36c49b513e72d9a02f09eeecbb109c6) · [Guide and reproduction](room-comments.md) · [Windows measurements and hashes](evidence/windows-0.2.158-room-comments.json)
+
+- Windows rooms now share the independent studio's YouTube Live and Twitch collectors, merged inbox, filters and shortlist. An ordinary scene needs no presenter or model to read and sort comments. A presenter can speak an operator's prepared line or a reviewed model response. Every viewer reply requires explicit approval.
+- The ordinary fixture used only output slot 2. The desk kept the correct slot number, filtered a duplicate, shortlisted the question and removed it while recording continued. Two further fixtures used a full-screen presenter for manual replies and an avatar layer for model-assisted replies. Both selected one approved product and used the same operator-approved line.
+- The two hosted sessions recorded 2 completed replies and 6 cancellations. The tests removed a comment before approval, closed and reattached the desk and disabled the selected output. The healthy connection kept sending. A different controller, a changed connection and a late removal for an earlier selection could not change the current approval.
+- On the four RTMP receivers and two MP4s, the maximum absolute 16-bit PCM sample in the pre-approval windows was 0. The lowest observed peak during the first 400 ms of an approved answer was 9945. The exported answer records matched the selected targets and omitted message text, viewer identifiers and the approved script.
+- Windows x64 passed 887 default Rust tests (268 ignored), 4 Node tests and 34 additional integration test executions. Regression included independent studio moderation with two simulated providers, manual and model material selection, room voice controls, team recovery, external relay and same-host room migration. Formatting, strict Windows and Mac cross-target Clippy and package verification passed.
+- The Windows room tests supplied synthetic feed events. The independent studio tests used local stand-ins for the provider interfaces. No public account or remote viewer was used. Live channel authorization, physical equipment, remote machines, endurance, signing, installation and native Mac execution remain open.
+
 ## 2026-12-28 · 0.2.157 Voice questions in Windows rooms
 
 [Source 2955e74](https://github.com/jihuisoftware/orange-streaming/commit/2955e74d33f6a1cce8be450efac43c014c5c65e9) · [Guide and reproduction](voice-input.md#windows-room-regression) · [Windows measurements and hashes](evidence/windows-0.2.157-room-voice.json)
