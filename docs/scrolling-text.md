@@ -12,7 +12,7 @@ Use **+ 滚动文字** for a notice, a guest introduction or a schedule. A narro
 
 ## Timing and rendering
 
-The first incoming frame of a take starts the scene clock. Preloading consumes no scroll time. An outgoing scene keeps scrolling through the transition. A duplicate take request leaves the current pass alone. Taking the scene again after another scene starts a fresh pass. To change an announcement, edit the draft and take the updated scene.
+The first incoming frame of a take starts the scene clock. Preloading consumes no scroll time. An outgoing scene keeps scrolling through the transition. A duplicate take request leaves the current pass alone. Taking the scene again after another scene starts a fresh pass. Use [live text controls](live-text.md) to change or replay the current announcement. For a permanent edit, change the draft and take the updated scene.
 
 The compositor calculates travel in whole pixels from the elapsed 48 kHz sample count, speed and output short edge. At 720p, 120 px/s moves 60 pixels in half a second. At 1080p it moves 90. The editor samples a 720p canvas for its smaller preview. A [video subtitle](media-subtitles.md) follows media time independently.
 
@@ -46,7 +46,7 @@ Run from the workspace root. The second command group uses a packaged Windows wo
 ```powershell
 cargo test --locked --workspace -- ticker
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.132/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.133/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked --workspace --test interop -- transitions::ticker:: --ignored --test-threads=1 --nocapture
 ```

@@ -202,6 +202,10 @@ impl Connection {
                     "轮播或当前场景已改变，请重新核对"
                 }
                 Some("invalid playlist") => "轮播列表无效，请核对图层、角色和转场",
+                Some("invalid scene text") => "无法生成新文字，请检查字数、行数和字体支持",
+                Some("scene text changed" | "scene text unavailable") => {
+                    "播出文字或场景已变化，请核对节目监看后重试"
+                }
                 Some("scene timer changed") => "画面计时器或联动条件已变化，请核对后再试",
                 Some("scene timer unavailable") => "当前节目不支持画面计时器控制",
                 Some("automatic countdown changed") => "画面计时器已归零或更改，原场景保持不变",

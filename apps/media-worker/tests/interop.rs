@@ -23,6 +23,8 @@ mod layouts;
 mod lease;
 #[path = "interop/listening.rs"]
 mod listening;
+#[path = "interop/live_text.rs"]
+mod live_text;
 #[path = "interop/media.rs"]
 mod media;
 #[path = "interop/pattern.rs"]

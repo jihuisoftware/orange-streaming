@@ -396,6 +396,13 @@ impl Entry {
                 return None;
             }
             Some(("auto_scene".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("scene_text_event") {
+            let event: orange_program::scene::live_text::Event =
+                serde_json::from_value(value.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some(("scene_text".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(value) = v.get("scene_timer_event") {
             let event: orange_program::scene::timer::live::Event =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1377,6 +1384,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["auto_scene"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "自动切场记录不可读".into();
+            }
+        } else if kind == "scene_text" {
+            if let Ok(event) =
+                serde_json::from_str::<orange_program::scene::live_text::Event>(&detail)
+                && event.valid()
+            {
+                row["detail"] = event.description().into();
+                row["scene_text"] = serde_json::to_value(event)?;
+            } else {
+                row["detail"] = "播出文字记录不可读".into();
             }
         } else if kind == "scene_timer" {
             if let Ok(event) =

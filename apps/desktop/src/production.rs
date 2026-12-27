@@ -20,6 +20,7 @@ mod record_live;
 mod rehearsal;
 #[cfg(windows)]
 mod saved_targets;
+pub(crate) mod scene_text;
 pub(crate) mod scene_timers;
 #[cfg(test)]
 mod tests;
@@ -133,6 +134,7 @@ pub(crate) struct Panel {
     review: Option<Review>,
     planner: capacity::Planner,
     timer: end_timer::Panel,
+    scene_text: scene_text::Panel,
     scene_timers: scene_timers::Panel,
     ducking: crate::ducking::Live,
     marks: crate::history::marks::Live,
@@ -274,6 +276,7 @@ impl Panel {
             review: None,
             planner: Default::default(),
             timer: Default::default(),
+            scene_text: Default::default(),
             scene_timers: Default::default(),
             ducking: Default::default(),
             marks: Default::default(),
@@ -1377,6 +1380,19 @@ impl Panel {
             .show(ui, s, !self.ending && !run.stopping())
         {
             run.send(json!({"command":"scene_timer","edit":edit}));
+        }
+        let standby = &s["standby"];
+        let text_gate = (standby["active"] == false && standby["pending"] == false)
+            .then(|| standby["revision"].as_u64())
+            .flatten();
+        if let Some(edit) = self.scene_text.show(
+            ui,
+            s["session_id"].as_str(),
+            &s["scene"],
+            text_gate,
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(json!({"command":"scene_text","edit":edit}));
         }
         // A reattached session does not inherit this editor's product notes.
         let materials = if self.background.attached {

@@ -230,6 +230,11 @@ impl Face {
         face.update(0, &mut surface);
         Ok((face, surface))
     }
+    pub(super) fn finished_at(&self, elapsed: u64) -> bool {
+        !self.style.repeat
+            && self.style.phase(&self.metrics, elapsed) == self.metrics.lead + self.metrics.width
+    }
+
     pub fn hidden(&self) -> bool {
         !self.style.repeat && self.last == Some(self.metrics.lead + self.metrics.width)
     }

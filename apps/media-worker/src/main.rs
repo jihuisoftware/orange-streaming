@@ -84,6 +84,9 @@ enum Command {
         expected: u64,
         human: bool,
     },
+    SceneText {
+        edit: orange_program::scene::live_text::Edit,
+    },
     SceneTimer {
         edit: orange_program::scene::timer::live::Edit,
     },
@@ -446,6 +449,7 @@ fn control(
     }
     match cmd {
         Command::EditCardDeck { .. }
+        | Command::SceneText { .. }
         | Command::ShowCard { .. }
         | Command::HideCard { .. }
         | Command::RenewCard { .. } => {
@@ -1048,6 +1052,35 @@ async fn management_reply(
     cmd: Command,
     host_revision: u64,
 ) -> io::Result<()> {
+    if let Command::SceneText { edit } = cmd {
+        let result = async {
+            if !room.local_standby || room.config.session.is_none() || *stop.borrow() {
+                return Err("scene text unavailable");
+            }
+            let switcher = room.scenes.as_ref().ok_or("scene text unavailable")?;
+            let gate = room.standby.permit()?.revision();
+            if gate != edit.target.gate {
+                return Err("standby changed");
+            }
+            let worker = room.clone();
+            let prepared = tokio::task::spawn_blocking(move || {
+                worker.scenes.as_ref().unwrap().prepare_text(edit)
+            })
+            .await
+            .map_err(|_| "scene text unavailable")??;
+            let permit = room.standby.permit()?;
+            if *stop.borrow() || permit.revision() != gate {
+                return Err("standby changed");
+            }
+            switcher.enqueue_text(prepared)
+        }
+        .await;
+        let reply = match result {
+            Ok(revision) => serde_json::json!({"text_revision":revision}),
+            Err(error) => serde_json::json!({"error":error}),
+        };
+        return socket.write_all(format!("{reply}\n").as_bytes()).await;
+    }
     if let Command::ShowCard { edit } = cmd {
         let response = match cards::Controller::show(&room, edit, &stop).await {
             Ok(revision) => serde_json::json!({"card_revision":revision}),

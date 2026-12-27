@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.132 交付状态
+# Orange Streaming · 0.2.133 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.133 adds [live text controls](live-text.md). Correct a title, replay an announcement, hide a layer or restore its original wording during a local scene programme. The saved scene and media playback keep their original state.
 
 Version 0.2.132 adds [scrolling text](scrolling-text.md) to the scene editor and shared compositor. A text layer can repeat across the picture or clear after one pass. Draft rehearsal and scene takes use separate clocks.
 

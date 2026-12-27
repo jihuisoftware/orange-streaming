@@ -60,6 +60,7 @@ enum StartSource {
 
 enum Action {
     EndTimer(orange_program::end_timer::Edit),
+    SceneText(orange_program::scene::live_text::Edit),
     SceneTimer(orange_program::scene::timer::live::Edit),
     MediaControl(u64, u64, u32, orange_program::scene::media::Transport),
     DisconnectAudioInputs,
@@ -259,6 +260,10 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "角色预加载失败，请检查素材和渲染进程" => {
                 "角色预加载失败，原节目继续播出"
             }
+            "invalid scene text" => "无法生成新文字，请检查字数、行数和字体支持",
+            "scene text changed" | "scene text unavailable" => {
+                "播出文字或场景已变化，请核对节目监看后重试"
+            }
             "scene timer changed" | "scene timer unavailable" => {
                 "画面计时器已变化或不可用，请核对后重试"
             }
@@ -434,6 +439,7 @@ impl Manager {
             _ => None,
         };
         let mut message = match action {
+            Action::SceneText(edit) => json!({"command":"scene_text","edit":edit}),
             Action::SceneTimer(edit) => json!({"command":"scene_timer","edit":edit}),
             Action::MediaControl(version, revision, layer, transport) => {
                 json!({"command":"media_control","version":version,"revision":revision,"layer":layer,"transport":transport})
@@ -539,6 +545,7 @@ type Job = (Action, Option<(String, u64)>);
 pub struct Relay {
     planner: crate::production::capacity::Planner,
     timer: crate::production::end_timer::Panel,
+    scene_text: crate::production::scene_text::Panel,
     scene_timers: crate::production::scene_timers::Panel,
     capture_scope: orange_capture::Scope,
     video: video::Panel,
@@ -636,6 +643,7 @@ impl Relay {
             preflight: Default::default(),
             planner: Default::default(),
             timer: Default::default(),
+            scene_text: Default::default(),
             scene_timers: Default::default(),
             video: Default::default(),
             starting: false,
@@ -999,6 +1007,15 @@ impl Relay {
                     !self.busy && !self.closing && self.end.is_none() && action.is_none(),
                 ) {
                     action = Some(Action::SceneTimer(edit));
+                }
+                if let Some(edit) = self.scene_text.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &snapshot.scene,
+                    snapshot.standby.and_then(standby::Status::clock_gate),
+                    !self.busy && !self.closing && self.end.is_none() && action.is_none(),
+                ) {
+                    action = Some(Action::SceneText(edit));
                 }
                 if let Some(list) = snapshot.scene["media"].as_array()
                     && let Some(revision) = snapshot.scene["media_revision"].as_u64()

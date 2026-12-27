@@ -246,6 +246,9 @@ fn visible_countdown_can_be_selected_after_it_has_started() {
     );
 }
 
+#[path = "live_text.rs"]
+mod live_text;
+
 #[test]
 #[ignore = "disposable studio recording, native worker and local background handoff"]
 fn live_timer_panel_survives_reattachment_and_resumes_a_frozen_take() {

@@ -1,5 +1,6 @@
 mod blackout;
 mod subtitles;
+mod text;
 mod timer;
 use super::capture::Frames;
 use super::effects::{Edge, Effects, Filter, Rotation};
@@ -7,6 +8,7 @@ use super::motion::{Clock, Track};
 use super::{Canvas, Input, Layout, Pictures, SCALE, Scene, TestPattern};
 use image::RgbaImage;
 use std::sync::Arc;
+pub use text::PreparedText;
 
 enum Surface {
     Bars,
@@ -23,7 +25,8 @@ struct Draw {
     maskable: Option<u32>,
     coverage: Option<Box<blackout::Coverage>>,
     timed: Option<TimedText>,
-    ticker_changed: bool,
+    text: Option<text::State>,
+    text_changed: bool,
     subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
     filter: Option<Box<Filter>>,
@@ -174,30 +177,10 @@ impl Compositor {
                     Surface::Bitmap(bitmap)
                 }
                 Input::Image { digest, .. } => Surface::Bitmap(pictures.get(digest)?),
-                Input::Text { text, rgb, size } => {
-                    let tw = w * u32::from(b.w) / u32::from(SCALE);
-                    let th = h * u32::from(b.h) / u32::from(SCALE);
-                    if let Some(style) = layer.ticker {
-                        let (crawl, bitmap) = super::ticker::Face::prepare(
-                            style,
-                            text,
-                            *size,
-                            *rgb,
-                            tw,
-                            th,
-                            resolution.short_edge(),
-                        )?;
-                        timed = Some(TimedText::Ticker(crawl));
-                        Surface::Bitmap(bitmap)
-                    } else {
-                        Surface::Bitmap(Arc::new(super::typography::label(
-                            text,
-                            *rgb,
-                            ((u32::from(*size) * resolution.short_edge() + 360) / 720) as u16,
-                            tw,
-                            th,
-                        )?))
-                    }
+                Input::Text { text, .. } => {
+                    let label = text::Label::prepare(layer, text, canvas, resolution)?;
+                    timed = label.timed;
+                    Surface::Bitmap(label.bitmap)
                 }
             };
             let (sw, sh) = match &surface {
@@ -255,7 +238,8 @@ impl Compositor {
                 maskable: layer.supports_masks().then_some(layer.id),
                 coverage: blackout::Coverage::new(scene.masks_for(layer)),
                 timed,
-                ticker_changed: false,
+                text: matches!(layer.input, Input::Text { .. }).then(|| text::State::new(layer.id)),
+                text_changed: false,
                 subtitle,
                 effects,
                 filter: Filter::prepare(effects),
@@ -355,12 +339,24 @@ impl Compositor {
         presentation: impl Fn(u32) -> (Option<u64>, u32),
     ) {
         let mut changed = false;
+        let (Clock::Running(elapsed) | Clock::Inspect(elapsed)) = clock;
         for layer in &mut self.layers {
+            let mut text_time = elapsed;
+            if let Some(text) = &mut layer.text {
+                layer.text_changed = std::mem::take(&mut text.dirty);
+                if text.hidden {
+                    layer.opacity = 0;
+                    continue;
+                }
+                if layer.motion.is_none() {
+                    layer.opacity = u32::from(layer.layout.opacity) * 100;
+                }
+                text_time = elapsed.saturating_sub(text.origin);
+            }
             if let (Some(timed), Surface::Bitmap(bitmap)) = (&mut layer.timed, &mut layer.surface) {
-                let (Clock::Running(elapsed) | Clock::Inspect(elapsed)) = clock;
                 let hidden = match timed {
                     TimedText::Ticker(ticker) => {
-                        layer.ticker_changed = ticker.update(elapsed, bitmap);
+                        layer.text_changed |= ticker.update(text_time, bitmap);
                         ticker.hidden()
                     }
                     TimedText::Timer(_, timer) => {
@@ -450,7 +446,7 @@ impl Compositor {
             && !self
                 .layers
                 .iter()
-                .any(|l| l.ticker_changed || matches!(l.surface, Surface::Bars))
+                .any(|l| l.text_changed || matches!(l.surface, Surface::Bars))
         {
             return;
         }
@@ -495,9 +491,9 @@ impl Compositor {
                     if y < l.top || y >= l.top + l.rows.len() {
                         continue;
                     }
-                    // Recompose the entire ticker viewport, including any
+                    // Recompose the entire text viewport, including any
                     // pixels vacated by the previous glyphs or backing plate.
-                    if l.ticker_changed {
+                    if l.text_changed {
                         lo = lo.min(l.left);
                         hi = hi.max(l.left + l.columns.len());
                     } else if matches!(l.surface, Surface::Bars)

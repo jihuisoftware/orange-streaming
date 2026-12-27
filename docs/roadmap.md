@@ -242,6 +242,8 @@
 
 **0.2.132** · [Scrolling text](scrolling-text.md) adds repeatable or single-pass announcements to the studio and Windows room editor. Each canvas has its own placement. Both use the scene clock from the start of the take. Real channel and native Mac checks remain open.
 
+**0.2.133** · [Live text controls](live-text.md) update existing titles and scrolling announcements on a programme frame. The operator can undo a temporary replacement by restoring the original wording. The current visit survives background handoff. Real channel and native Mac checks remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

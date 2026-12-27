@@ -686,6 +686,15 @@ impl History {
                         } else {
                             ui.weak("自动切场记录不可读");
                         }
+                    } else if kind == "scene_text" {
+                        if let Ok(event) =
+                            serde_json::from_str::<orange_program::scene::live_text::Event>(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("播出文字记录不可读");
+                        }
                     } else if kind == "scene_timer" {
                         if let Ok(event) = serde_json::from_str::<
                             orange_program::scene::timer::live::Event,
@@ -742,6 +751,7 @@ fn label(value: &str) -> &str {
         "operator_stop" => "手动下播",
         "timer_stop" => "定时结束",
         "playlist_stop" => "轮播结束后自动下播",
+        "scene_text" => "播出文字",
         "scene_timer" => "画面计时器",
         "end_timer" => "本场倒计时",
         "process_stop" => "进程正常退出",

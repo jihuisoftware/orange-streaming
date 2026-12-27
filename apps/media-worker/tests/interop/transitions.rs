@@ -20,7 +20,7 @@ const EFFECTS: [Effect; 4] = [
     Effect::WipeLeft,
 ];
 const NOTES: [f64; 2] = [500., 1000.];
-fn clip(root: &Path, hz: u32) -> Clip {
+pub(super) fn clip(root: &Path, hz: u32) -> Clip {
     let file = root.join(format!("{hz}.wav"));
     assert!(
         tool("ffmpeg")

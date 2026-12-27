@@ -9,6 +9,7 @@ pub mod blueprint;
 pub mod capture;
 pub mod card;
 pub mod effects;
+pub mod live_text;
 pub mod media;
 pub mod motion;
 pub mod playlist;
@@ -21,7 +22,7 @@ pub mod timing;
 pub mod transition;
 mod typography;
 pub use assets::{ImageStore, Pictures};
-pub use render::Compositor;
+pub use render::{Compositor, PreparedText};
 pub use typography::chinese_font;
 
 pub const MAX_SCENES: usize = 32;
@@ -254,11 +255,7 @@ impl Scene {
                     return Err("图片标识无效");
                 }
                 Input::Text { text, size, .. }
-                    if text.trim().is_empty()
-                        || text.chars().count() > 120
-                        || text.split('\n').count() > 4
-                        || text.chars().any(|ch| ch.is_control() && ch != '\n')
-                        || !(12..=160).contains(size) =>
+                    if !live_text::valid_text(text) || !(12..=160).contains(size) =>
                 {
                     return Err("文字需为 1–120 字，最多 4 行，字号 12–160");
                 }

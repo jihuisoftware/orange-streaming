@@ -30,7 +30,7 @@ Use the workspace root on Windows with FFmpeg and FFprobe on the path. The deskt
 cargo test --workspace --locked --bin orange-media-worker -- recording::replay::
 cargo test --workspace --locked --bin orange-streaming -- history::instant::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.132/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.133/orange-media-worker.exe).Path
 $env:ORANGE_TEST_REPLAY_DIR = (New-Item -ItemType Directory -Path "target/replays-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop -- routing::instant:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets --ignored --test-threads=1 --nocapture
 cargo test --workspace --locked --bin orange-streaming -- history::review::tests::reopen_saved_replay_from_archive_and_seek_past_the_first_split --ignored --exact --nocapture
