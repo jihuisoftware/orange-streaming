@@ -88,6 +88,9 @@ impl Draw {
 impl super::Compositor {
     pub fn mask_view(&self, id: u32) -> Option<View> {
         let layer = self.layers.iter().find(|l| l.maskable == Some(id))?;
+        if layer.slides.is_some() && layer.opacity == 0 {
+            return None;
+        }
         let Surface::Bitmap(frame) = &layer.surface else {
             return None;
         };

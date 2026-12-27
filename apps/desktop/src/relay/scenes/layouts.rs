@@ -256,6 +256,27 @@ impl Draft {
                                 ui.menu_button("沿用房间素材", |ui| {
                                     for s in &deck.scenes {
                                         for l in &s.layers {
+                                            if role == Role::Image
+                                                && let Some(show) = l.slideshow()
+                                            {
+                                                for (n, page) in show.slides.iter().enumerate() {
+                                                    let title = format!(
+                                                        "{} · 图片轮播 #{} · 图 {}",
+                                                        s.name,
+                                                        l.id,
+                                                        n + 1
+                                                    );
+                                                    if ui.button(&title).clicked() {
+                                                        *path = None;
+                                                        *label = title;
+                                                        *value = Some(Binding::Image(
+                                                            page.digest.clone(),
+                                                        ));
+                                                        ui.close();
+                                                    }
+                                                }
+                                                continue;
+                                            }
                                             let binding = match &l.input {
                                                 Input::Media { clip }
                                                     if role == Role::Subtitles =>

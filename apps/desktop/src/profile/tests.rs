@@ -1,5 +1,5 @@
 use super::*;
-use orange_program::scene::{Scene, media::Clip};
+use orange_program::scene::{Input, Scene, media::Clip};
 
 #[test]
 fn preserves_both_libraries_and_rejects_damaged_or_overwriting_restore() -> Result<()> {

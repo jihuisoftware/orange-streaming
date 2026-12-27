@@ -248,6 +248,8 @@ fn visible_countdown_can_be_selected_after_it_has_started() {
 
 #[path = "live_text.rs"]
 mod live_text;
+#[path = "slideshow.rs"]
+mod slideshow;
 
 #[test]
 #[ignore = "disposable studio recording, native worker and local background handoff"]

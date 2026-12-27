@@ -1,6 +1,7 @@
 mod fade;
 mod review;
 mod seek;
+mod slides;
 mod trim;
 use eframe::egui;
 use orange_capture::player::Players;
@@ -21,6 +22,7 @@ struct Import {
 }
 enum Imported {
     Image(String),
+    Slides(slides::Batch),
     Media(MediaFile),
     Subtitles {
         video: MediaFile,
@@ -41,6 +43,7 @@ pub(super) struct Media {
     review: review::Review,
     trim: trim::Editor,
     seek: seek::Panel,
+    slide_selection: Option<(u32, u32, usize)>,
     redraw: bool,
     pub audition: super::audition::Audition,
     pub independent: bool,
@@ -64,6 +67,7 @@ impl Media {
             review: Default::default(),
             trim: Default::default(),
             seek: Default::default(),
+            slide_selection: None,
             redraw: false,
             audition: Default::default(),
             independent: false,
@@ -365,7 +369,12 @@ impl Media {
             ctx.request_repaint();
         });
     }
-    pub fn poll_import(&mut self, ui: &mut egui::Ui, scene: &mut Scene) -> Option<u32> {
+    pub fn poll_import(
+        &mut self,
+        ui: &mut egui::Ui,
+        scene: &mut Scene,
+        time: &mut super::motion::Timeline,
+    ) -> Option<u32> {
         if let Some(e) = self.import_error {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(ui.visuals().error_fg_color, e);
@@ -399,6 +408,26 @@ impl Media {
         }
         let digest = match imported {
             Imported::Image(digest) => digest,
+            Imported::Slides(batch) => {
+                return match batch.apply(scene, pending.layer) {
+                    Ok((id, index, at)) => {
+                        self.slide_selection = Some((scene.id, id, index));
+                        if let Some(ms) = at {
+                            time.inspect(ms);
+                        } else {
+                            time.play(0);
+                        }
+                        if scene.mask_count() > 0 {
+                            self.notice = "请逐张核对轮播图片的遮挡区域。".into();
+                        }
+                        Some(id)
+                    }
+                    Err(reason) => {
+                        self.import_error = Some(reason);
+                        None
+                    }
+                };
+            }
             Imported::Subtitles {
                 video,
                 previous,
@@ -775,14 +804,8 @@ impl Media {
         let mut keys: Vec<_> = scene
             .layers
             .iter()
-            .filter_map(|layer| match &layer.input {
-                Input::Image { digest, .. }
-                    if layer.landscape.visible || layer.portrait.visible =>
-                {
-                    Some(digest.clone())
-                }
-                _ => None,
-            })
+            .filter(|layer| layer.landscape.visible || layer.portrait.visible)
+            .flat_map(|layer| layer.image_digests().map(str::to_owned))
             .collect();
         keys.extend(scene.clips().filter_map(|(_, clip)| {
             clip.subtitles

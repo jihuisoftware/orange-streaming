@@ -65,6 +65,9 @@ impl Panel {
             .id_salt(("blackouts", scene.id, id))
             .show(ui,|ui|{
                 ui.weak("区域跟随原始画面，横竖屏共用。画面内容或窗口尺寸变化后请重新核对。切到节目后才影响观众。");
+                if layer.slideshow().is_some(){
+                    ui.weak("本层遮挡应用于全部图片。其他图层的遮挡只在对应原图上生效，请逐张核对。");
+                }
                 if shared>0 {
                     ui.weak(format!("另有 {shared} 处来自本场景相同来源的其他图层。移除或更换该图层可能解除遮挡。"));
                 }

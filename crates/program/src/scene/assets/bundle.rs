@@ -17,10 +17,7 @@ fn digests(scene: &Scene) -> BTreeSet<&str> {
     scene
         .layers
         .iter()
-        .filter_map(|l| match &l.input {
-            Input::Image { digest, .. } => Some(digest.as_str()),
-            _ => None,
-        })
+        .flat_map(|l| l.image_digests())
         .collect()
 }
 fn write_field(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {

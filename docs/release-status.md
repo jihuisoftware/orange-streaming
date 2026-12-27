@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.134 交付状态
+# Orange Streaming · 0.2.135 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.135 adds [slideshow layers](slideshows.md) to local scene programmes. Presenters can step through a set of images, run it automatically, pause on a page and resume. The two layouts share a clock. Other layers and audio keep playing.
 
 Version 0.2.134 adds [presenter caption layouts](presenter-captions.md). Each canvas can have its own margins, typography, alignment, colours and product heading. The editor previews both outputs together, including the space occupied by a live card.
 

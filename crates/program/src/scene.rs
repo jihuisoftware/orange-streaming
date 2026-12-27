@@ -15,6 +15,7 @@ pub mod motion;
 pub mod playlist;
 pub mod privacy;
 mod render;
+pub mod slideshow;
 pub mod subtitles;
 pub mod ticker;
 pub mod timer;
@@ -104,6 +105,9 @@ pub enum Input {
     },
     Solid {
         rgb: [u8; 3],
+    },
+    Slideshow {
+        show: slideshow::Show,
     },
     Image {
         digest: String,
@@ -233,6 +237,7 @@ impl Scene {
         }
         let mut ids = HashSet::new();
         let mut host = None;
+        let mut pages = 0;
         if self.layers.len() > MAX_LAYERS || self.next_layer == 0 {
             return Err("场景图层无效");
         }
@@ -251,6 +256,13 @@ impl Scene {
                 }
                 Input::Media { clip } => clip.validate()?,
                 Input::Timer { timer } => timer.validate()?,
+                Input::Slideshow { show } => {
+                    show.validate()?;
+                    pages += show.slides.len();
+                    if pages > slideshow::MAX_SLIDES {
+                        return Err("每个场景最多使用 24 张轮播图片");
+                    }
+                }
                 Input::Image { digest, .. } if !assets::valid_digest(digest) => {
                     return Err("图片标识无效");
                 }

@@ -22,6 +22,7 @@ mod rehearsal;
 mod saved_targets;
 pub(crate) mod scene_text;
 pub(crate) mod scene_timers;
+pub(crate) mod slideshow;
 #[cfg(test)]
 mod tests;
 mod transition_preview;
@@ -1393,6 +1394,11 @@ impl Panel {
             !self.ending && !run.stopping(),
         ) {
             run.send(json!({"command":"scene_text","edit":edit}));
+        }
+        if let Some(edit) =
+            slideshow::controls(ui, &s["scene"], text_gate, !self.ending && !run.stopping())
+        {
+            run.send(json!({"command":"slideshow","edit":edit}));
         }
         // A reattached session does not inherit this editor's product notes.
         let materials = if self.background.attached {

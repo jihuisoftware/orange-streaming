@@ -1,5 +1,7 @@
 //! Scene messages refer to immutable image contents, never to sender-supplied file paths.
-use super::{Input, Scene, subtitles::Track};
+#[cfg(test)]
+use super::Input;
+use super::{Scene, subtitles::Track};
 mod bundle;
 mod clips;
 use image::{ImageFormat, ImageReader, Limits, RgbaImage};
@@ -75,6 +77,34 @@ impl ImageStore {
             .map_err(|_| "无法保存到场景图片库")?;
         Ok(key)
     }
+    /// Keep selection order and repeated pages. Verify the entire batch
+    /// before adding any original to the content-addressed library.
+    pub fn import_images(&self, paths: &[PathBuf]) -> Result<Vec<String>, &'static str> {
+        if !(1..=super::slideshow::MAX_SLIDES).contains(&paths.len()) {
+            return Err("一次可选择 1–24 张图片");
+        }
+        let staging = tempfile::tempdir().map_err(|_| "无法建立图片暂存目录")?;
+        let mut remaining = TOTAL_PIXELS;
+        let mut keys = Vec::with_capacity(paths.len());
+        for path in paths {
+            let bytes = read_file(path)?;
+            let key = format!("{:x}", Sha256::digest(&bytes));
+            if !keys.contains(&key) {
+                decode(&bytes, &mut remaining)?;
+                fs::write(staging.path().join(&key), bytes).map_err(|_| "无法暂存轮播图片")?;
+            }
+            keys.push(key);
+        }
+        for key in keys.iter().collect::<std::collections::BTreeSet<_>>() {
+            let bytes = read_file(&staging.path().join(key))?;
+            if format!("{:x}", Sha256::digest(&bytes)) != *key {
+                return Err("暂存图片内容已变化");
+            }
+            self.publish(key, &bytes)
+                .map_err(|_| "无法保存到场景图片库")?;
+        }
+        Ok(keys)
+    }
     fn publish(&self, key: &str, bytes: &[u8]) -> std::io::Result<()> {
         fs::create_dir_all(&self.0)?;
         let dest = self.0.join(key);
@@ -91,18 +121,22 @@ impl ImageStore {
         scene.validate()?;
         let mut pictures = Pictures::default();
         let mut remaining = TOTAL_PIXELS;
-        for layer in &scene.layers {
-            if let Input::Image { digest, .. } = &layer.input
-                && (layer.landscape.visible || layer.portrait.visible)
-                && !pictures.images.contains_key(digest)
-            {
+        for layer in scene
+            .layers
+            .iter()
+            .filter(|l| l.landscape.visible || l.portrait.visible)
+        {
+            for digest in layer.image_digests() {
+                if pictures.images.contains_key(digest) {
+                    continue;
+                }
                 let bytes = read_file(&self.0.join(digest))?;
-                if format!("{:x}", Sha256::digest(&bytes)) != *digest {
+                if format!("{:x}", Sha256::digest(&bytes)) != digest {
                     return Err("图片内容已变化，请重新导入");
                 }
                 pictures
                     .images
-                    .insert(digest.clone(), Arc::new(decode(&bytes, &mut remaining)?));
+                    .insert(digest.to_owned(), Arc::new(decode(&bytes, &mut remaining)?));
             }
         }
         for (_, clip) in scene.clips() {

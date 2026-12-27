@@ -516,6 +516,117 @@ fn canvas_blackout_is_one_edit_and_does_not_move_or_rewrite_the_source() {
 }
 
 #[test]
+fn slideshow_editor_batch_reorder_rehearsal_and_undo_are_atomic() {
+    use orange_program::scene::{
+        ImageStore,
+        motion::Clock,
+        slideshow::{End, Show},
+    };
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    let dir = tempfile::tempdir().unwrap();
+    let store = ImageStore::new(dir.path());
+    ui.editor.media.use_store(store.clone());
+    let file = |n: u8| {
+        let p = dir.path().join(format!("private-{n}.png"));
+        image::RgbaImage::from_pixel(32, 18, image::Rgba([n, 0, 128, 255]))
+            .save(&p)
+            .unwrap();
+        p
+    };
+    let paths = vec![file(20), file(90), file(210)];
+    let old = ui.store.scenes().unwrap();
+    ui.editor
+        .media
+        .slides_with(&ui.ctx, 1, None, None, move || Some(paths));
+    assert!(ui.editor.ready().is_none());
+    ui.settle_media();
+    let list = |ui: &Ui| -> Show {
+        ui.store.scenes().unwrap().current().layers[1]
+            .slideshow()
+            .unwrap()
+            .clone()
+    };
+    let added = list(&ui);
+    assert_eq!(added.slides.len(), 3);
+    ui.click("撤销");
+    ui.settle_media();
+    assert_eq!(ui.store.scenes().unwrap(), old);
+    ui.click("重做");
+    ui.settle_media();
+    ui.click("图 2");
+    assert_eq!(ui.editor.motion.clock(), Clock::Inspect(144000));
+    assert_eq!(list(&ui), added);
+    ui.click("图片前移");
+    assert_eq!(list(&ui).slides[0], added.slides[1]);
+    ui.click("5 秒");
+    assert_eq!(list(&ui).slides[0].duration_ms, 5000);
+    assert_eq!(list(&ui).slides[1].duration_ms, 3000);
+    ui.click("全部同长");
+    assert_eq!(list(&ui).duration_ms(), 15000);
+    ui.click("播完隐藏");
+    ui.click("上场时暂停");
+    assert!(list(&ui).start_paused && list(&ui).end == End::Hide);
+    ui.click("图 2");
+    ui.click("移除本张");
+    ui.settle_media();
+    let trimmed = list(&ui);
+    assert_eq!(trimmed.slides.len(), 2);
+    let extra = file(100);
+    ui.editor
+        .media
+        .slides_with(&ui.ctx, 1, Some((2, trimmed.clone())), None, move || {
+            Some(vec![extra])
+        });
+    ui.settle_media();
+    let appended = list(&ui);
+    assert_eq!(appended.slides.len(), 3);
+    assert_eq!(ui.editor.motion.clock(), Clock::Inspect(480000));
+    let stale = file(11);
+    ui.editor
+        .media
+        .slides_with(&ui.ctx, 1, Some((2, trimmed)), Some(1), move || {
+            Some(vec![stale])
+        });
+    ui.settle_media();
+    assert_eq!(list(&ui), appended);
+    let replacement = file(222);
+    ui.editor.media.slides_with(
+        &ui.ctx,
+        1,
+        Some((2, appended.clone())),
+        Some(2),
+        move || Some(vec![replacement]),
+    );
+    ui.settle_media();
+    let final_list = list(&ui);
+    assert_eq!(appended.slides[..2], final_list.slides[..2]);
+    assert_ne!(appended.slides[2].digest, final_list.slides[2].digest);
+    let persisted = ui.store.scenes().unwrap();
+    assert!(
+        !serde_json::to_string(&persisted)
+            .unwrap()
+            .contains("private-")
+    );
+    ui.editor = Editor::new(persisted);
+    ui.editor.media.use_store(store);
+    ui.settle_media();
+    assert_eq!(
+        ui.editor.ready().unwrap().layers[1].slideshow(),
+        Some(&final_list)
+    );
+    std::fs::remove_file(
+        dir.path()
+            .join("scene-images")
+            .join(&final_list.slides[1].digest),
+    )
+    .unwrap();
+    ui.click("重新校验图片");
+    ui.settle_media();
+    assert!(ui.editor.ready().is_none());
+}
+
+#[test]
 fn editor_import_relink_and_text_preserve_the_original_layout() {
     let mut ui = Ui::new();
     let tmp = tempfile::tempdir().unwrap();

@@ -16,6 +16,8 @@ To share just the design without the original files or wording, export an [asset
 
 See the [Windows guide](../packaging/windows/studio.md#遮挡来源中的局部区域) for the same workflow in Chinese.
 
+On a [slideshow layer](slideshows.md), local masks cover every page. An inherited mask follows the matching image. Select a page number and inspect each aspect ratio after changing the order or replacing an original. Copying an inherited mask into the slideshow makes it apply across the whole set.
+
 ## Repeated sources and limits
 
 - If multiple layers in the current scene reference the same image or video file, all those views use the union of their masks. Different trims do not change file identity. For a capture, this applies to enabled layers bound to the same target. The same camera can have different frame rates or size limits.
@@ -42,7 +44,7 @@ The editor converts a preview drag through the fitted output rectangle, orientat
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.134/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.135/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 cargo test --locked --workspace --test interop -- effects::blackout:: --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- a_verified_local_video_provides_the_first_frame_on_both_canvases --ignored --test-threads=1 --nocapture

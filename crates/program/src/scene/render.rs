@@ -1,4 +1,5 @@
 mod blackout;
+mod slides;
 mod subtitles;
 mod text;
 mod timer;
@@ -22,6 +23,7 @@ enum TimedText {
 }
 
 struct Draw {
+    slides: Option<Box<slides::Player>>,
     maskable: Option<u32>,
     coverage: Option<Box<blackout::Coverage>>,
     timed: Option<TimedText>,
@@ -160,6 +162,7 @@ impl Compositor {
                 continue;
             }
             let mut timed = None;
+            let mut slides = None;
             let surface = match &layer.input {
                 Input::Media { clip } if !clip.file.format.video() => continue,
                 Input::Media { .. } => Surface::Colour(MISSING),
@@ -177,6 +180,12 @@ impl Compositor {
                     Surface::Bitmap(bitmap)
                 }
                 Input::Image { digest, .. } => Surface::Bitmap(pictures.get(digest)?),
+                Input::Slideshow { show } => {
+                    let player = slides::Player::prepare(scene, layer, show, pictures, preview)?;
+                    let first = player.first();
+                    slides = Some(player);
+                    Surface::Bitmap(first)
+                }
                 Input::Text { text, .. } => {
                     let label = text::Label::prepare(layer, text, canvas, resolution)?;
                     timed = label.timed;
@@ -189,12 +198,9 @@ impl Compositor {
                 Surface::Colour(_) => (1, 1),
             };
             let layout = layer.layout(canvas);
-            let (left, top, columns, rows) = mapping(
-                layout,
-                [width, height],
-                [sw, sh],
-                matches!(layer.input, Input::Image { stretch: false, .. }),
-            );
+            let fit = matches!(layer.input, Input::Image { stretch: false, .. })
+                || layer.slideshow().is_some_and(|s| !s.stretch);
+            let (left, top, columns, rows) = mapping(layout, [width, height], [sw, sh], fit);
             let dynamic = match &layer.input {
                 Input::Avatar { .. } => Some(false),
                 Input::Capture { stretch, .. } => Some(*stretch),
@@ -202,7 +208,7 @@ impl Compositor {
                 _ => None,
             };
             let motion = layer.motion.get(canvas).cloned().map(Box::new);
-            if motion.is_some() {
+            if motion.is_some() || slides.is_some() {
                 // Animated bounds may reach scanlines outside the initial
                 // rectangle. Never copy a stale band across a moving edge.
                 bands.extend(0..height);
@@ -236,7 +242,12 @@ impl Compositor {
             }
             let mut draw = Draw {
                 maskable: layer.supports_masks().then_some(layer.id),
-                coverage: blackout::Coverage::new(scene.masks_for(layer)),
+                coverage: if let Some(player) = &mut slides {
+                    player.take_coverage()
+                } else {
+                    blackout::Coverage::new(scene.masks_for(layer))
+                },
+                slides,
                 timed,
                 text: matches!(layer.input, Input::Text { .. }).then(|| text::State::new(layer.id)),
                 text_changed: false,
@@ -249,10 +260,7 @@ impl Compositor {
                 layout,
                 placed: layout.bounds,
                 motion,
-                fit: dynamic.map_or(
-                    matches!(layer.input, Input::Image { stretch: false, .. }),
-                    |stretch| !stretch,
-                ),
+                fit: dynamic.map_or(fit, |stretch| !stretch),
                 left,
                 top,
                 columns,
@@ -373,7 +381,7 @@ impl Compositor {
                     layer.opacity = u32::from(layer.layout.opacity) * 100;
                 }
             }
-            if layer.motion.is_none() && layer.live.is_none() {
+            if layer.motion.is_none() && layer.live.is_none() && layer.slides.is_none() {
                 continue;
             }
             let mut layout = layer.layout;
@@ -387,6 +395,18 @@ impl Compositor {
             let mut resize = bounds != layer.placed;
             let mut playhead = None;
             let mut factor = 10_000;
+            if let Some(player) = &mut layer.slides {
+                let (page, hidden) = player.select(clock, &mut layer.coverage);
+                if let Some(frame) = page {
+                    layer.surface = Surface::Bitmap(frame);
+                    // Each page may have a different aspect ratio, rotation
+                    // mapping and exclusions inherited from its original.
+                    resize = true;
+                }
+                if hidden {
+                    factor = 0;
+                }
+            }
             if let Some(id) = layer.live {
                 let next = frames
                     .get(&id)

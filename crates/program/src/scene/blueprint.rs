@@ -6,6 +6,7 @@ use super::{
     capture::Kind,
     media::{Clip, Fades, Format, MediaFile, Sends},
     motion::Tracks,
+    slideshow::{End, MAX_SLIDES, Show, Slide},
     subtitles::{Placement, Subtitles},
     timer::{Finish, Timer},
 };
@@ -90,7 +91,14 @@ enum Ending {
     Message { slot: u16 },
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageImage {
+    slot: u16,
+    duration_ms: u32,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Source {
     Pattern {},
@@ -101,6 +109,12 @@ enum Source {
         source: Kind,
         standby_on_loss: bool,
         stretch: bool,
+    },
+    Slideshow {
+        slides: Vec<PageImage>,
+        stretch: bool,
+        end: End,
+        start_paused: bool,
     },
     Image {
         slot: u16,
@@ -203,6 +217,19 @@ impl<'a> Slots<'a> {
             Input::Avatar { digest } => Source::Presenter {
                 slot: self.number(Role::Presenter, Some(digest)),
             },
+            Input::Slideshow { show } => Source::Slideshow {
+                slides: show
+                    .slides
+                    .iter()
+                    .map(|s| PageImage {
+                        slot: self.number(Role::Image, Some(&s.digest)),
+                        duration_ms: s.duration_ms,
+                    })
+                    .collect(),
+                stretch: show.stretch,
+                end: show.end,
+                start_paused: show.start_paused,
+            },
             Input::Image { digest, stretch } => Source::Image {
                 slot: self.number(Role::Image, Some(digest)),
                 stretch: *stretch,
@@ -248,29 +275,32 @@ impl<'a> Slots<'a> {
 }
 
 impl Source {
-    fn slots(self) -> [Option<(u16, Role)>; 2] {
-        let one = match self {
-            Self::Image { slot, .. } => (slot, Role::Image),
-            Self::Presenter { slot } => (slot, Role::Presenter),
-            Self::Text { slot, .. } => (slot, Role::Text),
+    fn slots(&self) -> Vec<(u16, Role)> {
+        match *self {
+            Self::Slideshow { ref slides, .. } => {
+                slides.iter().map(|s| (s.slot, Role::Image)).collect()
+            }
+            Self::Image { slot, .. } => vec![(slot, Role::Image)],
+            Self::Presenter { slot } => vec![(slot, Role::Presenter)],
+            Self::Text { slot, .. } => vec![(slot, Role::Text)],
             Self::Timer {
                 finish: Ending::Message { slot },
                 ..
-            } => (slot, Role::EndMessage),
+            } => vec![(slot, Role::EndMessage)],
             Self::Media {
                 slot,
                 video,
                 captions,
                 ..
             } => {
-                return [
-                    Some((slot, if video { Role::Video } else { Role::Audio })),
-                    captions.map(|c| (c.slot, Role::Subtitles)),
-                ];
+                let mut slots = vec![(slot, if video { Role::Video } else { Role::Audio })];
+                if let Some(c) = captions {
+                    slots.push((c.slot, Role::Subtitles));
+                }
+                slots
             }
-            _ => return [None, None],
-        };
-        [Some(one), None]
+            _ => vec![],
+        }
     }
 
     fn bind(self, values: &[Option<Binding>]) -> Result<Option<Input>> {
@@ -280,12 +310,15 @@ impl Source {
                 .and_then(Option::as_ref)
                 .ok_or(MISSING)
         };
-        for (slot, role) in self.slots().into_iter().flatten() {
+        for (slot, role) in self.slots() {
             let v = get(slot)?;
             if !v.fits(role) {
                 return Err(MISSING);
             }
-            if matches!(v, Binding::Omit) && !matches!(role, Role::EndMessage | Role::Subtitles) {
+            if matches!(v, Binding::Omit)
+                && !matches!(self, Self::Slideshow { .. })
+                && !matches!(role, Role::EndMessage | Role::Subtitles)
+            {
                 return Ok(None);
             }
         }
@@ -302,6 +335,36 @@ impl Source {
                 stretch,
                 target: None,
             },
+            Self::Slideshow {
+                slides,
+                stretch,
+                end,
+                start_paused,
+            } => {
+                if !(1..=MAX_SLIDES).contains(&slides.len()) {
+                    return Err(INVALID);
+                }
+                let mut local = Vec::new();
+                for item in slides {
+                    if let Binding::Image(digest) = get(item.slot)? {
+                        local.push(Slide {
+                            digest: digest.clone(),
+                            duration_ms: item.duration_ms,
+                        });
+                    }
+                }
+                if local.is_empty() {
+                    return Ok(None);
+                }
+                Input::Slideshow {
+                    show: Show {
+                        slides: local,
+                        stretch,
+                        end,
+                        start_paused,
+                    },
+                }
+            }
             Self::Image { slot, stretch } => {
                 let Binding::Image(digest) = get(slot)? else {
                     return Err(MISSING);
@@ -403,6 +466,7 @@ impl Page {
     ) -> impl Iterator<Item = (usize, Layout, &'static str, Option<u16>)> + '_ {
         self.layers.iter().enumerate().filter_map(move |(i, l)| {
             let label = match l.source {
+                Source::Slideshow { .. } => "图片轮播",
                 Source::Image { .. } => "图片",
                 Source::Presenter { .. } => "形象",
                 Source::Media { video: true, .. } => "视频",
@@ -429,7 +493,7 @@ impl Page {
                 Canvas::Landscape => l.landscape,
                 Canvas::Portrait => l.portrait,
             };
-            Some((i + 1, layout, label, l.source.slots()[0].map(|s| s.0)))
+            Some((i + 1, layout, label, l.source.slots().first().map(|s| s.0)))
         })
     }
     pub fn layer_count(&self) -> usize {
@@ -450,25 +514,22 @@ impl Page {
     ) -> impl Iterator<Item = (usize, u16)> + 'a {
         self.layers.iter().enumerate().flat_map(move |(i, l)| {
             let mut slots = l.source.slots();
-            if let Some((slot, Role::Video)) = slots[0]
+            if let Some(&(slot, Role::Video)) = slots.first()
                 && matches!(
                     values.get(usize::from(slot).wrapping_sub(1)),
                     Some(Some(Binding::Omit))
                 )
             {
-                slots[1] = None;
+                slots.truncate(1);
             }
-            slots
-                .into_iter()
-                .flatten()
-                .map(move |(slot, _)| (i + 1, slot))
+            slots.into_iter().map(move |(slot, _)| (i + 1, slot))
         })
     }
 
     pub fn instantiate(&self, name: String, values: &[Option<Binding>]) -> Result<Scene> {
         let mut scene = Scene::new(1, name);
         for layer in &self.layers {
-            if let Some(input) = layer.source.bind(values)? {
+            if let Some(input) = layer.source.clone().bind(values)? {
                 scene.add(input)?;
                 let dest = scene.layers.last_mut().unwrap();
                 dest.landscape = layer.landscape;
@@ -535,7 +596,7 @@ impl Blueprint {
     fn checked(doc: Document) -> Result<Self> {
         if doc.version != VERSION
             || !(1..=MAX_SCENES).contains(&doc.scenes.len())
-            || doc.slots.len() > 2 * MAX_SCENES * MAX_LAYERS
+            || doc.slots.len() > MAX_SCENES * (2 * MAX_LAYERS + MAX_SLIDES)
         {
             return Err(INVALID);
         }
@@ -567,7 +628,7 @@ impl Blueprint {
                 return Err(INVALID);
             }
             for layer in &page.layers {
-                for (slot, role) in layer.source.slots().into_iter().flatten() {
+                for (slot, role) in layer.source.slots() {
                     let i = slot.checked_sub(1).ok_or(INVALID)? as usize;
                     if doc.slots.get(i) != Some(&role) {
                         return Err(INVALID);

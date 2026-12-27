@@ -26,6 +26,7 @@ impl Timeline {
         if scene.layers.iter().any(|l| {
             !l.motion.empty()
                 || l.ticker.is_some()
+                || l.slideshow().is_some()
                 || matches!(l.input, orange_program::scene::Input::Timer { .. })
         }) {
             viewer.play(0);
@@ -72,6 +73,10 @@ impl Timeline {
         let mut repeats = false;
         let mut timed = false;
         for l in &scene.layers {
+            if let Some(show) = l.slideshow() {
+                end = end.max(show.duration_ms());
+                repeats |= show.end == orange_program::scene::slideshow::End::Loop;
+            }
             if let orange_program::scene::Input::Timer { timer } = &l.input {
                 timed = true;
                 end = end.max(timer.countdown.unwrap_or(3600).saturating_mul(1000));
@@ -160,7 +165,7 @@ impl Timeline {
                         .suffix(" ms"),
                 )
                 .on_hover_text(
-                    "只定位草稿中的计时器、滚动文字和首轮动效。素材、声音和正在播出的场景继续运行。",
+                    "只定位草稿中的图片轮播、计时器、滚动文字和首轮动效。素材、声音和正在播出的场景继续运行。",
                 )
                 .changed()
             {

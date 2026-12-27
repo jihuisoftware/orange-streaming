@@ -144,7 +144,10 @@ impl Editor {
                 || !self.deck.current().layers.iter().any(|l| {
                     matches!(
                         l.input,
-                        Input::Text { .. } | Input::Image { .. } | Input::Timer { .. }
+                        Input::Text { .. }
+                            | Input::Image { .. }
+                            | Input::Timer { .. }
+                            | Input::Slideshow { .. }
                     ) || matches!(&l.input,Input::Media{clip} if clip.subtitles.is_some())
                 })))
         .then(|| self.saved.current())
@@ -395,7 +398,7 @@ impl Editor {
         }
         let index = self.deck.selected_index();
         let scene = &mut self.deck.scenes[index];
-        if let Some(id) = self.media.poll_import(ui, scene) {
+        if let Some(id) = self.media.poll_import(ui, scene, &mut self.motion) {
             self.layer = Some(id);
             self.preview = None;
         }
@@ -422,6 +425,13 @@ impl Editor {
                         .clicked()
                     {
                         self.media.pick(ui.ctx(), scene.id, None);
+                    }
+                    if ui
+                        .add_enabled(!self.media.busy(), egui::Button::new("+ 图片轮播"))
+                        .on_hover_text("选择多张 PNG 或 JPEG，设置顺序和每张时长。")
+                        .clicked()
+                    {
+                        self.media.pick_slides(ui.ctx(), scene.id, None, None);
                     }
                     if ui
                         .button("+ 计时器")
@@ -678,6 +688,7 @@ impl Editor {
                     Input::Timer { .. } => "计时器",
                     Input::Solid { .. } => "色块",
                     Input::Image { .. } => "图片",
+                    Input::Slideshow { .. } => "图片轮播",
                     Input::Text { .. } if l.ticker.is_some() => "滚动文字",
                     Input::Text { .. } => "文字",
                 };
@@ -727,6 +738,9 @@ impl Editor {
                     ui.push_id(("timer",scene.id,layer.id),|ui|timer::controls(ui,timer,&mut self.motion));
                 }
                 self.media.properties(ui, scene.id, layer, self.canvas);
+                if let Input::Slideshow{show}=&mut layer.input{
+                    self.media.slide_controls(ui,scene.id,layer.id,show,&mut self.motion);
+                }
                 if matches!(layer.input,Input::Text{..}) {
                     ui.push_id(("ticker",scene.id,layer.id),|ui|ticker::controls(ui,layer,&mut self.motion));
                 }
@@ -758,7 +772,7 @@ impl Editor {
                 .layers
                 .iter()
                 .find(|l| l.id == id)
-                .is_some_and(|l| l.motion.get(self.canvas).is_some())
+                .is_some_and(|l| l.motion.get(self.canvas).is_some() || l.slideshow().is_some())
             {
                 self.motion.freeze();
             }

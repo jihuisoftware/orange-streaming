@@ -206,6 +206,9 @@ impl Connection {
                 Some("scene text changed" | "scene text unavailable") => {
                     "播出文字或场景已变化，请核对节目监看后重试"
                 }
+                Some("slideshow changed" | "slideshow unavailable") => {
+                    "图片轮播状态已变化，请核对后重试"
+                }
                 Some("scene timer changed") => "画面计时器或联动条件已变化，请核对后再试",
                 Some("scene timer unavailable") => "当前节目不支持画面计时器控制",
                 Some("automatic countdown changed") => "画面计时器已归零或更改，原场景保持不变",

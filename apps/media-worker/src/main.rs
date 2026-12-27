@@ -87,6 +87,9 @@ enum Command {
     SceneText {
         edit: orange_program::scene::live_text::Edit,
     },
+    Slideshow {
+        edit: orange_program::scene::slideshow::Edit,
+    },
     SceneTimer {
         edit: orange_program::scene::timer::live::Edit,
     },
@@ -411,6 +414,7 @@ fn control(
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
+            | Command::Slideshow { .. }
             | Command::SceneTimer { .. }
     ) {
         match room.standby.permit() {
@@ -496,6 +500,19 @@ fn control(
                 }
             }) {
                 Ok(revision) => serde_json::json!({"revision":revision,"human":human}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::Slideshow { edit } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.local_standby && room.config.session.is_some() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("slideshow unavailable")
+                .and_then(|(s, p)| s.edit_slides(edit, p.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"slides_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

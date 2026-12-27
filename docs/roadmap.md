@@ -246,6 +246,8 @@
 
 **0.2.134** · [Presenter captions](presenter-captions.md) add separate landscape and portrait layout settings to the rundown. Rehearsal and native playout use the same renderer. The subtitle and product title move clear of an active information card. Native Mac, physical devices and live platform layouts still need verification.
 
+**0.2.135** · [Image slideshows](slideshows.md) combine timed or manual presentations with other sources in a single scene. Image order, individual durations, source masks and per-canvas layout travel with the scene. Rehearsal and live transport remain independent.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

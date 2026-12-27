@@ -47,6 +47,8 @@ mod rtmps;
 #[cfg(windows)]
 #[path = "interop/rundown.rs"]
 mod rundown;
+#[path = "interop/slideshow.rs"]
+mod slideshow;
 #[path = "interop/standby.rs"]
 mod standby;
 #[path = "interop/timers.rs"]

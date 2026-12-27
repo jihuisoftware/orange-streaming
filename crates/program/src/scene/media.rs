@@ -202,7 +202,7 @@ impl Scene {
     }
     pub fn needs_pictures(&self) -> bool {
         self.layers.iter().any(|l| {
-            matches!(&l.input, Input::Image { .. })
+            matches!(&l.input, Input::Image { .. } | Input::Slideshow { .. })
                 || matches!(&l.input,Input::Media{clip} if clip.subtitles.is_some())
         })
     }

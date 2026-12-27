@@ -9,7 +9,7 @@ pub const MAX_MASKS: usize = 8;
 impl Layer {
     pub fn supports_masks(&self) -> bool {
         match &self.input {
-            Input::Capture { .. } | Input::Image { .. } => true,
+            Input::Capture { .. } | Input::Image { .. } | Input::Slideshow { .. } => true,
             Input::Media { clip } => clip.file.format.video(),
             _ => false,
         }
@@ -30,7 +30,9 @@ impl Layer {
 
     fn shares_source(&self, other: &Layer) -> bool {
         match (&self.input, &other.input) {
-            (Input::Image { digest: a, .. }, Input::Image { digest: b, .. }) => a == b,
+            (Input::Image { .. } | Input::Slideshow { .. }, _) => self
+                .image_digests()
+                .any(|a| other.image_digests().any(|b| a == b)),
             (Input::Media { clip: a }, Input::Media { clip: b }) => a.file == b.file,
             (
                 Input::Capture {
@@ -55,6 +57,24 @@ impl Scene {
                 for r in &other.masks {
                     if !all.contains(r) {
                         all.push(*r);
+                    }
+                }
+            }
+        }
+        all
+    }
+    /// An exclusion authored on a slideshow covers every page. Inherited
+    /// exclusions apply only on pages referencing that same original.
+    pub(super) fn page_masks(&self, layer: &Layer, digest: &str) -> Vec<Rect> {
+        let mut all = layer.masks.clone();
+        for other in &self.layers {
+            if other.id != layer.id
+                && !other.masks.is_empty()
+                && other.image_digests().any(|d| d == digest)
+            {
+                for &r in &other.masks {
+                    if !all.contains(&r) {
+                        all.push(r)
                     }
                 }
             }

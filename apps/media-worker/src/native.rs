@@ -687,15 +687,13 @@ async fn broadcast_scene<const N: usize>(
                 room.suspend_host()
             });
         // An automatic cut or a capture loss on this very frame wins
-        // over any text edit admitted on the outgoing, uncovered visit.
+        // over any edit admitted on the outgoing, uncovered visit.
         if room.local_standby
             && let Some(s) = &room.scenes
         {
-            s.commit_text(
-                &mut programme.current,
-                sample,
-                (!standby.active).then(|| standby.revision()),
-            );
+            let gate = (!standby.active).then(|| standby.revision());
+            s.commit_text(&mut programme.current, sample, gate);
+            s.commit_slides(&mut programme.current, sample, gate);
         }
         if standby.active {
             opening = None;

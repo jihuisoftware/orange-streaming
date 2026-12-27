@@ -1,5 +1,5 @@
 //! Offline same-user recovery. Never construct a path from a manifest entry.
-use orange_program::scene::{Deck, ImageStore, Input};
+use orange_program::scene::{Deck, ImageStore};
 use orange_sessions::{
     Result,
     profile::{access, inspect_database, snapshot},
@@ -59,10 +59,8 @@ fn check_scene(base: &Path, deck: Deck) -> Result<()> {
     deck.validate()?;
     let store = ImageStore::new(base);
     for scene in &deck.scenes {
-        for layer in &scene.layers {
-            if let Input::Image { digest, .. } = &layer.input
-                && !exists(&base.join("scene-images").join(digest), false)?
-            {
+        for digest in scene.layers.iter().flat_map(|l| l.image_digests()) {
+            if !exists(&base.join("scene-images").join(digest), false)? {
                 return Err("场景图片缺失".into());
             }
         }
