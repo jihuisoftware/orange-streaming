@@ -208,6 +208,8 @@
 
 **0.2.115** · [Preview seeking](media-seek.md) gives each draft media layer a timeline, timecode controls and SRT navigation within its selected range. Persistent playback edits still require explicit application. The live programme runs on its own clock.
 
+**0.2.116** · [Ending a show after the playlist](playlist-end.md) is an explicit decision at review. A timed closing shot or a non-repeating clip can finish the recording and all streams together. The worker runs the final hold on the programme clock, including in the background.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

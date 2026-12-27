@@ -494,7 +494,10 @@ impl Manager {
                 if let Some(reason) =
                     orange_sessions::end_reason(&dir, &id).map_err(io::Error::other)?
                 {
-                    return if matches!(reason.as_str(), "operator_stop" | "timer_stop") {
+                    return if matches!(
+                        reason.as_str(),
+                        "operator_stop" | "timer_stop" | "playlist_stop"
+                    ) {
                         Ok(None)
                     } else {
                         Err(io::Error::other("本场异常结束，请检查场次记录与录像"))

@@ -33,7 +33,7 @@ In 0.2.105 or later, try the [Pet Street poll](audience-polls.md#rehearse-in-pet
 ## Attach a card
 
 - In **信息卡编排**, [prepare and save a deck](card-decks.md#prepare-a-show). A card lasts 3 to 120 seconds. Review the text and both layouts with **预览选中卡**. Viewer comments stay in the [live moderation flow](live-cards.md).
-- In **场景轮播**, select **随场信息卡** on the desired item and set a delay from 0 to 3,600 seconds. For timed holds, choose a delay shorter than the hold. The last item in a single round can wait longer because there is no automatic next take. A clip may end before a delayed card appears.
+- In **场景轮播**, select **随场信息卡** on the desired item and set a delay from 0 to 3,600 seconds. For timed holds, choose a delay shorter than the hold. The final item in a single round may use a longer delay only when [automatic shutdown](playlist-end.md) is off. A clip may end before a delayed card appears.
 - Choose **保存本房间轮播**. The saved deck supplies the content. Reordering cards preserves links. Changing a card's words, colour, position or duration invalidates links to that version unless an identical copy remains. Select a replacement or **不显示** and save again. Changing the scene on an item clears its link.
 - Check all linked text at confirmation. Only cards referenced by the playlist go to the worker. Later edits cannot change the confirmed show. The independent deck's gaps and round count have no effect on these timings.
 
@@ -63,7 +63,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a new scratch directory and adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.115/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.116/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/scene-cards-104).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::tests::scene_cards:: --include-ignored --test-threads=1 --nocapture

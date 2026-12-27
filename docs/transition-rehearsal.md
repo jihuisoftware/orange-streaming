@@ -6,7 +6,7 @@ Open the independent studio, expand **录制与推流**, choose **本机场景**
 
 Save [TransitionTour.orange-playlist](../assets/templates/TransitionTour.orange-playlist) locally. Create a new independent room and keep its two initial scenes unchanged. Before starting any output, open **场景轮播 → 载入轮播设置…** and select the file. Loading it replaces the editable playlist, so use a new room. The file has no media, device bindings, or publishing settings.
 
-In **转场预演…**, load a numbered step to inspect its transition. For an automatic demonstration, start a recording with no destinations and explicitly confirm the playlist. The list alternates full screen and picture-in-picture for one round. The first step cuts to the inset. Subsequent transitions take 800 ms, with a two-second hold between takes. After the final transition the programme stays on the last scene. Stop the recording separately.
+In **转场预演…**, load a numbered step to inspect its transition. For an automatic demonstration, start a recording with no destinations and explicitly confirm the playlist. The list alternates full screen and picture-in-picture for one round. The first step cuts to the inset. Subsequent transitions take 800 ms, with a two-second hold between takes. By default the programme stays on the last scene. Stop the recording separately or [choose automatic shutdown](playlist-end.md) when reviewing the list.
 
 The import checks scene fingerprints. If you have edited either scene, use a fresh room or build your own playlist. The preview also offers independent example layouts without importing a file.
 
@@ -52,7 +52,7 @@ For the optional synthetic MP4 and dual-output tests on Windows, use the package
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.115/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.116/orange-media-worker.exe).Path
 cargo test --workspace --locked --bin orange-streaming -- production::transition_preview:: --include-ignored --test-threads=1
 cargo test --workspace --locked --test interop -- transitions:: --ignored --nocapture --test-threads=1
 ```

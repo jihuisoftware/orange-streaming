@@ -27,6 +27,84 @@ fn live() -> Value {
 }
 
 #[test]
+fn consent_to_end_is_bound_to_one_finite_review_and_never_exported() {
+    let dir = tempfile::tempdir().unwrap();
+    let scenes = orange_program::scene::Deck::default().scenes;
+    let mut s = live();
+    let mut p = Panel {
+        rounds: 1,
+        entries: vec![Entry::new(scenes[0].id)],
+        ..Default::default()
+    };
+    p.end_after_last = true;
+    assert!(p.finish_condition(&s).is_err());
+    s["scene"]["playlist_finish"] = true.into();
+    p.rounds = 0;
+    assert!(p.finish_condition(&s).is_err());
+    p.rounds = 1;
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    let file = dir.path().join("local.orange-playlist");
+    p.save(&file, &scenes).unwrap();
+    let preset = std::fs::read_to_string(&file).unwrap();
+    assert!(!preset.contains("finish_after") && !preset.contains("end_after_last"));
+    p.submit(&scenes, &s, |request| {
+        assert_eq!(
+            request["playlist"]["finish_after"],
+            json!({"kind":"seconds","seconds":10})
+        );
+        true
+    })
+    .unwrap();
+    assert!(!p.end_after_last);
+    let mut other = Panel::default();
+    other.load(&file, &scenes).unwrap();
+    other.review = Some(other.freeze(&scenes, &s).unwrap());
+    other
+        .submit(&scenes, &s, |request| {
+            assert!(request["playlist"].get("finish_after").is_none());
+            true
+        })
+        .unwrap();
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.end_after_last = true;
+    p.entries[0].hold = Hold::Seconds { seconds: 50 };
+    assert!(
+        p.submit(&scenes, &s, |_| panic!("unreviewed hold"))
+            .is_err()
+    );
+    assert!(!p.end_after_last);
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.end_after_last = true;
+    let mut replacement = s.clone();
+    replacement["session_id"] = "replacement".into();
+    assert!(
+        p.submit(&scenes, &replacement, |_| panic!("different show"))
+            .is_err()
+    );
+    assert!(!p.end_after_last);
+    p.end_after_last = true;
+    p.clear_review();
+    assert!(!p.end_after_last);
+}
+
+#[test]
+fn a_late_final_card_is_only_valid_when_the_show_stays_on_air() {
+    let (mut panel, scenes, _, mut s) = linked();
+    s["scene"]["playlist_finish"] = true.into();
+    panel
+        .entries
+        .last_mut()
+        .unwrap()
+        .cue
+        .as_mut()
+        .unwrap()
+        .delay_seconds = 10;
+    assert!(panel.freeze(&scenes, &s).is_ok());
+    panel.end_after_last = true;
+    assert!(panel.finish_condition(&s).is_err());
+}
+
+#[test]
 fn portable_list_omits_names_and_bindings_and_refuses_mismatched_scenes() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("list.orange-playlist");

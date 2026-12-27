@@ -273,6 +273,7 @@ pub(crate) struct State {
     pub handing_off: bool,
     pub detached: bool,
     pub timer_ended: bool,
+    pub playlist_ended: bool,
     received: Option<Instant>,
     operator: Option<Connection>,
     pub loading_slot: Option<String>,
@@ -280,6 +281,11 @@ pub(crate) struct State {
     pub result: Option<Result<()>>,
 }
 impl State {
+    fn mark_end(&mut self, reason: &str) -> bool {
+        self.timer_ended = reason == "timer_stop";
+        self.playlist_ended = reason == "playlist_stop";
+        self.timer_ended || self.playlist_ended
+    }
     pub(super) fn age(&self) -> Duration {
         self.received.map(|v| v.elapsed()).unwrap_or_default()
     }
@@ -639,9 +645,9 @@ impl ControlLoop {
             root,
         } = self;
         let attached = process.is_none();
-        // An expired timer can close the control socket before the next
+        // An automatic stop can close the control socket before the next
         // snapshot. Require a clean journal entry for this exact session,
-        // even if the desktop thinks the countdown has reached zero.
+        // even when the final time or end condition appears to have arrived.
         let confirmed_end = || {
             let (Some((dir, room)), Some(id)) = (root.as_ref(), connection.session.as_deref())
             else {
@@ -650,9 +656,7 @@ impl ControlLoop {
             let Ok(Some(reason)) = orange_sessions::background::clean_reason(dir, *room, id) else {
                 return false;
             };
-            let timed = reason == "timer_stop";
-            state.lock().unwrap().timer_ended = timed;
-            timed || attached
+            state.lock().unwrap().mark_end(&reason) || attached
         };
         let mut last_good = Instant::now();
         let mut command: Option<Value> = None;
@@ -802,9 +806,12 @@ impl ControlLoop {
             while Instant::now() < until {
                 match orange_sessions::end_reason(root, id) {
                     Ok(Some(reason))
-                        if matches!(reason.as_str(), "operator_stop" | "timer_stop") =>
+                        if matches!(
+                            reason.as_str(),
+                            "operator_stop" | "timer_stop" | "playlist_stop"
+                        ) =>
                     {
-                        state.lock().unwrap().timer_ended = reason == "timer_stop";
+                        state.lock().unwrap().mark_end(&reason);
                         return Ok(());
                     }
                     Ok(Some(_)) => return Err(CLOSED),

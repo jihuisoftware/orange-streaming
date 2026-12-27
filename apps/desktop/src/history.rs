@@ -704,6 +704,7 @@ fn label(value: &str) -> &str {
         "ended" => "结束",
         "operator_stop" => "手动下播",
         "timer_stop" => "定时结束",
+        "playlist_stop" => "轮播结束后自动下播",
         "end_timer" => "本场倒计时",
         "process_stop" => "进程正常退出",
         "worker_lost" => "进程异常退出",

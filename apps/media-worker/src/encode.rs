@@ -79,6 +79,48 @@ impl<const N: usize> AudioOutputs<N> {
         }
         Ok(branch)
     }
+    // A finite programme may end in the middle of an AAC access unit.
+    // Supply silence to release delayed real samples, but publish only the
+    // units that start before the first excluded programme sample.
+    fn complete_branch(encoder: &mut AudioEncoder, end: u64) -> Result<Vec<Message>> {
+        let mut result = Vec::new();
+        let last = ((end.saturating_sub(1) / 1024) * 1024 / 48) as u32;
+        for _ in 0..8 {
+            for packet in encoder.frame(&[0; N])? {
+                let Message::Audio(ms, _) = &packet else {
+                    return Err("invalid AAC tail".into());
+                };
+                // Packet timestamps wrap in long RTMP sessions. Allow for
+                // rounding a native sample time to whole milliseconds.
+                if ms.wrapping_sub(last) as i32 > 1 {
+                    return Ok(result);
+                }
+                result.push(packet);
+            }
+        }
+        Err("AAC encoder did not reach programme end".into())
+    }
+    pub fn finish_playlist(
+        &mut self,
+        end: u64,
+        recorder: &crate::recording::Recorder,
+    ) -> Result<AudioPackets> {
+        let stream = Self::complete_branch(&mut self.main, end)?;
+        let recording = if !recorder.armed() {
+            Some(Vec::new())
+        } else if let Some(branch) = self.private.as_mut() {
+            Some(Self::complete_branch(branch, end).unwrap_or_else(|_| {
+                recorder.audio_failed();
+                Vec::new()
+            }))
+        } else if self.local_only || self.recently_split == 0 {
+            None
+        } else {
+            // Never substitute public audio for a missing recording mix.
+            Some(Vec::new())
+        };
+        Ok(AudioPackets { stream, recording })
+    }
     pub fn frame(
         &mut self,
         sample: u64,

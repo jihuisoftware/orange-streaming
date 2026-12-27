@@ -1,5 +1,6 @@
 //! End-to-end playlist controls and independent dual-canvas fixtures.
 //! Every sender and receiver uses the disposable test profile and loopback.
+mod finish;
 use super::*;
 use orange_program::scene::{Input, Scene, media::Clip};
 use orange_program::video::Rate;

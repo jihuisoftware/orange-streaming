@@ -15,6 +15,28 @@ mod speech;
 #[cfg(test)]
 mod tests;
 
+/// The frame loop signals a single terminal result after its last real
+/// audio packet. Retain it across cancellation of the service select loop.
+#[derive(Default)]
+pub(crate) struct StopSignal {
+    clean: std::sync::OnceLock<bool>,
+    ready: tokio::sync::Notify,
+}
+impl StopSignal {
+    pub fn publish(&self, clean: bool) {
+        let _ = self.clean.set(clean);
+        self.ready.notify_one();
+    }
+    pub async fn wait(&self) -> bool {
+        loop {
+            if let Some(value) = self.clean.get() {
+                return *value;
+            }
+            self.ready.notified().await;
+        }
+    }
+}
+
 const CHANGED: &str = "playlist changed";
 const INVALID: &str = "invalid playlist";
 
@@ -37,6 +59,8 @@ pub(crate) struct Request {
     pub prior: u64,
     pub automatic: u64,
     pub rounds: u32,
+    #[serde(default)]
+    finish_after: Option<Hold>,
     items: Vec<Item>,
     #[serde(default)]
     cards: Vec<orange_program::scene::card::Spec>,
@@ -53,6 +77,11 @@ pub(crate) struct Request {
 impl Request {
     pub fn validate(&mut self, actor: Option<&str>) -> Result<(), &'static str> {
         if !(1..=MAX_SCENES).contains(&self.items.len()) || self.rounds > MAX_ROUNDS {
+            return Err(INVALID);
+        }
+        if self.finish_after.is_some_and(|hold| {
+            self.rounds == 0 || self.items.last().is_none_or(|item| item.hold != hold)
+        }) {
             return Err(INVALID);
         }
         self.validate_cues()?;
@@ -85,10 +114,28 @@ struct Run {
     early: bool,
     taking: bool,
     last_pose: Option<u64>,
+    final_hold: bool,
 }
 impl Run {
     fn item(&self) -> &Item {
         &self.items[self.event.index as usize - 1]
+    }
+    fn hold(&self) -> Option<Hold> {
+        if self.final_hold {
+            self.event.finish_after
+        } else {
+            self.event.wait
+        }
+    }
+    fn wait_for(&mut self, hold: Hold, sample: u64) {
+        self.ticket = Arc::new(());
+        self.last_pose = None;
+        self.taking = false;
+        self.early = false;
+        self.deadline = match hold {
+            Hold::Seconds { seconds } => Some(sample.saturating_add(u64::from(seconds) * 48000)),
+            Hold::MediaEnd { .. } => None,
+        };
     }
     fn due(&self, sample: u64) -> bool {
         self.paused.is_none() && (self.early || self.deadline.is_some_and(|d| sample >= d))
@@ -107,14 +154,7 @@ impl Run {
         self.event.wait = Some(wait);
         self.event.transition = self.item().transition;
         self.event.target = self.item().scene.id;
-        self.ticket = Arc::new(());
-        self.last_pose = None;
-        self.taking = false;
-        self.early = false;
-        self.deadline = match wait {
-            Hold::Seconds { seconds } => Some(sample.saturating_add(u64::from(seconds) * 48000)),
-            Hold::MediaEnd { .. } => None,
-        };
+        self.wait_for(wait, sample);
         true
     }
 }
@@ -128,8 +168,11 @@ pub(super) struct Playlist {
     last: Option<Event>,
 }
 impl Playlist {
+    pub(super) fn stopping(&self) -> bool {
+        self.last.is_some_and(|e| e.phase == Phase::Stopping)
+    }
     pub(super) fn busy(&self) -> bool {
-        self.active.is_some()
+        self.active.is_some() || self.stopping()
     }
     fn revision(&self) -> u64 {
         self.last.map_or(0, |e| e.revision)
@@ -138,10 +181,11 @@ impl Playlist {
         let Some(e) = self.last else {
             return Value::Null;
         };
-        let mut view = json!({"event":e,"active":self.busy()});
+        let mut view = json!({"event":e,"active":self.active.is_some()});
         self.describe_cue(&mut view, sample);
         if let Some(run) = &self.active {
             let item = run.item();
+            view["final_hold"] = run.final_hold.into();
             if run.book.active() {
                 view["narration"] =
                     json!({"preparing":run.book.pending.is_some(),"run":run.event.run});
@@ -156,7 +200,7 @@ impl Playlist {
             view["paused"] = run.paused.is_some().into();
             view["taking"] = run.taking.into();
             view["immediate"] = run.early.into();
-            let clock = if matches!(e.wait, Some(Hold::Seconds { .. })) {
+            let clock = if matches!(run.hold(), Some(Hold::Seconds { .. })) {
                 run.paused.unwrap_or(sample)
             } else {
                 sample
@@ -181,7 +225,7 @@ impl Switcher {
         }
     }
     pub(super) fn end_playlist(&self, s: &mut State, phase: Phase) {
-        if s.playlist.busy() {
+        if s.playlist.active.is_some() {
             self.log_playlist(s, phase);
             if phase != Phase::Complete {
                 s.playlist
@@ -193,6 +237,11 @@ impl Switcher {
     pub fn start_playlist(&self, request: Request) -> Result<u64, &'static str> {
         let mut s = self.state.lock().unwrap();
         if s.playlist.busy()
+            || request.finish_after.is_some_and(|hold| {
+                request.rounds == 0
+                    || !hold.valid()
+                    || request.items.last().is_none_or(|i| i.hold != hold)
+            })
             || s.automation.active()
             || s.applying.is_some()
             || s.pending.is_some()
@@ -226,6 +275,7 @@ impl Switcher {
             sample_48k: sample,
             transition: first.transition,
             wait: None,
+            finish_after: request.finish_after,
         };
         s.playlist
             .clear_cue("replaced", sample, self.reporter.as_ref());
@@ -242,6 +292,7 @@ impl Switcher {
             early: false,
             taking: false,
             last_pose: None,
+            final_hold: false,
         });
         s.take_failed = false;
         self.log_playlist(&mut s, Phase::Loading);
@@ -268,6 +319,22 @@ impl Switcher {
             self.end_playlist(&mut s, Phase::Cancelled);
             return Ok(());
         }
+        if operation == Operation::KeepLive && active.event.finish_after.is_some() {
+            // Disarming cannot advance a scene or stop any output. It is
+            // scoped to this run and is safe even during a transition.
+            let final_hold = active.final_hold;
+            let dismiss = final_hold && active.paused.is_some();
+            active.event.finish_after = None;
+            if dismiss {
+                s.playlist
+                    .clear_cue("stopped", clock, self.reporter.as_ref());
+            }
+            self.log_playlist(&mut s, Phase::KeepLive);
+            if final_hold {
+                self.end_playlist(&mut s, Phase::Complete);
+            }
+            return Ok(());
+        }
         if active.taking
             || active.early
             || active.event.revision != revision
@@ -284,14 +351,16 @@ impl Switcher {
             Operation::Resume => {
                 let at = active.paused.take().ok_or(CHANGED)?;
                 shift = clock.saturating_sub(at);
-                if matches!(active.event.wait, Some(Hold::Seconds { .. })) {
+                if matches!(active.hold(), Some(Hold::Seconds { .. })) {
                     active.deadline = active
                         .deadline
                         .map(|d| d.saturating_add(clock.saturating_sub(at)));
                 }
                 Phase::Resumed
             }
-            Operation::Next if active.ready.is_some() && active.paused.is_none() => {
+            Operation::Next
+                if !active.final_hold && active.ready.is_some() && active.paused.is_none() =>
+            {
                 active.early = true;
                 Phase::Early
             }
@@ -329,7 +398,7 @@ impl Switcher {
         if s.command.is_some() {
             return;
         }
-        if let Some(Hold::MediaEnd { layer }) = run.event.wait
+        if let Some(Hold::MediaEnd { layer }) = run.hold()
             && !self.media_deadline(
                 &s.media,
                 s.media_sample,
@@ -350,6 +419,10 @@ impl Switcher {
         if !run.due(sample) {
             return;
         }
+        if run.final_hold {
+            self.end_playlist(s, Phase::Stopping);
+            return;
+        }
         let Some(ready) = run.ready.take() else {
             return;
         };
@@ -364,18 +437,23 @@ impl Switcher {
         self.log_playlist(s, Phase::Applied);
         s.playlist
             .applied(sample, s.version, self.reporter.as_ref());
-        if !s.playlist.active.as_mut().unwrap().advance(sample) {
-            self.end_playlist(s, Phase::Complete);
-        } else {
+        let run = s.playlist.active.as_mut().unwrap();
+        if run.advance(sample) {
             self.log_playlist(s, Phase::Loading);
             self.load_next.notify_one();
+        } else if let Some(hold) = run.event.finish_after {
+            run.final_hold = true;
+            run.wait_for(hold, sample);
+            self.log_playlist(s, Phase::FinalHold);
+        } else {
+            self.end_playlist(s, Phase::Complete);
         }
     }
 
     fn job(&self) -> Option<Job> {
         let s = self.state.lock().unwrap();
         let r = s.playlist.active.as_ref()?;
-        if r.ready.is_some() || r.taking {
+        if r.ready.is_some() || r.taking || r.final_hold {
             return None;
         }
         Some(Job {

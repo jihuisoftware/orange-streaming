@@ -260,7 +260,7 @@ pub fn clean_reason(dir: &Path, room: i64, id: &str) -> Result<Option<String>> {
     )?;
     reader.busy_timeout(std::time::Duration::from_millis(500))?;
     reader.pragma_update(None, "trusted_schema", false)?;
-    Ok(reader.query_row("SELECT reason FROM broadcasts WHERE room_id=?1 AND id=?2 AND ended IS NOT NULL AND reason IN ('operator_stop','timer_stop')",
+    Ok(reader.query_row("SELECT reason FROM broadcasts WHERE room_id=?1 AND id=?2 AND ended IS NOT NULL AND reason IN ('operator_stop','timer_stop','playlist_stop')",
         rusqlite::params![room,id],|row|row.get(0)).optional()?)
 }
 

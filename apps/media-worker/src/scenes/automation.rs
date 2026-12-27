@@ -257,22 +257,22 @@ impl Switcher {
 
     // The caller holds a standby permit through this decision. A manual
     // media command already admitted for this frame takes precedence.
-    pub fn advance_auto(&self, sample: u64, gate: Option<u64>, delay_ms: u16) {
+    pub fn advance_auto(&self, sample: u64, gate: Option<u64>, delay_ms: u16) -> bool {
         let mut lock = self.state.lock().unwrap();
         let state = &mut *lock;
         state.automation.clock = sample;
         if state.playlist.busy() {
             self.advance_playlist(state, sample, gate, delay_ms);
-            return;
+            return state.playlist.stopping();
         }
         let Some(plan) = state.automation.plan.as_mut() else {
-            return;
+            return false;
         };
         let event = state.automation.last.as_mut().unwrap();
         let cancel = if Some(plan.gate) != gate {
             Some(Phase::Covered)
         } else if state.command.is_some() {
-            return;
+            return false;
         } else if let Trigger::MediaEnd { layer, .. } = event.trigger {
             (!self.media_deadline(
                 &state.media,
@@ -291,16 +291,17 @@ impl Switcher {
             self.log_auto(state, reason, sample);
             drop(lock);
             drop(unused);
-            return;
+            return false;
         }
         if !plan.immediate && plan.due.is_none_or(|d| sample < d) {
             plan.prepared.warm_host(sample, &mut plan.last_pose);
-            return;
+            return false;
         }
         event.early = plan.immediate;
         let next = state.automation.plan.take().unwrap();
         state.pending = Some(*next.prepared);
         self.log_auto(state, Phase::Triggered, sample);
+        false
     }
 }
 

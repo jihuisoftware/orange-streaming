@@ -634,8 +634,27 @@ async fn broadcast_scene<const N: usize>(
         if room.local_standby
             && let Some(s) = &room.scenes
         {
-            let permit = room.standby.permit().ok();
-            s.advance_auto(sample, permit.as_ref().map(|p| p.revision()), delay);
+            let stopping = {
+                let permit = room.standby.permit().ok();
+                s.advance_auto(sample, permit.as_ref().map(|p| p.revision()), delay)
+            };
+            if stopping {
+                // Do not generate an extra video frame or read new inputs.
+                // Drain only pending AAC for the programme already produced.
+                let result = audio
+                    .finish_playlist(sample, &room.recorder)
+                    .and_then(|packets| {
+                        for v in &variants {
+                            v.feed
+                                .audio(&packets.stream, packets.recording.as_deref())?;
+                        }
+                        Ok(())
+                    });
+                s.playlist_stop.publish(result.is_ok());
+                let _ = stop.wait_for(|value| *value).await;
+                result?;
+                break;
+            }
         }
         programme.advance(room.scenes.as_ref(), sample, &mut pcm, delay);
         let standby = room

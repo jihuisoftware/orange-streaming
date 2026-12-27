@@ -52,6 +52,7 @@ pub enum Operation {
     Pause,
     Resume,
     Next,
+    KeepLive,
     Stop,
 }
 
@@ -66,6 +67,9 @@ pub enum Phase {
     Triggered,
     Applied,
     Complete,
+    FinalHold,
+    KeepLive,
+    Stopping,
     Cancelled,
     Covered,
     SourceChanged,
@@ -84,6 +88,9 @@ impl Phase {
             Self::Triggered => "开始切换",
             Self::Applied => "切换完成",
             Self::Complete => "已切到最后一项，保留当前节目",
+            Self::FinalHold => "末项播出中，结束后自动下播",
+            Self::KeepLive => "已取消轮播下播，保留节目",
+            Self::Stopping => "已触发轮播下播",
             Self::Cancelled => "已停止轮播",
             Self::Covered => "已进入备用，轮播停止",
             Self::SourceChanged => "原媒体循环或失效，轮播停止",
@@ -111,6 +118,9 @@ pub struct Event {
     pub transition: Transition,
     /// Time on the preceding scene. None for the first entry.
     pub wait: Option<Hold>,
+    /// Per-run consent bound to the exact hold of the final visit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_after: Option<Hold>,
 }
 impl Event {
     pub fn valid(self) -> bool {
@@ -123,19 +133,38 @@ impl Event {
             && (1..=self.total).contains(&self.index)
             && self.target > 0
             && self.transition.validate().is_ok()
+            && self
+                .finish_after
+                .is_none_or(|hold| self.rounds > 0 && hold.valid())
+            && (!matches!(self.phase, Phase::FinalHold | Phase::Stopping)
+                || self.finish_after.is_some()
+                    && self.round == u64::from(self.rounds)
+                    && self.index == self.total)
             && self.wait.is_none_or(Hold::valid)
             && self.wait.is_none() == (self.round == 1 && self.index == 1)
     }
     pub fn description(self) -> String {
         format!(
-            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒",
+            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}",
             self.phase.label(),
             self.round,
             self.index,
             self.total,
             self.target,
             self.transition.effect.label(),
-            self.sample_48k as f64 / 48000.
+            self.sample_48k as f64 / 48000.,
+            self.finish_after
+                .filter(|_| !matches!(
+                    self.phase,
+                    Phase::Cancelled
+                        | Phase::Covered
+                        | Phase::SourceChanged
+                        | Phase::Failed
+                        | Phase::NarrationFailed
+                        | Phase::Ended
+                ))
+                .map(|hold| format!(" · 末项{}后下播", hold.label()))
+                .unwrap_or_default()
         )
     }
 }

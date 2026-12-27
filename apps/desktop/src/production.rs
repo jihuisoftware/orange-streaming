@@ -656,6 +656,7 @@ impl Panel {
                     Ok(()) if s.snapshot["recording"]["state"] == "failed" => {
                         "本场已结束，录像出现错误，请检查最后一段".into()
                     }
+                    Ok(()) if s.playlist_ended => "轮播末项已播完，本场推流和录像已结束。".into(),
                     Ok(()) if s.timer_ended => "本场已按倒计时结束，媒体进程已完成收尾。".into(),
                     Ok(()) => "本场输出已结束，媒体进程已退出".into(),
                 };

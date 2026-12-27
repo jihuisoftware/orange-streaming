@@ -23,6 +23,7 @@ fn list(rounds: u32, prior: u64) -> Request {
         prior,
         automatic: 0,
         rounds,
+        finish_after: None,
         items: vec![entry(2), entry(3)],
         card_epoch: None,
         cards: vec![],
@@ -52,6 +53,163 @@ fn apply(s: &Switcher, sample: u64, id: u32) {
     let next = tick(s, sample).unwrap();
     assert_eq!(next.scene.id, id);
     assert!(s.published(&next.scene, sample).is_some());
+}
+
+fn finish_list(rounds: u32) -> Request {
+    let mut q = list(rounds, 0);
+    q.finish_after = Some(q.items.last().unwrap().hold);
+    q
+}
+
+#[test]
+fn auto_stop_requires_a_finite_run_and_matching_last_hold() {
+    let mut request = finish_list(0);
+    assert!(request.validate(None).is_err());
+    assert!(current().start_playlist(request).is_err());
+    let mut changed = finish_list(1);
+    changed.items[1].hold = Hold::Seconds { seconds: 2 };
+    assert!(changed.validate(None).is_err());
+    let mut late = linked_request();
+    late.items[1].cue.as_mut().unwrap().delay_seconds = 5;
+    late.finish_after = Some(late.items[1].hold);
+    assert!(late.validate(None).is_err());
+    let mut valid = finish_list(3);
+    valid.validate(None).unwrap();
+}
+
+#[test]
+fn last_hold_begins_after_the_final_transition_and_pause_freezes_remaining_time() {
+    let s = current();
+    let mut q = finish_list(2);
+    q.items[1].transition = Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 400,
+    };
+    let run = s.start_playlist(q).unwrap();
+    loaded(&s);
+    apply(&s, 3840, 2);
+    let mut at = 3840;
+    for round in 1..=2 {
+        loaded(&s);
+        at += 48000;
+        let next = tick(&s, at).unwrap();
+        assert!(s.published(&next.scene, at).is_none());
+        at += 19200;
+        assert!(!s.advance_auto(at, Some(4), 0));
+        s.published(&next.scene, at).unwrap();
+        if round == 1 {
+            assert_eq!(snapshot(&s)["final_hold"], false);
+            loaded(&s);
+            at += 48000;
+            apply(&s, at, 2);
+        }
+    }
+    assert_eq!(snapshot(&s)["event"]["phase"], "final_hold");
+    assert_eq!(snapshot(&s)["remaining_ms"], 1000);
+    assert!(s.job().is_none());
+    assert!(
+        s.control_playlist(run, revision(&s), Operation::Next, Some(4))
+            .is_err()
+    );
+    assert!(!s.advance_auto(at + 19200, Some(4), 0));
+    s.control_playlist(run, revision(&s), Operation::Pause, Some(4))
+        .unwrap();
+    at += 192000;
+    assert!(!s.advance_auto(at, Some(4), 0));
+    assert_eq!(snapshot(&s)["remaining_ms"], 600);
+    s.control_playlist(run, revision(&s), Operation::Resume, Some(4))
+        .unwrap();
+    assert!(!s.advance_auto(at + 26880, Some(4), 0));
+    assert!(s.advance_auto(at + 28800, Some(4), 0));
+    let end: Event = serde_json::from_value(snapshot(&s)["event"].clone()).unwrap();
+    assert!(end.valid());
+    assert_eq!((end.phase, end.sample_48k), (Phase::Stopping, at + 28800));
+    let mut restart = list(1, end.revision);
+    restart.expected = end.version;
+    assert!(s.start_playlist(restart).is_err());
+    assert!(
+        s.control_playlist(run, end.revision, Operation::KeepLive, Some(4))
+            .is_err()
+    );
+    s.finish_auto();
+    assert_eq!(snapshot(&s)["event"]["phase"], "stopping");
+}
+
+#[test]
+fn keeping_live_cannot_affect_a_different_run_and_never_ends_outputs() {
+    for during_final in [true, false] {
+        let s = current();
+        let id = s.start_playlist(finish_list(1)).unwrap();
+        loaded(&s);
+        apply(&s, 3840, 2);
+        loaded(&s);
+        if during_final {
+            apply(&s, 51840, 3)
+        }
+        assert!(
+            s.control_playlist(id + 1, id, Operation::KeepLive, Some(4))
+                .is_err()
+        );
+        s.control_playlist(id, id, Operation::KeepLive, Some(4))
+            .unwrap();
+        if !during_final {
+            assert!(snapshot(&s)["event"]["finish_after"].is_null());
+            apply(&s, 51840, 3);
+        }
+        assert_eq!(snapshot(&s)["event"]["phase"], "complete");
+        assert!(!s.advance_auto(480000, Some(4), 0));
+        assert_eq!(s.status()["id"], 3);
+        let mut restart = list(1, revision(&s));
+        restart.expected = 2;
+        assert!(s.start_playlist(restart).is_ok());
+    }
+}
+
+#[test]
+fn final_hold_cannot_stop_after_cover_cancellation_or_a_competing_end() {
+    for (reason, code) in [("covered", 0), ("cancelled", 1), ("ended", 2)] {
+        let s = current();
+        let mut q = finish_list(1);
+        q.items.truncate(1);
+        let id = s.start_playlist(q).unwrap();
+        loaded(&s);
+        apply(&s, 3840, 2);
+        assert_eq!(snapshot(&s)["final_hold"], true);
+        match code {
+            0 => assert!(!s.advance_auto(51840, None, 0)),
+            1 => s.control_playlist(id, id, Operation::Stop, None).unwrap(),
+            _ => s.finish_auto(),
+        }
+        assert_eq!(snapshot(&s)["event"]["phase"], reason);
+        assert!(!s.advance_auto(480000, Some(4), 0));
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn final_hold_drains_started_card_narration_before_stopping() {
+    let s = current();
+    let mut q = rendered().await;
+    q.items.truncate(1);
+    q.items[0].hold = Hold::Seconds { seconds: 2 };
+    q.finish_after = Some(q.items[0].hold);
+    q.book = speech::Library::fixture();
+    s.start_playlist(q).unwrap();
+    loaded(&s);
+    apply(&s, 3840, 2);
+    let start = 3840 + 48000;
+    let mut pcm = [0i16; 1920];
+    for i in 0..108 {
+        let at = start + i * 1920;
+        assert!(!s.advance_auto(at, Some(4), 0));
+        pcm.fill(0);
+        assert!(
+            s.linked_frame(at, Some(4), false, Some(&mut pcm), 70)
+                .is_some()
+        );
+    }
+    assert!(snapshot(&s)["card"]["reading"].is_null());
+    assert!(s.advance_auto(start + 108 * 1920, Some(4), 0));
 }
 
 #[test]
@@ -206,6 +364,52 @@ fn aborted_jobs_never_arm_a_new_run_even_with_identical_content() {
     s.start_playlist(list(0, revision(&s))).unwrap();
     s.finish_auto();
     assert_eq!(snapshot(&s)["event"]["phase"], "ended");
+}
+
+#[test]
+fn a_final_media_hold_waits_for_delayed_audio_and_invalid_sources_disarm_it() {
+    for failure in ["none", "repeating", "failed"] {
+        let s = current();
+        let mut request = list(1, 0);
+        request.items.truncate(1);
+        request.items[0].hold = Hold::MediaEnd { layer: 4 };
+        request.finish_after = Some(request.items[0].hold);
+        // Use a synthetic transport reading rather than a physical decoder.
+        s.start_playlist(request).unwrap();
+        loaded(&s);
+        apply(&s, 3840, 2);
+        let reading: super::super::Playback = serde_json::from_value(json!({
+            "layer":4,"format":"wav","peak":0,"position":44160,"duration":44760,
+            "paused":true,"finished":false,"loops":0,"buffering":false,
+            "audio":{"muted":false,"percent":100},"repeat":false
+        }))
+        .unwrap();
+        {
+            let mut state = s.state.lock().unwrap();
+            state.media = vec![reading];
+            state.media_sample = Some(44160);
+        }
+        assert!(!s.advance_auto(48000, Some(4), 100));
+        assert!(snapshot(&s)["remaining_ms"].is_null());
+        {
+            let mut state = s.state.lock().unwrap();
+            state.media[0].paused = false;
+            state.media[0].repeat = failure == "repeating";
+            if failure == "failed" {
+                state.media[0].error = Some("unavailable".into());
+            }
+            state.media_sample = Some(48000);
+        }
+        assert!(!s.advance_auto(49920, Some(4), 100));
+        s.state.lock().unwrap().media[0].finished = true;
+        assert!(!s.advance_auto(51840, Some(4), 100));
+        if failure == "none" {
+            assert!(s.advance_auto(53760, Some(4), 100));
+        } else {
+            assert!(!s.advance_auto(192000, Some(4), 100));
+            assert_eq!(snapshot(&s)["event"]["phase"], "source_changed");
+        }
+    }
 }
 
 fn linked_request() -> Request {

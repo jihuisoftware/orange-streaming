@@ -32,7 +32,8 @@ impl super::Request {
                     return Err(invalid);
                 };
                 *slot = true;
-                let final_visit = self.rounds == 1 && i + 1 == self.items.len();
+                let final_visit =
+                    self.finish_after.is_none() && self.rounds == 1 && i + 1 == self.items.len();
                 if !orange_program::scene::playlist::delay_fits(
                     cue.delay_seconds,
                     item.hold,

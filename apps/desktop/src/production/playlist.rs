@@ -59,6 +59,7 @@ pub(super) struct Panel {
     entries: Vec<Entry>,
     cards: cue::Library,
     text_confirmed: bool,
+    end_after_last: bool,
     speech: speech::Permission,
     room: Option<room::Room>,
     rounds: u32,
@@ -71,6 +72,7 @@ impl Default for Panel {
             entries: vec![],
             cards: Default::default(),
             text_confirmed: false,
+            end_after_last: false,
             speech: Default::default(),
             room: None,
             rounds: 1,
@@ -96,13 +98,14 @@ pub(super) fn summary(s: &Value) -> Option<String> {
     } else {
         e.rounds.to_string()
     };
+    let last = list["final_hold"] == true;
     let progress = if list["taking"] == true {
         "正在转场".to_owned()
     } else if list["paused"] == true {
         "轮播暂停".to_owned()
     } else if list["narration"]["preparing"] == true {
         "正在合成朗读".to_owned()
-    } else if list["ready"] != true {
+    } else if !last && list["ready"] != true {
         "准备中".to_owned()
     } else if list["remaining_ms"] == 0
         && list["card"]["reading"]["started"] == true
@@ -112,10 +115,15 @@ pub(super) fn summary(s: &Value) -> Option<String> {
     } else if let Some(ms) = list["remaining_ms"].as_u64() {
         format!("剩余 {} 秒", ms.div_ceil(1000))
     } else {
-        e.wait.map_or_else(|| "即将切入".into(), Hold::label)
+        (if last { e.finish_after } else { e.wait }).map_or_else(|| "即将切入".into(), Hold::label)
+    };
+    let ending = if e.finish_after.is_some() {
+        " · 末项后自动下播"
+    } else {
+        ""
     };
     Some(format!(
-        "轮播 · 第 {}/{rounds} 轮 · 第 {}/{} 项 · {progress}",
+        "轮播 · 第 {}/{rounds} 轮 · 第 {}/{} 项 · {progress}{ending}",
         e.round, e.index, e.total
     ))
 }
@@ -148,6 +156,7 @@ impl Panel {
         self.cards.update(cards);
     }
     pub(super) fn clear_review(&mut self) {
+        self.end_after_last = false;
         self.text_confirmed = false;
         self.speech = Default::default();
         self.review = None;
@@ -217,6 +226,21 @@ impl Panel {
         })
     }
 
+    fn finish_condition(&self, s: &Value) -> Result<Option<Hold>, &'static str> {
+        if !self.end_after_last {
+            return Ok(None);
+        }
+        if self.rounds == 0 || s["scene"]["playlist_finish"] != true {
+            return Err("请使用支持自动下播的媒体进程，并设置有限轮数");
+        }
+        let last = self.entries.last().ok_or("请先添加场景")?;
+        if last.cue.is_some_and(|c| {
+            !orange_program::scene::playlist::delay_fits(c.delay_seconds, last.hold, false)
+        }) {
+            return Err("末项卡片延时须短于停留时间，请返回编辑");
+        }
+        Ok(Some(last.hold))
+    }
     fn submit(
         &mut self,
         scenes: &[Scene],
@@ -226,12 +250,17 @@ impl Panel {
         if self.has_links() && !self.text_confirmed {
             return Err("请先确认随场信息卡文字");
         }
+        let ending = self.finish_condition(s)?;
+        self.end_after_last = false;
         self.text_confirmed = false;
         let mut approved = self.review.take().ok_or("请先核对场景轮播")?;
         if approved != self.freeze(scenes, s)? {
             return Err("列表、设备或本场状态已改变，请重新核对");
         }
         self.authorize_speech(scenes, &mut approved.payload, approved.narrator)?;
+        if let Some(hold) = ending {
+            approved.payload["playlist"]["finish_after"] = json!(hold);
+        }
         if !send(approved.payload) {
             return Err("控制通路忙，请稍后重试");
         }
@@ -246,17 +275,24 @@ impl Panel {
             ui.strong(summary(s).unwrap_or_default());
             let name = list["target_name"].as_str().unwrap_or("待切场景");
             let taking = list["taking"] == true;
-            let kind = if taking { "切入中" } else { "下一项" };
+            let final_hold = list["final_hold"] == true;
+            let kind = if final_hold {
+                "末项播出中"
+            } else if taking {
+                "切入中"
+            } else {
+                "下一项"
+            };
             ui.label(format!("{kind} · {name} · {}", e.transition.effect.label()));
-            if let Some(delay) = list["next_delay_seconds"].as_u64() {
+            if !final_hold && let Some(delay) = list["next_delay_seconds"].as_u64() {
                 ui.weak(format!("下一项切入 {delay} 秒后显示信息卡"));
             }
             let captures = list["captures"].as_u64().unwrap_or(0);
-            if captures > 0 {
+            if captures > 0 && !final_hold {
                 let label = format!("待切画面含 {captures} 个采集图层，准备时会提前接入。");
                 ui.colored_label(ui.visuals().warn_fg_color, label);
             }
-            if let Some(Hold::MediaEnd { layer }) = e.wait
+            if let Some(Hold::MediaEnd { layer }) = if final_hold { e.finish_after } else { e.wait }
                 && !taking
             {
                 ui.weak(format!("等待当前图层 #{layer} 播完。开启循环会停止轮播。"));
@@ -268,6 +304,18 @@ impl Panel {
                     "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
                 }));
             };
+            if let Some(hold) = e.finish_after {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!("末项{}后停止本场所有推流和录像。", hold.label()),
+                );
+                if ui.button("取消自动下播").clicked() {
+                    send(Operation::KeepLive);
+                }
+                if final_hold && paused && matches!(hold, Hold::MediaEnd { .. }) {
+                    ui.weak("暂停轮播不暂停媒体。若媒体已结束，继续轮播会立即下播。");
+                }
+            }
             ui.horizontal_wrapped(|ui| {
                 let pause = if paused {
                     "继续轮播"
@@ -285,7 +333,7 @@ impl Panel {
                     });
                 }
                 let next = !changing && !paused && list["ready"] == true;
-                if ui
+                if !final_hold && ui
                     .add_enabled(next, egui::Button::new("提前切入下一项"))
                     .clicked()
                 {
@@ -295,7 +343,7 @@ impl Panel {
                     send(Operation::Stop);
                 }
             });
-            ui.weak("暂停不影响当前媒体播放。停止轮播会保留当前节目，已开始的转场会完成。");
+            ui.weak("暂停不影响当前媒体播放。停止轮播会取消轮播下播，保留当前节目。已开始的转场会完成。");
         });
     }
     fn row(
@@ -348,37 +396,36 @@ impl Panel {
             controls.settings(ui);
             entry.transition = controls.selected();
         });
-        if !last || entry.scene(scenes).is_err() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("切入后");
-                if ui
-                    .selectable_label(matches!(entry.hold, Hold::Seconds { .. }), "停留")
-                    .clicked()
-                    && !matches!(entry.hold, Hold::Seconds { .. })
-                {
-                    entry.hold = Hold::Seconds { seconds: 10 };
-                }
-                if let Hold::Seconds { seconds } = &mut entry.hold {
-                    ui.add(
-                        egui::DragValue::new(seconds)
-                            .range(1..=orange_program::end_timer::MAX_SECONDS)
-                            .suffix(" 秒"),
-                    );
-                }
-                if let Some(scene) = scenes.iter().find(|s| s.id == entry.id) {
-                    for (layer, clip) in scene.clips() {
-                        if !clip.repeat {
-                            ui.selectable_value(
-                                &mut entry.hold,
-                                Hold::MediaEnd { layer },
-                                format!("图层 #{layer} 播完"),
-                            );
-                        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("切入后");
+            if ui
+                .selectable_label(matches!(entry.hold, Hold::Seconds { .. }), "停留")
+                .clicked()
+                && !matches!(entry.hold, Hold::Seconds { .. })
+            {
+                entry.hold = Hold::Seconds { seconds: 10 };
+            }
+            if let Hold::Seconds { seconds } = &mut entry.hold {
+                ui.add(
+                    egui::DragValue::new(seconds)
+                        .range(1..=orange_program::end_timer::MAX_SECONDS)
+                        .suffix(" 秒"),
+                );
+            }
+            if let Some(scene) = scenes.iter().find(|s| s.id == entry.id) {
+                for (layer, clip) in scene.clips() {
+                    if !clip.repeat {
+                        ui.selectable_value(
+                            &mut entry.hold,
+                            Hold::MediaEnd { layer },
+                            format!("图层 #{layer} 播完"),
+                        );
                     }
                 }
-            });
-        } else {
-            ui.weak("最后一轮切入此项后保留画面，直播继续。");
+            }
+        });
+        if last {
+            ui.weak("默认切入末项后保留画面。若在核对时勾选自动下播，将按此条件结束本场。");
         }
         cards.row(ui, entry, last);
         if let Err(msg) = entry.scene(scenes) {
@@ -497,7 +544,10 @@ impl Panel {
             .show(ui, |ui| {
                 for (index, entry) in self.entries.iter().enumerate() {
                     if let Ok(scene) = entry.scene(scenes) {
-                        let hold = if self.rounds == 1 && index + 1 == self.entries.len() {
+                        let hold = if !self.end_after_last
+                            && self.rounds == 1
+                            && index + 1 == self.entries.len()
+                        {
                             "切入后停留".into()
                         } else {
                             entry.hold.label()
@@ -607,14 +657,37 @@ impl Panel {
                             "部分场景与房间保存的版本不同。请重新核对本次将要使用的内容。",
                         );
                     }
+                    if self.rounds > 0 && snapshot["scene"]["playlist_finish"] == true {
+                        ui.checkbox(&mut self.end_after_last, "本次轮播末项播完后自动下播");
+                    } else {
+                        self.end_after_last = false;
+                    }
+                    if self.end_after_last
+                        && let Some(entry) = self.entries.last()
+                    {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            format!(
+                                "最后一轮末项{}后将关闭本场所有推流和录像。后台也会执行。",
+                                entry.hold.label()
+                            ),
+                        );
+                        ui.weak("已开始的随场朗读会播完。定时结束和手动下播仍可提前结束本场。");
+                    }
                     self.check_list(ui, &scenes);
                     let display = self.confirm_cards(ui, snapshot);
-                    let ready = self.confirm_speech(ui, snapshot) && display;
+                    let end = self.finish_condition(snapshot);
+                    if let Err(message) = end {
+                        ui.colored_label(ui.visuals().warn_fg_color, message);
+                    }
+                    let ready = self.confirm_speech(ui, snapshot) && display && end.is_ok();
+                    let confirm = if self.end_after_last {
+                        "确认轮播并自动下播"
+                    } else {
+                        "确认开始轮播"
+                    };
                     ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .add_enabled(ready, egui::Button::new("确认开始轮播"))
-                            .clicked()
-                        {
+                        if ui.add_enabled(ready, egui::Button::new(confirm)).clicked() {
                             match self.submit(&scenes, snapshot, |cmd| run.try_command(cmd)) {
                                 Ok(()) => {
                                     sent = true;

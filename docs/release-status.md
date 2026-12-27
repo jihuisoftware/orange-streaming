@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.115 交付状态
+# Orange Streaming · 0.2.116 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.116 adds [automatic shutdown after a finite playlist](playlist-end.md). The operator can opt in for one run and cancel before the final deadline. The worker completes the final timed hold or media excerpt and drains pending AAC audio before closing the outputs. The default still keeps the last scene on air.
 
 Version 0.2.115 adds [draft media navigation](media-seek.md). A slider, original timecodes and shifted SRT cues can position and pause a local preview. Seeking leaves saved edits, live connections and the recording clock untouched.
 

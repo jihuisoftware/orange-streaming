@@ -56,12 +56,12 @@ The response uses `result = booking_check` with [structured data](../crates/prog
 
 ## Reproduce the checks
 
-Run `cargo test --locked --workspace` for the protocol, desktop controls and local mock model tests. For the integration fixture use disposable PostgreSQL tools, the prior 0.2.114 service and the current package. The test creates its own password-protected loopback cluster. Never pass it production data.
+Run `cargo test --locked --workspace` for the protocol, desktop controls and local mock model tests. For the integration fixture use disposable PostgreSQL tools, the prior 0.2.115 service and the current package. The test creates its own password-protected loopback cluster. Never pass it production data.
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.114/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.115/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.115/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.116/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --exact --ignored --test-threads=1 --nocapture
 ```
 

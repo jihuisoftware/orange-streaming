@@ -396,6 +396,7 @@ pub struct Switcher {
     state: Mutex<State>,
     preparing: Mutex<()>,
     load_next: tokio::sync::Notify,
+    pub(crate) playlist_stop: playlist::StopSignal,
 }
 impl Switcher {
     pub fn with_history(mut self, reporter: Option<orange_sessions::Reporter>) -> Self {
@@ -468,6 +469,7 @@ impl Switcher {
     ) -> Result<u64, &'static str> {
         let mut state = self.state.lock().unwrap();
         if state.version != version
+            || state.playlist.stopping()
             || state.pending.is_some()
             || state.applying.is_some()
             || state.command.is_some()
@@ -660,7 +662,7 @@ impl Switcher {
             .collect::<Vec<_>>();
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
-            "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
+            "automatic":state.automation.status(),"playlist":state.playlist.status(state.automation.clock),"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
     }

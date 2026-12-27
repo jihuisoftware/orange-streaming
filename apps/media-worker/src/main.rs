@@ -1743,6 +1743,15 @@ async fn worker() -> io::Result<()> {
                     break "worker_error";
                 }
             }
+            clean = async {
+                match &room.scenes {
+                    Some(scenes) => scenes.playlist_stop.wait().await,
+                    None => std::future::pending::<bool>().await,
+                }
+            } => {
+                if !clean || room.recorder.status()["state"]=="failed" {break "worker_error";}
+                break "playlist_stop";
+            }
             _ = end_timer::Timer::wait(room.end_timer.as_ref()) => {
                 if native_session.as_ref().is_some_and(|job|job.is_finished()) || room.recorder.status()["state"]=="failed" {
                     break "worker_error";
