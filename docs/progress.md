@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.127 Recording highlights
+
+[Source 8607aef](https://github.com/jihuisoftware/orange-streaming/commit/8607aef98e4648ebbff3447ef47beee37b3af5ec) · [Controls, selection rules and reproduction](recording-highlights.md) · [Windows measurements and hashes](evidence/windows-0.2.127-recording-highlights.json)
+
+- Recording review now supports in and out marks, timecode edits, shortcuts for the preceding 15, 30 or 60 seconds, first and last picture checks, muted preview and export to a separate MP4. The original file stays intact. The export includes the original audio even when playback is muted. Files are checked before publication and an existing destination is never replaced.
+- A requested 317–6617 ms interval yielded 1000–6600 ms on the 25 fps landscape recording, the 30 fps portrait recording and the MP4 copy of a local FLV. The clips decoded 140, 168 and 140 frames respectively. All three reopened as scene media. Two local RTMP recordings with B pictures retained 44.1 kHz stereo and the original 80 ms separation between the first decode and display timestamps. Across five exports every one of 488 video and 852 audio packets matched the independent source hash and rebased timestamp checks.
+- Desktop tests marked, checked and previewed three recordings. The preview stopped at the final selected picture. Moving the start to the preceding keyframe invalidated the confirmation and required a fresh check. Each saved file reopened and supported native seeking. Tests supplied the filename at the file picker boundary.
+- 687 default workspace tests passed with 211 ignored. Five explicit media tests, one desktop integration test and four Node tests passed. Regressions covered segment changes, pause and resume, crash recovery and rolling retention while streaming to a local receiver. Formatting and strict Clippy passed for Windows and both Mac targets. Built the portable package, MSI and node ZIP and verified the manifest and matching node executables. Native Mac playback, real devices and accounts, slow and full disks, long runs, physical nodes, installation and upgrades remain open.
+
 ## 2026-12-27 · 0.2.126 Configurable speech ducking
 
 [Source a02742d](https://github.com/jihuisoftware/orange-streaming/commit/a02742d798109849f0d51030a486d7544a871538) · [Mixer controls and local regression](speech-ducking.md) · [Windows measurements and hashes](evidence/windows-0.2.126-speech-ducking.json)
