@@ -296,6 +296,42 @@ fn room_card_decks_handoff_requires_opt_in_and_freezes_the_saved_copy() {
     assert!(db.card_deck().unwrap().1.is_none());
 }
 
+#[cfg(windows)]
+#[test]
+fn room_playlist_handoff_needs_matching_opted_in_cards_and_never_auto_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::room::RoomStore::initialize(rusqlite::Connection::open_in_memory().unwrap())
+        .unwrap();
+    let room = db.load().unwrap();
+    let d = CardDeck::from_json(include_bytes!(
+        "../../../../../assets/templates/PetStreet.orange-cards"
+    ))
+    .unwrap();
+    let list = Preset::linked_example(&db.scenes().unwrap().scenes, &d);
+    db.save_card_deck(room.id, 0, Some(&d)).unwrap();
+    db.save_playlist(room.id, 0, Some(&list)).unwrap();
+    let mut panel = Panel::default();
+    panel.export_selection(db.portable_room(&room, dir.path()));
+    assert!(!panel.include_cards && !panel.include_playlist);
+    let mut frozen = *panel.outgoing.take().unwrap();
+    db.save_card_deck(room.id, 1, None).unwrap();
+    let stale = db.portable_room(&room, dir.path()).unwrap();
+    assert!(stale.header.playlist.is_none() && stale.playlist_note.is_some());
+    frozen.header.cards = frozen.available_cards.take();
+    let out = dir.path().join("with-list.orange-room");
+    frozen.export(&out, false, &RUN).unwrap();
+    let incoming = Incoming::preview(out).unwrap();
+    assert_eq!(incoming.header.playlist.as_ref(), Some(&list));
+    let root = dir.path().join("SceneStudio");
+    let _initial = Studio::new(&root).unwrap();
+    let id = incoming.install(&root, &RUN).unwrap();
+    let dst = root.join("rooms").join(id.to_string());
+    assert_eq!(Preset::read_room(&dst).unwrap(), Some(list));
+    assert_eq!(cards::read(&dst.join(cards::FILE)).unwrap(), d);
+    let restored = Studio::in_room(&root, id).unwrap();
+    assert!(!restored.production.busy() && !restored.production.unsaved_playlist());
+}
+
 #[test]
 fn room_roundtrip_preserves_selected_layout_and_content_without_machine_bindings() {
     let tmp = tempfile::tempdir().unwrap();

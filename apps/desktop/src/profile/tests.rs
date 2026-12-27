@@ -249,7 +249,7 @@ fn room_card_decks_backup_counts_both_stores_and_rejects_broken_sqlite_cards() -
     let db = RoomStore::initialize(rusqlite::Connection::open(&file)?)?;
     d.cards.truncate(2);
     d.cards[0].text = "private Windows room display".into();
-    db.save_card_deck(db.card_room(), 0, Some(&d))?;
+    db.save_card_deck(db.active_id(), 0, Some(&d))?;
     drop(db);
     let backup = tmp.path().join("backup");
     run("--backup-profile", &root, &backup)?;
@@ -264,7 +264,7 @@ fn room_card_decks_backup_counts_both_stores_and_rejects_broken_sqlite_cards() -
     run("--restore-profile", &root, &backup)?;
     let db = RoomStore::initialize(rusqlite::Connection::open(&file)?)?;
     assert_eq!(db.card_deck(), Ok((1, Some(d))));
-    db.save_card_deck(db.card_room(), 1, None)?;
+    db.save_card_deck(db.active_id(), 1, None)?;
     drop(db);
     let counts = inspect_database(&file, |_| Ok(()))?;
     assert_eq!(counts.card_decks, 0);
@@ -275,6 +275,51 @@ fn room_card_decks_backup_counts_both_stores_and_rejects_broken_sqlite_cards() -
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn room_playlist_backup_restores_stale_refs_without_granting_permissions() -> Result<()> {
+    use crate::{production::playlist::preset::Preset, room::RoomStore};
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("room");
+    fs::create_dir_all(&root)?;
+    let file = root.join("studio.sqlite3");
+    let db = RoomStore::initialize(rusqlite::Connection::open(&file)?)?;
+    let mut cards = orange_program::scene::card::deck::Deck::from_json(include_bytes!(
+        "../../../../assets/templates/PetStreet.orange-cards"
+    ))?;
+    cards.cards[0].text = "private display".into();
+    let playlist = Preset::linked_example(&db.scenes()?.scenes, &cards);
+    db.save_card_deck(1, 0, Some(&cards))?;
+    db.save_playlist(1, 0, Some(&playlist))?;
+    db.save_card_deck(1, 1, None)?;
+    drop(db);
+    let backup = dir.path().join("backup");
+    run("--backup-profile", &root, &backup)?;
+    let report = dir.path().join("report.json");
+    inspect(&backup, &report)?;
+    let raw = fs::read_to_string(report)?;
+    assert!(!raw.contains("private display"));
+    let data: serde_json::Value = serde_json::from_str(&raw)?;
+    assert_eq!(data["contents"]["playlists"], 1);
+    assert_eq!(data["contents"]["stale_playlists"], 1);
+    assert_eq!(data["contents"]["playlist_entries"], 2);
+    fs::rename(&root, dir.path().join("source"))?;
+    run("--restore-profile", &root, &backup)?;
+    let db = RoomStore::initialize(rusqlite::Connection::open(&file)?)?;
+    assert_eq!(db.playlist(), Ok((1, Some(playlist.clone()))));
+    assert!(db.review_playlist(1, 1, &playlist).is_err());
+    let raw = serde_json::to_string(&playlist)?;
+    for field in [
+        "private display",
+        "narration",
+        "finish_after",
+        "session_id",
+        "captures",
+    ] {
+        assert!(!raw.contains(field));
+    }
+    Ok(())
+}
 #[test]
 fn backup_restores_per_room_playlists_and_flags_stale_refs_without_losing_them() -> Result<()> {
     use crate::production::playlist::preset::{Preset, ROOM_FILE};

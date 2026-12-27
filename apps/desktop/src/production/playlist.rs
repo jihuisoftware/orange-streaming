@@ -1,4 +1,4 @@
-//! Independent scene playlists. The list is edited by scene number. Only a
+//! Local scene playlists. The list is edited by scene number. Only a
 //! confirmed copy goes to this room's worker, never to a portable template.
 mod cue;
 mod fades;
@@ -74,7 +74,38 @@ struct Review {
     payload: Value,
 }
 
-pub(super) struct Panel {
+pub(crate) enum Control<'a> {
+    Studio(Option<&'a Run>),
+    #[cfg(windows)]
+    Room {
+        store: &'a crate::room::RoomStore,
+        command: &'a mut Option<Value>,
+    },
+}
+impl Control<'_> {
+    fn try_command(&mut self, command: Value) -> bool {
+        match self {
+            Self::Studio(run) => run.is_some_and(|r| r.try_command(command)),
+            #[cfg(windows)]
+            Self::Room { command: slot, .. } if slot.is_none() => {
+                **slot = Some(command);
+                true
+            }
+            #[cfg(windows)]
+            Self::Room { .. } => false,
+        }
+    }
+    fn send(&mut self, cmd: Value) {
+        match self {
+            Self::Studio(Some(run)) => run.send(cmd),
+            _ => {
+                let _ = self.try_command(cmd);
+            }
+        }
+    }
+}
+
+pub(crate) struct Panel {
     entries: Vec<Entry>,
     cards: cue::Library,
     text_confirmed: bool,
@@ -178,7 +209,7 @@ impl Panel {
     pub(super) fn sync_cards(&mut self, cards: &[orange_program::scene::card::Spec]) {
         self.cards.update(cards);
     }
-    pub(super) fn clear_review(&mut self) {
+    pub(crate) fn clear_review(&mut self) {
         self.end_after_last = false;
         self.text_confirmed = false;
         self.speech = Default::default();
@@ -318,7 +349,7 @@ impl Panel {
         Ok(())
     }
 
-    fn active(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value, e: Event) {
+    fn active(&mut self, ui: &mut egui::Ui, run: &mut Control<'_>, s: &Value, e: Event) {
         let list = &s["scene"]["playlist"];
         self.clear_review();
         self.note.clear();
@@ -361,7 +392,7 @@ impl Panel {
                 }
             }
             let changing = taking || list["immediate"] == true;
-            let send = |op: Operation| {
+            let mut send = |op: Operation| {
                 run.send(json!({
                     "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
                 }));
@@ -723,17 +754,37 @@ impl Panel {
         enabled: bool,
         cards: &[orange_program::scene::card::Spec],
     ) -> bool {
+        self.show_with(
+            ui,
+            editor,
+            live.map(|(_, s)| s),
+            enabled,
+            cards,
+            Control::Studio(live.map(|(r, _)| r)),
+        )
+    }
+
+    pub(crate) fn show_with(
+        &mut self,
+        ui: &mut egui::Ui,
+        editor: &Editor,
+        live: Option<&Value>,
+        enabled: bool,
+        cards: &[orange_program::scene::card::Spec],
+        mut control: Control<'_>,
+    ) -> bool {
         self.cards.update(cards);
-        if let Some((run, s)) = live {
+        let run = &mut control;
+        if let Some(s) = live {
             cue::live(ui, s, run);
             speech::live(ui, &s["scene"]["playlist"], run);
         }
-        if let Some((run, s)) = live
+        if let Some(s) = live
             && let Some(e) = event(s)
         {
             if s["scene"]["playlist"]["active"] == true {
                 self.active(ui, run, s, e);
-                self.save_while_running(ui, editor);
+                self.save_while_running(ui, editor, run);
                 return true;
             } else if s["scene"]["version"] == e.version {
                 ui.weak(e.phase.label());
@@ -752,14 +803,18 @@ impl Panel {
                     ui.label("请先完成场景保存。");
                     return;
                 }
-                if let Some((_, snapshot)) = live
+                if let Some(snapshot) = live
                     && self.review.is_some()
                     && self.freeze(&scenes, snapshot).ok() != self.review
                 {
                     self.clear_review();
                     self.note = "场景、设备、素材音量或随场卡片状态发生变化，请重新核对。".into();
                 }
-                if let (Some((run, snapshot)), true) = (live, self.review.is_some()) {
+                if let (Some(snapshot), true) = (live, self.review.is_some()) {
+                    #[cfg(windows)]
+                    if matches!(run,Control::Room{..}){
+                        ui.colored_label(ui.visuals().warn_fg_color,"离开中控后仍会按本次确认的内容自动切场、显示随场卡片并执行已授权的朗读。要取消，请先停止轮播。");
+                    }
                     if self.changed_scenes(&scenes) {
                         ui.colored_label(
                             ui.visuals().warn_fg_color,
@@ -797,6 +852,12 @@ impl Panel {
                     };
                     ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(ready, egui::Button::new(confirm)).clicked() {
+                            #[cfg(windows)]
+                            if let Control::Room{store,..}=run&&let Err(reason)=self.check_room_review(store,&scenes){
+                                self.clear_review();
+                                self.note=reason.into();
+                                return;
+                            }
                             match self.submit(&scenes, snapshot, |cmd| run.try_command(cmd)) {
                                 Ok(()) => {
                                     sent = true;
@@ -811,8 +872,8 @@ impl Panel {
                     });
                 } else {
                     self.edit(ui, &scenes, editor.ready().map(|s| s.id), live.is_none());
-                    self.storage(ui, &scenes);
-                    if let Some((_, snapshot)) = live {
+                    self.storage(ui, &scenes,run);
+                    if let Some(snapshot) = live {
                         if ui
                             .add_enabled(
                                 enabled && !self.entries.is_empty(),

@@ -298,6 +298,8 @@
 
 **0.2.160** · The [Windows room desk](room-graphics.md#rotate-prepared-cards) can save, rotate and transfer a deck of timed announcements or product cards. Review covers all pages in both orientations. Editing a draft or clearing its saved copy leaves the current broadcast unchanged. A paused card stays legible even during entry or exit.
 
+**0.2.161** · [Windows room playlists](room-playlists.md) run in the media worker. A room can rotate a saved set of scenes, display linked product cards, narrate selected entries and close all outputs after an approved final hold. Approval is local to a single run. Stopping rotation frees the switcher for a manual take.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

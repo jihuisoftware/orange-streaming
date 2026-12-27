@@ -40,7 +40,7 @@ On Windows, use an isolated studio profile, an installed Chinese font, FFmpeg an
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.161/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/seek-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --bin orange-streaming -- production::tests::seeking::draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead --ignored --exact --test-threads=1 --nocapture
 ```

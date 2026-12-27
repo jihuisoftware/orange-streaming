@@ -9,9 +9,6 @@ const WRITE: &str = "无法保存本房间卡组，请检查资料库";
 const STALE: &str = "房间或卡组已变化，请先导出草稿并重新打开房间";
 
 impl RoomStore {
-    pub(crate) fn card_room(&self) -> i64 {
-        self.active
-    }
     pub(crate) fn card_deck(&self) -> Result<(i64, Option<Deck>), &'static str> {
         let row = self
             .db
@@ -96,7 +93,7 @@ mod tests {
         let open = || RoomStore::initialize(Connection::open(&path).unwrap()).unwrap();
         let mut db = open();
         let second = open();
-        let first = db.card_room();
+        let first = db.active_id();
         let before = db.load().unwrap().revision;
         assert_eq!(db.card_deck(), Ok((0, None)));
         let mut d = example();
@@ -123,7 +120,7 @@ mod tests {
     #[test]
     fn room_card_decks_validate_every_saved_entry_and_reject_corrupt_storage() {
         let db = RoomStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
-        let id = db.card_room();
+        let id = db.active_id();
         let mut deck = example();
         deck.cards[1].seconds = 0;
         assert!(db.save_card_deck(id, 0, Some(&deck)).is_err());

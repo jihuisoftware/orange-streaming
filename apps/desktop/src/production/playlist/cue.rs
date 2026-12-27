@@ -1,7 +1,6 @@
 //! Saved playlists contain a content fingerprint and offset only. Reordering
 //! identical cards is safe. Editing or removing the content breaks the link
 //! until the operator chooses a card again.
-use super::super::worker::Run;
 use super::{Entry, Panel};
 use eframe::egui;
 use orange_program::scene::{
@@ -157,7 +156,10 @@ impl Panel {
         if !self.has_links() {
             return true;
         }
-        ui.weak("切换完成后按节目时间显示。下一次切场时撤下，独立信息卡和卡组优先。转入后台后不再显示本轮播的随场卡。");
+        ui.weak("切换完成后按节目时间显示。下一次切场时撤下，独立信息卡和卡组优先。");
+        if snapshot["card"]["room_lease"] != true {
+            ui.weak("转入后台后不再显示本轮播的随场卡。");
+        }
         if snapshot["card"]["id"].is_string() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -222,7 +224,7 @@ impl Panel {
     }
 }
 
-pub(super) fn live(ui: &mut egui::Ui, s: &Value, run: &Run) {
+pub(super) fn live(ui: &mut egui::Ui, s: &Value, run: &mut super::Control<'_>) {
     let list = &s["scene"]["playlist"];
     let cue = &list["card"];
     if let (Some(id), Some(version), Some(index), Some(ms)) = (

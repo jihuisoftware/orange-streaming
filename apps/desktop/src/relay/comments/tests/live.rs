@@ -10,7 +10,7 @@ use crate::{
         request,
     },
 };
-use eframe::egui::{self, Event, PointerButton};
+use eframe::egui::{self, Event};
 use orange_program::{
     materials::{Card, Catalog, Type},
     scene::Input,
@@ -80,38 +80,7 @@ impl Desk {
         (out, action)
     }
     fn click(&mut self, run: &Session, label: &str) -> Option<Action> {
-        let until = Instant::now() + Duration::from_secs(7);
-        let mut last = String::new();
-        let pos = loop {
-            let (out, action) = self.draw(run, vec![]);
-            assert!(action.is_none());
-            let mut labels = vec![];
-            for shape in &out.shapes {
-                if let egui::Shape::Text(t) = &shape.shape {
-                    let r = t.visual_bounding_rect().intersect(shape.clip_rect);
-                    if r.is_positive() {
-                        labels.push((t.galley.job.text.as_str(), r.center()));
-                    }
-                }
-            }
-            let names = labels.iter().map(|v| v.0).collect::<Vec<_>>().join("|");
-            if names == last
-                && let Some((_, pos)) = labels.iter().find(|(name, _)| name.starts_with(label))
-            {
-                break *pos;
-            }
-            last = names;
-            assert!(Instant::now() < until, "missing {label} in {last}");
-            thread::sleep(Duration::from_millis(20));
-        };
-        let button = |pressed| Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        };
-        self.draw(run, vec![Event::PointerMoved(pos), button(true)]);
-        self.draw(run, vec![button(false)]).1
+        crate::relay::live_tests::click(label, |input| self.draw(run, input))
     }
     fn waiting(&mut self, run: &Session, number: u64) -> Snapshot {
         let s = run

@@ -10,6 +10,8 @@ Orange Streaming 0.2.159 adds two controls to **直播中控** during a local sc
 4. Expand **观众投票**. Select **宠物街示例** and optionally [associate saved scenes](audience-polls.md) with the choices. Check both previews and confirm the question. Use the simulation buttons, then close voting early. The graphic and history identify a simulated poll. Configuring a stream destination disables simulation.
 5. For a single leading choice, **预览领先场景** opens the associated saved scene locally. Check its device bindings first. The action leaves the live scene and any scheduled transitions alone. Review and confirm the results separately. A tie, an empty tally or a changed scene requires manual scene selection.
 
+For [scheduled scene cards](room-playlists.md), use the scene playlist. That separate approval lets the room continue the selected graphics after the desk closes. The renewal rules below apply to manual displays and polls.
+
 ## Rotate prepared cards
 
 From 0.2.160, choose **直播中控 → 场景制作** and open **信息卡编排** before or during a show. Write an announcement, copy facts from an approved product or import the [Pet Street example](../assets/templates/PetStreet.orange-cards). Review it and save it to the room. A deck holds up to 12 timed cards. Choose one card or check every page before starting the rotation. [Card decks](card-decks.md) covers timing, gaps and repeats.
@@ -38,7 +40,7 @@ Use PowerShell on Windows x64 with FFmpeg installed at the example path or adjus
 cargo test --locked --workspace -q -- room_card_decks cards::rotation
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $root = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

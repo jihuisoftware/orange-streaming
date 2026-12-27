@@ -112,7 +112,7 @@ impl Panel {
         };
         Self::from_location(
             Location::Database {
-                room: store.card_room(),
+                room: store.active_id(),
                 revision,
             },
             saved,

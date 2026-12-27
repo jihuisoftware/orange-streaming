@@ -409,6 +409,26 @@ impl Incoming {
 
 impl Outgoing {
     #[cfg(windows)]
+    pub(crate) fn attach_room_playlist(
+        &mut self,
+        list: std::result::Result<Option<Preset>, &'static str>,
+    ) {
+        match list {
+            Ok(Some(p))
+                if p.check(&self.header.deck.scenes).is_ok()
+                    && p.check_cards(self.available_cards.as_ref()).is_ok() =>
+            {
+                self.header.playlist = Some(p);
+            }
+            Ok(None) => {}
+            _ => {
+                self.playlist_note =
+                    Some("已保存的轮播无法读取或与当前场景、卡组不匹配，本次移交不包含轮播。")
+            }
+        }
+    }
+
+    #[cfg(windows)]
     pub(crate) fn legacy(
         profile: &Path,
         room: crate::room::Room,
@@ -603,10 +623,17 @@ impl Panel {
         store: &crate::room::RoomStore,
         room: &crate::room::Room,
         dirty_cards: bool,
+        dirty_playlist: bool,
     ) {
         self.export_selection(
             orange_sessions::user_data().and_then(|profile| store.portable_room(room, &profile)),
         );
+        if dirty_playlist
+            && let Some(room) = &mut self.outgoing
+            && room.playlist_note.is_none()
+        {
+            room.playlist_note = Some("轮播有未保存的修改，移交只能选用已保存版本。");
+        }
         if dirty_cards
             && let Some(room) = &mut self.outgoing
             && room.card_note.is_none()

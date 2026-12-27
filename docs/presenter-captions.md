@@ -47,7 +47,7 @@ Use the matching Windows portable workers, a local Mandarin voice and FFmpeg. Th
 cargo test --locked --workspace -- captions::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
 cargo test --locked --workspace --test interop -- captions::caption_layout --ignored --test-threads=1 --nocapture
 ```
 

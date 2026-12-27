@@ -1,6 +1,7 @@
 //! Shared resources for isolated Windows room integration tests.
 use super::{Action, Canvas, Manager, Snapshot};
 use crate::production::tests::path;
+use eframe::egui::{self, Event, PointerButton};
 use serde_json::{Value, json};
 use std::{
     net::{SocketAddr, TcpListener},
@@ -50,6 +51,44 @@ impl Drop for Session<'_> {
             let _ = self.send(Action::Stop);
         }
     }
+}
+
+pub(super) fn click<T>(
+    label: &str,
+    mut draw: impl FnMut(Vec<Event>) -> (egui::FullOutput, Option<T>),
+) -> Option<T> {
+    let until = Instant::now() + Duration::from_secs(7);
+    let mut last = String::new();
+    let pos = loop {
+        let (out, action) = draw(vec![]);
+        assert!(action.is_none());
+        let mut labels = vec![];
+        for shape in &out.shapes {
+            if let egui::Shape::Text(t) = &shape.shape {
+                let r = t.visual_bounding_rect().intersect(shape.clip_rect);
+                if r.is_positive() {
+                    labels.push((t.galley.job.text.as_str(), r.center()));
+                }
+            }
+        }
+        let names = labels.iter().map(|v| v.0).collect::<Vec<_>>().join("|");
+        if names == last
+            && let Some((_, pos)) = labels.iter().find(|(name, _)| name.starts_with(label))
+        {
+            break *pos;
+        }
+        last = names;
+        assert!(Instant::now() < until, "missing {label} in {last}");
+        thread::sleep(Duration::from_millis(20));
+    };
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    draw(vec![Event::PointerMoved(pos), button(true)]);
+    draw(vec![button(false)]).1
 }
 
 pub(super) fn port() -> SocketAddr {

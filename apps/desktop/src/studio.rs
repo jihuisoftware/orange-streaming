@@ -21,14 +21,14 @@ enum View {
 }
 
 #[derive(Clone, Copy)]
-enum LeaveCards {
+enum LeaveDrafts {
     Close,
     Create,
     Switch(i64, View),
 }
 
 pub struct Studio {
-    leave_cards: Option<LeaveCards>,
+    leave_drafts: Option<LeaveDrafts>,
     output: crate::listening::Settings,
     presenter: crate::presenter::Editor,
     team: crate::team::Panel,
@@ -105,7 +105,7 @@ impl Studio {
             notices: Default::default(),
             handoff: Default::default(),
             relay: None,
-            leave_cards: None,
+            leave_drafts: None,
             relay_error: String::new(),
             store,
             room,
@@ -371,6 +371,10 @@ impl eframe::App for Studio {
             .relay
             .as_ref()
             .is_some_and(crate::relay::Relay::unsaved_cards);
+        let dirty_playlist = self
+            .relay
+            .as_ref()
+            .is_some_and(crate::relay::Relay::unsaved_playlist);
         let previous_view = self.view;
         let mut pick = None;
         if let Some((room, view)) = self.navigation.take() {
@@ -420,7 +424,8 @@ impl eframe::App for Studio {
                     .add_enabled(!self.handoff.visible(), egui::Button::new("导出房间包"))
                     .clicked()
                 {
-                    self.handoff.legacy(&self.store, &self.room, dirty_cards);
+                    self.handoff
+                        .legacy(&self.store, &self.room, dirty_cards, dirty_playlist);
                 }
                 ui.selectable_value(&mut self.view, View::Rooms, "总览");
                 ui.selectable_value(&mut self.view, View::Live, "直播中控");
@@ -468,37 +473,41 @@ impl eframe::App for Studio {
         }
         // Keep the desk ticking while the operator decides whether to
         // leave. A blocking dialog could expire the current overlay.
-        if dirty_cards {
+        if dirty_cards || dirty_playlist {
             if create {
-                self.leave_cards = Some(LeaveCards::Create);
+                self.leave_drafts = Some(LeaveDrafts::Create);
                 create = false;
             } else if let Some(picked) = pick.filter(|id| *id != self.room.id) {
-                self.leave_cards = Some(LeaveCards::Switch(picked, self.view));
+                self.leave_drafts = Some(LeaveDrafts::Switch(picked, self.view));
                 self.view = previous_view;
                 pick = None;
             }
             if ctx.input(|i| i.viewport().close_requested()) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.leave_cards = Some(LeaveCards::Close);
+                self.leave_drafts = Some(LeaveDrafts::Close);
             }
-            if let Some(action) = self.leave_cards {
-                egui::Modal::new("unsaved-room-cards".into()).show(ctx, |ui| {
-                    ui.heading("本房间的卡组有未保存的修改");
-                    ui.label("可返回直播中控的场景制作保存或导出卡组。");
+            if let Some(action) = self.leave_drafts {
+                egui::Modal::new("unsaved-room-drafts".into()).show(ctx, |ui| {
+                    ui.heading(match (dirty_cards, dirty_playlist) {
+                        (true, true) => "本房间的卡组和场景轮播有未保存的修改",
+                        (false, true) => "本房间的场景轮播有未保存的修改",
+                        _ => "本房间的卡组有未保存的修改",
+                    });
+                    ui.label("可返回直播中控的场景制作保存或导出草稿。");
                     if ui.button("保留修改，暂不离开").clicked() {
-                        self.leave_cards = None;
+                        self.leave_drafts = None;
                     }
-                    if ui.button("放弃卡组修改并继续").clicked() {
-                        self.leave_cards = None;
+                    if ui.button("放弃未保存的修改并继续").clicked() {
+                        self.leave_drafts = None;
                         match action {
-                            LeaveCards::Close => {
+                            LeaveDrafts::Close => {
                                 if let Some(relay) = &mut self.relay {
-                                    relay.discard_cards();
+                                    relay.discard_drafts();
                                 }
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                             }
-                            LeaveCards::Create => create = true,
-                            LeaveCards::Switch(id, view) => {
+                            LeaveDrafts::Create => create = true,
+                            LeaveDrafts::Switch(id, view) => {
                                 pick = Some(id);
                                 self.view = view;
                             }
@@ -507,7 +516,7 @@ impl eframe::App for Studio {
                 });
             }
         } else {
-            self.leave_cards = None;
+            self.leave_drafts = None;
         }
         let new_room = if create {
             Some(if let Some((opening, sheet, actor)) = &self.template {

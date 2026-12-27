@@ -8,7 +8,7 @@ The last item can start a [media fade](playlist-audio.md). If you enable automat
 
 If an ending follows a file, a [confirmed jump](live-media-cues.md) changes the remaining playback time. A prepared position has no effect until confirmed.
 
-1. In the independent studio, choose local scenes and open **录制与推流 → 场景轮播**. Choose a finite round count.
+1. In the independent studio, choose local scenes and open **录制与推流 → 场景轮播**. In a [Windows room](room-playlists.md), open **直播中控 → 场景制作 → 场景轮播**. Choose a finite round count.
 2. Select the final item's hold. **停留** runs from the end of the transition. **图层 #… 播完** follows a non-looping audio or video layer. Media advances during the transition. Confirm the selected layer, playback range and any media delay.
 3. While recording or streaming, choose **核对轮播…**. Check **本次轮播末项播完后自动下播** and review the final condition, destinations and any linked cards or spoken lines. Click **确认轮播并自动下播**. The worker now owns the ending, including while the desktop is detached.
 4. The active playlist summary displays **末项后自动下播**. Choose **取消自动下播** before the deadline to keep the room live. During earlier items the list continues. During the final hold this releases the playlist and leaves the current picture on air. If that hold was paused, the linked card and narration are retired as well.
@@ -52,7 +52,7 @@ A [playlist event](../crates/program/src/scene/playlist.rs) records the current 
 Run `cargo test --workspace --locked` for timing, finite-list validation, invalidation, scene changes, narration, session checks and one-run consent. On Windows use a new disposable profile with FFmpeg and the packaged worker.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.161/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/playlist-finish-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

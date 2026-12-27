@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.160 交付状态
+# Orange Streaming · 0.2.161 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.161 brings [scene playlists](room-playlists.md) to Windows rooms. Operators can review automatic cuts, transitions, media gain changes, linked cards, narration and an optional final stop. A confirmed playlist continues when the operator leaves the room desk. The playlist draft is local to the room. The team database remains at schema 24.
 
 Version 0.2.160 adds [saved card decks](card-decks.md) to Windows scene rooms. Operators can rehearse, review and rotate a saved list without a presenter. Each room has a separate draft in its local SQLite database. A profile backup includes the saved text. A room package includes it only by explicit selection. The team database schema stays at 24.
 

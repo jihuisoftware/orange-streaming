@@ -119,7 +119,7 @@ impl Panel {
     }
 }
 
-pub(super) fn live(ui: &mut egui::Ui, list: &Value, run: &super::Run) {
+pub(super) fn live(ui: &mut egui::Ui, list: &Value, run: &mut super::Control<'_>) {
     let status = &list["narration"];
     let card = &list["card"];
     let line = &card["reading"];

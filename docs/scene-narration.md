@@ -29,7 +29,7 @@ The **角色语音** fader, mute, timing offset and output routing apply to thes
 - **提前切入下一项.** An early take can cut a line short. Cancelling or hiding a card removes that appearance and its audio. A manual graphic, poll or independent card rotation takes priority over the linked card.
 - **Competing speech.** An active rundown segment or a manual voice insert has priority. A displaced narration is cancelled for that appearance. It does not resume in the middle of a later sentence.
 - **停止本次轮播朗读.** Silence the current and remaining lines in this run while keeping the visual playlist. A completed playlist can still have a delayed or active final card. Its voice can be stopped separately.
-- **Takeover and recovery.** Human takeover or a presenter interrupt disarms remaining readings. Returning control does not restart them. Standby, stopping a playlist and background handoff clear the linked cards and narration. A handoff can keep the approved scene rotation running.
+- **Takeover and recovery.** Human takeover or a presenter interrupt disarms remaining readings. Returning control does not restart them. Standby and stopping a playlist clear the linked cards and narration. Sending an independent studio session to the background also removes them. In a [Windows room](room-playlists.md) the approved readings continue when the desk closes.
 
 ## Approval, storage and history
 
@@ -42,7 +42,7 @@ The [studio](../apps/desktop/src/production/playlist/speech.rs) binds approval t
 The regular suite is `cargo test --workspace --locked`. For the playback fixtures, use a packaged worker, FFmpeg and a local Mandarin voice. Each import uses its own fresh scratch directory. The tests use local recording and loopback only.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.161/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $cases = @(
     'production::tests::scene_cards::shipped_pet_street',

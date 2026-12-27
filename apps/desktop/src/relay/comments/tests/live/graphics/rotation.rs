@@ -102,7 +102,7 @@ pub(super) fn exercise(
     }
     let other = RoomStore::open().unwrap();
     other
-        .save_card_deck(other.card_room(), rev, Some(&saved))
+        .save_card_deck(other.active_id(), rev, Some(&saved))
         .unwrap();
     d.click(r, "移除选中卡");
     d.click(r, "保存本房间卡组");
@@ -123,7 +123,7 @@ pub(super) fn exercise(
     pump(d, r, |s| through(s) > start + 758400);
     other
         .save_card_deck(
-            other.card_room(),
+            other.active_id(),
             other.card_deck().unwrap().0,
             Some(&saved),
         )

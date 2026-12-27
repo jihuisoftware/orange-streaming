@@ -17,6 +17,7 @@ mod handoff;
 mod live_tests;
 mod mixer;
 mod pattern;
+mod playlist;
 mod preflight;
 mod recording;
 pub(crate) mod scenes;
@@ -243,7 +244,10 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
         }
         Err(e) => return Err(e),
     };
-    let scene_request = value["command"] == "take_scene" || value["command"] == "replace_backup";
+    let scene_request = matches!(
+        value["command"].as_str(),
+        Some("take_scene" | "replace_backup" | "start_playlist")
+    );
     socket.set_read_timeout(Some(Duration::from_secs(if scene_request {
         16
     } else {
@@ -251,7 +255,17 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     })))?;
     socket.set_write_timeout(Some(Duration::from_secs(2)))?;
     value["token"] = token.into();
-    writeln!(socket, "{value}")?;
+    if value["command"] == "start_playlist" {
+        // Avoid a separate TCP write per JSON token for a full scene list.
+        let mut bytes = serde_json::to_vec(&value).map_err(io::Error::other)?;
+        bytes.push(b'\n');
+        if bytes.len() as u64 > orange_program::scene::playlist::MAX_COMMAND {
+            return Err(io::Error::other("轮播内容过大，请精简后重试。"));
+        }
+        socket.write_all(&bytes)?;
+    } else {
+        writeln!(socket, "{value}")?;
+    }
     let mut reply = String::new();
     BufReader::new(socket.take(256 * 1024)).read_line(&mut reply)?;
     let reply: Value =
@@ -319,6 +333,16 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             }
             "dictation expired" | "dictation changed" => {
                 "语音提问已超时或主持状态变化，请重新提问。"
+            }
+            "playlist active" => "请先停止场景轮播再手动切场。",
+            "playlist changed" | "playlist unavailable" => {
+                "轮播已变化或本场暂不可用，请核对轮播状态。"
+            }
+            "invalid playlist" | "invalid playlist card" => {
+                "请检查场景、转场、停留时间和随场卡片。"
+            }
+            "playlist narration unavailable" | "invalid narration" => {
+                "随场朗读不可用，请核对角色和声音设置。"
             }
             "card changed" | "card unavailable" => "场景或信息卡已变化，请重新预览。",
             "card source changed" => "评论对应线路已变化，请重新选择。",
@@ -650,6 +674,7 @@ pub struct Relay {
     mic: voice::Panel,
     comments: comments::Panel,
     card_deck: crate::production::card_deck::Panel,
+    playlist: playlist::Desk,
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
     model: crate::production::host::RoomModel,
@@ -679,11 +704,16 @@ impl Relay {
     pub(crate) fn unsaved_cards(&self) -> bool {
         self.card_deck.dirty()
     }
-    pub(crate) fn discard_cards(&mut self) {
+    pub(crate) fn unsaved_playlist(&self) -> bool {
+        self.playlist.list.dirty()
+    }
+    pub(crate) fn discard_drafts(&mut self) {
         self.card_deck.discard_edits();
+        self.playlist.list.revert();
     }
     pub fn cancel_input(&mut self) {
         self.card_deck.cancel_review();
+        self.playlist.list.clear_review();
         self.comments.close();
         self.review_id = None;
         self.review_text.clear();
@@ -715,6 +745,7 @@ impl Relay {
         let mut relay = Self::connected(&manager, inputs, rehearsal_model, commands, replies);
         relay.video.profile = store.video()?;
         relay.card_deck = crate::production::card_deck::Panel::windows_room(store);
+        relay.playlist.list = crate::production::playlist::Panel::windows_room(store);
         relay.standby.slate = store.standby()?;
         std::thread::spawn(move || {
             for (action, session) in jobs {
@@ -765,6 +796,7 @@ impl Relay {
             mic: voice::Panel::new(manager),
             comments: comments::Panel::new(manager),
             card_deck: Default::default(),
+            playlist: playlist::Desk::new(manager),
             preview: None,
             question: String::new(),
             model: crate::production::host::RoomModel::for_room(rehearsal_model),
@@ -1013,6 +1045,16 @@ impl Relay {
                 editor.use_capture_scope(&self.capture_scope);
                 editor.select_actor(asset, actor_name);
                 ui.group(|ui| editor.show(ui, store, room));
+                if self.snapshot.is_none() {
+                    self.playlist.show(
+                        ui,
+                        editor,
+                        store,
+                        self.card_deck.saved_cards(),
+                        None,
+                        !self.card_deck.reviewing() && !self.starting,
+                    );
+                }
                 if self.snapshot.is_none() && editor.uses_actor(asset) {
                     ui.label(format!(
                         "本场预留角色 · {actor_name}。切入含形象的场景后可插播和问答。"
@@ -1103,6 +1145,20 @@ impl Relay {
                     .card_deck(ui, snapshot, store, &mut self.card_deck);
             }
             let reviewing_graphics = self.comments.editing_card() || self.card_deck.reviewing();
+            let playlist_busy = source == Source::Scene
+                && self.scenes.as_ref().is_some_and(|editor| {
+                    self.playlist.show(
+                        ui,
+                        editor,
+                        store,
+                        self.card_deck.saved_cards(),
+                        Some(snapshot),
+                        !self.closing
+                            && self.end.is_none()
+                            && !reviewing_graphics
+                            && action.is_none(),
+                    )
+                });
             crate::production::gestures::script(ui, snapshot.gesture_cue);
             if let (Some(session), Some(gesture)) =
                 (snapshot.session_id.as_deref(), snapshot.gesture)
@@ -1312,7 +1368,11 @@ impl Relay {
                         if let Some(spec) = self.transitions.show(
                             ui,
                             &draft.name,
-                            !self.busy && !pending && !reviewing_graphics && action.is_none(),
+                            !self.busy
+                                && !pending
+                                && !reviewing_graphics
+                                && !playlist_busy
+                                && action.is_none(),
                             snapshot.scene.get("transition").is_some(),
                         ) {
                             action = Some(Action::TakeScene(version, draft.clone(), spec));

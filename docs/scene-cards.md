@@ -1,5 +1,7 @@
 # Scene cards
 
+In a [Windows room](room-playlists.md), leaving the desk keeps the approved playlist and its linked cards running. Stop the playlist before leaving to cancel them.
+
 A playlist item can show a saved card when its scene reaches the programme. A host can introduce a guest, put a question over a particular shot or display a product note after a demo starts. Each appearance has its own timing. The same scene can return with a different card.
 
 ## Try the room
@@ -48,7 +50,7 @@ For a [slideshow end condition](slideshow-automation.md), allow enough time for 
 | Start the next take early | Clear the previous card when the take starts. An item that never reaches the programme cannot trigger a card. |
 | Show a manual card or run a separate deck | The independent graphic takes priority, including gaps in a rotating deck. A displaced scene card stays cancelled for this visit. |
 | Stop or replace the playlist, or enter emergency cover | Clear the current scene card and its timer. |
-| Send the session to the background | Continue the approved scenes and remove all linked cards from this run. Reattaching does not restore them. |
+| Send an independent studio session to the background | Continue the approved scenes and remove all linked cards from this run. Reattaching does not restore them. |
 
 ## Storage and playback
 
@@ -65,7 +67,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a fresh profile for each case. Both tests import the same room name and expect the first imported room to be number 2. Adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.161/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $cases = @(
     'shipped_pet_street_room_times_four_cards_after_confirmed_takes',

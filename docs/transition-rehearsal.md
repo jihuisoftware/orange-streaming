@@ -52,7 +52,7 @@ For the optional synthetic MP4 and dual-output tests on Windows, use the package
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.161/orange-media-worker.exe).Path
 cargo test --workspace --locked --bin orange-streaming -- production::transition_preview:: --include-ignored --test-threads=1
 cargo test --workspace --locked --test interop -- transitions:: --ignored --nocapture --test-threads=1
 ```

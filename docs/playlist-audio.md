@@ -1,6 +1,6 @@
 # Automate media gain in a scene playlist
 
-Orange Streaming 0.2.152 adds optional audio changes to the independent studio's scene playlist. For example, hold the background track at 25% for a spoken introduction, bring it back to 100% during a demonstration, then fade it out for a closing slide. Keep the recording or operator monitor at its own level throughout.
+Orange Streaming 0.2.152 adds optional audio changes to the independent studio's scene playlist. [Windows rooms](room-playlists.md) also support these changes from 0.2.161. For example, hold the background track at 25% for a spoken introduction, bring it back to 100% during a demonstration, then fade it out for a closing slide. Keep the recording or operator monitor at its own level throughout.
 
 ## Prepare a run
 
@@ -45,7 +45,7 @@ Use Windows x64, the workspace FFmpeg tools and a fresh profile. The [fixture](.
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.160/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.161/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- playlist_fades_start_on_the_first_frame_and_keep_manual_control --ignored --test-threads=1 --nocapture
 ```

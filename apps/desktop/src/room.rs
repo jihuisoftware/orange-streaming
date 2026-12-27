@@ -3,6 +3,7 @@ use std::error::Error;
 use std::path::PathBuf;
 
 mod card_decks;
+pub(crate) mod playlists;
 
 pub struct Room {
     pub rundown: orange_program::rundown::Rundown,
@@ -18,6 +19,9 @@ pub struct RoomStore {
 }
 
 impl RoomStore {
+    pub(crate) fn active_id(&self) -> i64 {
+        self.active
+    }
     pub fn standby(&self) -> Result<orange_program::standby::Slate, Box<dyn Error + Send + Sync>> {
         let raw: Option<String> = self
             .db
@@ -273,6 +277,9 @@ impl RoomStore {
              CREATE TABLE IF NOT EXISTS prior_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_rundowns(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_scenes(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_playlists(
+                room_id INTEGER PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+                revision INTEGER NOT NULL CHECK(revision>0), contents TEXT);
              CREATE TABLE IF NOT EXISTS room_card_decks(
                 room_id INTEGER PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
                 revision INTEGER NOT NULL CHECK(revision>0),
@@ -319,7 +326,7 @@ impl RoomStore {
             .into_iter()
             .find(|e| e.key == selected)
             .ok_or("找不到房间所选角色")?;
-        let snapshot = crate::scene_studio::transfer::Outgoing::legacy(
+        let mut snapshot = crate::scene_studio::transfer::Outgoing::legacy(
             profile,
             room,
             self.scenes()?,
@@ -328,6 +335,7 @@ impl RoomStore {
             actor,
             self.card_deck().map(|(_, deck)| deck),
         )?;
+        snapshot.attach_room_playlist(self.playlist().map(|(_, list)| list));
         tx.commit()?;
         Ok(snapshot)
     }

@@ -430,7 +430,8 @@ fn snapshot(
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
     if let Some(scenes) = &room.scenes {
         s["scene"] = scenes.status();
-        if independent() && room.local_standby {
+        if room.supports_playlist() {
+            s["scene"]["playlist_version"] = 1.into();
             s["scene"]["playlist_fade_version"] = 1.into();
         }
         if let Some(host) = &room.config.scene_host {
@@ -847,7 +848,7 @@ fn control(
             match room
                 .scenes
                 .as_ref()
-                .filter(|_| independent() && room.local_standby && !*stop.borrow())
+                .filter(|_| room.supports_playlist() && !*stop.borrow())
                 .ok_or("playlist unavailable")
                 .and_then(|s| {
                     s.control_playlist(
@@ -1206,7 +1207,7 @@ async fn management(
     }
     if count > SCENE_COMMAND_LIMIT as usize
         && (object.get("command").and_then(|v| v.as_str()) != Some("start_playlist")
-            || !independent())
+            || !room.supports_playlist())
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -1448,7 +1449,7 @@ async fn management_reply(
     }
     if let Command::StartPlaylist { mut playlist } = cmd {
         let result = async {
-            if !independent() || !room.local_standby || *stop.borrow() {
+            if !room.supports_playlist() || *stop.borrow() {
                 return Err("playlist unavailable");
             }
             let s = room.scenes.as_ref().ok_or("not a scene programme")?;
@@ -2186,7 +2187,8 @@ async fn worker() -> io::Result<()> {
             }
         })
     });
-    let loader = (independent() && room.local_standby && room.scenes.is_some())
+    let loader = room
+        .supports_playlist()
         .then(|| tokio::spawn(scenes::playlist::load(room.clone(), stopped.clone())));
     let mut clients = JoinSet::new();
     let mut upstreams = JoinSet::new();
@@ -2300,7 +2302,9 @@ async fn worker() -> io::Result<()> {
         service.close();
     }
     if let Some(journal) = history.as_mut() {
-        let reason = if !native_ok || (independent() || reason == "timer_stop") && !recording_ok {
+        let reason = if !native_ok
+            || (independent() || matches!(reason, "timer_stop" | "playlist_stop")) && !recording_ok
+        {
             "worker_error"
         } else {
             reason

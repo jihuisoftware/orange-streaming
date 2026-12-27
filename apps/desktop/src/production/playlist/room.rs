@@ -1,13 +1,20 @@
-//! One saved playlist per independent room. The room's draft lock excludes
-//! other editors. Still re-read the file before replacing externally edited data.
+//! Recheck the file or the Windows room revision when committing a draft.
 use super::{
-    Panel, Scene, egui,
+    Control, Panel, Scene, egui,
     preset::{Preset, ROOM_FILE},
 };
 use std::path::{Path, PathBuf};
 
+enum Location {
+    File(PathBuf),
+    #[cfg(windows)]
+    Database {
+        room: i64,
+        revision: i64,
+    },
+}
 pub(super) struct Room {
-    folder: PathBuf,
+    location: Location,
     saved: Result<Option<Preset>, &'static str>,
     confirm_clear: bool,
     checked: Option<Vec<Scene>>,
@@ -16,13 +23,44 @@ pub(super) struct Room {
 }
 impl Panel {
     pub(in crate::production) fn for_room(folder: &Path) -> Self {
+        Self::from_saved(Location::File(folder.into()), Preset::read_room(folder))
+    }
+    #[cfg(windows)]
+    pub(super) fn check_room_review(
+        &self,
+        store: &crate::room::RoomStore,
+        scenes: &[Scene],
+    ) -> Result<(), &'static str> {
+        let Some(Room {
+            location: Location::Database { room, revision },
+            ..
+        }) = &self.room
+        else {
+            return Err("本场房间未就绪");
+        };
+        store.review_playlist(*room, *revision, &Preset::snapshot(self, scenes)?)
+    }
+    #[cfg(windows)]
+    pub(crate) fn windows_room(store: &crate::room::RoomStore) -> Self {
+        let (revision, list) = match store.playlist() {
+            Ok((revision, list)) => (revision, Ok(list)),
+            Err(e) => (0, Err(e)),
+        };
+        Self::from_saved(
+            Location::Database {
+                room: store.active_id(),
+                revision,
+            },
+            list,
+        )
+    }
+    fn from_saved(location: Location, saved: Result<Option<Preset>, &'static str>) -> Self {
         let mut panel = Self::default();
-        let saved = Preset::read_room(folder);
         if let Ok(Some(list)) = &saved {
             list.apply(&mut panel);
         }
         panel.room = Some(Room {
-            folder: folder.into(),
+            location,
             saved,
             confirm_clear: false,
             checked: None,
@@ -32,7 +70,7 @@ impl Panel {
         panel
     }
 
-    pub(in crate::production) fn dirty(&self) -> bool {
+    pub(crate) fn dirty(&self) -> bool {
         let Some(room) = &self.room else { return false };
         match &room.saved {
             Ok(Some(list)) => list.differs(self),
@@ -40,7 +78,7 @@ impl Panel {
         }
     }
 
-    fn revert(&mut self) {
+    pub(crate) fn revert(&mut self) {
         let Some(room) = &mut self.room else { return };
         room.confirm_clear = false;
         let saved = room.saved.clone();
@@ -54,25 +92,30 @@ impl Panel {
         self.note.clear();
     }
 
+    #[cfg(test)]
     pub(super) fn save_room(&mut self, scenes: &[Scene]) -> Result<(), &'static str> {
+        self.save_to(scenes, &Control::Studio(None))
+    }
+    fn save_to(&mut self, scenes: &[Scene], control: &Control<'_>) -> Result<(), &'static str> {
         let list = Preset::snapshot(self, scenes)?;
         let room = self.room.as_mut().ok_or("未选择本机房间")?;
-        let old = room.unchanged()?;
-        list.write(&room.folder.join(ROOM_FILE), old.is_some())?;
-        room.saved = Ok(Some(list));
+        room.write(Some(list), control)?;
         room.confirm_clear = false;
         room.checked = None;
         self.clear_review();
         Ok(())
     }
 
-    pub(super) fn clear_room(&mut self) -> Result<(), &'static str> {
+    #[cfg(test)]
+    fn clear_room(&mut self) -> Result<(), &'static str> {
+        self.clear_from(&Control::Studio(None))
+    }
+    fn clear_from(&mut self, control: &Control<'_>) -> Result<(), &'static str> {
         let room = self.room.as_mut().ok_or("未选择本机房间")?;
-        if !std::mem::take(&mut room.confirm_clear) || room.unchanged()?.is_none() {
+        if !std::mem::take(&mut room.confirm_clear) || !matches!(room.saved, Ok(Some(_))) {
             return Err("请先确认清除已保存的轮播设置");
         }
-        std::fs::remove_file(room.folder.join(ROOM_FILE)).map_err(|_| "无法清除房间轮播")?;
-        room.saved = Ok(None);
+        room.write(None, control)?;
         room.checked = None;
         self.revert();
         Ok(())
@@ -94,7 +137,12 @@ impl Panel {
         room.stale
     }
 
-    pub(super) fn save_while_running(&mut self, ui: &mut egui::Ui, editor: &super::Editor) {
+    pub(super) fn save_while_running(
+        &mut self,
+        ui: &mut egui::Ui,
+        editor: &super::Editor,
+        control: &Control<'_>,
+    ) {
         if self.dirty() && !self.entries.is_empty() {
             ui.weak("保存使用编辑区当前场景，正在执行的轮播保持原样。");
             if ui
@@ -104,7 +152,7 @@ impl Panel {
                 )
                 .clicked()
             {
-                let outcome = self.save_room(&editor.saved_scenes());
+                let outcome = self.save_to(&editor.saved_scenes(), control);
                 if let Some(room) = &mut self.room {
                     room.live_note = Some(
                         outcome
@@ -119,7 +167,7 @@ impl Panel {
         }
     }
 
-    pub(super) fn storage(&mut self, ui: &mut egui::Ui, scenes: &[Scene]) {
+    pub(super) fn storage(&mut self, ui: &mut egui::Ui, scenes: &[Scene], control: &Control<'_>) {
         if let Some(room) = &mut self.room {
             room.live_note = None;
         }
@@ -152,7 +200,7 @@ impl Panel {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("确认清除轮播").clicked() {
                     self.note = self
-                        .clear_room()
+                        .clear_from(control)
                         .err()
                         .unwrap_or("已清除本房间轮播。")
                         .into();
@@ -175,7 +223,7 @@ impl Panel {
             };
             if ui.add_enabled(can_save, egui::Button::new(label)).clicked() {
                 self.note = self
-                    .save_room(scenes)
+                    .save_to(scenes, control)
                     .err()
                     .unwrap_or("已保存到本房间，重开后仍需确认轮播。")
                     .into();
@@ -192,15 +240,33 @@ impl Panel {
 }
 
 impl Room {
-    fn unchanged(&self) -> Result<Option<&Preset>, &'static str> {
-        let expected = self
+    fn write(&mut self, list: Option<Preset>, control: &Control<'_>) -> Result<(), &'static str> {
+        let old = self
             .saved
             .as_ref()
-            .map_err(|_| "轮播文件不可读，未覆盖原文件")?;
-        if Preset::read_room(&self.folder)?.as_ref() != expected.as_ref() {
-            return Err("轮播文件已被修改，未覆盖。请另行导出并重新打开房间。");
+            .map_err(|_| "原房间轮播无法读取，未覆盖")?;
+        match (&mut self.location, control) {
+            (Location::File(folder), Control::Studio(_)) => {
+                if Preset::read_room(folder)?.as_ref() != old.as_ref() {
+                    return Err("轮播文件已被修改，未覆盖。请另行导出并重新打开房间。");
+                }
+                let file = folder.join(ROOM_FILE);
+                if let Some(p) = &list {
+                    p.write(&file, old.is_some())?;
+                } else {
+                    std::fs::remove_file(file).map_err(|_| "无法清除房间轮播")?;
+                }
+            }
+            #[cfg(windows)]
+            (Location::Database { room, revision }, Control::Room { store, .. }) => {
+                *revision = store.save_playlist(*room, *revision, list.as_ref())?;
+            }
+            #[cfg(windows)]
+            _ => return Err("轮播与当前房间不匹配"),
         }
-        Ok(expected.as_ref())
+        self.saved = Ok(list);
+        self.confirm_clear = false;
+        Ok(())
     }
 }
 

@@ -225,6 +225,14 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                 files.contents.saved_scenes += deck.scenes.len() as u64;
                 check_scene(&check, deck)
             })?;
+            #[cfg(windows)]
+            if sub != "SceneStudio" {
+                let (count, entries, stale) =
+                    crate::room::playlists::inventory(&check.join("studio.sqlite3"))?;
+                files.contents.playlists += count;
+                files.contents.playlist_entries += entries;
+                files.contents.stale_playlists += stale;
+            }
             files.contents.local_rooms += stats.rooms;
             files.contents.card_decks += stats.card_decks;
             files.contents.prepared_cards += stats.prepared_cards;

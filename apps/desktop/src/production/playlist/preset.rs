@@ -236,10 +236,13 @@ impl Preset {
             .take(MAX_BYTES + 1)
             .read_to_end(&mut raw)
             .map_err(|_| "无法读取轮播设置")?;
+        Self::parse(&raw)
+    }
+    pub(crate) fn parse(raw: &[u8]) -> Result<Self, &'static str> {
         if raw.len() as u64 > MAX_BYTES {
             return Err("轮播设置文件过大");
         }
-        let preset: Self = serde_json::from_slice(&raw).map_err(|_| "无法识别轮播设置文件")?;
+        let preset: Self = serde_json::from_slice(raw).map_err(|_| "无法识别轮播设置文件")?;
         preset.validate()?;
         Ok(preset)
     }
