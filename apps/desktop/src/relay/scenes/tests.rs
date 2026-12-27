@@ -391,6 +391,92 @@ fn selecting_a_logical_capture_layer_requires_explicit_binding() {
 }
 
 #[test]
+fn canvas_blackout_is_one_edit_and_does_not_move_or_rewrite_the_source() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("private-screen.png");
+    image::RgbaImage::from_pixel(320, 180, image::Rgba([201, 110, 81, 255]))
+        .save(&file)
+        .unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let store = orange_program::scene::ImageStore::new(tmp.path());
+    ui.editor.media.use_store(store.clone());
+    let source = file.clone();
+    ui.editor
+        .media
+        .import_with(&ui.ctx, 1, None, move || Some(source));
+    ui.settle_media();
+    let before = ui.store.scenes().unwrap();
+    ui.click("局部遮挡");
+    ui.click("在画布框选");
+    assert!(ui.editor.masks.active() && ui.editor.ready().is_none());
+    ui.click("取消框选");
+    assert!(!ui.editor.masks.active());
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    ui.click("在画布框选");
+    ui.drag_inset();
+    ui.draw(vec![]);
+    let saved = ui.store.scenes().unwrap();
+    assert_eq!(saved.current().mask_count(), 1);
+    let layer = saved.current().layers.last().unwrap();
+    assert_eq!(
+        layer.landscape,
+        before.current().layers.last().unwrap().landscape
+    );
+    let rect = layer.masks[0];
+    assert!(
+        rect.x.abs_diff(312) <= 10 && rect.y.abs_diff(312) <= 12,
+        "{rect:?}"
+    );
+    assert!(
+        rect.w.abs_diff(500) <= 12 && rect.h.abs_diff(500) <= 15,
+        "{rect:?}"
+    );
+    assert_eq!(ui.editor.ready(), Some(saved.current()));
+    let pixels = &ui.editor.preview.as_ref().unwrap().pixels;
+    assert_eq!(&pixels[(90 * 320 + 160) * 4..][..4], &[0, 0, 0, 255]);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    ui.click("重做");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    ui.click("重新框选");
+    assert!(ui.editor.masks.active());
+    ui.draw(vec![Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    }]);
+    assert!(!ui.editor.masks.active());
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+    ui.click("重新框选");
+    ui.drag_inset();
+    assert_eq!(ui.store.scenes().unwrap().current().mask_count(), 1);
+    ui.click("锁定");
+    ui.click("遮挡上沿");
+    assert_eq!(ui.store.scenes().unwrap().current().mask_count(), 1);
+    ui.click("锁定");
+    ui.click("遮挡上沿");
+    assert_eq!(ui.store.scenes().unwrap().current().mask_count(), 2);
+    ui.click("移除区域");
+    assert_eq!(ui.store.scenes().unwrap().current().mask_count(), 1);
+    let package = tmp.path().join("scene.orange-scene");
+    store.export_scene(saved.current(), &package).unwrap();
+    let restored = orange_program::scene::ImageStore::new(&tmp.path().join("other"));
+    let scene = restored.import_scene(&package).unwrap();
+    assert_eq!(&scene, saved.current());
+    assert_eq!(std::fs::read(file).unwrap(), bytes);
+    assert!(
+        std::fs::read(package)
+            .unwrap()
+            .windows(bytes.len())
+            .any(|w| w == bytes)
+    );
+}
+
+#[test]
 fn editor_import_relink_and_text_preserve_the_original_layout() {
     let mut ui = Ui::new();
     let tmp = tempfile::tempdir().unwrap();

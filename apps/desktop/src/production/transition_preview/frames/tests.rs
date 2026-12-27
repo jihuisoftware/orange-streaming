@@ -25,11 +25,16 @@ fn captured_targets_are_replaced_and_unavailable_images_do_not_reuse_an_old_pair
         })
         .unwrap();
     scene.layers[0].video_delay_ms = 120;
+    scene.layers[0]
+        .masks
+        .push(orange_program::scene::Rect::FULL);
     scene.layers[0].portrait.visible = false;
     let sources = [Source::Saved(1), Source::Saved(2)];
     let pair = Pair::select(&deck, sources, Resolution::P720, false).unwrap();
     assert!(pair.placeholders);
     assert_eq!(pair.scenes[0].layers[0].video_delay_ms, 0);
+    assert_eq!(pair.scenes[0].mask_count(), 0);
+    assert_eq!(deck.scenes[0].mask_count(), 1);
     assert!(pair.scenes[0].bindings().is_empty());
     assert_eq!(deck.scenes[0].bindings().len(), 1);
     let frames = pair
@@ -154,6 +159,9 @@ fn missing_or_hidden_media_can_still_be_rehearsed_without_opening_files() {
     assert!(with_video.build(Err("no store"), &stop).is_err());
     deck.scenes[0].layers[1].landscape.visible = false;
     deck.scenes[0].layers[1].portrait.opacity = 0;
+    deck.scenes[0].layers[1]
+        .masks
+        .push(orange_program::scene::Rect::FULL);
     let hidden = Pair::select(&deck, sources, Resolution::P720, true).unwrap();
     assert!(!hidden.has_video);
     assert!(hidden.build(Err("no store"), &stop).is_ok());
@@ -217,6 +225,33 @@ fn a_verified_local_video_provides_the_first_frame_on_both_canvases() {
         let pixel = pair.old.pixels.as_chunks::<4>().0[h / 2 * w + w / 2];
         assert!(pixel[0] > 220 && pixel[1] < 20 && pixel[2] < 20 && pixel[3] == 255);
     }
+    // A poster can be shared while each prepared scene keeps its own
+    // exclusions. Compositing the first one must not alter the source.
+    let mut hidden = Clip::new(key.clone());
+    // This can never be decoded. Its mask must still protect the sibling.
+    hidden.trim.start_ms = 10_000;
+    deck.scenes[0].add(Input::Media { clip: hidden }).unwrap();
+    let owner = deck.scenes[0].layers.last_mut().unwrap();
+    owner.landscape.visible = false;
+    owner.portrait.visible = false;
+    owner.masks.push(orange_program::scene::Rect::FULL);
+    let masked = Pair::select(
+        &deck,
+        [Source::Saved(1), Source::Saved(2)],
+        Resolution::P720,
+        true,
+    )
+    .unwrap()
+    .build(Ok(store.clone()), &stop)
+    .unwrap();
+    for pair in masked.canvases {
+        let [w, h] = pair.old.size;
+        let centre = h / 2 * w + w / 2;
+        assert_eq!(pair.old.pixels.as_chunks::<4>().0[centre], [0, 0, 0, 255]);
+        assert!(pair.next.pixels.as_chunks::<4>().0[centre][0] > 220);
+    }
+    deck.scenes[0].layers.pop();
+
     // A different excerpt of the same file must not reuse the prior poster.
     if let Input::Media { clip } = &mut deck.scenes[1].layers[0].input {
         clip.trim.start_ms = 1300;

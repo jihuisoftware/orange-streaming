@@ -168,6 +168,9 @@ impl Header {
             .filter(|l| matches!(l.input, Input::Capture { .. }))
             .count();
         ui.strong(&self.title);
+        if self.deck.scenes.iter().any(|s| s.mask_count() != 0) {
+            ui.colored_label(ui.visuals().warn_fg_color,"局部遮挡只作用于合成画面，房间包包含未遮挡的原始素材。接收端需 0.2.123 或更新版本。");
+        }
         if self
             .deck
             .scenes

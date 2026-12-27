@@ -1,3 +1,4 @@
+mod blackout;
 mod subtitles;
 mod timer;
 use super::capture::Frames;
@@ -14,6 +15,8 @@ enum Surface {
 }
 
 struct Draw {
+    maskable: Option<u32>,
+    coverage: Option<Box<blackout::Coverage>>,
     timer: Option<(u32, Box<timer::Face>)>,
     subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
@@ -228,7 +231,9 @@ impl Compositor {
                     width.min(height),
                 )?));
             }
-            layers.push(Draw {
+            let mut draw = Draw {
+                maskable: layer.supports_masks().then_some(layer.id),
+                coverage: blackout::Coverage::new(scene.masks_for(layer)),
                 timer: face.map(|face| (layer.id, face)),
                 subtitle,
                 effects,
@@ -249,7 +254,9 @@ impl Compositor {
                 rows,
                 surface,
                 opacity: u32::from(opacity) * 100,
-            });
+            };
+            draw.remap_masks([sw, sh]);
+            layers.push(draw);
         }
         bands.sort_unstable();
         bands.dedup();
@@ -390,6 +397,7 @@ impl Compositor {
                     layer.fit && matches!(layer.surface, Surface::Bitmap(_)),
                 );
                 layer.mask = layer.effects.mask(layer.columns.len(), layer.rows.len());
+                layer.remap_masks(dims);
                 layer.placed = bounds;
                 changed = true;
             }
@@ -502,17 +510,25 @@ impl Compositor {
                 let columns = &layer.columns[first..];
                 let dest = &mut row[x0..x1];
                 let missing = layer.live.is_some() && matches!(layer.surface, Surface::Colour(_));
-                if missing || (layer.filter.is_none() && layer.mask.is_empty()) {
+                let blocked = layer.coverage.as_ref().and_then(|m| m.line(y - layer.top));
+                if missing || (blocked.is_none() && layer.filter.is_none() && layer.mask.is_empty())
+                {
                     for (dest, &x) in dest.iter_mut().zip(columns) {
                         blend(dest, src[x], layer.opacity);
                     }
                 } else {
                     let edge = layer.mask.get(y - layer.top);
                     for (i, (dest, &x)) in dest.iter_mut().zip(columns).enumerate() {
-                        let mut pixel = src[x];
-                        if let Some(filter) = &layer.filter {
-                            pixel = filter.apply(pixel);
-                        }
+                        let mut pixel =
+                            if blocked.is_some_and(|(bits, cols)| cols[first + i] & bits != 0) {
+                                // Never sample the excluded colour or alpha. The keyer
+                                // and colour corrections cannot reveal those pixels.
+                                [0, 0, 0, 255]
+                            } else if let Some(filter) = &layer.filter {
+                                filter.apply(src[x])
+                            } else {
+                                src[x]
+                            };
                         if let Some(edge) = edge {
                             let dx = first + i;
                             let depth = dx.min(layer.columns.len() - 1 - dx);

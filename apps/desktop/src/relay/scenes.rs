@@ -14,6 +14,7 @@ pub(crate) use capture::on_air_health;
 pub(super) use capture::timing_status;
 mod effects;
 mod host;
+mod masks;
 mod media;
 mod motion;
 mod timer;
@@ -45,6 +46,7 @@ pub(crate) struct Editor {
     render_error: Option<&'static str>,
     origin: Option<Rect>,
     motion: motion::Timeline,
+    masks: masks::Panel,
     start: Instant,
     error: String,
 }
@@ -75,6 +77,7 @@ impl Editor {
             host: Default::default(),
             render_error: None,
             origin: None,
+            masks: Default::default(),
             motion,
             start: Instant::now(),
             error: String::new(),
@@ -120,6 +123,8 @@ impl Editor {
 
     pub fn ready(&self) -> Option<&Scene> {
         (self.error.is_empty()
+            && !self.masks.active()
+            && (self.preview.is_some() || self.deck.current().mask_count() == 0)
             && self.capture.frames.issues.is_empty()
             && self
                 .deck
@@ -145,6 +150,7 @@ impl Editor {
 
     #[cfg(windows)]
     pub fn stop_preview(&mut self) {
+        self.masks = Default::default();
         self.media.stop();
         self.host.stop();
         self.capture = Default::default();
@@ -230,6 +236,7 @@ impl Editor {
 
     fn select_top(&mut self) {
         self.motion = motion::Timeline::for_scene(self.deck.current());
+        self.masks = Default::default();
         self.layer = self.deck.current().layers.last().map(|l| l.id);
         self.origin = None;
     }
@@ -244,7 +251,10 @@ impl Editor {
         self
     }
     pub fn pending(&self) -> bool {
-        self.saved != self.deck || self.media.transferring() || self.media.audition.pending()
+        self.saved != self.deck
+            || self.masks.active()
+            || self.media.transferring()
+            || self.media.audition.pending()
     }
     pub fn device_choices(&self) -> [Option<(String, String)>; 2] {
         self.media.audition.device_choices()
@@ -497,6 +507,8 @@ impl Editor {
                 add(ui);
             }
         });
+        self.masks
+            .retain(self.deck.current(), self.canvas, self.layer, ui.ctx());
         if self.host.independent {
             ui.add_space(6.);
             let card = egui::Frame::group(ui.style())
@@ -722,6 +734,19 @@ impl Editor {
                 effects::panel(ui, scene.id, layer, self.canvas);
             });
         }
+        if let Some(id) = self.layer
+            && self.masks.controls(ui, scene, id, self.canvas)
+        {
+            self.origin = None;
+            if scene
+                .layers
+                .iter()
+                .find(|l| l.id == id)
+                .is_some_and(|l| l.motion.get(self.canvas).is_some())
+            {
+                self.motion.freeze();
+            }
+        }
         self.host.controls(ui, scene);
         if scene.layers.iter().any(|l| l.input == Input::Pattern) {
             ui.checkbox(&mut scene.tone, "该场景播出时发送同步提示音（预览静音）");
@@ -859,6 +884,14 @@ impl Editor {
             ui.add(image)
         };
         let canvas = self.canvas;
+        self.masks.retain(scene, canvas, self.layer, ui.ctx());
+        if self.masks.active() {
+            if self.masks.draw(ui, &res, scene, &p.mixer) {
+                self.preview = None;
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
         let screen = |l: &Layer| {
             let base = l.layout(canvas).bounds;
             let b = l

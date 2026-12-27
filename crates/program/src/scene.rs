@@ -11,6 +11,7 @@ pub mod effects;
 pub mod media;
 pub mod motion;
 pub mod playlist;
+pub mod privacy;
 mod render;
 pub mod subtitles;
 pub mod timer;
@@ -116,6 +117,9 @@ pub enum Input {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
+    /// Source-relative blackouts. The original file and capture frames stay intact.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub masks: Vec<Rect>,
     #[serde(default, skip_serializing_if = "motion::Tracks::empty")]
     pub motion: motion::Tracks,
     /// Per acquisition layer, shared by both canvases.
@@ -201,6 +205,7 @@ impl Scene {
         let id = self.next_layer;
         self.next_layer = id.checked_add(1).ok_or("图层编号已用尽")?;
         self.layers.push(Layer {
+            masks: Vec::new(),
             motion: Default::default(),
             video_delay_ms: 0,
             id,
@@ -259,6 +264,7 @@ impl Scene {
                 return Err("纯音频素材不能设置画面关键帧");
             }
             layer.motion.validate()?;
+            layer.validate_masks()?;
             if layer.video_delay_ms > crate::mix::MAX_MS
                 || (layer.video_delay_ms != 0 && !matches!(layer.input, Input::Capture { .. }))
             {

@@ -24,7 +24,7 @@ fn evidence(name: &str) -> Option<PathBuf> {
         out
     })
 }
-fn probe(root: &Path, config: &Value) -> Report {
+pub(super) fn probe(root: &Path, config: &Value) -> Report {
     let mut child = Command::new(exe())
         .arg("--preflight")
         .env("LOCALAPPDATA", root)

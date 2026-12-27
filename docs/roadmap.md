@@ -222,6 +222,8 @@
 
 **0.2.122** · [On-air timer controls](live-timers.md) let an operator pause a single clock, review a new reading or restart an unlinked clock. A countdown linked to an automatic take or playlist uses the same frame deadline for the display and the action. Physical acceptance remains open.
 
+**0.2.123** · [Source masks](source-masks.md) cover selected regions in preview, recording and native composition. They travel with a layer and follow crop, rotation, motion and canvas changes. They do not change original assets. Verification on physical sources remains open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

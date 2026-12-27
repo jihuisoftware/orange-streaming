@@ -231,6 +231,15 @@ impl Media {
                         .save_file()
                 });
             }
+            if deck.current().mask_count() > 0 {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!(
+                        "本场景含 {} 个局部遮挡。场景包会包含未遮挡的原始素材。",
+                        deck.current().mask_count()
+                    ),
+                );
+            }
             if exportable && !ready && !self.busy() {
                 ui.weak("可保存布局与素材。开播前仍需在目标电脑核对采集来源、角色版本和媒体播放。");
             }
@@ -399,6 +408,12 @@ impl Media {
                                 "已换成音频，原有选段、字幕、淡化和画面动效已移除。".into();
                             l.motion = Default::default();
                         }
+                        if !file.format.video() && !l.masks.is_empty() {
+                            l.masks.clear();
+                            self.notice = "已换成音频，原有画面遮挡已移除。".into();
+                        } else if clip.file != file && !l.masks.is_empty() {
+                            self.notice.push_str("遮挡位置已保留，请核对新视频。");
+                        }
                         clip.file = file;
                         return Some(id);
                     }
@@ -420,6 +435,9 @@ impl Media {
             if let Some(layer) = scene.layers.iter_mut().find(|l| l.id == id && !l.locked)
                 && let Input::Image { digest: key, .. } = &mut layer.input
             {
+                if *key != digest && !layer.masks.is_empty() {
+                    self.notice = "遮挡位置已保留，请核对新图片。".into();
+                }
                 *key = digest;
                 return Some(id);
             }

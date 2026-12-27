@@ -357,7 +357,7 @@ impl Library {
             ));
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "团队成员将能下载原始素材，包括隐藏图层、音轨与文件元数据。发布后该版本不可覆盖。",
+                "团队成员将能下载未遮挡的原始素材，包括隐藏图层、音轨与文件元数据。发布后该版本不可覆盖。",
             );
             if ui.button("确认发布到当前团队").clicked() {
                 let p = self.package.take().unwrap();

@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.122 交付状态
+# Orange Streaming · 0.2.123 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.123 adds [rectangular source masks](source-masks.md) for captures, images and local video. A drag in the actual scene preview defines the exclusion on the source. It applies in both layouts. Original assets stay unchanged, including those sent in scene and room packages.
 
 Version 0.2.122 adds [on-air timer controls](live-timers.md) in the studio and Windows room editor. Operators can pause one clock while other layers keep playing. An automatic take or approved final stop follows the linked countdown through a pause.
 

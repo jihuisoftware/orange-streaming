@@ -56,7 +56,7 @@ impl Pair {
                 let rgb = match layer.input {
                     Input::Capture { .. } => [40, 91, 150],
                     Input::Avatar { .. } => [182, 89, 31],
-                    Input::Media { .. } => {
+                    Input::Media { ref mut clip } => {
                         if [layer.landscape, layer.portrait]
                             .iter()
                             .any(|l| l.visible && l.opacity > 0)
@@ -65,12 +65,18 @@ impl Pair {
                             if posters {
                                 continue;
                             }
+                        } else if posters && !layer.masks.is_empty() {
+                            // A hidden view can still supply exclusions to a
+                            // visible copy. Keep its identity, not its decoder.
+                            clip.subtitles = None;
+                            continue;
                         }
                         [21, 122, 111]
                     }
                     _ => continue,
                 };
                 layer.input = Input::Solid { rgb };
+                layer.masks.clear();
                 layer.video_delay_ms = 0;
                 placeholders = true;
             }
@@ -91,7 +97,17 @@ impl Pair {
                 return Err("已取消预演");
             }
             let mut video = orange_program::scene::capture::Frames::new();
-            for (id, clip) in scene.clips() {
+            for layer in &scene.layers {
+                let Input::Media { clip } = &layer.input else {
+                    continue;
+                };
+                if ![layer.landscape, layer.portrait]
+                    .iter()
+                    .any(|l| l.visible && l.opacity > 0)
+                {
+                    continue;
+                }
+                let id = layer.id;
                 if stop.load(Ordering::Acquire) {
                     return Err("已取消预演");
                 }

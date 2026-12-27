@@ -1,5 +1,7 @@
 //! Exercise a portable keyed MP4 over graphics, on two independent canvases.
 //! Generate a deterministic green-screen fixture from the project's original duck.
+#[path = "blackout.rs"]
+mod blackout;
 use super::{
     pattern::{start_executable, wait_exit},
     profiles::{ID, config, finish, wait, worker},

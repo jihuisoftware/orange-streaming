@@ -40,6 +40,13 @@ impl Timeline {
         self.start = None;
     }
 
+    pub(super) fn freeze(&mut self) {
+        if self.start.is_some() {
+            self.offset_ms = self.elapsed();
+            self.start = None;
+        }
+    }
+
     pub(super) fn play(&mut self, ms: u64) {
         self.offset_ms = ms;
         self.editing = false;

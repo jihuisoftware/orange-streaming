@@ -325,6 +325,16 @@ pub fn inspect(raw: &str) -> Report {
         }
     }
     if let Some(scene) = &cfg.scene {
+        if scene.mask_count() > 0 {
+            r.add(
+                "局部遮挡",
+                Warning,
+                format!(
+                    "已设置 {} 处。请核对两种画幅，窗口和内容变化可能移出遮挡范围。",
+                    scene.mask_count()
+                ),
+            );
+        }
         match Prepared::assets(scene, &cfg.video) {
             Ok((players, _, _)) => {
                 routes::review(&cfg, &mut r, |id| players.prepared_audio(id));
