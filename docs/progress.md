@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.128 Live recording bookmarks
+
+[Source e09f28d](https://github.com/jihuisoftware/orange-streaming/commit/e09f28dcfd9e426d1234c36ea3966bf71d8ddcd6) · [Controls and local reproduction](recording-bookmarks.md) · [Windows measurements and hashes](evidence/windows-0.2.128-recording-bookmarks.json)
+
+- In the independent studio and Windows room controls, press F5 or use the recording button to mark a highlight, interaction, product or review point. An optional private note goes to local session history. Only a committed entry is shown as saved. The archive filters bookmarks by category and note and opens a muted selection around the marked picture.
+- The packaged Windows worker recorded a synthetic 30 fps portrait programme across an automatic split, pause and resume, then a new FLV run. All four bookmarks reopened on their own files, including a linked MP4 review copy. The maximum difference from the nearest independently demuxed video packet was 0.667 ms. This measures file-relative timestamp alignment. Operator reaction and platform delays were outside the test. All four desktop selections exported and decoded at the marked time.
+- Two local RTMP connections with B pictures produced separate files. Both bookmarks matched a video presentation timestamp exactly. A rolling recording expired the marked file as intended. The loopback receiver retained 188 consecutive video frames. Tests also rejected duplicate, paused, stopped, invalid and stale requests, checked room isolation and confirmed the private note was absent from status and diagnostics.
+- 697 default workspace tests passed with 213 ignored. Six explicit media tests, two desktop integration tests and four Node tests passed. Formatting and strict Clippy passed for Windows and both Mac targets. Built the portable directory, MSI and node ZIP and checked the manifest and matching node executables. Physical devices, platform accounts, disk faults, long runs, physical nodes, installation, upgrade and native Mac acceptance remain open.
+
 ## 2026-12-27 · 0.2.127 Recording highlights
 
 [Source 8607aef](https://github.com/jihuisoftware/orange-streaming/commit/8607aef98e4648ebbff3447ef47beee37b3af5ec) · [Controls, selection rules and reproduction](recording-highlights.md) · [Windows measurements and hashes](evidence/windows-0.2.127-recording-highlights.json)
