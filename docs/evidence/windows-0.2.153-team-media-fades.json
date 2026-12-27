@@ -1,0 +1,434 @@
+{
+  "schema": 1,
+  "version": "0.2.153",
+  "revision": "cea74e41877fd14e0af7ac79c38e75642e907cb3",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "1c25334f0877d0282b86765a7f450e576372098af149263e7445583323bf4233"
+  },
+  "scope": "Windows x64 on a single development machine. Two local supervisors, disposable PostgreSQL, a generated 750 Hz WAV, pointer input in the desktop test build and two loopback FFmpeg receivers. The service and workers are from the portable build. The regression exercises also include local Mandarin speech. No platform accounts, remote machines, physical capture, endurance, installation, signing or native macOS execution.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 865,
+      "failed": 0,
+      "ignored": 259
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 25,
+      "team_fades": {
+        "passed": 2,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      },
+      "team": {
+        "passed": 2,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation",
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "studio": {
+        "passed": 13,
+        "filters": [
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control",
+          "media_fade_is_independent_per_bus_and_survives_reattachment",
+          "monitor_routes_compare_clean_output_and_explicitly_switch_local_playback",
+          "session_bound_monitor_playback",
+          "layer_reuse_keeps_masks_and_audio_when_a_source_appears_twice",
+          "crop_windows_reach_both_receivers_after_confirmation",
+          "canvas_placement_stays_private_until_a_preloaded_take",
+          "independent_dual_output",
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "clean_view_recording_only_reopens_with_the_same_private_picture",
+          "rehearse_a_poll_without_destinations_and_end_it_early",
+          "independent_portable_assets"
+        ]
+      },
+      "media": {
+        "passed": 8,
+        "filters": [
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "952ae8989ff4de56b0c60be9df9ab2017257a198a516df3b4555b1a973050141",
+    "OrangeStreaming-Node-0.2.153-x64.zip": "d805742c4975d1a9283741c6f016e971f12eb5f8bf672aaea38326b93184f322",
+    "orange-media-worker.exe": "57625ceff84a76c6792d9da9d9db3662ec2616c5e9f1d05c36699492c4f13d56",
+    "portable.json": "97a4a57e0b9266b5b1e993616231417c740e73908048a5cb335f57d4c827ed1c",
+    "OrangeStreaming-0.2.153-x64.msi": "e11a8c54e7b6fa572f8ea4b75d61874cdc883acaee18cf3bca0726857ac9fc40",
+    "orange-team-server.exe": "a39423c297b6ef5d0e9a8cdf2e6dd7ca604cf39a1fdfac5402db9d33cf837245",
+    "orange-streaming.exe": "c7efeb13bda4ec696fee9e287ea6a1e0de8cdfe092543a66b689c6aa79c70e87"
+  },
+  "method": "apps/team-server/tests/tenancy/media_fade.rs sends the same host-free scene to two RTMP receivers. Lower media to 25 percent, begin a ten-second restore, switch to silent standby mid-fade, resume at the held level and fade to zero. Transfer the booking, verify silent standby, return to primary at the booked gain, apply 50 percent and use pointer input in the desktop client to restore full level over 500 ms. Compare operator receipts and the team audit trail. Each receiver has separate captures for the first and replacement nodes. The clocks restart on transfer. Decode 48 kHz mono PCM and compare RMS in 80 ms windows to an unattenuated reference in each capture. Each point contains centre sample, expected and measured ratios in ten-thousandths. The limit is 8 percentage points. Gain readings use millionths, edit targets use percent and positions use 48 kHz samples. The first three receipts belong to the original node, the fourth and the desktop receipt to its replacement. Totals cover only the team media test.",
+  "totals": {
+    "captures": 4,
+    "windows": 24,
+    "max_gain_error_points": 0.1607415383982569,
+    "audited": 5
+  },
+  "trial": {
+    "audit_results": 5,
+    "cover": 268800,
+    "desktop": {
+      "edit": {
+        "fade_ms": 500,
+        "revision": 1,
+        "scene_revision": 1,
+        "target": 100
+      },
+      "from": 500000,
+      "id": 8,
+      "sample_48k": 312960
+    },
+    "downgrade_denied": true,
+    "duplicate_once": true,
+    "held": 322000,
+    "lanes": [
+      {
+        "first": {
+          "max_error": 0.0015974045072869592,
+          "points": [
+            [
+              123360,
+              8125,
+              8141
+            ],
+            [
+              135360,
+              6250,
+              6263
+            ],
+            [
+              168960,
+              2500,
+              2498
+            ],
+            [
+              283200,
+              0,
+              0
+            ],
+            [
+              350400,
+              3220,
+              3231
+            ],
+            [
+              415200,
+              1610,
+              1618
+            ],
+            [
+              441600,
+              0,
+              0
+            ]
+          ],
+          "reference_rms": 2890.0386558923537,
+          "samples": 490496
+        },
+        "next": {
+          "max_error": 0.0016074153839825689,
+          "points": [
+            [
+              73920,
+              0,
+              0
+            ],
+            [
+              225600,
+              7500,
+              7513
+            ],
+            [
+              259200,
+              5000,
+              5003
+            ],
+            [
+              324960,
+              7500,
+              7516
+            ],
+            [
+              351360,
+              10000,
+              9998
+            ]
+          ],
+          "reference_rms": 2890.2834555880213,
+          "samples": 400384
+        }
+      },
+      {
+        "first": {
+          "max_error": 0.0015974045072869592,
+          "points": [
+            [
+              123360,
+              8125,
+              8141
+            ],
+            [
+              135360,
+              6250,
+              6263
+            ],
+            [
+              168960,
+              2500,
+              2498
+            ],
+            [
+              283200,
+              0,
+              0
+            ],
+            [
+              350400,
+              3220,
+              3231
+            ],
+            [
+              415200,
+              1610,
+              1618
+            ],
+            [
+              441600,
+              0,
+              0
+            ]
+          ],
+          "reference_rms": 2890.0386558923537,
+          "samples": 490496
+        },
+        "next": {
+          "max_error": 0.0016074153839825689,
+          "points": [
+            [
+              73920,
+              0,
+              0
+            ],
+            [
+              225600,
+              7500,
+              7513
+            ],
+            [
+              259200,
+              5000,
+              5003
+            ],
+            [
+              324960,
+              7500,
+              7516
+            ],
+            [
+              351360,
+              10000,
+              9998
+            ]
+          ],
+          "reference_rms": 2890.2834555880213,
+          "samples": 400384
+        }
+      }
+    ],
+    "model_allowance_unchanged": true,
+    "old_generation_rejected": true,
+    "other_team_denied": true,
+    "primary_connections_kept": true,
+    "receipts": [
+      {
+        "edit": {
+          "fade_ms": 1000,
+          "revision": 0,
+          "scene_revision": 0,
+          "target": 25
+        },
+        "from": 1000000,
+        "id": 1,
+        "sample_48k": 111360
+      },
+      {
+        "edit": {
+          "fade_ms": 10000,
+          "revision": 1,
+          "scene_revision": 0,
+          "target": 100
+        },
+        "from": 250000,
+        "id": 2,
+        "sample_48k": 222720
+      },
+      {
+        "edit": {
+          "fade_ms": 500,
+          "revision": 3,
+          "scene_revision": 2,
+          "target": 0
+        },
+        "from": 322000,
+        "id": 5,
+        "sample_48k": 403200
+      },
+      {
+        "edit": {
+          "fade_ms": 1000,
+          "revision": 0,
+          "scene_revision": 1,
+          "target": 50
+        },
+        "from": 1000000,
+        "id": 7,
+        "sample_48k": 201600
+      }
+    ],
+    "replacement_primary": 88320,
+    "restore": 336000,
+    "revision_rejected": true,
+    "scene_fenced": true,
+    "two_generations": true,
+    "viewer_denied": true
+  },
+  "regression": {
+    "programme": {
+      "accepted": 4,
+      "completed": true,
+      "duration_ms": 7065,
+      "frozen_entries": 2,
+      "full_screen": {
+        "completed": true,
+        "duration_ms": 5635,
+        "first_sound_ms": [
+          2566,
+          2566
+        ],
+        "invalid_scene_rejected": true,
+        "opening_removed": true,
+        "origin": "lease_expired",
+        "owner_lost": true,
+        "segments": 1
+      },
+      "generations": 2,
+      "invalid_index_rejected": true,
+      "lanes": [
+        {
+          "first_sound_ms": 3465,
+          "primary_at_ms": 880,
+          "speech_span_ms": 6112
+        },
+        {
+          "first_sound_ms": 3465,
+          "primary_at_ms": 880,
+          "speech_span_ms": 6112
+        }
+      ],
+      "next_segment": 1,
+      "opening_removed": true,
+      "ordinary_resume_refused_on_takeover": true,
+      "outsider_denied": true,
+      "pause_acknowledged": true,
+      "pause_position_ms": 3560,
+      "pause_stable_ms": 1150,
+      "replacement_index": 1,
+      "resume_position_ms": 4400,
+      "retry_after_transfer_safe": true,
+      "stale_generation_rejected": true,
+      "stale_revision_rejected": true,
+      "stale_scene_rejected": true,
+      "standby_refused": true,
+      "version": "0.2.153",
+      "viewer_denied": true
+    },
+    "upgrade": {
+      "after_forget": 0,
+      "audit_edits": 28,
+      "busy_blocked": true,
+      "changed_scene_blocked": true,
+      "expired_and_dismissed": 2,
+      "generation_guard": true,
+      "inactive_text_or_rank": 0,
+      "limit": 20,
+      "no_worker_blocked": true,
+      "old_message_retained": true,
+      "outsider_not_found": true,
+      "pending_at_capacity": 80,
+      "prior_schema": 24,
+      "protected": 3,
+      "queued_answer_cancelled": true,
+      "queued_manual_cancelled": true,
+      "received": 125,
+      "restart_order_retained": true,
+      "schema": 24,
+      "selected_once": true,
+      "simultaneous_writers": 2,
+      "viewer_forbidden": true,
+      "winners": 1,
+      "withdrawn_or_banned": 2
+    },
+    "gesture": {
+      "action": {
+        "action": "greet",
+        "duration_ms": 1200,
+        "end_48k": 122880,
+        "phase": "completed",
+        "rendered_48k": 67200,
+        "revision": 3,
+        "sample_48k": 65280
+      },
+      "model_allowance_unchanged": true,
+      "outsider_denied": true,
+      "retry_deduplicated": true,
+      "script_advanced": true,
+      "stale_rejected": true,
+      "viewer_denied": true
+    },
+    "local_live_fades": {
+      "outputs": 8,
+      "windows": 104,
+      "aac_packets": 3288,
+      "max_gain_error_points": 0.19274479624473706,
+      "max_time_error_us": 667,
+      "events": 10
+    },
+    "local_playlist_fades": {
+      "outputs": 8,
+      "windows": 104,
+      "aac_packets": 3408,
+      "max_gain_error_points": 0.2060425812853095,
+      "max_time_error_us": 667,
+      "automatic": 8,
+      "skipped_stream_targets": 6
+    }
+  }
+}

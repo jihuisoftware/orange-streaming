@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.153 Team media fades
+
+[Source cea74e4](https://github.com/jihuisoftware/orange-streaming/commit/cea74e41877fd14e0af7ac79c38e75642e907cb3) · [Guide and reproduction](team-media-fades.md) · [Windows measurements and hashes](evidence/windows-0.2.153-team-media-fades.json)
+
+- Operators and administrators can fade the scene media on all public outputs of a scheduled show. This also works without a presenter. The desk shows the programme time of the first submitted block and the current gain. The service checks the active node, scene revision and mix revision. Retries returned the original receipt. The service rejected stale edits and requests from viewers, an unrelated team and a demoted operator.
+- Two local nodes took turns sending a 750 Hz test signal to two RTMP receivers. The first node lowered the media to 25% and began a ten-second restore. Emergency standby interrupted the fade at 32.2%. The same node resumed at that level without reconnecting either output, then faded to zero.
+- The replacement node began on silent standby. An explicit return to primary restored the booked level of 100%. After a new change to 50%, the desktop test clicked through a 500 ms restore and both decoded signals returned to full level. Each of the five changes produced one audit record. Across 4 captures and 24 windows of 80 ms, the largest relative RMS error was 0.16 percentage points.
+- Windows x64 passed 865 default Rust tests (259 ignored), 4 Node tests and 25 additional integration tests. Regression checks covered service upgrade from 0.2.152 on schema 24, team permissions, presenter recovery, local live and playlist fades, output routing and recording. The two local fade checks covered a further 208 windows at 25 and 30 fps.
+- Formatting and strict Clippy checks passed for Windows and both Mac targets. The portable build, unsigned MSI and node ZIP were generated and checked. Physical devices, separate machines, account trials, sustained operation, signed installation and native Mac runs remain open.
+
 ## 2026-12-28 · 0.2.152 Playlist audio
 
 [Source 2266224](https://github.com/jihuisoftware/orange-streaming/commit/226622404b7117794986f9943a76666e98e7bb4f) · [Guide and reproduction](playlist-audio.md) · [Windows measurements and hashes](evidence/windows-0.2.152-playlist-audio.json)
