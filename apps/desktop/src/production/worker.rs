@@ -294,6 +294,7 @@ fn connect(p: &mut Process, config: &Value) -> Result<Connection> {
 pub(crate) struct State {
     input: Option<SocketAddr>,
     preview: Option<Canvas>,
+    compare: Option<orange_program::monitor_feed::Tap>,
     pub snapshot: Value,
     pub handing_off: bool,
     pub detached: bool,
@@ -449,7 +450,16 @@ impl Run {
         Some((endpoint.addr, endpoint.token.clone()))
     }
     pub fn preview(&self, canvas: Option<Canvas>) {
-        self.shared.lock().unwrap().preview = canvas;
+        self.preview_pair(canvas, None);
+    }
+    pub fn preview_pair(
+        &self,
+        canvas: Option<Canvas>,
+        compare: Option<orange_program::monitor_feed::Tap>,
+    ) {
+        let mut view = self.shared.lock().unwrap();
+        view.preview = canvas;
+        view.compare = compare;
     }
     pub(super) fn covered(&self) -> bool {
         self.shared.lock().unwrap().snapshot["standby"]["active"] == true
@@ -738,14 +748,18 @@ impl ControlLoop {
                     state.lock().unwrap().note = note;
                 }
             }
-            let canvas = if probe {
-                Some(Canvas::Landscape)
+            let (canvas, compare) = if probe {
+                (Some(Canvas::Landscape), None)
             } else {
-                state.lock().unwrap().preview
+                let shared = state.lock().unwrap();
+                (shared.preview, shared.compare)
             };
-            match connection
-                .call(json!({"command":"snapshot","preview":canvas.is_some(),"canvas":canvas}))
-            {
+            let mut snapshot =
+                json!({"command":"snapshot","preview":canvas.is_some(),"canvas":canvas});
+            if let Some(tap) = compare {
+                snapshot["compare"] = json!(tap);
+            }
+            match connection.call(snapshot) {
                 Ok(snapshot) => {
                     last_good = Instant::now();
                     let failed = snapshot["source"] == "failed";

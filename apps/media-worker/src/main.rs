@@ -180,6 +180,8 @@ enum Command {
         captures: orange_program::scene::capture::Bindings,
     },
     MonitorFeed {
+        #[serde(default)]
+        tap: orange_program::monitor_feed::Tap,
         canvas: orange_program::canvas::Canvas,
     },
     ViewerCheck {
@@ -244,6 +246,8 @@ enum Command {
     },
     Snapshot {
         #[serde(default)]
+        compare: Option<orange_program::monitor_feed::Tap>,
+        #[serde(default)]
         canvas: Option<orange_program::canvas::Canvas>,
         #[serde(default)]
         preview: bool,
@@ -295,6 +299,7 @@ fn snapshot(
     room: &Room,
     preview: bool,
     canvas: Option<orange_program::canvas::Canvas>,
+    compare: Option<orange_program::monitor_feed::Tap>,
 ) -> serde_json::Value {
     // Read the revision first. A concurrent change can leave this
     // snapshot behind, but cannot attach a fresh permit to an old cue.
@@ -376,6 +381,23 @@ fn snapshot(
     }
     if let Some(p) = &room.script {
         s["rundown"] = p.snapshot();
+    }
+    if room.local_standby && room.config.generated() && room.config.session.is_some() {
+        s["monitor_routes"] = 1.into();
+        if let Some((selected, _)) = room.config.clean_encoder() {
+            s["compare_canvas"] = serde_json::json!(selected);
+            if preview
+                && canvas == Some(selected)
+                && let Some(tap) = compare
+                && room.recorder.monitor_tap(selected) == Some(tap)
+            {
+                s["recording_preview"] = serde_json::json!(monitor::compare(
+                    selected,
+                    tap,
+                    s["preview"]["sample_48k"].as_u64()
+                ));
+            }
+        }
     }
     s
 }
@@ -886,9 +908,13 @@ fn control(
                 serde_json::json!({"error":"not a character programme"})
             }
         }
-        Command::Snapshot { preview, canvas } => match &room.publication {
-            Some(controller) => controller.snapshot(|| snapshot(room, preview, canvas)),
-            None => snapshot(room, preview, canvas),
+        Command::Snapshot {
+            preview,
+            canvas,
+            compare,
+        } => match &room.publication {
+            Some(controller) => controller.snapshot(|| snapshot(room, preview, canvas, compare)),
+            None => snapshot(room, preview, canvas, compare),
         },
         Command::PublishSelection {
             expected,
@@ -1025,23 +1051,50 @@ async fn management(
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    if !matches!(cmd, Command::Snapshot { .. })
+    if !matches!(cmd, Command::Snapshot { compare: None, .. })
         && let Some(spec) = &room.config.session
         && expected.as_ref().and_then(serde_json::Value::as_str) != Some(spec.id.as_str())
     {
         socket.write_all(b"{\"error\":\"stale session\"}\n").await?;
         return Ok(());
     }
-    if let Command::MonitorFeed { canvas } = cmd {
+    if let Command::MonitorFeed { canvas, tap } = cmd {
+        use orange_program::monitor_feed::Tap;
         if let Some(spec) = &room.config.session
             && room.config.has_canvas(canvas)
         {
+            let allowed = match tap {
+                Tap::Monitor => true,
+                Tap::Stream => {
+                    room.local_standby
+                        && room
+                            .config
+                            .destinations
+                            .iter()
+                            .any(|d| d.canvas.unwrap_or_default() == canvas)
+                }
+                Tap::Recording { .. } => {
+                    room.local_standby && room.recorder.monitor_tap(canvas) == Some(tap)
+                }
+            };
+            if !allowed {
+                return socket
+                    .write_all(b"{\"error\":\"monitor route unavailable\"}\n")
+                    .await;
+            }
             let Some(subscription) = room.mixer.monitor() else {
                 return socket.write_all(b"{\"error\":\"monitor busy\"}\n").await;
             };
             return room
                 .listen
-                .serve(socket, &spec.id, canvas, subscription.loopback.as_deref())
+                .serve(
+                    socket,
+                    &spec.id,
+                    canvas,
+                    subscription.loopback.as_deref(),
+                    tap,
+                    &room.recorder,
+                )
                 .await;
         }
         return socket

@@ -7,7 +7,7 @@ Use a clean recording when viewers need graphics that would get in the way of ed
 1. In the independent studio or a classic Windows room, use a local scene. Select a visual layer and check **净版录像隐藏** to mark it for exclusion. This mark is saved with the scene and its [layout template](asset-free-layouts.md).
 2. Use **对比净版录像** in the scene editor. The left picture is the ordinary draft. The right picture uses the same sampled sources without the marked layers. Check both orientations and every scene that may appear during the show. The comparison is local and does not start a recording or change the scene.
 3. Choose a recording folder, canvas and format. Enable **净版录像** before starting the show. Inspect the output check and confirm the settings. The choice applies to the current session, including later takes, replay saves, pauses, background handoff and any restarts of the recording. A subsequent session starts with ordinary recording.
-4. With both streaming and recording on one canvas, the programme monitor shows the public composition. A recording-only canvas shows the clean composition. Check a short local file to verify the result on the intended machine.
+4. With both streaming and recording on one canvas, the programme monitor initially shows the public composition. [Compare both pictures or listen to the recording mix](output-monitoring.md) while the file is being written. A recording-only canvas shows the clean composition. Check a short local file to verify the result on the intended machine.
 
 **Removing an overlay can expose the source underneath.** For information that must never appear, apply [source masks](source-masks.md) directly and inspect the clean view. An opaque title or a decorative panel is not a privacy control. Scene packages can still contain original, unmasked files.
 
@@ -44,7 +44,7 @@ Use the packaged Windows workers, FFmpeg and a temporary directory. The presente
 cargo test --locked --workspace -- clean_view
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.137/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.138/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- clean:: --ignored --test-threads=1 --nocapture

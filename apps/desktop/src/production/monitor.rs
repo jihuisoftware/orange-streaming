@@ -3,7 +3,7 @@
 use crate::relay::scenes::Editor;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use eframe::egui;
-use orange_program::canvas::Canvas;
+use orange_program::{canvas::Canvas, monitor_feed::Tap};
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,7 +25,11 @@ pub(crate) fn valid_sample(snapshot: &Value, canvas: Canvas, now: u64) -> Option
     Some(sample)
 }
 pub(crate) fn image(snapshot: &Value, canvas: Canvas) -> Option<image::RgbaImage> {
-    let text = snapshot["preview"]["jpeg"].as_str()?;
+    decode(&snapshot["preview"], canvas)
+}
+
+fn decode(picture: &Value, canvas: Canvas) -> Option<image::RgbaImage> {
+    let text = picture["jpeg"].as_str()?;
     if text.len() > 65536 {
         return None;
     }
@@ -52,13 +56,122 @@ pub(crate) fn now() -> u64 {
         .as_millis() as u64
 }
 #[derive(Default)]
+pub(crate) struct Comparison {
+    selected: Option<(String, Canvas, Tap)>,
+    texture: Option<(u64, egui::TextureHandle)>,
+}
+impl Comparison {
+    pub(crate) fn request(&self) -> Option<Tap> {
+        self.selected.as_ref().map(|s| s.2)
+    }
+    pub(crate) fn choose(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: Option<&str>,
+        canvas: Canvas,
+        tap: Option<Tap>,
+        listening: bool,
+    ) {
+        let (Some(session), Some(tap @ Tap::Recording { .. })) = (session, tap) else {
+            *self = Self::default();
+            return;
+        };
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|(id, c, t)| id != session || *c != canvas || *t != tap)
+            || listening
+        {
+            *self = Self::default();
+        }
+        let mut enabled = self.selected.is_some();
+        if ui
+            .add_enabled(
+                !listening,
+                egui::Checkbox::new(&mut enabled, "对比推流和净版录像"),
+            )
+            .on_disabled_hover_text("请先关闭节目监听，再对比同一时刻的两幅画面。")
+            .on_hover_text("净版可能露出被上层图文遮住的内容。仅在本机显示。")
+            .changed()
+        {
+            self.selected = enabled.then(|| (session.into(), canvas, tap));
+            self.texture = None;
+        }
+        if enabled {
+            ui.weak("左侧为推流，右侧为净版录像。两幅画面取自同一节目时刻。");
+        }
+    }
+    /// Never combine mismatched samples or reuse a private texture after
+    /// the recording, orientation, playback route or session changes.
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        sample: u64,
+        public: &egui::TextureHandle,
+        private: &Value,
+    ) -> bool {
+        let Some((_, canvas, tap)) = self.selected.as_ref() else {
+            return false;
+        };
+        let valid = private["sample_48k"] == sample
+            && private["canvas"] == canvas.key()
+            && serde_json::from_value::<Tap>(private["tap"].clone()).ok() == Some(*tap)
+            && private["captured_ms"]
+                .as_u64()
+                .and_then(|v| now().checked_sub(v))
+                .is_some_and(|age| age < orange_program::team::PREVIEW_FRESH_MS);
+        if !valid {
+            self.texture = None;
+        } else if self.texture.as_ref().is_none_or(|(at, _)| *at != sample) {
+            self.texture = decode(private, *canvas).map(|pixels| {
+                let size = [pixels.width() as usize, pixels.height() as usize];
+                let image = egui::ColorImage::from_rgba_unmultiplied(size, pixels.as_raw());
+                (
+                    sample,
+                    ui.ctx().load_texture(
+                        "clean-recording-monitor",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    ),
+                )
+            });
+        }
+        if let Some((_, clean)) = &self.texture {
+            let size = public.size_vec2();
+            let width = (ui.available_width() - ui.spacing().item_spacing.x).max(1.) / 2.;
+            let scale = (width / size.x).min(220. / size.y).min(1.25);
+            ui.horizontal(|ui| {
+                ui.image((public.id(), size * scale));
+                ui.image((clean.id(), size * scale));
+            });
+        } else {
+            ui.weak("等待同一时刻的两幅画面…");
+        }
+        true
+    }
+}
+
+#[derive(Default)]
 pub(super) struct View {
+    compare: Comparison,
+    clocked_tap: Option<Tap>,
     canvas: Canvas,
     #[cfg(any(windows, target_os = "macos"))]
     pub(super) player: crate::listening::studio::Player,
     frame: Option<(Canvas, u64, egui::TextureHandle)>,
 }
 impl View {
+    #[cfg(all(test, any(windows, target_os = "macos")))]
+    pub(super) fn paired_sample(&self) -> Option<u64> {
+        let (_, at, public) = self.frame.as_ref()?;
+        let (stamp, private) = self.compare.texture.as_ref()?;
+        (at == stamp
+            && self.compare.request().is_some()
+            && public.id() != private.id()
+            && public.size() == private.size())
+        .then_some(*stamp)
+    }
+
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -90,11 +203,34 @@ impl View {
         let clocked = self.player.show(ui, run, s, self.canvas);
         #[cfg(not(any(windows, target_os = "macos")))]
         let clocked: Option<(u64, std::sync::Arc<egui::ColorImage>)> = None;
-        run.preview(clocked.is_none().then_some(self.canvas));
-        let sample = clocked
-            .as_ref()
-            .map(|(at, _)| *at)
-            .or_else(|| valid_sample(s, self.canvas, now()));
+        #[cfg(any(windows, target_os = "macos"))]
+        let playback = self.player.active().then(|| self.player.tap());
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let playback: Option<Tap> = None;
+        if playback != self.clocked_tap {
+            self.frame = None;
+            self.clocked_tap = playback;
+        }
+        let private = (s["compare_canvas"] == self.canvas.key() && s["recording"]["clean"] == true)
+            .then(|| Tap::recording(&s["recording"], self.canvas))
+            .flatten();
+        self.compare.choose(
+            ui,
+            s["session_id"].as_str(),
+            self.canvas,
+            private,
+            playback.is_some(),
+        );
+        run.preview_pair(
+            playback.is_none().then_some(self.canvas),
+            self.compare.request(),
+        );
+        let sample = if let Some(tap) = playback {
+            ui.weak(format!("画面跟随{}的本机播放时钟", tap.label()));
+            clocked.as_ref().map(|(at, _)| *at)
+        } else {
+            valid_sample(s, self.canvas, now())
+        };
         if self
             .frame
             .as_ref()
@@ -128,12 +264,14 @@ impl View {
             .collect::<std::collections::HashSet<_>>()
             .len();
         ui.vertical(|ui| {
-            if let Some((_, _, tex)) = &self.frame {
-                let size = tex.size_vec2();
-                let scale = (ui.available_width() / size.x).min(205. / size.y).min(1.25);
-                ui.vertical_centered(|ui| {
-                    ui.image((tex.id(), size * scale));
-                });
+            if let Some((_, at, tex)) = &self.frame {
+                if !self.compare.show(ui, *at, tex, &s["recording_preview"]) {
+                    let size = tex.size_vec2();
+                    let scale = (ui.available_width() / size.x).min(205. / size.y).min(1.25);
+                    ui.vertical_centered(|ui| {
+                        ui.image((tex.id(), size * scale));
+                    });
+                }
             } else {
                 ui.label("等待新的节目画面…");
             }
@@ -180,6 +318,55 @@ impl View {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn monitor_routes_discard_old_private_textures_when_the_recording_or_session_changes() {
+        let ctx = egui::Context::default();
+        let tap = Tap::Recording { run: 3, epoch: 1 };
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode(
+                &vec![42; 320 * 180 * 3],
+                320,
+                180,
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+        let public = ctx.load_texture(
+            "public",
+            egui::ColorImage::filled([320, 180], egui::Color32::WHITE),
+            egui::TextureOptions::LINEAR,
+        );
+        for change in 0..9 {
+            let mut compare = Comparison {
+                selected: Some(("session".into(), Canvas::Landscape, tap)),
+                texture: None,
+            };
+            let mut frame = json!({"canvas":"landscape","sample_48k":1920,"captured_ms":now(),"tap":tap,"jpeg":STANDARD.encode(&jpeg)});
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    assert!(compare.show(ui, 1920, &public, &frame));
+                    assert!(compare.texture.is_some());
+                    let mut session = "session";
+                    let mut active = Some(tap);
+                    let mut playback = false;
+                    match change {
+                        0 => frame["sample_48k"] = 0.into(),
+                        1 => frame["captured_ms"] = 0.into(),
+                        2 => frame["canvas"] = "portrait".into(),
+                        3 => frame["tap"]["epoch"] = 2.into(),
+                        4 => frame["tap"]["run"] = 4.into(),
+                        5 => active = None,
+                        6 => active = Some(Tap::Recording { run: 3, epoch: 3 }),
+                        7 => session = "new",
+                        _ => playback = true,
+                    }
+                    compare.choose(ui, Some(session), Canvas::Landscape, active, playback);
+                    compare.show(ui, 1920, &public, &frame);
+                    assert!(compare.texture.is_none());
+                });
+            });
+        }
+    }
     #[test]
     fn discard_late_snapshots_on_cover_or_cut() {
         let mut s = json!({"preview":{"canvas":"landscape","captured_ms":100,"sample_48k":1920}});

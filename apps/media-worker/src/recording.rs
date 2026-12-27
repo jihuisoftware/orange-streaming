@@ -177,6 +177,7 @@ impl Shared {
 }
 
 struct Job {
+    monitor_epoch: u64,
     replay: replay::Buffer,
     tail: RecordingTail,
     spec: Recording,
@@ -187,6 +188,7 @@ struct Job {
 }
 impl Job {
     fn boundary(&mut self) {
+        self.monitor_epoch = self.monitor_epoch.saturating_add(1);
         self.replay.reset();
         self.shared.progress.lock().unwrap().pending_boundaries += 1;
         self.enqueue(Item::Boundary);
@@ -267,6 +269,7 @@ impl Job {
             )
         });
         json!({"state":state, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
+             "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
@@ -375,6 +378,7 @@ impl Recorder {
             *retiring = Some(previous);
         }
         *job = Some(Job {
+            monitor_epoch: 1,
             replay: Default::default(),
             tail: Default::default(),
             spec,
@@ -466,6 +470,7 @@ impl Recorder {
             })
             .ok_or("recording inactive")?;
         if paused != job.paused {
+            job.monitor_epoch = job.monitor_epoch.saturating_add(1);
             job.paused = paused;
             if paused {
                 job.replay.reset();
@@ -511,6 +516,26 @@ impl Recorder {
             job.replay.disable();
             job.tx = None;
         }
+    }
+    /// A pause, encoder gap, stop or writer replacement retires the
+    /// previous monitor permission even if the canvas did not change.
+    pub fn monitor_tap(&self, canvas: Canvas) -> Option<orange_program::monitor_feed::Tap> {
+        let guard = self.job.lock().unwrap();
+        let job = guard.as_ref()?;
+        if job.paused
+            || job.spec.canvas != Some(canvas)
+            || job.tx.is_none()
+            || job.thread.is_finished()
+        {
+            return None;
+        }
+        let p = job.shared.progress.lock().unwrap();
+        let run = job.shared.run.as_ref()?.0;
+        (p.writing && p.pending_pauses == 0 && p.pending_boundaries == 0 && p.failure.is_none())
+            .then_some(orange_program::monitor_feed::Tap::Recording {
+                run,
+                epoch: job.monitor_epoch,
+            })
     }
     pub fn writing(&self) -> bool {
         self.job.lock().unwrap().as_ref().is_some_and(|j| {

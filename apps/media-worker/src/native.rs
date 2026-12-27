@@ -65,6 +65,9 @@ struct Variant {
     refresh: bool,
     next_refresh: u64,
     monitor_clock: orange_program::video::MonitorClock,
+    stream_clock: orange_program::video::MonitorClock,
+    file_clock: orange_program::video::MonitorClock,
+    file_tap: Option<orange_program::monitor_feed::Tap>,
     captions: Option<crate::captions::Overlay>,
     canvas: Canvas,
     encoder: Encoder,
@@ -79,20 +82,64 @@ impl Variant {
             self.rgba.copy_from_slice(&self.slate);
             if self.refresh {
                 self.monitor_clock.silence_pending();
+                self.stream_clock.silence_pending();
+                self.file_clock.silence_pending();
             }
         }
         self.covered = active;
     }
-    fn prepare(&mut self, room: &Room, tick: u64, sample: u64, pcm: &[i16]) {
+    fn prepare<const N: usize>(
+        &mut self,
+        room: &Room,
+        tick: u64,
+        sample: u64,
+        mixed: &orange_program::mix::Outputs<N>,
+    ) {
+        use orange_program::monitor_feed::Tap;
         let video = &room.config.video;
-        let size = video.resolution.size(self.canvas);
+        let canvas = self.canvas;
+        let size = video.resolution.size(canvas);
+        let file = if room.local_standby && !self.failed {
+            room.recorder.monitor_tap(canvas)
+        } else {
+            None
+        };
+        let picture = self
+            .private
+            .as_ref()
+            .map_or(self.rgba.as_slice(), |lane| lane.pixels.as_slice());
         if self.refresh || tick.is_multiple_of(u64::from(video.rate.fps() / 5)) {
-            monitor::preview_frame(sample, &self.rgba, self.canvas, size);
+            monitor::preview_pair(
+                sample,
+                &self.rgba,
+                canvas,
+                size,
+                file.filter(|_| self.private.is_some())
+                    .map(|tap| (tap, picture)),
+            );
         }
-        self.monitor_clock.push(sample, pcm, |at, block| {
-            room.listen
-                .publish(self.canvas, at, block, &self.rgba, size);
-        });
+        self.monitor_clock
+            .push(sample, &mixed.monitor.pcm, |at, block| {
+                room.listen
+                    .publish(canvas, Tap::Monitor, at, block, &self.rgba, size);
+            });
+        self.stream_clock
+            .push(sample, &mixed.stream.pcm, |at, block| {
+                room.listen
+                    .publish(canvas, Tap::Stream, at, block, &self.rgba, size);
+            });
+        // Preserve 1920-sample boundaries at 30 fps. Never include the
+        // previous run's or the paused interval's partial block.
+        if self.file_tap != file {
+            self.file_clock.silence_pending();
+            self.file_tap = file;
+        }
+        self.file_clock
+            .push(sample, &mixed.recording.pcm, |at, block| {
+                if let Some(tap) = file {
+                    room.listen.publish(canvas, tap, at, block, picture, size);
+                }
+            });
         // Coalesce joins for this canvas without restarting the encoder,
         // interrupting a healthy publisher or advancing the programme clock.
         let key = tick >= self.next_refresh && self.feed.take_refresh();
@@ -439,6 +486,9 @@ async fn produce<const N: usize>(
             refresh: false,
             next_refresh: 0,
             monitor_clock: Default::default(),
+            stream_clock: Default::default(),
+            file_clock: Default::default(),
+            file_tap: None,
             captions: captions
                 .map(|layout| {
                     crate::captions::Overlay::new(
@@ -567,7 +617,7 @@ async fn produce<const N: usize>(
             }
             v.cover(covered);
             emergency.paint(v);
-            v.prepare(&room, tick, pose.sample_48k, &mixed.monitor.pcm);
+            v.prepare(&room, tick, pose.sample_48k, &mixed);
         }
         let delivery = publish(&mut variants, &sound, pose.sample_48k, &mixed.recording.pcm)?;
         track.encoded(
@@ -874,7 +924,7 @@ async fn broadcast_scene<const N: usize>(
             {
                 clean.pixels.copy_from_slice(&variant.rgba);
             }
-            variant.prepare(room, tick, sample, &mixed.monitor.pcm);
+            variant.prepare(room, tick, sample, &mixed);
         }
         let publish_start = Instant::now();
         let delivery = publish(&mut variants, &sound, sample, &mixed.recording.pcm)?;

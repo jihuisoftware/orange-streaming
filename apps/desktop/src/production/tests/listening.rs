@@ -99,6 +99,103 @@ fn observe(
         "picture_clock_p95_samples":deltas[i],"estimated_lag_p95_ms":lags[i],"first":start,"last":finish})
 }
 
+#[test]
+#[ignore = "isolated local studio, in-memory speaker, packaged workers and loopback receiver"]
+fn monitor_routes_compare_clean_output_and_explicitly_switch_local_playback() {
+    use orange_program::{
+        monitor_feed::Tap,
+        scene::{Input, Scene},
+    };
+    let (dir, _, mut panel) = prepare("monitor-routes");
+    let mut deck = Deck::default();
+    let mut scene = Scene::new(1, "Monitor".into());
+    scene.background = [23, 153, 86];
+    scene.tone = true;
+    scene.add(Input::Pattern).unwrap();
+    scene.layers[0].landscape.visible = false;
+    scene.layers[0].portrait.visible = false;
+    scene.add(Input::Solid { rgb: [221, 48, 28] }).unwrap();
+    scene.layers[1].overlay = true;
+    deck.scenes[0] = scene;
+    let editor = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
+    let addr = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .to_string();
+    let mut receiver = listen(&dir, &addr, "public");
+    panel
+        .destinations
+        .push(destination(&addr, Canvas::Landscape));
+    panel.recording.as_mut().unwrap().clean = true;
+    panel.profile.rate = Rate::Fps30;
+    begin(&mut panel, &editor);
+    panel.open = true;
+    let ctx = Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let run = panel.active.as_ref().unwrap();
+    let state = wait(run, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 500
+            && s["destinations"][0]["state"] == "sending"
+    });
+    let mut levels: orange_program::mix::Levels =
+        serde_json::from_value(state["mix"]["levels"].clone()).unwrap();
+    levels.routes.stream.programme = false;
+    levels.routes.monitor.programme = false;
+    levels.routes.recording.programme = true;
+    let version = state["mix"]["version"].as_u64().unwrap();
+    run.send(json!({"command":"set_levels","expected":version,"levels":levels}));
+    wait(run, |s| s["mix"]["applied_version"] == version + 1);
+    panel.viewer.player.probe(false);
+    click(&ctx, &mut panel, &editor, "对比推流和净版录像");
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let pair = loop {
+        draw(&ctx, &mut panel, &editor, vec![]);
+        if let Some(n) = panel.viewer.paired_sample() {
+            break n;
+        }
+        assert!(Instant::now() < deadline, "no comparison in the desk");
+        thread::sleep(Duration::from_millis(12));
+    };
+    click(&ctx, &mut panel, &editor, "推流混音");
+    assert_eq!(panel.viewer.player.tap(), Tap::Stream);
+    assert!(!panel.viewer.player.active());
+    click(&ctx, &mut panel, &editor, "开启节目监听");
+    let stream = observe(&ctx, &mut panel, &editor, 40, false, false);
+    assert!(panel.viewer.paired_sample().is_none());
+    let red = panel.viewer.player.observe().unwrap().centre;
+    assert!(red[0] > 205 && red[1] < 65 && red[2] < 45, "{red:?}");
+    click(&ctx, &mut panel, &editor, "录像混音");
+    assert!(matches!(panel.viewer.player.tap(), Tap::Recording { .. }));
+    assert!(!panel.viewer.player.active());
+    wait(panel.active.as_ref().unwrap(), |s| {
+        s["mix"]["monitor_attached"] == false
+    });
+    click(&ctx, &mut panel, &editor, "开启节目监听");
+    let recording = observe(&ctx, &mut panel, &editor, 40, false, true);
+    let green = panel.viewer.player.observe().unwrap().centre;
+    assert!(
+        green[0] < 35 && green[1] > 140 && green[2] > 70,
+        "{green:?}"
+    );
+    let run = panel.active.as_ref().unwrap();
+    run.send(json!({"command":"pause_recording","expected_run":1,"paused":true}));
+    let paused = wait(run, |s| {
+        s["recording"]["state"] == "paused" && s["mix"]["monitor_attached"] == false
+    });
+    assert_eq!(paused["mix"]["applied_version"], version + 1);
+    draw(&ctx, &mut panel, &editor, vec![]);
+    assert!(!panel.viewer.player.active());
+    assert_eq!(panel.viewer.player.tap(), Tap::Monitor);
+    stop(&mut panel);
+    finish(&mut receiver);
+    println!(
+        "Monitor desk evidence {}",
+        json!({"comparison_sample":pair,"network":stream,"file":recording,
+        "network_rgb":red,"file_rgb":green,"explicit_restart":true,"pause_disconnected":true,"mix_unchanged":true})
+    );
+}
+
 fn exercise(rate: Rate, native: bool) {
     let name = if native {
         "native-silent"

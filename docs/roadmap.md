@@ -252,6 +252,8 @@
 
 **0.2.137** · [Clean recordings](clean-recording.md) let the director compare two pictures in the draft and keep selected graphics out of recordings and replays. The renderer samples each input once. When streaming the same canvas, an additional local H.264 encoder serves the recording.
 
+**0.2.138** · [Live output monitoring](output-monitoring.md) compares synchronized public and private pictures. The local listener can select the monitor, streaming or recording bus. Recording subscriptions are tied to a session, canvas and uninterrupted run. Physical endpoint and public platform acceptance remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

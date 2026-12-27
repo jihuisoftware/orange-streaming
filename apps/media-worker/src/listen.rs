@@ -1,6 +1,6 @@
 use orange_program::{
     canvas::Canvas,
-    monitor_feed::{self, SAMPLES},
+    monitor_feed::{self, SAMPLES, Tap},
 };
 use std::{
     io,
@@ -14,34 +14,40 @@ use tokio::{
     time::timeout,
 };
 
+#[derive(Clone)]
+struct Packet {
+    tap: Tap,
+    data: Arc<[u8]>,
+}
 pub struct Hub {
-    wide: broadcast::Sender<Arc<[u8]>>,
-    tall: broadcast::Sender<Arc<[u8]>>,
+    channels: [[broadcast::Sender<Packet>; 3]; 2],
     slots: Semaphore,
 }
 impl Hub {
     pub fn new() -> Self {
         Self {
-            wide: broadcast::channel(4).0,
-            tall: broadcast::channel(4).0,
+            channels: std::array::from_fn(|_| std::array::from_fn(|_| broadcast::channel(4).0)),
             slots: Semaphore::new(2),
         }
     }
-    fn channel(&self, canvas: Canvas) -> &broadcast::Sender<Arc<[u8]>> {
-        match canvas {
-            Canvas::Landscape => &self.wide,
-            Canvas::Portrait => &self.tall,
-        }
+    fn channel(&self, canvas: Canvas, tap: Tap) -> &broadcast::Sender<Packet> {
+        let bus = match tap {
+            Tap::Monitor => 0,
+            Tap::Stream => 1,
+            Tap::Recording { .. } => 2,
+        };
+        &self.channels[canvas as usize][bus]
     }
     pub fn publish(
         &self,
         canvas: Canvas,
+        tap: Tap,
         sample: u64,
         pcm: &[i16; SAMPLES],
         rgba: &[u8],
         (w, h): (u32, u32),
     ) {
-        let channel = self.channel(canvas);
+        let channel = self.channel(canvas, tap);
         if channel.receiver_count() == 0 {
             return;
         }
@@ -56,7 +62,10 @@ impl Hub {
         };
         let bytes =
             monitor_feed::encode(sample, captured, pcm, jpeg.as_deref().unwrap_or_default());
-        let _ = channel.send(bytes.into());
+        let _ = channel.send(Packet {
+            tap,
+            data: bytes.into(),
+        });
     }
     pub async fn serve(
         &self,
@@ -64,13 +73,26 @@ impl Hub {
         session: &str,
         canvas: Canvas,
         loopback: Option<&str>,
+        tap: Tap,
+        recorder: &crate::recording::Recorder,
     ) -> io::Result<()> {
         let Ok(_slot) = self.slots.try_acquire() else {
             return socket.write_all(b"{\"error\":\"monitor busy\"}\n").await;
         };
         socket.set_nodelay(true)?;
-        let header = serde_json::json!({"monitor":monitor_feed::VERSION,"session_id":session,"canvas":canvas,"rate":monitor_feed::RATE,"block_samples":SAMPLES,"loopback":loopback});
-        let mut rx = self.channel(canvas).subscribe();
+        let current =
+            || !matches!(tap, Tap::Recording { .. }) || recorder.monitor_tap(canvas) == Some(tap);
+        if !current() {
+            return socket
+                .write_all(b"{\"error\":\"recording changed\"}\n")
+                .await;
+        }
+        let mut header = serde_json::json!({"monitor":monitor_feed::VERSION,"session_id":session,"canvas":canvas,"rate":monitor_feed::RATE,"block_samples":SAMPLES,"loopback":loopback});
+        if tap != Tap::Monitor {
+            header["tap"] = serde_json::json!(tap);
+        }
+        let mut rx = self.channel(canvas, tap).subscribe();
+        let mut check = tokio::time::interval(Duration::from_millis(100));
         timeout(
             Duration::from_secs(1),
             socket.write_all(format!("{header}\n").as_bytes()),
@@ -87,9 +109,13 @@ impl Hub {
                         Err(e)=>return Err(e),
                     }
                 }
+                _=check.tick(), if matches!(tap,Tap::Recording{..})=>{
+                    if !current(){break;}
+                }
                 block=rx.recv()=>{
                     let Ok(block)=block else{break;};
-                    timeout(Duration::from_millis(250),socket.write_all(&block)).await??;
+                    if block.tap!=tap || !current(){break;}
+                    timeout(Duration::from_millis(250),socket.write_all(&block.data)).await??;
                 }
             }
         }

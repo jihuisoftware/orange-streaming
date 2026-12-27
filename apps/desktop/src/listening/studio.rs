@@ -4,6 +4,7 @@ use super::*;
 use crate::production::worker::Run;
 
 pub(crate) struct Player {
+    selector: Selector,
     live: Option<Live>,
     settings: Settings,
     note: String,
@@ -15,6 +16,7 @@ impl Default for Player {
     fn default() -> Self {
         Self {
             live: None,
+            selector: Default::default(),
             settings: Settings::new(Prefs {
                 volume: 40,
                 ..Default::default()
@@ -46,6 +48,9 @@ impl Player {
     pub(crate) fn stop(&mut self) {
         self.live = None;
         self.note.clear();
+    }
+    pub(crate) fn tap(&self) -> Tap {
+        self.selector.tap
     }
     pub(crate) fn active(&self) -> bool {
         self.live.is_some()
@@ -86,6 +91,7 @@ impl Player {
             prefs,
             ctx.clone(),
             Policy {
+                tap: self.selector.tap,
                 reconnect: false,
                 open: self.open,
             },
@@ -114,6 +120,24 @@ impl Player {
         canvas: Canvas,
     ) -> Option<(u64, Arc<egui::ColorImage>)> {
         self.validate(s, canvas);
+        let routes = s["monitor_routes"] == 1 && eligible(s);
+        let stream = routes
+            && s["destinations"]
+                .as_array()
+                .is_some_and(|ds| ds.iter().any(|d| d["canvas"] == canvas.key()));
+        let recording = routes
+            .then(|| Tap::recording(&s["recording"], canvas))
+            .flatten();
+        if self.selector.show(
+            ui,
+            s["session_id"].as_str().unwrap_or_default(),
+            canvas,
+            stream,
+            recording,
+        ) {
+            self.stop();
+            self.note = "监听来源已更改，请核对后开启节目监听。".into();
+        }
         let old = self.settings.prefs.device.clone();
         ui.horizontal_wrapped(|ui| {
             if self.active() {
@@ -134,7 +158,7 @@ impl Player {
                 };
                 ui.label(format!("{label} · {}%", self.gain()));
             }
-            ui.weak("仅播放监听列，请使用耳机。音量和静音不改变推流或录像。");
+            ui.weak("请使用耳机。音量和静音只影响本机播放。");
         });
         ui.collapsing("本机监听设置", |ui| {
             self.settings.controls(ui);
@@ -259,6 +283,7 @@ pub(crate) mod test_support {
         pub output: u16,
         pub lag: u64,
         pub size: [usize; 2],
+        pub centre: [u8; 4],
     }
     impl Player {
         pub(crate) fn probe(&mut self, native: bool) {
@@ -284,12 +309,15 @@ pub(crate) mod test_support {
                 output: state.output_peak,
                 lag: state.lag_ms?,
                 size: image.size,
+                centre: image.pixels[image.size[0] * (image.size[1] / 2) + image.size[0] / 2]
+                    .to_array(),
             })
         }
     }
     fn control() -> Control {
         Control {
             policy: Policy {
+                tap: Tap::Monitor,
                 reconnect: false,
                 open: |_| Ok(Box::new(Clock)),
             },
@@ -367,7 +395,14 @@ pub(crate) mod test_support {
     #[test]
     fn invalid_session_loopback_conflict_and_stale_packets_do_not_play() {
         use std::net::TcpListener;
-        for issue in ["session", "feedback", "stale"] {
+        for issue in [
+            "session",
+            "feedback",
+            "stale",
+            "wrong_tap",
+            "missing_tap",
+            "old_epoch",
+        ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let addr = listener.local_addr().unwrap();
             let worker = std::thread::spawn(move || {
@@ -384,7 +419,14 @@ pub(crate) mod test_support {
                     "expected"
                 };
                 let loopback = (issue == "feedback").then_some("SYNTHETIC-output");
-                writeln!(socket,"{}",json!({"monitor":VERSION,"session_id":session,"canvas":Canvas::Landscape,"rate":RATE,"block_samples":SAMPLES,"loopback":loopback})).unwrap();
+                let mut reply = json!({"monitor":VERSION,"session_id":session,"canvas":Canvas::Landscape,"rate":RATE,"block_samples":SAMPLES,"loopback":loopback});
+                if issue == "wrong_tap" {
+                    reply["tap"] = json!(Tap::Stream);
+                }
+                if issue == "old_epoch" {
+                    reply["tap"] = json!(Tap::Recording { run: 1, epoch: 2 });
+                }
+                writeln!(socket, "{reply}").unwrap();
                 if issue == "stale" {
                     socket
                         .write_all(&orange_program::monitor_feed::encode(
@@ -396,7 +438,10 @@ pub(crate) mod test_support {
                         .unwrap();
                 }
             });
-            let c = control();
+            let mut c = control();
+            if matches!(issue, "wrong_tap" | "missing_tap" | "old_epoch") {
+                c.policy.tap = Tap::Recording { run: 1, epoch: 3 };
+            }
             let err = play(
                 addr,
                 "local-test",
@@ -411,7 +456,7 @@ pub(crate) mod test_support {
             worker.join().unwrap();
             assert!(
                 err.contains(match issue {
-                    "session" => "本场监听",
+                    "session" | "wrong_tap" | "missing_tap" | "old_epoch" => "本场监听",
                     "feedback" => "回声",
                     _ => "过期",
                 }),

@@ -8,6 +8,17 @@ use std::time::{Duration, Instant};
 mod delivery;
 pub use delivery::Delivery;
 mod ingest;
+use orange_program::{canvas::Canvas, monitor_feed::Tap};
+
+/// Private pictures never enter the supervisor map or event stream. There
+/// is a single replaceable recording slot with a short explicit request.
+struct Comparison {
+    canvas: Canvas,
+    tap: Tap,
+    until: Instant,
+    picture: Option<Value>,
+}
+
 struct Monitor {
     origin: Instant,
     ingest: ingest::Traffic,
@@ -17,6 +28,7 @@ struct Monitor {
     session: Option<String>,
     resources: Option<orange_program::resources::Minute>,
     preview_until: Option<Instant>,
+    comparison: Option<Comparison>,
     pictures: BTreeMap<orange_program::canvas::Canvas, Value>,
     mode: String,
     programme: Value,
@@ -79,6 +91,7 @@ pub fn init<'a>(
                 session,
                 resources: None,
                 preview_until: None,
+                comparison: None,
                 pictures: BTreeMap::new(),
                 mode: "external".into(),
                 programme: Value::Null,
@@ -414,10 +427,50 @@ pub fn preview_frame(
     canvas: orange_program::canvas::Canvas,
     (width, height): (u32, u32),
 ) {
+    preview_pair(sample, rgba, canvas, (width, height), None);
+}
+
+/// Only return the clean picture that belongs to the public sample from
+/// this very poll. Missing, expired or mismatched frames yield no picture.
+pub fn compare(canvas: Canvas, tap: Tap, sample: Option<u64>) -> Option<Value> {
+    let now = Instant::now();
+    let mut m = MONITOR.get()?.lock().ok()?;
+    let slot = &mut m.comparison;
+    if slot
+        .as_ref()
+        .is_none_or(|c| c.until <= now || c.canvas != canvas || c.tap != tap)
+    {
+        *slot = Some(Comparison {
+            canvas,
+            tap,
+            until: now + Duration::from_secs(2),
+            picture: None,
+        });
+        return None;
+    }
+    let current = slot.as_mut()?;
+    current.until = now + Duration::from_secs(2);
+    let frame = current.picture.as_ref()?;
+    (frame["sample_48k"].as_u64()? == sample?).then(|| frame.clone())
+}
+
+pub fn preview_pair(
+    sample: u64,
+    rgba: &[u8],
+    canvas: Canvas,
+    (width, height): (u32, u32),
+    recording: Option<(Tap, &[u8])>,
+) {
     let monitor = MONITOR.get().expect("initialized monitor");
     let captured = unix_ms();
-    {
-        let m = monitor.lock().expect("monitor lock");
+    let requested = {
+        let mut m = monitor.lock().expect("monitor lock");
+        if m.comparison.as_ref().is_some_and(|c| {
+            c.until <= Instant::now()
+                || (c.canvas == canvas && recording.is_none_or(|(tap, _)| c.tap != tap))
+        }) {
+            m.comparison = None;
+        }
         if !m.preview_until.is_some_and(|t| t > Instant::now())
             && (!m.remote_canvases.contains(&canvas)
                 || m.pictures
@@ -429,9 +482,33 @@ pub fn preview_frame(
         {
             return;
         }
-    }
-    if let Some(jpeg) = thumbnail(rgba, width, height) {
-        monitor.lock().expect("monitor lock").pictures.insert(canvas,json!({"canvas":canvas,"sample_48k":sample,"captured_ms":captured,"jpeg":base64::engine::general_purpose::STANDARD.encode(jpeg)}));
+        m.comparison
+            .as_ref()
+            .is_some_and(|slot| slot.canvas == canvas)
+    };
+    let picture = |data: &[u8]| {
+        thumbnail(data, width, height).map(|bytes| {
+            json!({
+                "canvas":canvas,"sample_48k":sample,"captured_ms":captured,
+                "jpeg":base64::engine::general_purpose::STANDARD.encode(bytes)
+            })
+        })
+    };
+    if let Some(public) = picture(rgba) {
+        let clean = recording.filter(|_| requested).and_then(|(tap, data)| {
+            let mut frame = picture(data)?;
+            frame["tap"] = json!(tap);
+            Some((tap, frame))
+        });
+        let mut m = monitor.lock().expect("monitor lock");
+        m.pictures.insert(canvas, public);
+        if let Some(slot) = &mut m.comparison
+            && slot.canvas == canvas
+        {
+            slot.picture = clean
+                .filter(|(tap, _)| *tap == slot.tap)
+                .map(|(_, frame)| frame);
+        }
     }
 }
 pub fn thumbnail(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {

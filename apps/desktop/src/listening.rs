@@ -12,7 +12,7 @@ use crate::room::RoomStore;
 use eframe::egui;
 use orange_program::{
     canvas::Canvas,
-    monitor_feed::{Block, RATE, SAMPLES, VERSION},
+    monitor_feed::{Block, RATE, SAMPLES, Tap, VERSION},
 };
 use serde_json::{Value, json};
 #[cfg(windows)]
@@ -133,7 +133,62 @@ type OpenOutput = fn(&str) -> Result<Box<dyn Output>>;
 fn native_output(id: &str) -> Result<Box<dyn Output>> {
     Ok(Box::new(device::Sink::open(id)?))
 }
+/// One explicitly selected signal, scoped to this session and canvas.
+/// Changing it always requires another click to start playback.
+#[derive(Default)]
+struct Selector {
+    session: String,
+    canvas: Canvas,
+    tap: Tap,
+}
+impl Selector {
+    fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: &str,
+        canvas: Canvas,
+        stream: bool,
+        recording: Option<Tap>,
+    ) -> bool {
+        let previous = self.tap;
+        if self.session != session
+            || self.canvas != canvas
+            || self.tap == Tap::Stream && !stream
+            || matches!(self.tap, Tap::Recording { .. }) && recording != Some(self.tap)
+        {
+            self.tap = Tap::Monitor;
+            self.session = session.into();
+            self.canvas = canvas;
+        }
+        if stream || recording.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("监听来源");
+                for source in [Some(Tap::Monitor), stream.then_some(Tap::Stream), recording]
+                    .into_iter()
+                    .flatten()
+                {
+                    ui.selectable_value(&mut self.tap, source, source.label());
+                }
+            });
+            match self.tap {
+                Tap::Monitor => (),
+                Tap::Stream => {
+                    ui.weak("监听编码前的推流画面与声音，线路未发送时也可试听。");
+                }
+                Tap::Recording { .. } => {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "开启后会显示录像画面并播放录像混音，可能含未公开的内容。请使用耳机。暂停或停录将断开此监听。",
+                    );
+                }
+            }
+        }
+        previous != self.tap
+    }
+}
+
 struct Policy {
+    tap: Tap,
     reconnect: bool,
     open: OpenOutput,
 }
@@ -284,16 +339,22 @@ fn play(
     socket.set_read_timeout(Some(Duration::from_millis(650)))?;
     socket.set_write_timeout(Some(Duration::from_millis(500)))?;
     *c.socket.lock().unwrap() = Some(socket.try_clone()?);
-    writeln!(
-        socket,
-        "{}",
-        json!({"command":"monitor_feed","canvas":canvas,"session_id":session,"token":token})
-    )?;
+    let mut command =
+        json!({"command":"monitor_feed","canvas":canvas,"session_id":session,"token":token});
+    if c.policy.tap != Tap::Monitor {
+        command["tap"] = json!(c.policy.tap);
+    }
+    writeln!(socket, "{command}")?;
     let mut input = BufReader::new(socket);
     let mut header = String::new();
     (&mut input).take(2048).read_line(&mut header)?;
     let h: Value = serde_json::from_str(&header)?;
+    let returned = match h.get("tap") {
+        Some(v) => serde_json::from_value::<Tap>(v.clone()).ok(),
+        None => Some(Tap::Monitor),
+    };
     if !header.ends_with('\n')
+        || returned != Some(c.policy.tap)
         || h["monitor"] != VERSION
         || h["session_id"] != session
         || h["canvas"] != canvas.key()
@@ -505,6 +566,7 @@ pub struct Panel {
     addr: SocketAddr,
     token: String,
     live: Option<Live>,
+    selector: Selector,
     texture: Option<(u64, egui::TextureHandle)>,
 }
 #[cfg(windows)]
@@ -514,6 +576,7 @@ impl Panel {
             addr,
             token,
             live: None,
+            selector: Default::default(),
             texture: None,
         }
     }
@@ -523,6 +586,24 @@ impl Panel {
     }
     pub fn active(&self) -> bool {
         self.live.is_some()
+    }
+    pub fn select_source(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: &str,
+        canvas: Canvas,
+        stream: bool,
+        recording: Option<Tap>,
+    ) {
+        if self.selector.show(ui, session, canvas, stream, recording) {
+            self.stop();
+        }
+        if let Some(live) = &self.live
+            && !live.control.running.load(Ordering::Acquire)
+        {
+            ui.weak(live.control.state.lock().unwrap().status.clone());
+            self.stop();
+        }
     }
     pub fn needs_snapshot(&self) -> bool {
         self.live
@@ -544,7 +625,7 @@ impl Panel {
             if live.session != session {
                 self.stop();
             } else if live.canvas != canvas || old_device != settings.prefs.device {
-                restart = true;
+                restart = self.selector.tap == Tap::Monitor;
                 self.stop();
             } else {
                 live.control.volume(settings.prefs.gain());
@@ -563,7 +644,8 @@ impl Panel {
                 settings.prefs.clone(),
                 ui.ctx().clone(),
                 Policy {
-                    reconnect: true,
+                    tap: self.selector.tap,
+                    reconnect: self.selector.tap == Tap::Monitor,
                     open: native_output,
                 },
             ));

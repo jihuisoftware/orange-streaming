@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.137 交付状态
+# Orange Streaming · 0.2.138 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.138 adds [live output monitoring](output-monitoring.md). Compare public and clean recording pictures at the same programme sample. Listen to the stream or recording mix directly without changing any send. A recording pause ends the private subscription.
 
 Version 0.2.137 adds [clean recordings](clean-recording.md) to local scenes. The recording and replay can omit marked visual layers, live cards and presenter captions while the network programme retains them. Source masks, required credits and standby protection remain in both pictures.
 

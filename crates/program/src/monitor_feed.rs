@@ -1,6 +1,35 @@
 //! Authenticated local monitor stream, version 1. All integers and PCM are little endian.
 use std::io::{self, Read};
 pub const VERSION: &str = "orange-monitor-pcm-jpeg/1";
+
+/// A monitor subscription is local and immutable. The original request
+/// omits the tap field and continues to select the dedicated monitor mix.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Tap {
+    #[default]
+    Monitor,
+    Stream,
+    Recording {
+        run: u64,
+        epoch: u64,
+    },
+}
+impl Tap {
+    pub fn recording(status: &serde_json::Value, canvas: crate::canvas::Canvas) -> Option<Self> {
+        let run = status["run"].as_u64()?;
+        let epoch = status["monitor_epoch"].as_u64()?;
+        (run > 0 && epoch > 0 && status["state"] == "recording" && status["canvas"] == canvas.key())
+            .then_some(Self::Recording { run, epoch })
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Monitor => "监听列",
+            Self::Stream => "推流混音",
+            Self::Recording { .. } => "录像混音",
+        }
+    }
+}
 pub const RATE: u32 = crate::signal::SAMPLE_RATE;
 pub const SAMPLES: usize = 1920;
 pub const MAX_JPEG: usize = 48 * 1024;
@@ -55,6 +84,40 @@ impl Block {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn monitor_routes_require_a_current_recording_on_the_selected_canvas() {
+        use crate::canvas::Canvas;
+        use serde_json::json;
+        let status = json!({"state":"recording","run":2,"monitor_epoch":3,"canvas":"portrait"});
+        let expected = Tap::Recording { run: 2, epoch: 3 };
+        assert_eq!(Tap::recording(&status, Canvas::Portrait), Some(expected));
+        assert_eq!(Tap::recording(&status, Canvas::Landscape), None);
+        for state in [
+            "waiting_keyframe",
+            "pausing",
+            "paused",
+            "finishing",
+            "stopped",
+            "failed",
+        ] {
+            let mut value = status.clone();
+            value["state"] = state.into();
+            assert_eq!(Tap::recording(&value, Canvas::Portrait), None);
+        }
+        for field in ["run", "monitor_epoch"] {
+            let mut value = status.clone();
+            value[field] = 0.into();
+            assert_eq!(Tap::recording(&value, Canvas::Portrait), None);
+            value.as_object_mut().unwrap().remove(field);
+            assert_eq!(Tap::recording(&value, Canvas::Portrait), None);
+        }
+        assert_eq!(Tap::default(), Tap::Monitor);
+        let request = serde_json::to_value(expected).unwrap();
+        assert_eq!(serde_json::from_value::<Tap>(request).unwrap(), expected);
+        assert!(serde_json::from_value::<Tap>(json!({"kind":"recording","run":2})).is_err());
+        assert!(serde_json::from_value::<Tap>(json!({"kind":"unknown"})).is_err());
+    }
+
     #[test]
     fn framed_stream_survives_short_reads_and_validates_lengths_before_allocating() {
         let mut pcm = [0; SAMPLES];

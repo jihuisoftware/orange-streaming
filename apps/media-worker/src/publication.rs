@@ -194,7 +194,7 @@ impl Controller {
         if adding
             && !confirmed(
                 permit,
-                Context::read(&crate::snapshot(room, false, None)),
+                Context::read(&crate::snapshot(room, false, None, None)),
                 self.now(),
             )
         {

@@ -21,6 +21,8 @@ mod ducking;
 mod instant;
 #[path = "interrupt.rs"]
 mod interrupt;
+#[path = "taps.rs"]
+mod taps;
 const FREQ: [u32; 3] = [500, 1000, 1500];
 fn exe() -> PathBuf {
     std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")

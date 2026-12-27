@@ -1,8 +1,8 @@
 use crate::microphone::{Input, Microphone};
 use crate::room::{Room, RoomStore};
 use eframe::egui;
-use orange_program::canvas::Canvas;
 use orange_program::signal::TestPattern;
+use orange_program::{canvas::Canvas, monitor_feed::Tap};
 use orange_sessions::Launch;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -77,7 +77,7 @@ enum Action {
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, String, String),
-    Inspect(Canvas, bool),
+    Inspect(Canvas, bool, Option<Tap>),
     Start(
         Vec<(String, Target)>,
         StartSource,
@@ -175,6 +175,12 @@ struct Snapshot {
     session_id: Option<String>,
     #[serde(default)]
     preview: Option<Picture>,
+    #[serde(default)]
+    monitor_routes: u8,
+    #[serde(default)]
+    compare_canvas: Option<Canvas>,
+    #[serde(default)]
+    recording_preview: Value,
     source: String,
     #[serde(default)]
     mode: String,
@@ -187,6 +193,8 @@ struct Snapshot {
 }
 #[derive(Deserialize)]
 struct Picture {
+    #[serde(default)]
+    captured_ms: u64,
     #[serde(default)]
     canvas: Canvas,
     sample_48k: u64,
@@ -218,7 +226,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     value["token"] = token.into();
     writeln!(socket, "{value}")?;
     let mut reply = String::new();
-    BufReader::new(socket.take(128 * 1024)).read_line(&mut reply)?;
+    BufReader::new(socket.take(256 * 1024)).read_line(&mut reply)?;
     let reply: Value =
         serde_json::from_str(&reply).map_err(|_| io::Error::other("无法验证媒体进程响应"))?;
     if let Some(error) = reply["error"].as_str() {
@@ -290,11 +298,20 @@ struct Manager {
 
 impl Manager {
     fn inspect(&self) -> io::Result<Option<Snapshot>> {
-        self.preview(Canvas::default(), true)
+        self.preview(Canvas::default(), true, None)
     }
-    fn preview(&self, canvas: Canvas, want_picture: bool) -> io::Result<Option<Snapshot>> {
+    fn preview(
+        &self,
+        canvas: Canvas,
+        want_picture: bool,
+        compare: Option<(Tap, String)>,
+    ) -> io::Result<Option<Snapshot>> {
         let mut cmd = json!({"command":"snapshot","preview":want_picture});
-        if canvas == Canvas::Portrait {
+        if let Some((tap, session)) = compare {
+            cmd["compare"] = json!(tap);
+            cmd["session_id"] = json!(session);
+        }
+        if canvas == Canvas::Portrait || cmd.get("compare").is_some() {
             cmd["canvas"] = json!(canvas);
         }
         request(self.address, &self.token, cmd)?
@@ -476,7 +493,9 @@ impl Manager {
             Action::Script(id, revision, operation) => {
                 json!({"command":"script","request_id":id,"revision":revision,"operation":operation})
             }
-            Action::Inspect(canvas, picture) => return self.preview(canvas, picture),
+            Action::Inspect(canvas, picture, compare) => {
+                return self.preview(canvas, picture, compare.zip(expected.map(|v| v.0)));
+            }
             Action::Start(targets, source, spec, recording, mix, check) => {
                 return self.start(
                     targets,
@@ -567,6 +586,7 @@ pub struct Relay {
     listening: crate::listening::Panel,
     viewer: crate::viewing::Editor,
     preview_canvas: Canvas,
+    compare: crate::production::monitor::Comparison,
     review_id: Option<u64>,
     review_text: String,
     input: SocketAddr,
@@ -634,7 +654,7 @@ impl Relay {
                 }
             }
         });
-        relay.submit(Action::Inspect(Canvas::default(), true));
+        relay.submit(Action::Inspect(Canvas::default(), true, None));
         Ok(relay)
     }
 
@@ -664,6 +684,7 @@ impl Relay {
             mixer: Default::default(),
             listening: crate::listening::Panel::new(manager.address, manager.token.clone()),
             preview_canvas: Canvas::default(),
+            compare: Default::default(),
             viewer: Default::default(),
             review_id: None,
             review_text: String::new(),
@@ -744,6 +765,12 @@ impl Relay {
                             .or(s.recording_canvas)
                             .unwrap_or_default();
                     }
+                    if self.snapshot.as_ref().and_then(|s| s.session_id.as_ref())
+                        != snapshot.as_ref().and_then(|s| s.session_id.as_ref())
+                    {
+                        self.preview = None;
+                        self.compare = Default::default();
+                    }
                     if let Some(pic) = snapshot.as_ref().and_then(|s| s.preview.as_ref()) {
                         if self.preview.as_ref().is_none_or(|(stamp, tex)| {
                             *stamp != pic.sample_48k
@@ -808,6 +835,7 @@ impl Relay {
             self.submit(Action::Inspect(
                 self.preview_canvas,
                 self.listening.needs_snapshot(),
+                self.compare.request(),
             ));
         }
         ui.ctx().request_repaint_after(if self.busy {
@@ -1249,11 +1277,48 @@ impl Relay {
                         }
                     }
                 });
+                let routes = snapshot.monitor_routes == 1
+                    && snapshot.source == "publishing"
+                    && snapshot
+                        .standby
+                        .and_then(standby::Status::clock_gate)
+                        .is_some();
+                let file = routes
+                    .then(|| Tap::recording(&snapshot.recording, self.preview_canvas))
+                    .flatten();
                 let listening = snapshot.session_id.as_deref().is_some_and(|id| {
+                    let stream = routes
+                        && snapshot
+                            .destinations
+                            .iter()
+                            .any(|d| d.canvas == Some(self.preview_canvas));
+                    self.listening
+                        .select_source(ui, id, self.preview_canvas, stream, file);
                     self.listening
                         .show(ui, store, settings, id, self.preview_canvas)
                 });
-                if !listening && let Some((_, tex)) = &self.preview {
+                self.compare.choose(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    self.preview_canvas,
+                    file.filter(|_| {
+                        snapshot.compare_canvas == Some(self.preview_canvas)
+                            && snapshot.recording["clean"] == true
+                    }),
+                    self.listening.active(),
+                );
+                if !listening
+                    && !self.listening.active()
+                    && let Some((at, tex)) = &self.preview
+                    && snapshot.preview.as_ref().is_some_and(|p| {
+                        p.canvas == self.preview_canvas
+                            && p.sample_48k == *at
+                            && crate::production::monitor::now()
+                                .checked_sub(p.captured_ms)
+                                .is_some_and(|age| age < orange_program::team::PREVIEW_FRESH_MS)
+                    })
+                    && !self.compare.show(ui, *at, tex, &snapshot.recording_preview)
+                {
                     crate::viewing::programme_texture(ui, tex);
                 }
                 crate::production::dashboard::encoders(ui, &snapshot.programme);
