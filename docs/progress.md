@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.123 Rectangular source masks
+
+[Source 3520b8e](https://github.com/jihuisoftware/orange-streaming/commit/3520b8ec4b13cc2bdfb15b0dcfee6bffa18273a3) · [Operator instructions, scope and reproduction](source-masks.md) · [Windows measurements and package hashes](evidence/windows-0.2.123-source-masks.json)
+
+- Studio and room editors now accept up to eight source rectangles per capture, image or MP4 layer. Operators can drag on the composite preview, redraw without first clearing an existing region, edit coordinates, undo and copy masks from other views of the same source. The compositor combines exclusions across repeated sources in the current scene. Source files and shared frames remain intact. Export and team publication guidance warns that packages contain unmasked originals.
+- Geometry tests covered 64 canvas, rotation, mirror, flip and fit combinations. Other cases exercised source resize during motion, a full 96-region scene, camera identity, transparent pixels, missing captures and duplicate video ranges. Rehearsal uses masks from hidden copies without decoding them. A separate scene sharing the same poster retained its own appearance.
+- A synthetic MP4 had a red marker and a changing cyan/white patch. The worker rejected a malformed take, then dissolved to a mirrored layout. At 25 and 30 fps the two loopback receivers and MP4 produced 639 decoded analysis frames. None contained pixels matching the red marker threshold. The public patch continued to change and both connections remained active. This result covers the fixture only. Changes in content, framing and source bindings require fresh inspection.
+- The default suite passed 653 tests with 207 ignored. Twelve selected native Rust tests and four Node tests passed separately, including 15 animated transitions, subtitle timing, keyframes, media fades, preview seeking and 2D/GLB/VRM overlays. Strict Clippy passed on Windows x64 and both Mac targets. Generated the portable directory, x64 MSI and node ZIP. The portable manifest and node executable comparison passed. Physical devices, accounts, endurance, physical multi-node, install, upgrade and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.122 Live timer controls
 
 [Source efe85cc](https://github.com/jihuisoftware/orange-streaming/commit/efe85ccdae3294dd46e0103380a12061322c707b) · [Controls and local reproduction](live-timers.md) · [Windows results and package hashes](evidence/windows-0.2.122-live-timers.json)
