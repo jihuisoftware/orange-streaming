@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.141 Comment shortlists
+
+[Source 7cae0e1](https://github.com/jihuisoftware/orange-streaming/commit/7cae0e1d66cf4c374efd1557f480f4ccd0dbc984) · [Guide and reproduction](comment-shortlists.md) · [Windows measurements and hashes](evidence/windows-0.2.141-comment-shortlists.json)
+
+- An independent studio can prioritise up to 20 viewer questions across YouTube and Twitch. A team can share a separate shortlist per scheduled show. Both desks retain existing expiry, withdrawal and approval rules. Ordering consumes no model allowance and sends no card or speech.
+- The packaged service upgraded a disposable PostgreSQL 17 database from schema 20 to 21 with a pending comment and retained the order across restart. The same exercise passed on a fresh schema 21 database. Back up the team database before upgrading. Rollback requires the previous binaries and their matching backup.
+- Of 2 simultaneous edits to the same order, 1 succeeded. The service rejected a viewer, a different team and a stale generation. After 125 accepted messages the queue stayed at 80 and kept all 3 prioritised rows. Tests verified withdrawal, a ban, expiry, dismissal, a single answer request on retry, cancellation before dispatch, 28 metadata-only edits and complete removal on disconnection.
+- With synthetic comments and local receivers the desktop exercised shortlist ordering, scoped withdrawal and card display across 1218 decoded frames. The Mandarin operator test traced one cancellation, one rejection and one approved answer across 501 frames. All three decoded outputs were silent before approval. The speech test used the local Windows voice service outside the sandbox. PostgreSQL also required a local run outside the sandbox.
+- Windows x64 passed 786 default Rust tests (242 ignored), 4 Node checks and 10 additional integration runs including both database starting versions. Formatting and strict Clippy passed on Windows with cross-target checks for both Mac architectures. The portable build, unsigned MSI and node ZIP were produced and the packaged inventories were verified.
+- Public platform accounts, physical equipment, separate machines, long runs, signing, clean installation and native Mac acceptance remain open.
+
 ## 2026-12-27 · 0.2.140 Live media cues
 
 [Source fd79aa7](https://github.com/jihuisoftware/orange-streaming/commit/fd79aa7230fbb8e065d319025f9c72f23c774c47) · [Guide and reproduction](live-media-cues.md) · [Windows measurements and hashes](evidence/windows-0.2.140-live-media-cues.json)

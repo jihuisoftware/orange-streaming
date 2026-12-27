@@ -1,0 +1,262 @@
+{
+  "schema": 1,
+  "version": "0.2.141",
+  "revision": "7cae0e1d66cf4c374efd1557f480f4ccd0dbc984",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "595470b6b3476dc9f36de534cc366f08bd6a3b3bc2a54f279c8d0bf8afa5e1a4"
+  },
+  "scope": "Windows x64 development host. Private PostgreSQL databases, local HTTP operators, synthetic chat pages, local FFmpeg receivers and a built-in presenter with Windows Mandarin speech. The schema upgrade starts with the 0.2.140 service and a pending message. The separate clean database run starts with 0.2.141. Public platform authorisation and playback, physical nodes, long runs, actual user databases, installation, signing and native macOS execution remain outside this run.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 786,
+      "failed": 0,
+      "ignored": 242
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 10,
+      "database_upgrade": {
+        "passed": 2,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation",
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ]
+      },
+      "database_fresh": {
+        "passed": 1,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ]
+      },
+      "cards": {
+        "passed": 3,
+        "filters": [
+          "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts",
+          "rotate_two_rounds_and_control_a_second_deck_without_restart",
+          "manual_and_moderated_cards_share_the_programme_clock"
+        ]
+      },
+      "speech": {
+        "passed": 4,
+        "filters": [
+          "selected_comment_to_manual_review_speech_and_archive",
+          "explicit_sources_to_operator_review_and_archive",
+          "losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+          "insert_an_approved_product_line_without_a_chat_connection"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "OrangeStreaming-Node-0.2.141-x64.zip": "8a20d3aed99a6498f0c9e2ad8a72f4ec5204bddb13a682d6fc3523929f7121b3",
+    "orange-avatar-worker.exe": "9fcd3efd44ed5407e3a2a3f2360feff9185ed0149a25522b0112f8ee8c1c53a4",
+    "orange-media-worker.exe": "a02cadd313adfd9d2f95d1ca8cb5b89292ff390bca3490b7ef556f13b251a9c1",
+    "portable.json": "b2bee4c3ab3a3ad80c9319aa11e1826c798a060f2d9054e8f6a7907ebb28da0b",
+    "orange-team-server.exe": "5321f9699aeaaa079ae9772253b85af9b6fa546e7f710452cdd38527ac2f3280",
+    "orange-streaming.exe": "991fcaa274138e10c6a0cf3841ddf4117abd5e10b2121e7b85427304ed49d797",
+    "OrangeStreaming-0.2.141-x64.msi": "00e368cda584338b132fd5ff6365cce32a99ccf4fe6a81b00dc02eeef9829127"
+  },
+  "method": "apps/team-server/tests/tenancy/shortlist.rs drives real service processes, races two authorised requests, restarts the service and checks database retention. apps/team-server/src/audience/shortlist_fixture.rs passes generated pages through the collector commit path. No live model runs for the queued team reply. The provider withdrawal cancels it before dispatch. Desktop tests cover merged order, filtering, overload, expiry and removal. The live card trial checks a shortlisted viewer card, programme pixels and withdrawal on two local streams and a recording. The operator trial uses the shortlist controls before manual review. Peak values come from decoded signed 16-bit audio. The three answer outputs are landscape, portrait and recording. The database test appears twice in the integration total because it runs against two different starting schemas.",
+  "upgrade": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 20,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 21,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "fresh": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 21,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 21,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "cards": {
+    "cleared_on_cover": true,
+    "controller_expired": true,
+    "events": 8,
+    "fps": 25,
+    "lost": 0,
+    "model": false,
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 406,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          151,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "retries": 0,
+    "role": false,
+    "shortlist_scoped": true,
+    "starts_48k": [
+      76800,
+      232320,
+      449280,
+      560640
+    ],
+    "tall": {
+      "frames": 406,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          153,
+          46
+        ],
+        [
+          141,
+          66
+        ],
+        [
+          156,
+          45
+        ],
+        [
+          72,
+          67
+        ]
+      ]
+    },
+    "version": "0.2.141",
+    "wide": {
+      "frames": 406,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          151,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "withdrawal_scoped": true
+  },
+  "answers": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14296,
+        "frames": 167,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 167,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 167,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 69120
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.141"
+  }
+}
