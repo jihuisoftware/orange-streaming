@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.150 Layer reuse
+
+[Source 359f744](https://github.com/jihuisoftware/orange-streaming/commit/359f7449c0fcb90536d7aadb219d4206dbda634c) · [Guide and reproduction](layer-reuse.md) · [Windows measurements and hashes](evidence/windows-0.2.150-layer-reuse.json)
+
+- The independent studio and Windows room can add several layers from another scene or duplicate layers in place. The operator can inspect both starting layouts and choose whether to keep individual local capture bindings. The copy keeps stacking order and settings, uses new layer IDs and takes one undo step.
+- Tests covered an omitted mask owner, per-page slideshow exclusions, mask capacity, presenter version conflicts, new media sends, a revoked binding, hidden layers and save, undo and redo in a Windows room. The picker warns when carrying a missing mask would extend coverage to more slideshow pages or existing references. Binding tests used synthetic identities.
+- A 25 fps test took a single local MP4 into a two-view layout using the same file. The largest change in measured RMS level was 0.03%. The 30 fps test disabled the copies’ audio sends. The highest post-cut RMS was 0 on signed 16-bit samples. Both trials held the programme during review, preserved the stream connections and passed a scene package round trip.
+- FFmpeg decoded 705 frames and checked 1203 AAC packets across four local RTMP feeds and two clean MP4 recordings. Both views retained the mask from the omitted layer. No red marker pixels appeared. The stripe appeared on the streams only. The maximum packet timing deviation from nominal cadence was 667 µs.
+- Windows x64 passed 844 default Rust tests (255 ignored), 4 Node tests and 20 additional integration tests. Formatting and strict Clippy passed on Windows and both Mac targets were cross-checked. The portable build, unsigned MSI and node ZIP were produced and checked. Physical device sharing and loss, live providers, endurance, installation, signing and native Mac testing remain open.
+
 ## 2026-12-27 · 0.2.149 Source cropping
 
 [Source 7cf384d](https://github.com/jihuisoftware/orange-streaming/commit/7cf384d1c3d206db02fc9707008ce9848d0b2b04) · [Guide and reproduction](source-cropping.md) · [Windows measurements and hashes](evidence/windows-0.2.149-source-cropping.json)
