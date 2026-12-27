@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.117 Audio coverage at recording boundaries
+
+[Source 85c18b3](https://github.com/jihuisoftware/orange-streaming/commit/85c18b36ef52215e300a282ffa80166d6aad6ec1) · [Operation and regression steps](recording-boundaries.md) · [Before and after measurements](evidence/windows-0.2.117-recording-boundaries.json)
+
+- Normal local shutdown now finishes pending AAC packets for both scene and full-screen presenter programmes. When a recorder pauses or stops separately, the file writer completes only the pending recording mix from a bounded history of already accepted video blocks. The live encoder and RTMP sessions continue. The desktop now distinguishes a pending pause from a completed pause. The byte count and duration stayed stable after the writer confirmed each pause. Supervised lease shutdown and external ingest retain their existing behaviour.
+- Against the 0.2.116 portable worker, the 25 fps private-mix FLV fixture measured audio ending 48.7 ms early on pause, 53.7 ms early on recorder stop and 58.7 ms early on manual session shutdown. The recording-only scene was 58.7 ms short. The baseline runs intentionally failed the new coverage test and are excluded from pass counts.
+- The packaged worker completed three streaming runs, nine recording parts, three continuous receiver files and two local-only recordings. In those 14 files, audio covered the final video frame and extended 128 to 896 samples (2.7 to 18.7 ms) past it. The checker allows up to one AAC unit of padding and 2 ms for timestamp rounding. The highest foreign-frequency amplitude was 13.67 against a threshold of 140. The marker routed only during the pause stayed below the detection threshold in the checked windows.
+- The optimized storage fixture exercised a simulated 3500 ms stall, free-space limits and partial writes. Each receiver decoded 616 frames without reconnecting. The checker verified 13 complete parts and 2 recovery copies from six recording runs.
+- 611 default Rust tests passed, with 197 ignored. Another 8 media tests, 8 desktop tests and one optimized fault-injection test ran explicitly. Four Node tests, the playlist and storage report checks and strict Clippy for Windows and both Apple targets passed. The Windows portable manifest and node executables were verified. The unsigned MSI was built and hashed.
+- Tests used synthetic media and temporary profiles on one Windows PC. Real devices, authorised accounts, sustained operation, installation and native macOS trials remain deferred.
+
 ## 2026-12-27 · 0.2.116 End a show after a finite playlist
 
 [Source eeb2d47](https://github.com/jihuisoftware/orange-streaming/commit/eeb2d47b61625ef1457f3332ea9f602fca64d519) · [Operator guide and test steps](playlist-end.md) · [Timing, recording and package checks](evidence/windows-0.2.116-playlist-end.json)
