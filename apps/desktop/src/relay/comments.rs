@@ -7,6 +7,7 @@ use orange_program::materials::Catalog;
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::mpsc, time::Duration};
 
+mod graphics;
 #[cfg(test)]
 mod tests;
 
@@ -32,13 +33,16 @@ impl Drop for Session {
 // review or withdrawal, even if another desk used the same sequence number.
 type Ack = (u64, u64);
 struct Control {
+    graphics: Option<graphics::Graphics>,
     commands: mpsc::SyncSender<Value>,
     replies: mpsc::Receiver<Result<Ack, &'static str>>,
     accepted: Option<Ack>,
     error: Option<&'static str>,
 }
 impl Control {
-    fn new(address: SocketAddr, token: String, session: String) -> Self {
+    fn new(address: SocketAddr, token: String, session: String, scene: bool) -> Self {
+        let graphics =
+            scene.then(|| graphics::Graphics::new(address, token.clone(), session.clone()));
         let (commands, requests) = mpsc::sync_channel::<Value>(8);
         let (send, replies) = mpsc::channel();
         std::thread::spawn(move || {
@@ -75,6 +79,7 @@ impl Control {
             }
         });
         Self {
+            graphics,
             commands,
             replies,
             accepted: None,
@@ -82,6 +87,12 @@ impl Control {
         }
     }
     fn send(&mut self, cmd: Value) -> bool {
+        if matches!(
+            cmd["command"].as_str(),
+            Some("show_card" | "renew_card" | "hide_card")
+        ) {
+            return self.graphics.as_mut().is_some_and(|g| g.send(cmd));
+        }
         // A removal on another channel can reference an earlier choice.
         // Do not clear the current review while the control thread ignores it.
         let relevant = cmd["command"] != "withdraw_comment"
@@ -115,12 +126,13 @@ impl Snapshot {
             "progress_age_ms":d.progress_age_ms.map(|n|n.saturating_add(age))
         })).collect::<Vec<_>>();
         json!({
-            "session_id":self.session_id,"source":self.source,"mode":self.mode,
+            "session_id":self.session_id,"source":if age<3000{self.source.as_str()}else{"stale"},"mode":self.mode,
+            "card":self.card,
             "room_comments":self.room_comments,
             "manual_answer_version":self.manual_answer_version,"answer_sources_version":self.answer_sources_version,
             "scene":{"version":self.scene["version"],"renderer_pid":self.scene["renderer_pid"],
                 "pending":self.scene["pending"],"host_present":self.scene["host_present"]},
-            "programme":{"renderer_pid":self.programme["renderer_pid"],"rendering":self.programme["rendering"]},
+            "programme":{"renderer_pid":self.programme["renderer_pid"],"rendering":self.programme["rendering"],"profile":self.programme["profile"]},
             "cue":self.cue,"standby":self.standby,"handoff":self.handoff,"destinations":routes
         })
     }
@@ -176,7 +188,8 @@ impl Panel {
                     .then_some((n, d.platform))
                 })
                 .collect::<Vec<_>>();
-            if targets.is_empty() {
+            let graphics = s.mode == "scene" && s.card["room_lease"] == true;
+            if targets.is_empty() && !graphics {
                 return;
             }
             let mut desk =
@@ -188,16 +201,23 @@ impl Panel {
                 } else {
                     catalog_changed = true;
                 }
+            } else if graphics {
+                // A host-free scene has no remote speaker catalogue.
+                // Only locally approved text can be offered for a card.
+                desk.bind_materials(&library.cards);
             }
             self.active = Some(Session {
                 id: id.into(),
                 desk,
-                control: Control::new(self.address, self.token.clone(), id.into()),
+                control: Control::new(self.address, self.token.clone(), id.into(), graphics),
                 catalog_changed,
             });
         }
         let session = self.active.as_mut().unwrap();
         session.control.tick();
+        if let Some(g) = &mut session.control.graphics {
+            g.tick(&s.card);
+        }
         session
             .desk
             .poll(&s.comment_state(), false, |cmd| session.control.send(cmd));
@@ -234,6 +254,34 @@ impl Panel {
             .desk
             .show_with(ui, &s.comment_state(), speaker, |cmd| {
                 session.control.send(cmd)
+            });
+    }
+    pub fn editing_card(&self) -> bool {
+        self.active.as_ref().is_some_and(|v| v.desk.editing_card())
+    }
+    pub fn graphics(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Snapshot,
+        editor: &mut super::scenes::Editor,
+    ) {
+        let Some(session) = self
+            .active
+            .as_mut()
+            .filter(|v| Some(&v.id) == s.session_id.as_ref())
+        else {
+            return;
+        };
+        let Some(control) = session.control.graphics.as_mut() else {
+            return;
+        };
+        if let Some(error) = control.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
+        session
+            .desk
+            .graphics_with(ui, &s.comment_state(), None, editor, |cmd| {
+                control.send(cmd)
             });
     }
     fn answer_editor(&self, ui: &mut egui::Ui, s: &Snapshot, text: &mut String) -> bool {

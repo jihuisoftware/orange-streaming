@@ -117,7 +117,7 @@ impl Editor {
     /// Select an operator-reviewed saved scene. The ordinary editor still
     /// saves and renders the draft before it is eligible for a separate take.
     pub(crate) fn preview_saved(&mut self, expected: &Scene) -> Result<(), &'static str> {
-        if !self.host.independent || self.pending() || self.media.busy() || !self.error.is_empty() {
+        if self.pending() || self.media.busy() || !self.error.is_empty() {
             return Err("请先完成当前场景的编辑、保存或文件操作。");
         }
         if !self.saved.scenes.contains(expected) {

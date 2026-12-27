@@ -53,7 +53,7 @@ fn pump_for(desk: &mut Desk, run: &Run, ms: u64) {
 
 // Inspect the two safe areas independently. The programme is otherwise
 // dark. Count bright glyphs and saturated accents, not just a changed frame.
-pub(in crate::production::chat::cards) fn card_pixels(
+pub(crate) fn card_pixels(
     file: &Path,
     portrait: bool,
     origin: u64,

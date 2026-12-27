@@ -1,5 +1,6 @@
 //! Synthetic provider events enter the same feed receiver used by both
 //! platform adapters. No account or public channel is involved.
+mod graphics;
 use super::super::{Panel, Snapshot};
 use crate::{
     production::tests::{finish, listen, movies, path},
@@ -37,6 +38,7 @@ struct Desk {
     panel: Panel,
     catalog: Catalog,
     draft: String,
+    editor: Option<crate::relay::scenes::Editor>,
 }
 impl Desk {
     fn draw(&mut self, run: &Session, input: Vec<Event>) -> (egui::FullOutput, Option<Action>) {
@@ -56,6 +58,9 @@ impl Desk {
             |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     self.panel.show(ui, &snap, true, None);
+                    if let Some(editor) = &mut self.editor {
+                        self.panel.graphics(ui, &snap, editor);
+                    }
                     if snap.cue["state"] == "awaiting_review" {
                         action = self.panel.review(
                             ui,
@@ -279,6 +284,7 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
         panel: Panel::new(&manager),
         catalog: catalog.clone(),
         draft: String::new(),
+        editor: None,
     };
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);

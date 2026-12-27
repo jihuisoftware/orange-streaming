@@ -375,7 +375,7 @@ impl Desk {
         self.poll(s, run.stopping(), |cmd| run.try_command(cmd));
     }
 
-    pub(super) fn editing_card(&self) -> bool {
+    pub(crate) fn editing_card(&self) -> bool {
         self.cards.editing() || self.polls.reviewing()
     }
     pub(super) fn graphics(
@@ -386,12 +386,23 @@ impl Desk {
         materials: &[orange_program::materials::Card],
         editor: &mut crate::relay::scenes::Editor,
     ) {
-        self.cards.show(ui, &self.sources, s, run, materials);
+        self.graphics_with(ui, s, Some(materials), editor, |cmd| run.try_command(cmd));
+    }
+    pub(crate) fn graphics_with(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Value,
+        materials: Option<&[orange_program::materials::Card]>,
+        editor: &mut crate::relay::scenes::Editor,
+        mut send: impl FnMut(Value) -> bool,
+    ) {
+        let cards = materials.unwrap_or(&self.library.cards);
+        self.cards.show(ui, &self.sources, s, &mut send, cards);
         self.polls.show(
             ui,
             &mut self.sources,
             s,
-            run,
+            &mut send,
             self.cards.can_draft(s),
             editor,
         );

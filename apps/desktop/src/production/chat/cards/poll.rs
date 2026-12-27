@@ -1,6 +1,8 @@
 //! One operator-approved poll at a time. The prompt follows the actual
 //! on-air card. Votes are private to the inbox of each subscribed chat.
-use super::{Preview, Result, Run, Sources, Stamp, connection, egui, json, nonce};
+#[cfg(test)]
+use super::Run;
+use super::{Preview, Result, Sources, Stamp, connection, egui, json, nonce};
 use orange_program::scene::card::{
     Origin,
     poll::{Board, MAX_VOTERS},

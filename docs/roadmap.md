@@ -294,6 +294,8 @@
 
 **0.2.158** · The [Windows room inbox](room-comments.md) shares the independent studio’s comment collectors and shortlist. Each selected reply stays bound to its session, source output and connection. Review requires the original selection to remain available. History retains the source and local answer number.
 
+**0.2.159** · [Windows scene rooms](room-graphics.md) can show announcements, approved product facts and moderated comments. The operator can rehearse the Pet Street poll without a destination, count votes from two connected feeds, preview the winning scene and publish results separately. A missing desk expires the display even if the room keeps streaming.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

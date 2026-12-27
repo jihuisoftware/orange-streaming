@@ -1,5 +1,7 @@
 # Audience polls
 
+The controls below also work in [Windows scene rooms](room-graphics.md) from 0.2.159. Open **直播中控** there.
+
 In the independent studio, ask a question on the programme, count numbered chat replies and review the totals before publishing them. You can also link each choice to a saved scene. When there is a clear winner, a button opens its local preview. A separate operator action takes it to air.
 
 The feature is available in local scene programmes from 0.2.105. It uses the existing [YouTube and Twitch comment connections](../packaging/windows/platforms.md#独立工作台的观看核验与评论). The studio counts the messages it receives. It does not create a poll on the platform, post replies or require a model, virtual presenter or OBS. An external RTMP relay passes the upstream video through unchanged.
@@ -50,7 +52,7 @@ The [poll board](../crates/program/src/scene/card/poll.rs) validates the prompt 
 Run the default regressions with `cargo test --locked --workspace`. For the two opt-in playback checks, build a Windows portable package and use a fresh disposable directory. Adjust the FFmpeg location to your installation.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.158/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.159/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/polls-105).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::poll:: production::tests::audience_poll:: --include-ignored --test-threads=1 --nocapture

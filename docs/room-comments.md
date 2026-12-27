@@ -9,7 +9,7 @@ Orange Streaming 0.2.158 brings the YouTube Live and Twitch inbox to local Windo
 3. Filter by target, name or text. Use **加入候选** to keep questions near the top and **只看候选** to focus on them. The desk holds up to 80 pending comments per source and [20 shortlisted questions](comment-shortlists.md) in total. A question expires after ten minutes. The optional pace filter limits repeated messages from the same account.
 4. Check each channel's status separately. Disconnecting one collector leaves the other collector and the video outputs running. Platform status and connection progress cannot establish what viewers heard or saw.
 
-Reading and sorting a comment does not request a response. On-screen comment cards and polls are available in the independent studio.
+Reading and sorting a comment does not request a response. From 0.2.159 a [Windows scene room](room-graphics.md) also supports moderated on-screen questions and polls.
 
 ## Answer with a presenter
 
@@ -37,7 +37,7 @@ Run in the Windows workspace with the packaged workers, FFmpeg and FFprobe. The 
 cargo test --locked --workspace -q -- room_comments production::chat::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.158/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.159/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $prior = $env:LOCALAPPDATA
 try {

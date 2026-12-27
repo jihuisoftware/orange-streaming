@@ -1,4 +1,4 @@
-//! Live cards belong to the independent scene programme. Text is consumed
+//! Live cards belong to a local scene programme. Text is consumed
 //! on the preparation thread. Only bounded raster images reach the clock.
 mod rotation;
 use crate::{Room, monitor};
@@ -103,12 +103,12 @@ impl Active {
                 .as_ref()
                 .is_some_and(|p| p.summary.counts.is_none())
     }
-    fn online(&self) -> bool {
-        self.origin.is_none_or(Controller::sending)
+    fn online(&self, controller: &Controller) -> bool {
+        self.origin.is_none_or(|o| controller.sending(o))
             && self
                 .poll
                 .as_ref()
-                .is_none_or(|p| p.sources.iter().copied().all(Controller::sending))
+                .is_none_or(|p| p.sources.iter().copied().all(|o| controller.sending(o)))
     }
 }
 
@@ -146,6 +146,9 @@ impl State {
 }
 
 pub struct Controller {
+    // The same wire slots identify output-N in Windows rooms and
+    // target-N in the independent studio. Never probe both namespaces.
+    room_outputs: bool,
     state: Mutex<State>,
     created: Instant,
     preparation: Arc<tokio::sync::Semaphore>,
@@ -153,6 +156,7 @@ pub struct Controller {
 impl Default for Controller {
     fn default() -> Self {
         Self {
+            room_outputs: false,
             state: Default::default(),
             created: Instant::now(),
             preparation: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -160,6 +164,24 @@ impl Default for Controller {
     }
 }
 impl Controller {
+    pub(crate) fn for_local_session(independent: bool) -> Self {
+        Self {
+            room_outputs: !independent,
+            ..Default::default()
+        }
+    }
+    fn destination(&self, origin: Origin) -> String {
+        if self.room_outputs {
+            format!("output-{}", origin.target)
+        } else {
+            origin.destination()
+        }
+    }
+    // A room can keep streaming after the desk closes. Its manual cards
+    // and published results must also expire if the desk disappears.
+    fn needs_renewal(&self, card: &Active) -> bool {
+        self.room_outputs || card.leased()
+    }
     fn fresh(&self, issued_ms: u64) -> bool {
         (self.created.elapsed().as_millis() as u64)
             .checked_sub(issued_ms)
@@ -168,6 +190,7 @@ impl Controller {
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
         let mut value = json!({"revision":s.revision,"now_ms":self.created.elapsed().as_millis() as u64,"last":s.last});
+        value["room_lease"] = self.room_outputs.into();
         value["deck_version"] = json!(1);
         value["poll_version"] = json!(1);
         if let Some(c) = &s.current {
@@ -214,7 +237,7 @@ impl Controller {
             room.config
                 .destinations
                 .iter()
-                .any(|d| d.id == origin.destination() && d.platform.studio_comments())
+                .any(|d| d.id == controller.destination(origin) && d.platform.studio_comments())
         };
         if edit.origin.is_some_and(|o| !eligible(o)) {
             return Err("card source changed");
@@ -278,10 +301,10 @@ impl Controller {
         {
             return Err("card changed");
         }
-        if edit.origin.is_some_and(|o| !Self::sending(o))
+        if edit.origin.is_some_and(|o| !controller.sending(o))
             || poll
                 .as_ref()
-                .is_some_and(|p| !p.sources.iter().copied().all(Self::sending))
+                .is_some_and(|p| !p.sources.iter().copied().all(|o| controller.sending(o)))
         {
             return Err("card source changed");
         }
@@ -342,8 +365,8 @@ impl Controller {
             duration: spec.duration(),
         })
     }
-    fn sending(o: Origin) -> bool {
-        monitor::connection_is_sending(&o.destination(), o.connection)
+    fn sending(&self, o: Origin) -> bool {
+        monitor::connection_is_sending(&self.destination(o), o.connection)
     }
     pub fn update(&self, id: &str, renew: Option<u64>) -> bool {
         let mut s = self.state.lock().unwrap();
@@ -351,7 +374,7 @@ impl Controller {
             return false;
         };
         if let Some(issued) = renew {
-            if !c.leased() || !self.fresh(issued) || c.renewed.elapsed() >= LEASE {
+            if !self.needs_renewal(c) || !self.fresh(issued) || c.renewed.elapsed() >= LEASE {
                 return false;
             }
             // A delayed or replayed heartbeat must not buy another lease.
@@ -403,9 +426,9 @@ impl Controller {
             Some("covered")
         } else if !ready {
             Some("scene_changed")
-        } else if card.leased() && card.renewed.elapsed() >= LEASE {
+        } else if self.needs_renewal(card) && card.renewed.elapsed() >= LEASE {
             Some("controller_lost")
-        } else if !card.online() {
+        } else if !card.online(self) {
             Some("source_lost")
         } else if card.rotation.is_none() && card.images.duration.is_some_and(|n| elapsed >= n) {
             Some("expired")
@@ -453,6 +476,21 @@ impl Controller {
 mod tests {
     use super::*;
     #[test]
+    fn room_cards_resolve_the_exact_destination_namespace() {
+        let slot = Origin {
+            target: 2,
+            connection: 5,
+        };
+        assert_eq!(
+            Controller::for_local_session(true).destination(slot),
+            "target-2"
+        );
+        assert_eq!(
+            Controller::for_local_session(false).destination(slot),
+            "output-2"
+        );
+    }
+    #[test]
     fn duplicate_heartbeats_and_expired_comments_cannot_extend_a_lease() {
         let images = Controller::prepare(
             &Spec {
@@ -464,6 +502,7 @@ mod tests {
         .unwrap();
         let start = Instant::now() - Duration::from_secs(10);
         let controller = Controller {
+            room_outputs: false,
             created: start,
             preparation: Arc::new(tokio::sync::Semaphore::new(1)),
             state: Mutex::new(State {

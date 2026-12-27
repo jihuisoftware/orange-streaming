@@ -198,7 +198,7 @@ impl Panel {
         ui: &mut egui::Ui,
         sources: &mut Sources,
         s: &Value,
-        run: &Run,
+        send: &mut impl FnMut(Value) -> bool,
         ready: bool,
         editor: &mut Editor,
     ) {
@@ -225,7 +225,7 @@ impl Panel {
                     };
                     ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
-                            if let Err(msg) = self.submit(sources, s, |c| run.try_command(c)) {
+                            if let Err(msg) = self.submit(sources, s, &mut *send) {
                                 self.note = msg.into();
                             }
                         } else if ui.button("返回").clicked() {
@@ -250,7 +250,7 @@ impl Panel {
                         } else if !matches!(round.phase, Phase::Posting(_)) {
                             if round.phase == Phase::Open
                                 && ui.button("提前结束投票").clicked()
-                                && let Err(e) = round.finish_early(sources, |c| run.try_command(c))
+                                && let Err(e) = round.finish_early(sources, &mut *send)
                             {
                                 self.note = e.into();
                             }

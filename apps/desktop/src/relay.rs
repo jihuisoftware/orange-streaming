@@ -210,6 +210,8 @@ struct Snapshot {
     #[serde(default)]
     room_comments: Value,
     #[serde(default)]
+    card: Value,
+    #[serde(default)]
     manual_answer_version: Option<u64>,
     #[serde(default)]
     answer_sources_version: Option<u64>,
@@ -318,6 +320,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "dictation expired" | "dictation changed" => {
                 "语音提问已超时或主持状态变化，请重新提问。"
             }
+            "card changed" | "card unavailable" => "场景或信息卡已变化，请重新预览。",
+            "card source changed" => "评论对应线路已变化，请重新选择。",
+            "invalid card" => "信息卡内容或时长不符合要求。",
             "media cue retiring" => "上一次素材定位仍在关闭，请稍后再试",
             "media cue changed" | "media cue unavailable" => "定位或播出素材已改变，请重新核对",
             "media changed" => "媒体播放状态已变化，请刷新后重试",
@@ -1065,6 +1070,14 @@ impl Relay {
                 && (!self.busy || self.inspecting);
             self.comments
                 .show(ui, snapshot, can_select, self.model.last_warm());
+            if source == Source::Scene
+                && let Some(editor) = self.scenes.as_mut()
+                && !self.closing
+                && self.end.is_none()
+            {
+                self.comments.graphics(ui, snapshot, editor);
+            }
+            let reviewing_graphics = self.comments.editing_card();
             crate::production::gestures::script(ui, snapshot.gesture_cue);
             if let (Some(session), Some(gesture)) =
                 (snapshot.session_id.as_deref(), snapshot.gesture)
@@ -1274,7 +1287,7 @@ impl Relay {
                         if let Some(spec) = self.transitions.show(
                             ui,
                             &draft.name,
-                            !self.busy && !pending && action.is_none(),
+                            !self.busy && !pending && !reviewing_graphics && action.is_none(),
                             snapshot.scene.get("transition").is_some(),
                         ) {
                             action = Some(Action::TakeScene(version, draft.clone(), spec));
@@ -1555,6 +1568,7 @@ impl Relay {
                     ""
                 };
                 let automatic = if action.is_none()
+                    && !reviewing_graphics
                     && self.end.is_none()
                     && !self.closing
                     && (!self.busy || self.inspecting)

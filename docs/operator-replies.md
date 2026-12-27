@@ -58,7 +58,7 @@ The [voice worker](../apps/media-worker/src/live_voice.rs) reserves a turn witho
 Run `cargo test --locked --workspace` for the standard regressions. The opt-in [speech fixtures](../apps/desktop/src/production/chat/tests/studio/manual.rs) use local Mandarin synthesis, the built-in duck presenter, a fresh scratch profile, packaged workers and FFmpeg. They need no microphone, platform authorization or model. On Windows, adjust the FFmpeg directory to match your installation.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.158/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.159/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/operator-replies-106).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::tests::studio::manual:: --ignored --test-threads=1 --nocapture

@@ -4,7 +4,9 @@
 pub(crate) mod deck;
 pub(super) mod poll;
 use super::{RowId, Source, connection, now};
-use crate::production::{nonce, worker::Run};
+use crate::production::nonce;
+#[cfg(test)]
+use crate::production::worker::Run;
 use eframe::egui;
 use orange_program::{
     canvas::Canvas,
@@ -19,6 +21,8 @@ use std::{
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, windows))]
+pub(crate) use tests::output::card_pixels;
 
 type Sources = BTreeMap<usize, Source>;
 type Result<T> = std::result::Result<T, &'static str>;
@@ -403,7 +407,7 @@ impl Panel {
         ui: &mut egui::Ui,
         sources: &Sources,
         s: &Value,
-        run: &Run,
+        send: &mut impl FnMut(Value) -> bool,
         materials: &[orange_program::materials::Card],
     ) {
         let card = &s["card"];
@@ -439,14 +443,15 @@ impl Panel {
                     "保持显示".into()
                 };
                 ui.label(format!("{kind} · {state}"));
-                if ui.button("立即撤下").clicked() {
-                    run.send(json!({"command":"hide_card","id":id}));
+                if ui.button("立即撤下").clicked() && !send(json!({"command":"hide_card","id":id}))
+                {
+                    self.message = "控制通路忙，请再次撤下并核对监看。".into();
                 }
             }
         });
         if let Some(label) = match card["last"].as_str() {
             Some("source_lost") => Some("评论推流连接已变化，已撤下"),
-            Some("controller_lost") => Some("评论状态无法续期，已撤下"),
+            Some("controller_lost") => Some("未收到中控续期，信息卡已撤下"),
             Some("scene_changed") => Some("切场期间信息卡未生效，请重新核对"),
             Some("covered") => Some("进入备用时已撤下信息卡"),
             Some("expired") => Some("信息卡已到时"),
@@ -501,7 +506,7 @@ impl Panel {
             });
         if !open {
             self.draft = None;
-        } else if confirm && let Err(msg) = self.submit(sources, s, |cmd| run.try_command(cmd)) {
+        } else if confirm && let Err(msg) = self.submit(sources, s, send) {
             self.message = msg.into();
         }
     }

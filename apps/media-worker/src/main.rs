@@ -1920,13 +1920,12 @@ async fn worker() -> io::Result<()> {
     }
     let room = Arc::new(Room {
         gestures: Default::default(),
-        cards: (independent()
-            && !supervised
+        cards: (!supervised
             && config.session.is_some()
             && config.scene.is_some()
             && !config.preview_only()
             && config.control_token.is_some())
-        .then(cards::Controller::default),
+        .then(|| cards::Controller::for_local_session(independent())),
         end_timer: history
             .as_ref()
             .filter(|_| !supervised && !config.preview_only() && config.control_token.is_some())

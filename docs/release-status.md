@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.158 交付状态
+# Orange Streaming · 0.2.159 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.159 adds [cards and polls to Windows scene rooms](room-graphics.md). Operators can display a product note, review a viewer question, rehearse a poll in a local recording and preview the leading scene. The feature shares the existing scene format and database schema. Live provider and viewer checks remain open.
 
 Version 0.2.158 adds [YouTube and Twitch moderation to Windows rooms](room-comments.md). The desk can filter and shortlist comments without a presenter. A live presenter can read an approved operator reply or a reviewed model draft. Real channel trials remain open. No room or database migration is required.
 
