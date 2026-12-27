@@ -1,0 +1,411 @@
+{
+  "schema": 1,
+  "version": "0.2.148",
+  "revision": "586ac21344700d828f356b417e1ebd38ec6a1676",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host. Pointer events in the desktop test build, the packaged media worker, synthetic images and isolated loopback FFmpeg receivers. No production channels, physical input tests, long runs, installer execution or native Mac testing.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 827,
+      "failed": 0,
+      "ignored": 253
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 18,
+      "studio": {
+        "passed": 7,
+        "filters": [
+          "canvas_placement_stays_private_until_a_preloaded_take",
+          "independent_dual_output",
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "clean_view_recording_only_reopens_with_the_same_private_picture",
+          "rehearse_a_poll_without_destinations_and_end_it_early",
+          "independent_portable_assets"
+        ]
+      },
+      "media": {
+        "passed": 11,
+        "filters": [
+          "gestures::presenter_gestures",
+          "layer_mix::",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "host::renderer_loss_only_removes_the_actor_while_video_and_music_continue",
+          "transitions::motion::",
+          "routing::taps::",
+          "clean::clean_view_isolates",
+          "effects::blackout::",
+          "standby::emergency_covers_both_outputs_recording_and_monitor_until_confirmed"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "OrangeStreaming-0.2.148-x64.msi": "3474b18e4c6aac337e324671384c95d115f9a0555ceab64957f6d93951b88ca0",
+    "orange-avatar-worker.exe": "7d4183977131901e1ca7ff1238035bdaa6a787238ba53075756f0a26e72e9d74",
+    "orange-media-worker.exe": "f57c49b0bb4d423ab7bfcaec91e342a5423818cbb1f15a696843635e7c6842e1",
+    "portable.json": "ab4d3366ff1154e99a7ba064980c461f8febf1fd47ad2ef070bc71b37be0b8a3",
+    "orange-team-server.exe": "54eaf5b16ae08cfae2db1a1710ddfac4b33b300178c15b7db165bf8ed30a3b8a",
+    "OrangeStreaming-Node-0.2.148-x64.zip": "5a182e25e58ea53ad34c91139ab759fdc53c210e44114d05fdfd7eec521a92b5",
+    "orange-streaming.exe": "f793b9ff2b4fe6f6375e84f9ba5c8a8201a75a7d2b312b9ed2055b346a262f3a"
+  },
+  "method": "apps/desktop/src/production/tests/placement.rs drives the draft editor at 25 and 30 fps. The scene starts solid red. The test attempts F9 during an uncommitted corner drag, releases, resizes and aligns the portrait layout separately, checks saved bounds after serialization, preloads the next scene and confirms a cut. Compare decoded RGB frames in order from the landscape and portrait RTMP receivers and the clean landscape MP4. The cut index follows the programme sample minus the connection origin at 48 kHz. Frames before the cut must be red and contain no green. Every later frame must have the green rectangle at the edited position with a maximum tolerance of one pixel at the listed reduced scale. Guide colour counts use blue above 145 or both red above 145 and green above 130 on the synthetic palette. Packet timing measures maximum absolute deviation from nominal video and AAC cadence relative to the first packet in each track. The totals cover only these six outputs. Motion, automatic switching and clean recording reattachment are separate regression tests.",
+  "totals": {
+    "frames": 666,
+    "aac_packets": 1140,
+    "guide_colour_pixels": 0,
+    "max_edge_error": 0,
+    "max_pts_error_us": 667
+  },
+  "placements": [
+    {
+      "clean_recording": true,
+      "connections_kept": true,
+      "cut_48k": 105600,
+      "during_drag_take_blocked": true,
+      "fps": 25,
+      "landscape": {
+        "h": 300,
+        "w": 700,
+        "x": 200,
+        "y": 200
+      },
+      "outputs": [
+        {
+          "aac_packets": 190,
+          "expected_edges": [
+            64,
+            36,
+            288,
+            90
+          ],
+          "first_new_frame": 55,
+          "frames": 101,
+          "guide_colour_pixels": 0,
+          "max_edge_error": 0,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "portrait": false,
+          "scaled_size": [
+            320,
+            180
+          ]
+        },
+        {
+          "aac_packets": 190,
+          "expected_edges": [
+            72,
+            32,
+            162,
+            192
+          ],
+          "first_new_frame": 55,
+          "frames": 101,
+          "guide_colour_pixels": 0,
+          "max_edge_error": 0,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "portrait": true,
+          "scaled_size": [
+            180,
+            320
+          ]
+        },
+        {
+          "aac_packets": 190,
+          "expected_edges": [
+            64,
+            36,
+            288,
+            90
+          ],
+          "first_new_frame": 55,
+          "frames": 101,
+          "guide_colour_pixels": 0,
+          "max_edge_error": 0,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "portrait": false,
+          "scaled_size": [
+            320,
+            180
+          ]
+        }
+      ],
+      "portrait": {
+        "h": 500,
+        "w": 500,
+        "x": 400,
+        "y": 100
+      },
+      "preload_consumed": true,
+      "preview_held": true
+    },
+    {
+      "clean_recording": true,
+      "connections_kept": true,
+      "cut_48k": 104000,
+      "during_drag_take_blocked": true,
+      "fps": 30,
+      "landscape": {
+        "h": 300,
+        "w": 700,
+        "x": 200,
+        "y": 200
+      },
+      "outputs": [
+        {
+          "aac_packets": 190,
+          "expected_edges": [
+            64,
+            36,
+            288,
+            90
+          ],
+          "first_new_frame": 65,
+          "frames": 121,
+          "guide_colour_pixels": 0,
+          "max_edge_error": 0,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "portrait": false,
+          "scaled_size": [
+            320,
+            180
+          ]
+        },
+        {
+          "aac_packets": 190,
+          "expected_edges": [
+            72,
+            32,
+            162,
+            192
+          ],
+          "first_new_frame": 65,
+          "frames": 121,
+          "guide_colour_pixels": 0,
+          "max_edge_error": 0,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "portrait": true,
+          "scaled_size": [
+            180,
+            320
+          ]
+        },
+        {
+          "aac_packets": 190,
+          "expected_edges": [
+            64,
+            36,
+            288,
+            90
+          ],
+          "first_new_frame": 65,
+          "frames": 121,
+          "guide_colour_pixels": 0,
+          "max_edge_error": 0,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "portrait": false,
+          "scaled_size": [
+            320,
+            180
+          ]
+        }
+      ],
+      "portrait": {
+        "h": 500,
+        "w": 500,
+        "x": 400,
+        "y": 100
+      },
+      "preload_consumed": true,
+      "preview_held": true
+    }
+  ],
+  "regression": {
+    "motion": [
+      {
+        "changed_key_rejected": true,
+        "duplicate_accepted_once": true,
+        "fps": 25,
+        "preload_hold_ms": 900,
+        "receivers": [
+          {
+            "counts": [
+              32,
+              8,
+              20,
+              35,
+              8,
+              26
+            ],
+            "frames": 134,
+            "max_edge_error_px": 0.6133333333333297,
+            "max_luma_error": 1,
+            "portrait": false
+          },
+          {
+            "counts": [
+              32,
+              8,
+              20,
+              35,
+              8,
+              26
+            ],
+            "frames": 134,
+            "max_edge_error_px": 0.6000000000000085,
+            "max_luma_error": 1.4000000000000057,
+            "portrait": true
+          }
+        ],
+        "recording": {
+          "counts": [
+            32,
+            8,
+            20,
+            35,
+            8,
+            26
+          ],
+          "frames": 134,
+          "max_edge_error_px": 0.6000000000000085,
+          "max_luma_error": 1.4000000000000057,
+          "portrait": true
+        },
+        "round_trip": true,
+        "same_connections": true,
+        "take_samples_48k": [
+          48000,
+          172800,
+          207360
+        ]
+      },
+      {
+        "changed_key_rejected": true,
+        "duplicate_accepted_once": true,
+        "fps": 30,
+        "preload_hold_ms": 900,
+        "receivers": [
+          {
+            "counts": [
+              37,
+              10,
+              24,
+              42,
+              9,
+              31
+            ],
+            "frames": 159,
+            "max_edge_error_px": 0.6604444444444368,
+            "max_luma_error": 1.7500000000000995,
+            "portrait": false
+          },
+          {
+            "counts": [
+              37,
+              10,
+              24,
+              42,
+              9,
+              31
+            ],
+            "frames": 159,
+            "max_edge_error_px": 0.6373333333333164,
+            "max_luma_error": 2.215094444444418,
+            "portrait": true
+          }
+        ],
+        "recording": {
+          "counts": [
+            37,
+            10,
+            24,
+            42,
+            9,
+            31
+          ],
+          "frames": 159,
+          "max_edge_error_px": 0.6373333333333164,
+          "max_luma_error": 2.215094444444418,
+          "portrait": true
+        },
+        "round_trip": true,
+        "same_connections": true,
+        "take_samples_48k": [
+          46400,
+          171200,
+          204800
+        ]
+      }
+    ],
+    "automatic": [
+      {
+        "fps": 25,
+        "same_connections": true,
+        "skipped_frames": [
+          0,
+          0
+        ],
+        "events": 6,
+        "media_samples": 231840
+      },
+      {
+        "fps": 30,
+        "same_connections": true,
+        "skipped_frames": [
+          0,
+          0
+        ],
+        "events": 6,
+        "media_samples": 231840
+      }
+    ],
+    "clean": {
+      "encoder_count": 1,
+      "frames": 43,
+      "next_run_default": true,
+      "portrait": true,
+      "reattached": true,
+      "sealed": true
+    }
+  }
+}

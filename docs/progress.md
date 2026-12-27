@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.148 Canvas editing
+
+[Source 586ac21](https://github.com/jihuisoftware/orange-streaming/commit/586ac21344700d828f356b417e1ebd38ec6a1676) · [Guide and reproduction](canvas-editing.md) · [Windows measurements and hashes](evidence/windows-0.2.148-canvas-editing.json)
+
+- The studio and Windows room support corner and edge resizing, proportional corner drags, snapping and alignment. Optional frames mark 5% or 10% margins. The editor previews provisional placement on a copy. Release commits one change to the current canvas or motion key. Escape cancels it. The stored scene format stays unchanged.
+- The pointer tests found that changing the editor controls during a drag could move the preview and interrupt an edit. Moving the panel now keeps the drag active. Resizing the preview cancels it to avoid applying the wrong offset. Tests cover cancellation, undo, a changed motion target, locked layers, modifier keys and independent orientations.
+- At 25 and 30 fps a take attempted during the resize left the original scene live. Each run preloaded the finished draft and took it once. Both local RTMP feeds and the clean MP4 changed on the expected frame. Across six outputs FFmpeg decoded 666 frames and checked 1140 AAC packets. Maximum box edge error was 0 px at 320 × 180 or 180 × 320. No decoded pixels matched the guide colour test. Maximum packet time deviation from the expected cadence was 667 µs.
+- Windows x64 passed 827 default Rust tests (253 ignored), 4 Node tests and 18 additional integration tests. Regressions covered animated and masked layers, presenter rendering, automation, clean recording and standby. Formatting and strict Clippy passed on Windows and both Mac targets were cross-checked.
+- Built and checked the Windows portable package, unsigned MSI and node ZIP. Physical capture, platform playback, extended runs, installation, signing and native macOS execution remain open.
+
 ## 2026-12-27 · 0.2.147 Reuse programme versions
 
 [Source b2a1250](https://github.com/jihuisoftware/orange-streaming/commit/b2a12509daba3cad37e8bbf92de3b72ff23e1101) · [Guide and reproduction](programme-versions.md) · [Windows measurements and hashes](evidence/windows-0.2.147-programme-versions.json)
