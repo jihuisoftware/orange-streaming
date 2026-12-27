@@ -750,6 +750,15 @@ impl History {
                         } else {
                             ui.weak("素材定位记录不可读");
                         }
+                    } else if kind == "media_fade" {
+                        if let Ok(event) =
+                            serde_json::from_str::<orange_program::mix::media_fade::Event>(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("素材淡变记录不可读");
+                        }
                     } else if kind == "layer_mix" {
                         if let Ok(event) = serde_json::from_str::<
                             orange_program::scene::live_layers::Event,
@@ -838,6 +847,7 @@ fn label(value: &str) -> &str {
         "presenter_gesture" => "形象动作",
         "media_cue" => "素材定位",
         "layer_mix" => "现场图层",
+        "media_fade" => "素材淡变",
         "slideshow" => "图片轮播",
         "scene_text" => "播出文字",
         "scene_timer" => "画面计时器",

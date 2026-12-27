@@ -39,7 +39,7 @@ The [operator guide](../packaging/windows/studio.md#直播信息卡) includes th
 Use a local FFmpeg installation and a new scratch directory. The fixture supplies synthetic messages, a dark test scene and two loopback RTMP receivers. It does not contact either platform or require AI.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.150/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.151/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/cards-102).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::tests:: --include-ignored --test-threads=1 --nocapture

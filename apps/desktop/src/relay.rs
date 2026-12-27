@@ -62,6 +62,7 @@ enum Action {
     Gesture(orange_program::gesture::Edit),
     EndTimer(orange_program::end_timer::Edit),
     LayerMix(orange_program::scene::live_layers::Edit),
+    MediaFade(orange_program::mix::media_fade::Edit),
     Slideshow(orange_program::scene::slideshow::Edit),
     SceneText(orange_program::scene::live_text::Edit),
     SceneTimer(orange_program::scene::timer::live::Edit),
@@ -167,6 +168,8 @@ struct Snapshot {
     host: Value,
     #[serde(default)]
     mix: Value,
+    #[serde(default)]
+    media_fade: Value,
     #[serde(default)]
     recording: Value,
     #[serde(default)]
@@ -278,6 +281,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "invalid scene text" => "无法生成新文字，请检查字数、行数和字体支持",
             "scene text changed" | "scene text unavailable" => {
                 "播出文字或场景已变化，请核对节目监看后重试"
+            }
+            "invalid media fade" | "media fade changed" | "media fade unavailable" => {
+                "素材音量或备用状态已变化，请核对后重试"
             }
             "invalid layer mix" | "layer mix changed" | "layer mix unavailable" => {
                 "现场图层已变化或不可调整，请重新核对"
@@ -477,6 +483,7 @@ impl Manager {
         let mut message = match action {
             Action::Gesture(edit) => json!({"command":"presenter_gesture","edit":edit}),
             Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
+            Action::MediaFade(edit) => json!({"command":"media_fade","edit":edit}),
             Action::Slideshow(edit) => json!({"command":"slideshow","edit":edit}),
             Action::SceneText(edit) => json!({"command":"scene_text","edit":edit}),
             Action::SceneTimer(edit) => json!({"command":"scene_timer","edit":edit}),
@@ -586,6 +593,7 @@ pub struct Relay {
     timer: crate::production::end_timer::Panel,
     media_desk: crate::production::media_desk::Panel,
     layer_mix: crate::production::scene_levels::Panel,
+    media_fade: crate::production::media_fade::Panel,
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
     scene_timers: crate::production::scene_timers::Panel,
@@ -688,6 +696,7 @@ impl Relay {
             timer: Default::default(),
             media_desk: crate::production::media_desk::Panel::expanded(),
             layer_mix: Default::default(),
+            media_fade: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
@@ -1081,6 +1090,15 @@ impl Relay {
                     !self.busy && !self.closing && self.end.is_none() && action.is_none(),
                 ) {
                     action = Some(Action::SceneTimer(edit));
+                }
+                if let Some(edit) = self.media_fade.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &snapshot.media_fade,
+                    snapshot.standby.and_then(standby::Status::clock_gate),
+                    !self.busy && !self.closing && self.end.is_none() && action.is_none(),
+                ) {
+                    action = Some(Action::MediaFade(edit));
                 }
                 if let Some(edit) = self.layer_mix.show(
                     ui,

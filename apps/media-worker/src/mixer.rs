@@ -3,7 +3,9 @@
 mod clock;
 mod switching;
 use orange_capture::audio::{Kind, Track};
-use orange_program::mix::{InputBlock, Levels, Meter, Mix, Outputs, Router};
+use orange_program::mix::{
+    InputBlock, Levels, MediaBuses, Meter, Mix, Outputs, Router, media_fade,
+};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 pub(crate) use switching::Port;
@@ -22,6 +24,7 @@ struct State {
 }
 pub struct Mixer {
     state: Mutex<State>,
+    media_fade: Mutex<media_fade::Controller>,
     scope: Option<orange_capture::Scope>,
     history: Option<orange_sessions::Reporter>,
 }
@@ -39,6 +42,7 @@ pub struct Sources<'a> {
 impl Mixer {
     pub fn new(config: Option<&Mix>) -> Self {
         Self {
+            media_fade: Default::default(),
             state: Mutex::new(State {
                 version: 0,
                 applied: None,
@@ -101,6 +105,24 @@ impl Mixer {
         s.inputs.cancel();
         s.levels = levels;
         Ok(s.version)
+    }
+    pub fn request_fade(&self, edit: media_fade::Edit, gate: u64) -> Result<u64, &'static str> {
+        self.media_fade.lock().unwrap().request(edit, gate)
+    }
+    pub fn fade_status(&self) -> media_fade::Status {
+        self.media_fade.lock().unwrap().snapshot()
+    }
+    pub fn fade_media<const N: usize>(
+        &self,
+        sample: u64,
+        gate: Option<u64>,
+        buses: &mut MediaBuses<N>,
+    ) {
+        let (block, event) = self.media_fade.lock().unwrap().advance::<N>(sample, gate);
+        block.apply(buses);
+        if let (Some(event), Some(history)) = (event, &self.history) {
+            history.observe(&json!({"media_fade_event":event}));
+        }
     }
     pub fn disconnect(&self) -> u64 {
         let mut s = self.state.lock().unwrap();
@@ -376,6 +398,46 @@ mod tests {
             inputs.mix_scene(3840, &bed, &voice).stream.pcm,
             [6000; SAMPLES]
         );
+    }
+
+    #[test]
+    fn media_fade_scales_only_the_scene_bed_before_the_existing_routes() {
+        let mixer = Mixer::new(None);
+        let mut s = mixer.open(None);
+        let mut levels = Levels::default();
+        levels.routes.recording.presenter = false;
+        levels.routes.monitor.programme = false;
+        levels.programme.percent = 50;
+        mixer.set(0, levels).unwrap();
+        let edit = media_fade::Edit {
+            revision: 0,
+            gate: 8,
+            fade_ms: 0,
+            targets: media_fade::Targets {
+                stream: Some(0),
+                recording: Some(25),
+                monitor: Some(100),
+            },
+        };
+        mixer.request_fade(edit, 8).unwrap();
+        let mut bed = [[16000; SAMPLES]; 3];
+        let role = [3000; SAMPLES];
+        mixer.fade_media(1920, Some(8), &mut bed);
+        let out = s.mix_scene(1920, &bed, &role);
+        assert_eq!(out.stream.pcm, role);
+        assert_eq!(out.recording.pcm, [2000; SAMPLES]);
+        assert_eq!(out.monitor.pcm, role);
+        assert!(out.stream.role_enabled && !out.recording.role_enabled);
+        assert_eq!(mixer.snapshot()["version"], 1);
+        levels.mute_all = true;
+        mixer.set(1, levels).unwrap();
+        let mut bed = [[16000; SAMPLES]; 3];
+        mixer.fade_media(3840, Some(8), &mut bed);
+        let out = s.mix_scene(3840, &bed, &role);
+        for lane in [out.stream, out.recording, out.monitor] {
+            assert_eq!(lane.pcm, [0; SAMPLES]);
+        }
+        assert_eq!(mixer.fade_status().lanes[1].target, media_fade::FULL / 4);
     }
 
     #[test]

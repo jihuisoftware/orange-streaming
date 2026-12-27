@@ -14,6 +14,8 @@ mod host;
 mod layer_reuse;
 #[cfg(any(windows, target_os = "macos"))]
 mod listening;
+#[cfg(any(windows, target_os = "macos"))]
+mod media_fade;
 mod passthrough;
 mod placement;
 mod preload;

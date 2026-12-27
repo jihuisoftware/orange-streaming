@@ -94,6 +94,9 @@ enum Command {
     MediaCue {
         edit: orange_program::scene::media::cue::Edit,
     },
+    MediaFade {
+        edit: orange_program::mix::media_fade::Edit,
+    },
     LayerMix {
         edit: orange_program::scene::live_layers::Edit,
     },
@@ -364,6 +367,9 @@ fn snapshot(
         s["mix"] = room.mixer.snapshot();
         s["mix"]["switchable"] = room.local_standby.into();
     }
+    if room.local_standby && room.scenes.is_some() {
+        s["media_fade"] = serde_json::json!(room.mixer.fade_status());
+    }
     if let Some(cue) = room.gestures.cue() {
         s["gesture_cue"] = serde_json::json!(cue);
     }
@@ -459,6 +465,7 @@ fn control(
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
             | Command::PresenterGesture { .. }
+            | Command::MediaFade { .. }
             | Command::LayerMix { .. }
             | Command::MediaCue { .. }
             | Command::Slideshow { .. }
@@ -577,6 +584,17 @@ fn control(
             match result {
                 Ok(revision) => serde_json::json!({"gesture_revision":revision}),
                 Err(err) => serde_json::json!({"error":err}),
+            }
+        }
+        Command::MediaFade { edit } => {
+            let result = standby_permit
+                .as_ref()
+                .filter(|_| room.local_standby && room.scenes.is_some() && !*stop.borrow())
+                .ok_or("media fade unavailable")
+                .and_then(|permit| room.mixer.request_fade(edit, permit.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"media_fade_revision":revision}),
+                Err(error) => serde_json::json!({"error":error}),
             }
         }
         Command::LayerMix { edit } => {

@@ -829,6 +829,12 @@ async fn broadcast_scene<const N: usize>(
             s.commit_slides(&mut programme.current, sample, gate);
         }
         programme.sample_media(room.scenes.as_ref(), sample, &mut pcm, delay);
+        // One gain per bus after media timing and scene crossfade. Microphone,
+        // desktop and speech signals join later in the normal router.
+        if room.local_standby && room.scenes.is_some() {
+            let gate = (!standby.active).then(|| standby.revision());
+            room.mixer.fade_media(sample, gate, &mut pcm);
+        }
         if standby.active {
             opening = None;
             inputs.silence();

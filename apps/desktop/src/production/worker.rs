@@ -215,6 +215,9 @@ impl Connection {
                 Some("media changed" | "media cue changed" | "media cue unavailable") => {
                     "定位或播出素材已改变，请重新核对"
                 }
+                Some("invalid media fade" | "media fade changed" | "media fade unavailable") => {
+                    "素材音量或备用状态已变化，请核对后重试"
+                }
                 Some("invalid layer mix" | "layer mix changed" | "layer mix unavailable") => {
                     "现场图层已变化或不可调整，请重新核对"
                 }

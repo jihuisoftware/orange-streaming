@@ -14,6 +14,7 @@ pub(crate) mod gestures;
 pub(crate) mod host;
 pub(crate) mod inputs;
 pub(crate) mod media_desk;
+pub(crate) mod media_fade;
 pub(crate) mod monitor;
 pub(crate) mod playlist;
 mod preload;
@@ -140,6 +141,7 @@ pub(crate) struct Panel {
     timer: end_timer::Panel,
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
+    media_fade: media_fade::Panel,
     slides: slideshow::Panel,
     scene_text: scene_text::Panel,
     scene_timers: scene_timers::Panel,
@@ -297,6 +299,7 @@ impl Panel {
             timer: Default::default(),
             media_desk: Default::default(),
             layer_mix: Default::default(),
+            media_fade: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
@@ -1456,6 +1459,15 @@ impl Panel {
             !self.ending && !run.stopping(),
         ) {
             run.send(command.message());
+        }
+        if let Some(edit) = self.media_fade.show(
+            ui,
+            s["session_id"].as_str(),
+            &s["media_fade"],
+            text_gate,
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(json!({"command":"media_fade","edit":edit}));
         }
         if let Some(edit) = self.layer_mix.show(
             ui,

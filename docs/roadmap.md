@@ -278,6 +278,8 @@
 
 **0.2.150** · [Layer reuse](layer-reuse.md) copies a selection from another scene or the current one. The editor keeps both layouts, stacking order, masks and media references. Operators can silence the new media layers and explicitly choose individual local device bindings. The group adds one undo step.
 
+**0.2.151** · [Live media fades](live-media-fades.md) use the 48 kHz programme clock. Stream, recording and monitor can follow separate envelopes. Cuts and desktop reattachment retain the current values. Existing faders, route switches and the emergency mute still apply.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

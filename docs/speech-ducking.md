@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.126 can lower a background source while a person or a virtual presenter speaks. This works in local scene programmes with a microphone alone, a presenter alone or both. The [independent desk](sound-desk.md) and the Windows room mixer share the same controls. An external RTMP relay retains the original audio.
 
+For a manual change across scenes, use [live media fades](live-media-fades.md). Automatic speech ducking can reduce the level further.
+
 ## Choose a mix
 
 1. Open **调音台** in the independent studio or **节目混音** in a Windows scene room. Enable **讲话时自动压低背景音**. It starts off. The switch leaves device selection, mute and send controls unchanged.
@@ -38,7 +40,7 @@ cargo test --locked --workspace --lib -- mix::
 cargo test --locked --workspace --bin orange-streaming -- ducking --nocapture
 cargo test --locked --workspace --bin orange-media-worker -- ducking_settings
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.150/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.151/orange-media-worker.exe).Path
 cargo test --locked --workspace --test interop -- routing::ducking:: host::mixed_speech_live_faders_and_ducking_in_aac routing::mixed_speech_switches_between_stream_and_recording_while_monitor_solos routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects host::mixed_speech_stops_on_interrupt_and_cut_while_music_continues --ignored --test-threads=1 --nocapture
 ```
 
