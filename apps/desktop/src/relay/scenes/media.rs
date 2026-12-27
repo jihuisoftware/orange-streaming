@@ -170,6 +170,25 @@ impl Media {
             if ui
                 .add_enabled(
                     !self.busy() && deck.scenes.len() < MAX_SCENES,
+                    egui::Button::new("添加动效示例"),
+                )
+                .on_hover_text("橘色日出 · 静音暖场，分别设置横竖屏动效，无需摄像头。")
+                .clicked()
+            {
+                self.transfer_task(ui.ctx(), |store| {
+                    let data = include_bytes!(concat!(
+                        env!("CARGO_MANIFEST_DIR"),
+                        "/../../assets/templates/OrangeDawn.orange-scene"
+                    ));
+                    store?
+                        .import_scene_from(&data[..])
+                        .map(Transfer::Imported)
+                        .map(Some)
+                });
+            }
+            if ui
+                .add_enabled(
+                    !self.busy() && deck.scenes.len() < MAX_SCENES,
                     egui::Button::new("导入场景包"),
                 )
                 .clicked()
@@ -361,6 +380,11 @@ impl Media {
                             clip.subtitles = None;
                             clip.fades = Default::default();
                             self.notice = "已更换媒体，原有播放区间、淡入淡出和字幕已移除。".into();
+                        }
+                        if !file.format.video() && !l.motion.empty() {
+                            self.notice =
+                                "已换成音频，原有选段、字幕、淡化和画面动效已移除。".into();
+                            l.motion = Default::default();
                         }
                         clip.file = file;
                         return Some(id);

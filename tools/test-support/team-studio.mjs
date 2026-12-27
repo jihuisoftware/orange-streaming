@@ -28,7 +28,10 @@ function build(args) {
         return binaries.get(name);
     };
 }
-const release = build(["build","--release","-p","orange-team-server","-p","orange-avatar-worker","-p","orange-media-worker","-p","orange-streaming"]);
+const server = process.env.ORANGE_TEST_TEAM_SERVER
+    ? resolve(process.env.ORANGE_TEST_TEAM_SERVER)
+    : build(["build","--release","-p","orange-team-server","-p","orange-avatar-worker","-p","orange-media-worker","-p","orange-streaming"])("orange-team-server");
+assert.ok(existsSync(server), "Missing team server executable");
 const test = build(["test","--workspace","--no-run","--bin","orange-streaming","--test","tenancy"]);
 const env = { ...process.env };
 for (const key of Object.keys(env)) {
@@ -36,7 +39,7 @@ for (const key of Object.keys(env)) {
 }
 env.ORANGE_TEST_PG_BIN = pg;
 env.ORANGE_TEST_DESKTOP_PANEL = test("orange-streaming");
-env.ORANGE_TEST_TEAM_SERVER = release("orange-team-server");
+env.ORANGE_TEST_TEAM_SERVER = server;
 env.NO_PROXY = "localhost,127.0.0.1";
 const log = execFileSync(test("tenancy"), ["postgres_membership_revocation_and_draft_isolation",
     "--ignored","--exact","--nocapture","--test-threads=1"], { env, encoding:"utf8", maxBuffer:4*1024*1024 });
@@ -49,7 +52,8 @@ assert.equal(report.original.started,false);
 assert.equal(report.original.rooms,2);
 assert.equal(report.original.primary_layers,7);
 assert.equal(report.original.primary_media,1);
-assert.ok(report.original.standby_layers > 0);
+assert.equal(report.original.standby_layers,12);
+assert.equal(report.original.animated_standby_layers,11);
 assert.match(report.original.actor,/^[a-f0-9]{64}$/);
 assert.ok(report.cancelled_before_creation && report.wrong_size_rejected && report.credentials_absent);
 writeFileSync(output, JSON.stringify(report,null,2)+"\n", {flag:"wx"});

@@ -1,3 +1,5 @@
+#[path = "motion.rs"]
+mod motion;
 use super::media::amplitude;
 use super::pattern::{start_executable, wait_exit};
 use super::*;

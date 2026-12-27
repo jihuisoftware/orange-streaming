@@ -1,6 +1,7 @@
 mod subtitles;
 use super::capture::Frames;
 use super::effects::{Edge, Effects, Filter, Rotation};
+use super::motion::{Clock, Track};
 use super::{Canvas, Input, Layout, Pictures, SCALE, Scene, TestPattern};
 use image::RgbaImage;
 use std::sync::Arc;
@@ -17,7 +18,11 @@ struct Draw {
     filter: Option<Box<Filter>>,
     mask: Vec<Edge>,
     hide_missing: bool,
-    live: Option<(u32, Layout, bool)>,
+    live: Option<u32>,
+    layout: Layout,
+    placed: super::Rect,
+    motion: Option<Box<Track>>,
+    fit: bool,
     left: usize,
     top: usize,
     columns: Vec<usize>,
@@ -177,12 +182,14 @@ impl Compositor {
                 Input::Media { clip } => Some(clip.stretch),
                 _ => None,
             };
-            let live = if let Some(stretch) = dynamic {
+            let motion = layer.motion.get(canvas).cloned().map(Box::new);
+            if motion.is_some() {
+                // Animated bounds may reach scanlines outside the initial
+                // rectangle. Never copy a stale band across a moving edge.
+                bands.extend(0..height);
+            } else if dynamic.is_some() {
                 bands.extend(top..top + rows.len());
-                Some((layer.id, layout, !stretch))
-            } else {
-                None
-            };
+            }
             let effects = layout.effects;
             let mask = effects.mask(columns.len(), rows.len());
             if !mask.is_empty() {
@@ -214,7 +221,14 @@ impl Compositor {
                 filter: Filter::prepare(effects),
                 mask,
                 hide_missing: matches!(layer.input, Input::Media { .. } | Input::Avatar { .. }),
-                live,
+                live: dynamic.map(|_| layer.id),
+                layout,
+                placed: layout.bounds,
+                motion,
+                fit: dynamic.map_or(
+                    matches!(layer.input, Input::Image { stretch: false, .. }),
+                    |stretch| !stretch,
+                ),
                 left,
                 top,
                 columns,
@@ -272,45 +286,81 @@ impl Compositor {
         frames: &Frames,
         presentation: impl Fn(u32) -> (Option<u64>, u32),
     ) {
+        self.render_scene(sample, Clock::Running(sample), rgba, frames, presentation);
+    }
+
+    pub fn render_scene(
+        &mut self,
+        sample: u64,
+        clock: Clock,
+        rgba: &mut [u8],
+        frames: &Frames,
+        presentation: impl Fn(u32) -> (Option<u64>, u32),
+    ) {
         let mut changed = false;
         for layer in &mut self.layers {
-            let Some((id, layout, fit)) = layer.live else {
+            if layer.motion.is_none() && layer.live.is_none() {
                 continue;
-            };
-            let next = frames
-                .get(&id)
-                .filter(|img| img.width() > 0 && img.height() > 0);
-            let (same, resize) = match (&layer.surface, next) {
-                (Surface::Bitmap(a), Some(b)) => {
-                    (Arc::ptr_eq(a, b), a.dimensions() != b.dimensions())
+            }
+            let mut layout = layer.layout;
+            let (bounds, strength) = layer
+                .motion
+                .as_ref()
+                .map_or((layout.bounds, 10_000), |track| {
+                    track.at(layout.bounds, clock)
+                });
+            layout.bounds = bounds;
+            let mut resize = bounds != layer.placed;
+            let mut playhead = None;
+            let mut factor = 10_000;
+            if let Some(id) = layer.live {
+                let next = frames
+                    .get(&id)
+                    .filter(|img| img.width() > 0 && img.height() > 0);
+                let same = match (&layer.surface, next) {
+                    (Surface::Bitmap(a), Some(b)) => {
+                        resize |= a.dimensions() != b.dimensions();
+                        Arc::ptr_eq(a, b)
+                    }
+                    (Surface::Colour(_), None) => true,
+                    _ => {
+                        resize = true;
+                        false
+                    }
+                };
+                if !same {
+                    layer.surface =
+                        next.map_or(Surface::Colour(MISSING), |img| Surface::Bitmap(img.clone()));
+                    changed = true;
                 }
-                (Surface::Colour(_), None) => continue,
-                _ => (false, true),
-            };
+                if next.is_some() {
+                    (playhead, factor) = presentation(id);
+                }
+            }
             if resize {
-                let dims = next.map_or([1, 1], |p| [p.width() as usize, p.height() as usize]);
+                let dims = match &layer.surface {
+                    Surface::Bitmap(img) => [img.width() as usize, img.height() as usize],
+                    Surface::Bars => [self.width, BAR_ROWS],
+                    Surface::Colour(_) => [1, 1],
+                };
                 (layer.left, layer.top, layer.columns, layer.rows) = mapping(
                     layout,
                     [self.width, self.height],
                     dims,
-                    fit && next.is_some(),
+                    layer.fit && matches!(layer.surface, Surface::Bitmap(_)),
                 );
                 layer.mask = layer.effects.mask(layer.columns.len(), layer.rows.len());
+                layer.placed = bounds;
+                changed = true;
             }
-            let (playhead, factor) = presentation(id);
-            let opacity = (u32::from(layout.opacity) * factor.min(10_000) + 50) / 100;
+            let combined =
+                u64::from(layout.opacity) * u64::from(strength) * u64::from(factor.min(10_000));
+            let opacity = ((combined + 500_000) / 1_000_000) as u32;
             changed |= layer.opacity != opacity;
             layer.opacity = opacity;
-            // The same decoded texture can cover several different cues.
             if let Some(text) = &mut layer.subtitle {
-                changed |= text.update(next.and(playhead), [layer.columns.len(), layer.rows.len()]);
+                changed |= text.update(playhead, [layer.columns.len(), layer.rows.len()]);
             }
-            if same {
-                continue;
-            }
-            layer.surface =
-                next.map_or(Surface::Colour(MISSING), |img| Surface::Bitmap(img.clone()));
-            changed = true;
         }
         self.update(sample, changed);
         rgba.copy_from_slice(&self.cache);
@@ -380,7 +430,9 @@ impl Compositor {
             let row = line.as_chunks_mut::<4>().0;
             row[lo..hi].fill(self.background);
             for layer in &self.layers {
-                if layer.hide_missing && matches!(layer.surface, Surface::Colour(_)) {
+                if layer.opacity == 0
+                    || (layer.hide_missing && matches!(layer.surface, Surface::Colour(_)))
+                {
                     continue;
                 }
                 if y < layer.top || y >= layer.top + layer.rows.len() {

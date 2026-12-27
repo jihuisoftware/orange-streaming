@@ -216,6 +216,8 @@
 
 **0.2.119** · [Media layer fades](media-fades.md) follow the playback clock of a full file or a selected excerpt. Separate sound and picture settings travel with the scene and apply to rehearsal, recording and publication. Hardware and platform gates remain open.
 
+**0.2.120** · [Scene layer motion](layer-motion.md) adds keyframes for position, size and opacity. Both layouts run on the scene clock, including the overlapping portion of a transition. Operators can rehearse and edit the first pass without changing the live programme. Device and platform gates remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

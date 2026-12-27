@@ -25,6 +25,8 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 ## 制作与监看
 
+点「添加动效示例」可打开内置的[橘色日出暖场](../assets/templates/OrangeDawn.orange-scene)。用[图层动效与关键帧](../packaging/windows/studio.md#图层动效与关键帧)分别设置横竖屏上的位置、大小和透明度。
+
 在本地音频或视频图层上可设置[素材淡入淡出](../packaging/windows/studio.md#素材淡入淡出)。画面和声音分别控制，每次循环都按所选区间执行。
 
 顶栏的「录制与推流」可以展开或收起右侧控制栏。实际输出和预览分别操作。窗口较窄时，图层按钮合并在「+ 添加图层」菜单，属性区在画布下方。展开调音台和主持设置后可拖动窗口。详见[工作台布局](studio-output.md#工作台布局)及[磁盘空间与保留](studio-output.md#磁盘空间与保留)。
@@ -181,7 +183,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.119/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.120/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

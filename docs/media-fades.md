@@ -12,6 +12,8 @@ Orange Streaming 0.2.119 adds per-layer fades to MP4, MP3, M4A and WAV files. A 
 
 [Windows instructions](../packaging/windows/studio.md#素材淡入淡出) cover the same controls in the studio and the room editor.
 
+For animated placement and opacity on the scene clock, see [layer motion](layer-motion.md).
+
 ## Timing and routing
 
 - The clock starts at the selected in point. Pausing freezes the picture and its opacity. Restart returns to the first sample. Seeking in the draft evaluates the current position directly. A live take that continues an already playing excerpt keeps its current position.
@@ -41,7 +43,7 @@ The default workspace tests exercise the optional format, short ranges, cached f
 ```powershell
 cargo test --locked --workspace
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.119/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.120/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- media::fades:: media::subtitles:: transitions:: --ignored --test-threads=1 --nocapture

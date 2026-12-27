@@ -17,6 +17,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 /// Both canvases and the audio send always move together.
 pub struct Prepared {
+    // Set on the first accepted programme frame, never during preload.
+    motion_origin: Option<u64>,
     resolution: Resolution,
     rate: Rate,
     tone_delay: orange_program::mix::Delay,
@@ -85,6 +87,7 @@ impl Prepared {
             inputs.sync_in(scene.bindings(), switcher.and_then(|s| s.scope.as_ref()));
         }
         let prepared = Self {
+            motion_origin: None,
             resolution: profile.resolution,
             rate: profile.rate,
             tone_delay: Default::default(),
@@ -158,6 +161,7 @@ impl Prepared {
         incoming: Option<&Self>,
         delay_ms: u16,
     ) {
+        self.motion_origin.get_or_insert(sample);
         self.sampled = self.inputs.sample();
         if switcher.is_some() {
             self.quality.observe(&self.scene, &self.sampled, sample);
@@ -222,9 +226,15 @@ impl Prepared {
             Canvas::Landscape => &mut self.wide,
             Canvas::Portrait => &mut self.tall,
         }
-        .render_media(sample, frame, &self.sampled.frames, |layer| {
-            self.players.presentation(layer)
-        });
+        .render_scene(
+            sample,
+            orange_program::scene::motion::Clock::Running(
+                sample.saturating_sub(self.motion_origin.unwrap_or(sample)),
+            ),
+            frame,
+            &self.sampled.frames,
+            |layer| self.players.presentation(layer),
+        );
     }
 }
 

@@ -9,6 +9,7 @@ pub mod capture;
 pub mod card;
 pub mod effects;
 pub mod media;
+pub mod motion;
 pub mod playlist;
 mod render;
 pub mod subtitles;
@@ -111,6 +112,8 @@ pub enum Input {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
+    #[serde(default, skip_serializing_if = "motion::Tracks::empty")]
+    pub motion: motion::Tracks,
     /// Per acquisition layer, shared by both canvases.
     #[serde(default, skip_serializing_if = "timing::zero")]
     pub video_delay_ms: u16,
@@ -194,6 +197,7 @@ impl Scene {
         let id = self.next_layer;
         self.next_layer = id.checked_add(1).ok_or("图层编号已用尽")?;
         self.layers.push(Layer {
+            motion: Default::default(),
             video_delay_ms: 0,
             id,
             input,
@@ -244,6 +248,12 @@ impl Scene {
                 }
                 _ => {}
             }
+            if !layer.motion.empty()
+                && matches!(&layer.input,Input::Media{clip} if !clip.file.format.video())
+            {
+                return Err("纯音频素材不能设置画面关键帧");
+            }
+            layer.motion.validate()?;
             if layer.video_delay_ms > crate::mix::MAX_MS
                 || (layer.video_delay_ms != 0 && !matches!(layer.input, Input::Capture { .. }))
             {

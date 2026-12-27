@@ -8,7 +8,9 @@ use std::io::{self, BufReader, BufWriter};
 
 const MAGIC: &[u8; 8] = b"ORSCENE1";
 const MEDIA_MAGIC: &[u8; 8] = b"ORSCENE2";
-const MAX_JSON: usize = 32 * 1024;
+// A full 12-layer scene with two 16-key tracks per layer can exceed
+// 32 KiB. Leave headroom for the rest of a 64 KiB take command.
+const MAX_JSON: usize = 60 * 1024;
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn digests(scene: &Scene) -> BTreeSet<&str> {

@@ -517,8 +517,14 @@ pub(super) async fn check_client(
     );
     assert_eq!(std::fs::read(input).unwrap(), b"changed after selection");
     let file = dir.join("standby.orange-scene");
-    let mut backup = orange_program::scene::Scene::new(1, "本地备用卡".into());
-    backup.add(orange_program::scene::Input::Pattern).unwrap();
+    let template = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/templates/OrangeDawn.orange-scene"
+    ));
+    let mut backup = ImageStore::new(dir)
+        .import_scene_from(&template[..])
+        .unwrap();
+    backup.name = "本地备用卡".into();
     ImageStore::new(dir).export_scene(&backup, &file).unwrap();
     let Done::Published(secondary) = publish(base.into(), operator.into(), inspect(&file).unwrap())
         .await

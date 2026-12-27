@@ -465,6 +465,79 @@ fn editor_import_relink_and_text_preserve_the_original_layout() {
 }
 
 #[test]
+fn motion_keys_drag_independently_rehearse_copy_undo_and_reopen() {
+    use orange_program::scene::motion::{Interpolation, Repeat};
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    ui.click("+ 色块");
+    ui.click("图层动效");
+    ui.click("缩至右下角");
+    ui.click("往返");
+    ui.click("匀速");
+    let last = |deck: &Deck| deck.current().layers.last().unwrap().clone();
+    let initial = last(&ui.editor.deck);
+    let t = initial.motion.get(Canvas::Landscape).unwrap();
+    assert_eq!(t.keys[0].interpolation, Interpolation::Linear);
+    assert_eq!(t.repeat, Repeat::PingPong);
+    assert_eq!(t.keys[0].bounds.x, 650);
+    assert!(initial.motion.portrait.is_none());
+    ui.drag_inset();
+    let moved = last(&ui.store.scenes().unwrap());
+    assert_eq!(moved.landscape, initial.landscape);
+    assert!(
+        moved.motion.get(Canvas::Landscape).unwrap().keys[0]
+            .bounds
+            .x
+            .abs_diff(250)
+            <= 3
+    );
+    ui.click("撤销");
+    assert_eq!(last(&ui.editor.deck), initial);
+    ui.click("重做");
+    assert_eq!(last(&ui.editor.deck), moved);
+    ui.click("重播动效");
+    ui.click("暂停动效");
+    assert_eq!(last(&ui.store.scenes().unwrap()), moved);
+    ui.click("复制动效到竖屏");
+    ui.click("追加一帧");
+    let stored = last(&ui.store.scenes().unwrap());
+    assert_eq!(stored.motion.portrait, moved.motion.landscape);
+    assert_eq!(
+        stored.motion.get(Canvas::Landscape).unwrap().duration_ms(),
+        2000
+    );
+    ui.click("删除当前关键帧");
+    ui.click("移除本画幅动效");
+    let restored = Editor::new(ui.store.scenes().unwrap());
+    let after = last(&restored.deck);
+    assert_eq!(after.motion.portrait, moved.motion.landscape);
+    assert!(after.motion.landscape.is_none());
+}
+
+#[test]
+fn built_in_dawn_is_appended_as_an_independent_motion_scene() {
+    let mut ui = Ui::new();
+    let original = ui.editor.saved_scenes();
+    ui.click("添加动效示例");
+    ui.settle_media();
+    let saved = ui.store.scenes().unwrap();
+    assert_eq!(&saved.scenes[..original.len()], original.as_slice());
+    assert_eq!(saved.current().name, "橘色日出 · 暖场");
+    assert!(
+        saved
+            .current()
+            .layers
+            .iter()
+            .any(|l| l.motion.portrait.is_some())
+    );
+    ui.click("暂停动效");
+    ui.click("动效起点");
+    assert_eq!(ui.editor.ready(), Some(saved.current()));
+    ui.click("撤销");
+    assert_eq!(ui.editor.saved_scenes(), original);
+}
+
+#[test]
 fn editor_drag_is_one_undo_step_and_locked_layers_stay_in_place() {
     let mut ui = Ui::new();
     ui.click("画中画");

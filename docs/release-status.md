@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.119 交付状态
+# Orange Streaming · 0.2.120 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.120 adds [layer motion](layer-motion.md). Operators can animate position, size and opacity on independent landscape and portrait timelines. The built-in Orange Dawn scene works offline with no external assets.
 
 Version 0.2.119 adds [audio and video fades](media-fades.md) to local media layers. Independent ramps follow the selected playback range on both canvases and all audio routes. The original media stays unchanged.
 

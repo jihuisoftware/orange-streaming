@@ -15,6 +15,7 @@ pub(super) use capture::timing_status;
 mod effects;
 mod host;
 mod media;
+mod motion;
 #[cfg(windows)]
 pub(super) use media::transport;
 use orange_program::scene::capture::Kind;
@@ -26,6 +27,7 @@ struct Preview {
     pixels: Vec<u8>,
     texture: egui::TextureHandle,
     tick: u64,
+    motion_clock: orange_program::scene::motion::Clock,
 }
 
 pub(crate) struct Editor {
@@ -41,6 +43,7 @@ pub(crate) struct Editor {
     host: host::Host,
     render_error: Option<&'static str>,
     origin: Option<Rect>,
+    motion: motion::Timeline,
     start: Instant,
     error: String,
 }
@@ -57,6 +60,7 @@ impl Editor {
         store: Result<orange_program::scene::ImageStore, &'static str>,
     ) -> Self {
         let layer = deck.current().layers.last().map(|l| l.id);
+        let motion = motion::Timeline::for_scene(deck.current());
         Self {
             saved: deck.clone(),
             deck,
@@ -70,6 +74,7 @@ impl Editor {
             host: Default::default(),
             render_error: None,
             origin: None,
+            motion,
             start: Instant::now(),
             error: String::new(),
         }
@@ -221,6 +226,7 @@ impl Editor {
     }
 
     fn select_top(&mut self) {
+        self.motion = motion::Timeline::for_scene(self.deck.current());
         self.layer = self.deck.current().layers.last().map(|l| l.id);
         self.origin = None;
     }
@@ -687,9 +693,8 @@ impl Editor {
                     });
                     ui.weak("画面先到时增加延迟，声音先到时调整对应音轨。横竖屏共用，按节目帧率取最近整帧。本地预览为 25 fps。");
                 }
-                let view = layer.layout_mut(self.canvas);
-                rect_controls(ui, "位置", &mut view.bounds);
-                rect_controls(ui, "裁剪", &mut view.crop);
+                self.motion.properties(ui,scene.id,layer,self.canvas);
+                rect_controls(ui, "裁剪", &mut layer.layout_mut(self.canvas).crop);
                 effects::panel(ui, scene.id, layer, self.canvas);
             });
         }
@@ -725,6 +730,8 @@ impl Editor {
     fn draw(&mut self, ui: &mut egui::Ui) {
         let i = self.deck.selected_index();
         let scene = &mut self.deck.scenes[i];
+        self.motion.transport(ui, scene);
+        let motion_clock = self.motion.clock();
         let tick = self.start.elapsed().as_millis() as u64 / 40;
         let sample = tick * u64::from(SAMPLE_RATE) / 25;
         self.media
@@ -750,9 +757,13 @@ impl Editor {
                 };
             let size = mixer.size();
             let mut pixels = vec![0; size[0] * size[1] * 4];
-            mixer.render_media(sample, &mut pixels, &self.capture.frames.frames, |id| {
-                self.media.presentation(id)
-            });
+            mixer.render_scene(
+                sample,
+                motion_clock,
+                &mut pixels,
+                &self.capture.frames.frames,
+                |id| self.media.presentation(id),
+            );
             if let Err(e) = self.host.credit(scene, self.canvas, size, &mut pixels) {
                 self.render_error = Some(e);
                 return;
@@ -766,14 +777,18 @@ impl Editor {
                 pixels,
                 texture,
                 tick,
+                motion_clock,
             });
         }
         let p = self.preview.as_mut().unwrap();
-        if self.media.take_redraw() || p.tick != tick {
-            p.mixer
-                .render_media(sample, &mut p.pixels, &self.capture.frames.frames, |id| {
-                    self.media.presentation(id)
-                });
+        if self.media.take_redraw() || p.tick != tick || p.motion_clock != motion_clock {
+            p.mixer.render_scene(
+                sample,
+                motion_clock,
+                &mut p.pixels,
+                &self.capture.frames.frames,
+                |id| self.media.presentation(id),
+            );
             if let Err(e) = self
                 .host
                 .credit(scene, self.canvas, p.mixer.size(), &mut p.pixels)
@@ -786,6 +801,7 @@ impl Editor {
                 egui::TextureOptions::LINEAR,
             );
             p.tick = tick;
+            p.motion_clock = motion_clock;
         }
         ui.ctx().request_repaint_after(Duration::from_millis(40));
         let size = p.texture.size_vec2();
@@ -820,7 +836,11 @@ impl Editor {
         };
         let canvas = self.canvas;
         let screen = |l: &Layer| {
-            let b = l.layout(canvas).bounds;
+            let base = l.layout(canvas).bounds;
+            let b = l
+                .motion
+                .get(canvas)
+                .map_or(base, |track| track.at(base, motion_clock).0);
             let point = |x, y| {
                 res.rect.min
                     + egui::vec2(x as f32 * res.rect.width(), y as f32 * res.rect.height())
@@ -846,14 +866,14 @@ impl Editor {
             .find(|l| !music(l) && Some(l.id) == self.layer && l.layout(canvas).visible)
         {
             if res.drag_started() && !layer.locked {
-                self.origin = Some(layer.layout(canvas).bounds);
+                self.origin = self.motion.bounds_mut(layer, canvas).copied();
             }
             if res.dragged()
                 && let Some(origin) = self.origin
                 && !layer.locked
+                && let Some(b) = self.motion.bounds_mut(layer, canvas)
             {
                 let delta = res.total_drag_delta().unwrap_or_default();
-                let b = &mut layer.layout_mut(canvas).bounds;
                 b.x = (origin.x as f32 + delta.x / res.rect.width() * SCALE as f32)
                     .round()
                     .clamp(0., (SCALE - b.w) as f32) as u16;

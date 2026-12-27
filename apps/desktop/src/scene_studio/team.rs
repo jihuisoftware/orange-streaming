@@ -331,6 +331,13 @@ pub(crate) fn verify_download(panel: &crate::team::Panel, room: orange_program::
     crate::profile::run("--verify-backup", &base, &backup).unwrap();
     let restored = folder.path().join("restored");
     crate::profile::run("--restore-profile", &restored, &backup).unwrap();
+    let template = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/templates/OrangeDawn.orange-scene"
+    ));
+    let expected = orange_program::scene::ImageStore::new(&folder.path().join("reference"))
+        .import_scene_from(&template[..])
+        .unwrap();
     let mut observations = Vec::new();
     for home in [base, restored] {
         let root = home.join("SceneStudio");
@@ -339,6 +346,13 @@ pub(crate) fn verify_download(panel: &crate::team::Panel, room: orange_program::
         assert_eq!(scenes[0].layers.len(), 7);
         assert_eq!(scenes[0].media_files().len(), 1);
         assert_eq!(scenes[1].name, "本地备用卡");
+        assert_eq!(scenes[1].layers, expected.layers);
+        let animated = scenes[1]
+            .layers
+            .iter()
+            .filter(|l| l.motion.landscape.is_some() && l.motion.portrait.is_some())
+            .count();
+        assert!(animated > 0);
         assert!(scenes.iter().any(|s| s.host() == Some(digest.as_str())));
         assert_eq!(
             matched(&root, &digest).unwrap().read().unwrap().digest(),
@@ -348,6 +362,7 @@ pub(crate) fn verify_download(panel: &crate::team::Panel, room: orange_program::
             "rooms":rooms::Catalog::read(&root).unwrap().ids().count(),
             "scenes":scenes.len(),"primary_layers":scenes[0].layers.len(),
             "primary_media":scenes[0].media_files().len(),"standby_layers":scenes[1].layers.len(),
+            "animated_standby_layers":animated,
             "actor":digest,"started":desk.production.busy()
         }));
         let plan = desk.production.team_source(desk.rooms.current()).unwrap();
