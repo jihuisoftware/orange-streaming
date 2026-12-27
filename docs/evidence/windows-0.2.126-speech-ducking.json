@@ -1,0 +1,685 @@
+{
+  "schema": 1,
+  "version": "0.2.126",
+  "revision": "a02742d798109849f0d51030a486d7544a871538",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "One Windows x64 development host, simulated audio inputs, local speech synthesis, packaged media and avatar workers, loopback RTMP, local AAC recording and monitor PCM. No physical microphone, loudspeaker feedback, genuine account, sustained broadcast, installation, upgrade, signing or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 680,
+      "failed": 0,
+      "ignored": 209
+    },
+    "focused_reruns": {
+      "library_mix": 24,
+      "worker_live_change": 1,
+      "desktop": 3
+    },
+    "node": 4,
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "interop": {
+      "passed": 5,
+      "filters": [
+        "routing::ducking::",
+        "host::mixed_speech_live_faders_and_ducking_in_aac",
+        "routing::mixed_speech_switches_between_stream_and_recording_while_monitor_solos",
+        "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+        "host::mixed_speech_stops_on_interrupt_and_cut_while_music_continues"
+      ]
+    },
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true
+  },
+  "desk": {
+    "amplitudes": [
+      [
+        [
+          9.693396055827914e-13,
+          4095.9889237635243,
+          4095.9950452732555
+        ],
+        [
+          9.693396055827914e-13,
+          4095.9889237635243,
+          4095.9950452732555
+        ],
+        [
+          9.693396055827914e-13,
+          4095.9889237635243,
+          4095.9950452732555
+        ],
+        [
+          9.693396055827914e-13,
+          4095.9889237635243,
+          4095.9950452732555
+        ],
+        [
+          9.693396055827914e-13,
+          4095.9889237635243,
+          4095.9950452732555
+        ]
+      ],
+      [
+        [
+          4095.7389255756843,
+          1638.3381069627483,
+          4095.677850004471
+        ],
+        [
+          4095.525599608063,
+          1638.2589707964728,
+          1638.2723743049096
+        ],
+        [
+          4095.5389923928624,
+          4095.8227780660063,
+          1638.2898501115378
+        ],
+        [
+          4095.988726533781,
+          4095.9889237634975,
+          4095.9950452729613
+        ],
+        [
+          4095.988726533781,
+          4095.9889237634975,
+          4095.9950452729613
+        ]
+      ],
+      [
+        [
+          4095.7389255756843,
+          1638.3381069627483,
+          4095.677850004471
+        ],
+        [
+          4095.525599608063,
+          1638.2589707964728,
+          1638.2723743049096
+        ],
+        [
+          4095.5389923928624,
+          4095.8227780660063,
+          1638.2898501115378
+        ],
+        [
+          4095.988726533781,
+          4095.9889237634975,
+          4095.9950452729613
+        ],
+        [
+          4095.988726533781,
+          4095.9889237634975,
+          4095.9950452729613
+        ]
+      ]
+    ],
+    "frequencies": [
+      440,
+      660,
+      880
+    ],
+    "gaps": 0,
+    "order": [
+      "stream",
+      "recording",
+      "monitor"
+    ],
+    "phases": [
+      "system",
+      "both",
+      "media",
+      "presenter_only",
+      "off"
+    ],
+    "seconds": 10
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "28167732c7b52496df07c5634e733daf687c9bfb78ff0e64fafb1cf14a084280",
+    "OrangeStreaming-Node-0.2.126-x64.zip": "ed4168bf5c64cf200589a1a60646ed9837042493421b5b264629ea1e175e2481",
+    "orange-media-worker.exe": "135ee4b8f690df74fd9baaa50ea45777b182597e5ae178fb28c06c56d48cf6de",
+    "portable.json": "3c5e84f049acdbcc1fdc707948b7ee47cd55f8de9ffb48cdaca314d2fd3c8cb3",
+    "orange-team-server.exe": "5ebf7d5e00462986220f46df2f2e595025b2ad481ddde0575efc48606ade4a51",
+    "orange-streaming.exe": "bf7fa5e9361ec2954a9181e2291d7147fcf36f7734c1c6c07d554fd1f7ef3cbf",
+    "OrangeStreaming-0.2.126-x64.msi": "871f5450b4a2ae91d82e6429816aaadda3e00dc8fb2db3d29477f811e874f49f"
+  },
+  "method": [
+    "The Windows desk used 440, 660 and 880 Hz test signals for microphone, system and media. Stream omitted the microphone. Each value covers one second within a two-second phase. The selected backgrounds on the other buses were set to 40%.",
+    "The packaged scene programme used a looping 500 Hz WAV, local Mandarin synthesis and a 2D presenter. The stream, recording and listener shared a 48 kHz programme clock. Each row measures 38400 samples per output. The first value is the tone amplitude. The second is residual RMS after subtracting that frequency.",
+    "The first speech phase used a 55% media floor on the stream and monitor, with presenter audio excluded from recording. The next phase selected only the absent microphone. The second edit used a 15% floor and moved presenter audio to recording and monitor. Interrupting speech restored the background on all outputs.",
+    "Each trigger_rms value is the selected input RMS at the worker snapshot before its measurement window. Sample positions refer to 48 kHz. Amplitudes in retained_percent_from_baseline use each output's own initial tone. Checks against the generated 4095 amplitude allow 9 percentage points of deviation with speech and 4 without. AAC timestamps in each file advanced by 20–23 ms per packet.",
+    "The Windows speech API returned 0x800455A0 inside the restricted environment. The final five packaged tests used local Windows synthesis outside the sandbox and disposable loopback outputs."
+  ],
+  "worker": {
+    "clock_continuous": true,
+    "measurements": [
+      "500_hz_amplitude",
+      "other_rms"
+    ],
+    "order": [
+      "stream",
+      "recording",
+      "monitor"
+    ],
+    "origin_ms": 0,
+    "phases": [
+      {
+        "applied": 0,
+        "expected_percent": [
+          100,
+          100,
+          100
+        ],
+        "levels": [
+          [
+            4094.4747689868277,
+            7.106079961840147
+          ],
+          [
+            4094.4747689868277,
+            7.106079961840147
+          ],
+          [
+            4095.0786574838426,
+            0.2863741693255708
+          ]
+        ],
+        "phase": "initial",
+        "sample": 46080,
+        "speech": [
+          false,
+          false,
+          false
+        ],
+        "trigger_rms": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "applied": 0,
+        "expected_percent": [
+          55,
+          100,
+          55
+        ],
+        "levels": [
+          [
+            2301.021746723963,
+            1405.3158588295169
+          ],
+          [
+            4094.6066608951946,
+            7.066477515510772
+          ],
+          [
+            2304.118722246925,
+            1409.3724776011334
+          ]
+        ],
+        "phase": "presenter",
+        "sample": 120960,
+        "speech": [
+          true,
+          false,
+          true
+        ],
+        "trigger_rms": [
+          7552,
+          0,
+          7552
+        ]
+      },
+      {
+        "applied": 168960,
+        "expected_percent": [
+          100,
+          100,
+          100
+        ],
+        "levels": [
+          [
+            4038.7386371042526,
+            960.7806707158855
+          ],
+          [
+            4094.601581639676,
+            7.054544874742445
+          ],
+          [
+            4040.3502007075044,
+            961.5581562888342
+          ]
+        ],
+        "phase": "microphone",
+        "sample": 188160,
+        "speech": [
+          true,
+          false,
+          true
+        ],
+        "trigger_rms": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "applied": 236160,
+        "expected_percent": [
+          100,
+          15,
+          15
+        ],
+        "levels": [
+          [
+            4094.6899549487885,
+            7.057534309983719
+          ],
+          [
+            640.4233013812094,
+            1698.524119455757
+          ],
+          [
+            642.5378050036115,
+            1702.1446403675654
+          ]
+        ],
+        "phase": "rerouted",
+        "sample": 284160,
+        "speech": [
+          false,
+          true,
+          true
+        ],
+        "trigger_rms": [
+          0,
+          469,
+          469
+        ]
+      },
+      {
+        "applied": 236160,
+        "expected_percent": [
+          100,
+          100,
+          100
+        ],
+        "levels": [
+          [
+            4094.5785715703696,
+            7.041219313263835
+          ],
+          [
+            4094.5125347440194,
+            7.033732381818506
+          ],
+          [
+            4095.0786574838426,
+            0.2863741693255708
+          ]
+        ],
+        "phase": "interrupted",
+        "sample": 397440,
+        "speech": [
+          false,
+          false,
+          false
+        ],
+        "trigger_rms": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "window_samples": 38400,
+    "retained_percent_from_baseline": [
+      [
+        100,
+        100,
+        100
+      ],
+      [
+        56.2,
+        100,
+        56.27
+      ],
+      [
+        98.64,
+        100,
+        98.66
+      ],
+      [
+        100.01,
+        15.64,
+        15.69
+      ],
+      [
+        100,
+        100,
+        100
+      ]
+    ]
+  },
+  "regression": {
+    "default_ducking": {
+      "base": [
+        2864.8924822174336,
+        11.084965904297068
+      ],
+      "ducked": [
+        742.881006898891,
+        1012.5206547461146
+      ],
+      "mute_all": [
+        0,
+        0
+      ],
+      "mute_music": 167040,
+      "mute_role": 101760,
+      "restart": 172800,
+      "restored": [
+        2866.860052233553,
+        6.4222339673880695
+      ],
+      "silence": 234240,
+      "start": 48000,
+      "voice_only": [
+        68.86518756339433,
+        2030.8443261872735
+      ]
+    },
+    "interrupt_and_cut": {
+      "orange-duck": {
+        "cut": 236160,
+        "frames": 150,
+        "interrupt": 105600,
+        "levels": [
+          [
+            1451.4205179098403,
+            3864.7342404549845
+          ],
+          [
+            1430.7193157255633,
+            4.297622003849119
+          ],
+          [
+            1494.0487450659962,
+            3091.9001824282795
+          ],
+          [
+            1430.5874250462773,
+            4.38819720738465
+          ]
+        ],
+        "pixels": 136,
+        "speaking": 235.65441176470588,
+        "start": 32640,
+        "stopped": 2.610294117647059
+      },
+      "copper-fox": {
+        "cut": 238080,
+        "frames": 151,
+        "interrupt": 105600,
+        "levels": [
+          [
+            1451.4205179098403,
+            3864.7342404549845
+          ],
+          [
+            1430.7193157255633,
+            4.297622003849119
+          ],
+          [
+            1494.0487450659962,
+            3091.9001824282795
+          ],
+          [
+            1430.5995691671067,
+            4.375544664512719
+          ]
+        ],
+        "pixels": 414,
+        "speaking": 203.77777777777777,
+        "start": 32640,
+        "stopped": 3.5966183574879227
+      },
+      "seed-san": {
+        "cut": 236160,
+        "frames": 150,
+        "interrupt": 105600,
+        "levels": [
+          [
+            1451.4205179098403,
+            3864.7342404549845
+          ],
+          [
+            1430.7193157255633,
+            4.297622003849119
+          ],
+          [
+            1494.0487450659962,
+            3091.9001824282795
+          ],
+          [
+            1430.5874250462773,
+            4.38819720738465
+          ]
+        ],
+        "pixels": 24,
+        "speaking": 236.04166666666666,
+        "start": 32640,
+        "stopped": 1.25
+      }
+    },
+    "route_frequencies_hz": [
+      500,
+      1000,
+      1500
+    ],
+    "route_changes": [
+      {
+        "expected": [
+          7,
+          7,
+          7
+        ],
+        "monitor": [
+          4095.0786574836416,
+          4095.0731672344086,
+          4095.063321476957
+        ],
+        "recording": [
+          4079.669192857855,
+          4094.892460777869,
+          4088.1353074628255
+        ],
+        "sample": 80640,
+        "stream": [
+          4079.669192857855,
+          4094.892460777869,
+          4088.1353074628255
+        ]
+      },
+      {
+        "expected": [
+          1,
+          2,
+          4
+        ],
+        "monitor": [
+          2.5630710982303995e-12,
+          1.8004564119927458e-12,
+          4094.942402930689
+        ],
+        "recording": [
+          0.05658638566313272,
+          4090.4398526209648,
+          0.2524778215777213
+        ],
+        "sample": 115200,
+        "stream": [
+          4094.7956613662177,
+          0.3124300545911494,
+          0.2259791701288743
+        ]
+      },
+      {
+        "expected": [
+          0,
+          2,
+          4
+        ],
+        "monitor": [
+          2.5630710982303995e-12,
+          1.8004564119927458e-12,
+          4094.942402930689
+        ],
+        "recording": [
+          0.005104381545192325,
+          4095.317393548782,
+          0.246190851339048
+        ],
+        "sample": 145920,
+        "stream": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "expected": [
+          1,
+          2,
+          0
+        ],
+        "monitor": [
+          0,
+          0,
+          0
+        ],
+        "recording": [
+          0.004082244816942352,
+          4095.3170952972273,
+          0.246671917032712
+        ],
+        "sample": 176640,
+        "stream": [
+          4094.81811974979,
+          0.31895710205306005,
+          0.19187068862744563
+        ]
+      },
+      {
+        "expected": [
+          0,
+          0,
+          0
+        ],
+        "monitor": [
+          0,
+          0,
+          0
+        ],
+        "recording": [
+          0,
+          0,
+          0
+        ],
+        "sample": 207360,
+        "stream": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "expected": [
+          7,
+          7,
+          7
+        ],
+        "monitor": [
+          4095.0786574836416,
+          4095.0731672344086,
+          4095.063321476957
+        ],
+        "recording": [
+          4078.3298214804668,
+          4092.0554360372753,
+          4090.4616325688844
+        ],
+        "sample": 243840,
+        "stream": [
+          4078.2874085306607,
+          4091.4957815708863,
+          4090.0143041393385
+        ]
+      }
+    ],
+    "speech_solo_order": [
+      "stream",
+      "recording",
+      "monitor"
+    ],
+    "speech_solo": [
+      [
+        [
+          4094.586325289881,
+          7.12070444863956
+        ],
+        [
+          104.44833312476,
+          2545.2307681607717
+        ],
+        [
+          104.56980673597923,
+          2548.0373337413657
+        ]
+      ],
+      [
+        [
+          102.97928111711047,
+          2527.798218574873
+        ],
+        [
+          4094.4828141638627,
+          7.016241801176789
+        ],
+        [
+          4095.0786574838426,
+          0.2863741693255708
+        ]
+      ],
+      [
+        [
+          4094.4937740080663,
+          7.086870739770112
+        ],
+        [
+          4094.5875174097887,
+          7.120538846998918
+        ],
+        [
+          103.85904319485293,
+          2529.7136916938084
+        ]
+      ]
+    ]
+  }
+}

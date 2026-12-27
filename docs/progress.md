@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.126 Configurable speech ducking
+
+[Source a02742d](https://github.com/jihuisoftware/orange-streaming/commit/a02742d798109849f0d51030a486d7544a871538) · [Mixer controls and local regression](speech-ducking.md) · [Windows measurements and hashes](evidence/windows-0.2.126-speech-ducking.json)
+
+- Choose the microphone, presenter or either as the trigger. Lower media, system sound or both, with a configurable threshold, retained level, attack, hold and release. The default switch preserves the previous detector threshold and timing. Each output shows its own trigger level, threshold and gain reduction. The independent studio can apply just this effect to a live mix without replacing other settings.
+- A ten-second desk test used 440, 660 and 880 Hz signals. With the microphone excluded from the streaming mix, both background tones stayed near 4096 there. In recording and monitoring the requested 40% level measured near 1638 for each selected tone. All three tracks completed without gaps.
+- In the packaged Windows worker, an announcement with a 55% background setting left 56.20% of the 500 Hz reference amplitude in the loopback stream and 56.27% in monitoring. Recording excluded the voice and retained 100%. After switching the voice to recording and monitoring with a 15% setting, these outputs measured 15.64% and 15.69%. All three returned to within 0.01 percentage points of their starting amplitudes after interruption. Both AAC files passed packet spacing checks.
+- 680 default workspace tests passed with 209 ignored. Five additional packaged media tests and four Node tests passed. The restricted Windows speech API failed during the first local trial. The final tests used local synthesis outside the sandbox. Regression checks included the original ducking behavior, speech interruption and scene cuts with 2D, GLB and VRM presenters. Formatting and strict Clippy passed for Windows x64 and both Mac targets. Built the portable directory, MSI and node ZIP, verified the manifest and compared all three node executables.
+- Physical microphones, speaker feedback, actual devices, live platform playback, long runs, physical nodes, signed installation, upgrades and native Mac checks remain open.
+
 ## 2026-12-27 · 0.2.125 Resumable team scene transfers
 
 [Source d65ab1b](https://github.com/jihuisoftware/orange-streaming/commit/d65ab1b8e6dfbbecb2108f068bb1e641786255a5) · [Usage, protocol and reproduction](team-transfers.md) · [Windows measurements and hashes](evidence/windows-0.2.125-team-transfers.json)
