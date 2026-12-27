@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.147 Reuse programme versions
+
+[Source b2a1250](https://github.com/jihuisoftware/orange-streaming/commit/b2a12509daba3cad37e8bbf92de3b72ff23e1101) · [Guide and reproduction](programme-versions.md) · [Windows measurements and hashes](evidence/windows-0.2.147-programme-versions.json)
+
+- The studio and Windows room can compare a session's opening, spoken segments and gesture marks with the current draft. Team operators can use a booking from another room in their team. They can choose individual items, replace or append, and undo a change before editing the content again. The target retains its voice, review policy, catalogue and routes.
+- The studio test recorded two programmes with 7540 and 7170 ms of detected speech. It reopened the first session, reused its opening and one closing segment, verified undo, applied again and restarted from disk. The second recording kept the destination's review policy. Both sessions completed the greeting scheduled 240 ms into the second segment and kept their own frozen scripts.
+- The PostgreSQL fixture read 23 bookings over two pages. A cancelled booking supplied one segment to a different room. The desktop selected the other room, fetched the second page and saved a replacement as revision 3. A separate client confirmed the new list. Requests from another team, a viewer and a demoted operator failed. A stale revision could not overwrite the new draft. The database remains at schema 24.
+- Regressions covered catalogue revision and rollback, manual interruption, team transfer and 10 timed greetings across both canvases and local recording. Windows x64 passed 820 default Rust tests (252 ignored), 4 Node tests and 13 additional integration tests, including the nested desktop test. The Mandarin voice and PostgreSQL exercises ran outside the sandbox on the same host.
+- Formatting, strict Clippy on Windows and cross-target checks for both Mac architectures passed. The portable build, unsigned MSI and node ZIP were produced and checked. Physical equipment, provider accounts, separate machines, endurance, installation, signing and native macOS operation remain open.
+
 ## 2026-12-27 · 0.2.146 Scripted presenter gestures
 
 [Source 310baa3](https://github.com/jihuisoftware/orange-streaming/commit/310baa3ff23c62bf327d92f3a5e723813b56a8e0) · [Guide and reproduction](scripted-gestures.md) · [Windows measurements and hashes](evidence/windows-0.2.146-scripted-gestures.json)

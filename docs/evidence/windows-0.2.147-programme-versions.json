@@ -1,0 +1,1170 @@
+{
+  "schema": 1,
+  "version": "0.2.147",
+  "revision": "b2a12509daba3cad37e8bbf92de3b72ff23e1101",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "927949f5748bd0221fb4d596a0f0110051e7e51a8f23b96129884e8b8b43e143"
+  },
+  "scope": "Windows x64 development host. Temporary profiles, local Mandarin synthesis, built-in presenters, MP4 recording, independent loopback FFmpeg receivers and disposable PostgreSQL databases. The integration harness uses the portable media and team processes. Desktop controls run in the test build. Public accounts, physical capture, separate nodes, endurance, signing, installation and native macOS execution remain open.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 820,
+      "failed": 0,
+      "ignored": 252
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 13,
+      "studio": {
+        "passed": 5,
+        "filters": [
+          "programme_versions_reuse_in_a_new_recording",
+          "reviewed_catalogue_preserves_the_running_show_changes_the_next_one_and_rolls_back",
+          "presenter_gestures_leave_speech_running_and_expire_on_handoff",
+          "studio_script_handoff",
+          "selected_comment_to_manual_review_speech_and_archive"
+        ]
+      },
+      "versions": {
+        "passed": 2,
+        "filters": [
+          "postgres_programme_versions_are_scoped_and_reusable",
+          "native_panel_reuses_a_frozen_programme"
+        ]
+      },
+      "team": {
+        "passed": 2,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation",
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "speech": {
+        "passed": 4,
+        "filters": [
+          "gestures::script::",
+          "host::mixed_speech_mp4_records_captioned_host_and_scene_transitions",
+          "clean::clean_view_excludes_caption_panels_while_retaining_the_presenter_and_required_credit"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "ccce6766236187f6870c241cd5ce98b3eafef7d3520fa63ba65772d2dd7e43e8",
+    "OrangeStreaming-Node-0.2.147-x64.zip": "3a56b10a81908b7ee64de68bc0363e82091f8b30c2fefe193e564acf543e01e1",
+    "orange-media-worker.exe": "bc1b9d148bd87722547f5216ca034e6abe3aeb66269c5b3da45f35a0eead98ba",
+    "portable.json": "cd2c49f22640307b222356d90539e898d72c9352620797fb7258e4ae6c3ec445",
+    "orange-team-server.exe": "98e0b4fac13d93c5dbbda7d4e0d2643be2bd25360bd31d2f47f8eab24844cfde",
+    "OrangeStreaming-0.2.147-x64.msi": "e71d32779a1723550332ab709fe145950080828b962675f446cb21bedafd5e8c",
+    "orange-streaming.exe": "f80624d02f20cc16ad70ee4cfc746ffa31d7b2acade9ff42e44f880f91cb1bde"
+  },
+  "method": "In the studio fixture, record an opening and two segments, then use the history and presenter panels to take the opening and the second segment into a new one-item draft. Check the saved script, undo it, apply again and record a distinct session. Compare journal content, approval policy and gesture receipts. Active speech time counts decoded 10 ms mono PCM blocks at 48 kHz containing an absolute sample above 650. The team exercise uses 23 synthetic future bookings and an edited source room. Read two pages, select an item from a cancelled booking, append it to another room and verify stale-write rejection. A nested desktop test uses the team controls to select a different source room, page back, replace the target list, save it and confirm revision 3 through a separate client. Read access checks include a viewer, an unrelated team, mismatched room and a demoted operator. Additional exercises cover catalogue edits, active and replacement presenters, authenticated scheduling, programme transfer and timed marks in decoded output.",
+  "studio": {
+    "distinct_sessions": true,
+    "opening_copied": true,
+    "original_unchanged": true,
+    "preview_kept_draft": true,
+    "selected_one": true,
+    "shows": [
+      {
+        "action": {
+          "action": "greet",
+          "duration_ms": 1200,
+          "end_48k": 416640,
+          "phase": "completed",
+          "rendered_48k": 360960,
+          "revision": 3,
+          "sample_48k": 359040
+        },
+        "active_speech_ms": 7540,
+        "cue": {
+          "cycle": 1,
+          "gesture_revision": 3,
+          "mark": {
+            "action": "greet",
+            "at_ms": 240
+          },
+          "outcome": "started",
+          "sample_48k": 359040,
+          "segment": 2,
+          "visit": 3
+        },
+        "peak": 29402,
+        "review_answers": false,
+        "sealed": true,
+        "segments": 2
+      },
+      {
+        "action": {
+          "action": "greet",
+          "duration_ms": 1200,
+          "end_48k": 401280,
+          "phase": "completed",
+          "rendered_48k": 347520,
+          "revision": 3,
+          "sample_48k": 343680
+        },
+        "active_speech_ms": 7170,
+        "cue": {
+          "cycle": 1,
+          "gesture_revision": 3,
+          "mark": {
+            "action": "greet",
+            "at_ms": 240
+          },
+          "outcome": "started",
+          "sample_48k": 343680,
+          "segment": 2,
+          "visit": 3
+        },
+        "peak": 29402,
+        "review_answers": true,
+        "sealed": true,
+        "segments": 2
+      }
+    ],
+    "undo_verified": true
+  },
+  "server": {
+    "bookings": 23,
+    "cancelled_snapshot_reused": true,
+    "content_only_detail": true,
+    "cross_room_append": true,
+    "desktop_replaced_and_saved": true,
+    "downgrade_denied": true,
+    "metadata_only_index": true,
+    "outsider_denied": true,
+    "pages": [
+      20,
+      3
+    ],
+    "revision_conflict": true,
+    "source_unchanged": true,
+    "viewer_denied": true,
+    "wrong_room_denied": true
+  },
+  "regression": {
+    "catalogue": {
+      "distinct_sessions": 3,
+      "model": false,
+      "phases": [
+        {
+          "active_audio_ms": 2330,
+          "aired_entries": 1,
+          "diagnostics_redacted": true,
+          "draft_entries": 1,
+          "launch_content_preserved": true,
+          "peak": 18877,
+          "phase": "original",
+          "segments": 1,
+          "speech_ms": 3530
+        },
+        {
+          "active_audio_ms": 7270,
+          "aired_entries": 1,
+          "diagnostics_redacted": true,
+          "draft_entries": 2,
+          "launch_content_preserved": true,
+          "peak": 30660,
+          "phase": "updated",
+          "segments": 1,
+          "speech_ms": 10490
+        },
+        {
+          "active_audio_ms": 2330,
+          "aired_entries": 1,
+          "diagnostics_redacted": true,
+          "draft_entries": 1,
+          "launch_content_preserved": true,
+          "peak": 18877,
+          "phase": "undo",
+          "segments": 1,
+          "speech_ms": 3530
+        }
+      ],
+      "receivers": 0
+    },
+    "local_desk": {
+      "blink": {
+        "action": "blink",
+        "duration_ms": 200,
+        "end_48k": 182400,
+        "phase": "completed",
+        "rendered_48k": 174720,
+        "revision": 6,
+        "sample_48k": 172800
+      },
+      "first": {
+        "action": "greet",
+        "duration_ms": 1200,
+        "end_48k": 111360,
+        "phase": "completed",
+        "rendered_48k": 55680,
+        "revision": 2,
+        "sample_48k": 53760
+      },
+      "interrupted": {
+        "action": "greet",
+        "duration_ms": 1200,
+        "end_48k": 134400,
+        "phase": "cancelled",
+        "rendered_48k": 120960,
+        "revision": 3,
+        "sample_48k": 119040
+      },
+      "old_command_rejected": true,
+      "same_recording": true,
+      "same_renderer": true,
+      "script_after": 99840,
+      "script_before": 32640
+    },
+    "team_desk": {
+      "action": {
+        "action": "greet",
+        "duration_ms": 1200,
+        "end_48k": 122880,
+        "phase": "completed",
+        "rendered_48k": 67200,
+        "revision": 3,
+        "sample_48k": 65280
+      },
+      "model_allowance_unchanged": true,
+      "outsider_denied": true,
+      "retry_deduplicated": true,
+      "script_advanced": true,
+      "stale_rejected": true,
+      "viewer_denied": true
+    },
+    "programme": {
+      "accepted": 4,
+      "completed": true,
+      "duration_ms": 7065,
+      "frozen_entries": 2,
+      "full_screen": {
+        "completed": true,
+        "duration_ms": 5635,
+        "first_sound_ms": [
+          2566,
+          2566
+        ],
+        "invalid_scene_rejected": true,
+        "opening_removed": true,
+        "origin": "lease_expired",
+        "owner_lost": true,
+        "segments": 1
+      },
+      "generations": 2,
+      "invalid_index_rejected": true,
+      "lanes": [
+        {
+          "first_sound_ms": 3505,
+          "primary_at_ms": 880,
+          "speech_span_ms": 6112
+        },
+        {
+          "first_sound_ms": 3505,
+          "primary_at_ms": 880,
+          "speech_span_ms": 6112
+        }
+      ],
+      "next_segment": 1,
+      "opening_removed": true,
+      "ordinary_resume_refused_on_takeover": true,
+      "outsider_denied": true,
+      "pause_acknowledged": true,
+      "pause_position_ms": 3560,
+      "pause_stable_ms": 1150,
+      "replacement_index": 1,
+      "resume_position_ms": 4440,
+      "retry_after_transfer_safe": true,
+      "stale_generation_rejected": true,
+      "stale_revision_rejected": true,
+      "stale_scene_rejected": true,
+      "standby_refused": true,
+      "version": "0.2.147",
+      "viewer_denied": true
+    },
+    "upgrade": {
+      "after_forget": 0,
+      "audit_edits": 28,
+      "busy_blocked": true,
+      "changed_scene_blocked": true,
+      "expired_and_dismissed": 2,
+      "generation_guard": true,
+      "inactive_text_or_rank": 0,
+      "limit": 20,
+      "no_worker_blocked": true,
+      "old_message_retained": true,
+      "outsider_not_found": true,
+      "pending_at_capacity": 80,
+      "prior_schema": 24,
+      "protected": 3,
+      "queued_answer_cancelled": true,
+      "queued_manual_cancelled": true,
+      "received": 125,
+      "restart_order_retained": true,
+      "schema": 24,
+      "selected_once": true,
+      "simultaneous_writers": 2,
+      "viewer_forbidden": true,
+      "winners": 1,
+      "withdrawn_or_banned": 2
+    },
+    "scripted": {
+      "scripted_greetings": 10,
+      "manual_priority_decisions": 4,
+      "frames": 1518,
+      "aac_packets": 2592,
+      "minimum_peak_vote_percent": 100,
+      "max_greeting_first_matching_sample_delay": 1920,
+      "trials": [
+        {
+          "connections_kept": true,
+          "events": [
+            {
+              "action": "blink",
+              "duration_ms": 200,
+              "end_48k": 11520,
+              "phase": "completed",
+              "rendered_48k": 3840,
+              "revision": 2,
+              "sample_48k": 1920
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 128640,
+              "phase": "stopped",
+              "rendered_48k": 103680,
+              "revision": 3,
+              "sample_48k": 101760
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 193920,
+              "phase": "completed",
+              "rendered_48k": 138240,
+              "revision": 5,
+              "sample_48k": 136320
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 247680,
+              "phase": "stopped",
+              "rendered_48k": 215040,
+              "revision": 6,
+              "sample_48k": 213120
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 280320,
+              "phase": "cancelled",
+              "rendered_48k": 268800,
+              "revision": 8,
+              "sample_48k": 266880
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 393600,
+              "phase": "completed",
+              "rendered_48k": 337920,
+              "revision": 10,
+              "sample_48k": 336000
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 433920,
+              "phase": "stopped",
+              "rendered_48k": 408960,
+              "revision": 11,
+              "sample_48k": 407040
+            }
+          ],
+          "fps": 25,
+          "held_cursor": 178560,
+          "outputs": [
+            {
+              "actions": [
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 14,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 18,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 4,
+                  "frames": 7,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 30,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 4,
+                  "frames": 14,
+                  "mask": 330,
+                  "peak": 100
+                }
+              ],
+              "audio_packets": 435,
+              "canvas": "landscape",
+              "frames": 232,
+              "speech_peaks": [
+                28435,
+                22011,
+                11753,
+                20193,
+                28708
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "action": "greet",
+                  "after": 3,
+                  "before": 3,
+                  "frames": 14,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 18,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 3,
+                  "before": 4,
+                  "frames": 7,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 30,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 4,
+                  "frames": 14,
+                  "mask": 330,
+                  "peak": 100
+                }
+              ],
+              "audio_packets": 435,
+              "canvas": "portrait",
+              "frames": 232,
+              "speech_peaks": [
+                28435,
+                22011,
+                11753,
+                20193,
+                28708
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 14,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 18,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 4,
+                  "frames": 7,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 3,
+                  "frames": 30,
+                  "mask": 330,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 4,
+                  "before": 4,
+                  "frames": 14,
+                  "mask": 330,
+                  "peak": 100
+                }
+              ],
+              "audio_packets": 435,
+              "canvas": "landscape",
+              "frames": 232,
+              "speech_peaks": [
+                28435,
+                22011,
+                11753,
+                20193,
+                28708
+              ]
+            }
+          ],
+          "pause_shift_48k": 28800,
+          "receipts": [
+            {
+              "cycle": 1,
+              "gesture_revision": 2,
+              "mark": {
+                "action": "blink",
+                "at_ms": 0
+              },
+              "outcome": "started",
+              "sample_48k": 1920,
+              "segment": null,
+              "visit": 1
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 3,
+              "mark": {
+                "action": "greet",
+                "at_ms": 0
+              },
+              "outcome": "started",
+              "sample_48k": 101760,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 3,
+              "mark": {
+                "action": "stop",
+                "at_ms": 521
+              },
+              "outcome": "stopped",
+              "sample_48k": 128640,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": null,
+              "mark": {
+                "action": "blink",
+                "at_ms": 1130
+              },
+              "outcome": "manual_priority",
+              "sample_48k": 157440,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": null,
+              "mark": {
+                "action": "stop",
+                "at_ms": 1641
+              },
+              "outcome": "manual_priority",
+              "sample_48k": 182400,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 6,
+              "mark": {
+                "action": "greet",
+                "at_ms": 2301
+              },
+              "outcome": "started",
+              "sample_48k": 213120,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 6,
+              "mark": {
+                "action": "stop",
+                "at_ms": 3015
+              },
+              "outcome": "stopped",
+              "sample_48k": 247680,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 8,
+              "mark": {
+                "action": "greet",
+                "at_ms": 3421
+              },
+              "outcome": "started",
+              "sample_48k": 266880,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 10,
+              "mark": {
+                "action": "greet",
+                "at_ms": 4241
+              },
+              "outcome": "started",
+              "sample_48k": 336000,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 11,
+              "mark": {
+                "action": "greet",
+                "at_ms": 0
+              },
+              "outcome": "started",
+              "sample_48k": 407040,
+              "segment": 1,
+              "visit": 3
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 11,
+              "mark": {
+                "action": "stop",
+                "at_ms": 521
+              },
+              "outcome": "stopped",
+              "sample_48k": 433920,
+              "segment": 1,
+              "visit": 3
+            }
+          ],
+          "recording_sealed": true,
+          "studio": true
+        },
+        {
+          "connections_kept": true,
+          "events": [
+            {
+              "action": "blink",
+              "duration_ms": 200,
+              "end_48k": 11200,
+              "phase": "completed",
+              "rendered_48k": 1600,
+              "revision": 2,
+              "sample_48k": 1600
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 126400,
+              "phase": "stopped",
+              "rendered_48k": 100800,
+              "revision": 3,
+              "sample_48k": 100800
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 192000,
+              "phase": "completed",
+              "rendered_48k": 134400,
+              "revision": 5,
+              "sample_48k": 134400
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 246400,
+              "phase": "stopped",
+              "rendered_48k": 212800,
+              "revision": 6,
+              "sample_48k": 212800
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 278400,
+              "phase": "cancelled",
+              "rendered_48k": 265600,
+              "revision": 8,
+              "sample_48k": 265600
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 392000,
+              "phase": "completed",
+              "rendered_48k": 334400,
+              "revision": 10,
+              "sample_48k": 334400
+            },
+            {
+              "action": "greet",
+              "duration_ms": 1200,
+              "end_48k": 428800,
+              "phase": "stopped",
+              "rendered_48k": 403200,
+              "revision": 11,
+              "sample_48k": 403200
+            }
+          ],
+          "fps": 30,
+          "held_cursor": 177600,
+          "outputs": [
+            {
+              "actions": [
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 16,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 21,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 8,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 36,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 16,
+                  "mask": 326,
+                  "peak": 100
+                }
+              ],
+              "audio_packets": 429,
+              "canvas": "landscape",
+              "frames": 274,
+              "speech_peaks": [
+                28503,
+                22077,
+                11711,
+                20180,
+                28795
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 16,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 21,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 8,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 36,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 16,
+                  "mask": 326,
+                  "peak": 100
+                }
+              ],
+              "audio_packets": 429,
+              "canvas": "portrait",
+              "frames": 274,
+              "speech_peaks": [
+                28503,
+                22077,
+                11711,
+                20180,
+                28795
+              ]
+            },
+            {
+              "actions": [
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 16,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 21,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 8,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 36,
+                  "mask": 326,
+                  "peak": 100
+                },
+                {
+                  "action": "greet",
+                  "after": 0,
+                  "before": 0,
+                  "frames": 16,
+                  "mask": 326,
+                  "peak": 100
+                }
+              ],
+              "audio_packets": 429,
+              "canvas": "landscape",
+              "frames": 274,
+              "speech_peaks": [
+                28503,
+                22077,
+                11711,
+                20180,
+                28795
+              ]
+            }
+          ],
+          "pause_shift_48k": 28800,
+          "receipts": [
+            {
+              "cycle": 1,
+              "gesture_revision": 2,
+              "mark": {
+                "action": "blink",
+                "at_ms": 0
+              },
+              "outcome": "started",
+              "sample_48k": 1600,
+              "segment": null,
+              "visit": 1
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 3,
+              "mark": {
+                "action": "greet",
+                "at_ms": 0
+              },
+              "outcome": "started",
+              "sample_48k": 100800,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 3,
+              "mark": {
+                "action": "stop",
+                "at_ms": 521
+              },
+              "outcome": "stopped",
+              "sample_48k": 126400,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": null,
+              "mark": {
+                "action": "blink",
+                "at_ms": 1130
+              },
+              "outcome": "manual_priority",
+              "sample_48k": 155200,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": null,
+              "mark": {
+                "action": "stop",
+                "at_ms": 1641
+              },
+              "outcome": "manual_priority",
+              "sample_48k": 180800,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 6,
+              "mark": {
+                "action": "greet",
+                "at_ms": 2301
+              },
+              "outcome": "started",
+              "sample_48k": 212800,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 6,
+              "mark": {
+                "action": "stop",
+                "at_ms": 3015
+              },
+              "outcome": "stopped",
+              "sample_48k": 246400,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 8,
+              "mark": {
+                "action": "greet",
+                "at_ms": 3421
+              },
+              "outcome": "started",
+              "sample_48k": 265600,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 10,
+              "mark": {
+                "action": "greet",
+                "at_ms": 4241
+              },
+              "outcome": "started",
+              "sample_48k": 334400,
+              "segment": 1,
+              "visit": 2
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 11,
+              "mark": {
+                "action": "greet",
+                "at_ms": 0
+              },
+              "outcome": "started",
+              "sample_48k": 403200,
+              "segment": 1,
+              "visit": 3
+            },
+            {
+              "cycle": 1,
+              "gesture_revision": 11,
+              "mark": {
+                "action": "stop",
+                "at_ms": 521
+              },
+              "outcome": "stopped",
+              "sample_48k": 428800,
+              "segment": 1,
+              "visit": 3
+            }
+          ],
+          "recording_sealed": true,
+          "studio": false
+        }
+      ],
+      "opening_only": {
+        "action": {
+          "action": "greet",
+          "duration_ms": 1000,
+          "end_48k": 72960,
+          "phase": "completed",
+          "rendered_48k": 26880,
+          "revision": 2,
+          "sample_48k": 24960
+        },
+        "receipts": [
+          {
+            "cycle": 1,
+            "gesture_revision": null,
+            "mark": {
+              "action": "blink",
+              "at_ms": 0
+            },
+            "outcome": "unsupported",
+            "sample_48k": 1920,
+            "segment": null,
+            "visit": 1
+          },
+          {
+            "cycle": 1,
+            "gesture_revision": 2,
+            "mark": {
+              "action": "greet",
+              "at_ms": 451
+            },
+            "outcome": "started",
+            "sample_48k": 24960,
+            "segment": null,
+            "visit": 1
+          }
+        ],
+        "recording_sealed": true,
+        "speech_peak": 29668
+      },
+      "transfer": {
+        "first_segment": {
+          "cycle": 1,
+          "gesture_revision": 4,
+          "mark": {
+            "action": "greet",
+            "at_ms": 0
+          },
+          "outcome": "started",
+          "sample_48k": 334080,
+          "segment": 1,
+          "visit": 2
+        },
+        "frozen": true,
+        "opening": {
+          "cycle": 1,
+          "gesture_revision": 2,
+          "mark": {
+            "action": "blink",
+            "at_ms": 0
+          },
+          "outcome": "started",
+          "sample_48k": 5760,
+          "segment": null,
+          "visit": 1
+        },
+        "opening_not_replayed": true,
+        "replacement": {
+          "cycle": 1,
+          "gesture_revision": 2,
+          "mark": {
+            "action": "greet",
+            "at_ms": 70
+          },
+          "outcome": "started",
+          "sample_48k": 165120,
+          "segment": 2,
+          "visit": 2
+        },
+        "replacement_action": {
+          "action": "greet",
+          "duration_ms": 1200,
+          "end_48k": 222720,
+          "phase": "completed",
+          "rendered_48k": 168960,
+          "revision": 2,
+          "sample_48k": 165120
+        }
+      }
+    }
+  }
+}
