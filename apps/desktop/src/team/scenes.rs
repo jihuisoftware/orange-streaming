@@ -1,4 +1,8 @@
+mod download;
+mod transfer;
+mod upload;
 use super::{Failure, client_for, endpoint};
+use download::download;
 use eframe::egui;
 use orange_program::{
     scene::ImageStore,
@@ -8,11 +12,12 @@ use reqwest::StatusCode;
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{Arc, mpsc},
     time::Duration,
 };
-use tokio::io::AsyncWriteExt;
 use tokio_util::io::ReaderStream;
+use transfer::Progress;
+use upload::publish;
 
 struct Package {
     file: tempfile::NamedTempFile,
@@ -76,13 +81,17 @@ fn inspect(path: &Path) -> Result<Package, Failure> {
 }
 fn address(base: &str, digest: &str) -> Result<reqwest::Url, Failure> {
     let mut url = endpoint(base)?;
-    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         return Err(Failure::message("场景版本标识无效"));
     }
     url.set_path(&format!("/v1/team/scenes/{digest}"));
     Ok(url)
 }
-async fn publish(base: String, key: String, package: Package) -> Result<Done, Failure> {
+async fn legacy_publish(base: String, key: String, package: Package) -> Result<Done, Failure> {
     let url = address(&base, &package.meta.digest)?;
     let file = package
         .file
@@ -117,6 +126,7 @@ async fn fetch(
     key: String,
     item: SceneVersion,
     path: PathBuf,
+    progress: Arc<Progress>,
 ) -> Result<Done, Failure> {
     let temp = download(
         &base,
@@ -124,52 +134,12 @@ async fn fetch(
         &item,
         path.parent()
             .ok_or_else(|| Failure::message("保存路径无效"))?,
+        &progress,
     )
     .await?;
     temp.persist_noclobber(&path)
         .map_err(|_| Failure::message("无法保存场景，请选择尚不存在的文件名"))?;
     Ok(Done::Downloaded(path))
-}
-
-async fn download(
-    base: &str,
-    key: &str,
-    item: &SceneVersion,
-    dir: &Path,
-) -> Result<tempfile::NamedTempFile, Failure> {
-    let url = address(base, &item.digest)?;
-    let mut response = client_for(&url, Duration::from_secs(1800))?
-        .get(url)
-        .bearer_auth(key)
-        .send()
-        .await
-        .map_err(|_| Failure::message("场景下载中断"))?;
-    if !response.status().is_success() {
-        return Err(error(response.status()));
-    }
-    let invalid = || Failure::message("下载不完整、摘要不符或本机空间不足，未保存文件");
-    if item.bytes <= 0 || item.bytes as u64 > SCENE_TRANSFER_LIMIT {
-        return Err(invalid());
-    }
-    let temp = tempfile::NamedTempFile::new_in(dir).map_err(|_| invalid())?;
-    let mut f = tokio::fs::File::from_std(temp.reopen().map_err(|_| invalid())?);
-    let mut hash = Sha256::new();
-    let mut n = 0;
-    while let Some(data) = response.chunk().await.map_err(|_| invalid())? {
-        n += data.len() as i64;
-        if n > item.bytes {
-            return Err(invalid());
-        }
-        f.write_all(&data).await.map_err(|_| invalid())?;
-        hash.update(&data);
-    }
-    f.flush().await.map_err(|_| invalid())?;
-    f.sync_all().await.map_err(|_| invalid())?;
-    drop(f);
-    if n != item.bytes || format!("{:x}", hash.finalize()) != item.digest {
-        return Err(invalid());
-    }
-    Ok(temp)
 }
 
 /// Only the metadata is exposed in the confirmation view. Each download
@@ -205,11 +175,12 @@ impl Source {
         let store = ImageStore::new(root);
         let mut list = Vec::new();
         for item in &self.versions {
+            let progress = Progress::default();
             let file = rt.block_on(async {
                 tokio::select! {
                     biased;
                     _=&mut cancel=> Err("已取消排练场景下载".to_owned()),
-                    result=download(&self.base,&self.key,item,root)=>result.map_err(|e|e.text)
+                    result=download(&self.base,&self.key,item,root,&progress)=>result.map_err(|e|e.text)
                 }
             })?;
             let scene = store.import_scene(file.path())?;
@@ -240,6 +211,7 @@ pub(super) struct Library {
     package: Option<Package>,
     pending: Option<mpsc::Receiver<Result<Done, Failure>>>,
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
+    transfer: Arc<Progress>,
 }
 impl Library {
     pub fn busy(&self) -> bool {
@@ -249,23 +221,32 @@ impl Library {
         self.page = page;
         self.more = more;
     }
-    fn begin(
-        &mut self,
-        ctx: &egui::Context,
-        work: impl Future<Output = Result<Done, Failure>> + Send + 'static,
-    ) {
+    fn begin<F>(&mut self, ctx: &egui::Context, start: impl FnOnce(Arc<Progress>) -> F)
+    where
+        F: Future<Output = Result<Done, Failure>> + Send + 'static,
+    {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         let (stop, mut cancelled) = tokio::sync::oneshot::channel();
         self.cancel = Some(stop);
+        self.transfer = Arc::default();
+        let progress = self.transfer.clone();
+        let work = start(progress.clone());
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let result=tokio::runtime::Builder::new_current_thread().enable_all().build()
-                .map_err(|_|Failure::message("无法初始化传输任务")).and_then(|rt|rt.block_on(async{
-                    tokio::select!{
+                .map_err(|_|Failure::message("无法初始化传输任务"))
+                .and_then(|rt|rt.block_on(async{
+                    let result=tokio::select!{
+                        biased;
                         _=&mut cancelled=>Err(Failure::message("已取消场景传输，发布结果请刷新核对")),
                         result=work=>result,
-                    }
+                    };
+                    let discard = result.as_ref().is_err_and(|e|
+                        !matches!(e.status,Some(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN))
+                    );
+                    progress.finish(discard).await;
+                    result
                 }));
             let _ = tx.send(result);
             ctx.request_repaint();
@@ -302,9 +283,9 @@ impl Library {
     }
     pub fn progress(&mut self, ui: &mut egui::Ui) {
         if self.busy() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spinner();
-                ui.label("正在传输或校验场景…");
+                self.transfer.show(ui);
                 if ui.button("取消场景任务").clicked()
                     && let Some(cancel) = self.cancel.take()
                 {
@@ -340,7 +321,7 @@ impl Library {
                     .pick_file()
             {
                 self.package = None;
-                self.begin(ui.ctx(), async move {
+                self.begin(ui.ctx(), |_| async move {
                     tokio::task::spawn_blocking(move || inspect(&file))
                         .await
                         .map_err(|_| Failure::message("检查场景包失败"))?
@@ -361,7 +342,9 @@ impl Library {
             );
             if ui.button("确认发布到当前团队").clicked() {
                 let p = self.package.take().unwrap();
-                self.begin(ui.ctx(), publish(base.into(), token.trim().into(), p));
+                self.begin(ui.ctx(), |progress| {
+                    publish(base.into(), token.trim().into(), p, progress)
+                });
             } else if ui.button("放弃发布").clicked() {
                 self.package = None;
             }
@@ -454,10 +437,9 @@ impl Library {
             });
         }
         if let Some((meta, path)) = download {
-            self.begin(
-                ui.ctx(),
-                fetch(base.into(), token.trim().into(), meta, path),
-            );
+            self.begin(ui.ctx(), |progress| {
+                fetch(base.into(), token.trim().into(), meta, path, progress)
+            });
         }
         ui.horizontal(|ui| {
             if !self.cursors.is_empty() && ui.button("上一页").clicked() {
@@ -499,21 +481,35 @@ pub(super) async fn check_client(
     assert_eq!(upload.meta.media_files, 1);
     assert!(!upload.meta.needs_capture);
     std::fs::write(&input, b"changed after selection").unwrap();
-    let Done::Published(item) = publish(base.into(), operator.into(), upload).await.unwrap() else {
-        panic!()
-    };
-    let Done::Downloaded(file) = fetch(base.into(), viewer.into(), item.clone(), output.clone())
+    let Done::Published(item) = publish(base.into(), operator.into(), upload, Arc::default())
         .await
         .unwrap()
     else {
         panic!()
     };
+    let Done::Downloaded(file) = fetch(
+        base.into(),
+        viewer.into(),
+        item.clone(),
+        output.clone(),
+        Arc::default(),
+    )
+    .await
+    .unwrap() else {
+        panic!()
+    };
     assert_eq!(std::fs::read(file).unwrap(), bytes);
     let primary = item.digest.clone();
     assert!(
-        fetch(base.into(), viewer.into(), item, input.clone())
-            .await
-            .is_err()
+        fetch(
+            base.into(),
+            viewer.into(),
+            item,
+            input.clone(),
+            Arc::default()
+        )
+        .await
+        .is_err()
     );
     assert_eq!(std::fs::read(input).unwrap(), b"changed after selection");
     let file = dir.join("standby.orange-scene");
@@ -526,12 +522,17 @@ pub(super) async fn check_client(
         .unwrap();
     backup.name = "本地备用卡".into();
     ImageStore::new(dir).export_scene(&backup, &file).unwrap();
-    let Done::Published(secondary) = publish(base.into(), operator.into(), inspect(&file).unwrap())
-        .await
-        .unwrap()
-    else {
+    let Done::Published(secondary) = publish(
+        base.into(),
+        operator.into(),
+        inspect(&file).unwrap(),
+        Arc::default(),
+    )
+    .await
+    .unwrap() else {
         panic!()
     };
+    transfer::verify_pause(base, operator, viewer, dir).await;
     eprintln!("Desktop confirmed immutable scene bytes, streaming download and no-clobber.");
     (primary, secondary.digest)
 }

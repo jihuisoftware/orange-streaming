@@ -4,6 +4,8 @@ use super::*;
 mod device;
 #[path = "orphan.rs"]
 mod orphan;
+#[path = "scene_resume.rs"]
+pub(crate) mod resume;
 use orange_program::{
     scene::{ImageStore, Input, Scene, capture::Kind, media::Clip},
     team::SCENE_MIME,
@@ -74,7 +76,9 @@ pub(crate) async fn isolation(c: &Client, url: &str, op: &str, read: &str, other
         .unwrap();
     let data = pack(&scene, &store);
     assert!(data.len() > 1024 * 1024);
-    let hash = publish(c, url, op, &data).await;
+    let hash = digest(&data);
+    resume::transfer(c, url, op, read, other, &hash, &data).await;
+    // Old full-body clients can still repeat the same publication.
     assert_eq!(publish(c, url, op, &data).await, hash);
     assert_eq!(
         send(c, url, read, b"invalid", &hash).await.status(),
@@ -116,6 +120,7 @@ pub(crate) async fn isolation(c: &Client, url: &str, op: &str, read: &str, other
 pub(crate) async fn restored(c: &Client, url: &str, read: &str, revoked: &str, hash: &str) {
     let reply = get(c, url, read, hash).await;
     assert_eq!(reply.status(), StatusCode::OK);
+    resume::after_restore(c, url, read, revoked, hash).await;
     assert_eq!(digest(&reply.bytes().await.unwrap()), hash);
     assert_eq!(
         get(c, url, revoked, hash).await.status(),

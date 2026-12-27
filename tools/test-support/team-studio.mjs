@@ -46,6 +46,31 @@ const log = execFileSync(test("tenancy"), ["postgres_membership_revocation_and_d
 const match = log.match(/TEAM_STUDIO_CHECK (\{[^\r\n]*\})/);
 assert.ok(match, "The desktop test did not report a rehearsal");
 const report = JSON.parse(match[1]);
+function measurement(tag) {
+    const row = log.split(/\r?\n/).find(line => line.includes(tag + " "));
+    assert.ok(row, "Missing " + tag);
+    return JSON.parse(row.slice(row.indexOf(tag) + tag.length + 1));
+}
+report.transfer = measurement("SCENE_TRANSFER_CHECK");
+report.resume_access = measurement("SCENE_RESUME_AUTH");
+report.scene_desktop = measurement("SCENE_RESUME_DESKTOP");
+for (const field of ["upload_paused_at", "download_paused_at"]) {
+    assert.ok(report.scene_desktop[field] >= 1048576 && report.scene_desktop[field] < report.scene_desktop.bytes);
+}
+assert.equal(report.scene_desktop.upload_restarts + report.scene_desktop.download_restarts, 0);
+assert.equal(report.scene_desktop.same_digest, true);
+assert.equal(report.transfer.resumed_at, 1048576);
+assert.ok(report.transfer.bytes > report.transfer.resumed_at);
+assert.equal(report.transfer.cross_boundary, 35);
+assert.equal(report.transfer.suffix, 9);
+for (const field of ["same_receipt", "corrupt_rejected", "discarded", "unpublished_until_commit",
+    "other_team_denied", "viewer_upload_denied", "etag_fallback"]) {
+    assert.equal(report.transfer[field], true, field);
+}
+for (const field of ["different_member_denied", "demoted_finish_denied",
+    "revoked_resume_denied", "restored_range"]) {
+    assert.equal(report.resume_access[field], true, field);
+}
 assert.equal(report.os, process.platform === "darwin" ? "macos" : "windows");
 assert.deepEqual(report.original,report.restored);
 assert.equal(report.original.started,false);

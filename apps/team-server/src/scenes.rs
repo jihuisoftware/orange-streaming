@@ -1,5 +1,7 @@
 //! Versioned portable scene packages. Validate the complete package in private
 //! staging. The database publishes its metadata and all chunks atomically.
+mod ranges;
+pub(crate) mod transfer;
 use crate::{
     assets::{token, valid},
     store::{Api, audit, authorize},
@@ -20,7 +22,7 @@ use orange_program::{
 use sha2::{Digest, Sha256};
 use std::{io, time::Duration};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
     sync::Semaphore,
     time::timeout,
 };
@@ -28,7 +30,7 @@ use tokio_postgres::Transaction;
 
 const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
-const CHUNK: usize = 1024 * 1024;
+const CHUNK: usize = orange_program::team::SCENE_PART;
 static TRANSFERS: Semaphore = Semaphore::const_new(4);
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
@@ -121,10 +123,9 @@ async fn member(pool: &Pool, key: &str, writing: bool) -> Api<(i64, i64)> {
     Ok((team, m.id))
 }
 
-async fn receive(body: Body, digest: String) -> Api<(tempfile::NamedTempFile, SceneVersion)> {
+async fn receive(body: Body, digest: String) -> Api<(std::fs::File, SceneVersion)> {
     let mut stream = body.into_data_stream();
-    let temp = tempfile::NamedTempFile::new().map_err(|_| DB)?;
-    let mut f = tokio::fs::File::from_std(temp.reopen().map_err(|_| DB)?);
+    let mut f = tokio::fs::File::from_std(tempfile::tempfile().map_err(|_| DB)?);
     let mut hash = Sha256::new();
     let mut len = 0u64;
     while let Some(piece) = stream.next().await {
@@ -137,14 +138,23 @@ async fn receive(body: Body, digest: String) -> Api<(tempfile::NamedTempFile, Sc
         f.write_all(&data).await.map_err(|_| DB)?;
     }
     f.flush().await.map_err(|_| DB)?;
-    drop(f);
+    let temp = f.into_std().await;
     if format!("{:x}", hash.finalize()) != digest {
         return Err(BAD);
     }
+    validate(temp, digest, len).await
+}
+
+async fn validate(
+    mut temp: std::fs::File,
+    digest: String,
+    len: u64,
+) -> Api<(std::fs::File, SceneVersion)> {
     tokio::task::spawn_blocking(move || {
+        std::io::Seek::rewind(&mut temp).map_err(|_| DB)?;
         let dir = tempfile::tempdir().map_err(|_| DB)?;
         let scene = ImageStore::new(dir.path())
-            .import_scene(temp.path())
+            .import_scene_from(io::BufReader::new(&temp))
             .map_err(|_| BAD)?;
         let meta = SceneVersion {
             digest,
@@ -190,12 +200,24 @@ pub async fn upload(
     let (file, v) = timeout(Duration::from_secs(1800), receive(body, digest))
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)??;
+    publish(&pool, key, team, creator, file, v).await
+}
+
+async fn publish(
+    pool: &Pool,
+    key: &str,
+    team: i64,
+    creator: i64,
+    file: std::fs::File,
+    v: SceneVersion,
+) -> Api<Json<SceneVersion>> {
     let mut db = pool.get().await.map_err(|_| DB)?;
     let tx = db.transaction().await.map_err(|_| DB)?;
     let inserted=tx.execute("INSERT INTO os_scenes(team,digest,name,bytes,layers,media_files,host,needs_capture,creator)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",&[&team,&v.digest,&v.name,&v.bytes,&v.layers,&v.media_files,&v.host,&v.needs_capture,&creator]).await.map_err(|_|DB)?;
     if inserted == 1 {
-        let mut source = tokio::fs::File::from_std(file.reopen().map_err(|_| DB)?);
+        let mut source = tokio::fs::File::from_std(file);
+        source.rewind().await.map_err(|_| DB)?;
         let mut buffer = vec![0; CHUNK];
         let mut remaining = v.bytes as usize;
         let mut part = 0i32;
@@ -284,28 +306,56 @@ pub async fn download(
         .map_err(|_| DB)?
         .ok_or(StatusCode::NOT_FOUND)?
         .get(0);
+    if n <= 0 || n as u64 > SCENE_TRANSFER_LIMIT {
+        return Err(DB);
+    }
+    let total = n as u64;
+    let tag = format!("\"{digest}\"");
+    let span = match ranges::requested(&headers, total, &tag) {
+        Ok(span) => span,
+        Err(()) => {
+            return Ok((
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                [
+                    (header::CONTENT_RANGE, format!("bytes */{total}")),
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                ],
+            )
+                .into_response());
+        }
+    };
+    let (start, end) = span.unwrap_or((0, total));
     let body = futures_util::stream::try_unfold(
-        (pool, key, digest, slot, 0i32, n as u64),
-        move |(pool, key, digest, slot, part, left)| async move {
-            if left == 0 {
+        (pool, key, digest, slot, start),
+        move |(pool, key, digest, slot, at)| async move {
+            if at == end {
                 return Ok::<_, io::Error>(None);
             }
-            let bytes = chunk(&pool, team, Some(&key), &digest, part, left)
+            let part = at / CHUNK as u64;
+            let base = part * CHUNK as u64;
+            // Validate the stored part against the original package length,
+            // even for a small slice that crosses a database chunk boundary.
+            let bytes = chunk(&pool, team, Some(&key), &digest, part as i32, total - base)
                 .await
                 .map_err(|_| io::Error::other("scene download stopped"))?;
-            let left = left - bytes.len() as u64;
-            Ok(Some((bytes, (pool, key, digest, slot, part + 1, left))))
+            let next = end.min(base + bytes.len() as u64);
+            let piece = bytes.slice((at - base) as usize..(next - base) as usize);
+            Ok(Some((piece, (pool, key, digest, slot, next))))
         },
     );
-    Ok((
-        [
-            (header::CONTENT_TYPE, SCENE_MIME.to_owned()),
-            (header::CONTENT_LENGTH, n.to_string()),
-            (header::CACHE_CONTROL, "no-store".into()),
-        ],
-        Body::from_stream(body),
-    )
-        .into_response())
+    let mut response = Response::builder()
+        .header(header::CONTENT_TYPE, SCENE_MIME)
+        .header(header::CONTENT_LENGTH, end - start)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, tag)
+        .header(header::CACHE_CONTROL, "private, no-store");
+    if span.is_some() {
+        response = response.status(StatusCode::PARTIAL_CONTENT).header(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{}/{total}", end - 1),
+        );
+    }
+    response.body(Body::from_stream(body)).map_err(|_| DB)
 }
 
 pub struct Installed {

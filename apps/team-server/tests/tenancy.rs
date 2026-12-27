@@ -349,6 +349,7 @@ async fn isolated_database(endurance: bool) {
     assert_eq!(visible["rooms"][0]["id"], alpha["id"]);
     let library_item = assets::isolation(&client, &url, a_key, op, read, b_key, &alpha["id"]).await;
     let scene = scheduling::scenes::isolation(&client, &url, op, read, b_key).await;
+    scheduling::scenes::resume::pending(&client, &url, op, a_key).await;
     let saved_feed = ok(&client, &url, b_key, events.clone()).await;
     ok(
         &client,
@@ -357,6 +358,7 @@ async fn isolated_database(endurance: bool) {
         change_member(&operator["id"], "viewer", true),
     )
     .await;
+    scheduling::scenes::resume::demoted(&client, &url, op).await;
     assert_eq!(
         call(&client, &url, op, create.clone()).await.0,
         StatusCode::FORBIDDEN
@@ -368,6 +370,7 @@ async fn isolated_database(endurance: bool) {
         change_member(&operator["id"], "viewer", false),
     )
     .await;
+    scheduling::scenes::resume::revoked(&client, &url, op, &scene).await;
     drop(service);
     let (_service, url) = start(&dsn);
     assert_eq!(

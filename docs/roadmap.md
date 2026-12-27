@@ -226,6 +226,8 @@
 
 **0.2.124** · [Asset-free layouts](asset-free-layouts.md) let creators exchange one or more scene designs without the original media, copy, asset identities or device bindings. The recipient chooses local replacements and checks both layouts before taking the new scenes live. Native Mac migration remains unverified.
 
+**0.2.125** · [Team scene transfers](team-transfers.md) resume from an acknowledged upload part or a validated download range. The desktop keeps progress for the lifetime of the task. Deployment through production proxies, sustained poor connectivity and maximum-size packages still need field checks.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

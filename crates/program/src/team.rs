@@ -91,6 +91,20 @@ pub struct SceneVersion {
     pub needs_capture: bool,
 }
 pub const SCENE_MIME: &str = "application/vnd.orange-streaming.scene";
+/// One acknowledged part is also the maximum allocation for a retry.
+pub const SCENE_PART: usize = 1024 * 1024;
+pub const UPLOAD_ID: &str = "x-orange-upload-id";
+pub const UPLOAD_SIZE: &str = "x-orange-upload-size";
+pub const UPLOAD_OPERATION: &str = "x-orange-upload-operation";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SceneReceipt {
+    pub id: String,
+    pub total: u64,
+    pub offset: u64,
+    pub published: Option<SceneVersion>,
+}
 pub const SCENE_TRANSFER_LIMIT: u64 = 4 * 1024 * 1024 * 1024 + 12 * 16 * 1024 * 1024 + 65536;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

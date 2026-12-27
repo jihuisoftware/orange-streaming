@@ -213,6 +213,11 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                     "/v1/team/scenes/{digest}",
                     post(scenes::upload).get(scenes::download),
                 )
+                .route(
+                    "/v1/team/scenes/{digest}/transfer",
+                    post(scenes::transfer::handle)
+                        .layer(axum::Extension(scenes::transfer::Registry::start())),
+                )
                 .route_layer(axum::middleware::from_fn(rejected_upload))
                 .route("/v1/team/usage.csv", post(billing::download))
                 .route("/v1/team/quality.csv", post(quality::download))
