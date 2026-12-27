@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.162 交付状态
+# Orange Streaming · 0.2.163 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.163 adds an optional [multiview](room-multiview.md) to the Windows room overview. Each page shows up to four local rooms with destination and recording health. A room can enter emergency standby independently. Restoration needs explicit confirmation tied to the session, standby state and current scene version. Public playback and separate physical computers remain unverified.
 
 Version 0.2.162 adds [scene preloading and scheduled takes](room-switching.md) to Windows rooms. The room desk can rehearse a transition, preload one approved preview and switch on a timer, media end or slideshow end. The room overview summarizes current automation from recent records. Physical capture and public viewing remain separate checks.
 

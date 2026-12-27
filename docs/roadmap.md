@@ -302,6 +302,8 @@
 
 **0.2.162** · [Windows scene rooms](room-switching.md) share the independent studio’s transition rehearsal, asset preloading and one-time switch controls. A confirmed target stays fixed across edits and desk restarts. The room overview identifies scheduled takes and playlist steps without displaying private scene names.
 
+**0.2.163** · [Windows multiview](room-multiview.md) can monitor local rooms together, including both programme layouts, recording status and destination progress. Each tile has its own asynchronous connection. Emergency cover and return apply to the selected room and session. Exiting the overview releases the tiles.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

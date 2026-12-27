@@ -21,6 +21,7 @@ mod preflight;
 mod publication;
 mod recording;
 mod resources;
+mod room_monitor;
 mod rtmp;
 mod scenes;
 mod standby;
@@ -281,6 +282,9 @@ enum Command {
     RetryOutput {
         id: String,
         expected: u64,
+    },
+    RoomMonitor {
+        room_id: i64,
     },
     Snapshot {
         #[serde(default)]
@@ -1125,6 +1129,18 @@ fn control(
                 serde_json::json!({"interrupted":true,"generation":generation})
             } else {
                 serde_json::json!({"error":"not a character programme"})
+            }
+        }
+        Command::RoomMonitor { room_id } => {
+            if independent()
+                || supervisor::has_lease()
+                || room.config.preview_only()
+                || *stop.borrow()
+            {
+                serde_json::json!({"error":"room monitor unavailable"})
+            } else {
+                room_monitor::snapshot(room, room_id)
+                    .unwrap_or_else(|| serde_json::json!({"error":"room monitor unavailable"}))
             }
         }
         Command::Snapshot {

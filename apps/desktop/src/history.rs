@@ -921,6 +921,7 @@ fn label(value: &str) -> &str {
 #[cfg(windows)]
 #[derive(Default)]
 pub struct Overview {
+    wall: crate::relay::multiview::Wall,
     live: Vec<orange_sessions::RunningRoom>,
     pending: Option<mpsc::Receiver<orange_sessions::Result<Vec<orange_sessions::RunningRoom>>>>,
     last: Option<std::time::Instant>,
@@ -928,6 +929,10 @@ pub struct Overview {
 }
 #[cfg(windows)]
 impl Overview {
+    pub(crate) fn leave(&mut self) {
+        // No polling or retained pictures when another workspace is open.
+        *self = Self::default();
+    }
     pub fn show(&mut self, ui: &mut egui::Ui, rooms: &[(i64, String)]) -> Option<(i64, bool)> {
         let mut refresh = false;
         let mut open = None;
@@ -980,6 +985,13 @@ impl Overview {
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }
+        let fresh = self.error.is_empty()
+            && self
+                .last
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(10));
+        if let Some(id) = self.wall.show(ui, rooms, &self.live, fresh) {
+            open = Some((id, true));
+        }
         for (id, name) in rooms {
             let live = self.live.iter().find(|r| r.id == *id);
             ui.group(|ui| {
@@ -1003,8 +1015,8 @@ impl Overview {
                             r.retrying
                         ));
                     }
-                    if r.stale {
-                        ui.label("最近一次记录超过 10 秒，请在中控查看实时状态。");
+                    if r.stale || !fresh {
+                        ui.label("记录未刷新，请在中控查看实时状态。");
                     } else if let Some(plan) = &r.scene_plan {
                         ui.label(plan)
                             .on_hover_text("根据最近的切场记录显示。请进入直播中控确认实时进度。");

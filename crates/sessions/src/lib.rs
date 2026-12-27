@@ -999,6 +999,7 @@ pub struct Summary {
 }
 pub struct RunningRoom {
     pub id: i64,
+    pub session: String,
     pub elapsed_ms: i64,
     pub sending: u32,
     pub retrying: u32,
@@ -1016,7 +1017,7 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
             "SELECT b.room_id,MAX(0,?1-b.started),COUNT(t.id),
         SUM(CASE WHEN t.state='sending' THEN 1 ELSE 0 END),
         SUM(CASE WHEN t.state='retrying' THEN 1 ELSE 0 END),?1-b.seen>10000,
-        b.lost,e.kind,CASE WHEN length(CAST(e.detail AS BLOB))<=4096 THEN e.detail END
+        b.lost,e.kind,CASE WHEN length(CAST(e.detail AS BLOB))<=4096 THEN e.detail END,b.id
         FROM broadcasts b LEFT JOIN broadcast_targets t ON t.session=b.id
         LEFT JOIN broadcast_events e ON e.seq=(
             SELECT seq FROM broadcast_events WHERE session=b.id AND kind IN ('auto_scene','playlist')
@@ -1033,6 +1034,7 @@ pub fn running(dir: &Path) -> Result<Vec<RunningRoom>> {
             };
             Ok(RunningRoom {
                 scene_plan,
+                session:r.get(9)?,
                 id: r.get(0)?,
                 elapsed_ms: r.get(1)?,
                 targets: r.get(2)?,

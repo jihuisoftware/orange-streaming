@@ -567,6 +567,9 @@ impl eframe::App for Studio {
             }
         }
         if previous_view != self.view || changed_room {
+            if previous_view == View::Rooms {
+                self.overview.leave();
+            }
             self.past.stop_playback();
             self.speech.set_output(&self.output.prefs);
             self.mic.cancel();

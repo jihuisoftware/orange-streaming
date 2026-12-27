@@ -29,6 +29,7 @@ struct Monitor {
     session: Option<String>,
     resources: Option<orange_program::resources::Minute>,
     preview_until: Option<Instant>,
+    overview_until: Option<Instant>,
     comparison: Option<Comparison>,
     pictures: BTreeMap<orange_program::canvas::Canvas, Value>,
     mode: String,
@@ -93,6 +94,7 @@ pub fn init<'a>(
                 session,
                 resources: None,
                 preview_until: None,
+                overview_until: None,
                 comparison: None,
                 pictures: BTreeMap::new(),
                 mode: "external".into(),
@@ -401,7 +403,18 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
     json!({"session_id":m.session,"history":history,"resources":m.resources,"ingest":(m.mode=="external").then(||m.ingest.snapshot(Instant::now())),"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
 }
 
-fn unix_ms() -> u64 {
+/// A short-lived, low-rate request for the public canvases only. Do not
+/// turn on the separate clean-recording comparison or an audio monitor.
+pub(crate) fn overview_frames() -> Vec<orange_program::room_monitor::Frame> {
+    let mut m = MONITOR.get().expect("initialized monitor").lock().unwrap();
+    m.overview_until = Some(Instant::now() + Duration::from_secs(2));
+    m.pictures
+        .values()
+        .filter_map(|v| serde_json::from_value(v.clone()).ok())
+        .collect()
+}
+
+pub(crate) fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -475,16 +488,23 @@ pub fn preview_pair(
         }) {
             m.comparison = None;
         }
-        if !m.preview_until.is_some_and(|t| t > Instant::now())
-            && (!m.remote_canvases.contains(&canvas)
-                || m.pictures
-                    .get(&canvas)
-                    .and_then(|p| p["captured_ms"].as_u64())
-                    .is_some_and(|previous| {
-                        captured.checked_sub(previous).is_some_and(|ms| ms < 400)
-                    }))
-        {
-            return;
+        let now = Instant::now();
+        if !m.preview_until.is_some_and(|t| t > now) {
+            let interval = if m.remote_canvases.contains(&canvas) {
+                400
+            } else if m.overview_until.is_some_and(|t| t > now) {
+                orange_program::room_monitor::REFRESH_MS
+            } else {
+                return;
+            };
+            if m.pictures
+                .get(&canvas)
+                .and_then(|p| p["captured_ms"].as_u64())
+                .and_then(|previous| captured.checked_sub(previous))
+                .is_some_and(|age| age < interval)
+            {
+                return;
+            }
         }
         m.comparison
             .as_ref()

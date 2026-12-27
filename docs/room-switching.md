@@ -27,7 +27,7 @@ Choose a trigger with the slot ready. Click **安排切场…**, review the targ
 
 While armed, use **立即切入已安排场景** or **取消自动切场**. Editing the preview and pressing F9 cannot replace a scheduled target. Entering standby cancels the schedule. Returning to the show does not rearm it. A scene playlist and a single scheduled take cannot run at the same time.
 
-**总览** shows each room's latest active schedule or playlist event. This summary comes from the local journal. It omits raw event text and scene titles. Missing events, invalid data or a heartbeat older than ten seconds suppress the plan. Open **直播中控** for current state and controls.
+**总览** shows each room's latest active schedule or playlist event. Choose [multiview](room-multiview.md) to see local programme pictures and control emergency standby. This summary comes from the local journal. It omits raw event text and scene titles. Missing events, invalid data or a heartbeat older than ten seconds suppress the plan. Open **直播中控** for current state and controls.
 
 ## Verification
 
@@ -39,7 +39,7 @@ Use PowerShell on Windows with FFmpeg installed at the example path or change it
 cargo test --locked --workspace -q -- scene_plan:: room_switch_ scenes::preload:: scenes::automation:: production::automation::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.163/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

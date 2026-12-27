@@ -128,6 +128,8 @@ Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-str
 
 ## 本机多房间
 
+Windows 直播房间可以在「总览」里[同时监看本机多间房的节目](room-multiview.md)，独立工作台的房间仍在自己的窗口管理。
+
 从顶栏「房间管理」新建房间或重命名当前房间。新房间从默认场景开始。默认仍打开 1 号房间。指定已有房间时使用 `--scene-studio --studio-room 2`，将数字改为列表中的房间编号。目录中的显示名称不会成为文件路径。
 
 - 本窗口空闲时可确认切换。未保存的节目单、试录、文件处理或正在播出会阻止切换。目标房间已被占用或者草稿损坏时，保留原房间。
@@ -211,7 +213,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.162/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.163/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

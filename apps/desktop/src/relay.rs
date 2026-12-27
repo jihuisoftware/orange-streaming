@@ -16,6 +16,7 @@ mod handoff;
 #[cfg(test)]
 mod live_tests;
 mod mixer;
+pub(crate) mod multiview;
 mod pattern;
 mod playlist;
 mod preflight;
