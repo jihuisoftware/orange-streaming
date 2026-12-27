@@ -106,6 +106,9 @@ enum Command {
         expected: u64,
         levels: orange_program::mix::Levels,
     },
+    InstantReplay {
+        edit: orange_sessions::clips::Request,
+    },
     MarkRecording {
         mark: orange_sessions::marks::Request,
     },
@@ -544,6 +547,10 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
+        Command::InstantReplay { edit } => match room.recorder.replay(edit) {
+            Ok(revision) => serde_json::json!({"replay_revision":revision}),
+            Err(error) => serde_json::json!({"error":error}),
+        },
         Command::MarkRecording { mark } => match room.recorder.bookmark(mark) {
             Ok(number) => serde_json::json!({"bookmark_queued":number}),
             Err(e) => serde_json::json!({"error":e}),

@@ -445,6 +445,20 @@ pub fn open_review(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Inspect a completed, privately held output before publication. Reading
+/// through the writer's handle keeps this check on the exact file created.
+pub fn inspect_staged_mp4(file: &mut File) -> io::Result<Inspection> {
+    let info = plan(file, &mut || false)?.report;
+    if info.container != Container::Mp4
+        || !info.indexed
+        || info.discarded() != 0
+        || info.audio_packets == 0
+    {
+        return Err(invalid());
+    }
+    Ok(info)
+}
+
 pub fn inspect(source: &Path) -> io::Result<Inspection> {
     inspect_cancellable(source, || false)
 }

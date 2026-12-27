@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.128 can mark a moment during a local recording and reopen the corresponding file after the show. Use this for an audience question, product demonstration or a section that needs review. It works in the independent studio and Windows room controls, including local recordings of an external RTMP input.
 
+To save footage across ordinary segment boundaries, enable [instant replay](instant-replay.md) in advance. F4 saves an independent MP4. F5 continues to record a position and an optional note.
+
 ## Mark a moment
 
 1. Start local recording. Keep the recording controls open. The button appears when the writer has a recent video picture.
@@ -37,7 +39,7 @@ cargo test --locked --workspace --lib -- marks::
 cargo test --locked --workspace --bin orange-media-worker -- recording::marks:: recording::tests::bookmarks_
 cargo test --locked --workspace --bin orange-streaming -- history::marks::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.128/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.129/orange-media-worker.exe).Path
 $env:ORANGE_TEST_BOOKMARK_DIR = (New-Item -ItemType Directory -Path "target/bookmarks-$([guid]::NewGuid())").FullName
 cargo test --locked --workspace --test interop -- recording::bookmarks:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets recording::mp4::rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- history::review::highlight::tests::archive_marks_open_the_correct_recording_and_build_a_muted_selection --ignored --exact --test-threads=1 --nocapture

@@ -13,7 +13,7 @@ pub(super) fn after_end(timestamp: u32, end: u64) -> bool {
     end == 0 || timestamp.wrapping_sub(last) as i32 > 1
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct RecordingTail {
     start: u64,
     pcm: VecDeque<i16>,
@@ -59,7 +59,7 @@ impl RecordingTail {
             })
     }
 
-    /// Only called on the file writer. Replay a short aligned prefix to
+    /// Only called on a file writer. Replay a short aligned prefix to
     /// prime the filter bank and drop every packet that was already queued.
     pub fn finish(mut self, header: &[u8]) -> Result<Vec<Message>> {
         let end = self.end();

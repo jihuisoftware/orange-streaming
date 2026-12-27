@@ -234,6 +234,8 @@
 
 **0.2.128** · [Recording bookmarks](recording-bookmarks.md) connect live operator actions to post-show review. Each mark follows a specific recording run, file and presentation timestamp through splits, pauses and restarts. The session archive offers muted review and editable highlight ranges. The local clock still needs comparison with real platform playback.
 
+**0.2.129** · [Instant replay](instant-replay.md) captures the recording mix in a bounded, optional buffer. A separate writer saves the latest decodable interval without opening old recording segments. Pause, input loss and format changes reset the buffer. Physical storage faults, platform playback and native Mac tests remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

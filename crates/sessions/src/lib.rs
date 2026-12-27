@@ -1,6 +1,7 @@
 //! Per-user, durable broadcast sessions. The media worker owns the lease and the history writer.
 mod answers;
 pub mod background;
+pub mod clips;
 pub mod connections;
 pub mod marks;
 mod resources;
@@ -200,6 +201,7 @@ fn db(dir: &Path) -> Result<Connection> {
     db.execute_batch(answers::SCHEMA)?;
     db.execute_batch(replay::SCHEMA)?;
     db.execute_batch(marks::SCHEMA)?;
+    db.execute_batch(clips::SCHEMA)?;
     Ok(db)
 }
 fn lease(dir: &Path, id: &str) -> Result<File> {
@@ -717,6 +719,7 @@ enum Work {
     Resources(orange_program::resources::Minute),
     Recording(RecordingFile),
     Bookmark(marks::Mark, mpsc::SyncSender<bool>),
+    Replay(clips::Clip, mpsc::SyncSender<bool>),
     RecordingRun(RecordingRun),
     End(String),
 }
@@ -1038,6 +1041,7 @@ pub struct Record {
     pub recording_runs: Vec<RecordingRun>,
     pub recordings: Vec<RecordingFile>,
     pub recording_marks: Vec<marks::Mark>,
+    pub saved_clips: Vec<clips::Clip>,
     pub copies: Vec<Recovered>,
     pub viewing: Vec<orange_program::viewing::Observation>,
     pub rundown: Rundown,
@@ -1172,6 +1176,7 @@ pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<
                 recording_runs: vec![],
                 recordings: vec![],
                 recording_marks: vec![],
+                saved_clips: vec![],
                 copies: vec![],
                 viewing: vec![],
                 rundown: Rundown::default(),
@@ -1197,6 +1202,7 @@ pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<
     }
     record.replay_summary = replay::summary(&tx, id)?;
     record.recording_marks = marks::load(&tx, id)?;
+    record.saved_clips = clips::load(&tx, id)?;
     record.answers = answers::recent(&tx, id, answer_page)?;
     record.trial = trial::load(&tx, id, record.lost)?;
     (record.resources, record.unreadable_resources) = resources::recent(&tx, id)?;
@@ -1504,6 +1510,8 @@ fn write_events(
             }
         } else if let Some(Work::Bookmark(mark, reply)) = work {
             confirmation = Some((reply, marks::save(&tx, id, mark)?));
+        } else if let Some(Work::Replay(clip, reply)) = work {
+            confirmation = Some((reply, clips::save(&tx, id, clip)?));
         } else if let Some(Work::End(reason)) = work {
             for (key, o) in &mut outputs {
                 o.advance(at);

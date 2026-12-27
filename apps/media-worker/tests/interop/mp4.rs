@@ -510,6 +510,25 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                 .spawn()
                 .unwrap(),
         );
+        let active = wait(&addr, |s| {
+            s["recording"]["parts"] == count && s["recording"]["state"] == "recording"
+        });
+        let edit = |s: &Value, op: Value| {
+            let r = &s["recording"];
+            let cache = &r["replay"];
+            command(
+                &addr,
+                json!({"command":"instant_replay","edit":{
+                    "run":r["run"],"revision":cache["revision"],"seen_ms":cache["seen_ms"],"operation":op
+                }}),
+            )
+        };
+        if count == 1 {
+            assert_eq!(active["recording"]["replay"]["seconds"], 0);
+            edit(&active, json!({"op":"enable","seconds":10}));
+        } else {
+            assert_eq!(active["recording"]["replay"]["seconds"], 10);
+        }
         wait(&addr, |s| {
             s["recording"]["parts"] == count
                 && s["recording"]["segment_video_ms"]
@@ -517,17 +536,33 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                     .is_some_and(|v| v >= 700)
         });
         super::bookmarks::mark(&addr, count - 1, 1, count, "interaction");
-        wait_exit(&mut sender);
-        wait(&addr, |s| {
-            assert_ne!(s["recording"]["state"], "failed", "{s}");
-            s["source"] == "idle" && s["recording"]["parts"] == count
+        let ready = wait(&addr, |s| {
+            assert_ne!(s["source"], "idle", "no usable replay before disconnect");
+            let r = &s["recording"]["replay"];
+            r["ready"] == true && r["available_ms"].as_u64().unwrap_or_default() >= 650
         });
+        edit(&ready, json!({"op":"save"}));
+        wait_exit(&mut sender);
+        let idle = wait(&addr, |s| {
+            assert_ne!(s["recording"]["state"], "failed", "{s}");
+            s["source"] == "idle"
+                && s["recording"]["parts"] == count
+                && s["recording"]["replay"]["saving"] == false
+        });
+        let result = &idle["recording"]["replay"];
+        assert_eq!(result["bytes"], 0);
+        assert_eq!(
+            result["last"]["registered"], true,
+            "{}",
+            result["last"]["error"]
+        );
     }
     command(&addr, json!({"command":"shutdown"}));
     wait_exit(&mut worker);
     let history = orange_sessions::record(&dir.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(history.recordings.len(), 2);
     assert_eq!(history.recording_marks.len(), 2);
+    assert_eq!(history.saved_clips.len(), 2);
     let proof = evidence("mp4-external");
     for (i, part) in history.recordings.iter().enumerate() {
         assert!(part.complete);
@@ -574,6 +609,61 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
         eprintln!(
             "RTMP bookmark {}",
             json!({"part":bookmark.part,"at_ms":bookmark.at_ms,"nearest_pts_error_90k":delta,"reordered":true})
+        );
+        let replay = &history.saved_clips[1 - i];
+        assert_eq!(replay.number as usize, i + 1);
+        let saved = Path::new(&replay.path);
+        let info = recovery::inspect(saved).unwrap();
+        assert!(info.indexed && info.discarded() == 0);
+        assert_eq!(info.timing.audio_rate, Some(44100));
+        let tail = info.timing.tail_us().unwrap();
+        assert!((-3000..=26220).contains(&tail), "audio tail {tail}");
+        let first_audio = info.timing.audio.first_pts_us.unwrap();
+        let first_video = info.timing.video.first_pts_us.unwrap();
+        assert!((0..=25000).contains(&(first_audio - first_video)));
+        let audio = decode(saved, &["-vn", "-ac", "2", "-ar", "44100", "-f", "s16le"]);
+        assert!(!audio.is_empty());
+        let meta = tool("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "a",
+                "-show_entries",
+                "stream=channels",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(saved)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8(meta.stdout).unwrap().trim(), "2");
+        let pictures = packets(saved, "v");
+        assert!(pictures[0]["flags"].as_str().unwrap().contains('K'));
+        let original = packets(path, "v");
+        assert!(original.windows(pictures.len()).any(|w| {
+            w.iter()
+                .zip(&pictures)
+                .all(|(a, b)| a["data_hash"].is_string() && a["data_hash"] == b["data_hash"])
+        }));
+        let pixels = decode(
+            saved,
+            &[
+                "-an",
+                "-vf",
+                "scale=16:16",
+                "-pix_fmt",
+                "gray",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+            ],
+        );
+        assert_eq!(pixels.len(), pictures.len() * 256);
+        eprintln!(
+            "External replay evidence {}",
+            json!({"part":i+1,"decoded_frames":pictures.len(),"stereo_44100":true,"cleared_on_disconnect":true,"duration_ms":replay.duration_ms,"tail_us":tail,"first_audio_delay_us":first_audio-first_video,"all_video_hashes_match":true})
         );
         let mark = compare_mark(path, i == 0);
         highlight::verify_reordered(path, i);

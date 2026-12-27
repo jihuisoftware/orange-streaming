@@ -154,6 +154,87 @@ pub(crate) fn playback(path: &Path) -> serde_json::Value {
 }
 
 #[test]
+#[ignore = "Requires ORANGE_TEST_REPLAY_DIR from the disposable instant replay test"]
+fn reopen_saved_replay_from_archive_and_seek_past_the_first_split() {
+    use crate::history::instant::Archive;
+    let dir = PathBuf::from(std::env::var_os("ORANGE_TEST_REPLAY_DIR").unwrap());
+    let id = "c0a0000000001234567890abcdef1234";
+    for name in ["landscape", "portrait"] {
+        let root = dir.join(name).join(if cfg!(target_os = "macos") {
+            "Library/Application Support/Orange Streaming"
+        } else {
+            "Orange Streaming"
+        });
+        let record = orange_sessions::record(&root, 1, id).unwrap();
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let mut archive = Archive::default();
+        let mut panel = Panel::default();
+        let mut draw = |events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    focused: true,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        archive.show(ui, id, &record.saved_clips, true, &mut panel)
+                    });
+                },
+            )
+        };
+        draw(vec![]);
+        let buttons = draw(vec![])
+            .shapes
+            .into_iter()
+            .filter_map(|it| {
+                if let egui::Shape::Text(t) = it.shape
+                    && t.galley.job.text == "回放录像"
+                {
+                    Some(t.visual_bounding_rect().center())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(buttons.len(), 2);
+        let pos = buttons[1];
+        for pressed in [true, false] {
+            draw(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                },
+            ]);
+        }
+        let p = panel.player.as_mut().unwrap();
+        let clip = &record.saved_clips[1];
+        assert_eq!(p.path, Path::new(&clip.path));
+        let start = reach(p, |s| s.image.is_some() && s.at > SECOND / 5);
+        assert_eq!(
+            start.image.as_ref().unwrap().height() > start.image.as_ref().unwrap().width(),
+            name == "portrait"
+        );
+        p.change(3 * SECOND, true, false);
+        let paused = reach(p, |s| s.image.is_some());
+        assert_eq!(paused.at, 3 * SECOND);
+        assert!(!p.request.sound && p.request.paused);
+        let edit =
+            orange_program::recording::recovery::clip::prepare(&p.path, 0..3500, || false).unwrap();
+        assert!(edit.summary().frames > 70);
+        eprintln!(
+            "Replay archive evidence {}",
+            json!({"canvas":name,"clip":clip.number,"duration_48k":start.duration,
+            "paused_at_48k":paused.at,"muted":true,"highlight_frames":edit.summary().frames})
+        );
+    }
+}
+
+#[test]
 #[ignore = "local MP4 test recording supplied via ORANGE_TEST_REVIEW_FILE"]
 fn review_existing_test_clip() {
     let path = PathBuf::from(std::env::var_os("ORANGE_TEST_REVIEW_FILE").unwrap());

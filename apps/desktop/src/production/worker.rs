@@ -176,6 +176,10 @@ impl Connection {
         let reply: Value = serde_json::from_str(&line).map_err(|_| BROKEN)?;
         if let Some(error) = reply.get("error") {
             return Err(match error.as_str() {
+                Some("replay changed") => "回放缓存已变化，请核对时长后重试",
+                Some("replay busy") => "正在另存上一段回放，请稍后再试",
+                Some("replay not ready") => "还没有可保存的回放，请等待新的画面和声音",
+                Some("replay writer unavailable") => "无法启动回放写入，请稍后重试",
                 Some("recording mark expired") => "录像画面时间已变化，请刷新后重新标记",
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",

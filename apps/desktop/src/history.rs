@@ -2,6 +2,7 @@ use eframe::egui;
 use orange_sessions::{Record, Summary};
 use std::sync::mpsc;
 pub(crate) mod calibration;
+pub(crate) mod instant;
 pub(crate) mod marks;
 mod recovery;
 mod replays;
@@ -124,6 +125,7 @@ pub struct History {
     recovery: recovery::Panel,
     replays: replays::Panel,
     marks: marks::Archive,
+    instant: instant::Archive,
     replay_message: String,
     review: review::Panel,
     calibration: calibration::Panel,
@@ -486,6 +488,14 @@ impl History {
                         if run.retention_failed {ui.weak("部分旧分段未能清理。");}
                     });
                 }
+            }
+            if !r.saved_clips.is_empty() {
+                let ended = self
+                    .rows
+                    .iter()
+                    .any(|row| row.id == *id && row.end.is_some());
+                self.instant
+                    .show(ui, id, &r.saved_clips, ended, &mut self.review);
             }
             if !r.recordings.is_empty() {
                 let ended = self

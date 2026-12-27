@@ -4,6 +4,8 @@ Orange Streaming 0.2.127 can save part of a completed recording as a new MP4. Vi
 
 To find a moment you flagged while recording, open [live recording bookmarks](recording-bookmarks.md) in the session archive. The selection is clamped to the original segment. Check that the actual keyframe range still includes the bookmark.
 
+You can also use [instant replay](instant-replay.md) to save a recent passage during recording, then open that MP4 in the archive for a closer edit.
+
 ## From playback to a separate file
 
 1. In **场次与录像** or **场次记录**, choose **回放录像** on a completed Orange MP4. For an interrupted file, first [save a recovery copy](studio-output.md#查看场次检查录像与恢复). For an Orange FLV, first create an MP4 review copy. Work within a single segment.
@@ -30,7 +32,7 @@ From the workspace root on Windows, put FFmpeg and FFprobe on the path for the i
 cargo test --locked --workspace --lib -- recording::recovery
 cargo test --locked --workspace --bin orange-streaming -- history::review::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.128/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.129/orange-media-worker.exe).Path
 $env:ORANGE_TEST_HIGHLIGHT_DIR = (New-Item -ItemType Directory -Path "target/highlights-$([guid]::NewGuid())").FullName
 cargo test --locked --workspace --test interop -- recording::mp4::highlight:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- history::review::highlight::tests::export_from_review_marks_and_reopen_in_the_native_player --ignored --exact --test-threads=1 --nocapture

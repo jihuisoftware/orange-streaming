@@ -69,6 +69,7 @@ enum Action {
     PauseRecording(bool, Option<u64>),
     StopRecording(Option<u64>),
     MarkRecording(orange_sessions::marks::Request),
+    InstantReplay(orange_sessions::clips::Request),
     TakeScene(u64, Scene, Transition),
     ViewerCheck(orange_program::viewing::Check),
     Review(u64, Option<String>),
@@ -237,6 +238,10 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "scene change pending" => "上一场景正在切换，请稍候",
             "recording changed" => "本场已经开始新一次录制，旧指令未执行，请核对录制状态",
             "recording busy" => "上一次录像尚未结束，请稍候再试",
+            "replay changed" => "回放缓存已变化，请核对时长后重试",
+            "replay busy" => "正在另存上一段回放，请稍后再试",
+            "replay not ready" => "还没有可保存的回放，请等待新的画面和声音",
+            "replay writer unavailable" => "无法启动回放写入，请稍后重试",
             "recording mark expired" => "录像画面时间已变化，请刷新后重新标记",
             "recording inactive" => "录像状态已改变，请重新核对",
             "recording segment changed" | "recording mark changed" => {
@@ -446,6 +451,7 @@ impl Manager {
             }
             Action::StopRecording(_) => json!({"command":"stop_recording"}),
             Action::MarkRecording(mark) => json!({"command":"mark_recording","mark":mark}),
+            Action::InstantReplay(edit) => json!({"command":"instant_replay","edit":edit}),
             Action::TakeScene(version, scene, transition) => {
                 let mut request = json!({"command":"take_scene","expected":version,"scene":scene,"captures":scene.bindings()});
                 if transition != Transition::default() {

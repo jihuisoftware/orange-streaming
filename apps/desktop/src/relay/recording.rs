@@ -13,6 +13,7 @@ enum Mode {
 
 pub(super) struct Panel {
     marks: crate::history::marks::Live,
+    instant: crate::history::instant::Live,
     reserve_mib: u32,
     rolling: bool,
     keep: u16,
@@ -26,6 +27,7 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             marks: Default::default(),
+            instant: Default::default(),
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
             rolling: false,
             keep: 5,
@@ -246,6 +248,16 @@ impl Panel {
                     && s.received.elapsed() < std::time::Duration::from_secs(3),
             ) {
                 action = Some(Action::MarkRecording(mark));
+            }
+            if let Some(edit) = self.instant.show(
+                ui,
+                s.session_id.as_deref(),
+                r,
+                !busy
+                    && action.is_none()
+                    && s.received.elapsed() < std::time::Duration::from_secs(3),
+            ) {
+                action = Some(Action::InstantReplay(edit));
             }
             if let Some(path) = r["path"].as_str() {
                 ui.horizontal_wrapped(|ui| {

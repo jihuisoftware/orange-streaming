@@ -1,6 +1,7 @@
 //! The encoder never waits for file I/O. A slow recorder is closed rather
 //! than dropping individual dependent frames or blocking the RTMP senders.
 mod marks;
+mod replay;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -175,6 +176,7 @@ impl Shared {
 }
 
 struct Job {
+    replay: replay::Buffer,
     tail: RecordingTail,
     spec: Recording,
     tx: Option<SyncSender<Item>>,
@@ -184,6 +186,7 @@ struct Job {
 }
 impl Job {
     fn boundary(&mut self) {
+        self.replay.reset();
         self.shared.progress.lock().unwrap().pending_boundaries += 1;
         self.enqueue(Item::Boundary);
     }
@@ -282,6 +285,7 @@ impl Job {
 pub struct Recorder {
     next: AtomicUsize,
     marks: Mutex<marks::State>,
+    saves: Mutex<replay::Saves>,
     #[cfg(test)]
     inject: Mutex<tests::Injection>,
     // At most one failed writer may finish in the background while its
@@ -366,6 +370,7 @@ impl Recorder {
             *retiring = Some(previous);
         }
         *job = Some(Job {
+            replay: Default::default(),
             tail: Default::default(),
             spec,
             tx: Some(tx),
@@ -418,6 +423,11 @@ impl Recorder {
                 })
             });
             job.enqueue(Item::Media(msg.clone(), snapshot));
+            if job.tx.is_some() {
+                job.replay.push(headers, msg, key);
+            } else {
+                job.replay.disable();
+            }
         }
     }
     #[cfg(windows)]
@@ -453,6 +463,7 @@ impl Recorder {
         if paused != job.paused {
             job.paused = paused;
             if paused {
+                job.replay.reset();
                 job.shared.progress.lock().unwrap().pending_pauses += 1;
                 job.finish_audio();
                 job.enqueue(Item::Pause);
@@ -480,6 +491,7 @@ impl Recorder {
     pub fn audio_failed(&self) {
         if let Some(job) = self.job.lock().unwrap().as_mut() {
             job.shared.fail(Fault::Audio.into());
+            job.replay.disable();
             job.tx = None;
         }
     }
@@ -490,13 +502,23 @@ impl Recorder {
         })
     }
     pub fn status(&self) -> Value {
-        let guard = self.job.lock().unwrap();
-        let Some(active) = guard.as_ref() else {
+        let mut guard = self.job.lock().unwrap();
+        let Some(active) = guard.as_mut() else {
             return Value::Null;
         };
         let mut status = active.status();
+        if active.tx.is_none() || status["state"] == "failed" || active.thread.is_finished() {
+            active.replay.disable();
+        } else {
+            active.replay.expire();
+        }
         if let Some(history) = &self.history {
             status["bookmarks"] = self.marks.lock().unwrap().snapshot(history.status().0);
+            status["replay"] = self
+                .saves
+                .lock()
+                .unwrap()
+                .snapshot(&active.replay, history.elapsed_ms());
         }
         let retiring = self.retiring.lock().unwrap();
         let older = retiring.as_ref().filter(|j| !j.thread.is_finished());
@@ -514,6 +536,7 @@ impl Recorder {
     pub fn stop(&self) {
         if let Some(job) = self.job.lock().unwrap().as_mut() {
             job.tail = Default::default();
+            job.replay.disable();
             job.tx = None;
         }
     }
@@ -522,6 +545,7 @@ impl Recorder {
         Self::check(job.as_ref(), expected)?;
         if let Some(job) = job.as_mut() {
             job.finish_audio();
+            job.replay.disable();
             job.tx = None;
         }
         Ok(())
@@ -536,6 +560,9 @@ impl Recorder {
                 complete = false;
             }
         }
+        // Drain requested exports before the parent closes the local journal.
+        // A failed export never turns a successful recording into a failure.
+        self.saves.lock().unwrap().finish();
         complete
     }
 }

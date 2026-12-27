@@ -35,7 +35,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming -- history::repla
 For the two-chat test on Windows, build the portable package and use a local Ollama model, Mandarin speech synthesis and an FFmpeg directory containing both executables. The test uses mock chat services and two local RTMP receivers. Set a fresh output directory for each run.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.128/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.129/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/chat-replay-100).FullName
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

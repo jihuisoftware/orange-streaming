@@ -17,6 +17,8 @@ const ID: &str = "c0a0000000001234567890abcdef1234";
 mod boundary;
 #[path = "ducking.rs"]
 mod ducking;
+#[path = "instant.rs"]
+mod instant;
 #[path = "interrupt.rs"]
 mod interrupt;
 const FREQ: [u32; 3] = [500, 1000, 1500];

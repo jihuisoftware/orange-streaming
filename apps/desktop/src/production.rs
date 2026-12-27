@@ -136,6 +136,7 @@ pub(crate) struct Panel {
     scene_timers: scene_timers::Panel,
     ducking: crate::ducking::Live,
     marks: crate::history::marks::Live,
+    instant: crate::history::instant::Live,
     active: Option<worker::Run>,
     chat: chat::Desk,
     card_deck: card_deck::Panel,
@@ -276,6 +277,7 @@ impl Panel {
             scene_timers: Default::default(),
             ducking: Default::default(),
             marks: Default::default(),
+            instant: Default::default(),
             chat: Default::default(),
             card_deck: Default::default(),
             viewer: Default::default(),
@@ -1182,6 +1184,14 @@ impl Panel {
                 !self.ending && !run.stopping(),
             ) {
                 run.send(json!({"command":"mark_recording","mark":mark}));
+            }
+            if let Some(edit) = self.instant.show(
+                ui,
+                s["session_id"].as_str(),
+                rec,
+                !self.ending && !run.stopping(),
+            ) {
+                run.send(json!({"command":"instant_replay","edit":edit}));
             }
             dashboard::storage(ui, rec, status);
             if rec["can_redirect"] == true {

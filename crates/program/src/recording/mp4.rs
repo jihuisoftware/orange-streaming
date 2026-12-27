@@ -269,6 +269,11 @@ impl Mux {
         track.push(dts, sync, cts, data);
         Ok(())
     }
+    /// AAC-LC sample rate from the validated sequence header.
+    pub fn audio_rate(&self) -> u32 {
+        self.rate
+    }
+
     /// Called immediately after accepting a video packet. One millisecond
     /// of upward rounding keeps a 30 fps seek on the intended picture.
     pub fn last_picture_ms(&self) -> Option<u64> {
