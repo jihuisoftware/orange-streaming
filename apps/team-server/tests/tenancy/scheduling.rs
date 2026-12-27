@@ -111,6 +111,17 @@ async fn fixture(
     idx: usize,
     servers: &[String],
 ) -> Fixture {
+    fixture_with_nodes(dsn, client, url, dir, idx, servers, server).await
+}
+async fn fixture_with_nodes(
+    dsn: &str,
+    client: &Client,
+    url: &str,
+    dir: &Path,
+    idx: usize,
+    servers: &[String],
+    node_command: impl Fn() -> Command,
+) -> Fixture {
     let token = admin(dsn, &format!("排期组{idx}"))["token"]
         .as_str()
         .unwrap()
@@ -151,7 +162,7 @@ async fn fixture(
         .into();
     }
     std::fs::write(&path, serde_json::to_vec(&profile).unwrap()).unwrap();
-    let node = |n| nodes::start_worker(dsn, dir, idx, n);
+    let node = |n| nodes::start_worker_with(dsn, dir, idx, n, node_command());
     let (agent, route) = node(0);
     let (competitor, same_route) = node(1);
     assert_eq!(route, same_route);

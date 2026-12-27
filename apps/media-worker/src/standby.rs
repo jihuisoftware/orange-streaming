@@ -28,6 +28,13 @@ impl Drop for Loading {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MediaReturn {
+    pub id: i64,
+    pub edit: orange_program::team::media_fade::Edit,
+    pub expires: u64,
+}
+
 #[derive(Default)]
 pub struct Standby(Mutex<State>);
 #[derive(Default)]
@@ -40,6 +47,7 @@ pub struct State {
     backup_missing: bool,
     last_missing: bool,
     receipt: Option<i64>,
+    returning: Option<MediaReturn>,
     revision: u64,
     active: bool,
     requested: Option<Instant>,
@@ -142,6 +150,26 @@ impl Standby {
         receipt: i64,
         apply: impl FnOnce() -> bool,
     ) -> bool {
+        self.team_switch(expected, active, receipt, None, apply)
+    }
+    pub fn team_return(&self, request: MediaReturn, ready: impl FnOnce() -> bool) -> bool {
+        request.edit.valid_return()
+            && self.team_switch(
+                request.edit.scene_revision,
+                false,
+                request.id,
+                Some(request),
+                ready,
+            )
+    }
+    fn team_switch(
+        &self,
+        expected: u64,
+        active: bool,
+        receipt: i64,
+        returning: Option<MediaReturn>,
+        apply: impl FnOnce() -> bool,
+    ) -> bool {
         let mut s = self.0.lock().unwrap();
         if s.team.is_none()
             || receipt <= 0
@@ -161,6 +189,7 @@ impl Standby {
         s.revision = next;
         s.active = active;
         s.receipt = Some(receipt);
+        s.returning = returning;
         s.requested = Some(Instant::now());
         s.applied = None;
         true
@@ -198,12 +227,34 @@ impl Standby {
         s.applied = None;
         Ok(next)
     }
-    /// Evaluate the same snapshot that will be painted. A recovery permits a
-    /// manual return but never restarts transmission of live pictures on its own.
-    pub fn capture_frame(&self, prior: Frame, loss: Option<Loss>, suspend: impl FnOnce()) -> Frame {
+    #[cfg(test)]
+    fn capture_frame(&self, prior: Frame, loss: Option<Loss>, suspend: impl FnOnce()) -> Frame {
+        self.prepare_frame(prior, loss, suspend, |_| panic!("unexpected media return"))
+            .0
+    }
+    /// Evaluate the snapshot that will be painted. Return the rejected
+    /// request ID to the caller so reporting never blocks the scene lock.
+    pub fn prepare_frame(
+        &self,
+        prior: Frame,
+        loss: Option<Loss>,
+        suspend: impl FnOnce(),
+        start: impl FnOnce(MediaReturn) -> bool,
+    ) -> (Frame, Option<i64>) {
         let mut s = self.0.lock().unwrap();
         s.blocked_by = loss;
-        if loss.is_some() && !s.active {
+        // A return that arrived during sampling belongs to the next frame.
+        // Never consume its audio while this snapshot is still covered.
+        if prior.active && !s.active && loss.is_none() {
+            return (prior, None);
+        }
+        let mut rejected = None;
+        if let Some(request) = s.returning.take()
+            && (loss.is_some() || !start(request))
+        {
+            rejected = Some(request.id);
+        }
+        if (rejected.is_some() || loss.is_some()) && !s.active {
             s.revision = s.revision.saturating_add(1);
             s.requested = Some(Instant::now());
             s.active = true;
@@ -213,15 +264,13 @@ impl Standby {
             s.receipt = None;
             suspend();
         }
-        // An explicit return during sampling takes effect on the next frame,
-        // with matching delays, scene, audio routing and host clock.
-        if prior.active && !s.active {
-            return prior;
-        }
-        Frame {
-            revision: s.revision,
-            active: s.active,
-        }
+        (
+            Frame {
+                revision: s.revision,
+                active: s.active,
+            },
+            rejected,
+        )
     }
     pub fn frame(&self) -> Frame {
         let s = self.0.lock().unwrap();
@@ -397,6 +446,61 @@ mod tests {
         assert!(gate.team_change(1, true, 5, || true));
         assert!(gate.permit().is_err());
     }
+    #[test]
+    fn team_media_return_waits_for_matching_picture_and_fails_closed() {
+        use orange_program::team::media_fade::Edit;
+        for (loss, ready) in [(false, true), (true, true), (false, false)] {
+            let gate = Standby::default();
+            gate.begin_team(true, true);
+            let old = gate.frame();
+            gate.acknowledge(old, 0, false).unwrap();
+            let request = MediaReturn {
+                id: 17,
+                edit: Edit {
+                    scene_revision: 0,
+                    revision: 0,
+                    target: 25,
+                    fade_ms: 1000,
+                },
+                expires: 9,
+            };
+            assert!(gate.team_return(request, || true));
+            assert!(!gate.team_return(request, || panic!()));
+            let (held, rejection) = gate.prepare_frame(old, None, || panic!(), |_| panic!());
+            assert!(held.active && rejection.is_none());
+            assert!(gate.acknowledge(held, 1920, false).is_none());
+            let mut applied = false;
+            let missing = loss.then_some(Loss {
+                scene: 1,
+                layer: 2,
+                source: orange_program::scene::capture::Kind::Window,
+            });
+            let (next, rejection) = gate.prepare_frame(
+                gate.frame(),
+                missing,
+                || {},
+                |r| {
+                    assert_eq!((r.id, r.expires, r.edit), (17, 9, request.edit));
+                    applied = true;
+                    ready
+                },
+            );
+            assert_eq!(applied, !loss);
+            assert_eq!(next.active, loss || !ready);
+            assert_eq!(rejection, next.active.then_some(17));
+            assert!(gate.team_control().unwrap().receipt.is_none());
+            gate.acknowledge(next, 3840, false).unwrap();
+            assert_eq!(
+                gate.team_control().unwrap().receipt,
+                (!next.active).then_some(17)
+            );
+            assert_eq!(
+                gate.capture_frame(next, None, || panic!()).active,
+                next.active
+            );
+        }
+    }
+
     #[test]
     fn team_loss_retires_return_receipt_and_blocks_even_an_authenticated_restore() {
         let gate = Standby::default();

@@ -24,12 +24,20 @@ pub(super) async fn legacy_assignment(dsn: &str, show: i64) {
 }
 
 pub(super) fn start_worker(dsn: &str, dir: &Path, team: usize, worker: usize) -> (Service, i64) {
+    start_worker_with(dsn, dir, team, worker, server())
+}
+pub(super) fn start_worker_with(
+    dsn: &str,
+    dir: &Path,
+    team: usize,
+    worker: usize,
+    mut command: Command,
+) -> (Service, i64) {
     let name = if worker == 0 {
         "shared-host".to_string()
     } else {
         format!("spare-{team}")
     };
-    let mut command = server();
     command
         .env("ORANGE_NODE_ID", name)
         .env("ORANGE_NODE_SLOTS", "1")

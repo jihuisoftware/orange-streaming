@@ -23,19 +23,46 @@ pub(super) struct Fades {
 }
 
 impl Fades {
-    fn queue(&mut self, id: i64, edit: Edit, expires: u64) -> bool {
+    fn available(&self, id: i64, edit: Edit) -> bool {
         let Some(current) = self.published else {
             return false;
         };
-        if id <= 0
-            || !edit.valid()
-            || self.pending.is_some()
-            || self.waiting.is_some()
-            || edit.revision != current.revision
-            || edit.scene_revision != current.scene_revision
-            || edit.revision != self.controller.snapshot().revision
-            || current.last.is_some_and(|r| r.id >= id)
+        id > 0
+            && edit.valid()
+            && self.pending.is_none()
+            && self.waiting.is_none()
+            && edit.revision == current.revision
+            && edit.scene_revision == current.scene_revision
+            && edit.revision == self.controller.snapshot().revision
+            && current.last.is_none_or(|r| r.id < id)
+    }
+    fn start_return(&mut self, id: i64, edit: Edit, sample: u64) -> bool {
+        if !edit.valid_return()
+            || !self.available(id, edit)
+            || self
+                .published
+                .is_none_or(|r| r.remaining_ms != 0 || r.through_48k > sample)
         {
+            return false;
+        }
+        let gate = edit.scene_revision + 1;
+        let local = orange_program::mix::media_fade::Edit {
+            gate,
+            ..edit.local()
+        };
+        if !self.controller.return_stream(local, gate) {
+            return false;
+        }
+        self.waiting = Some(Receipt {
+            id,
+            edit,
+            sample_48k: sample,
+            from: Some(0),
+        });
+        true
+    }
+    fn queue(&mut self, id: i64, edit: Edit, expires: u64) -> bool {
+        if !self.available(id, edit) {
             return false;
         }
         self.pending = Some(Pending { id, edit, expires });
@@ -95,6 +122,18 @@ impl Fades {
     }
 }
 impl Mixer {
+    pub(crate) fn start_team_return(
+        &self,
+        request: crate::standby::MediaReturn,
+        sample: u64,
+    ) -> bool {
+        crate::supervisor::allows_command(request.expires)
+            && self
+                .media_fade
+                .lock()
+                .unwrap()
+                .start_return(request.id, request.edit, sample)
+    }
     pub(crate) fn team_fade(&self, id: i64, edit: Edit, expires: u64) -> bool {
         self.media_fade.lock().unwrap().queue(id, edit, expires)
     }

@@ -814,11 +814,23 @@ async fn broadcast_scene<const N: usize>(
             }
         }
         let changed = programme.sample_inputs(room.scenes.as_ref(), sample);
-        let standby = room
-            .standby
-            .capture_frame(prior, programme.capture_loss(&canvases), || {
-                room.suspend_host()
-            });
+        let (standby, rejected) = room.standby.prepare_frame(
+            prior,
+            programme.capture_loss(&canvases),
+            || room.suspend_host(),
+            |request| {
+                team_audio
+                    && !*stop.borrow()
+                    && room
+                        .scenes
+                        .as_ref()
+                        .is_some_and(|s| room.config.scene_host.is_none() || s.host_ready())
+                    && room.mixer.start_team_return(request, sample)
+            },
+        );
+        if let Some(id) = rejected {
+            monitor::report(json!({"operator_ack":{"id":id,"accepted":false}}));
+        }
         // An automatic cut or a capture loss on this very frame wins
         // over any edit admitted on the outgoing, uncovered visit.
         if room.local_standby
@@ -996,11 +1008,11 @@ async fn broadcast_scene<const N: usize>(
             backup_sample += N as u64;
         }
         if delivery.all {
-            room.standby.encoded(standby, sample, false);
             if team_audio {
                 room.mixer
                     .publish_team_fade(standby.revision(), sample + N as u64);
             }
+            room.standby.encoded(standby, sample, false);
             if room.local_handoff {
                 room.handoff.encoded(revision, sample);
             }

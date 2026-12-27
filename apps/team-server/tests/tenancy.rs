@@ -154,7 +154,13 @@ async fn postgres_programme_versions_are_scoped_and_reusable() {
 async fn postgres_team_media_fades_follow_the_leased_scene() {
     isolated_database(Exercise::MediaFade).await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "current HTTP service with two 0.2.153 nodes, isolated PostgreSQL and FFmpeg"]
+async fn postgres_team_media_return_with_legacy_playout() {
+    isolated_database(Exercise::LegacyMedia).await;
+}
 enum Exercise {
+    LegacyMedia,
     MediaFade,
     Versions,
     Withdrawals,
@@ -241,8 +247,9 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
-    if matches!(exercise, Exercise::MediaFade) {
-        scheduling::media_fade::verify(&dsn, dir.path()).await;
+    if matches!(exercise, Exercise::MediaFade | Exercise::LegacyMedia) {
+        scheduling::media_fade::verify(&dsn, dir.path(), matches!(exercise, Exercise::LegacyMedia))
+            .await;
         return;
     }
     if matches!(exercise, Exercise::Versions) {

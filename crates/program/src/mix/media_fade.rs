@@ -333,6 +333,20 @@ impl Controller {
         Ok(self.revision)
     }
 
+    /// Arm on the first primary block while the standby lock still fences
+    /// other commands. The public lane starts at zero even when its held
+    /// level was higher. No other bus is reset.
+    pub fn return_stream(&mut self, edit: Edit, gate: u64) -> bool {
+        if edit.revision != self.revision
+            || !matches!(edit.targets.lanes(), [Some(_), None, None])
+            || self.request(edit, gate).is_err()
+        {
+            return false;
+        }
+        self.lanes[0] = Ramp::new(self.next, 0, 0, 0);
+        true
+    }
+
     fn apply(
         &mut self,
         sample: u64,

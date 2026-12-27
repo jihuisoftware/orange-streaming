@@ -18,6 +18,9 @@ impl Edit {
     pub fn valid(self) -> bool {
         self.revision < u64::MAX && self.target <= 100 && self.fade_ms <= MAX_MS
     }
+    pub fn valid_return(self) -> bool {
+        self.valid() && self.scene_revision < u64::MAX && (self.target != 0 || self.fade_ms == 0)
+    }
     pub fn local(self) -> media_fade::Edit {
         media_fade::Edit {
             revision: self.revision,
@@ -81,18 +84,28 @@ pub struct Status {
 impl Status {
     pub fn allows(&self, control: SceneControl, edit: Edit) -> bool {
         let r = self.reading;
+        self.matches(control, edit)
+            && !control.backup
+            && (r.remaining_ms > 0 || r.current != u32::from(edit.target) * (FULL / 100))
+    }
+    pub fn allows_return(&self, control: SceneControl, edit: Edit) -> bool {
+        control.backup
+            && self.matches(control, edit)
+            && self.reading.remaining_ms == 0
+            && edit.valid_return()
+    }
+    fn matches(&self, control: SceneControl, edit: Edit) -> bool {
+        let r = self.reading;
         self.fresh
             && !self.pending
             && !r.pending
             && r.valid()
             && edit.valid()
             && !control.pending
-            && !control.backup
             && control.blocked_by.is_none()
             && control.revision == edit.scene_revision
             && control.revision == r.scene_revision
             && control.sample_48k.is_some_and(|at| at < r.through_48k)
             && edit.revision == r.revision
-            && (r.remaining_ms > 0 || r.current != u32::from(edit.target) * (FULL / 100))
     }
 }

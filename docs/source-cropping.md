@@ -28,7 +28,7 @@ Run the [editor tests](../apps/desktop/src/relay/scenes/placement/crop/tests.rs)
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.153/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.154/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- crop_windows_reach_both_receivers_after_confirmation --ignored --test-threads=1 --nocapture
 ```

@@ -54,6 +54,9 @@ enum Command {
     TeamReply {
         text: String,
     },
+    TeamReturnMedia {
+        edit: orange_program::team::media_fade::Edit,
+    },
     TeamMediaFade {
         edit: orange_program::team::media_fade::Edit,
     },
@@ -829,6 +832,7 @@ fn control(
             Err(e) => serde_json::json!({"error":e}),
         },
         Command::TeamMediaFade { .. }
+        | Command::TeamReturnMedia { .. }
         | Command::TeamReply { .. }
         | Command::TeamProgramme { .. } => {
             serde_json::json!({"error":"supervisor required"})
@@ -1931,6 +1935,31 @@ async fn worker() -> io::Result<()> {
                         });
                     monitor::report(
                         serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":accepted}}),
+                    );
+                    continue;
+                }
+                if let Command::TeamReturnMedia { edit } = msg.operator_command {
+                    let request = standby::MediaReturn {
+                        id: msg.receipt,
+                        edit,
+                        expires: msg.valid_until_ms,
+                    };
+                    if !*stop.borrow()
+                        && controls.config.team_switch.is_some()
+                        && supervisor::allows_command(msg.valid_until_ms)
+                        && controls.standby.team_return(request, || {
+                            controls.mixer.team_level().is_some_and(|r| {
+                                !r.pending
+                                    && r.revision == edit.revision
+                                    && r.scene_revision == edit.scene_revision
+                                    && r.remaining_ms == 0
+                            })
+                        })
+                    {
+                        continue;
+                    }
+                    monitor::report(
+                        serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":false}}),
                     );
                     continue;
                 }

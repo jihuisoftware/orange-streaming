@@ -39,6 +39,65 @@ fn fixture() -> (Status, SceneControl, Edit) {
 }
 
 #[test]
+fn team_media_return_requires_current_settled_standby_and_an_explicit_target() {
+    let (s, primary, e) = fixture();
+    let c = SceneControl {
+        backup: true,
+        ..primary
+    };
+    assert!(!s.allows_return(primary, e));
+    assert!(s.allows_return(c, e));
+    assert!(s.allows_return(c, Edit { target: 100, ..e }));
+    assert!(s.allows_return(
+        c,
+        Edit {
+            target: 0,
+            fade_ms: 0,
+            ..e
+        }
+    ));
+    for bad in [
+        Edit { target: 0, ..e },
+        Edit { target: 101, ..e },
+        Edit {
+            fade_ms: 10001,
+            ..e
+        },
+        Edit { revision: 2, ..e },
+        Edit {
+            scene_revision: 3,
+            ..e
+        },
+    ] {
+        assert!(!s.allows_return(c, bad));
+    }
+    assert!(!Status { fresh: false, ..s }.allows_return(c, e));
+    assert!(!Status { pending: true, ..s }.allows_return(c, e));
+    assert!(
+        !Status {
+            reading: Reading {
+                remaining_ms: 10,
+                ..s.reading
+            },
+            ..s
+        }
+        .allows_return(c, e)
+    );
+    assert!(!s.allows_return(SceneControl { pending: true, ..c }, e));
+    assert!(!s.allows_return(
+        SceneControl {
+            sample_48k: None,
+            ..c
+        },
+        e
+    ));
+    let mut wire = serde_json::to_value(crate::team::LiveCue::ReturnMedia { edit: e }).unwrap();
+    assert_eq!(wire["kind"], "return_media");
+    wire["backup"] = true.into();
+    assert!(serde_json::from_value::<crate::team::LiveCue>(wire).is_err());
+}
+
+#[test]
 fn team_media_fade_scopes_the_command_to_one_public_audio_path() {
     let (s, c, e) = fixture();
     assert!(s.allows(c, e));

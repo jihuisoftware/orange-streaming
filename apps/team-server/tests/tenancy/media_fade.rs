@@ -52,6 +52,27 @@ impl Desk<'_> {
             sleep(Duration::from_millis(120)).await;
         }
     }
+    async fn confirm_return(
+        &self,
+        scene: u64,
+        target: u8,
+    ) -> orange_program::team::media_fade::Receipt {
+        let (r, status) = self
+            .wait(2, |v| {
+                v.scene_revision == scene
+                    && v.last
+                        .is_some_and(|last| last.edit.scene_revision + 1 == scene)
+            })
+            .await;
+        let receipt = r.last.unwrap();
+        assert_eq!(receipt.from, Some(0));
+        assert_eq!(receipt.edit.target, target);
+        assert_eq!(status["requests"][0]["state"], "accepted");
+        assert_eq!(status["scene_control"]["receipt"], receipt.id);
+        assert_eq!(status["scene_control"]["sample_48k"], receipt.sample_48k);
+        assert_eq!(status["scene_control"]["backup"], false);
+        receipt
+    }
     async fn apply(&self, generation: i32, cmd: Value) -> (Reading, Value) {
         let first = ok(self.client, self.url, self.operator, cmd.clone()).await;
         let id = first["requests"][0]["id"].as_i64().unwrap();
@@ -109,7 +130,59 @@ fn measure(samples: &[i16], reference_at: u64, points: &[(u64, f64)]) -> Value {
     json!({"reference_rms":reference,"samples":samples.len(),"points":measurements,"max_error":worst})
 }
 
-pub(crate) async fn verify(dsn: &str, root: &Path) {
+fn verify_return(
+    tools: &Path,
+    file: &Path,
+    samples: &[i16],
+    fade: u64,
+    cover: u64,
+    mute: u64,
+) -> Value {
+    let rgb = scenes::decode(
+        tools,
+        file,
+        &[
+            "-an",
+            "-vf",
+            "scale=16:16:flags=area",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+        ],
+    );
+    let frames = rgb.as_chunks::<768>().0;
+    let mut changes = vec![];
+    let mut was_primary = false;
+    for (index, pic) in frames.iter().enumerate() {
+        let green = pic
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|p| p[0] < 85 && p[1] > 145 && p[2] < 120)
+            .count();
+        let primary = green > 128;
+        if primary != was_primary {
+            changes.push(index as u64 * 1920);
+            was_primary = primary;
+        }
+    }
+    assert_eq!(changes, [fade, cover, mute]);
+    let peak = |at: u64, n: usize| {
+        samples[at as usize..at as usize + n]
+            .iter()
+            .map(|s| s.unsigned_abs())
+            .max()
+            .unwrap()
+    };
+    let onset = peak(fade, 4800);
+    let silent = peak(mute, 38400);
+    assert!(onset > 100 && onset < 600, "opening 100 ms peak {onset}");
+    assert!(silent <= 8, "muted 800 ms peak {silent}");
+    json!({"frames":frames.len(),"changes_48k":changes,"initial_peak_100ms":onset,"silent_peak_800ms":silent})
+}
+
+pub(crate) async fn verify(dsn: &str, root: &Path, legacy: bool) {
     let tools = PathBuf::from(
         std::env::var_os("ORANGE_TEST_MEDIA_FADE_TOOLS").expect("set ORANGE_TEST_MEDIA_FADE_TOOLS"),
     );
@@ -125,7 +198,14 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         .each_ref()
         .map(|p| format!("rtmp://{}/live", p.local_addr().unwrap()));
     drop(ports);
-    let f = fixture(dsn, c, url, &dir, 19, &servers).await;
+    let old = legacy.then(|| {
+        std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER")
+            .expect("set ORANGE_TEST_OLD_TEAM_SERVER to the 0.2.153 node")
+    });
+    let f = fixture_with_nodes(dsn, c, url, &dir, 19, &servers, || {
+        old.as_ref().map_or_else(server, Command::new)
+    })
+    .await;
     let wav = dir.join("private-audio.wav");
     run(Command::new(tools.join("ffmpeg"))
         .args([
@@ -145,6 +225,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     let mut clip = Clip::new(store.import_clip(&wav).unwrap());
     clip.repeat = true;
     let mut scene = Scene::new(1, "Private programme".into());
+    scene.background = [12, 210, 58];
     scene.add(Input::Media { clip }).unwrap();
     let digest = scenes::publish(c, url, &f.token, &scenes::pack(&scene, &store)).await;
     ok(
@@ -277,26 +358,11 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         call(c, url, op, desk.edit(1, 109, silent, 50, 0)).await.0,
         StatusCode::CONFLICT
     );
-    let resumed = scenes::switch(c, url, &f, id, 2, 0, false).await;
-    let returned = resumed["sample_48k"].as_u64().unwrap();
-    let (again, _) = desk
-        .wait(2, |r| {
-            r.scene_revision == 1 && r.through_48k > returned + 48000
-        })
-        .await;
-    let (new, _) = desk.apply(2, desk.edit(2, 110, again, 50, 1000)).await;
-    let start2 = new.last.unwrap().sample_48k;
-    let (settled, _) = desk
-        .wait(2, |r| r.current == 500000 && r.through_48k > start2 + 67200)
-        .await;
-    let ui_result = if let Some(test) = std::env::var_os("ORANGE_TEST_TEAM_FADE_DESK") {
-        let status = Command::new(test)
-            .args([
-                "team::console::tests::native_operator_restores_the_team_media_gain",
-                "--ignored",
-                "--exact",
-                "--nocapture",
-            ])
+    let desktop = std::env::var_os("ORANGE_TEST_TEAM_FADE_DESK").filter(|_| !legacy);
+    let click = |name: &str| {
+        let status = Command::new(desktop.as_ref().unwrap())
+            .arg(format!("team::console::tests::{name}"))
+            .args(["--ignored", "--exact", "--nocapture"])
             .env(
                 "ORANGE_TEST_TEAM_BASE",
                 url.strip_suffix("/v1/team").unwrap(),
@@ -309,6 +375,64 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             .status()
             .unwrap();
         assert!(status.success());
+    };
+    let return_request = |counter, reading| {
+        let mut cmd = desk.edit(2, counter, reading, 100, 1000);
+        cmd["cue"]["kind"] = "return_media".into();
+        cmd
+    };
+    assert_eq!(attached["media_return"], !legacy);
+    let stale = return_request(112, spare);
+    for (member, code) in [
+        (viewer["token"].as_str().unwrap(), StatusCode::FORBIDDEN),
+        (other["token"].as_str().unwrap(), StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(call(c, url, member, stale.clone()).await.0, code);
+    }
+    if legacy {
+        // An older supervisor cannot deserialize the combined cue. The
+        // service must keep it out of the queue, even on a direct API call.
+        assert_eq!(
+            call(c, url, op, stale.clone()).await.0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    } else {
+        for (field, v) in [("scene_revision", 1), ("revision", 1)] {
+            let mut invalid = stale.clone();
+            invalid["cue"]["edit"][field] = v.into();
+            assert_eq!(call(c, url, op, invalid).await.0, StatusCode::CONFLICT);
+        }
+    }
+    let mut invalid = stale.clone();
+    invalid["cue"]["edit"]["target"] = 0.into();
+    assert_eq!(
+        call(c, url, op, invalid).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (returned, fade_in) = if desktop.is_some() {
+        click("native_operator_fades_in_on_the_first_primary_frame");
+        let receipt = desk.confirm_return(1, 100).await;
+        (receipt.sample_48k, Some(receipt))
+    } else {
+        let resumed = scenes::switch(c, url, &f, id, 2, 0, false).await;
+        (resumed["sample_48k"].as_u64().unwrap(), None)
+    };
+    assert_eq!(
+        call(c, url, op, stale.clone()).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (again, _) = desk
+        .wait(2, |r| {
+            r.scene_revision == 1 && r.through_48k > returned + 86400 && r.current == 1_000_000
+        })
+        .await;
+    let (new, _) = desk.apply(2, desk.edit(2, 110, again, 50, 1000)).await;
+    let start2 = new.last.unwrap().sample_48k;
+    let (settled, _) = desk
+        .wait(2, |r| r.current == 500000 && r.through_48k > start2 + 67200)
+        .await;
+    let ui_result = if desktop.is_some() {
+        click("native_operator_restores_the_team_media_gain");
         let (full, reply) = desk
             .wait(2, |v| {
                 v.current == 1_000_000
@@ -322,6 +446,31 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         assert_eq!(receipt.from, Some(500000));
         assert_eq!(receipt.edit.fade_ms, 500);
         Some(receipt)
+    } else {
+        None
+    };
+    let silent_return = if desktop.is_some() {
+        let cover = scenes::switch(c, url, &f, id, 2, 1, true).await;
+        let at = cover["sample_48k"].as_u64().unwrap();
+        let (_, standby) = desk
+            .wait(2, |r| r.scene_revision == 2 && r.through_48k > at + 33600)
+            .await;
+        assert_eq!(standby["scene_control"]["backup"], true);
+        assert_eq!(call(c, url, op, stale).await.0, StatusCode::CONFLICT);
+        click("native_operator_keeps_media_silent_on_return");
+        let receipt = desk.confirm_return(3, 0).await;
+        let (_, desk_now) = desk
+            .wait(2, |r| {
+                r.through_48k > receipt.sample_48k + 48000 && r.current == 0
+            })
+            .await;
+        for i in 0..2 {
+            assert_eq!(
+                attached["delivery"][i]["connection"],
+                desk_now["delivery"][i]["connection"]
+            );
+        }
+        Some((at, receipt))
     } else {
         None
     };
@@ -342,8 +491,25 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     assert!(reports.iter().all(
         |v| v["detail"].as_str().unwrap().contains("accepted") && v["member"] == operator["id"]
     ));
+    let returns = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["action"] == "media_return_result")
+        .collect::<Vec<_>>();
+    assert_eq!(returns.len(), if desktop.is_some() { 2 } else { 0 });
+    for receipt in [fade_in, silent_return.map(|v| v.1)].into_iter().flatten() {
+        assert!(returns.iter().any(|v| {
+            v["member"] == operator["id"]
+                && v["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("#{} ·", receipt.id))
+        }));
+    }
     let held_ratio = f64::from(held.current) / 1_000_000.;
     let mut lanes = vec![];
+    let mut aligned = vec![];
     for i in 0..2 {
         let a = decode(tools, &dir.join(format!("first-{i}.flv")));
         let b = decode(tools, &dir.join(format!("next-{i}.flv")));
@@ -368,12 +534,36 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         if let Some(r) = ui_result {
             points.extend([(r.sample_48k + 12000, 0.75), (r.sample_48k + 38400, 1.)]);
         }
+        if let Some((at, receipt)) = silent_return {
+            let silent = receipt.sample_48k;
+            // For a linear fade from zero, the RMS of the envelope over
+            // an 80 ms window exceeds its midpoint, especially at onset.
+            let ramp_rms = |centre: f64| (centre * centre + 0.08 * 0.08 / 12.).sqrt();
+            points.extend([
+                (returned + 1920, ramp_rms(0.04)),
+                (returned + 12000, ramp_rms(0.25)),
+                (returned + 24000, ramp_rms(0.5)),
+                (returned + 36000, ramp_rms(0.75)),
+                (returned + 60000, 1.),
+                (at + 14400, 0.),
+                (silent + 1920, 0.),
+                (silent + 33600, 0.),
+            ]);
+            aligned.push(verify_return(
+                tools,
+                &dir.join(format!("next-{i}.flv")),
+                &b,
+                returned,
+                at,
+                silent,
+            ));
+        }
         let replacement = measure(&b, start2 - 24000, &points);
         lanes.push(json!({"first":original,"next":replacement}));
     }
     eprintln!(
         "Team media fade evidence {}",
-        json!({"lanes":lanes,"desktop":ui_result,"receipts":[lowered.last,ramp.last,off.last,new.last],
+        json!({"legacy_playout":legacy,"offered":attached["media_return"],"lanes":lanes,"return_checks":aligned,"fade_in":fade_in,"silent_return":silent_return,"return_audits":returns.len(),"desktop":ui_result,"receipts":[lowered.last,ramp.last,off.last,new.last],
         "cover":held_at,"restore":resume,"held":held.current,"replacement_primary":returned,"audit_results":reports.len(),
         "two_generations":true,"viewer_denied":true,"other_team_denied":true,"duplicate_once":true,
         "revision_rejected":true,"scene_fenced":true,"old_generation_rejected":true,"downgrade_denied":true,

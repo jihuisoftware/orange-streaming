@@ -398,6 +398,10 @@ pub enum Reply {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LiveCue {
+    /// Restore primary video and start the public media gain together.
+    ReturnMedia {
+        edit: media_fade::Edit,
+    },
     MediaFade {
         edit: media_fade::Edit,
     },
@@ -440,6 +444,8 @@ pub struct SceneControl {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Console {
+    #[serde(default)]
+    pub media_return: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media_fade: Option<media_fade::Status>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

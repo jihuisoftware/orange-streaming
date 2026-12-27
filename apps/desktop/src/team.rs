@@ -150,7 +150,7 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
                 if matches!(
                     op,
                     Action::LiveCue {
-                        cue: LiveCue::MediaFade { .. },
+                        cue: LiveCue::MediaFade { .. } | LiveCue::ReturnMedia { .. },
                         ..
                     }
                 ) =>
@@ -866,6 +866,7 @@ impl Panel {
                             "scene_published" => "发布场景版本",
                             "live_cue" => "现场指令",
                             "media_fade_result" => "节点素材音量回执",
+                            "media_return_result" => "恢复主场景与素材音量",
                             "reply_drafted" => "提交人工答复",
                             "reply_approved" => "批准人工答复",
                             "reply_rejected" => "退回人工答复",

@@ -38,6 +38,7 @@ pub async fn enqueue(
         LiveCue::Gesture { .. } => "gesture",
         LiveCue::Programme { .. } => "programme",
         LiveCue::SwitchScene { .. } => "scene_switch",
+        LiveCue::ReturnMedia { edit } if edit.valid_return() => "scene_switch",
         LiveCue::Ask { model, question }
             if content(model, 256) && model.len() <= 256 && content(question, 800) =>
         {
@@ -63,7 +64,9 @@ pub async fn enqueue(
                  AND x.generation=os_schedules.attempts WHERE p.team=os_schedules.team AND p.digest=os_schedules.scene_digest
                  AND p.host IS NOT NULL AND x.scene_output='primary'),
                 (SELECT (value->'scene_control')::text FROM os_control_status c WHERE c.schedule=os_schedules.id AND c.generation=os_schedules.attempts),
-                scene_digest IS NOT NULL
+                scene_digest IS NOT NULL,
+                EXISTS(SELECT 1 FROM os_control_status c WHERE c.schedule=os_schedules.id AND c.generation=os_schedules.attempts
+                    AND c.value->'media_return_version'='1'::jsonb)
          FROM os_schedules WHERE team=$1 AND id=$2 FOR UPDATE",
             &[&team, &id],
         )
@@ -116,14 +119,24 @@ pub async fn enqueue(
         {
             return Err(StatusCode::CONFLICT);
         }
-    } else if let LiveCue::MediaFade { edit } = cue {
+    } else if let LiveCue::MediaFade { edit } | LiveCue::ReturnMedia { edit } = cue {
+        let returning = matches!(cue, LiveCue::ReturnMedia { .. });
         let control = switch
-            .filter(|c| snap.get::<_, bool>(5) && !c.backup)
+            .filter(|c| {
+                snap.get::<_, bool>(5)
+                    && c.backup == returning
+                    && (!returning || snap.get::<_, bool>(6))
+            })
             .ok_or(BAD)?;
         let current = media_fade::read(tx, team, id, generation)
             .await?
             .ok_or(BAD)?;
-        if !current.allows(control, *edit) {
+        let allowed = if returning {
+            current.allows_return(control, *edit)
+        } else {
+            current.allows(control, *edit)
+        };
+        if !allowed {
             return Err(StatusCode::CONFLICT);
         }
     } else if !snap.get::<_, bool>(3) || switch.is_some_and(|s| s.backup) {
@@ -223,6 +236,10 @@ pub async fn enqueue(
             "第 {generation} 代 · {} · v{expected} · #{n}",
             operation.label()
         ),
+        LiveCue::ReturnMedia { edit } => format!(
+            "g{generation} · 恢复主场景 · 素材 {}% · {} ms · v{} · #{n}",
+            edit.target, edit.fade_ms, edit.scene_revision
+        ),
         LiveCue::SwitchScene { backup, expected } => format!(
             "{} · v{expected} · #{n}",
             if *backup {
@@ -298,6 +315,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         media_fade::read(tx, team, id, generation).await?
     };
     Ok(Console {
+        media_return: media_fade.is_some() && status["media_return_version"] == 1,
         media_fade,
         gesture_cue: serde_json::from_value::<orange_program::gesture::script::Receipt>(
             status["gesture_cue"].clone(),
@@ -410,12 +428,7 @@ pub async fn next(
             "slate"
         };
         tx.execute("UPDATE os_playout_runs SET scene_output=$3 WHERE schedule=$1 AND generation=$2 AND scene_output IS DISTINCT FROM $3 AND ended IS NULL",&[&id,&generation,&output]).await?;
-        if let (Some(receipt), Some(elapsed)) = (scene.receipt, scene.elapsed_ms) {
-            tx.execute("WITH accepted AS (UPDATE os_live_cues SET state='accepted' WHERE schedule=$1 AND generation=$2 AND id=$3 AND kind='scene_switch' AND state IN ('claimed','unconfirmed') RETURNING id)
-                INSERT INTO os_scene_changes(schedule,generation,receipt,output,revision,sample_48k,elapsed_ms)
-                SELECT $1,$2,id,$4,$5,$6,$7 FROM accepted ON CONFLICT DO NOTHING",
-                &[&id,&generation,&receipt,&output,&(scene.revision as i64),&(sample as i64),&(elapsed as i64)]).await?;
-        }
+        media_fade::observe_switch(tx, id, generation, status, scene, output, sample).await?;
     }
     media_fade::observe(tx, id, generation, status).await?;
     acknowledge(tx, id, generation, ack).await?;
@@ -464,6 +477,7 @@ pub async fn next(
     let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
     let key = format!("team-{receipt}");
     let command = match cue {
+        LiveCue::ReturnMedia { edit } => json!({"command":"team_return_media","edit":edit}),
         LiveCue::MediaFade { edit } => json!({"command":"team_media_fade","edit":edit}),
         LiveCue::Gesture { edit } => json!({"command":"presenter_gesture","edit":edit}),
         LiveCue::Programme {
@@ -500,7 +514,7 @@ async fn acknowledge(
 ) -> Result<(), tokio_postgres::Error> {
     if let Some((receipt, accepted)) = ack {
         let state = if accepted { "accepted" } else { "rejected" };
-        tx.execute("UPDATE os_live_cues SET state=$4 WHERE schedule=$1 AND generation=$2 AND id=$3 AND state='claimed' AND (kind!='media_fade' OR $4='rejected')",
+        tx.execute("UPDATE os_live_cues SET state=$4 WHERE schedule=$1 AND generation=$2 AND id=$3 AND state='claimed' AND (kind NOT IN ('media_fade','scene_switch') OR $4='rejected')",
             &[&id,&generation,&receipt,&state]).await?;
     }
     Ok(())

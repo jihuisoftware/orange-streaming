@@ -58,7 +58,7 @@ impl Panel {
         if control.backup {
             self.selection = None;
             ui.weak(format!(
-                "当前备用静音。恢复主场景后，素材音量比例为 {level:.1}%。"
+                "当前备用静音。主场景保留的素材音量比例为 {level:.1}%。"
             ));
             if c.generation > 1 && r.revision == 0 {
                 ui.weak("接替节点按排期时的素材设置开始，上一代的临时音量不再执行。");

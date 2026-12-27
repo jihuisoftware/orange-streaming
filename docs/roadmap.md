@@ -284,6 +284,8 @@
 
 **0.2.153** · [Team media fades](team-media-fades.md) let an operator lower or restore media on all public outputs of a scheduled scene. The desk shows the last applied level, programme time and remaining fade. A new node waits on standby before starting at the booked gain.
 
+**0.2.154** · [Standby and transfer](team-media-fades.md#standby-and-transfer) now let an operator choose how the scene media returns with the first primary picture. An expired request or a protected source fault leaves the programme on silent standby.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

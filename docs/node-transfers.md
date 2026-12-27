@@ -9,7 +9,7 @@ Orange Streaming 0.2.110 lets an administrator request a planned transfer for on
 3. Review the source, execution generation and target choices. The service evaluates each process against the **frozen** show. A newer room draft cannot supply a different scene or voice. A candidate must be on the same route, idle, online, outside maintenance and have capacity. Its own registration must satisfy the scene protocol, capture grant, actor version and voice checks. A preferred model is informational during a transfer.
 4. Choose **迁移到 …**. Verify the destination, show number and end time. Choose **确认迁移并重连输出** to submit. Before the owner starts releasing the show, **取消本次节点迁移** can withdraw the request. The server checks the phase again at cancellation. Once release starts, it is too late to cancel.
 5. Watch the receipt in the calendar. The original worker continues sending until the new process acknowledges and the source rechecks eligibility. If the target cannot acknowledge within 15 seconds, the request expires without asking the original worker to shut down.
-6. Confirm the actual replacement and check each destination. Scene programmes start on the frozen silent backup or the built-in pause screen. Inspect the preview, local equipment and output state before restoring the primary scene through **团队直播中控**. Presenters omit the room opening and wait for an operator to [choose a rundown segment](team-programme.md). Pending questions and speech do not transfer.
+6. Confirm the actual replacement and check each destination. Scene programmes start on the frozen silent backup or the built-in pause screen. Inspect the preview, local equipment and output state before restoring the primary scene through **团队直播中控**. When the scene has media, [choose the level for the return](team-media-fades.md#standby-and-transfer). The replacement holds 100% of the booked gain. Select silence or a fade before confirming if that level would be too loud. Presenters omit the room opening and wait for an operator to [choose a rundown segment](team-programme.md). Pending questions and speech do not transfer.
 7. In **查看执行记录**, check the source generation's requests and each successor's usage. The release-to-send time ends when the service first records a sending state from the next generation. Validate picture and sound separately at each viewer endpoint.
 
 A move keeps the booking, its frozen assets and its scheduled end. Acknowledgement is a check of registration and current eligibility. It cannot prove a physical camera still works, a file will decode or a platform will accept the connection. If maintenance will affect other teams, coordinate their nodes and shows separately.
@@ -61,8 +61,8 @@ The default tests cover role-based buttons, explicit confirmation, retry identit
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.152/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.153/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.153/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.154/orange-team-server.exe).Path
 $env:ORANGE_TEST_TRANSFER_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```

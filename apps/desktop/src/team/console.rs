@@ -1,4 +1,5 @@
 mod media_fade;
+mod media_return;
 mod programme;
 mod replies;
 use eframe::egui;
@@ -17,7 +18,7 @@ pub struct Panel {
     model: String,
     review: String,
     retry: Option<(Vec<u8>, String)>,
-    restore: Option<(i64, i32, u64)>,
+    restore: Option<media_return::Return>,
     refreshed: Option<std::time::Instant>,
 }
 impl Panel {
@@ -92,6 +93,9 @@ impl Panel {
                 .is_none_or(|old| old.turn != c.turn || old.draft != c.draft)
         {
             self.review = c.draft.clone().unwrap_or_default();
+        }
+        if self.restore.as_ref().is_some_and(|v| !v.matches(&c)) {
+            self.restore = None;
         }
         self.media_fade.reconcile(&c);
         self.replies.sync(c.audience.as_ref());
@@ -230,58 +234,65 @@ impl Panel {
                     control.elapsed_ms.unwrap_or(0)
                 ));
             }
-            let key = (s.id, c.generation, control.revision);
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.restore = None;
             }
-            let mut change = false;
-            ui.horizontal_wrapped(|ui| {
-                if let Some(loss) = control.blocked_by {
-                    self.restore = None;
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        format!(
-                            "{} 暂不可用。保持静音备用，请在节点本机核对来源。",
-                            loss.description()
-                        ),
-                    );
-                } else if control.backup {
-                    if self.restore == Some(key) {
-                        ui.label("主场景在后台继续播放，恢复后将按当前进度播出画面和声音。");
-                        if ui.button("确认恢复主场景").clicked() {
-                            change = true;
-                            self.restore = None;
-                        }
-                        if ui.button("取消恢复").clicked() {
-                            self.restore = None;
-                        }
-                    } else if ui.button("恢复主场景…").clicked() {
-                        self.restore = Some(key);
-                    }
-                } else {
-                    let label = if control.custom_backup {
-                        "切到静音备用场景"
-                    } else {
-                        "切到静音暂停画面"
-                    };
-                    if ui
-                        .button(egui::RichText::new(label).color(ui.visuals().error_fg_color))
-                        .clicked()
-                    {
-                        change = true;
-                    }
-                    ui.weak("保持推流连接，取消当前播报并暂停节目单。");
-                }
-            });
-            if change {
-                return self.cue(
-                    s,
-                    status,
-                    LiveCue::SwitchScene {
-                        expected: control.revision,
-                        backup: !control.backup,
-                    },
+            if let Some(loss) = control.blocked_by {
+                self.restore = None;
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!(
+                        "{} 暂不可用。保持静音备用，请在节点本机核对来源。",
+                        loss.description()
+                    ),
                 );
+            } else if control.backup {
+                if let Some(prompt) = &mut self.restore {
+                    match prompt.show(ui, c, self.refreshed) {
+                        media_return::Decision::Confirm(cue) => {
+                            self.restore = None;
+                            return self.cue(s, status, cue);
+                        }
+                        media_return::Decision::Cancel => self.restore = None,
+                        media_return::Decision::Wait if c.media_return => {
+                            let gap = std::time::Duration::from_millis(1400);
+                            ui.ctx().request_repaint_after(gap);
+                            if ui.is_enabled()
+                                && self.refreshed.is_none_or(|at| at.elapsed() >= gap)
+                            {
+                                return Some(Action::Console { id: s.id });
+                            }
+                        }
+                        _ => {}
+                    }
+                } else if ui.button("恢复主场景…").clicked() {
+                    self.restore = Some(media_return::Return::new(c, control.revision));
+                }
+            } else {
+                let switch = ui
+                    .horizontal_wrapped(|ui| {
+                        let label = if control.custom_backup {
+                            "切到静音备用场景"
+                        } else {
+                            "切到静音暂停画面"
+                        };
+                        let clicked = ui
+                            .button(egui::RichText::new(label).color(ui.visuals().error_fg_color))
+                            .clicked();
+                        ui.weak("保持推流连接，取消当前播报并暂停节目单。");
+                        clicked
+                    })
+                    .inner;
+                if switch {
+                    return self.cue(
+                        s,
+                        status,
+                        LiveCue::SwitchScene {
+                            expected: control.revision,
+                            backup: true,
+                        },
+                    );
+                }
             }
         } else if s.scene_digest.is_some()
             && matches!(s.scene_output.as_deref(), Some("backup" | "slate"))
@@ -289,6 +300,7 @@ impl Panel {
             ui.weak("本代次未准备好主场景，不能原地恢复。请检查素材和节点后重新排期。");
         }
         if s.scene_digest.is_some()
+            && self.restore.is_none()
             && let Some(edit) = self.media_fade.show(ui, c, self.refreshed)
         {
             return self.cue(s, status, LiveCue::MediaFade { edit });
@@ -829,6 +841,63 @@ mod tests {
         assert!(click(&mut panel, &show, "应用团队素材音量").is_none());
     }
     #[test]
+    fn team_media_return_requires_a_choice_and_discards_changed_readings() {
+        let mut panel = Panel::default();
+        let show:Show=serde_json::from_value(serde_json::json!({"id":7,"runner":"worker","room":1,"route":1,"revision":2,"scene_digest":"demo",
+            "scene_output":"slate","title":"test","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":2,"sent":true})).unwrap();
+        let snapshot = |rev: u64, capable: bool, fresh: bool| {
+            serde_json::from_value(serde_json::json!({"show":7,"generation":2,"remaining_calls":0,"turn":0,"state":"idle","requests":[],
+                "scene_control":{"revision":4,"backup":true,"custom_backup":false,"pending":false,"sample_48k":1920,"elapsed_ms":12},
+                "media_return":capable,"media_fade":{"reading":{"scene_revision":4,"revision":rev,"through_48k":48000,"current":322000,"target":322000,
+                    "remaining_ms":0,"pending":false,"last":null},"fresh":fresh,"pending":false}})).unwrap()
+        };
+        panel.set(snapshot(1, true, true));
+        for label in ["恢复主场景…", "确认恢复主场景", "从静音淡入", "50%", "3 秒"]
+        {
+            assert!(click(&mut panel, &show, label).is_none());
+        }
+        panel.set(snapshot(1, true, false));
+        assert!(click(&mut panel, &show, "确认恢复主场景").is_none());
+        panel.set(snapshot(1, true, true));
+        assert!(
+            matches!(click(&mut panel,&show,"确认恢复主场景"),Some(Action::LiveCue{generation:2,cue:LiveCue::ReturnMedia{edit},..}) if edit.target==50 && edit.fade_ms==3000 && edit.revision==1)
+        );
+        for label in ["恢复主场景…", "保持素材静音"] {
+            assert!(click(&mut panel, &show, label).is_none());
+        }
+        panel.set(snapshot(2, true, true));
+        assert!(panel.restore.is_none());
+        for label in ["恢复主场景…", "沿用 32.2%"] {
+            assert!(click(&mut panel, &show, label).is_none());
+        }
+        assert!(matches!(
+            click(&mut panel, &show, "确认恢复主场景"),
+            Some(Action::LiveCue {
+                cue: LiveCue::SwitchScene {
+                    expected: 4,
+                    backup: false
+                },
+                ..
+            })
+        ));
+        for label in ["恢复主场景…", "保持素材静音"] {
+            assert!(click(&mut panel, &show, label).is_none());
+        }
+        panel.set(snapshot(2, false, true));
+        assert!(panel.restore.is_none());
+        assert!(click(&mut panel, &show, "恢复主场景…").is_none());
+        assert!(matches!(
+            click(&mut panel, &show, "确认恢复主场景"),
+            Some(Action::LiveCue {
+                cue: LiveCue::SwitchScene {
+                    expected: 4,
+                    backup: false
+                },
+                ..
+            })
+        ));
+    }
+    #[test]
     fn operator_must_reconfirm_a_return_after_a_revision_or_generation_change() {
         let mut panel = Panel::default();
         let mut show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"worker","room":1,"route":1,"revision":2,"scene_digest":"demo",
@@ -884,6 +953,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            media_return: false,
             media_fade: None,
             gesture_cue: None,
             gesture: None,
@@ -1040,6 +1110,74 @@ mod tests {
             panic!("missing console")
         };
         verify(show, desk, &api);
+    }
+    fn return_through_console(mute: bool) {
+        with_live_console("ORANGE_FADE", |show, desk, api| {
+            assert!(desk.media_return && desk.scene_control.unwrap().backup);
+            assert_eq!(desk.generation, 2);
+            let r = desk.media_fade.unwrap().reading;
+            assert_eq!(r.current, 1_000_000);
+            let mut panel = Panel::default();
+            panel.set(desk);
+            for label in [
+                "恢复主场景…",
+                "确认恢复主场景",
+                "保持素材静音",
+                "取消恢复",
+                "恢复主场景…",
+            ] {
+                assert!(click(&mut panel, show, label).is_none());
+            }
+            if mute {
+                assert!(click(&mut panel, show, "保持素材静音").is_none());
+            } else {
+                for label in ["从静音淡入", "100%", "1 秒"] {
+                    assert!(click(&mut panel, show, label).is_none());
+                }
+            }
+            let action = click(&mut panel, show, "确认恢复主场景").unwrap();
+            let Action::LiveCue {
+                generation: 2,
+                cue: LiveCue::ReturnMedia { edit },
+                request_id,
+                ..
+            } = &action
+            else {
+                panic!("wrong return action")
+            };
+            assert_eq!(
+                (edit.target, edit.fade_ms),
+                if mute { (0, 0) } else { (100, 1000) }
+            );
+            assert_eq!(
+                (edit.revision, edit.scene_revision),
+                (r.revision, r.scene_revision)
+            );
+            let retry = Action::LiveCue {
+                id: show.id,
+                generation: 2,
+                cue: LiveCue::ReturnMedia { edit: *edit },
+                request_id: request_id.clone(),
+            };
+            let Reply::CueQueued(next) = api(action) else {
+                panic!("missing return receipt")
+            };
+            assert_eq!(next.requests[0].kind, "scene_switch");
+            let Reply::CueQueued(second) = api(retry) else {
+                panic!("retry must be safe")
+            };
+            assert_eq!(next.requests[0].id, second.requests[0].id);
+        });
+    }
+    #[test]
+    #[ignore = "called from the isolated team media fixture"]
+    fn native_operator_fades_in_on_the_first_primary_frame() {
+        return_through_console(false);
+    }
+    #[test]
+    #[ignore = "called from the isolated team media fixture"]
+    fn native_operator_keeps_media_silent_on_return() {
+        return_through_console(true);
     }
     #[test]
     #[ignore = "called from the isolated team media fixture"]
