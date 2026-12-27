@@ -353,7 +353,8 @@ fn native_room_handoff() {
 }
 
 pub(crate) fn install_playback_fixture(root: &Path) -> Deck {
-    let path = PathBuf::from(std::env::var_os("ORANGE_ROOM_IN").unwrap());
+    let path=PathBuf::from(std::env::var_os("ORANGE_ROOM_IN")
+        .expect("set ORANGE_ROOM_IN to the room.orange-room produced by native_room_handoff (see docs/scene-studio.md)"));
     let room = Incoming::preview(path).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let mut expected = fixture_header(tmp.path());

@@ -389,7 +389,13 @@ impl Player {
         delay_ms: u16,
     ) -> Option<Block<N>> {
         let mut s = self.shared.state.lock().expect("programme");
+        // Pauses and insertions have no script PCM awaiting an encoder.
+        // Their clock advances immediately, while the script stays put.
+        // A later tick also retires any frame the renderer never submitted.
+        let previous_clock = s.cursor_clock;
         s.clock = sample;
+        s.cursor_clock = sample;
+        s.in_flight = false;
         if s.human {
             return None;
         }
@@ -448,6 +454,9 @@ impl Player {
             / N as f32)
             .sqrt();
         s.mouth = s.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
+        // Keep the last coherent pair visible until encoded() commits
+        // this block's clock and the new PCM position together.
+        s.cursor_clock = previous_clock;
         s.in_flight = true;
         Some(Block {
             sample_48k: sample,
@@ -687,6 +696,40 @@ mod tests {
             paused["cursor_samples"]
         );
     }
+    #[test]
+    fn paused_and_manual_blocks_advance_the_clock_without_moving_the_script() {
+        let mut state = Run::new("", &sheet());
+        state.armed = true;
+        state.cache.insert(0, Prepared::Audio(vec![300; 19200]));
+        let player = isolated(state);
+        let first = player.block::<1920>(None, true, 1920, false, 0).unwrap();
+        player.encoded(&first);
+        let rev = player.command("pause".into(), 0, Control::Pause).unwrap();
+        for sample in [3840, 5760] {
+            assert!(player.block::<1920>(None, true, sample, false, 0).is_none());
+            assert_eq!(player.snapshot()["sample_48k"], sample);
+            assert_eq!(player.snapshot()["cursor_samples"], 1920);
+        }
+        assert!(
+            player
+                .block::<1920>(Some(7), true, 7680, false, 0)
+                .is_none()
+        );
+        assert_eq!(player.snapshot()["sample_48k"], 7680);
+        assert_eq!(player.snapshot()["cursor_samples"], 1920);
+        assert!(player.block::<1920>(None, true, 9600, false, 0).is_none());
+        assert_eq!(player.snapshot()["sample_48k"], 9600);
+        assert!(player.progress().revision > rev);
+        player
+            .command("resume".into(), player.progress().revision, Control::Resume)
+            .unwrap();
+        let resumed = player.block::<1920>(None, true, 11520, false, 0).unwrap();
+        assert_eq!(player.snapshot()["sample_48k"], 9600);
+        player.encoded(&resumed);
+        assert_eq!(player.snapshot()["sample_48k"], 11520);
+        assert_eq!(player.snapshot()["cursor_samples"], 3840);
+    }
+
     #[test]
     fn a_late_receipt_cannot_consume_another_delayed_block_at_the_same_offset() {
         let mut state = Run::new("", &sheet());

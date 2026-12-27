@@ -437,7 +437,7 @@ fn studio_isolates_viewer_questions_and_clears_operator_memory() {
 
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
-#[ignore = "native room handoff recording with the installed local Mandarin voice, no capture devices"]
+#[ignore = "requires ORANGE_ROOM_IN from native_room_handoff and local Mandarin speech, no capture devices"]
 fn migrated_room_plays_only_after_explicit_binding() {
     let (dir, _, mut panel) = prepare("transferred");
     let root = path("ORANGE_OUTPUT_TEST_HOME").join(if cfg!(windows) {
