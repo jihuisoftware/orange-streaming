@@ -13,6 +13,9 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 pub type Lease = Arc<Mutex<Deadline>>;
 static ACTIVE: OnceLock<Lease> = OnceLock::new();
+pub fn has_lease() -> bool {
+    ACTIVE.get().is_some()
+}
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]

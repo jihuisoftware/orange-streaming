@@ -1,6 +1,8 @@
 //! Shared stream/recording AAC routing. Platform transforms live on the
 //! programme thread and emit timestamped AVC/AAC messages in the same format.
 use crate::rtmp::Message;
+mod tail;
+pub(crate) use tail::RecordingTail;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -84,7 +86,6 @@ impl<const N: usize> AudioOutputs<N> {
     // units that start before the first excluded programme sample.
     fn complete_branch(encoder: &mut AudioEncoder, end: u64) -> Result<Vec<Message>> {
         let mut result = Vec::new();
-        let last = ((end.saturating_sub(1) / 1024) * 1024 / 48) as u32;
         for _ in 0..8 {
             for packet in encoder.frame(&[0; N])? {
                 let Message::Audio(ms, _) = &packet else {
@@ -92,7 +93,7 @@ impl<const N: usize> AudioOutputs<N> {
                 };
                 // Packet timestamps wrap in long RTMP sessions. Allow for
                 // rounding a native sample time to whole milliseconds.
-                if ms.wrapping_sub(last) as i32 > 1 {
+                if tail::after_end(*ms, end) {
                     return Ok(result);
                 }
                 result.push(packet);
@@ -100,7 +101,7 @@ impl<const N: usize> AudioOutputs<N> {
         }
         Err("AAC encoder did not reach programme end".into())
     }
-    pub fn finish_playlist(
+    pub fn finish(
         &mut self,
         end: u64,
         recorder: &crate::recording::Recorder,

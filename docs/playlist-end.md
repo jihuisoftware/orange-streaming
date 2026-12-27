@@ -39,14 +39,14 @@ The optional `finish_after` field of the existing local `start_playlist` request
 
 The alternative hold is `{"kind":"seconds","seconds":10}`. Omit `finish_after` for the original keep-live behaviour. The live snapshot advertises support through `scene.playlist_finish`. Use `edit_playlist` with `operation: "keep_live"`, the run ID and current revision to disarm. This operation can release an ending for the same run even when a new item was prepared since the last snapshot. It cannot release the decision on another run.
 
-A [playlist event](../crates/program/src/scene/playlist.rs) records the current ending condition. The [worker](../apps/media-worker/src/scenes/playlist.rs) enters `final_hold` only after the final transition has been published. It no longer prepares a successor. At the end boundary, `stopping` records the request to stop. The media worker stops acquiring new frames and [finishes pending AAC](../apps/media-worker/src/encode.rs) separately for the shared or private recording mix. AAC packets can include padding up to the end of the last 1,024-sample unit. The desktop checks the final `playlist_stop` journal reason for the exact room and session. A failed recording cannot be reported as a clean playlist ending.
+A [playlist event](../crates/program/src/scene/playlist.rs) records the current ending condition. The [worker](../apps/media-worker/src/scenes/playlist.rs) enters `final_hold` only after the final transition has been published. It no longer prepares a successor. At the end boundary, `stopping` records the request to stop. The media worker stops acquiring new frames and [finishes pending AAC](../apps/media-worker/src/encode.rs) separately for the shared or private recording mix. AAC packets can include padding up to the end of the last 1,024-sample unit. For independent recording cuts and ordinary local shutdowns, see [audio at recording boundaries](recording-boundaries.md). The desktop checks the final `playlist_stop` journal reason for the exact room and session. A failed recording cannot be reported as a clean playlist ending.
 
 ## Reproduce the checks
 
 Run `cargo test --workspace --locked` for timing, finite-list validation, invalidation, scene changes, narration, session checks and one-run consent. On Windows use a new disposable profile with FFmpeg and the packaged worker.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.116/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.117/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/playlist-finish-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

@@ -200,7 +200,7 @@ impl Lane {
             "recovering":self.gap.is_some(),"closed":self.phase==Phase::Closed,
             "duration_ms":self.gap.map_or(self.last_ms,|t|t.elapsed().as_millis() as u64)})
     }
-    pub fn finish(&mut self, until: Wall, feed: &Feed) -> Result<bool> {
+    pub fn finish(&mut self, until: Wall, feed: &Feed, at: u64, pcm: &[i16]) -> Result<bool> {
         let Some(packet) = self.current(until) else {
             let first = self.gap.is_none();
             feed.encoder_gap(first);
@@ -222,11 +222,11 @@ impl Lane {
             if let (Message::Video(ts, _), Message::Video(_, header)) = (&packet, &self.header) {
                 feed.send(Message::Video(*ts, header.clone()))?;
             }
-            feed.send(packet)?;
+            feed.native_picture(packet, at, pcm)?;
             self.last_ms = start.elapsed().as_millis() as u64;
             monitor::report(json!({"encoder_event":self.status()}));
         } else {
-            feed.send(packet)?;
+            feed.native_picture(packet, at, pcm)?;
         }
         Ok(true)
     }

@@ -176,6 +176,48 @@ fn independent_parts_start_at_keyframes_and_preserve_timestamps() {
 }
 
 #[test]
+fn only_matching_accepted_native_pictures_contribute_to_the_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = Recorder::default();
+    r.start(spec(dir.path())).unwrap();
+    let picture = Message::Video(40, bytes::Bytes::from_static(&[0x27, 1, 0, 0, 0, 7]));
+    let headers = Headers::default();
+    let pcm = [1400; 1920];
+    let size = || r.job.lock().unwrap().as_ref().unwrap().tail.size();
+    r.send_frame(
+        Some(Canvas::Landscape),
+        &headers,
+        &picture,
+        Some((1920, &pcm)),
+    );
+    assert_eq!(size(), 0);
+    r.send_frame(
+        Some(Canvas::Portrait),
+        &headers,
+        &picture,
+        Some((9600, &pcm)),
+    );
+    assert_eq!(size(), 0);
+    r.send_frame(
+        Some(Canvas::Portrait),
+        &headers,
+        &picture,
+        Some((1920, &pcm)),
+    );
+    assert_eq!(size(), (1920 + 896) * 2);
+    r.pause(true).unwrap();
+    assert_eq!(size(), 0);
+    r.send_frame(
+        Some(Canvas::Portrait),
+        &headers,
+        &picture,
+        Some((1920, &pcm)),
+    );
+    assert_eq!(size(), 0);
+    assert!(r.finish());
+}
+
+#[test]
 fn stalled_writer_has_a_hard_limit_and_does_not_block_other_subscribers() {
     let dir = tempfile::tempdir().unwrap();
     let recorder = Arc::new(Recorder::default());
@@ -188,6 +230,7 @@ fn stalled_writer_has_a_hard_limit_and_does_not_block_other_subscribers() {
         drop(rx);
     });
     *recorder.job.lock().unwrap() = Some(Job {
+        tail: Default::default(),
         spec: spec(dir.path()),
         tx: Some(tx),
         shared,

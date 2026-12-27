@@ -1811,9 +1811,10 @@ async fn worker() -> io::Result<()> {
     {
         upstreams.shutdown().await;
     }
-    if let Some(job) = native_session {
-        let _ = job.await;
-    }
+    let native_ok = match native_session {
+        Some(job) => matches!(job.await, Ok(true)),
+        None => true,
+    };
     if let Some(scenes) = &room.scenes {
         scenes.finish_auto();
     }
@@ -1825,7 +1826,7 @@ async fn worker() -> io::Result<()> {
         service.close();
     }
     if let Some(journal) = history.as_mut() {
-        let reason = if (independent() || reason == "timer_stop") && !recording_ok {
+        let reason = if !native_ok || (independent() || reason == "timer_stop") && !recording_ok {
             "worker_error"
         } else {
             reason
@@ -1835,6 +1836,9 @@ async fn worker() -> io::Result<()> {
     if let Some(task) = usage_task {
         task.abort();
         meter::publish(true, &room);
+    }
+    if independent() && !native_ok {
+        return Err(io::Error::other("native programme did not finish cleanly"));
     }
     if independent() && !recording_ok {
         return Err(io::Error::other("recording did not finish cleanly"));

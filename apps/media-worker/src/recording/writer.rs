@@ -261,12 +261,33 @@ fn write_packets(
     let mut last_check = None;
     let mut since_check = 0usize;
     let mut checked_at = std::time::Instant::now();
-    for item in rx {
+    let mut final_audio = Vec::new().into_iter();
+    loop {
+        // Consume replayed packets in order before the following boundary.
+        // They use the same mux, rollover logic, error and space checks.
+        let (item, queued) = if let Some(packet) = final_audio.next() {
+            (Item::Media(packet, None), false)
+        } else if let Ok(next) = rx.recv() {
+            (next, true)
+        } else {
+            break;
+        };
         let _work = shared.begin_write();
-        shared.queued_packets.fetch_sub(1, Ordering::Relaxed);
-        shared
-            .queued_bytes
-            .fetch_sub(item.size(), Ordering::Relaxed);
+        if queued {
+            shared.queued_packets.fetch_sub(1, Ordering::Relaxed);
+            shared
+                .queued_bytes
+                .fetch_sub(item.size(), Ordering::Relaxed);
+        }
+        if let Item::AudioTail(tail) = item {
+            if let Some(header) = part
+                .as_ref()
+                .and_then(|active| active.config.audio.as_deref())
+            {
+                final_audio = tail.finish(header).map_err(|_| Fault::Audio)?.into_iter();
+            }
+            continue;
+        }
         let Item::Media(msg, headers) = item else {
             shared.progress.lock().unwrap().writing = false;
             if let Some(old) = draining.take() {

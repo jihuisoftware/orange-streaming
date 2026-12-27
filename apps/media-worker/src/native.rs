@@ -111,7 +111,31 @@ struct Delivery {
     any: bool,
     all: bool,
 }
-fn publish(variants: &mut [Variant], sound: &AudioPackets) -> Result<Delivery> {
+fn finish_audio<const N: usize>(
+    variants: &[Variant],
+    audio: &mut AudioOutputs<N>,
+    recorder: &crate::recording::Recorder,
+    end: u64,
+) -> Result<()> {
+    // A remote publisher must stop immediately on loss of its grant.
+    if end == 0 || crate::supervisor::has_lease() {
+        return Ok(());
+    }
+    let packets = audio.finish(end, recorder)?;
+    for variant in variants {
+        variant
+            .feed
+            .audio(&packets.stream, packets.recording.as_deref())?;
+    }
+    Ok(())
+}
+
+fn publish(
+    variants: &mut [Variant],
+    sound: &AudioPackets,
+    at: u64,
+    recording: &[i16],
+) -> Result<Delivery> {
     // Both hardware encoders are already running. Share a single wait budget
     // and skip further waits on an outstanding late result.
     #[cfg(windows)]
@@ -121,12 +145,12 @@ fn publish(variants: &mut [Variant], sound: &AudioPackets) -> Result<Delivery> {
         match &mut v.encoder {
             Encoder::Direct(enc) => {
                 for packet in enc.frame(&v.rgba)? {
-                    v.feed.send(packet)?;
+                    v.feed.native_picture(packet, at, recording)?;
                 }
             }
             #[cfg(windows)]
             Encoder::Hardware(lane) => {
-                if !lane.finish(until, &v.feed)? {
+                if !lane.finish(until, &v.feed, at, recording)? {
                     continue;
                 }
             }
@@ -203,7 +227,7 @@ impl Renderer {
     }
 }
 
-pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) {
+pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) -> bool {
     let mut feeds = BTreeMap::new();
     let mut outputs = output::Group::new();
     for (d, enabled) in room.config.destinations.iter().zip(&room.switches) {
@@ -231,12 +255,14 @@ pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) {
     })
     .await;
     recorder.stop();
-    outputs.finish(matches!(result, Ok(Ok(())))).await;
+    let clean = matches!(result, Ok(Ok(())));
+    outputs.finish(clean).await;
     match result {
         Ok(Ok(())) => monitor::report(json!({"source":"idle"})),
         Ok(Err(e)) => monitor::report(json!({"source":"failed","source_error":e.to_string()})),
         Err(_) => monitor::report(json!({"source":"failed","source_error":"节目编码进程意外退出"})),
     }
+    clean
 }
 
 struct HostBlock<const N: usize> {
@@ -391,10 +417,10 @@ async fn produce<const N: usize>(
     monitor::report(json!({"source":"publishing"}));
     loop {
         if *stop.borrow() {
-            return Ok(());
+            break;
         }
         tokio::select! {
-            _=stop.changed()=>return Ok(()),
+            _=stop.changed()=>break,
             _=tokio::time::sleep_until(deadline)=>()
         }
         let standby = room.standby.frame();
@@ -459,6 +485,7 @@ async fn produce<const N: usize>(
             inputs.silence();
             if !variants[0].covered {
                 audio.silence_pending();
+                room.recorder.silence_pending();
             }
         }
         let silence = [0; N];
@@ -480,7 +507,7 @@ async fn produce<const N: usize>(
             emergency.paint(v);
             v.prepare(&room, tick, pose.sample_48k, &mixed.monitor.pcm);
         }
-        let delivery = publish(&mut variants, &sound)?;
+        let delivery = publish(&mut variants, &sound, pose.sample_48k, &mixed.recording.pcm)?;
         track.encoded(
             voice,
             delivery.any && renderer.is_some() && audible,
@@ -515,6 +542,7 @@ async fn produce<const N: usize>(
             deadline = Instant::now();
         }
     }
+    finish_audio(&variants, &mut audio, &room.recorder, tick * N as u64)
 }
 
 // A preview never opens an encoder, allocates a network feed or journals a show.
@@ -641,19 +669,10 @@ async fn broadcast_scene<const N: usize>(
             if stopping {
                 // Do not generate an extra video frame or read new inputs.
                 // Drain only pending AAC for the programme already produced.
-                let result = audio
-                    .finish_playlist(sample, &room.recorder)
-                    .and_then(|packets| {
-                        for v in &variants {
-                            v.feed
-                                .audio(&packets.stream, packets.recording.as_deref())?;
-                        }
-                        Ok(())
-                    });
+                let result = finish_audio(&variants, &mut audio, &room.recorder, sample);
                 s.playlist_stop.publish(result.is_ok());
                 let _ = stop.wait_for(|value| *value).await;
-                result?;
-                break;
+                return result;
             }
         }
         programme.advance(room.scenes.as_ref(), sample, &mut pcm, delay);
@@ -667,6 +686,7 @@ async fn broadcast_scene<const N: usize>(
             inputs.silence();
             if !variants[0].covered {
                 audio.silence_pending();
+                room.recorder.silence_pending();
             }
         }
         if standby.active
@@ -768,7 +788,7 @@ async fn broadcast_scene<const N: usize>(
             variant.prepare(room, tick, sample, &mixed.monitor.pcm);
         }
         let publish_start = Instant::now();
-        let delivery = publish(&mut variants, &sound)?;
+        let delivery = publish(&mut variants, &sound, sample, &mixed.recording.pcm)?;
         work.observe(
             room.config.video.rate,
             [
@@ -815,5 +835,5 @@ async fn broadcast_scene<const N: usize>(
         }
         tick += 1;
     }
-    Ok(())
+    finish_audio(&variants, &mut audio, &room.recorder, tick * N as u64)
 }

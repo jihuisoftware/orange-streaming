@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.116 交付状态
+# Orange Streaming · 0.2.117 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.117 completes [pending AAC audio at recording boundaries](recording-boundaries.md). Manual and timed local shutdowns drain both audio mixes. A separate recording pause or stop uses a bounded copy of recording audio on the writer thread while publishing continues.
 
 Version 0.2.116 adds [automatic shutdown after a finite playlist](playlist-end.md). The operator can opt in for one run and cancel before the final deadline. The worker completes the final timed hold or media excerpt and drains pending AAC audio before closing the outputs. The default still keeps the last scene on air.
 

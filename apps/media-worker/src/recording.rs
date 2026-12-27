@@ -4,6 +4,7 @@
 mod tests;
 mod writer;
 
+use crate::encode::RecordingTail;
 use crate::rtmp::{Headers, Message};
 use orange_program::{
     canvas::Canvas,
@@ -27,11 +28,13 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 enum Item {
     Media(Message, Option<Box<Headers>>),
+    AudioTail(RecordingTail),
     Boundary,
 }
 impl Item {
     fn size(&self) -> usize {
         match self {
+            Self::AudioTail(tail) => tail.size(),
             Self::Media(Message::Video(_, p) | Message::Audio(_, p), headers) => {
                 p.len()
                     + headers.as_ref().map_or(0, |h| {
@@ -157,6 +160,7 @@ impl Shared {
 }
 
 struct Job {
+    tail: RecordingTail,
     spec: Recording,
     tx: Option<SyncSender<Item>>,
     shared: Arc<Shared>,
@@ -164,6 +168,12 @@ struct Job {
     paused: bool,
 }
 impl Job {
+    fn finish_audio(&mut self) {
+        let tail = std::mem::take(&mut self.tail);
+        if self.tx.is_some() && tail.pending() {
+            self.enqueue(Item::AudioTail(tail));
+        }
+    }
     fn enqueue(&mut self, item: Item) {
         if self.thread.is_finished() || self.shared.progress.lock().unwrap().failure.is_some() {
             self.tx = None;
@@ -333,6 +343,7 @@ impl Recorder {
             *retiring = Some(previous);
         }
         *job = Some(Job {
+            tail: Default::default(),
             spec,
             tx: Some(tx),
             shared,
@@ -343,6 +354,15 @@ impl Recorder {
     }
 
     pub fn send(&self, canvas: Option<Canvas>, headers: &Headers, msg: &Message) {
+        self.send_frame(canvas, headers, msg, None);
+    }
+    pub fn send_frame(
+        &self,
+        canvas: Option<Canvas>,
+        headers: &Headers,
+        msg: &Message,
+        pcm: Option<(u64, &[i16])>,
+    ) {
         let key = match msg {
             Message::Video(_, data) if data.get(1) == Some(&1) => data[0] == 0x17,
             Message::Audio(_, data) if data.get(1) == Some(&1) => false,
@@ -354,6 +374,19 @@ impl Recorder {
             && !job.paused
             && job.spec.canvas == canvas
         {
+            // The stop/pause lock also admits the matching recording mix.
+            // A cut cannot include a later frame even while RTMP continues.
+            match (msg, pcm) {
+                (Message::Video(ts, _), Some((at, data))) => {
+                    if (ts.wrapping_sub((at / 48) as u32) as i32).unsigned_abs() <= 1 {
+                        job.tail.picture(at, data);
+                    } else {
+                        job.tail = Default::default();
+                    }
+                }
+                (Message::Audio(ts, _), _) => job.tail.audio(*ts),
+                _ => {}
+            }
             let snapshot = key.then(|| {
                 Box::new(Headers {
                     metadata: None,
@@ -370,6 +403,7 @@ impl Recorder {
             && job.spec.canvas == canvas
             && !job.paused
         {
+            job.tail = Default::default();
             job.enqueue(Item::Boundary);
         }
     }
@@ -396,6 +430,7 @@ impl Recorder {
         if paused != job.paused {
             job.paused = paused;
             if paused {
+                job.finish_audio();
                 job.enqueue(Item::Boundary);
             }
             job.shared.event(if paused {
@@ -405,6 +440,11 @@ impl Recorder {
             });
         }
         Ok(())
+    }
+    pub fn silence_pending(&self) {
+        if let Some(job) = self.job.lock().unwrap().as_mut() {
+            job.tail.silence_pending();
+        }
     }
     pub fn armed(&self) -> bool {
         self.job.lock().unwrap().as_ref().is_some_and(|j| {
@@ -442,13 +482,19 @@ impl Recorder {
         }
         status
     }
+    // The programme has already drained its own encoders on a clean
+    // shutdown. Never synthesize an extra tail for an encoder failure.
     pub fn stop(&self) {
-        let _ = self.stop_if(None);
+        if let Some(job) = self.job.lock().unwrap().as_mut() {
+            job.tail = Default::default();
+            job.tx = None;
+        }
     }
     pub fn stop_if(&self, expected: Option<u64>) -> Result<(), &'static str> {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
         if let Some(job) = job.as_mut() {
+            job.finish_audio();
             job.tx = None;
         }
         Ok(())

@@ -210,6 +210,8 @@
 
 **0.2.116** · [Ending a show after the playlist](playlist-end.md) is an explicit decision at review. A timed closing shot or a non-repeating clip can finish the recording and all streams together. The worker runs the final hold on the programme clock, including in the background.
 
+**0.2.117** · [Audio at recording boundaries](recording-boundaries.md) covers local programme shutdown and recording cuts. A pause or recording-only stop retains the final audio without stopping the live encoder. Externally supplied RTMP packets keep their original timing and payloads.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

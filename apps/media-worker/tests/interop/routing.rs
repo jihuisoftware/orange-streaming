@@ -13,6 +13,8 @@ use orange_program::{
 };
 
 const ID: &str = "c0a0000000001234567890abcdef1234";
+#[path = "boundary.rs"]
+mod boundary;
 #[path = "interrupt.rs"]
 mod interrupt;
 const FREQ: [u32; 3] = [500, 1000, 1500];

@@ -109,16 +109,19 @@ impl Feed {
     }
 
     pub fn send(&self, msg: Message) -> Result<()> {
-        self.dispatch(msg, true, true)
+        self.dispatch(msg, true, true, None)
     }
 
+    pub fn native_picture(&self, msg: Message, at: u64, recording: &[i16]) -> Result<()> {
+        self.dispatch(msg, true, true, Some((at, recording)))
+    }
     pub fn external_video(&self, ts: u32, data: Bytes, picture: bool) -> Result<()> {
-        self.dispatch(Message::Video(ts, data), true, picture)
+        self.dispatch(Message::Video(ts, data), true, picture, None)
     }
 
     pub fn audio(&self, stream: &[Message], recording: Option<&[Message]>) -> Result<()> {
         for packet in stream {
-            self.dispatch(packet.clone(), recording.is_none(), false)?;
+            self.dispatch(packet.clone(), recording.is_none(), false, None)?;
         }
         if let Some(packets) = recording {
             let headers = self.headers.lock().expect("feed header lock");
@@ -128,7 +131,13 @@ impl Feed {
         }
         Ok(())
     }
-    fn dispatch(&self, msg: Message, include_recorder: bool, picture: bool) -> Result<()> {
+    fn dispatch(
+        &self,
+        msg: Message,
+        include_recorder: bool,
+        picture: bool,
+        recording: Option<(u64, &[i16])>,
+    ) -> Result<()> {
         match &msg {
             Message::Video(_, p) if p.len() < 5 || p[0] & 0x0f != 7 || p[1] > 2 => {
                 return Err(io::Error::new(
@@ -150,7 +159,8 @@ impl Feed {
         let mut headers = self.headers.lock().expect("feed header lock");
         headers.update(&msg);
         if include_recorder {
-            self.recorder.send(self.canvas, &headers, &msg);
+            self.recorder
+                .send_frame(self.canvas, &headers, &msg, recording);
         }
         let video_number = (picture && matches!(&msg,Message::Video(_,p) if p.get(1)==Some(&1)))
             .then(|| {
