@@ -47,7 +47,7 @@ The other actions are `pause`, `resume` and `skip`, each without an index. Use t
 
 The worker rejects a stale revision again while holding the player lock. The standby gate also checks that the primary scene is still active with the same revision. A seek invalidates an outstanding block from the earlier cursor. The existing live cue expiry, acknowledgement, role revocation and generation cleanup apply.
 
-Schema 20 is unchanged. Upgrade desktop, service, supervisors and media workers together. Only a supervisor with a matching media protocol and version enables these controls. A legacy replacement still drops the script. An incompatible older worker rejects the extra launch field.
+Schema 21 adds [team comment shortlists](comment-shortlists.md). Upgrade desktop, service, supervisors and media workers together. Only a supervisor with a matching media protocol and version enables these controls. A legacy replacement still drops the script. An incompatible older worker rejects the extra launch field.
 
 ## Reproduce the regression
 
@@ -55,8 +55,8 @@ Run `cargo test --workspace --locked` for the cursor, worker, protocol, standby 
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.139/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.140/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.140/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.141/orange-team-server.exe).Path
 $env:ORANGE_TEST_PROGRAMME_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```

@@ -23,6 +23,7 @@ mod resources;
 mod room;
 #[cfg(windows)]
 mod secrets;
+mod shortlist;
 #[cfg(windows)]
 mod speech;
 #[cfg(windows)]

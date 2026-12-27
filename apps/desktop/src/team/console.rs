@@ -7,6 +7,7 @@ pub struct Panel {
     viewer: crate::viewing::Editor,
     programme: programme::Controls,
     forget: bool,
+    only_shortlist: bool,
     current: Option<Console>,
     text: String,
     model: String,
@@ -51,6 +52,7 @@ impl Panel {
             .as_ref()
             .is_none_or(|old| (old.show, old.generation) != (c.show, c.generation));
         if changed {
+            self.only_shortlist = false;
             self.programme = Default::default();
         } else if self
             .current
@@ -316,8 +318,14 @@ impl Panel {
         }
         ui.text_edit_singleline(&mut self.model);
         if let Some(feed) = &c.audience
-            && let Some(operation) =
-                audience(ui, feed, &self.model, c.remaining_calls, &mut self.forget)
+            && let Some(operation) = audience(
+                ui,
+                feed,
+                &self.model,
+                c.remaining_calls,
+                &mut self.forget,
+                &mut self.only_shortlist,
+            )
         {
             return Some(Action::Audience {
                 show: s.id,
@@ -424,6 +432,7 @@ fn audience(
     model: &str,
     remaining: i64,
     forget: &mut bool,
+    only_shortlist: &mut bool,
 ) -> Option<AudienceOp> {
     let mut action = None;
     ui.group(|ui| {
@@ -503,11 +512,26 @@ fn audience(
                 *forget = true;
             }
         });
+        if let Some(order) = &feed.shortlist {
+            crate::shortlist::filter(ui, only_shortlist, order.ids.len(), true);
+            if *only_shortlist && order.ids.is_empty() {
+                ui.weak("没有待处理的候选评论。取消「只看候选」可以查看其他评论。");
+            }
+        } else {
+            *only_shortlist = false;
+        }
         egui::ScrollArea::vertical()
-            .id_salt("audience-queue")
+            .id_salt(("audience-queue", *only_shortlist))
             .max_height(240.)
             .show(ui, |ui| {
                 for comment in &feed.pending {
+                    let at = feed
+                        .shortlist
+                        .as_ref()
+                        .and_then(|q| q.ids.iter().position(|v| *v == comment.id));
+                    if *only_shortlist && at.is_none() {
+                        continue;
+                    }
                     ui.push_id(comment.id, |ui| {
                         ui.label(format!("{} · {} UTC", comment.author, comment.posted_utc));
                         ui.label(&comment.body);
@@ -530,6 +554,19 @@ fn audience(
                                 });
                             }
                         });
+                        if let Some(order) = &feed.shortlist
+                            && let Some(change) = ui
+                                .push_id((order.revision, &order.ids), |ui| {
+                                    crate::shortlist::buttons(ui, at, order.ids.len(), false)
+                                })
+                                .inner
+                        {
+                            action = Some(AudienceOp::Shortlist {
+                                comment: comment.id,
+                                change,
+                                expected: order.clone(),
+                            });
+                        }
                     });
                 }
             });
@@ -707,6 +744,7 @@ mod tests {
             draft: None,
             requests: vec![],
             audience: Some(AudienceFeed {
+                shortlist: None,
                 video: "fixture_123".into(),
                 state: "live".into(),
                 reason: String::new(),
@@ -727,6 +765,43 @@ mod tests {
         assert!(
             matches!(select(&mut panel,&show),Action::Audience{show:9,generation:4,operation:AudienceOp::Answer{comment:71,model}} if model=="local-model")
         );
+        let order = orange_program::team::shortlist::Order {
+            revision: 3,
+            ids: vec![],
+        };
+        panel
+            .current
+            .as_mut()
+            .unwrap()
+            .audience
+            .as_mut()
+            .unwrap()
+            .shortlist = Some(order.clone());
+        assert!(
+            matches!(click(&mut panel,&show,"加入候选"),Some(Action::Audience{show:9,generation:4,operation:AudienceOp::Shortlist{comment:71,change:orange_program::team::shortlist::Change::Add,expected}}) if expected==order)
+        );
+        assert!(
+            panel
+                .current
+                .as_ref()
+                .unwrap()
+                .audience
+                .as_ref()
+                .unwrap()
+                .shortlist
+                .as_ref()
+                .unwrap()
+                .ids
+                .is_empty()
+        );
+        panel
+            .current
+            .as_mut()
+            .unwrap()
+            .audience
+            .as_mut()
+            .unwrap()
+            .shortlist = None;
         let mut preferred = show;
         preferred.preferred_model = Some("fixture:3b".into());
         preferred.model_state = Some(orange_program::team::preflight::ModelState::Present);

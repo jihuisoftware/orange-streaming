@@ -4,19 +4,24 @@ use crate::{
 };
 use axum::http::StatusCode;
 use deadpool_postgres::Pool;
-use orange_program::team::{AudienceFeed, AudienceOp, Comment, LiveCue, Selection};
+use orange_program::team::{
+    AudienceFeed, AudienceOp, Comment, LiveCue, Selection,
+    shortlist::{Change, LIMIT, Order},
+};
 pub use orange_youtube::{Event, Failure, Lease, Page};
 use sha2::{Digest, Sha256};
 use tokio_postgres::Transaction;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 const CONFLICT: StatusCode = StatusCode::CONFLICT;
+#[cfg(test)]
+mod shortlist_fixture;
 const UTC_FMT: &str = "YYYY-MM-DD HH24:MI:SS";
 
 pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
     let source=tx.query_opt(
         "SELECT video,c.state,c.reason,to_char(last_page AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
-        coalesce(last_contact>clock_timestamp()-interval '35 seconds',false),received,discarded,gaps
+        coalesce(last_contact>clock_timestamp()-interval '35 seconds',false),received,discarded,gaps,shortlist_revision,s.state
         FROM os_chat_sources c JOIN os_schedules s ON s.id=c.schedule WHERE c.schedule=$1
         AND c.state!='forgotten' AND s.ends>floor(extract(epoch FROM clock_timestamp()))
         AND s.state IN ('queued','starting','sending','stopping')",
@@ -25,9 +30,9 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
     let Some(r) = source else { return Ok(None) };
     let rows = tx
         .query(
-            "SELECT id,author,body,to_char(posted AT TIME ZONE 'UTC',$2) FROM os_chat_messages
+            "SELECT id,author,body,to_char(posted AT TIME ZONE 'UTC',$2),shortlist_rank FROM os_chat_messages
          WHERE schedule=$1 AND state='pending' AND posted>=clock_timestamp()-interval '10 minutes'
-         ORDER BY id LIMIT 80",
+         ORDER BY shortlist_rank NULLS LAST,id LIMIT 80",
             &[&id, &UTC_FMT],
         )
         .await
@@ -57,6 +62,14 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         })
         .collect();
     Ok(Some(AudienceFeed {
+        shortlist: can_edit(r.get(9), r.get(1)).then(|| Order {
+            revision: r.get(8),
+            ids: rows
+                .iter()
+                .filter(|row| row.get::<_, Option<i16>>(4).is_some())
+                .map(|row| row.get(0))
+                .collect(),
+        }),
         video: r.get(0),
         state: r.get(1),
         reason: r.get(2),
@@ -69,6 +82,55 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         selected,
     }))
 }
+fn can_edit(schedule: &str, source: &str) -> bool {
+    schedule == "sending" && matches!(source, "live" | "waiting" | "retry" | "paused")
+}
+
+// The caller holds the schedule and source locks in collector order.
+// Compare the complete visible list as well as the revision. A removal
+// or expiry can invalidate the order without an explicit operator edit.
+async fn reorder(
+    tx: &Transaction<'_>,
+    show: i64,
+    comment: i64,
+    change: Change,
+    expected: Order,
+    revision: i64,
+) -> Api<()> {
+    if expected.ids.len() > LIMIT || expected.revision != revision || comment <= 0 {
+        return Err(CONFLICT);
+    }
+    let rows=tx.query("SELECT id,shortlist_rank FROM os_chat_messages
+        WHERE schedule=$1 AND state='pending' AND posted>=statement_timestamp()-interval '10 minutes'
+        AND (shortlist_rank IS NOT NULL OR id=$2) ORDER BY shortlist_rank NULLS LAST,id FOR UPDATE",
+        &[&show,&comment]).await.map_err(|_|DB)?;
+    if !rows.iter().any(|r| r.get::<_, i64>(0) == comment) {
+        return Err(CONFLICT);
+    }
+    let mut ids: Vec<i64> = rows
+        .iter()
+        .filter(|r| r.get::<_, Option<i16>>(1).is_some())
+        .map(|r| r.get(0))
+        .collect();
+    if ids != expected.ids || !change.apply(&mut ids, comment) {
+        return Err(CONFLICT);
+    }
+    tx.execute(
+        "UPDATE os_chat_messages SET shortlist_rank=array_position($2::bigint[],id)::smallint
+        WHERE schedule=$1 AND state='pending' AND (shortlist_rank IS NOT NULL OR id=$3)",
+        &[&show, &ids, &comment],
+    )
+    .await
+    .map_err(|_| DB)?;
+    tx.execute(
+        "UPDATE os_chat_sources SET shortlist_revision=shortlist_revision+1 WHERE schedule=$1",
+        &[&show],
+    )
+    .await
+    .map_err(|_| DB)?;
+    Ok(())
+}
+
 pub async fn operate(
     tx: &Transaction<'_>,
     team: i64,
@@ -79,7 +141,7 @@ pub async fn operate(
 ) -> Api<()> {
     let s = tx
         .query_opt(
-            "SELECT attempts,state FROM os_schedules WHERE team=$1 AND id=$2 FOR UPDATE",
+            "SELECT attempts,state,ends>floor(extract(epoch FROM clock_timestamp())) FROM os_schedules WHERE team=$1 AND id=$2 FOR UPDATE",
             &[&team, &show],
         )
         .await
@@ -88,16 +150,31 @@ pub async fn operate(
     if s.get::<_, i32>(0) != generation {
         return Err(CONFLICT);
     }
-    let state: String = tx
+    let source = tx
         .query_opt(
-            "SELECT state FROM os_chat_sources WHERE schedule=$1 FOR UPDATE",
+            "SELECT state,shortlist_revision FROM os_chat_sources WHERE schedule=$1 FOR UPDATE",
             &[&show],
         )
         .await
         .map_err(|_| DB)?
-        .ok_or(StatusCode::NOT_FOUND)?
-        .get(0);
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let state: String = source.get(0);
     let (kind, detail) = match op {
+        AudienceOp::Shortlist {
+            comment,
+            change,
+            expected,
+        } => {
+            if !s.get::<_, bool>(2) || !can_edit(s.get(1), &state) {
+                return Err(CONFLICT);
+            }
+            let revision: i64 = source.get(1);
+            reorder(tx, show, comment, change, expected, revision).await?;
+            (
+                "comment_shortlist",
+                format!("{} {} v{}", change.key(), comment, revision + 1),
+            )
+        }
         AudienceOp::Answer { comment, model } => {
             let row=tx.query_opt("SELECT body,cue,state,posted>=clock_timestamp()-interval '10 minutes' FROM os_chat_messages
                 WHERE schedule=$1 AND id=$2 FOR UPDATE",&[&show,&comment]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
@@ -129,11 +206,11 @@ pub async fn operate(
                 },
             )
             .await?;
-            tx.execute("UPDATE os_chat_messages SET state='selected',body=NULL,author=NULL,cue=$2 WHERE id=$1",&[&comment,&cue]).await.map_err(|_|DB)?;
+            tx.execute("UPDATE os_chat_messages SET shortlist_rank=NULL,state='selected',body=NULL,author=NULL,cue=$2 WHERE id=$1",&[&comment,&cue]).await.map_err(|_|DB)?;
             ("comment_selected", format!("{comment} → {cue}"))
         }
         AudienceOp::Dismiss { comment } => {
-            let changed=tx.execute("UPDATE os_chat_messages SET state='dismissed',body=NULL,author=NULL WHERE schedule=$1 AND id=$2 AND state='pending'",&[&show,&comment]).await.map_err(|_|DB)?;
+            let changed=tx.execute("UPDATE os_chat_messages SET shortlist_rank=NULL,state='dismissed',body=NULL,author=NULL WHERE schedule=$1 AND id=$2 AND state='pending'",&[&show,&comment]).await.map_err(|_|DB)?;
             if changed == 0 {
                 return Err(CONFLICT);
             }
@@ -258,7 +335,7 @@ fn hash(s: &str) -> Vec<u8> {
 async fn remove(tx: &Transaction<'_>, show: i64, key: &[u8]) -> Result<(), tokio_postgres::Error> {
     tx.execute("WITH removed AS (INSERT INTO os_chat_messages(schedule,external_hash,posted,state)
         VALUES($1,$2,clock_timestamp(),'removed') ON CONFLICT(schedule,external_hash)
-        DO UPDATE SET body=NULL,author=NULL,state='removed' RETURNING cue)
+        DO UPDATE SET shortlist_rank=NULL,body=NULL,author=NULL,state='removed' RETURNING cue)
         UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE state='queued' AND id IN(SELECT cue FROM removed)",&[&show,&key]).await?;
     Ok(())
 }
@@ -313,7 +390,7 @@ pub async fn commit(
                             SELECT $1,$2,$3,$4,$5,to_timestamp($6::bigint),'pending' WHERE $6>=$7 AND
                             to_timestamp($6::bigint) BETWEEN clock_timestamp()-interval '10 minutes' AND clock_timestamp()+interval '1 minute'
                             AND NOT EXISTS(SELECT 1 FROM os_chat_bans WHERE schedule=$1 AND author_hash=$3 AND to_timestamp($6::bigint)<=until_time)
-                            ON CONFLICT DO NOTHING",&[&s.show,&hash(&id),&hash(&author_id),&author,&text,&at.timestamp(),&l.start]).await?;
+                            ON CONFLICT(schedule,external_hash) DO NOTHING",&[&s.show,&hash(&id),&hash(&author_id),&author,&text,&at.timestamp(),&l.start]).await?;
                         accepted += n as i64;
                     }
                     Event::Remove(id) => remove(&tx, s.show, &hash(&id)).await?,
@@ -327,15 +404,16 @@ pub async fn commit(
                             coalesce(to_timestamp($4::bigint),'infinity'::timestamptz)) ON CONFLICT(schedule,author_hash)
                             DO UPDATE SET since=excluded.since,until_time=greatest(os_chat_bans.until_time,excluded.until_time)",
                             &[&s.show,&key,&at.timestamp(),&seconds.map(|d|at.timestamp()+i64::from(d))]).await?;
-                        tx.execute("WITH redacted AS (UPDATE os_chat_messages SET state='removed',body=NULL,author=NULL
+                        tx.execute("WITH redacted AS (UPDATE os_chat_messages SET shortlist_rank=NULL,state='removed',body=NULL,author=NULL
                             WHERE schedule=$1 AND author_hash=$2 AND posted<=coalesce(to_timestamp($3::bigint),'infinity'::timestamptz) RETURNING cue)
                             UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE state='queued' AND id IN(SELECT cue FROM redacted)",
                             &[&s.show,&key,&seconds.map(|d|at.timestamp()+i64::from(d))]).await?;
                     }
                 }
             }
-            let dropped=tx.execute("UPDATE os_chat_messages SET state='expired',author=NULL,body=NULL WHERE schedule=$1 AND state='pending'
-                AND (posted<clock_timestamp()-interval '10 minutes' OR id IN(SELECT id FROM os_chat_messages WHERE schedule=$1 AND state='pending' ORDER BY id DESC OFFSET 80))",&[&s.show]).await? as i64;
+            let dropped=tx.execute("UPDATE os_chat_messages SET shortlist_rank=NULL,state='expired',author=NULL,body=NULL WHERE schedule=$1 AND state='pending'
+                AND (posted<clock_timestamp()-interval '10 minutes' OR id IN(SELECT id FROM os_chat_messages WHERE schedule=$1 AND state='pending'
+                AND posted>=statement_timestamp()-interval '10 minutes' ORDER BY shortlist_rank NULLS LAST,id DESC OFFSET 80))",&[&s.show]).await? as i64;
             tx.execute("UPDATE os_chat_sources SET chat=$2,page=$3,channel=$4,state=$5,due=clock_timestamp()+$6::bigint*interval '1 millisecond',
                 last_page=clock_timestamp(),lease_until=NULL,reason='',failures=0,received=received+$7,discarded=discarded+$8 WHERE schedule=$1",
                 &[&s.show,&page.chat,&page.next,&page.channel,&if page.ended{"ended"}else{"live"},&page.wait_ms,&accepted,&dropped]).await?;
@@ -353,7 +431,7 @@ pub async fn maintain(pool: &Pool) -> Result<(), Error> {
     tx.execute("DELETE FROM os_chat_bans b USING os_chat_sources c WHERE c.schedule=b.schedule AND (c.state='closed' OR b.until_time<clock_timestamp()-interval '10 minutes')",&[]).await?;
     tx.execute("WITH locked AS MATERIALIZED (SELECT schedule FROM os_chat_sources
         WHERE state NOT IN ('closed','forgotten') ORDER BY schedule FOR UPDATE SKIP LOCKED),
-        expired AS (UPDATE os_chat_messages m SET state='expired',body=NULL,author=NULL FROM locked
+        expired AS (UPDATE os_chat_messages m SET shortlist_rank=NULL,state='expired',body=NULL,author=NULL FROM locked
         WHERE m.schedule=locked.schedule AND m.state='pending' AND m.posted<clock_timestamp()-interval '10 minutes' RETURNING m.schedule),
         counts AS (SELECT schedule,count(*) AS n FROM expired GROUP BY schedule)
         UPDATE os_chat_sources s SET discarded=discarded+counts.n FROM counts WHERE counts.schedule=s.schedule",&[]).await?;

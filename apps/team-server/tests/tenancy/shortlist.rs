@@ -1,0 +1,245 @@
+//! Drive real HTTP operators on both sides of an upgrade and restart.
+//! No public platform or model credentials are required.
+use super::*;
+
+struct Collector<'a> {
+    exe: &'a OsStr,
+    dsn: &'a str,
+    team: i64,
+    show: i64,
+}
+impl Collector<'_> {
+    fn page(&self, phase: &str) {
+        run(Command::new(self.exe)
+            .args(["shortlist_collector_page", "--ignored", "--nocapture"])
+            .env("ORANGE_DATABASE_URL", self.dsn)
+            .env("ORANGE_CHAT_TEAM", self.team.to_string())
+            .env("ORANGE_CHAT_SHOW", self.show.to_string())
+            .env("ORANGE_CHAT_PHASE", phase));
+    }
+}
+
+fn order(console: &Value) -> Value {
+    console["audience"]["shortlist"].clone()
+}
+fn decision(id: i64, change: &str, expected: &Value) -> Value {
+    json!({"kind":"shortlist","comment":id,"change":change,"expected":expected})
+}
+fn ids(s: &Value) -> Vec<i64> {
+    s["audience"]["pending"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_i64().unwrap())
+        .collect()
+}
+
+pub(super) async fn verify(dsn: &str) {
+    let helper = std::env::var_os("ORANGE_TEST_SHORTLIST_COLLECTOR").unwrap();
+    let previous = std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER");
+    let starter = || previous.as_ref().map(Command::new).unwrap_or_else(server);
+    let a = bootstrap(dsn, "Audience studio", starter());
+    let owner = a["token"].as_str().unwrap();
+    let c = Client::builder().no_proxy().build().unwrap();
+    let (old, api) = start_with(dsn, starter());
+    let workspace = ok(&c, &api, owner, json!({"operation":"workspace"})).await;
+    let team = workspace["id"].as_i64().unwrap();
+    let room = ok(
+        &c,
+        &api,
+        owner,
+        json!({"operation":"create_room","request_id":format!("{:032x}",881),
+        "draft":{"title":"Questions","opening":"","rundown":{}}}),
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    drop(old);
+    let (db, conn) = tokio_postgres::connect(dsn, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    let job = tokio::spawn(conn);
+    let prior: i32 = db
+        .query_one("SELECT max(version) FROM os_schema", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(prior, if previous.is_some() { 20 } else { 21 });
+    let show:i64=db.query_one("WITH route AS (
+        INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
+        SELECT team,id,'fixture','questions',ARRAY['private-route'],0 FROM os_rooms WHERE id=$1 RETURNING id),
+        t AS (SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS n)
+        INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,state,attempts,heartbeat)
+        SELECT r.team,r.id,route.id,r.created_by,'shortlist',n-30,n-30,n+900,1,'{}','sending',3,n
+        FROM os_rooms r CROSS JOIN route CROSS JOIN t WHERE r.id=$1 RETURNING id",&[&room]).await.unwrap().get(0);
+    db.execute(
+        "INSERT INTO os_show_rates VALUES ($1,3600,1800,17,10,2)",
+        &[&show],
+    )
+    .await
+    .unwrap();
+    db.execute("INSERT INTO os_playout_runs(schedule,generation,runner,began) SELECT id,attempts,'fixture',starts FROM os_schedules WHERE id=$1",&[&show]).await.unwrap();
+    db.execute("INSERT INTO os_chat_sources(schedule,video,state,received) VALUES($1,'fixture_123','live',1)",&[&show]).await.unwrap();
+    let legacy:i64=db.query_one("INSERT INTO os_chat_messages(schedule,external_hash,posted,state,author,body) VALUES($1,'legacy',clock_timestamp(),'pending','private-reader','private-legacy') RETURNING id",&[&show]).await.unwrap().get(0);
+    let foreign = admin(dsn, "Separate studio");
+    let other = foreign["token"].as_str().unwrap();
+    let (service, url) = start(dsn);
+    let version: i32 = db
+        .query_one("SELECT max(version) FROM os_schema", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(version, 21);
+    let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
+    let producer = ok(&c, &url, owner, invite("producer", "operator")).await;
+    let op = producer["token"].as_str().unwrap();
+    let viewer = ok(&c, &url, owner, invite("read", "viewer")).await;
+    let view = viewer["token"].as_str().unwrap();
+    let console = || json!({"operation":"console","id":show});
+    let act = |decision: Value| json!({"operation":"audience","show":show,"generation":3,"decision":decision});
+    let initial = ok(&c, &url, op, console()).await;
+    assert_eq!(order(&initial), json!({"revision":0,"ids":[]}));
+    assert_eq!(ids(&initial), [legacy]);
+    let collector = Collector {
+        exe: &helper,
+        dsn,
+        team,
+        show,
+    };
+    collector.page("initial");
+    let state = ok(&c, &url, op, console()).await;
+    let [_, a, b, d, e]: [i64; 5] = ids(&state).try_into().unwrap();
+    let pin = act(decision(a, "add", &order(&state)));
+    assert_eq!(
+        call(&c, &url, view, pin.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&c, &url, other, pin.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let mut stale = pin.clone();
+    stale["generation"] = 2.into();
+    assert_eq!(call(&c, &url, owner, stale).await.0, StatusCode::CONFLICT);
+    let state = ok(&c, &url, op, pin.clone()).await;
+    assert_eq!(call(&c, &url, op, pin).await.0, StatusCode::CONFLICT);
+    let first = act(decision(b, "add", &order(&state)));
+    let second = act(decision(d, "add", &order(&state)));
+    let (l, r) = tokio::join!(call(&c, &url, owner, first), call(&c, &url, op, second));
+    let (winner, missing) = if l.0 == StatusCode::OK {
+        assert_eq!(r.0, StatusCode::CONFLICT);
+        (b, d)
+    } else {
+        assert_eq!((l.0, r.0), (StatusCode::CONFLICT, StatusCode::OK));
+        (d, b)
+    };
+    let state = ok(&c, &url, op, console()).await;
+    assert_eq!(order(&state)["ids"], json!([a, winner]));
+    let state = ok(&c, &url, op, act(decision(missing, "add", &order(&state)))).await;
+    let state = ok(
+        &c,
+        &url,
+        owner,
+        act(decision(missing, "first", &order(&state))),
+    )
+    .await;
+    assert_eq!(order(&state)["ids"], json!([missing, a, winner]));
+    let state = ok(&c, &url, owner, act(decision(a, "later", &order(&state)))).await;
+    let state = ok(&c, &url, owner, act(decision(a, "earlier", &order(&state)))).await;
+    let state = ok(&c, &url, op, act(decision(e, "add", &order(&state)))).await;
+    let state = ok(&c, &url, op, act(decision(e, "remove", &order(&state)))).await;
+    assert_eq!(state["requests"], json!([]));
+    assert_eq!(state["remaining_calls"], initial["remaining_calls"]);
+    drop(service);
+    let (_current, url) = start(dsn);
+    let restored = ok(&c, &url, owner, console()).await;
+    assert_eq!(order(&restored), order(&state));
+    collector.page("traffic");
+    let full = ok(&c, &url, op, console()).await;
+    assert_eq!(ids(&full).len(), 80);
+    assert_eq!(&ids(&full)[..3], &[missing, a, winner]);
+    assert!(!ids(&full).contains(&legacy) && !ids(&full).contains(&e));
+    assert_eq!(full["audience"]["received"], 125);
+    let next = ids(&full)[3];
+    let before_deletion = act(decision(next, "add", &order(&full)));
+    collector.page("withdraw");
+    assert_eq!(
+        call(&c, &url, op, before_deletion).await.0,
+        StatusCode::CONFLICT
+    );
+    let clean = ok(&c, &url, op, console()).await;
+    assert_eq!(order(&clean)["ids"], json!([d]));
+    assert!(!ids(&clean).contains(&a) && !ids(&clean).contains(&b));
+    db.execute("UPDATE os_schedules SET heartbeat=floor(extract(epoch FROM clock_timestamp())) WHERE id=$1",&[&show]).await.unwrap();
+    let answer = act(json!({"kind":"answer","comment":d,"model":"local"}));
+    let chosen = ok(&c, &url, op, answer.clone()).await;
+    assert_eq!(order(&chosen)["ids"], json!([]));
+    assert_eq!(chosen["requests"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        chosen["requests"],
+        ok(&c, &url, owner, answer).await["requests"]
+    );
+    collector.page("selected");
+    let cancelled = ok(&c, &url, op, console()).await;
+    assert_eq!(cancelled["requests"][0]["state"], "cancelled");
+    let mut current = cancelled;
+    let retained = ids(&current);
+    for &id in &retained[..20] {
+        current = ok(&c, &url, owner, act(decision(id, "add", &order(&current)))).await;
+    }
+    assert_eq!(
+        call(
+            &c,
+            &url,
+            op,
+            act(decision(retained[20], "add", &order(&current)))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let current = ok(
+        &c,
+        &url,
+        op,
+        act(json!({"kind":"dismiss","comment":retained[0]})),
+    )
+    .await;
+    assert_eq!(order(&current)["ids"].as_array().unwrap().len(), 19);
+    db.execute(
+        "UPDATE os_chat_messages SET posted=clock_timestamp()-interval '11 minutes' WHERE id=$1",
+        &[&retained[1]],
+    )
+    .await
+    .unwrap();
+    collector.page("maintain");
+    let current = ok(&c, &url, op, console()).await;
+    assert_eq!(order(&current)["ids"].as_array().unwrap().len(), 18);
+    let redacted:i64=db.query_one("SELECT count(*) FROM os_chat_messages WHERE schedule=$1 AND state!='pending' AND (author IS NOT NULL OR body IS NOT NULL OR shortlist_rank IS NOT NULL)",&[&show]).await.unwrap().get(0);
+    assert_eq!(redacted, 0);
+    let audit=db.query("SELECT detail FROM os_events WHERE team=$1 AND subject=$2 AND action='comment_shortlist'",&[&team,&show]).await.unwrap();
+    assert_eq!(audit.len(), 28);
+    for r in &audit {
+        let s: &str = r.get(0);
+        assert!(!s.contains("private") && !s.contains("fixture"));
+    }
+    let closed = ok(&c, &url, owner, act(json!({"kind":"forget"}))).await;
+    assert!(closed["audience"].is_null());
+    let remaining: i64 = db
+        .query_one(
+            "SELECT count(*) FROM os_chat_messages WHERE schedule=$1",
+            &[&show],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(remaining, 0);
+    eprintln!(
+        "Shortlist team evidence {}",
+        json!({"prior_schema":prior,"schema":version,"old_message_retained":true,"restart_order_retained":true,
+        "simultaneous_writers":2,"winners":1,"viewer_forbidden":true,"outsider_not_found":true,"generation_guard":true,"received":full["audience"]["received"],"pending_at_capacity":ids(&full).len(),
+        "protected":3,"withdrawn_or_banned":2,"selected_once":true,"queued_answer_cancelled":true,"limit":20,"audit_edits":audit.len(),"expired_and_dismissed":2,"inactive_text_or_rank":redacted,"after_forget":remaining})
+    );
+    drop(db);
+    job.await.unwrap().unwrap();
+}

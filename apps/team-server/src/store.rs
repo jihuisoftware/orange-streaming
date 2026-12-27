@@ -64,6 +64,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("model_dispatch.sql"),
         include_str!("node_transfers.sql"),
         include_str!("recovery.sql"),
+        include_str!("shortlist.sql"),
     ];
     let installed = if exists {
         let rows = tx

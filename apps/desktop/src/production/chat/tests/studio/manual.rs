@@ -329,7 +329,13 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     let ctx = egui::Context::default();
     ctx.style_mut(|st| st.animation_time = 0.);
     click(&ctx, &mut panel, "观众评论 · 1 条待选 · 2 路已连接或授权中");
+    click(&ctx, &mut panel, "加入候选");
+    click(&ctx, &mut panel, "只看候选");
+    assert_eq!(panel.chat.shortlist().len(), 1);
+    assert_eq!(panel.chat.number, 0);
+    click(&ctx, &mut panel, "只看候选");
     click(&ctx, &mut panel, "人工拟答");
+    assert!(panel.chat.shortlist().is_empty());
     let first = held(&mut panel, 1);
     assert_eq!(first["cue"]["comment"]["target"], 1);
     click(&ctx, &mut panel, "批准并播报"); // Empty answer is disabled.
@@ -382,7 +388,11 @@ fn selected_comment_to_manual_review_speech_and_archive() {
         .try_send(Update::Twitch(Notice::Event(event)))
         .unwrap();
     pump(&mut panel, |d, _| d.rows().len() == 1);
+    click(&ctx, &mut panel, "加入候选");
+    assert_eq!(panel.chat.shortlist()[0].target, 2);
+    assert_eq!(panel.chat.number, 2);
     click(&ctx, &mut panel, "人工拟答");
+    assert!(panel.chat.shortlist().is_empty());
     let third = held(&mut panel, 3);
     assert_eq!(third["cue"]["comment"]["target"], 2);
     click(&ctx, &mut panel, "填入话术");
@@ -458,7 +468,7 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|v| v["method"] == "operator"));
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,
-        "model_configured":false,"simulated_chat_inputs":2,"operator_review_required":true,
+        "model_configured":false,"simulated_chat_inputs":2,"operator_review_required":true,"shortlisted_then_selected":2,
         "answers":answers,"programme":span,"stale_review_rejected":true,"approved_replay_candidates":1,
         "memory_turns":0,"redaction_checked":true,"outputs":outputs,"lost":0,"retries":0});
     fs::write(

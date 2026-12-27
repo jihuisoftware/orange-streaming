@@ -18,6 +18,7 @@ struct Identity {
 }
 pub(super) struct Row {
     pub serial: u64,
+    pub priority: Option<usize>,
     pub received: std::time::Instant,
     key: Identity,
     pub author: String,
@@ -150,11 +151,19 @@ impl Inbox {
                         self.discarded += 1;
                     } else {
                         if self.pending.len() >= MAX_PENDING {
-                            self.pending.pop_front();
+                            // The shortlist uses the same 80-row budget and expiry
+                            // path. Only ordinary traffic yields to a new arrival.
                             self.discarded += 1;
+                            let Some(index) =
+                                self.pending.iter().position(|row| row.priority.is_none())
+                            else {
+                                continue;
+                            };
+                            self.pending.remove(index);
                         }
                         self.pending.push_back(Row {
                             serial: self.accepted,
+                            priority: None,
                             received: std::time::Instant::now(),
                             key: k,
                             author,

@@ -3,6 +3,9 @@
 use super::*;
 use tokio::sync::mpsc;
 
+#[path = "shortlist.rs"]
+mod shortlist;
+
 fn routes() -> Value {
     json!({"destinations":[
         {"destination":"target-3","enabled":true,"state":"sending","progress_age_ms":8,"connection":73},
@@ -400,15 +403,22 @@ fn two_loopback_collectors_stay_live_during_a_single_revocation() {
             && d.sources[&3].inbox.accepted == 3
     });
     assert_eq!(desk.rows().len(), 4);
+    let original: Vec<_> = desk.rows().iter().map(|r| r.0).collect();
+    for id in original {
+        assert!(desk.reorder(id, orange_program::team::shortlist::Change::Add));
+    }
+    assert_eq!(desk.shortlist().len(), 4);
     youtube.flags.revoked.store(true, SeqCst);
     pump(&mut desk, |d| d.sources[&1].feed.is_none());
     assert!(desk.sources[&1].status.contains("授权"));
     assert!(desk.sources[&3].feed.is_some());
     assert_eq!(desk.rows().len(), 2);
+    assert_eq!(desk.shortlist().len(), 2);
     twitch.flags.deleted.store(true, SeqCst);
     pump(&mut desk, |d| d.rows().len() == 1);
     assert_eq!(desk.rows()[0].0.target, 3);
+    assert_eq!(desk.shortlist(), [desk.rows()[0].0]);
     twitch.flags.revoked.store(true, SeqCst);
     pump(&mut desk, |d| d.sources[&3].feed.is_none());
-    assert!(desk.rows().is_empty());
+    assert!(desk.rows().is_empty() && desk.shortlist().is_empty());
 }

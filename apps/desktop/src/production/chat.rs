@@ -40,6 +40,7 @@ pub(super) struct Desk {
     focused: usize,
     page: usize,
     only_focused: bool,
+    only_shortlist: bool,
     filter: String,
     number: u64,
     pending: Option<(usize, Instant)>,
@@ -47,7 +48,7 @@ pub(super) struct Desk {
     note: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct RowId {
     target: usize,
     serial: u64,
@@ -281,6 +282,7 @@ impl Desk {
         for source in self.sources.values_mut() {
             source.stop("已断开");
         }
+        self.only_shortlist = false;
         self.filter.clear();
         self.note.clear();
     }
@@ -345,6 +347,7 @@ impl Desk {
             self.filter.clear();
             self.page = 0;
             self.only_focused = false;
+            self.only_shortlist = false;
         }
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&self.sources, s, &mut send);

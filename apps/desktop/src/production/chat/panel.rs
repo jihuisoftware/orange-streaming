@@ -177,6 +177,62 @@ impl Desk {
         });
     }
 
+    // Ranks live on the original rows. Removing a message, disconnecting
+    // a feed or clearing a room cannot strand its text in a second queue.
+    pub(super) fn shortlist(&self) -> Vec<RowId> {
+        let mut refs = Vec::new();
+        for (&target, source) in &self.sources {
+            for row in &source.inbox.pending {
+                if let Some(rank) = row.priority {
+                    refs.push((
+                        rank,
+                        RowId {
+                            target,
+                            serial: row.serial,
+                        },
+                    ));
+                }
+            }
+        }
+        refs.sort_unstable_by_key(|(rank, _)| *rank);
+        refs.into_iter().map(|(_, id)| id).collect()
+    }
+
+    pub(super) fn reorder(
+        &mut self,
+        id: RowId,
+        change: orange_program::team::shortlist::Change,
+    ) -> bool {
+        let Some(source) = self.sources.get(&id.target) else {
+            return false;
+        };
+        if source.feed.is_none()
+            || !source
+                .inbox
+                .pending
+                .iter()
+                .any(|row| row.serial == id.serial)
+            || !source.inbox.available(id.serial, now())
+        {
+            return false;
+        }
+        let mut order = self.shortlist();
+        if !change.apply(&mut order, id) {
+            return false;
+        }
+        for (&target, source) in &mut self.sources {
+            for row in &mut source.inbox.pending {
+                let key = RowId {
+                    target,
+                    serial: row.serial,
+                };
+                row.priority = order.iter().position(|v| *v == key);
+            }
+        }
+        self.page = 0;
+        true
+    }
+
     pub(super) fn rows(&self) -> Vec<(RowId, &inbox::Row)> {
         let filter = self.filter.trim().to_lowercase();
         let mut rows = Vec::new();
@@ -185,6 +241,9 @@ impl Desk {
                 continue;
             }
             for row in &src.inbox.pending {
+                if self.only_shortlist && row.priority.is_none() {
+                    continue;
+                }
                 if filter.is_empty()
                     || row.text.to_lowercase().contains(&filter)
                     || row.author.to_lowercase().contains(&filter)
@@ -199,7 +258,14 @@ impl Desk {
                 }
             }
         }
-        rows.sort_by_key(|(id, row)| (row.received, id.target, id.serial));
+        rows.sort_by_key(|(id, row)| {
+            (
+                row.priority.unwrap_or(usize::MAX),
+                row.received,
+                id.target,
+                id.serial,
+            )
+        });
         rows
     }
 
@@ -228,10 +294,19 @@ impl Desk {
                 self.page = 0;
             }
         });
+        let mut edit = None;
+        let order = self.shortlist();
+        if crate::shortlist::filter(ui, &mut self.only_shortlist, order.len(), false) {
+            self.page = 0;
+        }
+        let filtered = self.only_focused || !self.filter.trim().is_empty();
         let ready = speaker.is_some_and(|v| v.selection_revision(s).is_some()) && !self.busy();
         let model = !self.model.trim().is_empty() && self.model.trim().len() <= 256;
         let mut page = self.page;
         let rows = self.rows();
+        if self.only_shortlist && rows.is_empty() {
+            ui.weak("当前没有符合条件的候选评论。取消「只看候选」可以查看其他评论。");
+        }
         let pages = rows.len().div_ceil(PAGE);
         page = page.min(pages.saturating_sub(1));
         if pages > 1 {
@@ -257,6 +332,7 @@ impl Desk {
             .max_height(260.)
             .id_salt((
                 "studio-audience",
+                self.only_shortlist,
                 self.only_focused.then_some(self.focused),
                 page,
             ))
@@ -307,11 +383,29 @@ impl Desk {
                             }
                         });
                         ui.label(&row.text);
+                        if let Some(change) = ui
+                            .push_id((&order, self.only_shortlist, filtered), |ui| {
+                                crate::shortlist::buttons(
+                                    ui,
+                                    order.iter().position(|&item| item == id),
+                                    order.len(),
+                                    filtered,
+                                )
+                            })
+                            .inner
+                        {
+                            edit = Some((id, change));
+                        }
                         ui.separator();
                     });
                 }
             });
         self.page = page;
+        if let Some((id, change)) = edit
+            && !self.reorder(id, change)
+        {
+            self.note = "候选或评论已变化，请重新核对".into();
+        }
         action
     }
 }

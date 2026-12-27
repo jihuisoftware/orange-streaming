@@ -188,7 +188,15 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
     let expired = wait(run, |s| s["card"]["last"] == "expired");
     assert_eq!(expired["card"]["revision"], 2);
     let pin = |target| RowId { target, serial: 0 };
-    desk.cards.select(&desk.sources, &expired, pin(1)).unwrap();
+    use orange_program::team::shortlist::Change;
+    assert!(desk.reorder(pin(2), Change::Add));
+    assert!(desk.reorder(pin(1), Change::Add));
+    assert!(desk.reorder(pin(1), Change::First));
+    assert_eq!(desk.shortlist(), [pin(1), pin(2)]);
+    assert_eq!(run.state().snapshot["card"]["revision"], 2);
+    desk.cards
+        .select(&desk.sources, &expired, desk.shortlist()[0])
+        .unwrap();
     let draft = desk.cards.draft.as_mut().unwrap();
     draft.spec.position = Position::Upper;
     draft.spec.accent = Accent::Jade;
@@ -207,6 +215,7 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
         now(),
     );
     pump_for(desk, run, 3650);
+    assert_eq!(desk.shortlist(), [pin(1)]);
     assert_eq!(run.state().snapshot["card"]["id"], approved["edit"]["id"]);
     desk.sources.get_mut(&1).unwrap().inbox.apply(
         vec![Event::Remove("fixture-id".into())],
@@ -215,6 +224,7 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
     );
     desk.tick(&run.state().snapshot, run);
     wait(run, |s| s["card"]["last"] == "hidden");
+    assert!(desk.shortlist().is_empty());
     pump_for(desk, run, 450);
     manual(desk, 0);
     confirm(desk, &run.state().snapshot, &ctx, run);
@@ -306,7 +316,7 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
         assert!(!diag.contains(content));
     }
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"starts_48k":marks,"events":cards,"role":false,"model":false,
-        "retries":0,"lost":0,"withdrawal_scoped":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
+        "retries":0,"lost":0,"withdrawal_scoped":true,"shortlist_scoped":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
         "recording":inspect(&video[0],false,0,marks),"wide":inspect(&dir.join("wide.flv"),false,origin(0),marks),"tall":inspect(&dir.join("tall.flv"),true,origin(1),marks)});
     fs::write(
         dir.join("verified.json"),

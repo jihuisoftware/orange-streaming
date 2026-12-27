@@ -12,6 +12,8 @@ For a correction inside an existing title or scrolling announcement, use [live t
 
 ## Working with a card
 
+A [shortlisted question](comment-shortlists.md) can be edited and approved for display. Showing a card leaves the question available for a separate answer.
+
 1. Start a local scene recording or broadcast. Under the programme monitor, choose **直播信息卡 → 编辑上屏文字…**. Enter a title of up to 16 characters and a body of 1 to 72 characters. A title is optional.
 2. To reuse a saved product or knowledge entry, choose **从已审核商品或知识填入…**. The editor copies the title and facts. It leaves out codes, aliases and script notes. Shorten long copy before approving it. This shortcut is unavailable after reattaching to a background session, where the open notebook may belong to a different version of the show.
 3. Choose one of four accent colors and an upper or lower placement. A manual card can last 3 to 120 seconds or remain until removed. Select **预览横竖屏**. The preview shows both placements on a neutral background.
@@ -37,7 +39,7 @@ The [operator guide](../packaging/windows/studio.md#直播信息卡) includes th
 Use a local FFmpeg installation and a new scratch directory. The fixture supplies synthetic messages, a dark test scene and two loopback RTMP receivers. It does not contact either platform or require AI.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.140/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.141/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/cards-102).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::tests:: --include-ignored --test-threads=1 --nocapture

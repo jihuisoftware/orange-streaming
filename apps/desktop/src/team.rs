@@ -95,6 +95,20 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             {
                 "场景或节目单状态已变化，请刷新中控并核对当前段落"
             }
+            StatusCode::CONFLICT
+                if matches!(
+                    op,
+                    Action::Audience {
+                        operation: orange_program::team::AudienceOp::Shortlist { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "候选顺序、评论或播出场次已变化，请刷新中控后重新核对"
+            }
+            StatusCode::CONFLICT if matches!(op, Action::Audience { .. }) => {
+                "评论或播出状态已变化，请刷新中控后重新核对"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }
@@ -744,6 +758,9 @@ impl Panel {
                             "node_resumed" => "节点恢复接单",
                             "scene_published" => "发布场景版本",
                             "live_cue" => "现场指令",
+                            "comment_shortlist" => "调整候选评论",
+                            "comment_selected" => "选择评论作答",
+                            "comment_dismissed" => "略过评论",
                             "room_scene_selected" => "选择房间场景",
                             "asset_published" => "发布角色版本",
                             "room_asset_selected" => "选择房间角色",

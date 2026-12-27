@@ -1,6 +1,7 @@
 pub mod preflight;
 pub mod programme;
 pub mod recovery;
+pub mod shortlist;
 pub mod transfer;
 use crate::rundown::Rundown;
 use serde::{Deserialize, Serialize};
@@ -441,14 +442,26 @@ pub struct Console {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AudienceOp {
-    Answer { comment: i64, model: String },
-    Dismiss { comment: i64 },
+    Shortlist {
+        comment: i64,
+        change: shortlist::Change,
+        expected: shortlist::Order,
+    },
+    Answer {
+        comment: i64,
+        model: String,
+    },
+    Dismiss {
+        comment: i64,
+    },
     Pause,
     Resume,
     Forget,
 }
 #[derive(Serialize, Deserialize)]
 pub struct AudienceFeed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortlist: Option<shortlist::Order>,
     pub video: String,
     pub state: String,
     pub reason: String,

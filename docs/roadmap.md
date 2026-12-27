@@ -258,6 +258,8 @@
 
 **0.2.140** · [Live media cues](live-media-cues.md) prepare one file position while the current scene keeps playing. An explicit confirmation updates both canvases and the selected audio routes. A failed preparation leaves the original player in place.
 
+**0.2.141** · [Comment shortlists](comment-shortlists.md) preserve operator priorities across traffic bursts. Teams share a show-specific order with conflict checks. Expiry, moderation, approval and output permissions still apply. Platform acceptance remains open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

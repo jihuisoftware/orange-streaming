@@ -5,6 +5,8 @@ mod assets;
 mod preflight;
 #[path = "tenancy/scheduling.rs"]
 mod scheduling;
+#[path = "tenancy/shortlist.rs"]
+mod shortlist;
 #[path = "tenancy/usage_guard.rs"]
 mod usage_guard;
 use reqwest::{Client, StatusCode};
@@ -112,16 +114,28 @@ async fn ok(client: &Client, url: &str, token: &str, op: Value) -> Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "starts a disposable password-authenticated PostgreSQL cluster and two successive real HTTP services"]
 async fn postgres_membership_revocation_and_draft_isolation() {
-    isolated_database(false).await;
+    isolated_database(Exercise::Membership).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "explicit two-team endurance trial with local model, Mandarin voice, disposable PostgreSQL and FFmpeg receivers"]
 async fn sustained_two_team_playout() {
-    isolated_database(true).await;
+    isolated_database(Exercise::Endurance).await;
 }
 
-async fn isolated_database(endurance: bool) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "two packaged services, disposable PostgreSQL cluster and local synthetic comment collector"]
+async fn postgres_shortlist_upgrade_concurrency_and_moderation() {
+    isolated_database(Exercise::Shortlist).await;
+}
+
+enum Exercise {
+    Membership,
+    Endurance,
+    Shortlist,
+}
+
+async fn isolated_database(exercise: Exercise) {
     let bin =
         PathBuf::from(std::env::var_os("ORANGE_TEST_PG_BIN").expect("set ORANGE_TEST_PG_BIN"));
     let dir = tempfile::tempdir().unwrap();
@@ -197,7 +211,11 @@ async fn isolated_database(endurance: bool) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
-    if endurance {
+    if matches!(exercise, Exercise::Shortlist) {
+        shortlist::verify(&dsn).await;
+        return;
+    }
+    if matches!(exercise, Exercise::Endurance) {
         scheduling::endurance::verify(&dsn, dir.path()).await;
         return;
     }
@@ -239,6 +257,7 @@ async fn isolated_database(endurance: bool) {
                 | "18"
                 | "19"
                 | "20"
+                | "21"
         ) {
             Some((
                 version.trim() == "2",
