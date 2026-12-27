@@ -117,6 +117,7 @@ struct Clip {
     pcm: Vec<i16>,
 }
 struct Turn {
+    team_receipt: Option<i64>,
     comment: Option<Selection>,
     review_required: bool,
     draft_ready: bool,
@@ -143,6 +144,12 @@ struct State {
     accepted: VecDeque<(String, u64, [u8; 32])>,
 }
 impl State {
+    fn team_turn(&self, receipt: i64) -> Option<u64> {
+        self.turn
+            .as_ref()
+            .filter(|v| receipt > 0 && v.team_receipt == Some(receipt))
+            .map(|t| t.id)
+    }
     fn remember(&mut self, question: String, answer: String) {
         if self.history.len() >= 6 {
             self.history.remove(0);
@@ -350,6 +357,10 @@ impl Voice {
             Prompt::Say(_) | Prompt::TeamReply { .. } => (None, "synthesizing"),
         };
         s.turn = Some(Turn {
+            team_receipt: match &prompt {
+                Prompt::TeamReply { receipt, .. } => Some(*receipt),
+                _ => team_question,
+            },
             comment,
             review_required: audience || (self.review_answers && question.is_some()),
             draft_ready: manual,
@@ -445,6 +456,19 @@ impl Voice {
             .as_ref()
             .is_some_and(|t| t.id == id && t.review_required && t.approved.is_none())
     }
+    /// A late withdrawal cannot stop a subsequent turn, a script or an
+    /// unrelated operator announcement. Match and cancel under one lock.
+    pub fn withdraw_team(&self, receipt: i64) {
+        let mut state = self.state.lock().expect("live voice");
+        let Some(turn) = state.team_turn(receipt) else {
+            return;
+        };
+        self.cancel_locked(&mut state, true);
+        if let Some(pending) = &mut state.pending_stop {
+            pending.tag_team(receipt, turn);
+        }
+    }
+
     pub fn withdraw(&self, number: u64) {
         let mut s = self.state.lock().expect("live voice");
         if s.turn
@@ -996,6 +1020,7 @@ mod tests {
     fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
         let mut state = State {
             turn: Some(Turn {
+                team_receipt: None,
                 comment: None,
                 review_required: false,
                 draft_ready: false,
@@ -1014,6 +1039,11 @@ mod tests {
             ..Default::default()
         };
         assert!(state.clear_memory(0).is_err());
+        assert_eq!(state.team_turn(8), None);
+        state.turn.as_mut().unwrap().team_receipt = Some(23);
+        assert_eq!(state.team_turn(8), None);
+        assert_eq!(state.team_turn(22), None);
+        assert_eq!(state.team_turn(23), Some(8));
         state.abandon();
         assert_eq!(state.history.len(), 1);
         assert_eq!(state.history[0].answer, "已经播完。（播报被打断）");

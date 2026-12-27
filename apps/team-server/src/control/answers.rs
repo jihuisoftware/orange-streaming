@@ -70,9 +70,18 @@ pub(crate) async fn observe(
         .filter(|v| v.valid())
         .collect();
     let ids: Vec<_> = reports.iter().map(|v| v.receipt).collect();
+    let stops: Vec<_> = status["answer_silence"]
+        .as_array()
+        .filter(|s| s.len() <= WINDOW)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            serde_json::from_value::<orange_program::team::answers::Silence>(v.clone()).ok()
+        })
+        .collect();
     for r in tx
         .query(
-            "SELECT id,kind,answer_progress::text FROM os_live_cues
+            "SELECT id,kind,answer_progress::text,answer_withdrawn,answer_silence IS NULL FROM os_live_cues
          WHERE schedule=$1 AND generation=$2 AND id=ANY($3::bigint[])
          AND (answer_number IS NOT NULL OR kind='comment_reply')
          AND state IN ('claimed','accepted','unconfirmed')",
@@ -92,18 +101,25 @@ pub(crate) async fn observe(
         {
             continue;
         }
-        if let Some(raw) = r.get::<_, Option<&str>>(2)
-            && !serde_json::from_str::<Report>(raw).is_ok_and(|old| next.follows(old))
-        {
-            continue;
+        let old=r.get::<_,Option<&str>>(2).and_then(|s|serde_json::from_str::<Report>(s).ok());
+        if old!=Some(next){
+            if old.is_some_and(|prior|!next.follows(prior)){continue;}
+            tx.execute(
+                "UPDATE os_live_cues SET answer_progress=$2::text::jsonb WHERE id=$1",
+                &[&id,&serde_json::json!(next).to_string()],
+            ).await?;
+            if manual && next.stage==Stage::Finished{
+                finish(tx,show,generation,id).await?;
+            }
         }
-        tx.execute(
-            "UPDATE os_live_cues SET answer_progress=$2::text::jsonb WHERE id=$1",
-            &[&id, &serde_json::json!(next).to_string()],
-        )
-        .await?;
-        if manual && next.stage == Stage::Finished {
-            finish(tx, show, generation, id).await?;
+        // The encoder boundary may arrive one heartbeat after cancellation.
+        if r.get::<_,bool>(3) && r.get::<_,bool>(4) && next.stage==Stage::Cancelled {
+            let mut matches=stops.iter().filter(|stop|stop.receipt==id);
+            if let Some(stop)=matches.next() && matches.next().is_none() && stop.confirms(next){
+                tx.execute("UPDATE os_live_cues SET answer_silence=$2::text::jsonb
+                    WHERE id=$1 AND answer_silence IS NULL AND answer_withdrawn",
+                    &[&id,&serde_json::json!(stop).to_string()]).await?;
+            }
         }
     }
     Ok(())
@@ -130,7 +146,7 @@ pub(crate) async fn page(
     let rows=tx.query("SELECT q.id,q.answer_number,
         floor(extract(epoch FROM q.answer_selected_at)*1000)::bigint,
         q.kind,q.creator,q.reply_author,q.reply_draft,q.answer_withdrawn,q.state,
-        q.answer_progress::text,q.reply_finished,v.creator,v.review_approved
+        q.answer_progress::text,q.reply_finished,v.creator,v.review_approved,q.answer_silence::text
       FROM os_live_cues q JOIN os_schedules s ON s.id=q.schedule
       LEFT JOIN LATERAL (
         SELECT r.creator,r.review_approved FROM os_live_cues r
@@ -159,6 +175,11 @@ pub(crate) async fn page(
         let dispatch = serde_json::from_value::<Dispatch>(Value::from(r.get::<_, &str>(8)))
             .unwrap_or(Dispatch::Unconfirmed);
         page.entries.push(Entry {
+            silence: r
+                .get::<_, Option<&str>>(13)
+                .map(serde_json::from_str)
+                .transpose()
+                .map_err(|_| DB)?,
             receipt: r.get(0),
             comment: r.get(1),
             selected_ms: r.get(2),

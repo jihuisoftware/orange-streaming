@@ -554,14 +554,16 @@ pub fn has_sending_target() -> bool {
         .any(|v| v["enabled"] == true && v["state"] == "sending")
 }
 
-pub fn team_answers() -> Vec<orange_program::team::answers::Report> {
-    MONITOR
+pub fn team_answers() -> (
+    Vec<orange_program::team::answers::Report>,
+    Vec<orange_program::team::answers::Silence>,
+) {
+    let m = MONITOR
         .get()
         .expect("initialized monitor")
         .lock()
-        .expect("monitor lock")
-        .answers
-        .recent()
+        .expect("monitor lock");
+    (m.answers.recent(), m.answers.stops())
 }
 pub fn cue_generation() -> u64 {
     let m = MONITOR

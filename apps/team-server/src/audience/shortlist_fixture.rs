@@ -64,6 +64,13 @@ async fn shortlist_collector_page() {
     };
     let events = match phase.as_str() {
         "initial" => (0..4).map(msg).collect(),
+        "withdrawal_set" => (0..24).map(msg).collect(),
+        "remove_zero" => vec![Event::Remove("q0".into())],
+        "ban_one" => vec![Event::Ban {
+            author_id: "a1".into(),
+            at: Utc::now(),
+            seconds: None,
+        }],
         "questions" => ["请用一句话介绍宠物街。", "请用一句话向小橘猫问好。"]
             .into_iter()
             .enumerate()

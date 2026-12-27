@@ -6,6 +6,60 @@ use serde::{Deserialize, Serialize};
 mod tests;
 
 pub const WINDOW: usize = 16;
+pub const SILENCE_HEADER: &str = "x-orange-answer-silence";
+
+/// A one-way message on the private supervisor pipe. It cannot extend a
+/// lease, create a turn or stand in for an operator acknowledgement.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Withdrawal {
+    pub withdraw_team_answer: i64,
+    pub valid_until_ms: u64,
+}
+impl Withdrawal {
+    pub fn current(self, now: u64) -> bool {
+        self.withdraw_team_answer > 0
+            && now > 0
+            && self.valid_until_ms > now
+            && self.valid_until_ms - now <= super::PUBLISH_LEASE_MS
+    }
+}
+
+/// Sample boundary after submitting the first released role block.
+/// The elapsed time begins at cancellation inside the media process.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Silence {
+    pub receipt: i64,
+    pub turn: u64,
+    pub sample_48k: u64,
+    pub release_samples: u16,
+    pub had_audio: bool,
+    pub stop_us: u64,
+    /// Wall clock on the worker, useful only when comparing known clocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoded_at_ms: Option<u64>,
+}
+impl Silence {
+    pub fn confirms(self, p: Report) -> bool {
+        p.valid()
+            && p.stage == Stage::Cancelled
+            && self.receipt == p.receipt
+            && self.turn == p.turn
+            && self.sample_48k <= i64::MAX as u64
+            && self.stop_us <= i64::MAX as u64
+            && self
+                .encoded_at_ms
+                .is_none_or(|t| t > 0 && t <= i64::MAX as u64)
+            && self.release_samples <= 144
+            && (self.had_audio || self.release_samples == 0)
+            && self
+                .sample_48k
+                .checked_sub(u64::from(self.release_samples))
+                .is_some_and(|at| at >= p.start_48k.unwrap_or(0) && at >= p.onset_48k.unwrap_or(0))
+    }
+}
+
 pub const PAGE: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -134,6 +188,8 @@ impl Dispatch {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silence: Option<Silence>,
     pub receipt: i64,
     pub comment: Option<i64>,
     pub selected_ms: Option<i64>,
@@ -173,6 +229,9 @@ impl Page {
                 || e.comment.is_some_and(|v| v <= 0)
                 || e.reviewer.is_some_and(|v| v <= 0)
                 || e.reviewer.is_some() != e.approved.is_some()
+                || e.silence.is_some_and(|boundary| {
+                    !e.withdrawn || e.progress.is_none_or(|p| !boundary.confirms(p))
+                })
                 || e.progress.is_some_and(|p| {
                     !p.valid()
                         || p.receipt != e.receipt

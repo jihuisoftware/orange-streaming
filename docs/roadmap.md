@@ -264,6 +264,8 @@
 
 **0.2.143** · [Team answer history](team-answer-history.md) provides paginated, content-free records for operator and model answers. Review identifies the local question, responsible members, command outcome and programme timing. Viewer confirmation remains a separate observation.
 
+**0.2.144** · [Withdrawing a team answer](team-withdrawals.md) can stop one selected turn during preparation, review or speech. The supervisor checks active selections between lease renewals and the worker reports a local release boundary. External notification and playback delays remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

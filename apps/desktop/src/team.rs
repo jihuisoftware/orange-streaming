@@ -72,6 +72,7 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
         .post(url.clone())
         .bearer_auth(token)
         .header(orange_program::resources::GRAPHICS_HEADER, "1")
+        .header(orange_program::team::answers::SILENCE_HEADER, "1")
         .json(&op)
         .send()
         .await
@@ -118,6 +119,17 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
                 ) =>
             {
                 "评论、答复版本或主持状态已变化，请刷新中控，重新核对后再批准"
+            }
+            StatusCode::CONFLICT
+                if matches!(
+                    op,
+                    Action::Audience {
+                        operation: orange_program::team::AudienceOp::WithdrawAnswer { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "选答已结束、已撤回或执行代次发生变化，请刷新中控核对"
             }
             StatusCode::CONFLICT if matches!(op, Action::Audience { .. }) => {
                 "评论或播出状态已变化，请刷新中控后重新核对"
@@ -781,6 +793,7 @@ impl Panel {
                             "reply_approved" => "批准人工答复",
                             "reply_rejected" => "退回人工答复",
                             "reply_finished" => "人工答复播报完成",
+                            "answer_withdrawn" => "撤回指定选答",
                             "comment_shortlist" => "调整候选评论",
                             "comment_selected" => "选择评论作答",
                             "comment_dismissed" => "略过评论",

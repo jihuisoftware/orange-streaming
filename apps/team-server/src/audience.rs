@@ -49,7 +49,10 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         .collect();
     let selected = tx
         .query(
-            "SELECT m.id,q.id,q.state,q.reply_draft,q.reply_author,q.creator,q.reply_finished FROM os_chat_messages m JOIN os_live_cues q ON q.id=m.cue
+            "SELECT m.id,q.id,q.state,q.reply_draft,q.reply_author,q.creator,q.reply_finished,
+            q.answer_withdrawn,q.answer_silence::text,w.receipt IS NOT NULL
+        FROM os_chat_messages m JOIN os_live_cues q ON q.id=m.cue
+        LEFT JOIN os_withdrawable_answers w ON w.receipt=q.id AND w.comment=m.id
         WHERE m.schedule=$1 ORDER BY q.id DESC LIMIT 8",
             &[&id],
         )
@@ -57,8 +60,18 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         .map_err(|_| DB)?
         .iter()
         .map(|r| Selection {
-            operator_reply:r.get::<_,Option<i64>>(3).map(|draft|orange_program::team::replies::Receipt{
-                draft,author:r.get(4),reviewer:r.get(5),finished:r.get(6),
+            withdrawn: r.get(7),
+            can_withdraw: r.get(9),
+            silence: r
+                .get::<_, Option<&str>>(8)
+                .and_then(|s| serde_json::from_str(s).ok()),
+            operator_reply: r.get::<_, Option<i64>>(3).map(|draft| {
+                orange_program::team::replies::Receipt {
+                    draft,
+                    author: r.get(4),
+                    reviewer: r.get(5),
+                    finished: r.get(6),
+                }
             }),
             comment: r.get(0),
             cue: r.get(1),
@@ -165,6 +178,34 @@ pub async fn operate(
         .ok_or(StatusCode::NOT_FOUND)?;
     let state: String = source.get(0);
     let (kind, detail) = match op {
+        AudienceOp::WithdrawAnswer { comment, receipt } => {
+            // The schedule and source locks serialize this request with
+            // both the collector and the supervisor's claim transaction.
+            let changed = tx
+                .execute(
+                    "UPDATE os_chat_messages SET state='removed',body=NULL,author=NULL
+                WHERE schedule=$1 AND id=$2 AND cue=$3 AND EXISTS (
+                  SELECT 1 FROM os_withdrawable_answers WHERE schedule=$1
+                    AND comment=$2 AND receipt=$3 AND generation=$4)",
+                    &[&show, &comment, &receipt, &generation],
+                )
+                .await
+                .map_err(|_| DB)?;
+            if changed != 1 {
+                return Err(CONFLICT);
+            }
+            tx.execute(
+                "UPDATE os_live_cues SET state='cancelled',payload=NULL
+                WHERE id=$1 AND schedule=$2 AND generation=$3 AND state='queued'",
+                &[&receipt, &show, &generation],
+            )
+            .await
+            .map_err(|_| DB)?;
+            (
+                "answer_withdrawn",
+                format!("g{generation} #{comment} → {receipt}"),
+            )
+        }
         AudienceOp::DraftReply { .. } | AudienceOp::ReviewReply { .. } => {
             return replies::operate(tx, team, user, show, generation, op).await;
         }

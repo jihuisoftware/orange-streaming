@@ -9,6 +9,7 @@ fn page(before: Option<i64>, more: bool) -> Page {
             let finished = i % 2 == 0;
             Entry {
                 receipt,
+                silence: None,
                 comment: Some(receipt),
                 selected_ms: None,
                 selector: 3,

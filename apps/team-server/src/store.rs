@@ -67,6 +67,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("shortlist.sql"),
         include_str!("replies.sql"),
         include_str!("answers.sql"),
+        include_str!("answer_silence.sql"),
     ];
     let installed = if exists {
         let rows = tx

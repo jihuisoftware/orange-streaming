@@ -213,7 +213,17 @@ fn row(ui: &mut egui::Ui, e: &Entry) {
         }
     });
     ui.horizontal_wrapped(|ui| {
-        if e.finished {
+        if let Some(stop) = e.silence {
+            ui.strong("撤回停声已确认");
+            ui.monospace(format!("停声位置 {}", timestamp(stop.sample_48k / 48)));
+            ui.weak(format!(
+                "媒体进程处理 {:.1} ms",
+                stop.stop_us as f64 / 1000.
+            ))
+            .on_hover_text(
+                "从媒体进程收到撤回到提交停声块，不含平台通知、节点通信和观看端缓冲时间",
+            );
+        } else if e.finished {
             ui.strong("节目端完成");
         } else {
             ui.weak("未确认完成");

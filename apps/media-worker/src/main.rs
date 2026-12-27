@@ -1802,6 +1802,22 @@ async fn worker() -> io::Result<()> {
                 supervisor::renew(lease, renew);
                 continue;
             }
+            if supervised
+                && let Ok(stop_answer) =
+                    serde_json::from_str::<orange_program::team::answers::Withdrawal>(&message)
+            {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                if stop_answer.current(now)
+                    && !*stop.borrow()
+                    && let Some(voice) = &controls.voice
+                {
+                    voice.withdraw_team(stop_answer.withdraw_team_answer);
+                }
+                continue;
+            }
             if supervised && let Ok(msg) = serde_json::from_str::<OperatorCommand>(&message) {
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)

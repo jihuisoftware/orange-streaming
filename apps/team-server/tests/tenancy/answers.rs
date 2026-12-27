@@ -134,8 +134,25 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
                     .0,
                 StatusCode::CONFLICT
             );
-            let cue = receipt(ok(c, url, owner, review(turn, 923, None)).await);
-            desk.stage("rejected", cue).await;
+            // The collector alone must release a pending model review.
+            // There is no desktop discard or general interrupt in this path.
+            let limit = Instant::now() + Duration::from_secs(8);
+            loop {
+                let s = desk.read().await;
+                let stop = &s["audience"]["selected"][0]["silence"];
+                if stop["receipt"] == ask {
+                    assert_eq!(stop["turn"], turn);
+                    assert_eq!(stop["had_audio"], false);
+                    assert_eq!(s["state"], "cancelled");
+                    break;
+                }
+                assert!(
+                    Instant::now() < limit,
+                    "missing automatic cancellation {:?}",
+                    s["audience"]["selected"]
+                );
+                sleep(Duration::from_millis(100)).await;
+            }
         }
     }
     let done = desk.read().await;
@@ -175,14 +192,18 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         assert_eq!(r["comment"], first["audience"]["pending"][i]["id"]);
         assert_eq!(r["method"], "model");
         assert_eq!(r["selector"], operator["id"]);
-        assert_ne!(r["reviewer"], operator["id"]);
-        assert_eq!(r["approved"], i == 0);
+        if i == 0 {
+            assert_ne!(r["reviewer"], operator["id"]);
+            assert_eq!(r["approved"], true);
+        } else {
+            assert!(r["reviewer"].is_null() && r["approved"].is_null());
+        }
         assert_eq!(r["withdrawn"], i == 1);
         assert_eq!(r["finished"], i == 0);
         assert_eq!(r["progress"]["turn"], turns[i]);
         assert_eq!(
             r["progress"]["stage"],
-            if i == 0 { "finished" } else { "rejected" }
+            if i == 0 { "finished" } else { "cancelled" }
         );
     }
     let raw = archived.to_string();
@@ -233,7 +254,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     }
     eprintln!(
         "Model archive evidence {}",
-        json!({"schema":23,"model_calls":usage,"turns":turns,"withdrawal_blocked":true,"approved":1,"rejected":1,"outputs":outputs,
+        json!({"schema":24,"model_calls":usage,"turns":turns,"withdrawal_blocked":true,"approved":1,"auto_cancelled":1,"outputs":outputs,
         "after_cleanup":true,"connections_kept":true,"progress":[rows[1]["progress"],rows[0]["progress"]],"redacted":true})
     );
     drop(db);

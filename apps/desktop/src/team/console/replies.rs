@@ -155,6 +155,47 @@ impl Panel {
     }
 }
 
+pub(super) fn withdrawals(ui: &mut egui::Ui, feed: &AudienceFeed) -> Option<AudienceOp> {
+    let mut action = None;
+    let mut reported = false;
+    for row in &feed.selected {
+        if row.can_withdraw {
+            ui.push_id(("withdraw-answer", row.comment, row.cue), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("评论 #{} · 指令 #{}", row.comment, row.cue));
+                    if ui
+                        .small_button("撤回这条选答")
+                        .on_hover_text("只取消这条选答，不影响其他问题或节目单，不删除平台评论")
+                        .clicked()
+                    {
+                        action = Some(AudienceOp::WithdrawAnswer {
+                            comment: row.comment,
+                            receipt: row.cue,
+                        });
+                    }
+                });
+            });
+        } else if row.withdrawn && !reported {
+            reported = true;
+            let label = if let Some(stop) = row.silence {
+                format!(
+                    "节目端停声已确认 · {}",
+                    crate::timecode::timestamp(stop.sample_48k / 48)
+                )
+            } else if row.state == "cancelled" {
+                "已取消排队".to_owned()
+            } else {
+                "已撤回或来源已清除，尚无停声回执".to_owned()
+            };
+            ui.weak(format!(
+                "评论 #{} · 指令 #{} · {label}",
+                row.comment, row.cue
+            ));
+        }
+    }
+    action
+}
+
 pub(super) fn receipt(ui: &mut egui::Ui, feed: &AudienceFeed) {
     if let Some((selection, r)) = feed
         .selected
@@ -163,6 +204,8 @@ pub(super) fn receipt(ui: &mut egui::Ui, feed: &AudienceFeed) {
     {
         let label = if r.finished {
             "节目端已完成"
+        } else if selection.silence.is_some() {
+            "撤回停声已确认"
         } else {
             match selection.state.as_str() {
                 "queued" => "等待节点领取",

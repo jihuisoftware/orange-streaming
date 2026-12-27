@@ -139,7 +139,13 @@ async fn postgres_team_reply_approval_without_model_calls() {
 async fn postgres_model_answer_history_rejects_withdrawn_approval() {
     isolated_database(Exercise::AnswerHistory).await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "isolated PostgreSQL, synthetic comments, Mandarin voice, looping tone and two FFmpeg receivers"]
+async fn postgres_team_withdrawal_releases_only_the_selected_answer() {
+    isolated_database(Exercise::Withdrawals).await;
+}
 enum Exercise {
+    Withdrawals,
     AnswerHistory,
     Replies,
     Membership,
@@ -223,6 +229,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Withdrawals) {
+        scheduling::withdrawals::verify(&dsn, dir.path()).await;
+        return;
+    }
     if matches!(exercise, Exercise::AnswerHistory) {
         scheduling::answers::verify(&dsn, dir.path()).await;
         return;
@@ -280,6 +290,7 @@ async fn isolated_database(exercise: Exercise) {
                 | "21"
                 | "22"
                 | "23"
+                | "24"
         ) {
             Some((
                 version.trim() == "2",

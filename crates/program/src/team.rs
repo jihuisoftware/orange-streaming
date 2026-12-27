@@ -451,6 +451,10 @@ pub struct Console {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AudienceOp {
+    WithdrawAnswer {
+        comment: i64,
+        receipt: i64,
+    },
     DraftReply {
         comment: i64,
         replaces: Option<i64>,
@@ -503,6 +507,12 @@ pub struct Comment {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Selection {
+    #[serde(default)]
+    pub can_withdraw: bool,
+    #[serde(default)]
+    pub withdrawn: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silence: Option<answers::Silence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_reply: Option<replies::Receipt>,
     pub comment: i64,

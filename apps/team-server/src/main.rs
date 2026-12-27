@@ -117,6 +117,16 @@ async fn api(
     .await;
     let response = match result {
         Ok(mut reply) => {
+            if headers
+                .get(orange_program::team::answers::SILENCE_HEADER)
+                .is_none_or(|v| v != "1")
+                && let orange_program::team::Reply::AnswerHistory(page) = &mut reply
+            {
+                // Version 0.2.143 rejects unknown fields on archive entries.
+                for entry in &mut page.entries {
+                    entry.silence = None;
+                }
+            }
             if !graphics_requested(&headers) {
                 legacy_resources(&mut reply);
             }

@@ -4,6 +4,7 @@ pub(crate) mod leases;
 mod models;
 mod source;
 mod usage;
+mod withdrawals;
 use crate::{nodes::Capabilities, schedule::dispatch};
 use deadpool_postgres::Pool;
 use orange_program::{canvas::Canvas, team::Draft};
@@ -617,6 +618,7 @@ async fn play(
             Ok(Ok(Grant::Continue(cue))) => cue,
             _ => break "interrupted",
         };
+        let watch = withdrawals::Watch::new(&status.status, cue.as_ref());
         let mut renew = json!({"lease_until_ms":deadline});
         if let Some((at, canvases)) = &*requests.borrow()
             && at.elapsed() < Duration::from_secs(2)
@@ -628,7 +630,9 @@ async fn play(
             cue["valid_until_ms"] = deadline.into();
             input.write_all(format!("{cue}\n").as_bytes()).await?;
         }
-        tokio::time::sleep(Duration::from_millis(450)).await;
+        watch
+            .until_next_heartbeat(pool, job, &mut input, deadline)
+            .await?;
     };
     let _ = input.write_all(b"{\"command\":\"shutdown\"}\n").await;
     match timeout(Duration::from_secs(3), child.wait()).await {

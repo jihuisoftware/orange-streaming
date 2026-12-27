@@ -19,13 +19,13 @@ The [media worker](../apps/media-worker/src/monitor/answers.rs) keeps the latest
 - `start_48k` is the programme sample at the beginning of the line. `samples` spans the line through its final sample block. Divide by 48,000 for seconds.
 - `onset_48k` is the first detected voice energy in a 20 ms window on an audible mix. It may precede the exact start by part of a window. Completion can exist without a detected onset.
 - `selected_ms` is a database wall-clock timestamp in Unix milliseconds. It describes selection, independently of programme time.
-- `withdrawn` records an observed removal, ban or explicit clearing of the source. Normal expiry of stored chat after a show does not set it. The service checks for withdrawal when accepting and dispatching a model approval linked to a reported turn. A discard remains possible. Commands already delivered to the node may still play. Interrupt manually when necessary.
+- `withdrawn` records an observed removal, ban or explicit clearing of the source. Normal expiry of stored chat after a show does not set it. The service checks for withdrawal when accepting and dispatching a model approval linked to a reported turn. Compatible nodes also [stop the matching turn](team-withdrawals.md). An optional silence receipt identifies the confirmed local boundary. Earlier audio can remain in receiver buffers.
 
 The [history query](../apps/team-server/src/control/answers.rs) reads local numeric references, review outcomes, dispatch state and media receipts. It returns no provider IDs, names, prompts, drafts, spoken wording, authentication data or recording paths. Keep exported records within the intended team because they include internal member IDs. The existing [team draft](team-replies.md) and temporary chat retention policies still apply.
 
 ## Protocol and upgrade
 
-Back up the team database and route configuration and deploy the desktop, service, supervisors and workers together. [Schema 23](../apps/team-server/src/answers.sql) preserves available legacy comment links and existing manual completion flags. It cannot identify an older model choice after its original link has already been removed. Missing timing, member decisions and comment numbers remain absent. Rollback requires matching old binaries and a pre-upgrade database backup.
+Back up the team database and route configuration and deploy the desktop, service, supervisors and workers together. [Schema 24](team-withdrawals.md) records stop confirmations. [Schema 23](../apps/team-server/src/answers.sql) preserves available legacy comment links and existing manual completion flags. It cannot identify an older model choice after its original link has already been removed. Missing timing, member decisions and comment numbers remain absent. Rollback requires matching old binaries and a pre-upgrade database backup.
 
 Send a read request to the team endpoint using the show and generation from the run list.
 
@@ -42,14 +42,14 @@ The response has result `answer_history`. When `data.more` is true, supply the l
 
 ## Reproduction on Windows
 
-Run the workspace regressions and build the portable package. Supply an earlier 0.2.142 team binary for the upgrade check. Use a separate test environment with PostgreSQL 17 tools, FFmpeg and a local Mandarin voice. The tests create disposable databases and loopback receivers.
+Run the workspace regressions and build the portable package. Supply an earlier 0.2.143 team binary for the upgrade check. Use a separate test environment with PostgreSQL 17 tools, FFmpeg and a local Mandarin voice. The tests create disposable databases and loopback receivers.
 
 ```powershell
 cargo test --workspace --locked
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.143/orange-team-server.exe).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.142/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.144/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.143/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }

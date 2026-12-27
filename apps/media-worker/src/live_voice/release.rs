@@ -10,6 +10,7 @@ pub(super) struct Request {
     id: u64,
     at: Instant,
     smooth: bool,
+    team: Option<(i64, u64)>,
 }
 
 pub(super) struct Boundary {
@@ -25,7 +26,11 @@ impl Request {
             id,
             at: Instant::now(),
             smooth,
+            team: None,
         }
+    }
+    pub(super) fn tag_team(&mut self, receipt: i64, turn: u64) {
+        self.team = Some((receipt, turn));
     }
     pub(super) fn boundary(self, sample: u64, previous: Option<i16>) -> Boundary {
         Boundary {
@@ -62,11 +67,33 @@ impl Boundary {
     }
     pub(super) fn receipt(self, audible: bool) -> Value {
         let release = if audible { self.length } else { 0 };
-        json!({"programme_silence":{
-            "generation":self.request.id,"sample_48k":self.sample+release as u64,
-            "release_samples":release,"had_audio":self.previous.is_some(),
-            "stop_us":self.request.at.elapsed().as_micros()
-        }})
+        let stop_us = self
+            .request
+            .at
+            .elapsed()
+            .as_micros()
+            .min(u128::from(u64::MAX)) as u64;
+        let sample_48k = self.sample + release as u64;
+        let had_audio = self.previous.is_some();
+        let mut event = json!({"programme_silence":{
+            "generation":self.request.id,"sample_48k":sample_48k,
+            "release_samples":release,"had_audio":had_audio,"stop_us":stop_us
+        }});
+        if let Some((receipt, turn)) = self.request.team {
+            event["team_silence"] = json!(orange_program::team::answers::Silence {
+                receipt,
+                turn,
+                sample_48k,
+                had_audio,
+                stop_us,
+                encoded_at_ms: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .map(|d| d.as_millis() as u64),
+                release_samples: release as u16
+            });
+        }
+        event
     }
 }
 

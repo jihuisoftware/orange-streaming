@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.143 交付状态
+# Orange Streaming · 0.2.144 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.144 adds [targeted team answer withdrawal](team-withdrawals.md). Compatible nodes stop a matching answer after a provider removal, ban, source revocation or explicit withdrawal. The history shows confirmed local silence separately from a request. Back up team databases before upgrading to schema 24.
 
 Version 0.2.143 adds [team answer history](team-answer-history.md). Review manual and model-assisted selections by playout generation after chat cleanup. The console distinguishes command acceptance, approval and programme completion. Back up team databases before upgrading to schema 23.
 

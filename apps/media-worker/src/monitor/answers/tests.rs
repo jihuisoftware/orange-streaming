@@ -42,6 +42,31 @@ fn answer_history_keeps_fast_completions_without_private_content() {
 }
 
 #[test]
+fn team_withdrawal_does_not_turn_an_unconfirmed_cancellation_into_a_stop() {
+    let mut t = Tracker::default();
+    let event = |id: u64| {
+        json!({"team_silence":{
+            "turn":id,"receipt":12,"sample_48k":1920,"release_samples":0,"stop_us":12400,"had_audio":false
+        }})
+    };
+    t.observe(&json!({"cue":{"generation":1,"team_reply":12,"state":"synthesizing"}}));
+    t.observe(&event(1));
+    assert!(t.stops().is_empty());
+    t.observe(&json!({"cue":{"generation":2,"state":"cancelled"}}));
+    t.observe(&event(2));
+    assert!(t.stops().is_empty());
+    t.observe(&event(1));
+    t.observe(&event(1));
+    assert_eq!(t.stops().len(), 1);
+    let raw = json!(t.stops()).to_string();
+    assert!(!raw.contains("utterance"));
+    for n in 3..=40 {
+        t.observe(&json!({"cue":{"generation":n,"team_reply":n+32,"state":"synthesizing"}}));
+    }
+    assert!(t.stops().is_empty());
+}
+
+#[test]
 fn answer_history_stays_bounded_across_skipped_generations_and_late_events() {
     let mut t = Tracker::default();
     for i in 1..=50 {

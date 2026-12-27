@@ -30,6 +30,8 @@ pub(super) mod replies;
 pub(super) mod scenes;
 #[path = "transfer.rs"]
 pub(super) mod transfer;
+#[path = "withdrawals.rs"]
+pub(super) mod withdrawals;
 
 fn now() -> i64 {
     SystemTime::now()

@@ -1,6 +1,6 @@
 //! Remember recent supervised answers even if an operator starts another
 //! turn between two supervisor heartbeats. Never buffer the cue JSON here.
-use orange_program::team::answers::{Report, Stage, WINDOW};
+use orange_program::team::answers::{Report, Silence, Stage, WINDOW};
 use serde_json::Value;
 use std::collections::VecDeque;
 #[cfg(test)]
@@ -10,13 +10,27 @@ mod tests;
 pub(super) struct Tracker {
     latest: u64,
     reports: VecDeque<Report>,
+    stops: VecDeque<Silence>,
 }
 impl Tracker {
     pub(super) fn recent(&self) -> Vec<Report> {
         self.reports.iter().copied().collect()
     }
 
+    pub(super) fn stops(&self) -> Vec<Silence> {
+        self.stops.iter().copied().collect()
+    }
+
     pub(super) fn observe(&mut self, event: &Value) {
+        if let Some(raw) = event.get("team_silence") {
+            if let Ok(stop) = serde_json::from_value::<Silence>(raw.clone())
+                && self.reports.iter().any(|p| stop.confirms(*p))
+                && !self.stops.iter().any(|s| s.receipt == stop.receipt)
+            {
+                self.stops.push_back(stop);
+            }
+            return;
+        }
         if let Some(onset) = event.get("programme_onset") {
             if let Some(prior) = self.reports.back_mut()
                 && onset["generation"] == prior.turn
@@ -61,8 +75,10 @@ impl Tracker {
             if !report.valid() {
                 return;
             }
-            if self.reports.len() >= WINDOW {
-                self.reports.pop_front();
+            if self.reports.len() >= WINDOW
+                && let Some(old) = self.reports.pop_front()
+            {
+                self.stops.retain(|s| s.receipt != old.receipt);
             }
             self.reports.push_back(report);
         }

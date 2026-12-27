@@ -475,6 +475,9 @@ fn audience(
     let mut action = None;
     ui.group(|ui| {
         ui.strong("YouTube 观众评论");
+        if let Some(op) = replies::withdrawals(ui, feed) {
+            action = Some(op);
+        }
         ui.weak("选答逐条独立处理，不引用连续问答。请在待审回答区核对后再播出。");
         let state = match feed.state.as_str() {
             "waiting" => "等待直播",
@@ -851,6 +854,43 @@ mod tests {
             .as_mut()
             .unwrap()
             .shortlist = None;
+        panel
+            .current
+            .as_mut()
+            .unwrap()
+            .audience
+            .as_mut()
+            .unwrap()
+            .selected
+            .push(orange_program::team::Selection {
+                comment: 54,
+                cue: 99,
+                can_withdraw: true,
+                withdrawn: false,
+                silence: None,
+                operator_reply: None,
+                state: "accepted".into(),
+            });
+        assert!(matches!(
+            click(&mut panel, &show, "撤回这条选答"),
+            Some(Action::Audience {
+                show: 9,
+                generation: 4,
+                operation: AudienceOp::WithdrawAnswer {
+                    comment: 54,
+                    receipt: 99
+                }
+            })
+        ));
+        panel
+            .current
+            .as_mut()
+            .unwrap()
+            .audience
+            .as_mut()
+            .unwrap()
+            .selected
+            .clear();
         let mut preferred = show;
         preferred.preferred_model = Some("fixture:3b".into());
         preferred.model_state = Some(orange_program::team::preflight::ModelState::Present);

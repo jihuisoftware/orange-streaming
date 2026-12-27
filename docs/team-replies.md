@@ -12,7 +12,7 @@ The [service handbook](../packaging/windows/team-service.md#团队人工拟答) 
 4. Check the question, proposed answer, author number and draft number. **修改待审稿** opens a local edit. Resubmitting creates a new number. **退回待审稿** discards the draft and leaves an eligible question available. Refresh the console if the record has changed.
 5. Choose **核对并批准…** and **确认批准播报**. The author can approve or a different administrator or operator can approve. The console waits for outstanding presenter commands and speech to finish. A competing edit invalidates the old confirmation. The service queues the approved line once and removes the pending question.
 
-The operator can still use **打断本场播报**. Withdrawal, a ban or disconnect before dispatch cancels a waiting answer. Once the node has claimed it, the line may already be playing. A late removal cannot retract sound from receiver buffers. Check the actual stream when deciding whether to interrupt.
+The operator can still use **打断本场播报**. Withdrawal, a ban or disconnect before dispatch cancels a waiting answer. After a claim, compatible nodes [stop the matching answer](team-withdrawals.md) when they observe its withdrawal. A late removal cannot retract sound from receiver buffers. Check the actual stream when deciding whether to interrupt.
 
 ## Receipts and privacy
 
@@ -26,7 +26,7 @@ The database temporarily holds the draft and the approved command awaiting dispa
 
 ## Deployment and protocol
 
-Back up the team database and private route configuration, then update the service, desktop, supervisors and workers together. [Migration 23](team-answer-history.md) adds answer history. [Migration 22](../apps/team-server/src/replies.sql) adds temporary review storage and reply receipt fields. Older workers do not offer this capability. A rollback needs matching older binaries and the corresponding database backup.
+Back up the team database and private route configuration, then update the service, desktop, supervisors and workers together. [Migration 24](team-withdrawals.md) adds stop acknowledgements. [Migration 23](team-answer-history.md) adds answer history. [Migration 22](../apps/team-server/src/replies.sql) adds temporary review storage and reply receipt fields. Older workers do not offer this capability. A rollback needs matching older binaries and the corresponding database backup.
 
 For an operator, the console reports `audience.replies` on a compatible show. Read the pending comment IDs, generation, current proposal and `can_approve` before acting. A new draft can use the following request.
 
@@ -70,13 +70,13 @@ Use isolated PostgreSQL binaries, the Windows Mandarin voice, FFmpeg and the pac
 cargo test --workspace --locked -- team_reply
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.143/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.144/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }
 $env:ORANGE_TEST_SHORTLIST_COLLECTOR = $helper.executable
 cargo test --workspace --locked --test tenancy -- postgres_team_reply_approval_without_model_calls --ignored --exact --test-threads=1 --nocapture
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.142/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.143/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_shortlist_upgrade_concurrency_and_moderation --ignored --exact --test-threads=1 --nocapture
 ```
 

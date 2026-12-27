@@ -34,6 +34,7 @@
 
 ## 数据、协议与隔离
 
+- 数据库版本 24 支持[团队选答撤回与停声确认](team-withdrawals.md)。
 - 数据库版本 23 支持[团队选答记录](team-answer-history.md)。
 - 数据库版本 22 支持[团队人工拟答](team-replies.md)。
 - 数据库版本 21 支持[团队候选评论](comment-shortlists.md)。
