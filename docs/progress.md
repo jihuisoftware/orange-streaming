@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.135 Image slideshows
+
+[Source 93ed287](https://github.com/jihuisoftware/orange-streaming/commit/93ed2873309aa086f05837ebc9b7330f64793c15) · [Authoring and live controls](slideshows.md) · [Windows measurements and hashes](evidence/windows-0.2.135-slideshows.json)
+
+- A slideshow layer supports ordered PNG and JPEG pages, individual durations, an optional paused start and three end modes. Live operators can pause, step, jump, resume and restart. A new scene visit restores the authored order and start mode. The preview has its own timeline.
+- Tests covered batch import, stale replacements, order, undo, timing, missing files, aspect changes, transparency, rotation, per-image exclusions, room and scene packages and rebinding layout slots. The studio control test advanced a paused slideshow, reattached to a background recording and checked five exported actions without original paths or digests.
+- The packaged workers ran a 25 fps studio presentation with a preload and a 30 fps classic room presentation. FFmpeg decoded 1,137 frames across four local RTMP streams and two MP4 recordings. Every frame matched the expected slide timing and mask at the sampled positions within four RGB levels. The test tone looped three times in each run. The decoder checked 1,962 audio packets and the generated tone remained audible during the tested page changes.
+- The workspace passed 750 tests with 225 ignored by default. Nine selected worker integration tests, one desktop test and four Node tests passed separately. Formatting, strict Clippy on Windows and both Mac targets, the portable manifest and node executable comparisons passed. The file selection fixture supplied local paths directly. Native picker interaction, actual devices and channels, endurance, physical nodes, installation, upgrades and native Mac migration remain open.
+
 ## 2026-12-27 · 0.2.134 Presenter caption layouts
 
 [Source 12b2a9e](https://github.com/jihuisoftware/orange-streaming/commit/12b2a9e15fc5a9d061dcca034c87bf4b85626135) · [Layout controls and reproduction](presenter-captions.md) · [Windows measurements and hashes](evidence/windows-0.2.134-presenter-captions.json)

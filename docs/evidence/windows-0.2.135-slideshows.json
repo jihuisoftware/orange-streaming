@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "version": "0.2.135",
+  "revision": "93ed2873309aa086f05837ebc9b7330f64793c15",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host, generated PNGs, synthetic PCM test tone, packaged workers, local studio and classic room, loopback receivers and FFmpeg decoders. The editor test injects file paths at the selection boundary. Native picker interaction, devices, public accounts, long runs, multi-host operation, installation, upgrades, native Mac execution and migration remain open.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 750,
+      "failed": 0,
+      "ignored": 225
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 10,
+      "interop": {
+        "passed": 9,
+        "filters": [
+          "slideshow::",
+          "transitions::ticker::",
+          "transitions::motion::",
+          "live_text::",
+          "layouts::",
+          "effects::blackout::",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "media::subtitles::trimmed_subtitles_audio_and_picture_stay_inside_the_playback_window"
+        ]
+      },
+      "desktop": {
+        "passed": 1,
+        "filters": [
+          "slideshow_panel_can_step_a_paused_show_and_reattach"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "e7b06e35265e5c93878157542c772bb22591a1ca9f87ac0c9ddf29f1f5b42cc9",
+    "OrangeStreaming-Node-0.2.135-x64.zip": "0b7562ddcd29ade370d44e227a07172bdb336bee9c8b70c5df61f36a6eefc759",
+    "orange-media-worker.exe": "5b352b56d0084b822030d801ce949a8aa9ea45a5edd6368dc8760d5edf65beaa",
+    "portable.json": "791c9c12b915dc0fc8b80317845918e87403362e155a8258b6be6bf11eeff187",
+    "orange-team-server.exe": "3b36dcb7b949cfbc1bb24f564eee4f65cbe23a3c913e41c5b66ed3b0b3e0092b",
+    "orange-streaming.exe": "9786f9e43d97acc18fc6a31fd749425847793fc399c3e3fc09b83d87efbabefe",
+    "OrangeStreaming-0.2.135-x64.msi": "21e1e3d0824d6e5d3a47923fbb445a27669b8d5023c9203a6f08981ce4f7fb16"
+  },
+  "method": "apps/media-worker/tests/interop/slideshow.rs checks transport, inherited masks, re-entry, decoded pixels, packet timing, audio continuity and receipt export. apps/desktop/src/production/tests/slideshow.rs drives a manually advanced set, backgrounds the recording, reattaches and checks the exported actions.",
+  "slideshow": {
+    "outputs": [
+      "1280x720 local RTMP",
+      "720x1280 local RTMP",
+      "720x1280 local MP4"
+    ],
+    "clock_hz": 48000,
+    "samples_48k": [
+      "first dissolve frame",
+      "pause",
+      "jump to page two",
+      "resume",
+      "restart",
+      "jump to page three",
+      "cut away",
+      "return"
+    ],
+    "checked": [
+      "opening and intermission",
+      "dissolve",
+      "first page",
+      "first page held",
+      "second page held",
+      "second page playing",
+      "third page automatic",
+      "hidden at end",
+      "first page restarted",
+      "direct jump to third",
+      "first page on return"
+    ],
+    "fixture": "Three PNGs, 1600, 650 and 900 ms. One inherited mask on page two. Automatic hide at the end. One looping 500 Hz tone. The studio preloads for 1800 ms. The classic room loads the same scene directly.",
+    "measurement": "At every decoded frame, compare the centre, the mask area and an outside pixel to expected colours at the packet timestamp. Check cadence on both tracks. Measure the minimum of 100 ms peak amplitudes of mono 48 kHz s16le from the first pause until the final jump.",
+    "frames": 1137,
+    "packets": 1962,
+    "max_rgb_error": 4,
+    "minimum_audio_peak": 4105,
+    "runs": [
+      {
+        "audio_loops": 3,
+        "events": 5,
+        "fps": 25,
+        "history_redacted": true,
+        "receivers": [
+          {
+            "audio_packets": 368,
+            "checked": [
+              55,
+              10,
+              8,
+              28,
+              21,
+              17,
+              22,
+              8,
+              7,
+              9,
+              11
+            ],
+            "frames": 196,
+            "max_rgb_error": 4,
+            "min_audio_peak": 4105,
+            "portrait": false
+          },
+          {
+            "audio_packets": 368,
+            "checked": [
+              55,
+              10,
+              8,
+              28,
+              21,
+              17,
+              22,
+              8,
+              7,
+              9,
+              11
+            ],
+            "frames": 196,
+            "max_rgb_error": 4,
+            "min_audio_peak": 4105,
+            "portrait": true
+          }
+        ],
+        "recording": {
+          "audio_packets": 368,
+          "checked": [
+            55,
+            10,
+            8,
+            28,
+            21,
+            17,
+            22,
+            8,
+            7,
+            9,
+            11
+          ],
+          "frames": 196,
+          "max_rgb_error": 4,
+          "min_audio_peak": 4105,
+          "portrait": true
+        },
+        "same_connections": true,
+        "samples_48k": [
+          90240,
+          124800,
+          178560,
+          218880,
+          309120,
+          322560,
+          339840,
+          355200
+        ],
+        "studio": true
+      },
+      {
+        "audio_loops": 3,
+        "events": 5,
+        "fps": 30,
+        "history_redacted": true,
+        "receivers": [
+          {
+            "audio_packets": 286,
+            "checked": [
+              13,
+              12,
+              10,
+              35,
+              25,
+              20,
+              27,
+              10,
+              9,
+              10,
+              12
+            ],
+            "frames": 183,
+            "max_rgb_error": 3,
+            "min_audio_peak": 4106,
+            "portrait": false
+          },
+          {
+            "audio_packets": 286,
+            "checked": [
+              13,
+              12,
+              10,
+              35,
+              25,
+              20,
+              27,
+              10,
+              9,
+              10,
+              12
+            ],
+            "frames": 183,
+            "max_rgb_error": 3,
+            "min_audio_peak": 4106,
+            "portrait": true
+          }
+        ],
+        "recording": {
+          "audio_packets": 286,
+          "checked": [
+            13,
+            12,
+            10,
+            35,
+            25,
+            20,
+            27,
+            10,
+            9,
+            10,
+            12
+          ],
+          "frames": 183,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "portrait": true
+        },
+        "same_connections": true,
+        "samples_48k": [
+          4800,
+          40000,
+          96000,
+          136000,
+          227200,
+          241600,
+          257600,
+          273600
+        ],
+        "studio": false
+      }
+    ],
+    "desk": {
+      "events": [
+        {
+          "action": {
+            "kind": "jump",
+            "page": 2
+          },
+          "applied": true,
+          "layer": 1,
+          "page": 2,
+          "paused": true,
+          "revision": 1,
+          "sample_48k": 40320,
+          "total": 3,
+          "version": 1
+        },
+        {
+          "action": {
+            "kind": "jump",
+            "page": 1
+          },
+          "applied": true,
+          "layer": 1,
+          "page": 1,
+          "paused": true,
+          "revision": 2,
+          "sample_48k": 61440,
+          "total": 3,
+          "version": 1
+        },
+        {
+          "action": {
+            "kind": "resume"
+          },
+          "applied": true,
+          "layer": 1,
+          "page": 1,
+          "paused": false,
+          "revision": 3,
+          "sample_48k": 76800,
+          "total": 3,
+          "version": 1
+        },
+        {
+          "action": {
+            "kind": "pause"
+          },
+          "applied": true,
+          "layer": 1,
+          "page": 1,
+          "paused": true,
+          "revision": 4,
+          "sample_48k": 92160,
+          "total": 3,
+          "version": 1
+        },
+        {
+          "action": {
+            "kind": "restart"
+          },
+          "applied": true,
+          "layer": 1,
+          "page": 1,
+          "paused": false,
+          "revision": 5,
+          "sample_48k": 107520,
+          "total": 3,
+          "version": 1
+        }
+      ],
+      "manual_first": true,
+      "reattached": true,
+      "redacted": true
+    }
+  }
+}
