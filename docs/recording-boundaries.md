@@ -5,7 +5,7 @@ Orange Streaming 0.2.117 finishes the final AAC packets of local programmes on m
 ## During a show
 
 - To close all outputs, use **结束本场** and allow the worker to finish. Wait until the recording is closed before copying or moving it.
-- To keep the live stream going, pause or stop the recorder itself. Pause closes the current part. Resume starts a new file on a usable keyframe. Check the recording state before relying on the new file.
+- To keep the live stream going, pause or stop the recorder itself. Pausing stops new recording input immediately. During **正在暂停，保存末段** the writer is finishing the current file. The worker reports `paused` only after the writer has sealed it. Resume starts a new file on a usable keyframe. Check the recording state before relying on the new file.
 - The recording and stream can use different mixes. Verify the recording column when a source must stay local. The final packets follow the recording's own audio selection.
 - A hard process termination, failed encoder, unplugged storage or lost power can still leave incomplete media. Inspect the last part and, where appropriate, save a separate recovery copy.
 

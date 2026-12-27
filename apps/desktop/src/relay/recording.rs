@@ -173,6 +173,7 @@ impl Panel {
                 ui.strong(match state {
                     "recording" => "● 正在录制",
                     "waiting_keyframe" => "录像等待音视频配置和关键帧",
+                    "pausing" => "正在暂停，保存末段",
                     "paused" => "录制已暂停",
                     "finishing" => "正在保存最后一段",
                     "failed" => "录制失败",

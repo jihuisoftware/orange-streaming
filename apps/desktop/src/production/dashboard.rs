@@ -27,6 +27,7 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
                 parts.push("录像失败".to_owned());
                 warning = true;
             }
+            "pausing" => parts.push("正在暂停录像".to_owned()),
             "finishing" => parts.push("录像收尾".to_owned()),
             "waiting_keyframe" => parts.push("录像等待关键帧".to_owned()),
             _ => {}

@@ -138,7 +138,7 @@ impl Panel {
         let rec = &s["recording"];
         if !matches!(
             rec["state"].as_str(),
-            Some("recording" | "paused" | "waiting_keyframe")
+            Some("recording" | "pausing" | "paused" | "waiting_keyframe")
         ) || self
             .stop_pending
             .as_ref()
@@ -171,7 +171,7 @@ impl Panel {
             } else if let Some(number) = rec["run"].as_u64()
                 && matches!(
                     rec["state"].as_str(),
-                    Some("recording" | "paused" | "waiting_keyframe")
+                    Some("recording" | "pausing" | "paused" | "waiting_keyframe")
                 )
                 && ui
                     .button(if enabled {

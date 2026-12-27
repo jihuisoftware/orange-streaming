@@ -1161,7 +1161,7 @@ impl Panel {
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
             ui.horizontal_wrapped(|ui|{
-                let text=match status{"paused"=>"暂停录像","recording"=>"录像中","failed"=>"录像失败","stopped"=>"录像已停止","finishing"=>"正在收尾",_=>"等待关键帧"};
+                let text=match status{"pausing"=>"正在暂停，保存末段","paused"=>"录像已暂停","recording"=>"录像中","failed"=>"录像失败","stopped"=>"录像已停止","finishing"=>"正在收尾",_=>"等待关键帧"};
                 ui.label(format!("{text} · {:.1} 秒 · {} 段",rec["duration_ms"].as_u64().unwrap_or(0) as f64/1000.,rec["parts"].as_u64().unwrap_or(0)));
                 if matches!(status,"recording"|"paused")&&ui.button(if status=="paused"{"继续录像"}else{"暂停录像"}).clicked(){
                     run.send(json!({"command":"pause_recording","paused":status!="paused","expected_run":rec["run"]}));

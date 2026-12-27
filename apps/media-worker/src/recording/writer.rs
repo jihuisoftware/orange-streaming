@@ -296,6 +296,9 @@ fn write_packets(
             if let Some(old) = part.take() {
                 old.finish(spec, shared, retained)?;
             }
+            if matches!(item, Item::Pause) {
+                shared.progress.lock().unwrap().pending_pauses -= 1;
+            }
             continue;
         };
         let (kind, ts, payload) = match msg {

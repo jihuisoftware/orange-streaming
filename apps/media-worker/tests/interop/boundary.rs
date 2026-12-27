@@ -134,6 +134,10 @@ fn live_pause_stop_restart_and_session_end_cover_every_last_picture() {
             });
         }
         std::thread::sleep(Duration::from_millis(450));
+        let settled = admin(&desk, json!({"command":"snapshot"}));
+        assert_eq!(settled["recording"]["state"], "paused");
+        assert_eq!(settled["recording"]["bytes"], paused["recording"]["bytes"]);
+        assert_eq!(settled["recording"]["duration_ms"], ms);
         if private {
             route(
                 &desk,
@@ -204,7 +208,7 @@ fn live_pause_stop_restart_and_session_end_cover_every_last_picture() {
         let stream = check(&root.join("continuous.flv"), rate, Some(1));
         let report = json!({"version":env!("CARGO_PKG_VERSION"),"fps":rate.fps(),"container":container,
             "private":private,"reason":reason,"parts":parts,"stream":stream,
-            "same_connection":true,"stale_stop_rejected":true,"sealed":true,"paused_marker":private});
+            "same_connection":true,"stale_stop_rejected":true,"sealed":true,"paused_marker":private,"stable_pause":true});
         eprintln!("Recording boundary evidence {report}");
         for item in &parts {
             covered(item)

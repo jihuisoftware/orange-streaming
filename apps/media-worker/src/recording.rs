@@ -29,6 +29,7 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 enum Item {
     Media(Message, Option<Box<Headers>>),
     AudioTail(RecordingTail),
+    Pause,
     Boundary,
 }
 impl Item {
@@ -81,6 +82,9 @@ impl Issue {
 }
 #[derive(Default)]
 struct Progress {
+    // A pause stops admission immediately, but only the writer can
+    // acknowledge that all earlier data and both parts have been sealed.
+    pending_pauses: usize,
     in_flight: Option<Instant>,
     max_write_ms: u64,
     expired: u32,
@@ -215,9 +219,11 @@ impl Job {
             "stopped"
         } else if self.tx.is_none() {
             "finishing"
+        } else if self.paused && p.pending_pauses > 0 {
+            "pausing"
         } else if self.paused {
             "paused"
-        } else if p.writing {
+        } else if p.writing && p.pending_pauses == 0 {
             "recording"
         } else {
             "waiting_keyframe"
@@ -430,8 +436,9 @@ impl Recorder {
         if paused != job.paused {
             job.paused = paused;
             if paused {
+                job.shared.progress.lock().unwrap().pending_pauses += 1;
                 job.finish_audio();
-                job.enqueue(Item::Boundary);
+                job.enqueue(Item::Pause);
             }
             job.shared.event(if paused {
                 "recording_paused"

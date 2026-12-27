@@ -356,7 +356,11 @@ fn record_only_segments_pause_resume_and_history() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("私人 录像目录");
     std::fs::create_dir(&folder).unwrap();
-    let (mut worker, addr) = start_source(
+    let executable = std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_orange-media-worker")));
+    let (mut worker, addr) = super::pattern::start_executable(
+        &executable,
         dir.path(),
         json!([]),
         json!({

@@ -279,7 +279,7 @@ impl End {
     pub fn prompt(self, ui: &mut egui::Ui, s: &Snapshot, busy: bool) -> Option<bool> {
         let writing = matches!(
             s.recording["state"].as_str(),
-            Some("recording" | "paused" | "waiting_keyframe" | "finishing")
+            Some("recording" | "pausing" | "paused" | "waiting_keyframe" | "finishing")
         );
         if matches!(self,Self::Recording(run) if !writing || s.destinations.is_empty() || run!=s.recording["run"].as_u64())
             || ui.input(|i| i.key_pressed(egui::Key::Escape))

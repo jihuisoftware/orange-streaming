@@ -176,6 +176,46 @@ fn independent_parts_start_at_keyframes_and_preserve_timestamps() {
 }
 
 #[test]
+fn pause_is_not_reported_complete_until_the_writer_crosses_its_boundary() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = Recorder::default();
+    let config = spec(dir.path());
+    let (tx, rx) = mpsc::sync_channel(MAX_PACKETS);
+    let shared = Arc::new(Shared::default());
+    let (release, gate) = mpsc::channel();
+    let reader = shared.clone();
+    let settings = config.clone();
+    let thread = thread::spawn(move || {
+        if gate.recv_timeout(Duration::from_secs(5)).is_ok() {
+            writer::run(&settings, &reader, &rx).unwrap();
+        }
+    });
+    *r.job.lock().unwrap() = Some(Job {
+        spec: config,
+        tail: Default::default(),
+        tx: Some(tx),
+        shared: shared.clone(),
+        thread,
+        paused: false,
+    });
+    r.pause(true).unwrap();
+    assert_eq!(r.status()["state"], "pausing");
+    assert_eq!(r.status()["queued_bytes"], 0);
+    r.pause(false).unwrap();
+    r.pause(true).unwrap();
+    r.pause(true).unwrap();
+    assert_eq!(shared.progress.lock().unwrap().pending_pauses, 2);
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while r.status()["state"] != "paused" {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(4));
+    }
+    assert_eq!(shared.progress.lock().unwrap().pending_pauses, 0);
+    assert!(r.finish());
+}
+
+#[test]
 fn only_matching_accepted_native_pictures_contribute_to_the_cut() {
     let dir = tempfile::tempdir().unwrap();
     let r = Recorder::default();
