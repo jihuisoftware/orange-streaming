@@ -286,6 +286,8 @@
 
 **0.2.154** · [Standby and transfer](team-media-fades.md#standby-and-transfer) now let an operator choose how the scene media returns with the first primary picture. An expired request or a protected source fault leaves the programme on silent standby.
 
+**0.2.155** · [Input mute locks](input-mutes.md) keep a microphone or system feed out of the stream, recording and monitor while scene audio continues. Applying a mix, switching devices and reattaching the desk leave the locks in place. Each release requires a separate confirmation.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -4,6 +4,8 @@ Orange Streaming 0.2.151 lets an operator change how much of the current scene's
 
 In the independent studio, [schedule changes per playlist item](playlist-audio.md). Applying a manual change takes control of the selected lanes for the rest of that run. Other lanes continue on schedule.
 
+To silence the microphone or system sound while keeping the media audible, use [input mute locks](input-mutes.md).
+
 ## During a show
 
 1. Start a local scene programme in the independent studio or a Windows room. Open **素材淡变**. The [Windows instructions](../packaging/windows/studio.md#播出中调整素材音量) follow the Chinese interface. The panel appears only when the connected worker advertises this feature.
@@ -38,7 +40,7 @@ Run on Windows x64 with the workspace FFmpeg tools and an isolated new profile. 
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.154/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.155/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- media_fade_is_independent_per_bus_and_survives_reattachment --ignored --test-threads=1 --nocapture
 ```

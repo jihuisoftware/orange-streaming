@@ -2,6 +2,46 @@
 //! local recorder and two independent RTMP receivers without device access.
 use super::*;
 use crate::mixer::{Mixer, Port};
+use orange_program::mix::input_mute::{
+    Edit as MuteEdit, Event as MuteEvent, Input, Status as MuteStatus,
+};
+
+fn reading(mixer: &Mixer) -> MuteStatus {
+    let value = mixer.snapshot();
+    let s: MuteStatus = serde_json::from_value(value["input_mute"].clone()).unwrap();
+    assert!(s.valid());
+    s
+}
+fn unlock(mixer: &Mixer, input: Input, mix: u64) -> MuteEdit {
+    let s = reading(mixer);
+    MuteEdit::Release {
+        input,
+        revision: s.revision(),
+        gate: 0,
+        mix,
+        through_48k: s.through_48k,
+    }
+}
+fn send_mute(room: &Room, stop: &watch::Sender<bool>, edit: MuteEdit) -> Value {
+    let cmd = serde_json::from_value(json!({"command":"input_mute","edit":edit})).unwrap();
+    crate::control(cmd, room, stop, 0)
+}
+async fn change_mute(room: &Room, stop: &watch::Sender<bool>, edit: MuteEdit) -> MuteEvent {
+    let expected = reading(&room.mixer).revision() + 1;
+    assert_eq!(send_mute(room, stop, edit)["input_mute_requested"], true);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let s = reading(&room.mixer);
+        if s.revision() == expected && !s.pending {
+            let event = s.last.unwrap();
+            assert!(event.sample_48k.is_multiple_of(1920));
+            tokio::time::sleep(Duration::from_millis(1080)).await;
+            return event;
+        }
+        assert!(Instant::now() < deadline, "{s:?}");
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+}
 
 async fn applied(mixer: &Mixer, version: u64) -> u64 {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -131,6 +171,64 @@ async fn switch_live_inputs_without_crossing_buses() {
     marks.push(applied(mixer, mixer.disconnect()).await);
     assert!(mixer.monitor().unwrap().loopback.is_none());
     marks.push(applied(mixer, mixer.test_probe(6, Port::Microphone, &scope, false)).await);
+    // Stream carries just the mic and recording just the system input.
+    // A master mute would incorrectly silence the other bus as well.
+    marks.push(applied(mixer, mixer.test_probe(7, Port::System, &scope, false)).await);
+    let mut events = vec![];
+    let mut mark = |e: MuteEvent| {
+        events.push(e);
+        e.sample_48k
+    };
+    marks.push(mark(
+        change_mute(
+            &room,
+            &stop,
+            MuteEdit::Mute {
+                input: Input::Microphone,
+            },
+        )
+        .await,
+    ));
+    marks.push(mark(
+        change_mute(&room, &stop, MuteEdit::Mute { input: Input::Both }).await,
+    ));
+    let stale = unlock(mixer, Input::Microphone, 8);
+    levels.microphone.percent = 33;
+    levels.system.percent = 34;
+    marks.push(applied(mixer, mixer.set(8, levels).unwrap()).await);
+    assert_eq!(
+        send_mute(&room, &stop, stale)["error"],
+        "input mute changed"
+    );
+    marks.push(
+        applied(
+            mixer,
+            mixer.switch_input(9, Port::Microphone, None).unwrap(),
+        )
+        .await,
+    );
+    marks.push(applied(mixer, mixer.test_probe(10, Port::Microphone, &scope, false)).await);
+    assert!(reading(mixer).locks().holds(Input::Both));
+    let first = unlock(mixer, Input::Microphone, 11);
+    marks.push(mark(change_mute(&room, &stop, first).await));
+    assert_eq!(
+        send_mute(&room, &stop, first)["error"],
+        "input mute changed"
+    );
+    marks.push(mark(
+        change_mute(&room, &stop, MuteEdit::Mute { input: Input::Both }).await,
+    ));
+    marks.push(mark(
+        change_mute(&room, &stop, unlock(mixer, Input::System, 11)).await,
+    ));
+    marks.push(mark(
+        change_mute(&room, &stop, unlock(mixer, Input::Microphone, 11)).await,
+    ));
+    assert_eq!(mixer.snapshot()["version"], 11);
+    assert!(
+        mixer.snapshot()["system"]["active"] == true
+            && mixer.snapshot()["microphone"]["active"] == true
+    );
     let end = monitor::snapshot(false, None);
     stop.send_replace(true);
     producer.await.unwrap();
@@ -153,19 +251,36 @@ async fn switch_live_inputs_without_crossing_buses() {
     assert_eq!(report.recordings.len(), 1);
     assert!(report.recordings[0].complete);
     let local = Path::new(&report.recordings[0].path);
-    let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&[false,true,true,true,false,false])});
+    let recorded = [
+        false, true, true, true, false, false, true, true, false, false, false, false, false,
+        false, true, true,
+    ];
+    let public = [
+        true, true, true, false, false, true, true, false, false, false, false, false, true, false,
+        false, true,
+    ];
+    assert_eq!(marks.len(), recorded.len());
+    let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&recorded),
+        "events":events,"stale_mix_rejected":true,"duplicate_release_rejected":true,"devices_active":true});
     for d in end["destinations"].as_array().unwrap() {
         let name = d["destination"].as_str().unwrap();
         let file = root.join(format!("{name}.flv"));
         let origin = d["source_origin_ms"].as_u64().unwrap() * 48;
         assert_eq!(d["quality"]["retries"], 0);
-        stats[name] = json!({"frames":decode(&file),"audio":check_healthy_audio(&file),"peaks":peaks(&file,origin,&marks,&[true,true,true,false,false,true])});
+        stats[name] = json!({"frames":decode(&file),"audio":check_healthy_audio(&file),"peaks":peaks(&file,origin,&marks,&public)});
     }
     let mut export = vec![];
     orange_sessions::export(&db, 1, &id, &mut export).unwrap();
     let text = String::from_utf8(export).unwrap();
     assert!(!text.contains("test-only-private-input") && !text.contains("127.0.0.1"));
-    assert_eq!(text.matches("audio_input").count(), 5);
+    assert_eq!(text.matches("audio_input").count(), 8);
+    let exported = text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|v| serde_json::from_value::<MuteEvent>(v["input_mute"].clone()).ok())
+        .collect::<Vec<_>>();
+    assert_eq!(exported, events);
+    stats["export_matches"] = true.into();
     assert!(text.contains("切换超时") && text.contains("audio_clock"));
     std::fs::write(root.join("diagnostics.jsonl"), text).unwrap();
     std::fs::write(
@@ -173,5 +288,5 @@ async fn switch_live_inputs_without_crossing_buses() {
         serde_json::to_vec_pretty(&stats).unwrap(),
     )
     .unwrap();
-    eprintln!("{stats}");
+    eprintln!("Input mute evidence {stats}");
 }

@@ -100,6 +100,9 @@ enum Command {
     MediaCue {
         edit: orange_program::scene::media::cue::Edit,
     },
+    InputMute {
+        edit: orange_program::mix::input_mute::Edit,
+    },
     MediaFade {
         edit: orange_program::mix::media_fade::Edit,
     },
@@ -659,6 +662,24 @@ fn control(
             {
                 Ok(revision) => serde_json::json!({"media_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::InputMute { edit } => {
+            if !room.local_standby
+                || room.config.session.is_none()
+                || room.config.mix.is_none()
+                || *stop.borrow()
+            {
+                return serde_json::json!({"error":"input mute unavailable"});
+            }
+            // Muting is allowed even during a cover or device change.
+            let guard = room.standby.permit().ok();
+            match room
+                .mixer
+                .input_mute(edit, guard.as_ref().map(|s| s.revision()))
+            {
+                Ok(()) => serde_json::json!({"input_mute_requested":true}),
+                Err(e) => serde_json::json!({"error":e}),
             }
         }
         Command::DisconnectAudioInputs => serde_json::json!({"version":room.mixer.disconnect()}),

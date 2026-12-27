@@ -210,6 +210,18 @@ impl Panel {
                     format!("确认后将采集{} · {}", label(*kind), device.1),
                 );
                 ui.label(sends(levels, *kind));
+                if let Some(s) = super::input_mute::status(mix)
+                    && if *kind == Kind::Microphone {
+                        s.locks().microphone
+                    } else {
+                        s.locks().system
+                    }
+                {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "输入已锁定静音，换设备后仍保持静音。",
+                    );
+                }
                 if *kind == Kind::System {
                     ui.weak("可能包含其他应用、通话和通知。");
                 }

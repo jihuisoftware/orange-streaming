@@ -1,6 +1,7 @@
 //! The output thread consumes every source once per 48 kHz programme block.
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
 mod clock;
+mod mutes;
 mod switching;
 mod team;
 use orange_capture::audio::{Kind, Track};
@@ -17,6 +18,7 @@ struct State {
     levels: Levels,
     disconnect: bool,
     inputs: switching::Inputs,
+    mutes: mutes::State,
     peaks: Meter,
     recording: Meter,
     monitor: Meter,
@@ -38,6 +40,7 @@ pub struct Sources<'a> {
     system_clock: clock::Log,
     last: Levels,
     frame: Option<(u64, Levels, bool)>,
+    input_gate: Option<u64>,
     router: Router,
 }
 impl Mixer {
@@ -50,6 +53,7 @@ impl Mixer {
                 levels: config.map(|m| m.levels).unwrap_or_default(),
                 disconnect: false,
                 inputs: switching::Inputs::new(config),
+                mutes: Default::default(),
                 peaks: Meter::default(),
                 recording: Meter::default(),
                 monitor: Meter::default(),
@@ -88,6 +92,7 @@ impl Mixer {
             system,
             last: self.state.lock().unwrap().levels,
             frame: None,
+            input_gate: None,
             router: Router::default(),
         }
     }
@@ -148,7 +153,7 @@ impl Mixer {
     }
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
-        json!({"version":s.version,"custom_ducking":true,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
+        json!({"version":s.version,"input_mute":s.mutes.controller.status(),"custom_ducking":true,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
@@ -182,6 +187,7 @@ impl Sources<'_> {
     /// always use the same revision for an entire block.
     pub fn begin(&mut self) -> Levels {
         let s = self.mixer.state.lock().unwrap();
+        self.input_gate = None;
         self.frame = Some((s.version, s.levels, s.disconnect));
         s.levels
     }
@@ -212,7 +218,8 @@ impl Sources<'_> {
         if self.frame.is_none() {
             self.begin();
         }
-        let (version, levels, disconnect) = self.frame.take().unwrap();
+        let (version, raw, disconnect) = self.frame.take().unwrap();
+        let levels = self.lock_inputs(sample, version, raw);
         if disconnect {
             self.mic = None;
             self.system = None;
@@ -255,6 +262,16 @@ impl Sources<'_> {
         state.monitor = out.monitor.meter;
         state.mic = mic_status;
         state.system = system_status;
+        let event = state
+            .mutes
+            .controller
+            .finish(sample.saturating_add(N as u64));
+        drop(state);
+        if let Some(event) = event
+            && let Some(log) = &self.mixer.history
+        {
+            log.observe(&json!({"input_mute_event":event}));
+        }
         out
     }
 }

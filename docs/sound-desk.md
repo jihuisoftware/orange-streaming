@@ -12,6 +12,10 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 4. 试录使用 25 fps 的预览时钟，每个声音块为 40 毫秒。重复重绘不会重复写入声音。编辑器卡顿或暂停刷新造成时钟跳变时，超出追赶上限的空档补静音，并显示补入的块数。正式长录请使用「录制与推流」或 Windows 直播中控。
 5. 增减输入或切换场景会停止本次试录，已取得的部分可继续另存。切换场景还会断开预览输入。收起调音台不会断开设备。点击「断开预览音频」结束预览设备输入和试听。音频设备选择、演练设置与试录均不写入场景包或房间。
 
+## Live input mutes
+
+[Session mute locks](input-mutes.md) apply to the stream, recording and monitor at the same programme block. Use the [Windows controls](../packaging/windows/studio.md#锁定麦克风和系统声) for independent release of the two inputs. The router retains the editable faders and sends. The lock does not disconnect the capture device.
+
 ## 播出中调整素材音量
 
 也可在独立工作台[按场景轮播编排素材音量](../packaging/windows/studio.md#随场素材淡变)。本次轮播中手动调整过的通路会保留现场设置。
@@ -38,7 +42,7 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.154/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.155/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
 ```
 
@@ -64,7 +68,7 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 在「调音台」运行「音频共享自检」，或在 Windows 免安装版中使用下列命令。选一个新目录，每轮都检查合成音频、节目路由、预览重连和模拟快慢时钟。测试不读取设备。
 
 ```powershell
-node tools/test-support/audio-check.mjs target/portable-0.2.154/orange-streaming.exe target/interop/audio-095 10
+node tools/test-support/audio-check.mjs target/portable-0.2.155/orange-streaming.exe target/interop/audio-095 10
 ```
 
 报告中的 `programme.verified_samples` 是已逐点核对的采样数。首块失败时可能为 0。某项计数缺失表示该项没有读数。自检如果收到媒体进程的错误回执，会区分采样不连续、缓冲丢弃、音频缺口、路由错误和实例变化。只有收到有效就绪回执且实例编号不同，才会提示预览和节目没有共用实例。报告不写入实例编号、设备名称或进程原始消息。

@@ -622,6 +622,9 @@ async fn produce<const N: usize>(
         }
         let silence = [0; N];
         let role_pcm = if renderer.is_some() { &pcm } else { &silence };
+        if !covered {
+            inputs.input_release_gate(&room.standby, standby);
+        }
         let mixed = inputs.mix(pose.sample_48k, role_pcm);
         let audible = mixed.role_audible(monitor::has_sending_target(), room.recorder.writing());
         let sound = audio.frame(pose.sample_48k, &mixed, &room.recorder)?;
@@ -936,6 +939,7 @@ async fn broadcast_scene<const N: usize>(
             scripted.as_ref().and_then(|b| b.gesture_frame),
         );
         let matching_pose = programme.live_pose(pose);
+        inputs.input_release_gate(&room.standby, standby);
         let mixed = if room.scenes.is_some() {
             inputs.mix_scene(sample, &pcm, &role_pcm)
         } else {

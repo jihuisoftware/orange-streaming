@@ -76,6 +76,7 @@ impl Picker {
 }
 #[derive(Default)]
 pub(super) struct Panel {
+    input_mute: crate::production::input_mute::Panel,
     inputs: crate::production::inputs::Panel,
     mic: Picker,
     system: Picker,
@@ -164,6 +165,18 @@ impl Panel {
                     ui.colored_label(ui.visuals().warn_fg_color, "节目输出已静音");
                 }
             });
+            if s.source == "publishing"
+                && let Some(edit) = self.input_mute.show(
+                    ui,
+                    id,
+                    &s.mix,
+                    s.standby.and_then(super::standby::Status::clock_gate),
+                    !busy && s.received.elapsed() < std::time::Duration::from_secs(3),
+                    false,
+                )
+            {
+                action = Some(Action::InputMute(edit));
+            }
             if separate {
                 ui.horizontal_wrapped(|ui| {
                     for (key, name) in [

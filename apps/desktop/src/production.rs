@@ -12,6 +12,7 @@ pub(crate) mod end_timer;
 pub(crate) mod external;
 pub(crate) mod gestures;
 pub(crate) mod host;
+pub(crate) mod input_mute;
 pub(crate) mod inputs;
 pub(crate) mod media_desk;
 pub(crate) mod media_fade;
@@ -141,6 +142,7 @@ pub(crate) struct Panel {
     timer: end_timer::Panel,
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
+    input_mute: input_mute::Panel,
     media_fade: media_fade::Panel,
     slides: slideshow::Panel,
     scene_text: scene_text::Panel,
@@ -299,6 +301,7 @@ impl Panel {
             timer: Default::default(),
             media_desk: Default::default(),
             layer_mix: Default::default(),
+            input_mute: Default::default(),
             media_fade: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
@@ -584,6 +587,7 @@ impl Panel {
                     },
                 );
                 if !status.stale() {
+                    input_mute::summary(ui, &status.snapshot["mix"]);
                     if let Some(timer) = end_timer::status(&status.snapshot) {
                         end_timer::countdown(ui, timer, status.age());
                     }
@@ -742,6 +746,17 @@ impl Panel {
                 .show(ui.ctx(), |ui| self.host.show(ui, editor));
             self.host.visible &= visible;
         }
+        let silence_inputs = !self.external && input_mute::shortcut(ui);
+        if silence_inputs
+            && let (Some(run), Some(status)) = (&self.active, &state)
+            && !run.stopping()
+            && status.snapshot["source"] == "publishing"
+            && input_mute::status(&status.snapshot["mix"]).is_some()
+        {
+            self.input_mute.cancel();
+            self.open = true;
+            run.mute_input(orange_program::mix::input_mute::Input::Both);
+        }
         // The emergency key can only request a cover. Restoring audio
         // always needs the explicit confirmation bound to this revision.
         let cover=ui.input(|i|i.focused && i.events.iter().any(|e|matches!(e,
@@ -758,7 +773,7 @@ impl Panel {
                 run.send(command);
             }
         }
-        let takeover=!cover && self.host.enabled && !ui.ctx().wants_keyboard_input()
+        let takeover=!cover && !silence_inputs && self.host.enabled && !ui.ctx().wants_keyboard_input()
             && ui.input(|i|i.focused && i.events.iter().any(|e|matches!(e,
                 egui::Event::Key{key:egui::Key::F7,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())));
         if takeover
@@ -769,7 +784,14 @@ impl Panel {
             self.open = true;
             self.speaker.change(run, &status.snapshot, true);
         }
-        if !self.open || self.external || cover || self.ending {
+        if !self.open
+            || self.external
+            || cover
+            || self.ending
+            || silence_inputs
+            || state.as_ref().is_none_or(|s| s.stale())
+        {
+            self.input_mute.cancel();
             self.transition_preview.close();
             self.card_deck.cancel_review();
         }
@@ -783,6 +805,7 @@ impl Panel {
                 && !self.ending
                 && !cover
                 && !takeover
+                && !silence_inputs
                 && !status.stale()
                 && self.active.as_ref().is_some_and(|run| !run.stopping())
         });
@@ -818,7 +841,7 @@ impl Panel {
                         self.resume=None;
                         ui.colored_label(ui.visuals().warn_fg_color,if self.external {"状态超时，请在上游和平台核对，请勿使用 F6 遮挡外部输入。"}else{"超过 3 秒未收到媒体状态，暂停显示旧读数。可用 F6 请求遮挡，请核对实际输出。"});
                     }else{
-                        self.live(ui,status,editor,allow_take && !cover && !takeover && !self.ending);
+                        self.live(ui,status,editor,allow_take && !cover && !takeover && !silence_inputs && !self.ending);
                     }
                 }
             } else {
@@ -1419,6 +1442,25 @@ impl Panel {
                 if ui.button("断开播出音频输入").clicked(){run.send(json!({"command":"disconnect_audio_inputs"}));}
             }
         });
+        let mute_gate =
+            (gate["active"] == false && gate["pending"] == false && gate["fallback"] != true)
+                .then(|| gate["revision"].as_u64())
+                .flatten();
+        if let Some(session) = s["session_id"].as_str()
+            && let Some(edit) = self.input_mute.show(
+                ui,
+                session,
+                &s["mix"],
+                mute_gate,
+                !self.ending && !run.stopping(),
+                true,
+            )
+        {
+            match edit {
+                orange_program::mix::input_mute::Edit::Mute { input } => run.mute_input(input),
+                _ => run.send(json!({"command":"input_mute","edit":edit})),
+            }
+        }
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
         if let Some(cmd) = self.ducking.show(ui, s, !self.ending && !run.stopping()) {

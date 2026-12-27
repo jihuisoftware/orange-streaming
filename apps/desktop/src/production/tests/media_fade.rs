@@ -1,6 +1,7 @@
 //! Drive the real desk, then measure separate stream, recording and monitor
 //! levels. Only a generated tone and loopback endpoints are used.
 use super::*;
+mod input_mute;
 mod playlist;
 use crate::relay::scenes::PlacementDesk;
 use orange_program::{

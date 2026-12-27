@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 /// Wide media sums, ordered as stream, recording and monitor.
 pub type MediaBuses<const N: usize = { crate::monitor_feed::SAMPLES }> = [[i32; N]; 3];
 mod ducking;
+pub mod input_mute;
 pub mod media_fade;
 use ducking::Duck;
 pub use ducking::{DuckTarget, DuckTrigger, Ducking};

@@ -248,6 +248,9 @@ impl Connection {
                 Some("voice busy" | "selection is stale or voice busy") => {
                     "正在处理另一轮问答，请等待或先打断角色"
                 }
+                Some("input mute changed" | "input mute unavailable") => {
+                    "设备、混音或备用状态已变化，请重新核对输入静音。"
+                }
                 Some("mix changed") => "节目混音已变化，请刷新后重试",
                 Some("invalid scene narration") => "请核对朗读项目、主持形象与本场控制状态",
                 Some("invalid playlist card") => "随场信息卡无效，请核对延时、显示时长和已保存卡组",
@@ -315,6 +318,8 @@ pub(crate) struct State {
     pub playlist_ended: bool,
     received: Option<Instant>,
     operator: Option<Connection>,
+    mute_input: Option<orange_program::mix::input_mute::Input>,
+    sending_mute: bool,
     pub loading_slot: Option<String>,
     pub note: Option<&'static str>,
     pub result: Option<Result<()>>,
@@ -334,6 +339,7 @@ impl State {
     }
 }
 enum Request {
+    WakeMute,
     Background(bool),
     Command(Value),
     AwaitSilence(u64),
@@ -425,6 +431,8 @@ impl Run {
         let mut state = self.shared.lock().unwrap();
         if self.stopping()
             || state.detached
+            || state.sending_mute
+            || state.mute_input.is_some()
             || state.handing_off
             || state.result.is_some()
             || state.received.is_none()
@@ -479,6 +487,11 @@ impl Run {
     }
     pub fn state(&self) -> State {
         let mut view = self.shared.lock().unwrap().clone();
+        if (view.sending_mute || view.mute_input.is_some())
+            && view.snapshot["mix"]["input_mute"].is_object()
+        {
+            view.snapshot["mix"]["input_mute"]["pending"] = true.into();
+        }
         // Time spent in the cached snapshot counts toward the same window
         // as time since the worker last sent media. Age the copy only.
         if let Some(at) = view.received
@@ -603,6 +616,23 @@ impl Run {
     }
     pub(super) fn try_command(&self, cmd: Value) -> bool {
         !self.stopping() && self.commands.try_send(Request::Command(cmd)).is_ok()
+    }
+    /// A mute has its own slot so a full editor queue cannot discard it.
+    pub fn mute_input(&self, input: orange_program::mix::input_mute::Input) {
+        let mut state = self.shared.lock().unwrap();
+        if state.handing_off || state.detached || self.stopping() {
+            return;
+        }
+        let wake = state.mute_input.is_none();
+        state.mute_input = Some(match state.mute_input {
+            Some(old) if input != old => orange_program::mix::input_mute::Input::Both,
+            _ => input,
+        });
+        // Interrupt the idle snapshot wait. A full command channel already
+        // wakes the loop, which always drains the mute slot first.
+        if wake {
+            let _ = self.commands.try_send(Request::WakeMute);
+        }
     }
     pub fn send(&self, cmd: Value) {
         if !self.try_command(cmd) {
@@ -730,6 +760,30 @@ impl ControlLoop {
                 view.note = note;
                 taking = false;
             }
+            let mute = {
+                let mut shared = state.lock().unwrap();
+                let next = shared.mute_input.take();
+                if next.is_some() {
+                    shared.sending_mute = true;
+                }
+                next
+            };
+            if let Some(input) = mute {
+                // A queued release was confirmed before this mute.
+                if command.as_ref().is_some_and(|c| {
+                    c["command"] == "input_mute" && c["edit"]["action"] == "release"
+                }) {
+                    command = None;
+                }
+                let edit = orange_program::mix::input_mute::Edit::Mute { input };
+                if connection
+                    .call(json!({"command":"input_mute","edit":edit}))
+                    .is_err()
+                {
+                    state.lock().unwrap().note =
+                        Some("未能确认输入静音，请核对状态，必要时使用 F6 遮挡。");
+                }
+            }
             if let Some(cmd) = command.take() {
                 if matches!(
                     cmd["command"].as_str(),
@@ -789,6 +843,7 @@ impl ControlLoop {
                         {
                             awaiting = None;
                         }
+                        guard.sending_mute = false;
                         guard.snapshot = snapshot;
                         guard.received = Some(last_good);
                     }
@@ -837,6 +892,7 @@ impl ControlLoop {
                     });
                     ctx.request_repaint();
                 }
+                Ok(Request::WakeMute) => {}
                 Ok(Request::Command(cmd)) => command = Some(cmd),
                 Ok(Request::AwaitSilence(id)) => awaiting = Some((id, Instant::now())),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}

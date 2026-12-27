@@ -391,6 +391,10 @@ impl Draft {
 pub(crate) fn microphone(mix: &Value) -> &'static str {
     if mix["levels"]["mute_all"] == true {
         "全场静音中，观众听不到节目声音。"
+    } else if super::input_mute::status(mix).is_some_and(|s| s.pending) {
+        "正在切换输入静音，请等待混音确认。"
+    } else if super::input_mute::status(mix).is_some_and(|s| s.locks().microphone) {
+        "节目麦克风的静音锁已启用，真人接管不会自动解除。"
     } else if mix["microphone"].is_null() {
         "本场未采集节目麦克风，接管不会打开麦克风。"
     } else if mix["levels"]["microphone"]["muted"] == true

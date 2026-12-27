@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.154 交付状态
+# Orange Streaming · 0.2.155 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.155 adds [input mute locks](input-mutes.md) for local productions. F3 in the independent studio mutes both programme inputs. The operator can also lock one input using the studio or room controls. Locks persist through live mix and device changes and end with the session. The room format and team schema 24 are unchanged.
 
 Version 0.2.154 lets an operator [set the media gain before returning to primary](team-media-fades.md#standby-and-transfer). The first primary frame can keep media silent, start a fade from zero or use the held level. This also applies to a replacement node. Older workers retain the plain return. Team schema 24 is unchanged.
 
