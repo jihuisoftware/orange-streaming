@@ -1,0 +1,436 @@
+{
+  "schema": 1,
+  "version": "0.2.121",
+  "revision": "6a133f4d2ceb92c8d37b3f9029e17112df924b73",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "One Windows x64 development PC. Synthetic scenes and sounds, disposable studio profiles, packaged workers, local FFmpeg receivers, local MP4 recording and native desktop controls. Physical devices, accounts, endurance, multi-node, install, upgrade and native macOS acceptance remain deferred.",
+  "sha256": {
+    "orange-avatar-worker.exe": "db6e764abbbdc45dc67d576232df21307da3e33c047aa2800a64eb0e7084261f",
+    "orange-media-worker.exe": "e6d5d5d2e86a1111915ea5cb8ae94e9ebded79b06cb0101c04e984a70dc5ae4f",
+    "portable.json": "eabbd565de0c680871e3fcb25166e87650545dbe182f9d4448bdd24eb28e7ae2",
+    "orange-team-server.exe": "a759f230ea5fc4d26f5813eaafd434c73e4223a12be5b8286190d387e790d8b7",
+    "OrangeStreaming-Node-0.2.121-x64.zip": "1a2546c04acf1fcf346a13bd6150638eec0778a57dbadb8b197d9e430c8fcc3f",
+    "OrangeStreaming-0.2.121-x64.msi": "d51bb09940fb1e7a5843b53e3fcbf8024d3df019aed500bd39459ed95e52a7d5",
+    "orange-streaming.exe": "c9b7157ee7576ad79045bcada28001d5a41010a94882daf0bc02250ae12c8ce6"
+  },
+  "example_sha256": {
+    "DawnCountdown.orange-scene": "7def14f76c0b9f3e93c803f6ee7a644d1bebabe62940df43f416b062ca96083c",
+    "landscape.png": "d0c5702ee690c3a466d6b236c0e74dfbe255060f2d64fa214e367173beddc5c7",
+    "portrait.png": "ac4ef7da16333cc16af6790afa05c2b81f663f7d51b1f0f93ad9a0ad7fd318c2"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 642,
+      "failed": 0,
+      "ignored": 203
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "explicit_rust_tests": 8,
+    "interop": {
+      "passed": 3,
+      "filters": [
+        "timers::",
+        "transitions::motion::",
+        "media::fades::"
+      ]
+    },
+    "desktop": {
+      "passed": 5,
+      "filters": [
+        "production::tests::automatic::visible_countdown_can_be_selected_after_it_has_started",
+        "production::tests::rotation::finish::",
+        "production::tests::automatic::media_end_honours_both_trim_points_after_pause_and_background_reopen"
+      ]
+    }
+  },
+  "method": {
+    "clock": "Scene times in 48 kHz samples. A 400 ms incoming dissolve is included in each duration. Bind the four-second timer after the first second. The playlist then counts down three seconds and two seconds with explicit stop approval on its final entry.",
+    "images": "Two loopback receivers and one MP4 recording per rate. Use FFmpeg to decode to RGB at 320 x 180 or 180 x 320. Test the bright part of the progress bar relative to its full width and check that white changes to red for the final two seconds. Exclude each incoming dissolve. The nine counts correspond to 4, 3, 2, 1 then 3, 2, 1 then 2, 1 seconds remaining.",
+    "desktop": "Select a six-second countdown from the running programme after its first second, using the preload, review and confirmation buttons. Verify the exported journal and check that the completion message stays out of runtime status and diagnostics.",
+    "regressions": "Separate fixtures exercise the session end timer, consent reset, paused playlist, final recording closure, media trimming, motion and fades."
+  },
+  "summary": {
+    "decoded_frames": 1548,
+    "measured_timer_frames": 1287,
+    "blank_after_takes": 51,
+    "maximum_progress_bar_fraction_error": 0.005813953488372103
+  },
+  "timers": [
+    {
+      "armed_48k": 67200,
+      "automatic_trigger_48k": 195840,
+      "fps": 25,
+      "reason": "playlist_stop",
+      "receivers": [
+        {
+          "bar_width_px": 86,
+          "blank_after_automatic_take": 8,
+          "frames": 235,
+          "last_sample": 449280,
+          "max_bar_fraction_error": 0.005813953488372103,
+          "portrait": false,
+          "samples_per_reading": [
+            15,
+            25,
+            25,
+            25,
+            15,
+            25,
+            25,
+            15,
+            25
+          ]
+        },
+        {
+          "bar_width_px": 86,
+          "blank_after_automatic_take": 8,
+          "frames": 235,
+          "last_sample": 449280,
+          "max_bar_fraction_error": 0.005813953488372103,
+          "portrait": true,
+          "samples_per_reading": [
+            15,
+            25,
+            25,
+            25,
+            15,
+            25,
+            25,
+            15,
+            25
+          ]
+        }
+      ],
+      "recording": {
+        "bar_width_px": 86,
+        "blank_after_automatic_take": 8,
+        "frames": 235,
+        "last_sample": 449280,
+        "max_bar_fraction_error": 0.005813953488372103,
+        "portrait": false,
+        "samples_per_reading": [
+          15,
+          25,
+          25,
+          25,
+          15,
+          25,
+          25,
+          15,
+          25
+        ]
+      },
+      "round_trip": true,
+      "same_connections": true,
+      "stale_countdowns_rejected": true,
+      "starts_48k": [
+        3840,
+        211200,
+        355200
+      ],
+      "stop_48k": 451200
+    },
+    {
+      "armed_48k": 67200,
+      "automatic_trigger_48k": 195200,
+      "fps": 30,
+      "reason": "playlist_stop",
+      "receivers": [
+        {
+          "bar_width_px": 86,
+          "blank_after_automatic_take": 9,
+          "frames": 281,
+          "last_sample": 448000,
+          "max_bar_fraction_error": 0.005813953488372103,
+          "portrait": false,
+          "samples_per_reading": [
+            18,
+            30,
+            30,
+            30,
+            18,
+            30,
+            30,
+            18,
+            30
+          ]
+        },
+        {
+          "bar_width_px": 86,
+          "blank_after_automatic_take": 9,
+          "frames": 281,
+          "last_sample": 448000,
+          "max_bar_fraction_error": 0.005813953488372103,
+          "portrait": true,
+          "samples_per_reading": [
+            18,
+            30,
+            30,
+            30,
+            18,
+            30,
+            30,
+            18,
+            30
+          ]
+        }
+      ],
+      "recording": {
+        "bar_width_px": 86,
+        "blank_after_automatic_take": 9,
+        "frames": 281,
+        "last_sample": 448000,
+        "max_bar_fraction_error": 0.005813953488372103,
+        "portrait": false,
+        "samples_per_reading": [
+          18,
+          30,
+          30,
+          30,
+          18,
+          30,
+          30,
+          18,
+          30
+        ]
+      },
+      "round_trip": true,
+      "same_connections": true,
+      "stale_countdowns_rejected": true,
+      "starts_48k": [
+        3200,
+        209600,
+        353600
+      ],
+      "stop_48k": 449600
+    }
+  ],
+  "desktop_countdown": {
+    "events": [
+      {
+        "armed_48k": 117120,
+        "early": false,
+        "origin_version": 1,
+        "phase": "armed",
+        "revision": 1,
+        "sample_48k": 117120,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "countdown",
+          "layer": 1,
+          "seconds": 6
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 117120,
+        "early": false,
+        "origin_version": 1,
+        "phase": "triggered",
+        "revision": 1,
+        "sample_48k": 314880,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "countdown",
+          "layer": 1,
+          "seconds": 6
+        },
+        "triggered_48k": 314880
+      },
+      {
+        "armed_48k": 117120,
+        "early": false,
+        "origin_version": 1,
+        "phase": "applied",
+        "revision": 1,
+        "sample_48k": 314880,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "countdown",
+          "layer": 1,
+          "seconds": 6
+        },
+        "triggered_48k": 314880
+      }
+    ],
+    "recording_sealed": true,
+    "source_text_redacted": true,
+    "start_48k": 26880
+  },
+  "playlist_controls": {
+    "default_kept_live": true,
+    "disarmed": true,
+    "duplicate_rejected": true,
+    "final_hold_samples": 96000,
+    "paused": true,
+    "reason": "playlist_stop",
+    "recording_sealed": true,
+    "review_reset": true,
+    "stale_rejected": true,
+    "transition_samples": 19200,
+    "version": "0.2.121"
+  },
+  "session_timer_priority": {
+    "reason": "timer_stop",
+    "paused": true,
+    "recording_sealed": true
+  },
+  "playlist_end": [
+    {
+      "fps": 25,
+      "private": false,
+      "reason": "playlist_stop",
+      "trim_ms": [
+        220,
+        2143
+      ],
+      "stop": 316800,
+      "events": [
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "final_hold",
+        "stopping"
+      ],
+      "sealed": true
+    },
+    {
+      "fps": 30,
+      "private": false,
+      "reason": "playlist_stop",
+      "trim_ms": [
+        220,
+        2143
+      ],
+      "stop": 315200,
+      "events": [
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "final_hold",
+        "stopping"
+      ],
+      "sealed": true
+    },
+    {
+      "fps": 30,
+      "private": true,
+      "reason": "playlist_stop",
+      "trim_ms": [
+        220,
+        2143
+      ],
+      "stop": 315200,
+      "events": [
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "loading",
+        "ready",
+        "triggered",
+        "applied",
+        "final_hold",
+        "stopping"
+      ],
+      "sealed": true
+    }
+  ],
+  "media_end": [
+    {
+      "fps": 25,
+      "background": true,
+      "range": {
+        "end_ms": 3795,
+        "start_ms": 500
+      },
+      "skipped_frames": [
+        0,
+        0
+      ],
+      "same_connections": true,
+      "expected_switch_48k": 481920,
+      "triggered_48k": 481920
+    },
+    {
+      "fps": 30,
+      "background": true,
+      "range": {
+        "end_ms": 3795,
+        "start_ms": 500
+      },
+      "skipped_frames": [
+        0,
+        0
+      ],
+      "same_connections": true,
+      "expected_switch_48k": 484800,
+      "triggered_48k": 484800
+    }
+  ],
+  "motion": [
+    {
+      "fps": 25,
+      "same_connections": true,
+      "changed_key_rejected": true,
+      "max_edge_error_px": 0.6133333333333297
+    },
+    {
+      "fps": 30,
+      "same_connections": true,
+      "changed_key_rejected": true,
+      "max_edge_error_px": 0.6604444444444368
+    }
+  ],
+  "media_fades": [
+    {
+      "fps": 25,
+      "excerpt_ms": 2177,
+      "same_connections": true,
+      "max_luma_error": 8
+    },
+    {
+      "fps": 30,
+      "excerpt_ms": 2177,
+      "same_connections": true,
+      "max_luma_error": 9
+    }
+  ]
+}

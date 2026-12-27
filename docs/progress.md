@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.121 On-screen scene timers
+
+[Source 6a133f4](https://github.com/jihuisoftware/orange-streaming/commit/6a133f4d2ceb92c8d37b3f9029e17112df924b73) · [Operator guide and reproduction steps](scene-timers.md) · [Windows measurements and package hashes](evidence/windows-0.2.121-scene-timers.json)
+
+- The room and studio editors can add countdown or elapsed-time layers. The [one-minute waiting scene](../assets/templates/DawnCountdown.orange-scene) places a countdown on Orange Dawn. Digits and separators are rasterized before activation. A timer can change colour, show a progress bar and switch to a message, hide or stay at zero. Draft controls rehearse the timer without changing live output.
+- The first frame of each scene sets its clock. A preloaded take can follow a countdown already on air. Playlist holds and a separately approved final stop can use the same layer. A changed duration or unavailable countdown invalidates approval. Pausing the playlist leaves visible timers running. Imported lists do not grant permission to end a session.
+- At 25 and 30 fps the worker accepted the first timer trigger after more than a second had elapsed and switched exactly four seconds after scene entry. The next two scenes ran for three and two seconds, including each 400 ms incoming dissolve. The confirmed final stop occurred at the expected 48 kHz sample. The two loopback receivers and local MP4 retained the last picture at both rates. Of 1,548 decoded frames, 1,287 were checked for progress and warning colour. The largest bar width error was 0.59 percentage points or less. The desktop control test also selected a running six-second countdown and verified all three journal events without exporting the message text.
+- The default workspace suite passed 642 tests with 203 ignored. Eight selected native Rust tests and four Node tests passed separately. Regression checks covered media ends, keyframes, fades, final-stop consent and the independent session timer. Strict Clippy passed on Windows x64 and both Mac targets. The portable build, x64 MSI and node ZIP were generated and the portable and node contents verified. Real devices, accounts, endurance, physical multi-node, installer, upgrade and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.120 Scene layer motion
 
 [Source dc6cffb](https://github.com/jihuisoftware/orange-streaming/commit/dc6cffb287e1542ffe2cfb2795ed9f10c3a9658c) · [Controls, example frames and reproduction steps](layer-motion.md) · [Windows measurements and package hashes](evidence/windows-0.2.120-layer-motion.json)
