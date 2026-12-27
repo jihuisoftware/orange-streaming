@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.122 Live timer controls
+
+[Source efe85cc](https://github.com/jihuisoftware/orange-streaming/commit/efe85ccdae3294dd46e0103380a12061322c707b) · [Controls and local reproduction](live-timers.md) · [Windows results and package hashes](evidence/windows-0.2.122-live-timers.json)
+
+- The independent studio and Windows room controller can pause and resume one on-screen clock, reset it or adjust its reading. Changes affect the current scene visit only. The worker validates the session, scene, standby generation, revision and link. The journal and diagnostic export retain the applied frame and reading without the completion message.
+- An approved automatic take or final playlist stop follows the linked clock through a pause. Its position is locked until the operator removes the link. In both 25 and 30 fps tests, the clock held for 105,600 samples on each of two separate pauses. The other timer kept counting. Both the cut and final stop occurred at the predicted programme sample. The two receivers retained their connections.
+- The two local receivers and MP4 recordings yielded 1,641 decoded frames. The checker measured the visible progress bar on 1,584 frames, including 726 during linked pauses. Its largest error was below 0.39 percentage points. A classic room recording retained three timer edits. In the desktop test the worker kept a paused five-second countdown during background handoff and took the next scene exactly 240,000 samples after resume.
+- The default suite passed 646 tests with 206 ignored. Eleven selected native Rust tests and four Node tests passed separately. Formatting and strict Clippy passed on Windows x64 and both Mac targets. Generated the portable build, x64 MSI and node ZIP, checked the manifest and compared the node executables. Real devices, public accounts, endurance, physical multi-node, install, upgrade and native Mac acceptance remain deferred.
+
 ## 2026-12-27 · 0.2.121 On-screen scene timers
 
 [Source 6a133f4](https://github.com/jihuisoftware/orange-streaming/commit/6a133f4d2ceb92c8d37b3f9029e17112df924b73) · [Operator guide and reproduction steps](scene-timers.md) · [Windows measurements and package hashes](evidence/windows-0.2.121-scene-timers.json)
