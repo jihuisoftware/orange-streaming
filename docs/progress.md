@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.125 Resumable team scene transfers
+
+[Source d65ab1b](https://github.com/jihuisoftware/orange-streaming/commit/d65ab1b8e6dfbbecb2108f068bb1e641786255a5) · [Usage, protocol and reproduction](team-transfers.md) · [Windows measurements and hashes](evidence/windows-0.2.125-team-transfers.json)
+
+- Operators can pause and continue scene uploads and downloads within one desktop task. A lost upload reply triggers a check for the next byte or a committed version. The desktop checks resumed download ranges, the selected digest and final length before saving to a new file. Rehearsal imports share the retry path.
+- Uploads use 1 MiB parts and private temporary files tied to a member and team. The service rechecks publishing rights before committing. An idle upload can expire after ten minutes. A service restart can require resending the package. The original whole-file endpoints remain available.
+- On one Windows host the desktop controller paused a 14,400,651-byte synthetic scene at 2,097,152 bytes on upload and 2,064,384 bytes on download. Progress stayed fixed for 100 ms each time. Both directions resumed without restarting, and the saved package matched the original. A separate client recovered at byte 1,048,576 of 1,440,997. Tests covered a 35-byte read across two database chunks, denied access after demotion or revocation, corrupted data, cancellation and backup restore.
+- The workspace suite passed 668 tests with 208 ignored. All nine focused transfer tests passed again. The packaged team service passed the disposable PostgreSQL rehearsal. Six additional media tests and four Node tests passed. Formatting and strict Clippy passed for Windows x64 and both Mac targets. Built the portable directory, MSI and node ZIP and verified the portable manifest and matching node executables.
+- These tests used loopback connections and synthetic media. Production proxy behavior, sustained poor connectivity, maximum-size files, device and platform trials, physical multi-node recovery, installation, upgrade and native Mac checks remain open.
+
 ## 2026-12-27 · 0.2.124 Asset-free scene layouts
 
 [Source 610b424](https://github.com/jihuisoftware/orange-streaming/commit/610b424fed232a2e0287744746c18a40e2dbb3a9) · [Guide and receiver frames](asset-free-layouts.md) · [Three-scene example](../assets/templates/StudioSet.orange-layout) · [Windows measurements and hashes](evidence/windows-0.2.124-layouts.json)
