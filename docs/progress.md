@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.132 Scrolling text
+
+[Source 6fe382c](https://github.com/jihuisoftware/orange-streaming/commit/6fe382c9d49d859a77ed0d8034fb96e9a8006928) · [Guide and reproduction](scrolling-text.md) · [Windows measurements and hashes](evidence/windows-0.2.132-scrolling-text.json)
+
+- Add a scrolling announcement in the studio or Windows room editor, or enable scrolling on an existing text layer. Set the direction, speed, spacing, entry and background. A single pass clears the entire layer. Rehearsal uses the draft timeline. A layout export preserves the style while leaving the text to the recipient.
+- Tests checked sample boundaries, very long elapsed times, title compatibility, opposite directions, three resolutions, transparent pixels, overlapping layers, rotation, keyframes, room persistence and undo. The compositor reused its viewport and matched a full repaint.
+- The packaged Windows worker sent landscape and portrait RTMP to two local receivers while recording portrait video. Across 25 and 30 fps, FFmpeg decoded 1,047 frames in the scrolling tests. The largest spread in glyph displacement relative to packet time was 1.4 pixels against a 4 pixel limit. Both runs rejected a changed preload, preserved the connections, cleared the single pass and restarted scrolling on re-entry.
+- The workspace passed 730 tests with 219 ignored by default. Nine selected integration tests passed separately, covering scrolling, timers, keyframes, layouts, masks, trimmed subtitles and 2D, GLB and VRM overlays. Four Node tests and strict Clippy on Windows and both Mac targets passed. The portable manifest and node executables matched. MSI creation was checked. Installation, upgrades, real devices and channels, endurance, multi-host operation and native Mac migration remain pending.
+
 ## 2026-12-27 · 0.2.131 Reviewed catalogue updates
 
 [Source 702859e](https://github.com/jihuisoftware/orange-streaming/commit/702859e93db91b9cc42abd1d19f072cf2f757358) · [CSV workflow and reproduction](catalogue-updates.md) · [Windows measurements and hashes](evidence/windows-0.2.131-catalogue-updates.json)
