@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.136 Slideshow end conditions
+
+[Source c64c242](https://github.com/jihuisoftware/orange-streaming/commit/c64c242694d2f80f2ada509d06b84c41295f510f) · [Scheduling and reproduction](slideshow-automation.md) · [Windows measurements and hashes](evidence/windows-0.2.136-slideshow-automation.json)
+
+- The independent studio can follow a finite slideshow into a preloaded scene or advance a playlist. A separately approved final hold can stop all outputs. The control panel identifies the affected action and asks for confirmation when changing a linked slideshow. Saving a preset preserves the hold and excludes shutdown permission.
+- The desktop test cancelled a proposed jump, approved a second jump, reattached to a paused presentation and resumed with 900 ms left. The take occurred 23 frames later at 25 fps. Another test let a presentation expire during a playlist pause, cancelled shutdown, rejected a stale command and confirmed the recording continued.
+- At 25 and 30 fps the packaged worker followed a mid-show jump, an incoming dissolve, a playlist advance and a paused final set. FFmpeg decoded 1,677 video frames and checked the cadence of 2,865 audio packets across four local RTMP streams and two portrait MP4 recordings. Both runs reached the first frame boundary at or after each expected deadline. The last video packet preceded shutdown by exactly one frame. Both sessions ended with the recorded playlist stop reason.
+- The workspace passed 758 tests with 228 ignored by default. Twelve worker integration tests, three desktop integration tests and four Node tests passed separately. Formatting, strict Clippy on Windows and both Mac targets, portable verification and node executable comparisons passed. Physical devices, live accounts, sustained operation, physical nodes, installation, upgrades and native Mac migration remain open.
+
 ## 2026-12-27 · 0.2.135 Image slideshows
 
 [Source 93ed287](https://github.com/jihuisoftware/orange-streaming/commit/93ed2873309aa086f05837ebc9b7330f64793c15) · [Authoring and live controls](slideshows.md) · [Windows measurements and hashes](evidence/windows-0.2.135-slideshows.json)

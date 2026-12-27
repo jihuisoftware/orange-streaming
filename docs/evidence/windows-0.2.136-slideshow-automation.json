@@ -1,0 +1,293 @@
+{
+  "schema": 1,
+  "version": "0.2.136",
+  "revision": "c64c242694d2f80f2ada509d06b84c41295f510f",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host, generated PNG slides, local independent studio, packaged workers, test audio, loopback RTMP receivers and local recordings. Real devices, public accounts, sustained operation, multi-host operation, installation, upgrades, native Mac execution and migration remain pending.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 758,
+      "failed": 0,
+      "ignored": 228
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 15,
+      "interop": {
+        "passed": 12,
+        "filters": [
+          "slideshow::",
+          "timers::",
+          "transitions::motion::",
+          "live_text::",
+          "layouts::",
+          "effects::blackout::",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes"
+        ]
+      },
+      "desktop": {
+        "passed": 3,
+        "filters": [
+          "production::tests::automatic::slideshow::",
+          "live_timer_panel_survives_reattachment_and_resumes_a_frozen_take"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "OrangeStreaming-Node-0.2.136-x64.zip": "e9c2653abf38fc57ddb1b0b3060470fb3923fe1213c440018731c455240d9209",
+    "OrangeStreaming-0.2.136-x64.msi": "646e7bf823bb5dff02bf8f7ebd7df5a27b92be691bba36b5f5ba228d95d0787e",
+    "orange-media-worker.exe": "cab526217b2e986bb9926dccc14cb787a1e7cb6d6f408fcd8f2de886c6417cce",
+    "portable.json": "ba14d249525ddcfcf849015c5f59d572c11e8eafdb727fc9f101e5f566f913f5",
+    "orange-team-server.exe": "2b97e3b252898afefcd486d279355c73759ef5c4e641a7cd52dfa01a3f1dfbd3",
+    "orange-avatar-worker.exe": "bd998e5327f190ffeff1f56089b61a807727c030e66113b3fa76f21090e44ee6",
+    "orange-streaming.exe": "6609a58ecaf16fe12f1fd5ac77ae1d5b9e62e54182559817ffd26407866e7e57"
+  },
+  "method": "apps/media-worker/tests/interop/slide_end.rs checks automatic scene changes, playlist advance, the exact last frame, final shutdown and cancellation. apps/desktop/src/production/tests/slideshow.rs exercises the live confirmation panel and background handoff. The frame and audio packet totals cover the two scheduled presentation trials only.",
+  "automation": {
+    "outputs": [
+      "1280x720 local RTMP",
+      "720x1280 local RTMP",
+      "720x1280 local MP4"
+    ],
+    "clock_hz": 48000,
+    "durations_ms": [
+      1234,
+      715,
+      617
+    ],
+    "stages": [
+      "opening and intermission",
+      "first picture and dissolve",
+      "second picture held",
+      "automatic playback after resume",
+      "playlist opening with dissolve",
+      "manually held first page",
+      "manually held final page",
+      "restarted presentation including a pause"
+    ],
+    "measurement": "Decode every video frame, sample the central RGB pixel and compare against the independent packet clock and authored colours. Check cadence on both tracks. Compare first cut to 1332 ms after resume, next take to 2566 ms after entry and shutdown to 2566 ms after restart plus the manual pause. Round each decision up to a video frame.",
+    "frames": 1677,
+    "packets": 2865,
+    "max_rgb_error": 4,
+    "runs": [
+      {
+        "accepted_transports": 7,
+        "fps": 25,
+        "reason": "playlist_stop",
+        "receivers": [
+          {
+            "audio_packets": 484,
+            "frames": 258,
+            "last_sample": 493440,
+            "max_rgb_error": 4,
+            "portrait": false,
+            "stages": [
+              11,
+              25,
+              12,
+              34,
+              65,
+              9,
+              21,
+              81
+            ]
+          },
+          {
+            "audio_packets": 484,
+            "frames": 258,
+            "last_sample": 493440,
+            "max_rgb_error": 4,
+            "portrait": true,
+            "stages": [
+              11,
+              25,
+              12,
+              34,
+              65,
+              9,
+              21,
+              81
+            ]
+          }
+        ],
+        "recording": {
+          "audio_packets": 484,
+          "frames": 258,
+          "last_sample": 493440,
+          "max_rgb_error": 4,
+          "portrait": true,
+          "stages": [
+            11,
+            25,
+            12,
+            34,
+            65,
+            9,
+            21,
+            81
+          ]
+        },
+        "redacted": true,
+        "same_connections": true,
+        "stale_requests_rejected": true,
+        "times": {
+          "cut": 140160,
+          "entry": 157440,
+          "freeze": 359040,
+          "jump": 51840,
+          "last": 282240,
+          "manual": 299520,
+          "pause": 36480,
+          "release": 389760,
+          "restart": 339840,
+          "resume": 74880,
+          "start": 3840,
+          "stop": 495360
+        }
+      },
+      {
+        "accepted_transports": 7,
+        "fps": 30,
+        "reason": "playlist_stop",
+        "receivers": [
+          {
+            "audio_packets": 471,
+            "frames": 301,
+            "last_sample": 480000,
+            "max_rgb_error": 3,
+            "portrait": false,
+            "stages": [
+              12,
+              28,
+              14,
+              40,
+              77,
+              11,
+              24,
+              95
+            ]
+          },
+          {
+            "audio_packets": 471,
+            "frames": 301,
+            "last_sample": 480000,
+            "max_rgb_error": 3,
+            "portrait": true,
+            "stages": [
+              12,
+              28,
+              14,
+              40,
+              77,
+              11,
+              24,
+              95
+            ]
+          }
+        ],
+        "recording": {
+          "audio_packets": 471,
+          "frames": 301,
+          "last_sample": 480000,
+          "max_rgb_error": 3,
+          "portrait": true,
+          "stages": [
+            12,
+            28,
+            14,
+            40,
+            77,
+            11,
+            24,
+            95
+          ]
+        },
+        "redacted": true,
+        "same_connections": true,
+        "stale_requests_rejected": true,
+        "times": {
+          "cut": 134400,
+          "entry": 150400,
+          "freeze": 348800,
+          "jump": 48000,
+          "last": 273600,
+          "manual": 291200,
+          "pause": 35200,
+          "release": 377600,
+          "restart": 329600,
+          "resume": 70400,
+          "start": 3200,
+          "stop": 481600
+        }
+      }
+    ],
+    "desk": {
+      "actions": [
+        {
+          "action": {
+            "kind": "jump",
+            "page": 2
+          },
+          "applied": true,
+          "layer": 1,
+          "link": {
+            "kind": "automatic",
+            "revision": 1
+          },
+          "page": 2,
+          "paused": true,
+          "revision": 1,
+          "sample_48k": 69120,
+          "total": 2,
+          "version": 1
+        },
+        {
+          "action": {
+            "kind": "resume"
+          },
+          "applied": true,
+          "layer": 1,
+          "link": {
+            "kind": "automatic",
+            "revision": 1
+          },
+          "page": 2,
+          "paused": false,
+          "revision": 2,
+          "sample_48k": 90240,
+          "total": 2,
+          "version": 1
+        }
+      ],
+      "cancelled_review_excluded": true,
+      "paused_remaining_ms": 900,
+      "redacted": true,
+      "reopened": true,
+      "triggered_48k": 134400
+    },
+    "disarm": {
+      "continued_ms": 320,
+      "expired_while_paused": true,
+      "keep_live": true,
+      "recording_sealed": true,
+      "stale_edit_rejected": true
+    }
+  }
+}
