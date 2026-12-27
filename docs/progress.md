@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.130 Explicit sources for viewer answers
+
+[Source 73f82cd](https://github.com/jihuisoftware/orange-streaming/commit/73f82cddb6a6f4409f689a24254b664aa4cea222) · [Operator controls and reproduction](answer-sources.md) · [Windows measurements and hashes](evidence/windows-0.2.130-answer-sources.json)
+
+- In the independent studio an operator can select one to three approved products or knowledge entries for a single pending comment. The worker checks the selection against its frozen launch catalogue. The local model receives the chosen titles and facts without other catalogue matches or prior dialogue. The manual path keeps the question on the desk. Both paths require approval before speech.
+- The operator can compare the question, facts and draft during review. Completed sessions resolve the chosen entries against the original rundown. Diagnostic exports omit the source mapping and the content. Regression tests covered a changed entry, withdrawals, reconnects, a presenter change, stale acknowledgement data and cross-question isolation.
+- A synthetic question matched the wrong product by alias. With two sources selected, local Gemma 4 26B returned the intended product and price and omitted the conflicting product and price. The warm model draft took 4532 ms for this sample. The manual editor was ready in 45 ms. Neither figure measures speech latency. Both loopback receivers and the local recording were silent in the preapproval windows and contained audio after approval. Neither turn entered conversation memory.
+- The default suite passed 713 tests with 217 ignored. Seven additional studio integration tests and four Node tests passed. Formatting and strict Clippy passed for Windows x64 and both Mac targets. Built the portable package, MSI and node ZIP and verified the manifest and matching node executables. These tests used simulated provider events and local recordings. Live channels, general model accuracy, real devices, long sessions, physical nodes, installation, upgrades and native Mac acceptance remain open.
+
 ## 2026-12-27 · 0.2.129 Instant replay across recording splits
 
 [Source e0ac3f5](https://github.com/jihuisoftware/orange-streaming/commit/e0ac3f5c4cdb21ec8fca5d11addbb58671e792b5) · [Controls and local reproduction](instant-replay.md) · [Windows measurements and hashes](evidence/windows-0.2.129-instant-replay.json)

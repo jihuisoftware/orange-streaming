@@ -1,0 +1,357 @@
+{
+  "schema": 1,
+  "version": "0.2.130",
+  "revision": "73f82cddb6a6f4409f689a24254b664aa4cea222",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "ollama": "0.40.18"
+  },
+  "scope": "Windows x64 development host, isolated studio profiles, simulated YouTube and Twitch chat events, packaged media and avatar workers, two FFmpeg loopback receivers, local recording, Mandarin synthesis and an installed local model. No real platform authorization, viewer, microphone, physical nodes, endurance, installation, upgrade or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 713,
+      "failed": 0,
+      "ignored": 217
+    },
+    "focused_reruns": 7,
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 7,
+      "filters": [
+        "production::chat::tests::studio::manual::picked::",
+        "production::chat::tests::studio::manual::selected_comment_to_manual_review_speech_and_archive",
+        "production::chat::tests::studio::manual::losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+        "production::chat::tests::studio::selected_comment_to_approved_voice_and_history",
+        "production::chat::tests::studio::twitch_selected_comment_to_approved_voice_and_history",
+        "production::chat::tests::studio::dual::concurrent_rooms_keep_moderation_and_recorded_origins_separate"
+      ]
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "eb6418c96b2f31f0d5e67eae083bcd6dd3b5f6f35242c0fda6dd2244dadfc972",
+    "orange-media-worker.exe": "4adebee55cdc398cbc64949274ed72030d4c833b8dd1443a6593c41fc2e02511",
+    "portable.json": "5c8931b28286abf6aec541fbc7ce577db002906a009fdb8abc3423eaef07cc87",
+    "orange-team-server.exe": "7d053e2c03665654fd3510213ed44bcbc132956caa868424a5fc4e5bcd7519a0",
+    "OrangeStreaming-Node-0.2.130-x64.zip": "3dae61709ab6c3c8c454f28b9d6acbfcf0517261b5db64799ecd299f40c2e7eb",
+    "OrangeStreaming-0.2.130-x64.msi": "775cc25f37a35de8b0fc6b6c0a4a5697249b1236cec1f78ca61c67abda4dea89",
+    "orange-streaming.exe": "abd5eb7593fe9450cdc157aae312cb451a2984f47d862bfc5e838fca59a84c6d"
+  },
+  "model": {
+    "name": "gemma4:26b",
+    "threads": 12,
+    "context_tokens": 4096
+  },
+  "method": [
+    "Prepared a synthetic catalogue containing one draft, an approved decoy whose alias matches the question, a different approved product and a policy. The request with a modified fact was rejected before claiming the first selection.",
+    "Used the desktop controls to select the product and policy for one question. The manual fixture chose the approved script. The model fixture required the selected name and price and rejected the conflicting name or price. Neither mode appended an item to conversation memory.",
+    "The review screen showed the original question and both selected facts. The fixture waited for operator approval, then independently decoded landscape and portrait receivers and the local recording in that order. The audio checks use separate windows before and after the reported speech start.",
+    "Checked the stored selection against the frozen rundown. Checked diagnostic exports for identifying fields and catalogue material. Local ephemeral files and prompts are excluded here. A model sample cannot establish general factual accuracy.",
+    "Draft time is the interval between initiating submission and receiving the reviewable draft, including UI and polling. It does not measure speech latency. Voice start is on the 48 kHz programme clock."
+  ],
+  "selected": {
+    "fixture": "A question without an item name. The selected product costs 39 and the matching but unselected product costs 78. The model test asserts that the reply includes the selected title and amount and excludes the conflicting product and amount.",
+    "output_order": [
+      "landscape_receiver",
+      "portrait_receiver",
+      "local_recording"
+    ],
+    "model": {
+      "approval_required": true,
+      "conflicting_alias_excluded": true,
+      "draft_ms": 4532,
+      "memory_turns": 0,
+      "method": "model",
+      "original_and_facts_displayed": true,
+      "outputs": [
+        {
+          "approved_peak": 23040,
+          "frames": 226,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 23040,
+          "frames": 226,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 23040,
+          "frames": 226,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "redaction_checked": true,
+      "selected_count": 2,
+      "stale_material_denied": true,
+      "target": 2,
+      "voice_at_48k": 276480,
+      "warm_ms": 25
+    },
+    "operator": {
+      "approval_required": true,
+      "conflicting_alias_excluded": true,
+      "draft_ms": 45,
+      "memory_turns": 0,
+      "method": "operator",
+      "original_and_facts_displayed": true,
+      "outputs": [
+        {
+          "approved_peak": 23564,
+          "frames": 133,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 23564,
+          "frames": 133,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 23564,
+          "frames": 133,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "redaction_checked": true,
+      "selected_count": 2,
+      "stale_material_denied": true,
+      "target": 1,
+      "voice_at_48k": 57600,
+      "warm_ms": 0
+    }
+  },
+  "regression": {
+    "concurrent_chats": {
+      "connections": [
+        2,
+        1
+      ],
+      "contract": "loopback",
+      "events": [
+        {
+          "approved": false,
+          "number": 1,
+          "state": "rejected",
+          "target": 1
+        },
+        {
+          "approved": false,
+          "number": 2,
+          "state": "cancelled",
+          "target": 2
+        },
+        {
+          "approved": true,
+          "number": 3,
+          "state": "finished",
+          "target": 1
+        }
+      ],
+      "initial_pending": 4,
+      "late_removal_isolated": true,
+      "model_warm_ms": 17050,
+      "one_authorization_revoked_while_other_in_review": true,
+      "os": "windows",
+      "platform_viewer_unchecked": true,
+      "platforms": [
+        "youtube",
+        "twitch"
+      ],
+      "private_fields_excluded": true,
+      "programme": {
+        "samples": 210722,
+        "start_sample_48k": 595200
+      },
+      "recording": {
+        "approved_peak": 14288,
+        "frames": 446,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      "review_totals": {
+        "completed_approved": 1,
+        "controlled_reviewed": 1,
+        "platform_picture_and_full_reply": 0,
+        "platform_reviewed": 0,
+        "selections": 3
+      },
+      "same_message_ids": true,
+      "simultaneous_rooms": 2,
+      "skipped_frames": [
+        0,
+        0
+      ],
+      "speech_at": 595200,
+      "tall": {
+        "approved_peak": 14288,
+        "frames": 446,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      "version": "0.2.130",
+      "wide": {
+        "approved_peak": 14288,
+        "frames": 446,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      "wrong_source_refused": true
+    },
+    "selected_output_loss": {
+      "approved_then_cancelled": true,
+      "desk_withdrawal_sent": false,
+      "duplicate_idempotent": true,
+      "healthy": {
+        "final_half_second_peak": 0,
+        "samples": 192512,
+        "voice_peak": 10119
+      },
+      "healthy_connection_unchanged": true,
+      "os": "windows",
+      "recording": {
+        "final_half_second_peak": 0,
+        "samples": 192512,
+        "voice_peak": 10119
+      },
+      "silenced_sample_48k": 92160,
+      "stale_commands_rejected": true,
+      "version": "0.2.130"
+    },
+    "manual": {
+      "answers": [
+        "cancelled",
+        "rejected",
+        "finished"
+      ],
+      "approved_replay_candidates": 1,
+      "lost": 0,
+      "memory_turns": 0,
+      "model_configured": false,
+      "operator_review_required": true,
+      "os": "windows",
+      "outputs": [
+        {
+          "approved_peak": 14296,
+          "frames": 173,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 14296,
+          "frames": 173,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 14296,
+          "frames": 173,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "programme": {
+        "samples": 212640,
+        "start_sample_48k": 69120
+      },
+      "redaction_checked": true,
+      "retries": 0,
+      "simulated_chat_inputs": 2,
+      "stale_review_rejected": true,
+      "version": "0.2.130"
+    },
+    "automatic": [
+      {
+        "approvals": 1,
+        "contract": "loopback",
+        "live_decode": {
+          "approved_peak": 14294,
+          "frames": 315,
+          "preapproval_peak": 0
+        },
+        "model_warm_ms": 25,
+        "os": "windows",
+        "output": {
+          "approved_peak": 14294,
+          "frames": 325,
+          "preapproval_peak": 0
+        },
+        "platform": "youtube",
+        "platform_status": "simulated_live",
+        "platform_viewer_unchecked": true,
+        "private_fields_excluded": true,
+        "recording": {
+          "approved_peak": 14294,
+          "frames": 325,
+          "preapproval_peak": 0
+        },
+        "selections": 2,
+        "speech_at": 359040,
+        "stream_connection": 1,
+        "version": "0.2.130",
+        "viewer": "controlled_receiver",
+        "withdrawn": 1
+      },
+      {
+        "approvals": 1,
+        "contract": "loopback",
+        "live_decode": {
+          "approved_peak": 14220,
+          "frames": 282,
+          "preapproval_peak": 0
+        },
+        "model_warm_ms": 25,
+        "os": "windows",
+        "output": {
+          "approved_peak": 14220,
+          "frames": 292,
+          "preapproval_peak": 0
+        },
+        "platform": "twitch",
+        "platform_status": "simulated_live",
+        "platform_viewer_unchecked": true,
+        "private_fields_excluded": true,
+        "recording": {
+          "approved_peak": 14220,
+          "frames": 292,
+          "preapproval_peak": 0
+        },
+        "selections": 2,
+        "speech_at": 320640,
+        "stream_connection": 1,
+        "version": "0.2.130",
+        "viewer": "controlled_receiver",
+        "withdrawn": 1
+      }
+    ]
+  }
+}
