@@ -96,6 +96,10 @@ Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-str
 - 缺少采集绑定、角色或媒体预览时，选择「导出场景模板」。所有引用的原始图片和音视频仍要通过内容校验，隐藏图层也会打包。保存到新文件名，不覆盖原包。包内保留角色摘要，另行移交有权分发的角色包。
 - 导入后，设备位置显示占位。没有授权时不会自动采集其他来源。请在播出电脑重新选择摄像头、显示器、窗口和角色，核对音轨、字体、素材播放和两个画幅，再用直播中控开播。导入独立草稿不改变正在播出的场景。
 
+## 只移交布局
+
+点「纯布局…」可以[只导出场景设计](asset-free-layouts.md)，不传原始文件、角色摘要和文案。接收端勾选场景，核对排版并填入本机内容。完整场景包和房间包仍会携带原始素材。
+
 ## 房间移交
 
 **随房间移交轮播**　独立工作台会预选「包含本房间保存的轮播」。展开清单可核对顺序、轮数和等待条件。编辑中未保存的修改不会打包。已保存的版本与场景内容不一致时，面板会提示本次不包含轮播。需要一起移交时，先回到「录制与推流 → 场景轮播」核对并保存，再重新打开导出面板。
@@ -185,7 +189,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.123/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.124/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

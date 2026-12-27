@@ -14,6 +14,7 @@ pub(crate) use capture::on_air_health;
 pub(super) use capture::timing_status;
 mod effects;
 mod host;
+mod layouts;
 mod masks;
 mod media;
 mod motion;
@@ -299,7 +300,8 @@ impl Editor {
         // An offline template can travel without local devices or a matching actor.
         // ImageStore rechecks all assets on export. Airing still requires ready().
         let exportable = self.saved == self.deck && self.deck.current().validate().is_ok();
-        self.media.bundles(ui, &mut self.deck, exportable, ready);
+        self.media
+            .bundles(ui, &mut self.deck, exportable, ready, &self.host);
         let count = self
             .deck
             .scenes

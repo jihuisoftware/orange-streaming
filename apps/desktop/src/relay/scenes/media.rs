@@ -36,6 +36,7 @@ enum Transfer {
 /// At most one decode at a time. A slow load for the previous selection
 /// cannot attach a texture to a different scene.
 pub(super) struct Media {
+    pub(super) layouts: super::layouts::Panel,
     players: Players,
     review: review::Review,
     trim: trim::Editor,
@@ -58,6 +59,7 @@ pub(super) struct Media {
 impl Media {
     pub fn new(store: Load<ImageStore>) -> Self {
         Self {
+            layouts: Default::default(),
             players: Players::default(),
             review: Default::default(),
             trim: Default::default(),
@@ -79,10 +81,10 @@ impl Media {
         }
     }
     pub fn transferring(&self) -> bool {
-        self.import.is_some() || self.transfer.is_some()
+        self.import.is_some() || self.transfer.is_some() || self.layouts.active()
     }
     pub fn busy(&self) -> bool {
-        self.import.is_some() || self.loading.is_some() || self.transfer.is_some()
+        self.transferring() || self.loading.is_some()
     }
     pub(super) fn transfer_with(
         &mut self,
@@ -119,7 +121,14 @@ impl Media {
             ctx.request_repaint();
         });
     }
-    pub fn bundles(&mut self, ui: &mut egui::Ui, deck: &mut Deck, exportable: bool, ready: bool) {
+    pub fn bundles(
+        &mut self,
+        ui: &mut egui::Ui,
+        deck: &mut Deck,
+        exportable: bool,
+        ready: bool,
+        host: &super::host::Host,
+    ) {
         if let Some(rx) = &self.transfer {
             let result = match rx.try_recv() {
                 Ok(value) => value,
@@ -231,6 +240,12 @@ impl Media {
                         .save_file()
                 });
             }
+            if !self.layouts.active() {
+                ui.add_enabled_ui(!self.busy(), |ui| {
+                    ui.toggle_value(&mut self.layouts.open, "纯布局…")
+                        .on_hover_text("只分享排版，不带原始素材和文案。可用本机内容填入。");
+                });
+            }
             if deck.current().mask_count() > 0 {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
@@ -241,7 +256,9 @@ impl Media {
                 );
             }
             if exportable && !ready && !self.busy() {
-                ui.weak("可保存布局与素材。开播前仍需在目标电脑核对采集来源、角色版本和媒体播放。");
+                ui.weak(
+                    "导出场景模板仍包含原始素材。只需排版请选「纯布局…」。移交后请核对来源和角色。",
+                );
             }
             if !self.notice.is_empty() {
                 ui.weak(&self.notice);
@@ -250,6 +267,20 @@ impl Media {
                 }
             }
         });
+        if self.layouts.show(
+            ui,
+            deck,
+            exportable
+                && self.import.is_none()
+                && self.transfer.is_none()
+                && self.loading.is_none(),
+            self.store.clone(),
+            host,
+        ) {
+            self.reload = true;
+            self.import_error = None;
+            self.notice.clear();
+        }
     }
     pub fn pick(&mut self, ctx: &egui::Context, scene: u32, layer: Option<u32>) {
         self.import_with(ctx, scene, layer, || {

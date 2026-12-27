@@ -224,6 +224,8 @@
 
 **0.2.123** · [Source masks](source-masks.md) cover selected regions in preview, recording and native composition. They travel with a layer and follow crop, rotation, motion and canvas changes. They do not change original assets. Verification on physical sources remains open.
 
+**0.2.124** · [Asset-free layouts](asset-free-layouts.md) let creators exchange one or more scene designs without the original media, copy, asset identities or device bindings. The recipient chooses local replacements and checks both layouts before taking the new scenes live. Native Mac migration remains unverified.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

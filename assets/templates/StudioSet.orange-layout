@@ -1,0 +1,913 @@
+{
+  "version": 1,
+  "slots": [
+    "text",
+    "image",
+    "video",
+    "subtitles",
+    "presenter",
+    "text"
+  ],
+  "scenes": [
+    {
+      "background": [
+        20,
+        35,
+        50
+      ],
+      "layers": [
+        {
+          "source": {
+            "kind": "solid",
+            "rgb": [
+              35,
+              60,
+              76
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 618,
+              "y": 0,
+              "w": 382,
+              "h": 1000
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 470
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "solid",
+            "rgb": [
+              252,
+              142,
+              79
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 618,
+              "y": 0,
+              "w": 12,
+              "h": 1000
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 0,
+              "y": 460,
+              "w": 1000,
+              "h": 10
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "text",
+            "slot": 1,
+            "size": 95,
+            "rgb": [
+              255,
+              242,
+              223
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 72,
+              "y": 275,
+              "w": 490,
+              "h": 192
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 84,
+              "y": 535,
+              "w": 830,
+              "h": 122
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false,
+          "motion": {
+            "landscape": {
+              "start_opacity": 0,
+              "repeat": "once",
+              "keys": [
+                {
+                  "at_ms": 900,
+                  "bounds": {
+                    "x": 72,
+                    "y": 220,
+                    "w": 490,
+                    "h": 192
+                  },
+                  "opacity": 100,
+                  "interpolation": "smooth"
+                }
+              ]
+            },
+            "portrait": {
+              "start_opacity": 0,
+              "repeat": "once",
+              "keys": [
+                {
+                  "at_ms": 900,
+                  "bounds": {
+                    "x": 84,
+                    "y": 503,
+                    "w": 830,
+                    "h": 122
+                  },
+                  "opacity": 100,
+                  "interpolation": "smooth"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "source": {
+            "kind": "image",
+            "slot": 2,
+            "stretch": false
+          },
+          "landscape": {
+            "bounds": {
+              "x": 678,
+              "y": 230,
+              "w": 260,
+              "h": 540
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 9
+            }
+          },
+          "portrait": {
+            "bounds": {
+              "x": 210,
+              "y": 50,
+              "w": 580,
+              "h": 360
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 9
+            }
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "timer",
+            "countdown": 60,
+            "size": 130,
+            "rgb": [
+              243,
+              245,
+              239
+            ],
+            "warning_seconds": 10,
+            "warning_rgb": [
+              252,
+              142,
+              79
+            ],
+            "bar": true,
+            "finish": {
+              "kind": "zero"
+            }
+          },
+          "landscape": {
+            "bounds": {
+              "x": 65,
+              "y": 493,
+              "w": 380,
+              "h": 253
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 70,
+              "y": 682,
+              "w": 640,
+              "h": 172
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        }
+      ]
+    },
+    {
+      "background": [
+        20,
+        35,
+        50
+      ],
+      "layers": [
+        {
+          "source": {
+            "kind": "solid",
+            "rgb": [
+              35,
+              60,
+              76
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 30,
+              "y": 148,
+              "w": 713,
+              "h": 711
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 4
+            }
+          },
+          "portrait": {
+            "bounds": {
+              "x": 36,
+              "y": 154,
+              "w": 928,
+              "h": 345
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 4
+            }
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "media",
+            "slot": 3,
+            "video": true,
+            "repeat": true,
+            "stretch": false,
+            "hide_at_end": false,
+            "fades": {
+              "audio": {
+                "in_ms": 200,
+                "out_ms": 250
+              }
+            },
+            "sends": {
+              "stream": true,
+              "recording": true,
+              "monitor": true
+            },
+            "captions": {
+              "slot": 4,
+              "landscape": {
+                "centre": 85,
+                "size": 35,
+                "visible": true
+              },
+              "portrait": {
+                "centre": 78,
+                "size": 30,
+                "visible": true
+              }
+            }
+          },
+          "landscape": {
+            "bounds": {
+              "x": 39,
+              "y": 157,
+              "w": 695,
+              "h": 693
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 4
+            }
+          },
+          "portrait": {
+            "bounds": {
+              "x": 52,
+              "y": 167,
+              "w": 896,
+              "h": 318
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 4
+            }
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "image",
+            "slot": 2,
+            "stretch": false
+          },
+          "landscape": {
+            "bounds": {
+              "x": 49,
+              "y": 32,
+              "w": 62,
+              "h": 95
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 63,
+              "y": 50,
+              "w": 109,
+              "h": 73
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "text",
+            "slot": 1,
+            "size": 46,
+            "rgb": [
+              255,
+              242,
+              223
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 129,
+              "y": 38,
+              "w": 620,
+              "h": 83
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 201,
+              "y": 42,
+              "w": 712,
+              "h": 90
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "presenter",
+            "slot": 5
+          },
+          "landscape": {
+            "bounds": {
+              "x": 740,
+              "y": 185,
+              "w": 244,
+              "h": 670
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 108,
+              "y": 487,
+              "w": 784,
+              "h": 406
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false,
+          "motion": {
+            "landscape": {
+              "start_opacity": 0,
+              "repeat": "once",
+              "keys": [
+                {
+                  "at_ms": 600,
+                  "bounds": {
+                    "x": 740,
+                    "y": 155,
+                    "w": 244,
+                    "h": 670
+                  },
+                  "opacity": 100,
+                  "interpolation": "smooth"
+                }
+              ]
+            },
+            "portrait": {
+              "start_opacity": 0,
+              "repeat": "once",
+              "keys": [
+                {
+                  "at_ms": 600,
+                  "bounds": {
+                    "x": 108,
+                    "y": 486,
+                    "w": 784,
+                    "h": 406
+                  },
+                  "opacity": 100,
+                  "interpolation": "smooth"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "source": {
+            "kind": "solid",
+            "rgb": [
+              252,
+              142,
+              79
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 44,
+              "y": 910,
+              "w": 920,
+              "h": 11
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 50
+            }
+          },
+          "portrait": {
+            "bounds": {
+              "x": 70,
+              "y": 912,
+              "w": 860,
+              "h": 10
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 50
+            }
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        }
+      ]
+    },
+    {
+      "background": [
+        20,
+        35,
+        50
+      ],
+      "layers": [
+        {
+          "source": {
+            "kind": "solid",
+            "rgb": [
+              35,
+              60,
+              76
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 365
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 400
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "solid",
+            "rgb": [
+              252,
+              142,
+              79
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 0,
+              "y": 355,
+              "w": 1000,
+              "h": 10
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 0,
+              "y": 390,
+              "w": 1000,
+              "h": 10
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "image",
+            "slot": 2,
+            "stretch": false
+          },
+          "landscape": {
+            "bounds": {
+              "x": 404,
+              "y": 92,
+              "w": 192,
+              "h": 333
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 8
+            }
+          },
+          "portrait": {
+            "bounds": {
+              "x": 314,
+              "y": 230,
+              "w": 372,
+              "h": 230
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true,
+            "effects": {
+              "radius": 8
+            }
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        },
+        {
+          "source": {
+            "kind": "text",
+            "slot": 6,
+            "size": 104,
+            "rgb": [
+              255,
+              242,
+              223
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 188,
+              "y": 512,
+              "w": 632,
+              "h": 170
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 88,
+              "y": 525,
+              "w": 824,
+              "h": 130
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false,
+          "motion": {
+            "landscape": {
+              "start_opacity": 0,
+              "repeat": "once",
+              "keys": [
+                {
+                  "at_ms": 900,
+                  "bounds": {
+                    "x": 188,
+                    "y": 486,
+                    "w": 632,
+                    "h": 170
+                  },
+                  "opacity": 100,
+                  "interpolation": "smooth"
+                }
+              ]
+            },
+            "portrait": {
+              "start_opacity": 0,
+              "repeat": "once",
+              "keys": [
+                {
+                  "at_ms": 900,
+                  "bounds": {
+                    "x": 88,
+                    "y": 491,
+                    "w": 824,
+                    "h": 130
+                  },
+                  "opacity": 100,
+                  "interpolation": "smooth"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "source": {
+            "kind": "text",
+            "slot": 1,
+            "size": 42,
+            "rgb": [
+              248,
+              153,
+              101
+            ]
+          },
+          "landscape": {
+            "bounds": {
+              "x": 190,
+              "y": 711,
+              "w": 620,
+              "h": 76
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "portrait": {
+            "bounds": {
+              "x": 92,
+              "y": 685,
+              "w": 818,
+              "h": 94
+            },
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "w": 1000,
+              "h": 1000
+            },
+            "opacity": 100,
+            "visible": true
+          },
+          "video_delay_ms": 0,
+          "locked": false
+        }
+      ]
+    }
+  ]
+}

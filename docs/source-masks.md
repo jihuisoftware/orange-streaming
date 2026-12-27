@@ -4,6 +4,8 @@ Orange Streaming 0.2.123 can cover part of a window, display, camera feed, still
 
 **Original files remain readable.** The mask replaces pixels during composition. Scene bundles, room packages, backups and team downloads can contain the entire original file, including material outside a crop or under a mask. Check the final recording before sharing it. Avoid sending the original or a portable package if the recipient should not see that content.
 
+To share just the design without the original files or wording, export an [asset-free layout](asset-free-layouts.md). Review the mask positions again after filling each slot.
+
 ## In the studio or a Windows room
 
 1. Select an unlocked source in the draft. Expand **局部遮挡**. If something private is already on air, use the emergency standby control first. Editing a draft does not change the live programme or anything already sent.
@@ -40,7 +42,7 @@ The editor converts a preview drag through the fitted output rectangle, orientat
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.123/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.124/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 cargo test --locked --workspace --test interop -- effects::blackout:: --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- a_verified_local_video_provides_the_first_frame_on_both_canvases --ignored --test-threads=1 --nocapture

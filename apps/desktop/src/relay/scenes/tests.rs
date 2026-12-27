@@ -391,6 +391,45 @@ fn selecting_a_logical_capture_layer_requires_explicit_binding() {
 }
 
 #[test]
+fn layout_review_blocks_a_take_and_adding_a_set_is_undoable() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|v| v.animation_time = 0.);
+    let before = ui.store.scenes().unwrap();
+    ui.click("纯布局…");
+    ui.click("试用三场布局");
+    assert!(ui.editor.pending() && ui.editor.ready().is_none());
+    ui.click("取消套用");
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    ui.click("套用当前布局…");
+    ui.click("确认追加所选场景");
+    ui.settle_media();
+    let added = ui.store.scenes().unwrap();
+    assert_eq!(added.scenes.len(), 3);
+    assert!(!added.current().tone);
+    assert_eq!(added.current().layers, before.current().layers);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), before);
+    ui.click("重做");
+    assert_eq!(ui.store.scenes().unwrap(), added);
+
+    // Omit all replaceable content. Skipping the video also drops its
+    // subtitle prompt. The three independent scenes are one history step.
+    ui.click("试用三场布局");
+    for _ in 0..5 {
+        ui.click("跳过此项");
+    }
+    ui.click("确认追加所选场景");
+    for _ in 0..4 {
+        ui.draw(vec![]);
+    }
+    let group = ui.store.scenes().unwrap();
+    assert_eq!(group.scenes.len(), 6);
+    assert_eq!(group.current().countdowns().next().unwrap().1, 60);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), added);
+}
+
+#[test]
 fn canvas_blackout_is_one_edit_and_does_not_move_or_rewrite_the_source() {
     let mut ui = Ui::new();
     ui.ctx.style_mut(|s| s.animation_time = 0.);

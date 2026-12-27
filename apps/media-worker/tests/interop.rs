@@ -17,6 +17,8 @@ mod host;
 #[cfg(windows)]
 #[path = "interop/latency.rs"]
 mod latency;
+#[path = "interop/layouts.rs"]
+mod layouts;
 #[path = "interop/lease.rs"]
 mod lease;
 #[path = "interop/listening.rs"]

@@ -31,6 +31,9 @@ impl Host {
         self.frame = None;
         self.last = None;
     }
+    pub(super) fn layout_choice(&self) -> Option<(&str, &str)> {
+        self.digest().map(|id| (id, self.name.as_str()))
+    }
     fn digest(&self) -> Option<&str> {
         self.selected.as_ref()?.content_digest().ok()
     }
