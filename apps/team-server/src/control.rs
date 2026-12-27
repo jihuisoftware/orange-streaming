@@ -129,6 +129,9 @@ pub async fn enqueue(
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
     if kind == "interrupt" || kind == "scene_switch" {
+        tx.execute("DELETE FROM os_chat_reply_drafts WHERE schedule=$1", &[&id])
+            .await
+            .map_err(|_| DB)?;
         tx.execute("UPDATE os_live_cues SET state='cancelled',payload=NULL WHERE schedule=$1 AND state='queued'",&[&id]).await.map_err(|_|DB)?;
     }
     let pending: i64 = tx
@@ -335,11 +338,22 @@ pub async fn next(
         }
     }
     acknowledge(tx, id, generation, ack).await?;
+    if status["state"] == "finished"
+        && let Some(receipt) = status["team_reply"].as_i64()
+    {
+        tx.execute("WITH done AS (UPDATE os_live_cues SET reply_finished=true
+           WHERE id=$1 AND schedule=$2 AND generation=$3 AND kind='comment_reply'
+             AND NOT reply_finished AND state IN ('claimed','accepted','unconfirmed') RETURNING creator)
+           INSERT INTO os_events(team,member,action,subject,detail)
+           SELECT s.team,d.creator,'reply_finished',s.id,$1::bigint::text FROM os_schedules s CROSS JOIN done d WHERE s.id=$2",
+           &[&receipt,&id,&generation]).await?;
+    }
     tx.execute("UPDATE os_live_cues SET state='expired',payload=NULL WHERE schedule=$1 AND state='queued' AND expires<=clock_timestamp()",&[&id]).await?;
     tx.execute("UPDATE os_live_cues SET state='unconfirmed' WHERE schedule=$1 AND state='claimed' AND expires+interval '2 seconds'<=clock_timestamp()",&[&id]).await?;
     let pending=tx.query_opt(
         "SELECT q.id,q.payload::text,m.active AND m.role IN ('admin','operator'),
-            EXISTS(SELECT 1 FROM os_chat_messages c WHERE c.schedule=q.schedule AND c.cue=q.id)
+            EXISTS(SELECT 1 FROM os_chat_messages c WHERE c.schedule=q.schedule AND c.cue=q.id AND c.state='selected'),
+            q.reply_author
          FROM os_live_cues q JOIN os_members m ON m.id=q.creator
         WHERE q.schedule=$1 AND q.generation=$2 AND q.state='queued' AND (q.kind IN ('interrupt','scene_switch') OR NOT EXISTS(
           SELECT 1 FROM os_live_cues p WHERE p.schedule=q.schedule AND p.generation=q.generation AND p.state='claimed'))
@@ -348,7 +362,14 @@ pub async fn next(
     ).await?;
     let Some(r) = pending else { return Ok(None) };
     let receipt: i64 = r.get(0);
-    let active: bool = r.get(2);
+    let mut active: bool = r.get(2);
+    let writer: Option<i64> = r.get(4);
+    if let Some(author) = writer {
+        active=active && r.get::<_,bool>(3) && status["team_replies"]==true &&
+            tx.query_opt("SELECT 1 FROM os_members m JOIN os_schedules s ON s.team=m.team
+               WHERE s.id=$1 AND m.id=$2 AND m.active AND m.role IN ('admin','operator') FOR SHARE OF m",
+               &[&id,&author]).await?.is_some();
+    }
     tx.execute(
         "UPDATE os_live_cues SET state=$2,payload=NULL WHERE id=$1",
         &[&receipt, &if active { "claimed" } else { "revoked" }],
@@ -379,6 +400,7 @@ pub async fn next(
             }
             cmd
         }
+        LiveCue::Speak { text } if writer.is_some() => json!({"command":"team_reply","text":text}),
         LiveCue::Speak { text } => json!({"command":"speak","text":text,"request_id":key}),
         LiveCue::Interrupt => json!({"command":"interrupt"}),
         LiveCue::Review { turn, text } => json!({"command":"review","generation":turn,"text":text}),
@@ -405,6 +427,11 @@ pub async fn close(
     ack: Option<(i64, bool)>,
 ) -> Result<(), tokio_postgres::Error> {
     acknowledge(tx, id, generation, ack).await?;
+    tx.execute(
+        "DELETE FROM os_chat_reply_drafts WHERE schedule=$1 AND generation=$2",
+        &[&id, &generation],
+    )
+    .await?;
     tx.execute(
         "DELETE FROM os_control_status WHERE schedule=$1 AND generation=$2",
         &[&id, &generation],

@@ -65,6 +65,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("node_transfers.sql"),
         include_str!("recovery.sql"),
         include_str!("shortlist.sql"),
+        include_str!("replies.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -504,6 +505,13 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
                  WHERE team=$1 AND id=$2",
                 &[&team,&id,&change.role.key(),&change.active],
             ).await.map_err(|_|DB)?;
+            // A later promotion cannot revive a draft written before
+            // the author lost permission to operate the show.
+            if !change.active || change.role == Role::Viewer {
+                tx.execute("DELETE FROM os_chat_reply_drafts WHERE author=$1", &[&id])
+                    .await
+                    .map_err(|_| DB)?;
+            }
             audit(
                 &tx,
                 team,

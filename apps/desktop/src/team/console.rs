@@ -1,4 +1,5 @@
 mod programme;
+mod replies;
 use eframe::egui;
 use orange_program::team::{Action, AudienceFeed, AudienceOp, Console, LiveCue, Show};
 
@@ -8,6 +9,7 @@ pub struct Panel {
     programme: programme::Controls,
     forget: bool,
     only_shortlist: bool,
+    replies: replies::Panel,
     current: Option<Console>,
     text: String,
     model: String,
@@ -74,6 +76,7 @@ impl Panel {
         {
             self.restore = None;
             self.programme.reset();
+            self.replies = Default::default();
             self.review.clear();
             self.text.clear();
             self.retry = None;
@@ -87,6 +90,7 @@ impl Panel {
         {
             self.review = c.draft.clone().unwrap_or_default();
         }
+        self.replies.sync(c.audience.as_ref());
         self.current = Some(c);
     }
     pub fn show(&mut self, ui: &mut egui::Ui, s: &Show, status: &mut String) -> Option<Action> {
@@ -284,7 +288,24 @@ impl Panel {
             && (!s.scene_host
                 || self.scene_mode(s).or(s.scene_output.as_deref()) != Some("primary"))
         {
-            ui.weak("本次播出没有在线主持角色。可核验观看端或刷新线路状态。");
+            ui.weak("本次播出没有在线主持角色。可整理候选评论或刷新线路状态。");
+            if let Some(feed) = &c.audience
+                && let Some(operation) = audience(
+                    ui,
+                    feed,
+                    "",
+                    0,
+                    &mut self.forget,
+                    &mut self.only_shortlist,
+                    &mut self.replies,
+                )
+            {
+                return Some(Action::Audience {
+                    show: s.id,
+                    generation: c.generation,
+                    operation,
+                });
+            }
             return ui
                 .button("刷新中控")
                 .clicked()
@@ -325,6 +346,7 @@ impl Panel {
                 c.remaining_calls,
                 &mut self.forget,
                 &mut self.only_shortlist,
+                &mut self.replies,
             )
         {
             return Some(Action::Audience {
@@ -391,7 +413,13 @@ impl Panel {
             ));
         }
         if cue.is_none()
-            && let Some(interval) = self.programme.poll_after(c)
+            && let Some(interval) = self.programme.poll_after(c).or_else(|| {
+                c.audience
+                    .as_ref()?
+                    .replies
+                    .as_ref()
+                    .map(|_| std::time::Duration::from_secs(2))
+            })
         {
             ui.ctx().request_repaint_after(interval);
             if ui.is_enabled() && self.refreshed.is_none_or(|t| t.elapsed() >= interval) {
@@ -433,6 +461,7 @@ fn audience(
     remaining: i64,
     forget: &mut bool,
     only_shortlist: &mut bool,
+    replies: &mut replies::Panel,
 ) -> Option<AudienceOp> {
     let mut action = None;
     ui.group(|ui| {
@@ -512,6 +541,9 @@ fn audience(
                 *forget = true;
             }
         });
+        if let Some(op) = replies.show(ui, feed) {
+            action = Some(op);
+        }
         if let Some(order) = &feed.shortlist {
             crate::shortlist::filter(ui, only_shortlist, order.ids.len(), true);
             if *only_shortlist && order.ids.is_empty() {
@@ -535,10 +567,16 @@ fn audience(
                     ui.push_id(comment.id, |ui| {
                         ui.label(format!("{} · {} UTC", comment.author, comment.posted_utc));
                         ui.label(&comment.body);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            replies.choose(ui, feed, comment.id);
+                            let shared = feed
+                                .replies
+                                .as_ref()
+                                .and_then(|v| v.draft.as_ref())
+                                .is_some_and(|d| d.comment == comment.id);
                             if ui
                                 .add_enabled(
-                                    !model.trim().is_empty() && remaining > 0,
+                                    !shared && !model.trim().is_empty() && remaining > 0,
                                     egui::Button::new("选中并交给角色"),
                                 )
                                 .clicked()
@@ -570,6 +608,7 @@ fn audience(
                     });
                 }
             });
+        replies::receipt(ui, feed);
         if let Some(latest) = feed.selected.first() {
             ui.label(format!(
                 "最近选答 #{} · 指令 #{} · {}",
@@ -744,6 +783,7 @@ mod tests {
             draft: None,
             requests: vec![],
             audience: Some(AudienceFeed {
+                replies: None,
                 shortlist: None,
                 video: "fixture_123".into(),
                 state: "live".into(),

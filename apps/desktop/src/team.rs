@@ -106,6 +106,18 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             {
                 "候选顺序、评论或播出场次已变化，请刷新中控后重新核对"
             }
+            StatusCode::CONFLICT
+                if matches!(
+                    op,
+                    Action::Audience {
+                        operation: orange_program::team::AudienceOp::DraftReply { .. }
+                            | orange_program::team::AudienceOp::ReviewReply { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "评论、答复版本或主持状态已变化，请刷新中控，重新核对后再批准"
+            }
             StatusCode::CONFLICT if matches!(op, Action::Audience { .. }) => {
                 "评论或播出状态已变化，请刷新中控后重新核对"
             }
@@ -758,6 +770,10 @@ impl Panel {
                             "node_resumed" => "节点恢复接单",
                             "scene_published" => "发布场景版本",
                             "live_cue" => "现场指令",
+                            "reply_drafted" => "提交人工答复",
+                            "reply_approved" => "批准人工答复",
+                            "reply_rejected" => "退回人工答复",
+                            "reply_finished" => "人工答复播报完成",
                             "comment_shortlist" => "调整候选评论",
                             "comment_selected" => "选择评论作答",
                             "comment_dismissed" => "略过评论",

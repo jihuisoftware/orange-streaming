@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.141 交付状态
+# Orange Streaming · 0.2.142 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.142 adds [operator-written team replies](team-replies.md). A member can propose a reply, another operator can revise or approve it, and a compatible presenter can speak it with zero model calls. Back up the team database before upgrading to schema 22.
 
 Version 0.2.141 adds [comment shortlists](comment-shortlists.md) for the independent studio and team console. Keep up to 20 questions in review order. This release upgrades team databases to schema 21. Back up the team database before deploying the new service.
 

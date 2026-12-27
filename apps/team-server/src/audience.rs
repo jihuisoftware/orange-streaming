@@ -14,6 +14,7 @@ use tokio_postgres::Transaction;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 const CONFLICT: StatusCode = StatusCode::CONFLICT;
+mod replies;
 #[cfg(test)]
 mod shortlist_fixture;
 const UTC_FMT: &str = "YYYY-MM-DD HH24:MI:SS";
@@ -48,7 +49,7 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         .collect();
     let selected = tx
         .query(
-            "SELECT m.id,q.id,q.state FROM os_chat_messages m JOIN os_live_cues q ON q.id=m.cue
+            "SELECT m.id,q.id,q.state,q.reply_draft,q.reply_author,q.creator,q.reply_finished FROM os_chat_messages m JOIN os_live_cues q ON q.id=m.cue
         WHERE m.schedule=$1 ORDER BY q.id DESC LIMIT 8",
             &[&id],
         )
@@ -56,12 +57,16 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         .map_err(|_| DB)?
         .iter()
         .map(|r| Selection {
+            operator_reply:r.get::<_,Option<i64>>(3).map(|draft|orange_program::team::replies::Receipt{
+                draft,author:r.get(4),reviewer:r.get(5),finished:r.get(6),
+            }),
             comment: r.get(0),
             cue: r.get(1),
             state: r.get(2),
         })
         .collect();
     Ok(Some(AudienceFeed {
+        replies: replies::read(tx, id).await?,
         shortlist: can_edit(r.get(9), r.get(1)).then(|| Order {
             revision: r.get(8),
             ids: rows
@@ -160,6 +165,9 @@ pub async fn operate(
         .ok_or(StatusCode::NOT_FOUND)?;
     let state: String = source.get(0);
     let (kind, detail) = match op {
+        AudienceOp::DraftReply { .. } | AudienceOp::ReviewReply { .. } => {
+            return replies::operate(tx, team, user, show, generation, op).await;
+        }
         AudienceOp::Shortlist {
             comment,
             change,
@@ -176,6 +184,17 @@ pub async fn operate(
             )
         }
         AudienceOp::Answer { comment, model } => {
+            if tx
+                .query_opt(
+                    "SELECT 1 FROM os_reviewable_chat_replies WHERE schedule=$1 AND comment=$2",
+                    &[&show, &comment],
+                )
+                .await
+                .map_err(|_| DB)?
+                .is_some()
+            {
+                return Err(CONFLICT);
+            }
             let row=tx.query_opt("SELECT body,cue,state,posted>=clock_timestamp()-interval '10 minutes' FROM os_chat_messages
                 WHERE schedule=$1 AND id=$2 FOR UPDATE",&[&show,&comment]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
             if row.get::<_, Option<i64>>(1).is_some() {
@@ -425,6 +444,7 @@ pub async fn commit(
 pub async fn maintain(pool: &Pool) -> Result<(), Error> {
     let mut db = pool.get().await?;
     let tx = db.transaction().await?;
+    replies::purge(&tx, None).await?;
     tx.execute("WITH closed AS (UPDATE os_chat_sources c SET state='closed',video='',chat=NULL,page=NULL,channel=NULL,epoch=epoch+1,lease_until=NULL
         FROM os_schedules s WHERE s.id=c.schedule AND c.state NOT IN ('closed','forgotten') AND (s.ends<=floor(extract(epoch FROM clock_timestamp())) OR s.state NOT IN ('queued','starting','sending','stopping')) RETURNING c.schedule)
         DELETE FROM os_chat_messages WHERE schedule IN(SELECT schedule FROM closed)",&[]).await?;

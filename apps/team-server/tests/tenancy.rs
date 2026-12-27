@@ -129,7 +129,13 @@ async fn postgres_shortlist_upgrade_concurrency_and_moderation() {
     isolated_database(Exercise::Shortlist).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "disposable PostgreSQL, packaged team playout, local Windows speech and two FFmpeg receivers"]
+async fn postgres_team_reply_approval_without_model_calls() {
+    isolated_database(Exercise::Replies).await;
+}
 enum Exercise {
+    Replies,
     Membership,
     Endurance,
     Shortlist,
@@ -211,6 +217,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Replies) {
+        scheduling::replies::verify(&dsn, dir.path()).await;
+        return;
+    }
     if matches!(exercise, Exercise::Shortlist) {
         shortlist::verify(&dsn).await;
         return;
@@ -258,6 +268,7 @@ async fn isolated_database(exercise: Exercise) {
                 | "19"
                 | "20"
                 | "21"
+                | "22"
         ) {
             Some((
                 version.trim() == "2",

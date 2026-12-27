@@ -22,6 +22,8 @@ mod preview;
 pub(super) mod programme;
 #[path = "recovery.rs"]
 mod recovery;
+#[path = "replies.rs"]
+pub(super) mod replies;
 #[path = "scenes.rs"]
 pub(super) mod scenes;
 #[path = "transfer.rs"]

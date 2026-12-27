@@ -53,6 +53,12 @@ pub enum Prompt {
     // all edits stay on the desk until the final wording is approved.
     Manual(Selection, Option<Picks>),
     Say(String),
+    // Only an approved line and the local command receipt cross the
+    // supervisor boundary. No question or viewer identity is required.
+    TeamReply {
+        receipt: i64,
+        text: String,
+    },
     Ask {
         sources: Option<Picks>,
         model: String,
@@ -64,7 +70,7 @@ impl Prompt {
     fn sources(&self) -> Option<&Picks> {
         match self {
             Self::Manual(_, sources) | Self::Ask { sources, .. } => sources.as_ref(),
-            Self::Say(_) => None,
+            Self::Say(_) | Self::TeamReply { .. } => None,
         }
     }
     fn validate_sources(&self, catalog: &Catalog) -> Result<(), &'static str> {
@@ -90,6 +96,9 @@ impl Prompt {
         match self {
             Self::Manual(tag, _) => {
                 tag.number > 0 && (1..=16).contains(&tag.target) && tag.connection > 0
+            }
+            Self::TeamReply { receipt, text } => {
+                *receipt > 0 && orange_program::team::replies::valid(text)
             }
             Self::Say(text) => !text.trim().is_empty() && text.chars().count() <= 2000,
             Self::Ask {
@@ -271,7 +280,7 @@ impl Voice {
         let origin = match &prompt {
             Prompt::Ask { origin, .. } => *origin,
             Prompt::Manual(tag, _) => Origin::Studio(*tag),
-            Prompt::Say(_) => Origin::Operator,
+            Prompt::Say(_) | Prompt::TeamReply { .. } => Origin::Operator,
         };
         let audience = origin != Origin::Operator;
         let clock = if let Some(d) = dictation {
@@ -293,6 +302,11 @@ impl Voice {
         } else {
             None
         };
+        if matches!(prompt, Prompt::TeamReply { .. })
+            && (s.turn.is_some() || s.pending_stop.is_some())
+        {
+            return Err("voice busy");
+        }
         if audience && s.turn.is_some() {
             return Err("voice busy");
         }
@@ -326,7 +340,7 @@ impl Voice {
         let (question, status) = match &prompt {
             Prompt::Manual(..) => (None, "awaiting_review"),
             Prompt::Ask { question, .. } => ((!audience).then(|| question.clone()), "thinking"),
-            Prompt::Say(_) => (None, "synthesizing"),
+            Prompt::Say(_) | Prompt::TeamReply { .. } => (None, "synthesizing"),
         };
         s.turn = Some(Turn {
             comment,
@@ -345,6 +359,9 @@ impl Voice {
             clauses: 0,
         });
         let mut cue = json!({"generation":id,"state":status,"comment":comment});
+        if let Prompt::TeamReply { receipt, .. } = &prompt {
+            cue["team_reply"] = (*receipt).into();
+        }
         if let Some(picks) = prompt.sources() {
             cue["picked_slots"] = json!(picks.slots);
         }
@@ -557,7 +574,7 @@ fn prepare(
             synthesize(text.clone())?;
             text
         }
-        Prompt::Say(text) => {
+        Prompt::Say(text) | Prompt::TeamReply { text, .. } => {
             synthesize(text.clone())?;
             text
         }

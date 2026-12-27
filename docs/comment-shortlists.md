@@ -7,7 +7,7 @@ An operator can save a place for a viewer's question before choosing how to answ
 1. In the independent studio open **观众评论**. Choose **加入候选** on a YouTube or Twitch message. In the team console use the same button on a pending YouTube comment while the show is sending.
 2. The first addition is first in the queue. Choose **只看候选** to focus on the shortlist. **置顶** moves a question to the front. **前移** and **后移** swap adjacent questions. Clear the destination and text filters before reordering in the studio. Rank numbers describe the complete shortlist.
 3. **移出候选** returns a message to normal arrival order. **略过** removes it from consideration. Uncheck **只看候选** to see the other messages.
-4. Choose the next action explicitly. In the studio, [prepare a card](live-cards.md), [write a reply](operator-replies.md), [pick approved material](answer-sources.md) or request a model draft. A card still needs preview and approval. Displaying it leaves the question available for a reply. In the team console, select a question for the presenter and review the draft before approving speech.
+4. Choose the next action explicitly. In the studio, [prepare a card](live-cards.md), [write a reply](operator-replies.md), [pick approved material](answer-sources.md) or request a model draft. A card still needs preview and approval. Displaying it leaves the question available for a reply. In the team console, [write and review a shared reply](team-replies.md) or request a model draft before approving speech.
 
 Changing the order sends no reply, launches no inference, spends no call allowance and puts nothing on screen. An accepted selection consumes the pending row. A rejected local submission leaves it available. Platform withdrawal after selection follows the existing cancellation and review process. A removal cannot retract a recording or a platform cache.
 
@@ -26,7 +26,7 @@ A question still expires ten minutes after its provider timestamp. A higher rank
 
 ## Team upgrade and concurrent operators
 
-Back up the team database and route configuration before upgrading. [Migration 21](../apps/team-server/src/shortlist.sql) adds a nullable pending rank and a per-show edit revision. Existing pending rows start unranked. Deploy the service, desktop, supervisors and workers together. A new desktop hides the controls when the feed has no shortlist. To roll back, use a matching earlier backup and binaries. See the [service handbook](../packaging/windows/team-service.md#团队候选评论).
+Back up the team database and route configuration before upgrading. [Migration 22](team-replies.md) adds shared review. [Migration 21](../apps/team-server/src/shortlist.sql) adds a nullable pending rank and a per-show edit revision. Existing pending rows start unranked. Deploy the service, desktop, supervisors and workers together. A new desktop hides the controls when the feed has no shortlist. To roll back, use a matching earlier backup and binaries. See the [service handbook](../packaging/windows/team-service.md#团队候选评论).
 
 A console reads the current order from `audience.shortlist`. The following example promotes the second item to the front. Use the current schedule, generation, revision and internal IDs from a single console response.
 
@@ -54,18 +54,18 @@ The following Windows commands use synthetic chat messages, isolated profiles an
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.141/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.142/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- selected_comment_to_manual_review_speech_and_archive manual_and_moderated_cards_share_the_programme_clock --ignored --test-threads=1 --nocapture
 ```
 
-The [team exercise](../apps/team-server/tests/tenancy/shortlist.rs) starts a private, password-protected PostgreSQL cluster on loopback and seeds a pending row using the previous service. It starts the upgraded service and drives real HTTP requests. A [fixture](../apps/team-server/src/audience/shortlist_fixture.rs) feeds synthetic provider events to the collector's normal commit path. Supply the previous 0.2.140 build separately for the upgrade check. Omit the old server variable for a fresh schema 21 run.
+The [team exercise](../apps/team-server/tests/tenancy/shortlist.rs) starts a private, password-protected PostgreSQL cluster on loopback and seeds a pending row using the previous service. It starts the upgraded service and drives real HTTP requests. A [fixture](../apps/team-server/src/audience/shortlist_fixture.rs) feeds synthetic provider events to the collector's normal commit path. Supply the previous 0.2.141 build separately for the upgrade check. Omit the old server variable for a fresh schema 22 run.
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.140/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.141/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.141/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.142/orange-team-server.exe).Path
 $artifacts = cargo test --locked --workspace --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }
 $env:ORANGE_TEST_SHORTLIST_COLLECTOR = $helper.executable

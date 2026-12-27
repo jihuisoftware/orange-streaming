@@ -2,14 +2,14 @@
 //! No public platform or model credentials are required.
 use super::*;
 
-struct Collector<'a> {
-    exe: &'a OsStr,
-    dsn: &'a str,
-    team: i64,
-    show: i64,
+pub(super) struct Collector<'a> {
+    pub(super) exe: &'a OsStr,
+    pub(super) dsn: &'a str,
+    pub(super) team: i64,
+    pub(super) show: i64,
 }
 impl Collector<'_> {
-    fn page(&self, phase: &str) {
+    pub(super) fn page(&self, phase: &str) {
         run(Command::new(self.exe)
             .args(["shortlist_collector_page", "--ignored", "--nocapture"])
             .env("ORANGE_DATABASE_URL", self.dsn)
@@ -64,7 +64,11 @@ pub(super) async fn verify(dsn: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(prior, if previous.is_some() { 20 } else { 21 });
+    if previous.is_some() {
+        assert!(matches!(prior, 20 | 21));
+    } else {
+        assert_eq!(prior, 22);
+    }
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
         SELECT team,id,'fixture','questions',ARRAY['private-route'],0 FROM os_rooms WHERE id=$1 RETURNING id),
@@ -89,7 +93,7 @@ pub(super) async fn verify(dsn: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
     let producer = ok(&c, &url, owner, invite("producer", "operator")).await;
     let op = producer["token"].as_str().unwrap();
@@ -223,7 +227,64 @@ pub(super) async fn verify(dsn: &str) {
         let s: &str = r.get(0);
         assert!(!s.contains("private") && !s.contains("fixture"));
     }
+    // With no running worker the older control snapshot cannot start a
+    // manual review. A synthetic capability lets us test the queue before
+    // dispatch without racing a real playout supervisor.
+    let question = retained[2];
+    let write = act(json!({"kind":"draft_reply","comment":question,"text":"private-answer"}));
+    assert!(current["audience"]["replies"].is_null());
+    assert_eq!(
+        call(&c, &url, op, write.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    db.execute("UPDATE os_schedules SET heartbeat=floor(extract(epoch FROM clock_timestamp())) WHERE id=$1",&[&show]).await.unwrap();
+    let status = |state: &str, revision: i64| {
+        json!({"team_replies":true,"state":state,"scene_control":{
+        "revision":revision,"backup":false,"pending":false,"custom_backup":false,"sample_48k":0,"elapsed_ms":0,"receipt":null}}).to_string()
+    };
+    db.execute(
+        "INSERT INTO os_control_status(schedule,generation,value) VALUES($1,3,$2::text::jsonb)",
+        &[&show, &status("speaking", 2)],
+    )
+    .await
+    .unwrap();
+    let draft = ok(&c, &url, op, write.clone()).await;
+    assert_eq!(draft["audience"]["replies"]["can_approve"], false);
+    let approve = |s: &Value| {
+        act(json!({"kind":"review_reply","comment":question,
+        "draft":s["audience"]["replies"]["draft"]["id"],"approve":true}))
+    };
+    assert_eq!(
+        call(&c, &url, owner, approve(&draft)).await.0,
+        StatusCode::CONFLICT
+    );
+    db.execute(
+        "UPDATE os_control_status SET value=$2::text::jsonb WHERE schedule=$1",
+        &[&show, &status("idle", 3)],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        call(&c, &url, owner, approve(&draft)).await.0,
+        StatusCode::CONFLICT
+    );
+    let revised = ok(&c, &url, op, write).await;
+    let waiting = ok(&c, &url, owner, approve(&revised)).await;
+    assert_eq!(waiting["requests"][0]["kind"], "comment_reply");
+    assert_eq!(waiting["requests"][0]["state"], "queued");
+    assert!(waiting["audience"]["replies"]["draft"].is_null());
+    assert_eq!(waiting["remaining_calls"], current["remaining_calls"]);
     let closed = ok(&c, &url, owner, act(json!({"kind":"forget"}))).await;
+    assert_eq!(closed["requests"][0]["state"], "cancelled");
+    let left: i64 = db
+        .query_one(
+            "SELECT count(*) FROM os_live_cues WHERE schedule=$1 AND payload IS NOT NULL",
+            &[&show],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(left, 0);
     assert!(closed["audience"].is_null());
     let remaining: i64 = db
         .query_one(
@@ -236,7 +297,7 @@ pub(super) async fn verify(dsn: &str) {
     assert_eq!(remaining, 0);
     eprintln!(
         "Shortlist team evidence {}",
-        json!({"prior_schema":prior,"schema":version,"old_message_retained":true,"restart_order_retained":true,
+        json!({"prior_schema":prior,"schema":version,"old_message_retained":true,"restart_order_retained":true,"no_worker_blocked":true,"busy_blocked":true,"changed_scene_blocked":true,"queued_manual_cancelled":true,
         "simultaneous_writers":2,"winners":1,"viewer_forbidden":true,"outsider_not_found":true,"generation_guard":true,"received":full["audience"]["received"],"pending_at_capacity":ids(&full).len(),
         "protected":3,"withdrawn_or_banned":2,"selected_once":true,"queued_answer_cancelled":true,"limit":20,"audit_edits":audit.len(),"expired_and_dismissed":2,"inactive_text_or_rank":redacted,"after_forget":remaining})
     );

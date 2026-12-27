@@ -260,6 +260,8 @@
 
 **0.2.141** · [Comment shortlists](comment-shortlists.md) preserve operator priorities across traffic bursts. Teams share a show-specific order with conflict checks. Expiry, moderation, approval and output permissions still apply. Platform acceptance remains open.
 
+**0.2.142** · [Operator-written team replies](team-replies.md) support a shared review and an authenticated presenter command. Superseded drafts cannot be approved. Local completion and platform playback are tracked separately.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

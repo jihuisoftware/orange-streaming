@@ -1,6 +1,7 @@
 pub mod preflight;
 pub mod programme;
 pub mod recovery;
+pub mod replies;
 pub mod shortlist;
 pub mod transfer;
 use crate::rundown::Rundown;
@@ -442,6 +443,16 @@ pub struct Console {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AudienceOp {
+    DraftReply {
+        comment: i64,
+        replaces: Option<i64>,
+        text: String,
+    },
+    ReviewReply {
+        comment: i64,
+        draft: i64,
+        approve: bool,
+    },
     Shortlist {
         comment: i64,
         change: shortlist::Change,
@@ -460,6 +471,8 @@ pub enum AudienceOp {
 }
 #[derive(Serialize, Deserialize)]
 pub struct AudienceFeed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replies: Option<replies::Desk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shortlist: Option<shortlist::Order>,
     pub video: String,
@@ -482,6 +495,8 @@ pub struct Comment {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Selection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator_reply: Option<replies::Receipt>,
     pub comment: i64,
     pub cue: i64,
     pub state: String,

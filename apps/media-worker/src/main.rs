@@ -47,6 +47,9 @@ enum BackupChoice {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    TeamReply {
+        text: String,
+    },
     TeamProgramme {
         expected: u64,
         scene_revision: Option<u64>,
@@ -774,7 +777,9 @@ fn control(
             Ok(()) => serde_json::json!({"reviewed":generation}),
             Err(e) => serde_json::json!({"error":e}),
         },
-        Command::TeamProgramme { .. } => serde_json::json!({"error":"supervisor required"}),
+        Command::TeamReply { .. } | Command::TeamProgramme { .. } => {
+            serde_json::json!({"error":"supervisor required"})
+        }
         Command::Script {
             request_id,
             revision,
@@ -1825,6 +1830,32 @@ async fn worker() -> io::Result<()> {
                 {
                     // The periodic status carries the receipt only after all
                     // output variants have submitted the requested frame.
+                    continue;
+                }
+                if let Command::TeamReply { text } = msg.operator_command {
+                    let accepted = now < u128::from(msg.valid_until_ms)
+                        && msg.receipt > 0
+                        && !*stop.borrow()
+                        && controls.standby.permit().is_ok_and(|_cover| {
+                            controls.handoff.role_command(0).is_ok_and(|_role| {
+                                monitor::accepts_native_cues()
+                                    && controls.scenes.as_ref().is_none_or(|s| s.host_ready())
+                                    && controls.voice.as_ref().is_some_and(|v| {
+                                        v.submit(
+                                            format!("team-{}", msg.receipt),
+                                            live_voice::Prompt::TeamReply {
+                                                receipt: msg.receipt,
+                                                text,
+                                            },
+                                            false,
+                                        )
+                                        .is_ok()
+                                    })
+                            })
+                        });
+                    monitor::report(
+                        serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":accepted}}),
+                    );
                     continue;
                 }
                 if let Command::TeamProgramme {

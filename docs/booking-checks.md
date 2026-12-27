@@ -28,7 +28,7 @@ A missing primary candidate is operational information. Future availability can 
 
 ## Node configuration and upgrade
 
-Back up the team database and route configuration before upgrading. Deploy the service, desktop and playout nodes together. Schema 21 adds [shared question ordering](comment-shortlists.md). Schema 20 records [playback after recovery](recovery.md). Schema 19 adds [planned node transfers](node-transfers.md). Schema 18 records the booking preference and decision per generation. Schema 17 adds [a table for model checks](../apps/team-server/src/model_checks.sql). Removing a worker registration also removes its report. Older deployments require their matching pre-upgrade backup for rollback. See the [deployment handbook](../packaging/windows/team-service.md#升级和备份).
+Back up the team database and route configuration before upgrading. Deploy the service, desktop and playout nodes together. Schema 22 adds [shared reply review](team-replies.md). Schema 21 adds [shared question ordering](comment-shortlists.md). Schema 20 records [playback after recovery](recovery.md). Schema 19 adds [planned node transfers](node-transfers.md). Schema 18 records the booking preference and decision per generation. Schema 17 adds [a table for model checks](../apps/team-server/src/model_checks.sql). Removing a worker registration also removes its report. Older deployments require their matching pre-upgrade backup for rollback. See the [deployment handbook](../packaging/windows/team-service.md#升级和备份).
 
 Model discovery is off by default. To opt in, add `"preflight_models": ["demo:3b"]` at the top level of the private route configuration and restart that route. Replace the example with up to 32 distinct local tags. This field does not change the route fingerprint.
 
@@ -56,12 +56,12 @@ The response uses `result = booking_check` with [structured data](../crates/prog
 
 ## Reproduce the checks
 
-Run `cargo test --locked --workspace` for the protocol, desktop controls and local mock model tests. For the integration fixture use disposable PostgreSQL tools, the prior 0.2.140 service and the current package. The test creates its own password-protected loopback cluster. Never pass it production data.
+Run `cargo test --locked --workspace` for the protocol, desktop controls and local mock model tests. For the integration fixture use disposable PostgreSQL tools, the prior 0.2.141 service and the current package. The test creates its own password-protected loopback cluster. Never pass it production data.
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.140/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.141/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.141/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.142/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --exact --ignored --test-threads=1 --nocapture
 ```
 
