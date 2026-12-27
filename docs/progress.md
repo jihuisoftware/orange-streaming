@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.157 Voice questions in Windows rooms
+
+[Source 2955e74](https://github.com/jihuisoftware/orange-streaming/commit/2955e74d33f6a1cce8be450efac43c014c5c65e9) · [Guide and reproduction](voice-input.md#windows-room-regression) · [Windows measurements and hashes](evidence/windows-0.2.157-room-voice.json)
+
+- Full-screen presenters and avatar layers in local Windows rooms now share the studio's F8 controls. Operators select a question microphone and review the transcript by default. They can opt in to automatic submission on release. The room's answer approval policy still applies. The separate rehearsal controls retain their previous behaviour.
+- A protected gesture waits for both programme input locks and for any interrupted voice to stop. The operator can keep the original mix for one gesture. The room desk also pauses local monitoring during the hold. Releasing F8 ends the question recording. The programme inputs stay locked, and any connected programme devices can continue capturing.
+- A cold development run took 22.83 seconds from release to reply with the local model. We added optional warm-up to the room setup and live controls. The first warm-up in the release fixture took 19.33 seconds. With the model already loaded, three direct replies reached programme audio in 1.04–2.14 seconds. The three reviewed replies took 2.27–3.64 seconds including the approval step. These short runs cannot establish the required long-series percentiles.
+- The test used all three built-in presenters in both modes. Each of the six sessions first discarded an unsubmitted draft, then interrupted speech with a protected question. All 48 altered submissions were rejected. The maximum measured interruption was 54.4 ms. Each stream kept its connection. Across six RTMP captures and six MP4s, the highest hold peak was 0 in 16-bit PCM and the lowest reply peak was 17890.
+- Windows x64 passed 886 default Rust tests (265 ignored), 4 Node tests and 33 additional integration test executions. Regression covered the independent studio, human takeover, local room transfer, team recovery, external ingestion, recording and audio routing. Strict Clippy for Windows and both Mac targets, formatting and package checks passed.
+- All output receivers and test services ran on one host. The questions were synthesized in memory. Physical devices, acoustic leakage, public channels, long runs, distinct physical nodes, installer operation, signing and native Mac execution remain open.
+
 ## 2026-12-28 · 0.2.156 Protected voice questions
 
 [Voice controls 94f83e3](https://github.com/jihuisoftware/orange-streaming/commit/94f83e3bf3d7f63fc07f0516ef37e144d660b1ca) · [Guide and reproduction](voice-input.md) · [Windows measurements and hashes](evidence/windows-0.2.156-voice-input.json)
