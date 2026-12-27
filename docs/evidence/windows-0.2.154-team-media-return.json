@@ -1,0 +1,1006 @@
+{
+  "schema": 1,
+  "version": "0.2.154",
+  "revision": "f11ff592f2090f7602110b98b9b7beaf7e69ebd9",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "a39423c297b6ef5d0e9a8cdf2e6dd7ca604cf39a1fdfac5402db9d33cf837245"
+  },
+  "scope": "Windows x64 on a single development machine. Two local supervisors, disposable PostgreSQL, a generated 750 Hz WAV, pointer input in the desktop test build and two loopback FFmpeg receivers. The service and workers are from the portable build. One comparison explicitly runs the previous 0.2.153 playout supervisors with the new service. The regression exercises also include local Mandarin speech. No platform accounts, remote machines, physical capture, endurance, installation, signing or native macOS execution.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 870,
+      "failed": 0,
+      "ignored": 262
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 29,
+      "team_returns": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_keeps_media_silent_on_return",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      },
+      "plain": {
+        "passed": 1,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene"
+        ]
+      },
+      "legacy": {
+        "passed": 1,
+        "filters": [
+          "postgres_team_media_return_with_legacy_playout"
+        ]
+      },
+      "team": {
+        "passed": 2,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation",
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "studio": {
+        "passed": 13,
+        "filters": [
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control",
+          "media_fade_is_independent_per_bus_and_survives_reattachment",
+          "monitor_routes_compare_clean_output_and_explicitly_switch_local_playback",
+          "session_bound_monitor_playback",
+          "layer_reuse_keeps_masks_and_audio_when_a_source_appears_twice",
+          "crop_windows_reach_both_receivers_after_confirmation",
+          "canvas_placement_stays_private_until_a_preloaded_take",
+          "independent_dual_output",
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "clean_view_recording_only_reopens_with_the_same_private_picture",
+          "rehearse_a_poll_without_destinations_and_end_it_early",
+          "independent_portable_assets"
+        ]
+      },
+      "media": {
+        "passed": 8,
+        "filters": [
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "9d41f3d3f5832ff037c175da85e68aa96d32eb5de29fc7051370de28e3ae77de",
+    "orange-media-worker.exe": "9e31848169ddc1d1bc3c8446f8ce51cf1dbb3925e490ecfee37b1ebaa33b9a55",
+    "OrangeStreaming-Node-0.2.154-x64.zip": "e3e7bae52b575525a6651b13dec9311c8a64334f80e9d371bf3c245618497bac",
+    "portable.json": "113d170c38c52a27d776b89f8524d9fad91c672123e11aefab92634a366cb5d4",
+    "orange-team-server.exe": "e8403c7604a2b6bb19a93579574341867c638640037ffff0ae4cdfdbf957b5a3",
+    "OrangeStreaming-0.2.154-x64.msi": "ee0c1ea2d2848d293edd58e26b5185c8587c26a1bd677521a3a8420c97e89625",
+    "orange-streaming.exe": "26bcec7342995677e2cac45be62a767d83377182e8e25071ca22b43f89c8b2aa"
+  },
+  "method": "apps/team-server/tests/tenancy/media_fade.rs sends a green scene and a 750 Hz mono test signal to two RTMP receivers. The first generation lowers the level, interrupts a long fade on standby, restores the held gain and fades out. Transfer to a replacement node. In the main run use the desktop to fade from zero to full over one second on the first primary frame. Lower to half and restore full level over 500 ms, switch to standby and return with media muted. Match service acknowledgements, retry IDs, audit records, frame clock and the worker's audio receipts. Two comparison runs use the ordinary return with the current and previous playout versions. The older node must receive no combined command. Pass counts are executions, counting the team media fixture once with the desktop and once on the ordinary path. The media regression group exited successfully, but its diagnostic stream interleaved with the test summary. A repeat with captured output verified the counts. Only the clean run is counted.",
+  "measurements": "Each capture starts at sample zero for that generation. The four receipts describe the regular live edits, three on the first node and one on the second. The desktop receipt is a separate live restore. The fade_in and silent_return entries are combined picture and audio operations on the second node. Check every frame there at 25 fps against the primary colour or standby. Compare change positions at 1920 samples per picture to the 48 kHz receipts. Check peak absolute PCM over the first 100 ms after the fade starts (100 < peak < 600) and first 800 ms of the muted return (peak <= 8). Relative RMS is measured in 80 ms windows against full-level audio on the same output and generation. The first-frame fade uses the RMS of its linear gain across the window. Each point lists centre sample, expected ratio and observed ratio, both scaled by 10000. The allowed difference is 8 percentage points. Receipt starting gains are in millionths. Targets are percentages. Each set of totals applies to its own fixture only.",
+  "totals": {
+    "captures": 4,
+    "windows": 40,
+    "max_gain_error_points": 0.17485442453428757,
+    "audited": 7,
+    "video_frames": 630
+  },
+  "trial": {
+    "audit_results": 5,
+    "cover": 245760,
+    "desktop": {
+      "edit": {
+        "fade_ms": 500,
+        "revision": 2,
+        "scene_revision": 1,
+        "target": 100
+      },
+      "from": 500000,
+      "id": 8,
+      "sample_48k": 336000
+    },
+    "downgrade_denied": true,
+    "duplicate_once": true,
+    "fade_in": {
+      "edit": {
+        "fade_ms": 1000,
+        "revision": 0,
+        "scene_revision": 0,
+        "target": 100
+      },
+      "from": 0,
+      "id": 6,
+      "sample_48k": 88320
+    },
+    "held": 319000,
+    "lanes": [
+      {
+        "first": {
+          "max_error": 0.0015974045072869592,
+          "points": [
+            [
+              123360,
+              8125,
+              8141
+            ],
+            [
+              135360,
+              6250,
+              6263
+            ],
+            [
+              168960,
+              2500,
+              2498
+            ],
+            [
+              260160,
+              0,
+              0
+            ],
+            [
+              350400,
+              3190,
+              3193
+            ],
+            [
+              415200,
+              1595,
+              1603
+            ],
+            [
+              441600,
+              0,
+              0
+            ]
+          ],
+          "reference_rms": 2890.0386558923537,
+          "samples": 490496
+        },
+        "next": {
+          "max_error": 0.0017485442453428757,
+          "points": [
+            [
+              73920,
+              0,
+              0
+            ],
+            [
+              246720,
+              7500,
+              7514
+            ],
+            [
+              280320,
+              5000,
+              5003
+            ],
+            [
+              348000,
+              7500,
+              7517
+            ],
+            [
+              374400,
+              10000,
+              10000
+            ],
+            [
+              90240,
+              462,
+              461
+            ],
+            [
+              100320,
+              2511,
+              2515
+            ],
+            [
+              112320,
+              5005,
+              5014
+            ],
+            [
+              124320,
+              7504,
+              7518
+            ],
+            [
+              148320,
+              10000,
+              10001
+            ],
+            [
+              438720,
+              0,
+              0
+            ],
+            [
+              516480,
+              0,
+              0
+            ],
+            [
+              548160,
+              0,
+              0
+            ]
+          ],
+          "reference_rms": 2889.7413481789335,
+          "samples": 602112
+        }
+      },
+      {
+        "first": {
+          "max_error": 0.0015974045072869592,
+          "points": [
+            [
+              123360,
+              8125,
+              8141
+            ],
+            [
+              135360,
+              6250,
+              6263
+            ],
+            [
+              168960,
+              2500,
+              2498
+            ],
+            [
+              260160,
+              0,
+              0
+            ],
+            [
+              350400,
+              3190,
+              3193
+            ],
+            [
+              415200,
+              1595,
+              1603
+            ],
+            [
+              441600,
+              0,
+              0
+            ]
+          ],
+          "reference_rms": 2890.0386558923537,
+          "samples": 490496
+        },
+        "next": {
+          "max_error": 0.0017485442453428757,
+          "points": [
+            [
+              73920,
+              0,
+              0
+            ],
+            [
+              246720,
+              7500,
+              7514
+            ],
+            [
+              280320,
+              5000,
+              5003
+            ],
+            [
+              348000,
+              7500,
+              7517
+            ],
+            [
+              374400,
+              10000,
+              10000
+            ],
+            [
+              90240,
+              462,
+              461
+            ],
+            [
+              100320,
+              2511,
+              2515
+            ],
+            [
+              112320,
+              5005,
+              5014
+            ],
+            [
+              124320,
+              7504,
+              7518
+            ],
+            [
+              148320,
+              10000,
+              10001
+            ],
+            [
+              438720,
+              0,
+              0
+            ],
+            [
+              516480,
+              0,
+              0
+            ],
+            [
+              548160,
+              0,
+              0
+            ]
+          ],
+          "reference_rms": 2889.7413481789335,
+          "samples": 602112
+        }
+      }
+    ],
+    "legacy_playout": false,
+    "model_allowance_unchanged": true,
+    "offered": true,
+    "old_generation_rejected": true,
+    "other_team_denied": true,
+    "primary_connections_kept": true,
+    "receipts": [
+      {
+        "edit": {
+          "fade_ms": 1000,
+          "revision": 0,
+          "scene_revision": 0,
+          "target": 25
+        },
+        "from": 1000000,
+        "id": 1,
+        "sample_48k": 111360
+      },
+      {
+        "edit": {
+          "fade_ms": 10000,
+          "revision": 1,
+          "scene_revision": 0,
+          "target": 100
+        },
+        "from": 250000,
+        "id": 2,
+        "sample_48k": 201600
+      },
+      {
+        "edit": {
+          "fade_ms": 500,
+          "revision": 3,
+          "scene_revision": 2,
+          "target": 0
+        },
+        "from": 319000,
+        "id": 5,
+        "sample_48k": 403200
+      },
+      {
+        "edit": {
+          "fade_ms": 1000,
+          "revision": 1,
+          "scene_revision": 1,
+          "target": 50
+        },
+        "from": 1000000,
+        "id": 7,
+        "sample_48k": 222720
+      }
+    ],
+    "replacement_primary": 88320,
+    "restore": 336000,
+    "return_audits": 2,
+    "return_checks": [
+      {
+        "changes_48k": [
+          88320,
+          424320,
+          514560
+        ],
+        "frames": 315,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      },
+      {
+        "changes_48k": [
+          88320,
+          424320,
+          514560
+        ],
+        "frames": 315,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      }
+    ],
+    "revision_rejected": true,
+    "scene_fenced": true,
+    "silent_return": [
+      424320,
+      {
+        "edit": {
+          "fade_ms": 0,
+          "revision": 3,
+          "scene_revision": 2,
+          "target": 0
+        },
+        "from": 0,
+        "id": 10,
+        "sample_48k": 514560
+      }
+    ],
+    "two_generations": true,
+    "viewer_denied": true
+  },
+  "plain_return": {
+    "totals": {
+      "captures": 4,
+      "windows": 20,
+      "max_gain_error_points": 0.15448698262363614,
+      "audited": 4,
+      "video_frames": 0
+    },
+    "trial": {
+      "audit_results": 4,
+      "cover": 245760,
+      "desktop": null,
+      "downgrade_denied": true,
+      "duplicate_once": true,
+      "fade_in": null,
+      "held": 322000,
+      "lanes": [
+        {
+          "first": {
+            "max_error": 0.0015448698262363614,
+            "points": [
+              [
+                121440,
+                8125,
+                8140
+              ],
+              [
+                133440,
+                6250,
+                6262
+              ],
+              [
+                167040,
+                2500,
+                2498
+              ],
+              [
+                260160,
+                0,
+                0
+              ],
+              [
+                350400,
+                3220,
+                3231
+              ],
+              [
+                415200,
+                1610,
+                1618
+              ],
+              [
+                441600,
+                0,
+                0
+              ]
+            ],
+            "reference_rms": 2890.2834555880213,
+            "samples": 489472
+          },
+          "next": {
+            "max_error": 0.0014338448952923022,
+            "points": [
+              [
+                73920,
+                0,
+                0
+              ],
+              [
+                246720,
+                7500,
+                7514
+              ],
+              [
+                280320,
+                5000,
+                5003
+              ]
+            ],
+            "reference_rms": 2889.7413481789335,
+            "samples": 333824
+          }
+        },
+        {
+          "first": {
+            "max_error": 0.0015448698262363614,
+            "points": [
+              [
+                121440,
+                8125,
+                8140
+              ],
+              [
+                133440,
+                6250,
+                6262
+              ],
+              [
+                167040,
+                2500,
+                2498
+              ],
+              [
+                260160,
+                0,
+                0
+              ],
+              [
+                350400,
+                3220,
+                3231
+              ],
+              [
+                415200,
+                1610,
+                1618
+              ],
+              [
+                441600,
+                0,
+                0
+              ]
+            ],
+            "reference_rms": 2890.2834555880213,
+            "samples": 489472
+          },
+          "next": {
+            "max_error": 0.0014338448952923022,
+            "points": [
+              [
+                73920,
+                0,
+                0
+              ],
+              [
+                246720,
+                7500,
+                7514
+              ],
+              [
+                280320,
+                5000,
+                5003
+              ]
+            ],
+            "reference_rms": 2889.7413481789335,
+            "samples": 333824
+          }
+        }
+      ],
+      "legacy_playout": false,
+      "model_allowance_unchanged": true,
+      "offered": true,
+      "old_generation_rejected": true,
+      "other_team_denied": true,
+      "primary_connections_kept": true,
+      "receipts": [
+        {
+          "edit": {
+            "fade_ms": 1000,
+            "revision": 0,
+            "scene_revision": 0,
+            "target": 25
+          },
+          "from": 1000000,
+          "id": 1,
+          "sample_48k": 109440
+        },
+        {
+          "edit": {
+            "fade_ms": 10000,
+            "revision": 1,
+            "scene_revision": 0,
+            "target": 100
+          },
+          "from": 250000,
+          "id": 2,
+          "sample_48k": 199680
+        },
+        {
+          "edit": {
+            "fade_ms": 500,
+            "revision": 3,
+            "scene_revision": 2,
+            "target": 0
+          },
+          "from": 322000,
+          "id": 5,
+          "sample_48k": 403200
+        },
+        {
+          "edit": {
+            "fade_ms": 1000,
+            "revision": 0,
+            "scene_revision": 1,
+            "target": 50
+          },
+          "from": 1000000,
+          "id": 7,
+          "sample_48k": 222720
+        }
+      ],
+      "replacement_primary": 88320,
+      "restore": 336000,
+      "return_audits": 0,
+      "return_checks": [],
+      "revision_rejected": true,
+      "scene_fenced": true,
+      "silent_return": null,
+      "two_generations": true,
+      "viewer_denied": true
+    }
+  },
+  "previous_nodes": {
+    "totals": {
+      "captures": 4,
+      "windows": 20,
+      "max_gain_error_points": 0.15842867479675116,
+      "audited": 4,
+      "video_frames": 0
+    },
+    "trial": {
+      "audit_results": 4,
+      "cover": 245760,
+      "desktop": null,
+      "downgrade_denied": true,
+      "duplicate_once": true,
+      "fade_in": null,
+      "held": 322000,
+      "lanes": [
+        {
+          "first": {
+            "max_error": 0.0015842867479675116,
+            "points": [
+              [
+                100320,
+                8125,
+                8141
+              ],
+              [
+                112320,
+                6250,
+                6263
+              ],
+              [
+                145920,
+                2500,
+                2498
+              ],
+              [
+                260160,
+                0,
+                0
+              ],
+              [
+                350400,
+                3220,
+                3231
+              ],
+              [
+                415200,
+                1610,
+                1618
+              ],
+              [
+                441600,
+                0,
+                0
+              ]
+            ],
+            "reference_rms": 2890.0758946025103,
+            "samples": 492544
+          },
+          "next": {
+            "max_error": 0.0014338448952923022,
+            "points": [
+              [
+                73920,
+                0,
+                0
+              ],
+              [
+                246720,
+                7500,
+                7514
+              ],
+              [
+                280320,
+                5000,
+                5003
+              ]
+            ],
+            "reference_rms": 2889.7413481789335,
+            "samples": 333824
+          }
+        },
+        {
+          "first": {
+            "max_error": 0.0015842867479675116,
+            "points": [
+              [
+                100320,
+                8125,
+                8141
+              ],
+              [
+                112320,
+                6250,
+                6263
+              ],
+              [
+                145920,
+                2500,
+                2498
+              ],
+              [
+                260160,
+                0,
+                0
+              ],
+              [
+                350400,
+                3220,
+                3231
+              ],
+              [
+                415200,
+                1610,
+                1618
+              ],
+              [
+                441600,
+                0,
+                0
+              ]
+            ],
+            "reference_rms": 2890.0758946025103,
+            "samples": 492544
+          },
+          "next": {
+            "max_error": 0.0014338448952923022,
+            "points": [
+              [
+                73920,
+                0,
+                0
+              ],
+              [
+                246720,
+                7500,
+                7514
+              ],
+              [
+                280320,
+                5000,
+                5003
+              ]
+            ],
+            "reference_rms": 2889.7413481789335,
+            "samples": 333824
+          }
+        }
+      ],
+      "legacy_playout": true,
+      "model_allowance_unchanged": true,
+      "offered": false,
+      "old_generation_rejected": true,
+      "other_team_denied": true,
+      "primary_connections_kept": true,
+      "receipts": [
+        {
+          "edit": {
+            "fade_ms": 1000,
+            "revision": 0,
+            "scene_revision": 0,
+            "target": 25
+          },
+          "from": 1000000,
+          "id": 1,
+          "sample_48k": 88320
+        },
+        {
+          "edit": {
+            "fade_ms": 10000,
+            "revision": 1,
+            "scene_revision": 0,
+            "target": 100
+          },
+          "from": 250000,
+          "id": 2,
+          "sample_48k": 199680
+        },
+        {
+          "edit": {
+            "fade_ms": 500,
+            "revision": 3,
+            "scene_revision": 2,
+            "target": 0
+          },
+          "from": 322000,
+          "id": 5,
+          "sample_48k": 403200
+        },
+        {
+          "edit": {
+            "fade_ms": 1000,
+            "revision": 0,
+            "scene_revision": 1,
+            "target": 50
+          },
+          "from": 1000000,
+          "id": 7,
+          "sample_48k": 222720
+        }
+      ],
+      "replacement_primary": 88320,
+      "restore": 336000,
+      "return_audits": 0,
+      "return_checks": [],
+      "revision_rejected": true,
+      "scene_fenced": true,
+      "silent_return": null,
+      "two_generations": true,
+      "viewer_denied": true
+    }
+  },
+  "regression": {
+    "programme": {
+      "accepted": 4,
+      "completed": true,
+      "duration_ms": 7065,
+      "frozen_entries": 2,
+      "full_screen": {
+        "completed": true,
+        "duration_ms": 5635,
+        "first_sound_ms": [
+          2526,
+          2526
+        ],
+        "invalid_scene_rejected": true,
+        "opening_removed": true,
+        "origin": "lease_expired",
+        "owner_lost": true,
+        "segments": 1
+      },
+      "generations": 2,
+      "invalid_index_rejected": true,
+      "lanes": [
+        {
+          "first_sound_ms": 3465,
+          "primary_at_ms": 880,
+          "speech_span_ms": 6112
+        },
+        {
+          "first_sound_ms": 3465,
+          "primary_at_ms": 880,
+          "speech_span_ms": 6112
+        }
+      ],
+      "next_segment": 1,
+      "opening_removed": true,
+      "ordinary_resume_refused_on_takeover": true,
+      "outsider_denied": true,
+      "pause_acknowledged": true,
+      "pause_position_ms": 3560,
+      "pause_stable_ms": 1150,
+      "replacement_index": 1,
+      "resume_position_ms": 4400,
+      "retry_after_transfer_safe": true,
+      "stale_generation_rejected": true,
+      "stale_revision_rejected": true,
+      "stale_scene_rejected": true,
+      "standby_refused": true,
+      "version": "0.2.154",
+      "viewer_denied": true
+    },
+    "upgrade": {
+      "after_forget": 0,
+      "audit_edits": 28,
+      "busy_blocked": true,
+      "changed_scene_blocked": true,
+      "expired_and_dismissed": 2,
+      "generation_guard": true,
+      "inactive_text_or_rank": 0,
+      "limit": 20,
+      "no_worker_blocked": true,
+      "old_message_retained": true,
+      "outsider_not_found": true,
+      "pending_at_capacity": 80,
+      "prior_schema": 24,
+      "protected": 3,
+      "queued_answer_cancelled": true,
+      "queued_manual_cancelled": true,
+      "received": 125,
+      "restart_order_retained": true,
+      "schema": 24,
+      "selected_once": true,
+      "simultaneous_writers": 2,
+      "viewer_forbidden": true,
+      "winners": 1,
+      "withdrawn_or_banned": 2
+    },
+    "gesture": {
+      "action": {
+        "action": "greet",
+        "duration_ms": 1200,
+        "end_48k": 122880,
+        "phase": "completed",
+        "rendered_48k": 67200,
+        "revision": 3,
+        "sample_48k": 65280
+      },
+      "model_allowance_unchanged": true,
+      "outsider_denied": true,
+      "retry_deduplicated": true,
+      "script_advanced": true,
+      "stale_rejected": true,
+      "viewer_denied": true
+    },
+    "local_live_fades": {
+      "outputs": 8,
+      "windows": 104,
+      "aac_packets": 3282,
+      "max_gain_error_points": 0.19571963157611894,
+      "max_time_error_us": 667,
+      "events": 10
+    },
+    "local_playlist_fades": {
+      "outputs": 8,
+      "windows": 104,
+      "aac_packets": 3393,
+      "max_gain_error_points": 0.2060425812853095,
+      "max_time_error_us": 667,
+      "automatic": 8,
+      "skipped_stream_targets": 6
+    }
+  }
+}

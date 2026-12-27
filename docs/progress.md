@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.154 Media on return from standby
+
+[Source f11ff59](https://github.com/jihuisoftware/orange-streaming/commit/f11ff592f2090f7602110b98b9b7beaf7e69ebd9) · [Guide and reproduction](team-media-fades.md#standby-and-transfer) · [Windows measurements and hashes](evidence/windows-0.2.154-team-media-return.json)
+
+- The team desk asks how to restore scene media when the node supports it. Keep the displayed gain, keep media muted, or start a fade from zero on the first primary frame. The operator confirms after selecting. The control applies to every public output and leaves speech and device levels alone.
+- A return with a new gain needs one command and a matching pair of picture and audio receipts. Tests covered a command arriving during sampling, a protected source failing before the return, a rejected audio change, an outdated reading, a different node and a duplicate submission. When the protected source failed or the audio change was rejected, the picture remained on standby.
+- In the host-free transfer test, desktop pointer input restored the green primary scene with a one-second fade. The two receivers switched at 1.840 s, entered standby at 8.840 s and returned with muted media at 10.720 s on the replacement programme clock. All 630 decoded frames matched the switch samples. On both receivers the peak was 408 in 16-bit PCM over the first 100 ms of the fade and zero over the first 800 ms of the muted return. The two changes produced two audit entries.
+- The main run covered 40 audio windows across four captures. The maximum relative RMS error was 0.17 percentage points. The same service also ran the original return path with 0.2.154 and 0.2.153 supervisors. With 0.2.153 the service hid the new option and rejected a direct combined request. Plain scene switching and live gain remained available.
+- Windows x64 passed 870 default Rust tests (262 ignored), 4 Node tests and 29 additional integration test executions including two runs of the current node test and a comparison with the previous node version. Service upgrade, presenter recovery, recording, routing, playlist and local manual audio controls passed regression. Formatting, strict Windows Clippy, cross-target Clippy for both Mac architectures and package checks passed.
+- These runs used a single Windows host, temporary databases, local receivers and synthetic media. Real equipment and accounts, physical node isolation, long runs, installation, signing and native Mac operation remain open.
+
 ## 2026-12-28 · 0.2.153 Team media fades
 
 [Source cea74e4](https://github.com/jihuisoftware/orange-streaming/commit/cea74e41877fd14e0af7ac79c38e75642e907cb3) · [Guide and reproduction](team-media-fades.md) · [Windows measurements and hashes](evidence/windows-0.2.153-team-media-fades.json)
