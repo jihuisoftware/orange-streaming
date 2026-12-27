@@ -26,6 +26,8 @@ See the [Windows operator guide](../packaging/windows/studio.md#图层动效与�
 
 ## Timing and visibility
 
+[Live layer controls](live-layers.md) multiply the animated opacity on each canvas. Changing a target leaves the keyframe clock running.
+
 The first accepted scene frame establishes time zero, even when the worker has already spent time [preloading the scene](studio-output.md#预载下一场景). Both canvases use the same elapsed count on the 48 kHz programme clock. During a [transition](transition-rehearsal.md), the outgoing scene keeps its old clock and the incoming scene starts at the beginning of the transition. A new take starts its motion again. A retried request for an already accepted take does not restart the clock.
 
 The compositor evaluates the current pose from elapsed time. A skipped frame does not delay later keys. Even a cached video frame can change position and size. Attached subtitles follow their picture and keep their own cue timing. An avatar's own animation, a media loop and the audio mix continue independently. A media restart does not restart layer motion.
@@ -66,7 +68,7 @@ The default suite covers interpolation, first-pass seeking, malformed data, cach
 ```powershell
 cargo test --workspace --locked
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.138/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.139/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- transitions::motion:: --ignored --test-threads=1 --nocapture
 ```
 
@@ -76,7 +78,7 @@ For an isolated team transfer and profile restore, use a matching server and the
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.138/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.139/orange-team-server.exe).Path
 node tools/test-support/team-studio.mjs "target/interop/team-motion-$([guid]::NewGuid()).json"
 ```
 

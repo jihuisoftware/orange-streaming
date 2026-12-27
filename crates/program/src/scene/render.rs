@@ -23,13 +23,15 @@ enum TimedText {
 }
 
 struct Draw {
+    id: u32,
+    fade: super::live_layers::Fade,
     overlay: bool,
     slides: Option<Box<slides::Player>>,
     maskable: Option<u32>,
     coverage: Option<Box<blackout::Coverage>>,
     timed: Option<TimedText>,
     text: Option<text::State>,
-    text_changed: bool,
+    dirty: bool,
     subtitle: Option<Box<subtitles::Overlay>>,
     effects: Effects,
     filter: Option<Box<Filter>>,
@@ -242,6 +244,8 @@ impl Compositor {
                 )?));
             }
             let mut draw = Draw {
+                id: layer.id,
+                fade: Default::default(),
                 overlay: layer.overlay,
                 maskable: layer.supports_masks().then_some(layer.id),
                 coverage: if let Some(player) = &mut slides {
@@ -252,7 +256,7 @@ impl Compositor {
                 slides,
                 timed,
                 text: matches!(layer.input, Input::Text { .. }).then(|| text::State::new(layer.id)),
-                text_changed: false,
+                dirty: false,
                 subtitle,
                 effects,
                 filter: Filter::prepare(effects),
@@ -340,6 +344,13 @@ impl Compositor {
         }
     }
 
+    /// Adjust only an existing draw. Authored hidden layouts have no draw.
+    pub fn set_layer_fade(&mut self, id: u32, fade: super::live_layers::Fade) {
+        if let Some(layer) = self.layers.iter_mut().find(|l| l.id == id) {
+            layer.fade = fade;
+        }
+    }
+
     pub fn render_scene(
         &mut self,
         sample: u64,
@@ -351,39 +362,39 @@ impl Compositor {
         let mut changed = false;
         let (Clock::Running(elapsed) | Clock::Inspect(elapsed)) = clock;
         for layer in &mut self.layers {
+            layer.dirty = false;
             let mut text_time = elapsed;
             if let Some(text) = &mut layer.text {
-                layer.text_changed = std::mem::take(&mut text.dirty);
+                layer.dirty = std::mem::take(&mut text.dirty);
                 if text.hidden {
+                    layer.dirty |= layer.opacity != 0;
                     layer.opacity = 0;
                     continue;
-                }
-                if layer.motion.is_none() {
-                    layer.opacity = u32::from(layer.layout.opacity) * 100;
                 }
                 text_time = elapsed.saturating_sub(text.origin);
             }
             if let (Some(timed), Surface::Bitmap(bitmap)) = (&mut layer.timed, &mut layer.surface) {
                 let hidden = match timed {
                     TimedText::Ticker(ticker) => {
-                        layer.text_changed |= ticker.update(text_time, bitmap);
+                        layer.dirty |= ticker.update(text_time, bitmap);
                         ticker.hidden()
                     }
                     TimedText::Timer(_, timer) => {
-                        changed |= timer.update(elapsed, bitmap);
+                        layer.dirty |= timer.update(elapsed, bitmap);
                         timer.hidden()
                     }
                 };
-                // Hiding includes the layer border, even over clear pixels.
                 if hidden {
+                    layer.dirty |= layer.opacity != 0;
                     layer.opacity = 0;
                     continue;
                 }
-                if layer.motion.is_none() {
-                    layer.opacity = u32::from(layer.layout.opacity) * 100;
-                }
             }
+            let level = layer.fade.at(elapsed);
             if layer.motion.is_none() && layer.live.is_none() && layer.slides.is_none() {
+                let opacity = (u32::from(layer.layout.opacity) * level + 50) / 100;
+                layer.dirty |= layer.opacity != opacity;
+                layer.opacity = opacity;
                 continue;
             }
             let mut layout = layer.layout;
@@ -452,8 +463,8 @@ impl Compositor {
             }
             let combined =
                 u64::from(layout.opacity) * u64::from(strength) * u64::from(factor.min(10_000));
-            let opacity = ((combined + 500_000) / 1_000_000) as u32;
-            changed |= layer.opacity != opacity;
+            let opacity = ((combined * u64::from(level) + 5_000_000_000) / 10_000_000_000) as u32;
+            layer.dirty |= layer.opacity != opacity;
             layer.opacity = opacity;
             if let Some(text) = &mut layer.subtitle {
                 changed |= text.update(playhead, [layer.columns.len(), layer.rows.len()]);
@@ -468,7 +479,7 @@ impl Compositor {
             && !self
                 .layers
                 .iter()
-                .any(|l| l.text_changed || matches!(l.surface, Surface::Bars))
+                .any(|l| l.dirty || matches!(l.surface, Surface::Bars))
         {
             return;
         }
@@ -513,9 +524,9 @@ impl Compositor {
                     if y < l.top || y >= l.top + l.rows.len() {
                         continue;
                     }
-                    // Recompose the entire text viewport, including any
-                    // pixels vacated by the previous glyphs or backing plate.
-                    if l.text_changed {
+                    // Recompose all overlapping content where opacity, text
+                    // or a timer changed. Moving bounds invalidate all bands.
+                    if l.dirty {
                         lo = lo.min(l.left);
                         hi = hi.max(l.left + l.columns.len());
                     } else if matches!(l.surface, Surface::Bars)

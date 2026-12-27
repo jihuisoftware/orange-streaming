@@ -799,6 +799,7 @@ async fn broadcast_scene<const N: usize>(
             && let Some(s) = &room.scenes
         {
             let gate = (!standby.active).then(|| standby.revision());
+            s.commit_layers(&mut programme.current, sample, gate);
             s.commit_text(&mut programme.current, sample, gate);
             s.commit_slides(&mut programme.current, sample, gate);
         }

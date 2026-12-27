@@ -60,6 +60,7 @@ enum StartSource {
 
 enum Action {
     EndTimer(orange_program::end_timer::Edit),
+    LayerMix(orange_program::scene::live_layers::Edit),
     Slideshow(orange_program::scene::slideshow::Edit),
     SceneText(orange_program::scene::live_text::Edit),
     SceneTimer(orange_program::scene::timer::live::Edit),
@@ -273,6 +274,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "scene text changed" | "scene text unavailable" => {
                 "播出文字或场景已变化，请核对节目监看后重试"
             }
+            "invalid layer mix" | "layer mix changed" | "layer mix unavailable" => {
+                "现场图层已变化或不可调整，请重新核对"
+            }
             "slideshow changed" | "slideshow unavailable" => "图片轮播状态已变化，请核对后重试",
             "scene timer changed" | "scene timer unavailable" => {
                 "画面计时器已变化或不可用，请核对后重试"
@@ -460,6 +464,7 @@ impl Manager {
             _ => None,
         };
         let mut message = match action {
+            Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
             Action::Slideshow(edit) => json!({"command":"slideshow","edit":edit}),
             Action::SceneText(edit) => json!({"command":"scene_text","edit":edit}),
             Action::SceneTimer(edit) => json!({"command":"scene_timer","edit":edit}),
@@ -569,6 +574,7 @@ type Job = (Action, Option<(String, u64)>);
 pub struct Relay {
     planner: crate::production::capacity::Planner,
     timer: crate::production::end_timer::Panel,
+    layer_mix: crate::production::scene_levels::Panel,
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
     scene_timers: crate::production::scene_timers::Panel,
@@ -669,6 +675,7 @@ impl Relay {
             preflight: Default::default(),
             planner: Default::default(),
             timer: Default::default(),
+            layer_mix: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
@@ -1043,6 +1050,15 @@ impl Relay {
                     !self.busy && !self.closing && self.end.is_none() && action.is_none(),
                 ) {
                     action = Some(Action::SceneTimer(edit));
+                }
+                if let Some(edit) = self.layer_mix.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &snapshot.scene,
+                    snapshot.standby.and_then(standby::Status::clock_gate),
+                    !self.busy && !self.closing && self.end.is_none() && action.is_none(),
+                ) {
+                    action = Some(Action::LayerMix(edit));
                 }
                 if let Some(edit) = self.scene_text.show(
                     ui,

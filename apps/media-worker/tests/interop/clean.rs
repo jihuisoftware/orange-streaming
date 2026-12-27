@@ -71,7 +71,7 @@ struct Trace {
     resume: u64,
 }
 
-fn raw_video(path: &Path) -> (Vec<Value>, Vec<u8>) {
+pub(super) fn raw_video(path: &Path) -> (Vec<Value>, Vec<u8>) {
     let video = packets(path, "v");
     let raw = decode(
         path,
@@ -99,7 +99,7 @@ fn peak(path: &Path) -> u16 {
         .max()
         .unwrap_or_default()
 }
-fn compare(frame: &[u8], point: (usize, usize), expected: [u8; 3], t: u64) -> u8 {
+pub(super) fn compare(frame: &[u8], point: (usize, usize), expected: [u8; 3], t: u64) -> u8 {
     let i = (point.1 * 160 + point.0) * 3;
     let rgb = &frame[i..i + 3];
     let error = rgb

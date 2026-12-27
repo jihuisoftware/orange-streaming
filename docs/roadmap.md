@@ -254,6 +254,8 @@
 
 **0.2.138** · [Live output monitoring](output-monitoring.md) compares synchronized public and private pictures. The local listener can select the monitor, streaming or recording bus. Recording subscriptions are tied to a session, canvas and uninterrupted run. Physical endpoint and public platform acceptance remain open.
 
+**0.2.139** · [Live layer controls](live-layers.md) let operators change multiple picture levels together during a scene. Landscape and portrait targets can differ. The worker preserves the live result and previous targets through a desktop handoff. A new visit starts with the original layout.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

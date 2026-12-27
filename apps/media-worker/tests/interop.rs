@@ -22,6 +22,8 @@ mod host;
 #[cfg(windows)]
 #[path = "interop/latency.rs"]
 mod latency;
+#[path = "interop/layer_mix.rs"]
+mod layer_mix;
 #[path = "interop/layouts.rs"]
 mod layouts;
 #[path = "interop/lease.rs"]

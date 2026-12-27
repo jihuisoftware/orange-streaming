@@ -689,6 +689,16 @@ impl History {
                         } else {
                             ui.weak("自动切场记录不可读");
                         }
+                    } else if kind == "layer_mix" {
+                        if let Ok(event) = serde_json::from_str::<
+                            orange_program::scene::live_layers::Event,
+                        >(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("现场图层记录不可读");
+                        }
                     } else if kind == "slideshow" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::scene::slideshow::Event>(detail)
@@ -763,6 +773,7 @@ fn label(value: &str) -> &str {
         "operator_stop" => "手动下播",
         "timer_stop" => "定时结束",
         "playlist_stop" => "轮播结束后自动下播",
+        "layer_mix" => "现场图层",
         "slideshow" => "图片轮播",
         "scene_text" => "播出文字",
         "scene_timer" => "画面计时器",

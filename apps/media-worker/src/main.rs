@@ -84,6 +84,9 @@ enum Command {
         expected: u64,
         human: bool,
     },
+    LayerMix {
+        edit: orange_program::scene::live_layers::Edit,
+    },
     SceneText {
         edit: orange_program::scene::live_text::Edit,
     },
@@ -373,7 +376,9 @@ fn snapshot(
         }
         if let (Some(pic), Some(cut)) = (
             s["preview"]["sample_48k"].as_u64(),
-            s["scene"]["sample_48k"].as_u64(),
+            s["scene"]["sample_48k"]
+                .as_u64()
+                .max(s["scene"]["layer_mix"]["last"]["sample_48k"].as_u64()),
         ) && pic < cut
         {
             s["preview"] = serde_json::Value::Null;
@@ -436,6 +441,7 @@ fn control(
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
             | Command::SetHandoff { .. }
+            | Command::LayerMix { .. }
             | Command::Slideshow { .. }
             | Command::SceneTimer { .. }
     ) {
@@ -522,6 +528,19 @@ fn control(
                 }
             }) {
                 Ok(revision) => serde_json::json!({"revision":revision,"human":human}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::LayerMix { edit } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.local_standby && room.config.session.is_some() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("layer mix unavailable")
+                .and_then(|(s, p)| s.edit_layers(edit, p.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"layer_mix_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

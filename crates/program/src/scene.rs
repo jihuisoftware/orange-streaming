@@ -9,6 +9,7 @@ pub mod blueprint;
 pub mod capture;
 pub mod card;
 pub mod effects;
+pub mod live_layers;
 pub mod live_text;
 pub mod media;
 pub mod motion;

@@ -1,4 +1,5 @@
 mod automation;
+mod levels;
 pub(crate) mod playlist;
 mod preload;
 mod quality;
@@ -413,6 +414,7 @@ struct State {
     timers: timers::Bank,
     texts: text::Bank,
     slides: slides::Bank,
+    levels: levels::Bank,
     host_present: bool,
     host_pid: Option<u32>,
     host_sample: Option<u64>,
@@ -456,6 +458,7 @@ pub struct Switcher {
     asset: Option<orange_avatar::Asset>,
     feed: Mutex<Weak<HostFeed>>,
     canvases: Vec<Canvas>,
+    clean_only: Option<Canvas>,
     state: Mutex<State>,
     preparing: Mutex<()>,
     load_next: tokio::sync::Notify,
@@ -478,6 +481,9 @@ impl Switcher {
             }),
             profile: config.video.clone(),
             asset: config.scene_host.as_ref().map(|h| h.asset.clone()),
+            clean_only: config
+                .clean_canvas()
+                .filter(|_| config.clean_encoder().is_none()),
             canvases: [Canvas::Landscape, Canvas::Portrait]
                 .into_iter()
                 .filter(|&c| config.preview_only() || config.has_canvas(c))
@@ -556,6 +562,9 @@ impl Switcher {
         scene: &Scene,
         transition: Transition,
     ) -> Result<Option<u64>, &'static str> {
+        if state.levels.pending() {
+            return Err("layer mix changed");
+        }
         if state.slides.pending() {
             return Err("slideshow changed");
         }
@@ -686,6 +695,7 @@ impl Switcher {
             self.auto_result(&mut state, Phase::Applied, sample);
             state.last_transition = next.transition;
             state.texts = Default::default();
+            state.levels = Default::default();
             state.slides.begin(&next.scene);
             state.timers.begin(&next.scene);
             state.scene_start = next.start;
@@ -746,6 +756,7 @@ impl Switcher {
         json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "countdowns":countdowns,"timers":timers,"texts":state.texts.status(active),
             "slideshows":slideshows,
+            "layer_mix":self.layer_status(&state,active),
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
             "automatic":automatic,"playlist":playlist,"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),

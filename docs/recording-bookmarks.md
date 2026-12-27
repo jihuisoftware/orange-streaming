@@ -39,7 +39,7 @@ cargo test --locked --workspace --lib -- marks::
 cargo test --locked --workspace --bin orange-media-worker -- recording::marks:: recording::tests::bookmarks_
 cargo test --locked --workspace --bin orange-streaming -- history::marks::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.138/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.139/orange-media-worker.exe).Path
 $env:ORANGE_TEST_BOOKMARK_DIR = (New-Item -ItemType Directory -Path "target/bookmarks-$([guid]::NewGuid())").FullName
 cargo test --locked --workspace --test interop -- recording::bookmarks:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets recording::mp4::rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- history::review::highlight::tests::archive_marks_open_the_correct_recording_and_build_a_muted_selection --ignored --exact --test-threads=1 --nocapture

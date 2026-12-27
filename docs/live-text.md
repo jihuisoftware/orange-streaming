@@ -22,6 +22,8 @@ Showing, replaying and restoring each require confirmation. Replacing text on a 
 
 ## Lifetime and safety
 
+Use [live layer controls](live-layers.md) to fade a title without editing its text or restarting a ticker. A hidden title stays hidden until the corresponding text control restores it.
+
 - A background handoff keeps the applied state. A pending local review expires if the session, scene visit, standby generation or text revision changes. A new take starts with the authored text. Retrying the last accepted take leaves the live edits intact.
 - The authenticated local controller submits a scene version, layer, text revision and standby generation with the requested operation. The worker builds both images away from the frame lock and checks the target again before accepting the request. It reports a revision on admission and the actual sample and outcome when processing the frame.
 - A take already in progress or an active standby blocks editing. A scheduled scene change or capture loss on the target frame can cancel a queued request. Review the status and the monitor before retrying. A stale request cannot affect a later visit.
@@ -37,7 +39,7 @@ Use a fresh test home for the desktop test. The [worker checks](../apps/media-wo
 cargo test --locked --workspace -- live_text
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.138/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.139/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --test interop -- live_text:: --ignored --test-threads=1 --nocapture
