@@ -1,10 +1,10 @@
 # Preparing and rotating live cards
 
-The independent studio can prepare up to 12 cards before recording or streaming. The list belongs to one local room. It works without a model, avatar, chat connection or camera. Run the deck on its own or [attach saved cards to scene playlist items](scene-cards.md). The [live comment editor](live-cards.md) stays separate.
+The independent studio and [Windows scene rooms](room-graphics.md#rotate-prepared-cards) can prepare up to 12 cards before recording or streaming. The list belongs to one local room. It works without a model, avatar, chat connection or camera. Run the deck on its own in either desk. The independent studio also lets you [attach saved cards to scene playlist items](scene-cards.md). The [live comment editor](live-cards.md) stays separate.
 
 ## Try the Pet Street example
 
-Save [PetStreet.orange-cards](../assets/templates/PetStreet.orange-cards) to your computer. Open the independent studio and choose **录制与推流 → 本机场景 → 信息卡编排**. Choose **载入卡组…**, inspect the four items and confirm the import. Importing replaces the editable list. Save it to keep it in this room.
+Save [PetStreet.orange-cards](../assets/templates/PetStreet.orange-cards) to your computer. In the independent studio choose **录制与推流 → 本机场景 → 信息卡编排**. In a Windows room choose **直播中控 → 场景制作 → 信息卡编排**. Choose **载入卡组…**, inspect the four items and confirm the import. Importing replaces the editable list. Save it to keep it in this room.
 
 The sample alternates upper and lower cards in four colors. Two rounds last 93 seconds, including seven three-second gaps. The text invites participation. It does not connect to chat, send a reply or trigger an avatar.
 
@@ -14,16 +14,18 @@ The sample alternates upper and lower cards in four colors. Two rounds last 93 s
 2. Set each display duration between 3 and 120 seconds. Choose a gap of 0 to 3,600 seconds. Set 1 to 999 rounds or select continuous rotation. A gap separates consecutive items, including the last card of one round and the first of the next. There is no gap after the final card.
 3. Choose **预览选中卡** to inspect both orientations. This preview cannot start an output. Unsupported characters must be corrected before going on air.
 4. Save the room list or export a new `.orange-cards` file. The file includes the complete title and body of every card. It carries no viewer identities, platform credentials, device bindings or launch state. A live chat selection cannot be saved directly as a deck entry.
-5. Start recording or publishing. For a single item choose **核对单张上屏…**. For rotation choose **核对整组轮播…**, check each layout using the page controls, then confirm. Rotation starts at the first item. Confirmation replaces the current card or rotation across all outputs. Editing the room list afterward does not alter the running version.
+5. Start recording or publishing. For a single item choose **核对单张上屏…**. For rotation choose **核对整组轮播…**, check each layout using the page controls, then confirm. Rotation starts at the first item. Confirmation replaces the current graphic on all destinations and ordinary recordings. Clean recordings omit the cards. Editing the room list afterward does not alter the running version.
 
 ## During rotation
 
-- **暂停信息卡** freezes the card or empty gap. Recording, scene playback and audio continue. **继续信息卡** resumes the same position.
+- **暂停信息卡** holds the card at full opacity or keeps an empty gap blank. Pausing during a fade skips the rest of that fade when resumed. Recording, scene playback and audio continue. **继续信息卡** resumes the same position.
 - **提前切到下一张** advances once and skips any remaining gap. On the final item of a finite list this ends the rotation.
 - **立即撤下** ends the entire list. The show continues. A newly confirmed announcement or viewer question also replaces the rotation. Emergency cover and background handoff clear the whole list. Switching scenes keeps it running.
 - Session history records the card number, round, action and programme time. The diagnostic log excludes the text. Recorded video and platform caches can contain what viewers saw.
 
 ## Storage and transfer
+
+Windows rooms use [a separate SQLite row per room](../apps/desktop/src/room/card_decks.rs). Saves and clears compare the room and revision. Clearing advances the revision so an older window cannot recreate the deleted list. The independent studio uses a file per room.
 
 The [storage layer](../apps/desktop/src/production/chat/cards/deck/storage.rs) reads bounded files, validates each item and uses a temporary file for atomic replacement. Reopening, restoring and importing do not arm a show. Unsaved changes block a room switch and prompt before closing. An unreadable original or concurrent edit prevents replacement. Export the draft to a new file and reopen the room to reconcile the changes.
 
@@ -42,7 +44,7 @@ cargo test --locked --workspace --bin orange-streaming -- chat::cards::deck:: ca
 The optional Windows test exercises the packaged worker, synthetic messages, an MP4 recorder and two FFmpeg listeners on loopback. Use an empty scratch directory.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.159/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.160/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/card-deck-103).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::deck::tests:: --include-ignored --test-threads=1 --nocapture

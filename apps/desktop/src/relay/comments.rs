@@ -284,6 +284,41 @@ impl Panel {
                 control.send(cmd)
             });
     }
+    pub fn card_deck(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Snapshot,
+        store: &crate::room::RoomStore,
+        panel: &mut crate::production::card_deck::Panel,
+    ) {
+        let Some(session) = self
+            .active
+            .as_mut()
+            .filter(|r| Some(&r.id) == s.session_id.as_ref())
+        else {
+            return;
+        };
+        let Some(graphics) = session.control.graphics.as_mut() else {
+            return;
+        };
+        let state = s.comment_state();
+        let Ok(resolution) =
+            serde_json::from_value(state["programme"]["profile"]["resolution"].clone())
+        else {
+            return;
+        };
+        panel.show_with(
+            ui,
+            resolution,
+            session.desk.card_materials(),
+            Some(&state),
+            session.desk.editing_card(),
+            crate::production::card_deck::Output::Room {
+                store,
+                send: &mut |cmd| graphics.send(cmd),
+            },
+        );
+    }
     fn answer_editor(&self, ui: &mut egui::Ui, s: &Snapshot, text: &mut String) -> bool {
         let origin = &s.cue["comment"];
         if origin.is_null() {

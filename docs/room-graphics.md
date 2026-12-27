@@ -10,6 +10,14 @@ Orange Streaming 0.2.159 adds two controls to **直播中控** during a local sc
 4. Expand **观众投票**. Select **宠物街示例** and optionally [associate saved scenes](audience-polls.md) with the choices. Check both previews and confirm the question. Use the simulation buttons, then close voting early. The graphic and history identify a simulated poll. Configuring a stream destination disables simulation.
 5. For a single leading choice, **预览领先场景** opens the associated saved scene locally. Check its device bindings first. The action leaves the live scene and any scheduled transitions alone. Review and confirm the results separately. A tie, an empty tally or a changed scene requires manual scene selection.
 
+## Rotate prepared cards
+
+From 0.2.160, choose **直播中控 → 场景制作** and open **信息卡编排** before or during a show. Write an announcement, copy facts from an approved product or import the [Pet Street example](../assets/templates/PetStreet.orange-cards). Review it and save it to the room. A deck holds up to 12 timed cards. Choose one card or check every page before starting the rotation. [Card decks](card-decks.md) covers timing, gaps and repeats.
+
+- The active list is a snapshot. Saving a new draft or clearing the saved list leaves the current display running. **立即撤下** removes it. Confirming a separate question, poll or result replaces it.
+- **暂停信息卡** stops the card timer while the programme continues. Text stays fully visible even if paused during a fade. Pausing during a gap keeps the screen clear. Resume or advance from the desk that started the rotation. Returning to a room does not restart a list.
+- Profile backups contain saved text. The export window offers the saved version when you explicitly opt in. The independent studio can import the resulting room package. A single scene file and the default room export omit the deck.
+
 ## Use an authorized chat
 
 Follow [Room comments](room-comments.md) to verify the video or channel for each target. The operator can edit a comment before displaying it. The editor omits the nickname, but the message itself may include private details. Check the wording before confirmation. Removing a comment, banning its author or losing the original connection withdraws the pinned question.
@@ -24,12 +32,13 @@ Choose which connected feeds count toward a poll. Each account contributes its f
 
 ## Local regression
 
-Use PowerShell on Windows x64 with FFmpeg installed at the example path or adjust the path. Run in a fresh test profile. The [tests](../apps/desktop/src/relay/comments/tests/live/graphics.rs) click the actual desk controls and drive a packaged worker. One records a rehearsal and interrupts renewals. The other injects synthetic YouTube and Twitch events into the two feed receivers, records MP4 and receives two loopback RTMP outputs. Both decode the recordings and check text, accents, removal, result totals, session history and unchanged programme selection. They do not sign in or check playback on a public service.
+Use PowerShell on Windows x64 with FFmpeg installed at the example path or adjust the path. Run in a fresh test profile. The [tests](../apps/desktop/src/relay/comments/tests/live/graphics.rs) click the actual desk controls and drive a packaged worker. One records a rehearsal and interrupts renewals. A second injects synthetic YouTube and Twitch events into the two feed receivers, records MP4 and receives two loopback RTMP outputs. The [deck test](../apps/desktop/src/relay/comments/tests/live/graphics/rotation.rs) drives a saved two-card list on a recording and both receiver layouts, checks the three gaps and the 15-second endpoint, then pauses, resumes, advances and clears a second run before confirming one card. The tests decode the outputs and check visibility, removal, session history and unchanged programme selection. They do not sign in or check playback on a public service.
 
 ```powershell
+cargo test --locked --workspace -q -- room_card_decks cards::rotation
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.159/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.160/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $root = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

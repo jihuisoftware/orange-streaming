@@ -39,6 +39,7 @@ struct Desk {
     catalog: Catalog,
     draft: String,
     editor: Option<crate::relay::scenes::Editor>,
+    cards: Option<(crate::room::RoomStore, crate::production::card_deck::Panel)>,
 }
 impl Desk {
     fn draw(&mut self, run: &Session, input: Vec<Event>) -> (egui::FullOutput, Option<Action>) {
@@ -60,6 +61,9 @@ impl Desk {
                     self.panel.show(ui, &snap, true, None);
                     if let Some(editor) = &mut self.editor {
                         self.panel.graphics(ui, &snap, editor);
+                        if let Some((store, panel)) = &mut self.cards {
+                            self.panel.card_deck(ui, &snap, store, panel);
+                        }
                     }
                     if snap.cue["state"] == "awaiting_review" {
                         action = self.panel.review(
@@ -285,6 +289,7 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
         catalog: catalog.clone(),
         draft: String::new(),
         editor: None,
+        cards: None,
     };
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);

@@ -416,7 +416,12 @@ impl Outgoing {
         video: Profile,
         standby: orange_program::standby::Slate,
         actor: crate::characters::Entry,
+        cards: std::result::Result<Option<CardDeck>, &'static str>,
     ) -> Result<Self> {
+        let (available_cards, card_note) = match cards {
+            Ok(decks) => (decks, None),
+            Err(_) => (None, Some("无法读取已保存的卡组，本次只移交其他房间内容。")),
+        };
         let presenter = Plan {
             name: actor.name,
             opening: room.opening,
@@ -444,8 +449,8 @@ impl Outgoing {
             profile: profile.into(),
             selected: Some(actor.asset),
             playlist_note: None,
-            available_cards: None,
-            card_note: None,
+            available_cards,
+            card_note,
         })
     }
     fn studio(studio: &Studio) -> Result<Self> {
@@ -593,10 +598,21 @@ impl Panel {
         }
     }
     #[cfg(windows)]
-    pub(crate) fn legacy(&mut self, store: &crate::room::RoomStore, room: &crate::room::Room) {
+    pub(crate) fn legacy(
+        &mut self,
+        store: &crate::room::RoomStore,
+        room: &crate::room::Room,
+        dirty_cards: bool,
+    ) {
         self.export_selection(
             orange_sessions::user_data().and_then(|profile| store.portable_room(room, &profile)),
         );
+        if dirty_cards
+            && let Some(room) = &mut self.outgoing
+            && room.card_note.is_none()
+        {
+            room.card_note = Some("信息卡有未保存的修改，移交只能选用已保存版本。");
+        }
     }
     fn run(
         &mut self,

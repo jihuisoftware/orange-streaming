@@ -296,6 +296,8 @@
 
 **0.2.159** · [Windows scene rooms](room-graphics.md) can show announcements, approved product facts and moderated comments. The operator can rehearse the Pet Street poll without a destination, count votes from two connected feeds, preview the winning scene and publish results separately. A missing desk expires the display even if the room keeps streaming.
 
+**0.2.160** · The [Windows room desk](room-graphics.md#rotate-prepared-cards) can save, rotate and transfer a deck of timed announcements or product cards. Review covers all pages in both orientations. Editing a draft or clearing its saved copy leaves the current broadcast unchanged. A paused card stays legible even during entry or exit.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

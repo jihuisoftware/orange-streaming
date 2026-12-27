@@ -375,6 +375,10 @@ impl Desk {
         self.poll(s, run.stopping(), |cmd| run.try_command(cmd));
     }
 
+    #[cfg(windows)]
+    pub(crate) fn card_materials(&self) -> &[orange_program::materials::Card] {
+        &self.library.cards
+    }
     pub(crate) fn editing_card(&self) -> bool {
         self.cards.editing() || self.polls.reviewing()
     }

@@ -254,6 +254,48 @@ fn receive(path: &Path, back: Option<&Path>, expect_edits: bool) -> Value {
         "rebind_voices":checked.presenter.confirm_voice.len(),"seen_edits":expect_edits,"output_started":desk.production.busy()})
 }
 
+#[cfg(windows)]
+#[test]
+fn room_card_decks_handoff_requires_opt_in_and_freezes_the_saved_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path();
+    let db = crate::room::RoomStore::initialize(rusqlite::Connection::open_in_memory().unwrap())
+        .unwrap();
+    let room = db.load().unwrap();
+    let mut d = CardDeck::from_json(include_bytes!(
+        "../../../../../assets/templates/PetStreet.orange-cards"
+    ))
+    .unwrap();
+    d.cards[0].text = "private frozen overlay".into();
+    let rev = db.save_card_deck(room.id, 0, Some(&d)).unwrap();
+    let mut dialog = Panel::default();
+    dialog.export_selection(db.portable_room(&room, base));
+    assert!(!dialog.include_cards);
+    let mut selected = *dialog.outgoing.take().unwrap();
+    assert!(selected.header.cards.is_none());
+    assert_eq!(selected.available_cards.as_ref(), Some(&d));
+    let default = base.join("default.orange-room");
+    db.portable_room(&room, base)
+        .unwrap()
+        .export(&default, false, &RUN)
+        .unwrap();
+    assert!(Incoming::preview(default).unwrap().header.cards.is_none());
+    db.save_card_deck(room.id, rev, None).unwrap();
+    selected.header.cards = selected.available_cards.take();
+    let consent = base.join("consent.orange-room");
+    selected.export(&consent, false, &RUN).unwrap();
+    let incoming = Incoming::preview(consent).unwrap();
+    assert_eq!(incoming.header.cards.as_ref(), Some(&d));
+    let root = base.join("SceneStudio");
+    let _studio = Studio::new(&root).unwrap();
+    let id = incoming.install(&root, &RUN).unwrap();
+    assert_eq!(
+        cards::read(&root.join("rooms").join(id.to_string()).join(cards::FILE)).unwrap(),
+        d
+    );
+    assert!(db.card_deck().unwrap().1.is_none());
+}
+
 #[test]
 fn room_roundtrip_preserves_selected_layout_and_content_without_machine_bindings() {
     let tmp = tempfile::tempdir().unwrap();

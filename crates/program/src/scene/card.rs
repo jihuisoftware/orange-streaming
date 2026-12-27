@@ -255,12 +255,13 @@ impl Graphic {
     }
 }
 
+/// Entry and exit fade length in programme samples.
+pub const FADE_SAMPLES: u64 = 9600;
 fn gain(elapsed: u64, duration: Option<u64>) -> u16 {
-    const EDGE: u64 = 9600;
     let ramp = duration
         .map_or(elapsed, |d| d.saturating_sub(elapsed).min(elapsed))
-        .min(EDGE);
-    ((ramp * 256 + EDGE / 2) / EDGE) as u16
+        .min(FADE_SAMPLES);
+    ((ramp * 256 + FADE_SAMPLES / 2) / FADE_SAMPLES) as u16
 }
 
 #[cfg(test)]

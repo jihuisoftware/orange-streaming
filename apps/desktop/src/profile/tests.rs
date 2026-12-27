@@ -233,6 +233,48 @@ fn card_decks_restore_per_room_without_text_in_the_summary() -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn room_card_decks_backup_counts_both_stores_and_rejects_broken_sqlite_cards() -> Result<()> {
+    use crate::{production::card_deck::storage, room::RoomStore};
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("profile");
+    let studio = root.join("SceneStudio");
+    fs::create_dir_all(&studio)?;
+    let mut d = orange_program::scene::card::deck::Deck::from_json(include_bytes!(
+        "../../../../assets/templates/PetStreet.orange-cards"
+    ))?;
+    storage::install(&d, &studio)?;
+    let file = root.join("studio.sqlite3");
+    let db = RoomStore::initialize(rusqlite::Connection::open(&file)?)?;
+    d.cards.truncate(2);
+    d.cards[0].text = "private Windows room display".into();
+    db.save_card_deck(db.card_room(), 0, Some(&d))?;
+    drop(db);
+    let backup = tmp.path().join("backup");
+    run("--backup-profile", &root, &backup)?;
+    let report = tmp.path().join("inventory.json");
+    inspect(&backup, &report)?;
+    let raw = fs::read_to_string(&report)?;
+    assert!(!raw.contains("private Windows room display"));
+    let summary: serde_json::Value = serde_json::from_str(&raw)?;
+    assert_eq!(summary["contents"]["card_decks"], 2);
+    assert_eq!(summary["contents"]["prepared_cards"], 6);
+    fs::rename(&root, tmp.path().join("original"))?;
+    run("--restore-profile", &root, &backup)?;
+    let db = RoomStore::initialize(rusqlite::Connection::open(&file)?)?;
+    assert_eq!(db.card_deck(), Ok((1, Some(d))));
+    db.save_card_deck(db.card_room(), 1, None)?;
+    drop(db);
+    let counts = inspect_database(&file, |_| Ok(()))?;
+    assert_eq!(counts.card_decks, 0);
+    assert_eq!(counts.prepared_cards, 0);
+    rusqlite::Connection::open(&file)?.execute("UPDATE room_card_decks SET contents='{}'", [])?;
+    let invalid = tmp.path().join("broken");
+    assert!(run("--backup-profile", &root, &invalid).is_err() && !invalid.exists());
+    Ok(())
+}
+
 #[test]
 fn backup_restores_per_room_playlists_and_flags_stale_refs_without_losing_them() -> Result<()> {
     use crate::production::playlist::preset::{Preset, ROOM_FILE};

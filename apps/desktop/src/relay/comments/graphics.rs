@@ -13,6 +13,7 @@ use std::{
 enum Reply {
     Shown(String),
     Hidden(String),
+    Edited,
     Failed,
 }
 pub(super) struct Graphics {
@@ -52,6 +53,15 @@ impl Graphics {
                         if call(cmd).is_some_and(|v| v["card_revision"].is_u64()) {
                             active = Some(id.clone());
                             Reply::Shown(id)
+                        } else {
+                            Reply::Failed
+                        }
+                    }
+                    Some("edit_card_deck") => {
+                        if active.as_ref().is_some_and(|id| cmd["id"] == *id)
+                            && call(cmd).is_some_and(|v| v["deck_updated"] == true)
+                        {
+                            Reply::Edited
                         } else {
                             Reply::Failed
                         }
@@ -107,6 +117,7 @@ impl Graphics {
                     self.ping = None;
                     self.error = None;
                 }
+                Reply::Edited => self.error = None,
                 Reply::Hidden(id) => {
                     if self.owned.as_ref() == Some(&id) {
                         self.owned = None;

@@ -27,6 +27,25 @@ enum Mode {
     Rotation,
 }
 
+/// Route the reviewed payload through the desk which owns this session.
+pub(crate) enum Output<'a> {
+    Studio(Option<&'a Run>),
+    #[cfg(windows)]
+    Room {
+        store: &'a crate::room::RoomStore,
+        send: &'a mut dyn FnMut(Value) -> bool,
+    },
+}
+impl Output<'_> {
+    fn send(&mut self, command: Value) -> bool {
+        match self {
+            Self::Studio(run) => run.is_some_and(|r| r.try_command(command)),
+            #[cfg(windows)]
+            Self::Room { send, .. } => send(command),
+        }
+    }
+}
+
 struct Review {
     frozen: Deck,
     mode: Mode,
@@ -171,6 +190,11 @@ impl Panel {
         self.clearing = false;
         self.importing = None;
     }
+    #[cfg(windows)]
+    pub(crate) fn discard_edits(&mut self) {
+        self.revert();
+        self.note.clear();
+    }
     pub(crate) fn cancel_review(&mut self) {
         self.review = None;
     }
@@ -178,7 +202,7 @@ impl Panel {
         self.review.is_some()
     }
 
-    fn controls(ui: &mut egui::Ui, s: &Value, run: &Run) {
+    fn controls(&mut self, ui: &mut egui::Ui, s: &Value, output: &mut Output<'_>) {
         let card = &s["card"];
         let r = &card["rotation"];
         let (Some(id), Some(revision), Some(index), Some(total), Some(round), Some(rounds)) = (
@@ -210,10 +234,12 @@ impl Panel {
             ));
 
             let enabled = r["pending"] == false && card["start_sample_48k"].is_u64();
-            let send = |op: Edit| {
-                run.send(
+            let mut send = |op: Edit| {
+                if !output.send(
                     json!({"command":"edit_card_deck","id":id,"expected":revision,"operation":op}),
-                )
+                ) {
+                    self.note = "控制请求繁忙，请核对轮播状态后重试。".into();
+                }
             };
             if ui
                 .add_enabled(
@@ -339,14 +365,14 @@ impl Panel {
             );
         }
     }
-    fn files(&mut self, ui: &mut egui::Ui) {
+    fn files(&mut self, ui: &mut egui::Ui, output: &Output<'_>) {
         let dialog = || rfd::FileDialog::new().add_filter("信息卡列表", &["orange-cards"]);
         if let Some(room) = &self.room
             && let Err(reason) = room.saved
         {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                format!("{reason}，原文件已保留。"),
+                format!("{reason}，原有内容已保留。"),
             );
         }
         let valid = self.deck.validate().is_ok();
@@ -360,7 +386,7 @@ impl Panel {
                 .clicked()
             {
                 self.note = self
-                    .save()
+                    .save(output)
                     .err()
                     .unwrap_or("已保存。下场仍须确认上屏。")
                     .into();
@@ -406,6 +432,7 @@ impl Panel {
         resolution: Resolution,
         materials: &[Card],
         state: Option<&Value>,
+        output: &Output<'_>,
     ) {
         if let Some(deck) = &self.importing {
             ui.strong(format!("载入卡组 · {}", summary(deck)));
@@ -432,7 +459,7 @@ impl Panel {
             ui.label("清除已保存的卡组和当前编辑列表？已在播的卡片不受影响。");
             if ui.button("确认清除卡组").clicked() {
                 self.note = self
-                    .clear_saved()
+                    .clear_saved(output)
                     .err()
                     .unwrap_or("已清除本房间卡组。")
                     .into();
@@ -444,7 +471,7 @@ impl Panel {
             return;
         }
         self.entries(ui, materials);
-        self.files(ui);
+        self.files(ui, output);
         if self.deck.cards.is_empty() {
             return;
         }
@@ -495,12 +522,12 @@ impl Panel {
         &mut self,
         ui: &mut egui::Ui,
         resolution: Resolution,
-        live: Option<(&Run, &Value)>,
+        state: Option<&Value>,
+        output: &mut Output<'_>,
     ) {
         let Some(review) = &mut self.review else {
             return;
         };
-        let state = live.map(|(_, s)| s);
         if !review.current(&self.deck, state, resolution) {
             self.review = None;
             self.note = "场次、场景或卡组已变化，请重新核对。".into();
@@ -545,11 +572,11 @@ impl Panel {
             self.review = None;
             return;
         }
-        if submit && let Some((run, s)) = live {
+        if submit && let Some(s) = state {
             let result = (|| -> Result<String> {
                 let id = nonce()?;
                 let command = review.command(&self.deck, s, &id)?;
-                if !run.try_command(command) {
+                if !output.send(command) {
                     return Err("控制请求繁忙，请稍后重试");
                 }
                 Ok(id)
@@ -572,8 +599,26 @@ impl Panel {
         live: Option<(&Run, &Value)>,
         manual_open: bool,
     ) {
-        if let Some((run, s)) = live {
-            Self::controls(ui, s, run);
+        self.show_with(
+            ui,
+            resolution,
+            materials,
+            live.map(|(_, s)| s),
+            manual_open,
+            Output::Studio(live.map(|(run, _)| run)),
+        );
+    }
+    pub(crate) fn show_with(
+        &mut self,
+        ui: &mut egui::Ui,
+        resolution: Resolution,
+        materials: &[Card],
+        state: Option<&Value>,
+        manual_open: bool,
+        mut output: Output<'_>,
+    ) {
+        if let Some(s) = state {
+            self.controls(ui, s, &mut output);
             if let Some((token, submitted)) = &self.pending {
                 if s["card"]["id"].as_str() == Some(token.as_str()) {
                     self.pending = None;
@@ -595,12 +640,12 @@ impl Panel {
             .show(ui, |ui| {
                 ui.weak("这里是手动信息卡列表。编辑不会修改正在播出的内容。");
                 ui.add_enabled_ui(self.review.is_none() && !manual_open, |ui| {
-                    self.edit(ui, resolution, materials, live.map(|(_, s)| s));
+                    self.edit(ui, resolution, materials, state, &output);
                 });
                 if !self.note.is_empty() {
                     ui.label(&self.note);
                 }
             });
-        self.confirmation(ui, resolution, live);
+        self.confirmation(ui, resolution, state, &mut output);
     }
 }

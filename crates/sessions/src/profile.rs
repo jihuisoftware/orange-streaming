@@ -69,6 +69,8 @@ pub struct DatabaseCounts {
     pub sessions: u64,
     pub recording_entries: u64,
     pub copies: u64,
+    pub card_decks: u64,
+    pub prepared_cards: u64,
 }
 
 pub fn check_database(
@@ -100,6 +102,20 @@ pub fn inspect_database(
             check_scene(serde_json::from_str(&row?)?)?;
         }
     }
+    let mut card_decks = 0;
+    let mut prepared_cards = 0;
+    if db.table_exists(None, "room_card_decks")? {
+        use orange_program::scene::card::deck::{Deck, MAX_BYTES};
+        let mut stmt = db.prepare(
+            "SELECT CASE WHEN length(CAST(contents AS BLOB))<=?1 THEN contents ELSE '' END
+             FROM room_card_decks WHERE contents IS NOT NULL",
+        )?;
+        for row in stmt.query_map([MAX_BYTES], |r| r.get::<_, String>(0))? {
+            let cards = Deck::from_json(row?.as_bytes())?;
+            card_decks += 1;
+            prepared_cards += cards.cards.len() as u64;
+        }
+    }
     let count = |table: &str, query: &str| -> Result<u64> {
         if !db.table_exists(None, table)? {
             return Ok(0);
@@ -107,6 +123,8 @@ pub fn inspect_database(
         Ok(db.query_row(query, [], |r| r.get(0))?)
     };
     Ok(DatabaseCounts {
+        card_decks,
+        prepared_cards,
         rooms: count("rooms", "SELECT count(*) FROM rooms")?,
         sessions: count("broadcasts", "SELECT count(*) FROM broadcasts")?,
         recording_entries: count("local_recordings", "SELECT count(*) FROM local_recordings")?,
@@ -130,7 +148,8 @@ fn inspection_counts_history_without_accessing_linked_recordings() -> Result<()>
             rooms: 1,
             sessions: 2,
             recording_entries: 3,
-            copies: 1
+            copies: 1,
+            ..Default::default()
         }
     );
     assert_eq!(fs::read_dir(dir.path())?.count(), 1);

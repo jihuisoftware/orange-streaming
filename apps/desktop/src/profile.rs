@@ -226,6 +226,8 @@ fn inventory(base: &Path, output: Option<&Path>, backup: bool) -> Result<Invento
                 check_scene(&check, deck)
             })?;
             files.contents.local_rooms += stats.rooms;
+            files.contents.card_decks += stats.card_decks;
+            files.contents.prepared_cards += stats.prepared_cards;
             files.contents.sessions += stats.sessions;
             files.contents.recording_entries += stats.recording_entries;
             files.contents.recording_copies += stats.copies;

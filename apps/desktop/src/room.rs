@@ -2,6 +2,8 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::error::Error;
 use std::path::PathBuf;
 
+mod card_decks;
+
 pub struct Room {
     pub rundown: orange_program::rundown::Rundown,
     pub id: i64,
@@ -271,6 +273,10 @@ impl RoomStore {
              CREATE TABLE IF NOT EXISTS prior_characters(room_id INTEGER PRIMARY KEY, asset_key TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_rundowns(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_scenes(room_id INTEGER PRIMARY KEY,contents TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS room_card_decks(
+                room_id INTEGER PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+                revision INTEGER NOT NULL CHECK(revision>0),
+                contents TEXT);
              CREATE TABLE IF NOT EXISTS room_standby(room INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS room_video(room INTEGER PRIMARY KEY,contents TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS last_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), room_id INTEGER NOT NULL);
@@ -320,6 +326,7 @@ impl RoomStore {
             self.video()?,
             self.standby()?,
             actor,
+            self.card_deck().map(|(_, deck)| deck),
         )?;
         tx.commit()?;
         Ok(snapshot)

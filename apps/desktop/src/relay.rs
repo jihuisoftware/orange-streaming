@@ -649,6 +649,7 @@ pub struct Relay {
     inspecting: bool,
     mic: voice::Panel,
     comments: comments::Panel,
+    card_deck: crate::production::card_deck::Panel,
     preview: Option<(u64, egui::TextureHandle)>,
     question: String,
     model: crate::production::host::RoomModel,
@@ -675,7 +676,14 @@ impl Relay {
                 .as_ref()
                 .is_some_and(|s| s.session_id.is_some())
     }
+    pub(crate) fn unsaved_cards(&self) -> bool {
+        self.card_deck.dirty()
+    }
+    pub(crate) fn discard_cards(&mut self) {
+        self.card_deck.discard_edits();
+    }
     pub fn cancel_input(&mut self) {
+        self.card_deck.cancel_review();
         self.comments.close();
         self.review_id = None;
         self.review_text.clear();
@@ -706,6 +714,7 @@ impl Relay {
         };
         let mut relay = Self::connected(&manager, inputs, rehearsal_model, commands, replies);
         relay.video.profile = store.video()?;
+        relay.card_deck = crate::production::card_deck::Panel::windows_room(store);
         relay.standby.slate = store.standby()?;
         std::thread::spawn(move || {
             for (action, session) in jobs {
@@ -755,6 +764,7 @@ impl Relay {
             inspecting: false,
             mic: voice::Panel::new(manager),
             comments: comments::Panel::new(manager),
+            card_deck: Default::default(),
             preview: None,
             question: String::new(),
             model: crate::production::host::RoomModel::for_room(rehearsal_model),
@@ -986,6 +996,19 @@ impl Relay {
                     }
                 }
             }
+            if self.snapshot.is_none() {
+                self.card_deck.show_with(
+                    ui,
+                    self.video.profile.resolution,
+                    &room.rundown.materials.cards,
+                    None,
+                    false,
+                    crate::production::card_deck::Output::Room {
+                        store,
+                        send: &mut |_| false,
+                    },
+                );
+            }
             if let Some(editor) = &mut self.scenes {
                 editor.use_capture_scope(&self.capture_scope);
                 editor.select_actor(asset, actor_name);
@@ -1076,8 +1099,10 @@ impl Relay {
                 && self.end.is_none()
             {
                 self.comments.graphics(ui, snapshot, editor);
+                self.comments
+                    .card_deck(ui, snapshot, store, &mut self.card_deck);
             }
-            let reviewing_graphics = self.comments.editing_card();
+            let reviewing_graphics = self.comments.editing_card() || self.card_deck.reviewing();
             crate::production::gestures::script(ui, snapshot.gesture_cue);
             if let (Some(session), Some(gesture)) =
                 (snapshot.session_id.as_deref(), snapshot.gesture)

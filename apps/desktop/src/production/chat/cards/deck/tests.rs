@@ -29,7 +29,7 @@ fn portable_example_round_trip_and_room_isolation() {
     assert!(p.deck.cards.is_empty() && !p.dirty());
     p.reset(d.clone());
     assert!(p.dirty());
-    p.save().unwrap();
+    p.save(&Output::Studio(None)).unwrap();
     assert!(!p.dirty());
     let next = Panel::for_room(home);
     assert_eq!(next.deck, d);
@@ -42,7 +42,7 @@ fn portable_example_round_trip_and_room_isolation() {
     assert_eq!(storage::read(&export).unwrap(), d);
     p.revert();
     assert_eq!(p.deck, d);
-    p.clear_saved().unwrap();
+    p.clear_saved(&Output::Studio(None)).unwrap();
     assert!(p.deck.cards.is_empty() && !p.dirty() && !home.join(storage::FILE).exists());
 }
 
@@ -52,17 +52,20 @@ fn invalid_and_concurrent_changes_do_not_replace_stored_text() {
     let file = tmp.path().join(storage::FILE);
     let mut p = Panel::for_room(tmp.path());
     p.reset(sample());
-    p.save().unwrap();
+    p.save(&Output::Studio(None)).unwrap();
     let mut other = Panel::for_room(tmp.path());
     other.deck.cards[0].title = "Revised".into();
-    other.save().unwrap();
-    assert!(p.save().is_err());
-    assert!(p.clear_saved().is_err());
+    other.save(&Output::Studio(None)).unwrap();
+    assert!(p.save(&Output::Studio(None)).is_err());
+    assert!(p.clear_saved(&Output::Studio(None)).is_err());
     assert_eq!(storage::read(&file).unwrap(), other.deck);
     fs::write(&file, b"bad").unwrap();
     let mut broken = Panel::for_room(tmp.path());
     broken.reset(sample());
-    assert!(broken.save().is_err() && broken.clear_saved().is_err());
+    assert!(
+        broken.save(&Output::Studio(None)).is_err()
+            && broken.clear_saved(&Output::Studio(None)).is_err()
+    );
     assert_eq!(fs::read(&file).unwrap(), b"bad");
     fs::write(&file, vec![0u8; storage::MAX_BYTES as usize + 1]).unwrap();
     assert!(storage::read(&file).is_err());

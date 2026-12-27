@@ -37,7 +37,7 @@ Run in the Windows workspace with the packaged workers, FFmpeg and FFprobe. The 
 cargo test --locked --workspace -q -- room_comments production::chat::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.159/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.160/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $prior = $env:LOCALAPPDATA
 try {

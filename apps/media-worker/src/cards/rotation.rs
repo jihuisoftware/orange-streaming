@@ -1,6 +1,9 @@
 //! A cycle contains a gap after each card, except at the end of a finite
 //! presentation. Positions are derived from the 48 kHz programme clock.
-use orange_program::scene::card::deck::{Deck, Edit};
+use orange_program::scene::card::{
+    FADE_SAMPLES,
+    deck::{Deck, Edit},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Cursor {
@@ -19,6 +22,7 @@ pub(super) struct Clock {
     last_sample: Option<u64>,
     offset: u64,
     pub paused: bool,
+    paused_card: Option<Cursor>,
     pub pending: Option<Edit>,
 }
 
@@ -45,6 +49,7 @@ impl Clock {
             last_sample: None,
             offset: 0,
             paused: false,
+            paused_card: None,
             pending: None,
         }
     }
@@ -72,6 +77,23 @@ impl Clock {
             remaining,
         })
     }
+    /// A pause during a fade must leave the text legible. Skip the rest
+    /// of that fade on resume without moving the programme cursor. A
+    /// different visit, including another round of one card, fades normally.
+    pub fn paint_elapsed(&self, cur: &Cursor) -> u64 {
+        if let Some(held) = &self.paused_card
+            && !cur.gap
+            && held.index == cur.index
+            && held.round == cur.round
+        {
+            if held.remaining <= FADE_SAMPLES {
+                return (cur.elapsed + cur.remaining).saturating_sub(FADE_SAMPLES);
+            }
+            return cur.elapsed.max(FADE_SAMPLES);
+        }
+        cur.elapsed
+    }
+
     pub fn request(&mut self, op: Edit) -> bool {
         if self.last_sample.is_none()
             || self.pending.is_some()
@@ -94,6 +116,7 @@ impl Clock {
         match self.pending.take() {
             Some(Edit::Pause) => {
                 self.paused = true;
+                self.paused_card = (!before.gap).then_some(before);
                 return Some("paused");
             }
             Some(Edit::Resume) => {
@@ -136,6 +159,36 @@ mod tests {
         };
         d.validate().unwrap();
         Clock::new(&d)
+    }
+    #[test]
+    fn pausing_either_fade_keeps_text_visible_without_advancing_the_clock() {
+        for step in [1600, 1920] {
+            for at in [0, step, 3 * 48000 - step] {
+                let mut c = clock(1, 2);
+                c.tick(0);
+                c.tick(at);
+                let before = c.cursor().unwrap();
+                assert!(c.request(Edit::Pause));
+                c.tick(at + step);
+                c.tick(at + 48000);
+                assert!(c.request(Edit::Resume));
+                c.tick(at + 48000 + step);
+                let cur = c.cursor().unwrap();
+                assert_eq!(cur, before);
+                assert!((FADE_SAMPLES..=144000 - FADE_SAMPLES).contains(&c.paint_elapsed(&cur)));
+                c.tick(4 * 48000 + step);
+                assert!(c.cursor().unwrap().gap);
+                assert!(c.request(Edit::Pause));
+                c.tick(5 * 48000);
+                assert!(c.cursor().unwrap().gap);
+                assert!(c.request(Edit::Resume));
+                c.tick(6 * 48000);
+                c.tick(7 * 48000);
+                let next = c.cursor().unwrap();
+                assert_eq!(next.index, 1);
+                assert_eq!(c.paint_elapsed(&next), 0);
+            }
+        }
     }
     #[test]
     fn both_rates_use_exact_boundaries_and_omit_the_last_gap() {

@@ -1,5 +1,6 @@
 //! Operator clicks, real programme clock, private MP4 and optional loopback RTMP.
 //! Only the two provider event streams are simulated.
+mod rotation;
 use super::*;
 use crate::production::chat::cards::card_pixels;
 
@@ -68,10 +69,19 @@ fn vote(id: &str, author: &str, value: &str) -> Message {
         at: chrono::Utc::now(),
     }
 }
-fn exercise_graphics(live: bool) {
+enum Scenario {
+    Recording,
+    Chat,
+    Rotation,
+}
+fn exercise_graphics(scenario: Scenario) {
+    let live = !matches!(scenario, Scenario::Recording);
+    let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if live {
+    let dir = home.join(if rotation {
+        "graphics-rotation"
+    } else if live {
         "graphics-live"
     } else {
         "graphics-recording"
@@ -166,11 +176,16 @@ fn exercise_graphics(live: bool) {
         panel: Panel::new(&manager),
         catalog: catalog.clone(),
         draft: String::new(),
+        cards: None,
         editor: Some(crate::relay::scenes::Editor::new(deck)),
     };
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);
 
+    if rotation {
+        rotation::exercise(&mut desk, &mut run, &initial, &dir, &mut sinks);
+        return;
+    }
     let feeds = live.then(|| (desk.feed(1, ""), desk.feed(2, "")));
     if let Some((y, t)) = &feeds {
         y(Message::Remove("missing".into()));
@@ -342,10 +357,15 @@ fn exercise_graphics(live: bool) {
 #[test]
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_recording_only_product_lease_and_simulated_poll() {
-    exercise_graphics(false);
+    exercise_graphics(Scenario::Recording);
 }
 #[test]
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_two_feeds_moderation_and_poll() {
-    exercise_graphics(true);
+    exercise_graphics(Scenario::Chat);
+}
+#[test]
+#[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
+fn room_graphics_saved_deck_reopens_rotates_and_clears() {
+    exercise_graphics(Scenario::Rotation);
 }

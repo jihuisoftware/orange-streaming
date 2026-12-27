@@ -457,7 +457,7 @@ impl Controller {
                 r.revision += 1;
                 c.images = r.slides[cur.index].clone();
             }
-            at = cur.elapsed;
+            at = r.clock.paint_elapsed(&cur);
             in_gap = cur.gap;
         }
         let images = Arc::clone(&c.images);

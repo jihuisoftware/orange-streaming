@@ -4,6 +4,7 @@ use super::Spec;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_CARDS: usize = 12;
+pub const MAX_BYTES: u64 = 48 * 1024;
 pub const MAX_ROUNDS: u16 = 999;
 pub const MAX_GAP: u16 = 3600;
 
@@ -28,6 +29,16 @@ impl Default for Deck {
     }
 }
 impl Deck {
+    /// Use the same limits for a portable list, a room draft and a restored profile.
+    pub fn from_json(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err("信息卡文件过大");
+        }
+        let deck: Self =
+            serde_json::from_slice(bytes).map_err(|_| "无法识别信息卡文件，请核对格式和版本")?;
+        deck.validate()?;
+        Ok(deck)
+    }
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.version != 1 || !(1..=MAX_CARDS).contains(&self.cards.len()) {
             return Err("请使用版本 1 的信息卡列表，每份包含 1 至 12 张");
