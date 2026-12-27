@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.138 Live output monitoring
+
+[Source 99b41cc](https://github.com/jihuisoftware/orange-streaming/commit/99b41cc68cd9f79f7b9bd912256c8ed688d26ba7) · [Operating and testing the monitor](output-monitoring.md) · [Windows measurements and hashes](evidence/windows-0.2.138-output-monitoring.json)
+
+- The local desk can compare public and clean recording pictures from the same programme sample. Operators can listen to the monitor column, stream mix or recording mix without changing the mixer. Switching sources stops playback. A recording pause or restart invalidates previous subscriptions and private preview requests.
+- At 25 and 30 fps the packaged worker routed independent 500, 1,000 and 1,500 Hz tones. The checks inspected 150 PCM blocks and 76 listening pictures. FFmpeg decoded 488 video frames from two landscape receiver files and six recording segments. The largest measured amplitude at an unselected test frequency was 0.381 against a limit of 50. A portrait test matched both pictures after a cut, under custom standby and on return.
+- The independent desktop switched from a silent public mix to a private test tone. The mixer revision stayed unchanged. A simulated speaker clock measured a maximum P95 picture-to-clock difference of 68.48 ms across those two selections. The test opened no physical playback endpoint and cannot establish acoustic latency.
+- The workspace passed 767 tests with 234 ignored by default. Ten selected worker tests, three desktop tests and four Node tests passed separately. Formatting, strict Clippy on Windows and both Mac targets, the portable manifest and node executable comparisons passed. Physical endpoints, live accounts, sustained operation, physical nodes, installation and upgrade, native Mac operation and migration remain open.
+
 ## 2026-12-27 · 0.2.137 Clean recordings
 
 [Source c4e6a70](https://github.com/jihuisoftware/orange-streaming/commit/c4e6a70f40365f47711e0ddf19877cfe76033f41) · [Operator guide and reproduction](clean-recording.md) · [Windows measurements and hashes](evidence/windows-0.2.137-clean-recording.json)

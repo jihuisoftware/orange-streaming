@@ -1,0 +1,340 @@
+{
+  "schema": 1,
+  "version": "0.2.138",
+  "revision": "99b41cc68cd9f79f7b9bd912256c8ed688d26ba7",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "scope": "Windows x64 development host, local independent studio and classic room workers, synthetic tones, isolated profiles, loopback RTMP receivers, local MP4s and a simulated playback clock. No real playback or capture devices used by the monitoring fixtures. Physical latency and echo, live accounts, long runs, physical nodes, installation and upgrades and native macOS operation remain pending.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 767,
+      "failed": 0,
+      "ignored": 234
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 13,
+      "interop": {
+        "passed": 10,
+        "filters": [
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "routing::private_recording_started_late_can_pause_resume_and_restart_without_leaking",
+          "routing::local_only_uses_recording_selection_with_no_publish_target",
+          "clean::clean_view_isolates",
+          "host::layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "effects::blackout::",
+          "standby::emergency_covers_both_outputs_recording_and_monitor_until_confirmed",
+          "slideshow::slideshow_transport_and_automatic_pages_follow_the_scene_clock"
+        ]
+      },
+      "desktop": {
+        "passed": 3,
+        "filters": [
+          "monitor_routes_compare_clean_output_and_explicitly_switch_local_playback",
+          "session_bound_monitor_playback",
+          "clean_view_recording_only_reopens_with_the_same_private_picture"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "bdddd8ff29afc59294fb5043a28cf5c75dbf4ae45a07847faa3ea805878317b2",
+    "orange-media-worker.exe": "51a70ad921796d6562a3bd0096dd7d63fed574d2a5e3f7ad6b3eb75c4f9ef8bf",
+    "portable.json": "d12b40512865fa6e1b447dcede6fa0aa11d8b77d3721fce7ed9cb5cd411e3570",
+    "orange-team-server.exe": "02927ca3229352de4b63cb70b34d0c8be4b1f4d609efdf2fb20ac7299e8aca93",
+    "OrangeStreaming-0.2.138-x64.msi": "30059e41cb2de027df5e7b17b6cc1a17b179bc45a7e77a5a517c6f3ad10e4afb",
+    "orange-streaming.exe": "31ba3f48d83c89851c9fac3c6c857de33de49a5f2f2a1efed6584f37161cb416",
+    "OrangeStreaming-Node-0.2.138-x64.zip": "0464f878698635f4cc25b50ae7d1492354d75257aa64abe40e8566221060b5f3"
+  },
+  "method": "apps/media-worker/tests/interop/taps.rs verifies paired JPEG stamps, colours, monitor PCM blocks, output spectrum, subscriptions and isolation around recording boundaries. The frame count includes two landscape receiver files and six corresponding recording segments. Frequency magnitudes are measured in short windows of 16-bit PCM. apps/desktop/src/production/tests/listening.rs tests the real controls with a silent in-memory speaker. Its P95 metric compares displayed sample stamps with the simulated playback position, not acoustic latency or viewer delay.",
+  "monitoring": {
+    "bands_hz": [
+      500,
+      1000,
+      1500
+    ],
+    "assignments": [
+      "stream",
+      "recording",
+      "monitor"
+    ],
+    "clock_hz": 48000,
+    "samples_per_block": 1920,
+    "landscape_pcm_blocks": 150,
+    "monitor_pictures": 76,
+    "total_decoded_frames": 488,
+    "max_unselected_amplitude": 0.381,
+    "portrait_phases": [
+      "initial",
+      "cut",
+      "standby",
+      "return"
+    ],
+    "desktop_max_p95_ms": 68.48,
+    "runs": [
+      {
+        "bounded": true,
+        "files": [
+          {
+            "bands": [
+              0.018750032737653202,
+              4097.610523560966,
+              0.21306094911631498
+            ],
+            "frames": 61
+          },
+          {
+            "bands": [
+              0.01943123970913951,
+              4095.4674154392414,
+              0.3097552283179337
+            ],
+            "frames": 22
+          },
+          {
+            "bands": [
+              0.060800133603870044,
+              4094.7915899591435,
+              0.24480034691381136
+            ],
+            "frames": 21
+          }
+        ],
+        "fps": 25,
+        "legacy": {
+          "bands": [
+            2.5630710982303995e-12,
+            1.8004564119927458e-12,
+            4094.942402930689
+          ],
+          "blocks": 15,
+          "first": 30720,
+          "pictures": 8
+        },
+        "network": {
+          "bands": [
+            4094.6743806014847,
+            0.38058017812962713,
+            0.1830932220959674
+          ],
+          "frames": 121
+        },
+        "paired_samples": [
+          28800,
+          153600,
+          201600
+        ],
+        "private_closed": true,
+        "recording": {
+          "bands": [
+            7.882705086792402e-13,
+            4095.0731672344573,
+            5.41624710730423e-13
+          ],
+          "blocks": 15,
+          "first": 88320,
+          "pictures": 8
+        },
+        "redacted": true,
+        "restarted": {
+          "bands": [
+            7.882705086792402e-13,
+            4095.0731672344573,
+            5.41624710730423e-13
+          ],
+          "blocks": 15,
+          "first": 203520,
+          "pictures": 8
+        },
+        "resumed": {
+          "bands": [
+            7.882705086792402e-13,
+            4095.0731672344573,
+            5.41624710730423e-13
+          ],
+          "blocks": 15,
+          "first": 157440,
+          "pictures": 8
+        },
+        "same_connection": true,
+        "stale_rejected": true,
+        "stream": {
+          "bands": [
+            4095.0786574836184,
+            4.1217916089037144e-13,
+            0.12092615966332675
+          ],
+          "blocks": 15,
+          "first": 59520,
+          "pictures": 7
+        }
+      },
+      {
+        "bounded": true,
+        "files": [
+          {
+            "bands": [
+              0.018750032737653202,
+              4097.610523560966,
+              0.21306094911631498
+            ],
+            "frames": 71
+          },
+          {
+            "bands": [
+              0.01943123970913951,
+              4095.4674154392414,
+              0.3097552283179337
+            ],
+            "frames": 24
+          },
+          {
+            "bands": [
+              0.0670705292841957,
+              4094.895568627661,
+              0.2517246723024409
+            ],
+            "frames": 24
+          }
+        ],
+        "fps": 30,
+        "legacy": {
+          "bands": [
+            2.5630710982303995e-12,
+            1.8004564119927458e-12,
+            4094.942402930689
+          ],
+          "blocks": 15,
+          "first": 28800,
+          "pictures": 7
+        },
+        "network": {
+          "bands": [
+            4094.6743806014847,
+            0.38058017812962713,
+            0.1830932220959674
+          ],
+          "frames": 144
+        },
+        "paired_samples": [
+          28800,
+          153600,
+          201600
+        ],
+        "private_closed": true,
+        "recording": {
+          "bands": [
+            7.882705086792402e-13,
+            4095.0731672344573,
+            5.41624710730423e-13
+          ],
+          "blocks": 15,
+          "first": 86400,
+          "pictures": 7
+        },
+        "redacted": true,
+        "restarted": {
+          "bands": [
+            7.882705086792402e-13,
+            4095.0731672344573,
+            5.41624710730423e-13
+          ],
+          "blocks": 15,
+          "first": 201600,
+          "pictures": 7
+        },
+        "resumed": {
+          "bands": [
+            7.882705086792402e-13,
+            4095.0731672344573,
+            5.41624710730423e-13
+          ],
+          "blocks": 15,
+          "first": 153600,
+          "pictures": 8
+        },
+        "same_connection": true,
+        "stale_rejected": true,
+        "stream": {
+          "bands": [
+            4095.0786574836184,
+            4.1217916089037144e-13,
+            0.12092615966332675
+          ],
+          "blocks": 15,
+          "first": 57600,
+          "pictures": 8
+        }
+      }
+    ],
+    "portrait": {
+      "fps": 30,
+      "pairs": [
+        9600,
+        19200,
+        20800,
+        22400
+      ],
+      "receipts": [
+        11200,
+        20800,
+        22400
+      ],
+      "standby_both": true
+    },
+    "desktop": {
+      "comparison_sample": 67200,
+      "explicit_restart": true,
+      "file": {
+        "count": 121,
+        "estimated_lag_p95_ms": 49,
+        "first": 175845,
+        "gain": 40,
+        "last": 251011,
+        "output_peak": 1638,
+        "picture_clock_p95_samples": 3287,
+        "source_peak": 4096
+      },
+      "file_rgb": [
+        22,
+        153,
+        85,
+        255
+      ],
+      "mix_unchanged": true,
+      "network": {
+        "count": 121,
+        "estimated_lag_p95_ms": 48,
+        "first": 85032,
+        "gain": 40,
+        "last": 161972,
+        "output_peak": 0,
+        "picture_clock_p95_samples": 3245,
+        "source_peak": 0
+      },
+      "network_rgb": [
+        221,
+        46,
+        27,
+        255
+      ],
+      "pause_disconnected": true
+    }
+  }
+}
