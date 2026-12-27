@@ -1,0 +1,726 @@
+{
+  "schema": 1,
+  "version": "0.2.144",
+  "revision": "21bb6f9c6f0f95cbf1ff7a553f333549b6d1da73",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "cc0ad02074d2a642f50d799a147b8f323131441ba04c4b3951ef0ec6ae800e87",
+    "ollama": "0.40.18",
+    "model": "gemma4:26b"
+  },
+  "scope": "Windows x64 development host. Isolated PostgreSQL databases and local HTTP clients, packaged services and playout processes, synthetic comments, local Mandarin synthesis, built-in presenters and two FFmpeg receivers on loopback. A separate service upgrade exercised a pending row in a schema 23 database. No production databases, physical audio devices or public channels were used. Physical nodes, platform authorisation, public playback, endurance, installation, signing and native macOS runs remain separate acceptance checks.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 799,
+      "failed": 0,
+      "ignored": 245
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 10,
+      "targeted_stop": {
+        "passed": 1,
+        "filters": [
+          "postgres_team_withdrawal_releases_only_the_selected_answer"
+        ]
+      },
+      "local_model": {
+        "passed": 1,
+        "filters": [
+          "postgres_model_answer_history_rejects_withdrawn_approval"
+        ]
+      },
+      "database_upgrade_and_replies": {
+        "passed": 2,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation",
+          "postgres_team_reply_approval_without_model_calls"
+        ]
+      },
+      "database_fresh": {
+        "passed": 1,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ]
+      },
+      "independent_studio": {
+        "passed": 4,
+        "filters": [
+          "selected_comment_to_manual_review_speech_and_archive",
+          "explicit_sources_to_operator_review_and_archive",
+          "losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+          "insert_an_approved_product_line_without_a_chat_connection"
+        ]
+      },
+      "membership_and_programme": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "f47fe53000df78c3803e571a8f19da86d1d21a06e4bcff79e765e39c71c333a1",
+    "orange-media-worker.exe": "98bac6f740083b0ad58c91c07a5bd748db7cf50c96d83fabf691e9290eb84e7d",
+    "portable.json": "4d041e29916c80a84ea68786959a49d8b228281aba49142911e5dbb3f61ddc39",
+    "orange-team-server.exe": "c4624e69ef214b36dd627d2931a4579f7b1d26da5e13ce43675500896d1b3d62",
+    "OrangeStreaming-0.2.144-x64.msi": "4e2967246d557dd0a6754562d30224a3097df589002a6a90de89c70244565f5a",
+    "OrangeStreaming-Node-0.2.144-x64.zip": "81f9f1e3d85984d1342ddde135505ece895c080db347d35503e33f7272d832da",
+    "orange-streaming.exe": "78fe017585f59c2f79f965cb43a292e5de2b269b4c6ecfa6205ee017de503e0d"
+  },
+  "method": "apps/team-server/tests/tenancy/withdrawals.rs publishes a 2D presenter with Mandarin speech, captions and a looping 500 Hz tone to two local receivers. Each stop is [voice onset sample, encoder receipt]. Worker stop time is monotonic and begins inside the cancellation handler. The operator-to-encoded series uses one host wall clock from the start of an HTTP request to submission of the released role block. Request-to-observed includes waiting for the database and an archive poll. The first two stops are synthetic provider removal and ban, the last clears the feed. Only the middle 20 are operator requests. P95 uses the nearest rank. The test decodes mono 48 kHz signed 16-bit samples, fits the background tone in 20 ms blocks 100 to 340 ms after each release frame and checks residual speech energy. It compares bright pixels in the caption region before the stop with the first eight frames at and after the release frame. The separate local model trial verifies a normal approved answer and automatic cancellation of a second draft before approval. Simulated provider events cannot establish real notification or viewer timing.",
+  "stops": {
+    "connections_kept": true,
+    "forget": 1,
+    "model_calls": 0,
+    "old_reader_compatible": true,
+    "operator": 20,
+    "operator_p95_ms": 174,
+    "operator_to_encoded_ms": [
+      77,
+      103,
+      107,
+      77,
+      91,
+      75,
+      45,
+      109,
+      108,
+      107,
+      123,
+      40,
+      407,
+      76,
+      174,
+      39,
+      91,
+      143,
+      76,
+      92
+    ],
+    "outputs": [
+      {
+        "caption_max_after": 0,
+        "caption_min_before": 435,
+        "checks": 23,
+        "frames": 1264,
+        "max_residual_rms": 7,
+        "min_speech_rms": 12104,
+        "minimum_bed": 1837,
+        "samples": 2424832
+      },
+      {
+        "caption_max_after": 0,
+        "caption_min_before": 166,
+        "checks": 23,
+        "frames": 1264,
+        "max_residual_rms": 7,
+        "min_speech_rms": 12104,
+        "minimum_bed": 1837,
+        "samples": 2424832
+      }
+    ],
+    "outsider_denied": true,
+    "post_cleanup": true,
+    "provider_ban": 1,
+    "provider_remove": 1,
+    "request_to_observed_ms": [
+      637,
+      620,
+      623,
+      615,
+      602,
+      619,
+      619,
+      672,
+      222,
+      636,
+      787,
+      620,
+      619,
+      221,
+      866,
+      637,
+      654,
+      621,
+      619,
+      624,
+      688,
+      635,
+      637
+    ],
+    "rounds": 23,
+    "stops": [
+      [
+        54720,
+        {
+          "encoded_at_ms": 1798374255251,
+          "had_audio": true,
+          "receipt": 1,
+          "release_samples": 144,
+          "sample_48k": 109584,
+          "stop_us": 30634,
+          "turn": 1
+        }
+      ],
+      [
+        165120,
+        {
+          "encoded_at_ms": 1798374257067,
+          "had_audio": true,
+          "receipt": 2,
+          "release_samples": 144,
+          "sample_48k": 195984,
+          "stop_us": 22058,
+          "turn": 3
+        }
+      ],
+      [
+        255360,
+        {
+          "encoded_at_ms": 1798374259417,
+          "had_audio": true,
+          "receipt": 3,
+          "release_samples": 144,
+          "sample_48k": 309264,
+          "stop_us": 23172,
+          "turn": 5
+        }
+      ],
+      [
+        366720,
+        {
+          "encoded_at_ms": 1798374261732,
+          "had_audio": true,
+          "receipt": 4,
+          "release_samples": 144,
+          "sample_48k": 420624,
+          "stop_us": 23363,
+          "turn": 7
+        }
+      ],
+      [
+        478080,
+        {
+          "encoded_at_ms": 1798374263615,
+          "had_audio": true,
+          "receipt": 5,
+          "release_samples": 144,
+          "sample_48k": 510864,
+          "stop_us": 40343,
+          "turn": 9
+        }
+      ],
+      [
+        568320,
+        {
+          "encoded_at_ms": 1798374265933,
+          "had_audio": true,
+          "receipt": 6,
+          "release_samples": 144,
+          "sample_48k": 622224,
+          "stop_us": 25722,
+          "turn": 11
+        }
+      ],
+      [
+        679680,
+        {
+          "encoded_at_ms": 1798374268264,
+          "had_audio": true,
+          "receipt": 7,
+          "release_samples": 144,
+          "sample_48k": 733584,
+          "stop_us": 23938,
+          "turn": 13
+        }
+      ],
+      [
+        792960,
+        {
+          "encoded_at_ms": 1798374270064,
+          "had_audio": true,
+          "receipt": 8,
+          "release_samples": 144,
+          "sample_48k": 819984,
+          "stop_us": 20833,
+          "turn": 15
+        }
+      ],
+      [
+        881280,
+        {
+          "encoded_at_ms": 1798374272378,
+          "had_audio": true,
+          "receipt": 9,
+          "release_samples": 144,
+          "sample_48k": 931344,
+          "stop_us": 23386,
+          "turn": 17
+        }
+      ],
+      [
+        971520,
+        {
+          "encoded_at_ms": 1798374273896,
+          "had_audio": true,
+          "receipt": 10,
+          "release_samples": 144,
+          "sample_48k": 1004304,
+          "stop_us": 40953,
+          "turn": 19
+        }
+      ],
+      [
+        1063680,
+        {
+          "encoded_at_ms": 1798374275745,
+          "had_audio": true,
+          "receipt": 11,
+          "release_samples": 144,
+          "sample_48k": 1092624,
+          "stop_us": 57266,
+          "turn": 21
+        }
+      ],
+      [
+        1161600,
+        {
+          "encoded_at_ms": 1798374277861,
+          "had_audio": true,
+          "receipt": 12,
+          "release_samples": 144,
+          "sample_48k": 1194384,
+          "stop_us": 40809,
+          "turn": 23
+        }
+      ],
+      [
+        1251840,
+        {
+          "encoded_at_ms": 1798374280225,
+          "had_audio": true,
+          "receipt": 13,
+          "release_samples": 144,
+          "sample_48k": 1307664,
+          "stop_us": 55490,
+          "turn": 25
+        }
+      ],
+      [
+        1372800,
+        {
+          "encoded_at_ms": 1798374282574,
+          "had_audio": true,
+          "receipt": 14,
+          "release_samples": 144,
+          "sample_48k": 1420944,
+          "stop_us": 23202,
+          "turn": 27
+        }
+      ],
+      [
+        1461120,
+        {
+          "encoded_at_ms": 1798374284857,
+          "had_audio": true,
+          "receipt": 15,
+          "release_samples": 144,
+          "sample_48k": 1530384,
+          "stop_us": 22562,
+          "turn": 29
+        }
+      ],
+      [
+        1585920,
+        {
+          "encoded_at_ms": 1798374287141,
+          "had_audio": true,
+          "receipt": 16,
+          "release_samples": 144,
+          "sample_48k": 1639824,
+          "stop_us": 23832,
+          "turn": 31
+        }
+      ],
+      [
+        1699200,
+        {
+          "encoded_at_ms": 1798374289573,
+          "had_audio": true,
+          "receipt": 17,
+          "release_samples": 144,
+          "sample_48k": 1756944,
+          "stop_us": 16724,
+          "turn": 33
+        }
+      ],
+      [
+        1812480,
+        {
+          "encoded_at_ms": 1798374291304,
+          "had_audio": true,
+          "receipt": 18,
+          "release_samples": 144,
+          "sample_48k": 1839504,
+          "stop_us": 23402,
+          "turn": 35
+        }
+      ],
+      [
+        1900800,
+        {
+          "encoded_at_ms": 1798374293256,
+          "had_audio": true,
+          "receipt": 19,
+          "release_samples": 144,
+          "sample_48k": 1933584,
+          "stop_us": 40291,
+          "turn": 37
+        }
+      ],
+      [
+        1991040,
+        {
+          "encoded_at_ms": 1798374295621,
+          "had_audio": true,
+          "receipt": 20,
+          "release_samples": 144,
+          "sample_48k": 2046864,
+          "stop_us": 56076,
+          "turn": 39
+        }
+      ],
+      [
+        2102400,
+        {
+          "encoded_at_ms": 1798374297388,
+          "had_audio": true,
+          "receipt": 21,
+          "release_samples": 144,
+          "sample_48k": 2131344,
+          "stop_us": 44294,
+          "turn": 41
+        }
+      ],
+      [
+        2192640,
+        {
+          "encoded_at_ms": 1798374299787,
+          "had_audio": true,
+          "receipt": 22,
+          "release_samples": 144,
+          "sample_48k": 2246544,
+          "stop_us": 23986,
+          "turn": 43
+        }
+      ],
+      [
+        2304000,
+        {
+          "encoded_at_ms": 1798374302103,
+          "had_audio": true,
+          "receipt": 23,
+          "release_samples": 144,
+          "sample_48k": 2357904,
+          "stop_us": 24815,
+          "turn": 45
+        }
+      ]
+    ],
+    "viewer_denied": true,
+    "worker_stop_p95_us": 56076,
+    "wrong_receipt_rejected": true,
+    "operator_to_observed_p95_ms": 787
+  },
+  "pages": [
+    {
+      "late_insert_excluded": true,
+      "legacy_completion_checked": false,
+      "pages": [
+        50,
+        50,
+        5
+      ],
+      "prior": 23,
+      "queued_review_cancelled": true,
+      "tenant_blocked": true,
+      "viewer_access": true,
+      "visible_after_forget": 3,
+      "wrong_generation_blocked": true
+    },
+    {
+      "late_insert_excluded": true,
+      "legacy_completion_checked": false,
+      "pages": [
+        50,
+        50,
+        5
+      ],
+      "prior": 24,
+      "queued_review_cancelled": true,
+      "tenant_blocked": true,
+      "viewer_access": true,
+      "visible_after_forget": 3,
+      "wrong_generation_blocked": true
+    }
+  ],
+  "manual": {
+    "post_cleanup": true,
+    "progress": {
+      "onset_48k": 157440,
+      "receipt": 1,
+      "samples": 295440,
+      "stage": "finished",
+      "start_48k": 147840,
+      "turn": 1
+    },
+    "redacted": true,
+    "viewer_read": true
+  },
+  "inference": {
+    "after_cleanup": true,
+    "approved": 1,
+    "auto_cancelled": 1,
+    "connections_kept": true,
+    "model_calls": 2,
+    "outputs": [
+      {
+        "early_peak": 0,
+        "first_speech": 1630390,
+        "frames": 1132,
+        "onset_delta_samples": 310,
+        "peak": 29552,
+        "samples": 2170880,
+        "tail_peak": 0
+      },
+      {
+        "early_peak": 0,
+        "first_speech": 1630390,
+        "frames": 1132,
+        "onset_delta_samples": 310,
+        "peak": 29552,
+        "samples": 2170880,
+        "tail_peak": 0
+      }
+    ],
+    "progress": [
+      {
+        "onset_48k": 1630080,
+        "receipt": 1,
+        "samples": 223922,
+        "stage": "finished",
+        "start_48k": 1622400,
+        "turn": 1
+      },
+      {
+        "receipt": 3,
+        "stage": "cancelled",
+        "turn": 2
+      }
+    ],
+    "redacted": true,
+    "schema": 24,
+    "turns": [
+      1,
+      2
+    ],
+    "withdrawal_blocked": true
+  },
+  "live": {
+    "accepted": 1,
+    "audit_rows": 9,
+    "concurrent_approvals": 2,
+    "connections_kept": true,
+    "distinct_operators": true,
+    "expired_blocked": true,
+    "finished": true,
+    "model_calls": 0,
+    "model_limit": 0,
+    "outputs": [
+      {
+        "early_peak": 0,
+        "first_speech": 157748,
+        "frames": 250,
+        "peak": 30690,
+        "samples": 477184
+      },
+      {
+        "early_peak": 0,
+        "first_speech": 157748,
+        "frames": 250,
+        "peak": 30690,
+        "samples": 477184
+      }
+    ],
+    "pending_drafts": 0,
+    "replaced": true,
+    "retained_payloads": 0,
+    "revoked_blocked": true,
+    "stale_review_blocked": true,
+    "withdrawn_blocked": true
+  },
+  "upgrade": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "busy_blocked": true,
+    "changed_scene_blocked": true,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "no_worker_blocked": true,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 23,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "queued_manual_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 24,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "fresh": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "busy_blocked": true,
+    "changed_scene_blocked": true,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "no_worker_blocked": true,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 24,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "queued_manual_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 24,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "independent_studio": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14296,
+        "frames": 167,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 167,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 167,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 69120
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.144"
+  },
+  "team_playout": {
+    "accepted": 4,
+    "completed": true,
+    "duration_ms": 7065,
+    "frozen_entries": 2,
+    "full_screen": {
+      "completed": true,
+      "duration_ms": 5635,
+      "first_sound_ms": [
+        2566,
+        2566
+      ],
+      "invalid_scene_rejected": true,
+      "opening_removed": true,
+      "origin": "lease_expired",
+      "owner_lost": true,
+      "segments": 1
+    },
+    "generations": 2,
+    "invalid_index_rejected": true,
+    "lanes": [
+      {
+        "first_sound_ms": 3465,
+        "primary_at_ms": 880,
+        "speech_span_ms": 6112
+      },
+      {
+        "first_sound_ms": 3465,
+        "primary_at_ms": 880,
+        "speech_span_ms": 6112
+      }
+    ],
+    "next_segment": 1,
+    "opening_removed": true,
+    "ordinary_resume_refused_on_takeover": true,
+    "outsider_denied": true,
+    "pause_acknowledged": true,
+    "pause_position_ms": 1200,
+    "pause_stable_ms": 1150,
+    "replacement_index": 1,
+    "resume_position_ms": 1560,
+    "retry_after_transfer_safe": true,
+    "stale_generation_rejected": true,
+    "stale_revision_rejected": true,
+    "stale_scene_rejected": true,
+    "standby_refused": true,
+    "version": "0.2.144",
+    "viewer_denied": true
+  }
+}

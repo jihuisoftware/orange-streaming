@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.144 Targeted team answer withdrawal
+
+[Source 21bb6f9](https://github.com/jihuisoftware/orange-streaming/commit/21bb6f9c6f0f95cbf1ff7a553f333549b6d1da73) · [Guide and reproduction](team-withdrawals.md) · [Windows measurements and hashes](evidence/windows-0.2.144-team-withdrawals.json)
+
+- Operators can stop a single selected response. A provider removal, ban or cleared feed also triggers a scoped stop. The supervisor checks only active selections between lease renewals. The worker matches the receipt under the voice lock, releases the role bus and reports the sample boundary. Earlier archive clients can still read the original fields.
+- The packaged team trial stopped 23 Mandarin answers during speech. The test used 20 operator requests, a provider removal, a ban and a feed disconnection. The worker P95 across all stops was 56.08 ms. From the start of a local operator HTTP request to submission of the released audio block, P95 was 174 ms. Reading the confirmation back from the archive took 787 ms at P95, including the original request. All measurements were on one PC.
+- Both RTMP connections stayed open across 2528 decoded frames. Each stop was checked against both outputs. The first eight frames from the release boundary had no bright pixels in the caption region. In the sampled windows after each stop, the minimum 500 Hz background amplitude was 1837 and the maximum residual RMS was 7 in signed 16-bit PCM.
+- A separate local gemma4:26b run completed an approved answer and automatically cancelled a withdrawn draft while it awaited review. Two model calls remained on the usage record. PostgreSQL checks covered schema 23 to 24, a fresh database, old reader compatibility, tenant isolation, role checks, stale receipts and a handoff between local supervisors. Back up the team database before upgrading.
+- Windows x64 passed 799 default Rust tests (245 ignored), 4 Node checks and 10 additional integration runs. Formatting and strict Clippy passed with checks for both Mac targets. The Windows portable build, unsigned MSI and node ZIP were produced and verified. Local PostgreSQL, model and speech tests ran outside the sandbox with disposable profiles.
+- Real notification and viewer delays, physical capture, separate machines, sustained streaming, signing, clean installation and native macOS testing remain open.
+
 ## 2026-12-27 · 0.2.143 Team answer history
 
 [Source 9294f9c](https://github.com/jihuisoftware/orange-streaming/commit/9294f9c3beee427778a08a63944ba5c86e956117) · [Guide and reproduction](team-answer-history.md) · [Windows measurements and hashes](evidence/windows-0.2.143-team-answer-history.json)
