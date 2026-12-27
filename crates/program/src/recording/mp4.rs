@@ -40,12 +40,12 @@ impl DurationPatch {
 const INTERVAL_MS: u32 = 240;
 const INVALID: &str = "录像音视频包无效";
 
-struct Sample {
-    dts: u64,
-    duration: u32,
-    size: u32,
-    sync: bool,
-    cts: i32,
+pub(super) struct Sample {
+    pub(super) dts: u64,
+    pub(super) duration: u32,
+    pub(super) size: u32,
+    pub(super) sync: bool,
+    pub(super) cts: i32,
 }
 #[derive(Default)]
 struct Track {
@@ -191,21 +191,82 @@ impl Mux {
             }
             _ => return Err(INVALID),
         };
-        if self
-            .anchor
-            .is_some_and(|t| ms.saturating_sub(t) >= INTERVAL_MS)
-            || (kind == 9 && key)
-            || self.video.samples.len() + self.audio.samples.len() >= MAX_SAMPLES
-            || self.video.data.len() + self.audio.data.len() + data.len() > MAX_FRAGMENT_BYTES
-        {
-            self.flush(out);
-        }
-        self.anchor.get_or_insert(ms);
+        self.boundary(ms, kind == 9 && key, data.len(), out);
         if kind == 9 {
             self.video.push(dts, key, cts, data);
         } else {
             self.audio.push(dts, key, cts, data);
         }
+        Ok(())
+    }
+    fn boundary(&mut self, ms: u32, key: bool, bytes: usize, out: &mut Vec<u8>) {
+        if self
+            .anchor
+            .is_some_and(|t| ms.saturating_sub(t) >= INTERVAL_MS)
+            || key
+            || self.video.samples.len() + self.audio.samples.len() >= MAX_SAMPLES
+            || self.video.data.len() + self.audio.data.len() + bytes > MAX_FRAGMENT_BYTES
+        {
+            self.flush(out);
+        }
+        self.anchor.get_or_insert(ms);
+    }
+
+    /// Copy a verified MP4 sample with its native time base. Going through
+    /// integer RTMP timestamps would change 30 fps and AAC packet boundaries.
+    pub(super) fn copy_sample(
+        &mut self,
+        video: bool,
+        sample: Sample,
+        data: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<()> {
+        let Sample {
+            dts,
+            duration,
+            sync,
+            size,
+            cts,
+        } = sample;
+        let (track, scale) = if video {
+            (&self.video, VIDEO_SCALE)
+        } else {
+            (&self.audio, self.rate)
+        };
+        if data.is_empty()
+            || data.len() > 2 * 1024 * 1024
+            || size as usize != data.len()
+            || duration == 0
+            || track.last.is_some_and(|prev| prev >= dts)
+        {
+            return Err(INVALID);
+        }
+        if video {
+            let picture = self.format.picture(data)?;
+            if picture == super::avc::Picture::Supplemental
+                || (picture == super::avc::Picture::Idr) != sync
+                || (track.last.is_none() && !sync)
+            {
+                return Err(INVALID);
+            }
+        }
+        // Separate runs when the source had an explicit timestamp gap.
+        if track
+            .samples
+            .last()
+            .is_some_and(|s| s.dts + u64::from(s.duration) != dts)
+        {
+            self.flush(out);
+        }
+        let ms = u32::try_from(dts * 1000 / u64::from(scale)).map_err(|_| INVALID)?;
+        self.boundary(ms, video && sync, data.len(), out);
+        let track = if video {
+            &mut self.video
+        } else {
+            &mut self.audio
+        };
+        track.step = duration;
+        track.push(dts, sync, cts, data);
         Ok(())
     }
     pub fn finish(mut self, out: &mut Vec<u8>) -> DurationPatch {

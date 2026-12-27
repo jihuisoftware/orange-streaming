@@ -11,6 +11,8 @@ Orange Streaming 0.2.118 checks local FLV and fragmented MP4 recordings from stu
 
 Inspection is read-only. The operator must request a recovery or remux separately. The ordinary report for an operation that creates a copy describes the source file. Inspect the destination separately to verify its new container. No external decoder, platform connection or audio device is needed to read packet timestamps.
 
+To keep a short passage after reviewing a recording, use [highlight export](recording-highlights.md). The clip starts at an independently decodable picture within the marked range. Check the exported file separately if the source contains timing gaps.
+
 ## Reading the measurements
 
 All positions are segment-local. The report uses signed microseconds for presentation positions and the tail difference. The desktop displays clock times and milliseconds.
@@ -39,7 +41,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming -- history::
 For the Windows native checks, use a fresh disposable directory and a verified portable build. Use the same FFmpeg and ffprobe setup as in [recording boundary tests](recording-boundaries.md#local-regression). The rolling test generates a local programme, exercises retention, clicks through the batch controls, copies the report and decodes the final frame window with sound disabled. The interruption test terminates only its own isolated test worker.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.126/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.127/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::docked_recording_and_rolling_retention production::tests::interrupted_studio_history_and_copy --ignored --test-threads=1 --nocapture

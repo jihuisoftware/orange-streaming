@@ -1,6 +1,7 @@
 //! Local review has no connection to a room, media worker or programme bus.
 //! Keep native codecs and the optional playback device on one dedicated thread.
 mod alignment;
+mod highlight;
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::listening::device::Sink;
@@ -54,6 +55,7 @@ struct Request {
 
 #[derive(Clone, Default)]
 struct Screen {
+    revision: Option<orange_program::recording::recovery::clip::Revision>,
     at: u64,
     window: Option<Arc<SyncWindow>>,
     duration: u64,
@@ -122,6 +124,7 @@ impl Job {
         let mut frame = Screen {
             at: request.at,
             duration: source.duration_samples(),
+            revision: orange_program::recording::recovery::clip::Revision::read(&self.path).ok(),
             generation: request.generation,
             ..Default::default()
         };
@@ -251,6 +254,7 @@ struct Player {
     texture: Option<(Arc<image::RgbaImage>, egui::TextureHandle)>,
     drag: Option<u64>,
     alignment: alignment::Panel,
+    highlight: highlight::Panel,
 }
 
 impl Drop for Player {
@@ -283,6 +287,7 @@ impl Player {
             texture: None,
             drag: None,
             alignment: Default::default(),
+            highlight: Default::default(),
         };
         if let Some(at) = inspect_at {
             player.inspect(at);
@@ -336,6 +341,7 @@ impl Player {
             return;
         }
         if let Some(reason) = frame.error {
+            self.highlight.stop_preview();
             ui.colored_label(ui.visuals().error_fg_color, reason);
             if ui.button("从头静音重试").clicked() {
                 self.change(0, false, false);
@@ -345,6 +351,14 @@ impl Player {
         if frame.duration == 0 {
             ui.spinner();
             ui.label("正在读取录像…");
+            return;
+        }
+        if self.highlight.previewing() {
+            if let Some(at) = self.highlight.preview(ui, &frame) {
+                self.change(at, true, false);
+            } else if self.highlight.previewing() {
+                self.paint_image(ui, frame.image);
+            }
             return;
         }
         let last = frame.duration.saturating_sub(1);
@@ -379,6 +393,8 @@ impl Player {
         let mut position = self.drag.unwrap_or(frame.at).min(last);
         ui.spacing_mut().slider_width = ui.available_width().max(100.);
         let slider = ui.add(egui::Slider::new(&mut position, 0..=last).show_value(false));
+        self.highlight
+            .draw_selection(ui, slider.rect, frame.duration);
         if slider.dragged() {
             self.drag = Some(position);
         } else if slider.drag_stopped() || slider.changed() {
@@ -419,6 +435,10 @@ impl Player {
         }
         if let Some((at, paused)) = change {
             self.change(at, paused, sound);
+            return;
+        }
+        if let Some(at) = self.highlight.show(ui, &self.path, &frame) {
+            self.change(at.min(last), !self.highlight.previewing(), false);
             return;
         }
         self.paint_image(ui, frame.image);
@@ -519,6 +539,8 @@ impl Panel {
             });
         if !open {
             *self = Self::default();
+        } else if let Some(path) = self.player.as_mut().and_then(|p| p.highlight.replay.take()) {
+            self.open(ctx, &path, None);
         }
     }
 }

@@ -230,6 +230,8 @@
 
 **0.2.126** · [Speech ducking](speech-ducking.md) can follow the microphone, the presenter or either input and lower media, system audio or both. Each output has independent detection and gain ramps. Live edits keep the current sends, devices and faders. Physical input levels, echo and native Mac behavior still need verification.
 
+**0.2.127** · [Recording highlights](recording-highlights.md) turn a selected passage of a local recording into a separately playable MP4. The desktop checks the range and shows keyframe adjustments before saving. Original audio and video packets are preserved. Native Mac playback and physical storage faults still need field checks.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

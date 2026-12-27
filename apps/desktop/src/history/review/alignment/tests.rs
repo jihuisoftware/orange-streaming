@@ -107,6 +107,7 @@ fn timeline_pick_nudge_copy_and_return_use_native_frame_time_without_sound() {
         drag: None,
         texture: None,
         alignment: Default::default(),
+        highlight: Default::default(),
     };
     let display = draw(&ctx, &mut player, vec![]);
     let rect = display

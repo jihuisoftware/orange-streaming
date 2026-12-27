@@ -2,6 +2,9 @@ use super::super::pattern::start_executable;
 use super::*;
 use orange_program::recording::recovery;
 
+#[path = "highlight.rs"]
+mod highlight;
+
 fn exe() -> PathBuf {
     std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
         .map(PathBuf::from)
@@ -541,6 +544,7 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                 .any(|w| w[0]["pts"].as_i64().unwrap() > w[1]["pts"].as_i64().unwrap())
         );
         let mark = compare_mark(path, i == 0);
+        highlight::verify_reordered(path, i);
         eprintln!("External mark {mark}");
         eprintln!("connection {i} {data}");
     }

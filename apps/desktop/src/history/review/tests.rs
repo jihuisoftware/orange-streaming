@@ -184,6 +184,7 @@ fn live_output_pauses_sound_and_closing_archive_cancels_review() {
         texture: None,
         drag: None,
         alignment: Default::default(),
+        highlight: Default::default(),
     };
     let ctx = egui::Context::default();
     let mut archive = super::super::Archive::new(Path::new("unused"), 1);

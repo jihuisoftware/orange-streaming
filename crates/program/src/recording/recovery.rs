@@ -1,4 +1,5 @@
 //! Read-only inspection and recovery into a separate, newly created file.
+pub mod clip;
 mod remux;
 mod timing;
 use super::{Container, mp4};
@@ -155,7 +156,13 @@ struct Fragment {
 }
 // Only accept the bounded single-run tracks emitted by our recorder.
 // Check all offsets and sample sizes before committing a moof/mdat pair.
-fn fragment(mut src: &[u8], sequence: u32, rate: u32, scan: &mut timing::Scan) -> Option<Fragment> {
+fn fragment(
+    mut src: &[u8],
+    sequence: u32,
+    rate: u32,
+    scan: &mut timing::Scan,
+    mut visit: impl FnMut(clip::Packet),
+) -> Option<Fragment> {
     let data_start = src.len() as u64 + 16;
     let mfhd = child(&mut src, b"mfhd")?;
     if mfhd.len() != 8 || number(&mfhd[4..]) != sequence {
@@ -216,6 +223,15 @@ fn fragment(mut src: &[u8], sequence: u32, rate: u32, scan: &mut timing::Scan) -
                 return None;
             }
             scan.mp4(id == 1, start, number(item), cts, scale);
+            visit(clip::Packet {
+                video: id == 1,
+                dts: start,
+                duration: number(item),
+                cts,
+                size,
+                flags: number(&item[8..]),
+                offset: data_start + f.data_len - u64::from(size),
+            });
             f.millis = f.millis.max(ms);
             if i == 0 && id == 1 && number(&item[8..]) == 0x02000000 {
                 f.key_time = Some(u64::from_be_bytes(time[4..].try_into().ok()?));
@@ -243,16 +259,25 @@ fn sample_description(mut track: &[u8], video: bool) -> Option<&[u8]> {
         esds.get(26..26 + usize::from(*esds.get(25)?))
     }
 }
-fn valid_header(header: &[u8]) -> Option<(usize, u32)> {
+fn descriptions(header: &[u8]) -> Option<(&[u8], &[u8])> {
     let mut data = header;
     child(&mut data, b"ftyp")?;
     let mut moov = child(&mut data, b"moov")?;
     child(&mut moov, b"mvhd")?;
     let avcc = sample_description(child(&mut moov, b"trak")?, true)?;
     let asc = sample_description(child(&mut moov, b"trak")?, false)?;
+    Some((avcc, asc))
+}
+fn valid_header(header: &[u8]) -> Option<(usize, u32)> {
+    let (avcc, asc) = descriptions(header)?;
     mp4::matches_header(header, avcc, asc)
 }
-fn scan_mp4(file: &mut File, plan: &mut Plan, cancel: &mut dyn FnMut() -> bool) -> io::Result<()> {
+fn scan_mp4(
+    file: &mut File,
+    plan: &mut Plan,
+    cancel: &mut dyn FnMut() -> bool,
+    mut selection: Option<&mut clip::Selection>,
+) -> io::Result<()> {
     let info = &mut plan.report;
     let head = read_at::<40>(file, 0)?;
     let moov = number(&head[32..]) as u64;
@@ -271,6 +296,9 @@ fn scan_mp4(file: &mut File, plan: &mut Plan, cancel: &mut dyn FnMut() -> bool) 
     file.read_exact(&mut body)?;
     let (offset, rate) = valid_header(&body).ok_or_else(invalid)?;
     plan.duration.offset = offset;
+    if let Some(s) = selection.as_deref_mut() {
+        s.configure(&body, rate)?;
+    }
     let mut scan = timing::Scan::default();
     scan.configure(Some(rate));
     while info.file_bytes - pos >= 8 {
@@ -302,7 +330,14 @@ fn scan_mp4(file: &mut File, plan: &mut Plan, cancel: &mut dyn FnMut() -> bool) 
         body.resize(size as usize - 8, 0);
         file.read_exact(&mut body)?;
         let mut candidate = scan.clone();
-        let Some(f) = fragment(&body, seq, rate, &mut candidate) else {
+        // A selection is provisional until the entire recording and seek
+        // index have passed the same checks as ordinary recovery.
+        let Some(f) = fragment(&body, seq, rate, &mut candidate, |mut packet| {
+            if let Some(s) = selection.as_deref_mut() {
+                packet.offset += pos;
+                s.include(packet);
+            }
+        }) else {
             break;
         };
         let data = read_at::<8>(file, pos + size)?;
@@ -337,6 +372,13 @@ fn scan_mp4(file: &mut File, plan: &mut Plan, cancel: &mut dyn FnMut() -> bool) 
     Ok(())
 }
 fn plan(file: &mut File, cancel: &mut dyn FnMut() -> bool) -> io::Result<Plan> {
+    select(file, cancel, None)
+}
+fn select(
+    file: &mut File,
+    cancel: &mut dyn FnMut() -> bool,
+    selection: Option<&mut clip::Selection>,
+) -> io::Result<Plan> {
     let file_bytes = file.metadata()?.len();
     if file_bytes < 40 {
         return Err(invalid());
@@ -365,7 +407,7 @@ fn plan(file: &mut File, cancel: &mut dyn FnMut() -> bool) -> io::Result<Plan> {
     };
     match container {
         Container::Flv => scan_flv(file, &mut plan, cancel)?,
-        Container::Mp4 => scan_mp4(file, &mut plan, cancel)?,
+        Container::Mp4 => scan_mp4(file, &mut plan, cancel, selection)?,
     }
     if plan.report.frames == 0 {
         return Err(invalid());
@@ -471,13 +513,13 @@ mod tests {
     use super::*;
     use crate::recording::mp4::Mux;
     // AVC configuration from the worker's synthetic 720x1280, 30 fps signal.
-    const AVC: &[u8] = &[
+    pub(super) const AVC: &[u8] = &[
         0x17, 0, 0, 0, 0, 1, 0x42, 0xc0, 0x1f, 0xff, 0xe1, 0, 26, 0x67, 0x42, 0xc0, 0x1f, 0x95,
         0xa0, 0x2d, 0x02, 0x86, 0xc0, 0x44, 0, 0, 3, 0, 4, 0, 0, 3, 0, 0xf0, 0x36, 0x82, 0x21,
         0x1a, 0x80, 1, 0, 4, 0x68, 0xce, 0x3c, 0x80,
     ];
-    const AAC: &[u8] = &[0xaf, 0, 0x11, 0x88];
-    const IDR: &[u8] = &[0x17, 1, 0, 0, 0, 0, 0, 0, 2, 0x65, 1];
+    pub(super) const AAC: &[u8] = &[0xaf, 0, 0x11, 0x88];
+    pub(super) const IDR: &[u8] = &[0x17, 1, 0, 0, 0, 0, 0, 0, 2, 0x65, 1];
 
     fn tag(out: &mut Vec<u8>, ms: u32, data: &[u8]) {
         let [hi, a, b, c] = ms.to_be_bytes();

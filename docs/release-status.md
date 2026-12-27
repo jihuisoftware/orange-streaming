@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.126 交付状态
+# Orange Streaming · 0.2.127 交付状态
 
 2026-12-27 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.127 adds [highlight export](recording-highlights.md) to local recording review. Mark a range, check the actual first and last pictures, preview it muted and save a separate MP4 using the original encoded packets.
 
 Version 0.2.126 adds [configurable speech ducking](speech-ducking.md). Choose which speakers trigger a reduction, which background sources dip and how quickly they recover. Preview the result and adjust it on air. Each mix uses its own audio routes and shows the trigger level separately.
 
