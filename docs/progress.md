@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-27 · 0.2.142 Operator-written team replies
+
+[Source 35419e5](https://github.com/jihuisoftware/orange-streaming/commit/35419e51ff261ff677bba0309f20168e43b24d74) · [Guide and reproduction](team-replies.md) · [Windows measurements and hashes](evidence/windows-0.2.142-team-replies.json)
+
+- A scheduled presenter can speak a team member's answer with the model allowance set to zero. Authorised operators can submit, revise, reject or approve one shared proposal. Changing the text requires a new approval. Drafts expire within two minutes or when the original question expires. Console receipts distinguish acceptance from confirmed programme completion.
+- On the packaged service, a writer submitted a reply and a separate reviewer approved it. Two concurrent approvals created one accepted command. Withdrawal, a demoted writer, expiry, rejection, stale edits and generation changes prevented approval. The worker reported completion. Usage recorded zero model calls. No pending drafts or command payloads remained after the test.
+- Independent decodes covered 240 landscape frames and 240 portrait frames. Both local RTMP connections stayed open. The first second had peaks of 0 and 0. Overall audio peaks were 30732 and 30732 in signed 16-bit PCM. These measurements establish sound and picture at the test receivers. The spoken wording and public audience experience still need review.
+- Disposable PostgreSQL tests covered a schema 21 to 22 upgrade and a fresh database, including a busy presenter, a missing worker capability, a changed scene and cancellation before dispatch. The team programme test also checked two local generations and a supervisor loss. PostgreSQL and Mandarin synthesis required local execution outside the sandbox. Back up the database before deploying the new service.
+- Windows x64 passed 790 default Rust tests (243 ignored), 4 Node checks and 8 additional integration runs. Formatting and strict Clippy passed, including both Mac targets. The portable build, unsigned MSI and node ZIP were produced and the file inventories verified.
+- Public platforms, real equipment, separate machines, long runs, clean installation and upgrades, signing and native macOS testing remain open.
+
 ## 2026-12-27 · 0.2.141 Comment shortlists
 
 [Source 7cae0e1](https://github.com/jihuisoftware/orange-streaming/commit/7cae0e1d66cf4c374efd1557f480f4ccd0dbc984) · [Guide and reproduction](comment-shortlists.md) · [Windows measurements and hashes](evidence/windows-0.2.141-comment-shortlists.json)

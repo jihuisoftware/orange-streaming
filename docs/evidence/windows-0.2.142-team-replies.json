@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "version": "0.2.142",
+  "revision": "35419e51ff261ff677bba0309f20168e43b24d74",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "old_server": "5321f9699aeaaa079ae9772253b85af9b6fa546e7f710452cdd38527ac2f3280"
+  },
+  "scope": "Windows x64 development host. Isolated PostgreSQL databases and local HTTP clients, packaged services and playout processes, synthetic comments, local Mandarin synthesis, built-in presenters and two FFmpeg receivers on loopback. A separate service upgrade exercised a pending row in a schema 21 database. No production databases, physical audio devices or public channels were used. Physical nodes, platform authorisation, public playback, endurance, installation, signing and native macOS runs remain separate acceptance checks.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 790,
+      "failed": 0,
+      "ignored": 243
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 8,
+      "database_upgrade_and_replies": {
+        "passed": 2,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation",
+          "postgres_team_reply_approval_without_model_calls"
+        ]
+      },
+      "database_fresh": {
+        "passed": 1,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ]
+      },
+      "independent_studio": {
+        "passed": 4,
+        "filters": [
+          "selected_comment_to_manual_review_speech_and_archive",
+          "explicit_sources_to_operator_review_and_archive",
+          "losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+          "insert_an_approved_product_line_without_a_chat_connection"
+        ]
+      },
+      "membership_and_programme": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "f4ecd7fdcba85c821e82787367831b04e0bf08d5bb0effb697d50be9d8cc91bb",
+    "orange-media-worker.exe": "ec6366f0a51dcb1589c9fd46734a0c62cc3dcb733eab053380af09c9dc66efde",
+    "portable.json": "ddc80135db6d861211ed81ae5ef4a5161520ee13a2d9017450c81108e7f9ceb3",
+    "orange-team-server.exe": "e7413a9fe84f094def64516abdd9a2dfd3e36099fb56e2b10829b5f194a24a75",
+    "OrangeStreaming-0.2.142-x64.msi": "2875e4814fb4da3b601d82c901ba5d7741299174bd99255a4fae33a1813b1417",
+    "orange-streaming.exe": "8064cedcf23c013c00fe6f7caee24d9e0b18e3a8c8e18d9dc77cc5ab0fc60f36",
+    "OrangeStreaming-Node-0.2.142-x64.zip": "7306d7422c2f54531909dbcd2b5be2b8fbfe505a2a1e78408404bff9ef7d7a20"
+  },
+  "method": "apps/team-server/tests/tenancy/replies.rs uses two operator identities. The reviewer submits the same approval twice concurrently. One acknowledged cue is expected. The test checks payload cleanup, a single completion event and zero model usage. Outputs are landscape then portrait. early_peak is the maximum absolute signed 16-bit mono value during the first second. first_speech is the first decoded sample over 800 at 48 kHz. Peak and nonblank video checks use independent FFmpeg decodes and cannot establish semantic accuracy of speech or viewer latency. apps/team-server/tests/tenancy/shortlist.rs injects synthetic capability, busy voice and scene revision states and checks cancellation on disconnect. That exercise runs on both the upgraded and the fresh database. apps/team-server/tests/tenancy/programme.rs checks presenter transport, standby, a local transfer and simulated loss of a test supervisor.",
+  "live": {
+    "accepted": 1,
+    "audit_rows": 9,
+    "concurrent_approvals": 2,
+    "connections_kept": true,
+    "distinct_operators": true,
+    "expired_blocked": true,
+    "finished": true,
+    "model_calls": 0,
+    "model_limit": 0,
+    "outputs": [
+      {
+        "early_peak": 0,
+        "first_speech": 146228,
+        "frames": 240,
+        "peak": 30732,
+        "samples": 458752
+      },
+      {
+        "early_peak": 0,
+        "first_speech": 146228,
+        "frames": 240,
+        "peak": 30732,
+        "samples": 458752
+      }
+    ],
+    "pending_drafts": 0,
+    "replaced": true,
+    "retained_payloads": 0,
+    "revoked_blocked": true,
+    "stale_review_blocked": true,
+    "withdrawn_blocked": true
+  },
+  "upgrade": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "busy_blocked": true,
+    "changed_scene_blocked": true,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "no_worker_blocked": true,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 21,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "queued_manual_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 22,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "fresh": {
+    "after_forget": 0,
+    "audit_edits": 28,
+    "busy_blocked": true,
+    "changed_scene_blocked": true,
+    "expired_and_dismissed": 2,
+    "generation_guard": true,
+    "inactive_text_or_rank": 0,
+    "limit": 20,
+    "no_worker_blocked": true,
+    "old_message_retained": true,
+    "outsider_not_found": true,
+    "pending_at_capacity": 80,
+    "prior_schema": 22,
+    "protected": 3,
+    "queued_answer_cancelled": true,
+    "queued_manual_cancelled": true,
+    "received": 125,
+    "restart_order_retained": true,
+    "schema": 22,
+    "selected_once": true,
+    "simultaneous_writers": 2,
+    "viewer_forbidden": true,
+    "winners": 1,
+    "withdrawn_or_banned": 2
+  },
+  "independent_studio": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14296,
+        "frames": 172,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 172,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 172,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 69120
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.142"
+  },
+  "team_playout": {
+    "accepted": 4,
+    "completed": true,
+    "duration_ms": 7065,
+    "frozen_entries": 2,
+    "full_screen": {
+      "completed": true,
+      "duration_ms": 5635,
+      "first_sound_ms": [
+        2526,
+        2526
+      ],
+      "invalid_scene_rejected": true,
+      "opening_removed": true,
+      "origin": "lease_expired",
+      "owner_lost": true,
+      "segments": 1
+    },
+    "generations": 2,
+    "invalid_index_rejected": true,
+    "lanes": [
+      {
+        "first_sound_ms": 3465,
+        "primary_at_ms": 880,
+        "speech_span_ms": 6112
+      },
+      {
+        "first_sound_ms": 3465,
+        "primary_at_ms": 880,
+        "speech_span_ms": 6112
+      }
+    ],
+    "next_segment": 1,
+    "opening_removed": true,
+    "ordinary_resume_refused_on_takeover": true,
+    "outsider_denied": true,
+    "pause_acknowledged": true,
+    "pause_position_ms": 1240,
+    "pause_stable_ms": 1150,
+    "replacement_index": 1,
+    "resume_position_ms": 1600,
+    "retry_after_transfer_safe": true,
+    "stale_generation_rejected": true,
+    "stale_revision_rejected": true,
+    "stale_scene_rejected": true,
+    "standby_refused": true,
+    "version": "0.2.142",
+    "viewer_denied": true
+  }
+}
