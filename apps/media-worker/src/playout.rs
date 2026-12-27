@@ -30,6 +30,10 @@ struct Run {
     after: AfterInsert,
     index: Option<usize>,
     position: usize,
+    // The desk must see one committed (sample, cursor) pair even while
+    // the encoder is working on a later frame. The current clock still
+    // timestamps commands, segment transitions and the start of a visit.
+    cursor_clock: u64,
     clock: u64,
     epoch: u64,
     revision: u64,
@@ -71,6 +75,7 @@ impl Run {
             after: sheet.after_insert,
             index,
             position: 0,
+            cursor_clock: 0,
             clock: 0,
             epoch: 0,
             revision: 0,
@@ -105,6 +110,7 @@ impl Run {
         self.timing = None;
         self.index = index;
         self.position = 0;
+        self.cursor_clock = self.clock;
         self.in_flight = false;
         self.mouth = 0.;
         self.epoch += 1;
@@ -257,6 +263,7 @@ pub struct Player {
     shared: Arc<Shared>,
 }
 pub struct Block<const N: usize> {
+    sample_48k: u64,
     pub gesture_frame: Option<crate::gestures::ScriptFrame>,
     timing: crate::live_voice::Timing,
     pub caption: Option<crate::captions::Cue>,
@@ -370,7 +377,7 @@ impl Player {
             _ => None,
         };
         json!({"state":s.status(),"index":s.index,"cycle":s.cycle,"revision":s.revision,"looping":s.looping,"after_insert":s.after,
-            "cursor_samples":s.position,"sample_48k":s.clock,"position_ms":s.position as u64*1000/RATE as u64,"total_ms":total,"error":error,
+            "cursor_samples":s.position,"sample_48k":s.cursor_clock,"position_ms":s.position as u64*1000/RATE as u64,"total_ms":total,"error":error,
             "segments":s.items.iter().map(|i|json!({"title":i.title,"kind":i.kind,"gestures":i.gestures})).collect::<Vec<_>>()})
     }
     pub fn block<const N: usize>(
@@ -443,6 +450,7 @@ impl Player {
         s.mouth = s.mouth * 0.25 + 0.75 * ((rms - 0.006) * 650.).clamp(0., 100.);
         s.in_flight = true;
         Some(Block {
+            sample_48k: sample,
             gesture_frame,
             timing,
             caption,
@@ -455,7 +463,7 @@ impl Player {
     }
     pub fn encoded<const N: usize>(&self, b: &Block<N>) {
         let mut s = self.shared.state.lock().expect("programme");
-        if !s.in_flight || b.epoch != s.epoch || b.offset != s.position {
+        if !s.in_flight || b.epoch != s.epoch || b.offset != s.position || b.sample_48k != s.clock {
             return;
         }
         s.in_flight = false;
@@ -470,6 +478,7 @@ impl Player {
         if s.position == 0 && b.count > 0 {
             s.note("segment_started");
         }
+        s.cursor_clock = b.sample_48k;
         s.position += b.count;
         if s.position >= len {
             s.note("segment_finished");
@@ -678,6 +687,58 @@ mod tests {
             paused["cursor_samples"]
         );
     }
+    #[test]
+    fn a_late_receipt_cannot_consume_another_delayed_block_at_the_same_offset() {
+        let mut state = Run::new("", &sheet());
+        state.armed = true;
+        state.cache.insert(0, Prepared::Audio(vec![300; 9600]));
+        let player = isolated(state);
+        let first = player.block::<1600>(None, true, 3200, false, 100).unwrap();
+        assert_eq!(first.count, 0);
+        player.encoded(&first);
+        let second = player.block::<1600>(None, true, 4800, false, 100).unwrap();
+        assert_eq!(first.offset, second.offset);
+        player.encoded(&first);
+        assert_eq!(player.snapshot()["sample_48k"], 3200);
+        player.encoded(&second);
+        assert_eq!(player.snapshot()["sample_48k"], 4800);
+    }
+    #[test]
+    fn resumed_cursor_uses_the_clock_of_its_encoded_block() {
+        fn run<const N: usize>() {
+            let mut state = Run::new("", &sheet());
+            state.armed = true;
+            state.cache.insert(0, Prepared::Audio(vec![300; N * 8]));
+            let player = isolated(state);
+            let step = N as u64;
+            let first = player.block::<N>(None, true, step, false, 0).unwrap();
+            player.encoded(&first);
+            let paused = player.command("pause".into(), 0, Control::Pause).unwrap();
+            assert!(player.block::<N>(None, true, step * 2, false, 0).is_none());
+            player
+                .command("resume".into(), paused, Control::Resume)
+                .unwrap();
+            let resumed = player.block::<N>(None, true, step * 6, false, 0).unwrap();
+            player.encoded(&resumed);
+            let cursor = || {
+                let snap = player.snapshot();
+                (
+                    snap["sample_48k"].as_u64().unwrap(),
+                    snap["cursor_samples"].as_u64().unwrap(),
+                )
+            };
+            assert_eq!(cursor(), (step * 6, step * 2));
+            // Deliberately observe between fetching the next PCM and the
+            // encoder receipt. This is the timing of a concurrent desk poll.
+            let next = player.block::<N>(None, true, step * 7, false, 0).unwrap();
+            assert_eq!(cursor(), (step * 6, step * 2));
+            player.encoded(&next);
+            assert_eq!(cursor(), (step * 7, step * 3));
+        }
+        run::<1600>();
+        run::<1920>();
+    }
+
     #[test]
     fn team_choice_invalidates_a_late_block_without_consuming_the_new_segment() {
         let mut run = Run::new("", &sheet());
