@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.162 Scene preloading and automatic takes in Windows rooms
+
+[Source af0ba37](https://github.com/jihuisoftware/orange-streaming/commit/af0ba375ce316cc1d7310a18ec406a41a8411c47) · [Workflow and reproduction](room-switching.md) · [Windows measurements and hashes](evidence/windows-0.2.162-room-switching.json)
+
+- The Windows desk can rehearse a transition, preload one scene for up to 60 seconds, and take it with F9 or confirm a single automatic switch. A scheduled target remains fixed when the draft changes or the operator leaves. The overview summarizes active plans from validated session events and omits incomplete or stale records.
+- Room controls rejected a mismatched preview, a foreign session, a stale standby revision and a superseded automatic command. A stale cancellation preserved a newer slot. The independent studio initially reported 59778 ms left on an idle slot and observed its removal 60555 ms later. A separate loopback test delayed a preload response and verified that cancellation also released the ticket after the late response. F9 stayed inactive during rehearsal and review.
+- The first room rehearsed a 600 ms dissolve, preloaded a scene with a local test signal and switched from red to blue. The media stayed paused across a desk restart. Its end triggered a green cut at sample 433920 on the 48 kHz clock, matching the resumed position and duration. The two local RTMP receivers kept their connections. Across the receivers and MP4, the tests decoded 756 frames and checked the expected colour on 645 stable frames and the midpoint of each dissolve. The highest absolute PCM peak in the silent windows was 0.
+- Another recording exercised cancellation, emergency cover and a manual early take. The six-second countdown had 4440 ms left after arming and reached its original deadline. The separate ten-second delay ran without a desk. The slideshow recording held for 1.04 seconds while paused and switched 96,000 samples after the linked resume.
+- Windows x64 passed 900 default Rust tests (276 ignored), 4 Node tests and 61 additional integration test executions. Regression included independent desk switching, room playlists, narration, moderation, media, team recovery, external relay and same-host room transfer. Formatting, strict Windows and Mac cross-target Clippy and Windows package verification passed.
+- The checks used isolated local profiles, synthetic media and loopback receivers. Public viewing, physical devices, long sessions, separate machines, signing, installation and native macOS execution remain open for this build.
+
 ## 2026-12-28 · 0.2.161 Automated scene playlists in Windows rooms
 
 [Source ff373d2](https://github.com/jihuisoftware/orange-streaming/commit/ff373d228693958914eff80de06b5207e5b487a7) · [Operator workflow and reproduction](room-playlists.md) · [Local measurements and hashes](evidence/windows-0.2.161-room-playlists.json)
