@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.155 Live input mute locks
+
+[Source 1c1de38](https://github.com/jihuisoftware/orange-streaming/commit/1c1de38ac708cc5d1037a406b89887f4b975488f) · [Guide and reproduction](input-mutes.md) · [Windows measurements and hashes](evidence/windows-0.2.155-input-mutes.json)
+
+- F3 in the focused studio locks the programme microphone and system sound together. The studio and local room mixer also offer individual controls. Each release needs its own confirmation. The locks survive a change of mixer settings, replacement of a device, standby and controller reattachment. They end with the session. Devices can still be capturing while their signal is locked out of all three mixes.
+- A synthetic microphone fed two RTMP receivers and a synthetic system feed went to MP4. At 16 programme marks per output, all 27 expected silent windows had a peak of 0. The other 21 windows reached at least 9673 on the 16-bit PCM scale. The 1527 decoded pictures covered initial connection, switching, input locks, mix edits and individual releases. The test rejected an old mix revision and a duplicate release and checked six exported events.
+- In two independent desktop runs at 25 and 30 fps, the operator closed the output panel before pressing F3. The test pressed F3, cancelled a release, applied the mixer, used F6, returned from standby and reattached before changing individual locks. All ten changes matched the session exports. The generated background tone measured 2890–2896 RMS across 40 windows on two streams, the recording and software monitor. The maximum cadence error across 2331 AAC packets was 667 µs.
+- Windows x64 passed 876 default Rust tests (263 ignored), 4 Node tests and 28 additional integration tests. Regression covered the ordinary device and monitor controls, team standby and transfer, local fades, live routing, scene changes and recording. Formatting, strict Windows Clippy, cross-target Clippy on both Mac architectures and package verification passed.
+- All receivers and simulated inputs ran on one Windows host. The steady-state measurements do not establish physical mute latency. Physical hardware, platform accounts, long runs, separate nodes, signed installation and native Mac operation remain open.
+
 ## 2026-12-28 · 0.2.154 Media on return from standby
 
 [Source f11ff59](https://github.com/jihuisoftware/orange-streaming/commit/f11ff592f2090f7602110b98b9b7beaf7e69ebd9) · [Guide and reproduction](team-media-fades.md#standby-and-transfer) · [Windows measurements and hashes](evidence/windows-0.2.154-team-media-return.json)
