@@ -192,10 +192,14 @@ enum Command {
         number: u64,
     },
     PrepareAnswer {
+        #[serde(default)]
+        sources: Option<orange_program::materials::Picks>,
         request_id: String,
         comment: live_voice::Selection,
     },
     Ask {
+        #[serde(default)]
+        sources: Option<orange_program::materials::Picks>,
         #[serde(default)]
         comment: Option<live_voice::Selection>,
         #[serde(default)]
@@ -327,6 +331,7 @@ fn snapshot(
             }
             if independent() && room.local_handoff {
                 s["manual_answer_version"] = 1.into();
+                s["answer_sources_version"] = 1.into();
             }
             s["dictation_timing"] = voice.dictation_timing();
         }
@@ -707,6 +712,7 @@ fn control(
             serde_json::json!({"withdrawn":number})
         }
         Command::PrepareAnswer {
+            sources,
             request_id,
             comment,
         } => match room
@@ -716,7 +722,11 @@ fn control(
             .ok_or("no live presenter")
             .and_then(|v| {
                 check_comment(room, comment)?;
-                let id = v.submit(request_id, live_voice::Prompt::Manual(comment), false)?;
+                let id = v.submit(
+                    request_id,
+                    live_voice::Prompt::Manual(comment, sources),
+                    false,
+                )?;
                 if v.waiting_for_approval(id)
                     && let Some(p) = &room.script
                 {
@@ -728,6 +738,7 @@ fn control(
             Err(e) => serde_json::json!({"error":e}),
         },
         Command::Ask {
+            sources,
             comment,
             audience,
             dictation,
@@ -742,7 +753,17 @@ fn control(
                 if let Some(tag) = comment {
                     check_comment(room, tag)?;
                 }
+                if sources.is_some()
+                    && (!independent()
+                        || comment.is_none()
+                        || audience
+                        || dictation.is_some()
+                        || *stop.borrow())
+                {
+                    return Err("invalid answer sources");
+                }
                 let prompt = live_voice::Prompt::Ask {
+                    sources,
                     model,
                     question,
                     origin: if let Some(tag) = comment {

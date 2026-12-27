@@ -6,6 +6,8 @@ The archive labels [operator-written answers](operator-replies.md) and model dra
 
 ## Operator workflow
 
+For a response with [explicit sources](answer-sources.md), expand the selected materials in the answer row to review the facts as saved at launch. Use the recording to verify what was actually said.
+
 After the show, open the session in the studio archive. Expand **评论选答与回看**, find the local question number and check the destination and connection. The list shows 200 selections per page. The counts cover the entire session.
 
 1. Open the platform replay or the recording from the controlled receiver. The local programme time helps locate the answer. The recording can have a different start, cuts or missing media.
@@ -35,7 +37,7 @@ cargo test --locked -p orange-streaming --bin orange-streaming -- history::repla
 For the two-chat test on Windows, build the portable package and use a local Ollama model, Mandarin speech synthesis and an FFmpeg directory containing both executables. The test uses mock chat services and two local RTMP receivers. Set a fresh output directory for each run.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.129/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.130/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/chat-replay-100).FullName
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

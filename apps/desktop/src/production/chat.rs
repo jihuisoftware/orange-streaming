@@ -5,6 +5,7 @@ pub(crate) mod cards;
 mod collector;
 mod inbox;
 mod panel;
+mod sources;
 mod status;
 mod twitch;
 use twitch::Notice;
@@ -31,7 +32,8 @@ fn now() -> i64 {
 pub(super) struct Desk {
     // Snapshot approved material once. Reattaching has no trusted local notebook.
     library: orange_program::materials::Catalog,
-    manual: Option<answers::Selection>,
+    answer: Option<answers::Selection>,
+    picking: Option<sources::Picker>,
     cards: cards::Panel,
     polls: cards::poll::Panel,
     sources: BTreeMap<usize, Source>,
@@ -58,6 +60,7 @@ enum AnswerMode {
 }
 
 enum AudienceAction {
+    Sources,
     Manual,
     Answer,
     Skip,
@@ -273,7 +276,8 @@ impl Desk {
     }
 
     fn disconnect_all(&mut self) {
-        self.manual = None;
+        self.answer = None;
+        self.picking = None;
         for source in self.sources.values_mut() {
             source.stop("已断开");
         }
@@ -344,8 +348,9 @@ impl Desk {
         }
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&self.sources, s, &mut send);
+        self.refresh_picker(s, stopping);
         if let Err(reason) = self.withdraw(send) {
-            self.refresh_manual(s);
+            self.refresh_answer(s);
             self.note = reason.into();
             return;
         }
@@ -363,7 +368,7 @@ impl Desk {
                 self.note = "未确认本次选答，请核对主持状态与连接".into();
             }
         }
-        self.refresh_manual(s);
+        self.refresh_answer(s);
     }
 
     // Withdrawal can be queued while the worker is still showing a draft.
@@ -418,6 +423,23 @@ impl Desk {
         mode: AnswerMode,
         send: impl FnOnce(Value) -> bool,
     ) -> Result<(), &'static str> {
+        self.submit_answer(id, s, revision, mode, None, send)
+    }
+
+    fn submit_answer(
+        &mut self,
+        id: RowId,
+        s: &Value,
+        revision: u64,
+        mode: AnswerMode,
+        picks: Option<orange_program::materials::Picks>,
+        send: impl FnOnce(Value) -> bool,
+    ) -> Result<(), &'static str> {
+        if let Some(p) = &picks
+            && (s["answer_sources_version"] != 1 || self.library.resolve(p).is_none())
+        {
+            return Err("指定资料有变化，请重新选择");
+        }
         if self.busy() {
             return Err("请等待评论通路就绪");
         }
@@ -452,11 +474,22 @@ impl Desk {
             cmd["model"] = model.into();
             cmd["question"] = row.text.as_str().into();
         }
+        if let Some(p) = &picks {
+            cmd["sources"] = json!(p);
+        }
         if !send(cmd) {
             return Err("控制请求繁忙，请稍后再试");
         }
-        self.manual = (mode == AnswerMode::Operator)
-            .then(|| answers::Selection::new(number, id, connection, &row.text, &self.library));
+        self.picking = None;
+        self.answer = Some(answers::Selection::new(
+            number,
+            id,
+            connection,
+            &row.text,
+            &self.library,
+            mode,
+            picks,
+        ));
         source.inbox.choose(i, number);
         self.number = number;
         self.pending = Some((target, Instant::now()));

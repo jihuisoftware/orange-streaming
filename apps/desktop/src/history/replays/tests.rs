@@ -79,6 +79,96 @@ fn click(
 }
 
 #[test]
+fn source_history_uses_the_frozen_notebook_and_keeps_the_first_binding() {
+    use orange_program::{materials::Card, rundown::Rundown};
+    let dir = tempfile::tempdir().unwrap();
+    let spec = Launch {
+        id: "b".repeat(32),
+        room_id: 1,
+        revision: 1,
+        title: "test".into(),
+        actor_key: "scene".into(),
+    };
+    let mut target = Target::new(
+        "target-1".into(),
+        "127.0.0.1".into(),
+        "rtmp://127.0.0.1/live",
+        "demo",
+    );
+    target.platform = Platform::Twitch;
+    let mut sheet = Rundown::default();
+    for id in 0..3 {
+        sheet.materials.cards.push(Card {
+            code: format!("item{id}"),
+            title: format!("title{id}"),
+            facts: format!("freeze-{id}"),
+            approved: true,
+            ..Default::default()
+        });
+    }
+    let mut log =
+        Journal::begin_programme(dir.path(), &spec, "scene", "", &sheet, &[target]).unwrap();
+    sheet.materials.cards[2].facts = "changed".into();
+    let reporter = log.reporter();
+    for (generation, slots) in [
+        (1, json!([1, 1])),
+        (2, json!(null)),
+        (3, json!([2, 0])),
+        (3, json!([1])),
+    ] {
+        reporter.observe(
+            &json!({"cue":{"state":"thinking","generation":generation,"picked_slots":slots,
+            "comment":{"number":generation,"target":1,"connection":3}}}),
+        );
+    }
+    log.close("operator_stop").unwrap();
+    let record = orange_sessions::record(dir.path(), 1, &spec.id).unwrap();
+    assert_eq!(record.answers.len(), 3);
+    assert_eq!(record.answers[0].picked_slots, [2, 0]);
+    assert!(
+        record.answers[1..]
+            .iter()
+            .all(|a| a.picked_slots.is_empty())
+    );
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let mut panel = Panel::default();
+    click(
+        &ctx,
+        &mut panel,
+        &record,
+        &spec.id,
+        "本条选答指定的资料 · 2 条",
+    );
+    let out = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            panel.list(ui, &record, 1, &spec.id, true);
+        });
+    });
+    let lines = out
+        .shapes
+        .into_iter()
+        .filter_map(|s| {
+            if let egui::Shape::Text(t) = s.shape {
+                Some(t.galley.job.text.clone())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let facts = lines
+        .iter()
+        .filter(|s| s.starts_with("freeze-") || *s == "changed")
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    assert_eq!(facts, ["freeze-2", "freeze-0"]);
+    let mut bytes = vec![];
+    orange_sessions::export(dir.path(), 1, &spec.id, &mut bytes).unwrap();
+    let report = String::from_utf8(bytes).unwrap();
+    assert!(!report.contains("freeze-") && !report.contains("picked_slots"));
+}
+
+#[test]
 fn form_keeps_sources_separate_and_submits_the_displayed_answer() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();

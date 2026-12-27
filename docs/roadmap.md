@@ -236,6 +236,8 @@
 
 **0.2.129** · [Instant replay](instant-replay.md) captures the recording mix in a bounded, optional buffer. A separate writer saves the latest decodable interval without opening old recording segments. Pause, input loss and format changes reset the buffer. Physical storage faults, platform playback and native Mac tests remain open.
 
+**0.2.130** · [Per-comment answer sources](answer-sources.md) let operators resolve ambiguous product questions using one to three reviewed entries from the room at launch. The worker checks the selected versions and keeps the turn separate from personal dialogue. Real platform and native Mac verification remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

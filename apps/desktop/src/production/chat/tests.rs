@@ -3,7 +3,7 @@ mod contract;
 mod multiple;
 mod studio;
 use serde_json::Value;
-fn text(id: &str, author: &str, body: &str) -> Value {
+pub(super) fn text(id: &str, author: &str, body: &str) -> Value {
     json!({"id":id,"snippet":{"type":"textMessageEvent","liveChatId":"fixture-chat",
         "publishedAt":timestamp(),"authorChannelId":author,"textMessageDetails":{"messageText":body}},"authorDetails":{"displayName":"观众"}})
 }
@@ -12,7 +12,7 @@ fn timestamp() -> String {
     let date = chrono::Utc::now();
     date.to_rfc3339()
 }
-fn page(items: Vec<Value>) -> orange_youtube::Page {
+pub(super) fn page(items: Vec<Value>) -> orange_youtube::Page {
     orange_youtube::parse(
         json!({"items":items,"nextPageToken":"cursor","pollingIntervalMillis":1250}),
         "studio".into(),

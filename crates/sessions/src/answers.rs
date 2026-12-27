@@ -13,6 +13,11 @@ pub(super) const SCHEMA: &str = "
         PRIMARY KEY(session,generation), UNIQUE(session,number),
         FOREIGN KEY(session,destination) REFERENCES broadcast_targets(session,id)
     );
+    CREATE TABLE IF NOT EXISTS answer_sources(
+        session TEXT NOT NULL,generation INTEGER NOT NULL,slots TEXT NOT NULL,
+        PRIMARY KEY(session,generation),
+        FOREIGN KEY(session,generation) REFERENCES studio_answers(session,generation)
+    );
     CREATE TABLE IF NOT EXISTS manual_answers(
         session TEXT NOT NULL,generation INTEGER NOT NULL,
         PRIMARY KEY(session,generation),
@@ -24,7 +29,14 @@ pub(super) struct Update {
     state: &'static str,
     origin: Option<(i64, String, i64)>,
     manual: bool,
+    slots: Vec<u8>,
     programme: Option<replay::Programme>,
+}
+fn slots(value: &Value) -> Vec<u8> {
+    serde_json::from_value::<Vec<u8>>(value.clone())
+        .ok()
+        .filter(|v| orange_program::materials::Picks::valid_slots(v))
+        .unwrap_or_default()
 }
 impl Update {
     pub(super) fn read(cue: &Value) -> Option<Self> {
@@ -62,6 +74,7 @@ impl Update {
             _ => None,
         };
         Some(Self {
+            slots: slots(&cue["picked_slots"]),
             manual,
             programme,
             generation,
@@ -75,6 +88,16 @@ impl Update {
                 SELECT ?1,?2,?3,id,?5,?7,?6,?6 FROM broadcast_platforms
                 WHERE session=?1 AND id=?4 AND platform IN ('youtube','twitch') ON CONFLICT DO NOTHING",
                 params![session,self.generation,number,destination,connection,at,self.state])?;
+            if changed == 1 && !self.slots.is_empty() {
+                tx.execute(
+                    "INSERT INTO answer_sources(session,generation,slots) VALUES(?1,?2,?3)",
+                    params![
+                        session,
+                        self.generation,
+                        serde_json::json!(self.slots).to_string()
+                    ],
+                )?;
+            }
             if changed == 1 && self.manual {
                 tx.execute(
                     "INSERT INTO manual_answers(session,generation) VALUES(?1,?2)",
@@ -96,6 +119,8 @@ impl Update {
     }
 }
 pub struct Answer {
+    /// Positions in the session's immutable, published notebook.
+    pub picked_slots: Vec<u8>,
     pub manual: bool,
     pub number: i64,
     pub destination: String,
@@ -118,10 +143,11 @@ fn each(
 ) -> super::Result<()> {
     let mut query = tx.prepare(
         "SELECT a.number,a.destination,a.connection,a.generation,a.state,a.selected,a.approved,a.last_update,
-            t.start_sample,t.samples,p.loopback,m.generation IS NOT NULL
+            t.start_sample,t.samples,p.loopback,m.generation IS NOT NULL,b.slots
         FROM studio_answers a LEFT JOIN answer_programme t ON t.session=a.session AND t.generation=a.generation
         LEFT JOIN progress_sources p ON p.session=a.session AND p.id=a.destination
         LEFT JOIN manual_answers m ON m.session=a.session AND m.generation=a.generation
+        LEFT JOIN answer_sources b ON b.session=a.session AND b.generation=a.generation
         WHERE a.session=?1 ORDER BY a.number DESC LIMIT ?2 OFFSET ?3",
     )?;
     let limit = if page.is_some() { PAGE_SIZE as i64 } else { -1 };
@@ -146,6 +172,12 @@ fn each(
             },
             loopback: r.get(10)?,
             manual: r.get(11)?,
+            picked_slots: r
+                .get::<_, Option<String>>(12)?
+                .and_then(|data| serde_json::from_str(&data).ok())
+                .as_ref()
+                .map(slots)
+                .unwrap_or_default(),
             platform_replay: receipt(true)?,
             controlled_replay: receipt(false)?,
             number: r.get(0)?,

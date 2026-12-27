@@ -305,7 +305,36 @@ impl Panel {
             .max_height(300.)
             .show(ui, |ui| {
                 for a in &r.answers {
-                    ui.push_id(a.generation, |ui| self.row(ui, a, room, id, closed));
+                    ui.push_id(a.generation, |ui| {
+                        self.row(ui, a, room, id, closed);
+                        if !a.picked_slots.is_empty() {
+                            ui.collapsing(
+                                format!("本条选答指定的资料 · {} 条", a.picked_slots.len()),
+                                |ui| {
+                                    for &slot in &a.picked_slots {
+                                        if let Some(c) = r
+                                            .rundown
+                                            .materials
+                                            .cards
+                                            .get(usize::from(slot))
+                                            .filter(|c| c.approved)
+                                        {
+                                            ui.strong(format!(
+                                                "{} · {} · {}",
+                                                c.kind.label(),
+                                                c.code,
+                                                c.title
+                                            ));
+                                            ui.label(&c.facts);
+                                        } else {
+                                            ui.weak("没有找到本场对应的已审核资料");
+                                        }
+                                    }
+                                    ui.weak("这些是本场选答时指定的资料，实际播报内容请核对录像。");
+                                },
+                            );
+                        }
+                    });
                 }
             });
         action

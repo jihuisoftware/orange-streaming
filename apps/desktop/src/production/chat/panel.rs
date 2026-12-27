@@ -62,8 +62,18 @@ impl Desk {
                     });
                 }
 
+                if self.picking.is_some() {
+                    let revision = speaker.and_then(|v| v.selection_revision(s));
+                    self.picker_ui(ui, s, revision, |cmd| run.try_command(cmd));
+                    return;
+                }
                 if let Some((id, pick)) = self.audience(ui, s, speaker) {
                     match pick {
+                        AudienceAction::Sources => {
+                            if let Err(e) = self.open_picker(id, s) {
+                                self.note = e.into();
+                            }
+                        }
                         AudienceAction::Manual => {
                             if let Some(rev) = speaker.and_then(|v| v.selection_revision(s))
                                 && let Err(e) = self.select_answer(id, s, rev, AnswerMode::Operator, |cmd| run.try_command(cmd))
@@ -270,6 +280,15 @@ impl Desk {
                                 .clicked()
                             {
                                 action = Some((id, AudienceAction::Answer));
+                            }
+                            if speaker.is_some()
+                                && s["answer_sources_version"] == 1
+                                && !self.library.cards.is_empty()
+                                && ui
+                                    .add_enabled(can, egui::Button::new("指定资料…"))
+                                    .clicked()
+                            {
+                                action = Some((id, AudienceAction::Sources));
                             }
                             if s["card"].is_object()
                                 && ui

@@ -275,6 +275,9 @@ fn insert_an_approved_product_line_without_a_chat_connection() {
     println!("Product announcement {report}");
 }
 
+#[path = "picked.rs"]
+mod picked;
+
 #[test]
 #[ignore = "packaged workers, local Mandarin synthesis and two loopback FFmpeg listeners"]
 fn selected_comment_to_manual_review_speech_and_archive() {
@@ -337,7 +340,7 @@ fn selected_comment_to_manual_review_speech_and_archive() {
         ])))
         .unwrap();
     pump(&mut panel, |d, s| {
-        d.manual.is_none() && s["cue"]["state"] == "cancelled"
+        d.answer.is_none() && s["cue"]["state"] == "cancelled"
     });
     assert!(
         panel
@@ -364,7 +367,7 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     click(&ctx, &mut panel, "填入事实");
     click(&ctx, &mut panel, "丢弃回答");
     pump(&mut panel, |d, s| {
-        d.manual.is_none() && s["cue"]["state"] == "rejected"
+        d.answer.is_none() && s["cue"]["state"] == "rejected"
     });
 
     let event = page(vec![text(
@@ -390,7 +393,7 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     );
     click(&ctx, &mut panel, "批准并播报");
     let done = pump(&mut panel, |d, s| {
-        d.manual.is_none() && s["cue"]["state"] == "finished"
+        d.answer.is_none() && s["cue"]["state"] == "finished"
     });
     assert_eq!(done["cue"]["utterance"], LINE);
     assert_eq!(done["dialogue_memory"]["turns"], 0);

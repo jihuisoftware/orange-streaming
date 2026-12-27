@@ -4,6 +4,7 @@ mod release;
 mod timing;
 use crate::monitor;
 use orange_dialogue::{Dialogue, Exchange, Reply};
+use orange_program::materials::{Catalog, Picks};
 use orange_program::presenter::Dictation;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -50,22 +51,44 @@ impl Origin {
 pub enum Prompt {
     // Reserved for a specific audience selection. The actual question and
     // all edits stay on the desk until the final wording is approved.
-    Manual(Selection),
+    Manual(Selection, Option<Picks>),
     Say(String),
     Ask {
+        sources: Option<Picks>,
         model: String,
         question: String,
         origin: Origin,
     },
 }
 impl Prompt {
+    fn sources(&self) -> Option<&Picks> {
+        match self {
+            Self::Manual(_, sources) | Self::Ask { sources, .. } => sources.as_ref(),
+            Self::Say(_) => None,
+        }
+    }
+    fn validate_sources(&self, catalog: &Catalog) -> Result<(), &'static str> {
+        if let Some(picks) = self.sources()
+            && (!matches!(
+                self,
+                Self::Manual(..)
+                    | Self::Ask {
+                        origin: Origin::Studio(_),
+                        ..
+                    }
+            ) || catalog.resolve(picks).is_none())
+        {
+            return Err("invalid answer sources");
+        }
+        Ok(())
+    }
     fn fingerprint(&self) -> [u8; 32] {
         // The bounded replay cache must not keep old questions or lines.
         Sha256::digest(serde_json::to_vec(self).expect("serializable prompt")).into()
     }
     fn valid(&self) -> bool {
         match self {
-            Self::Manual(tag) => {
+            Self::Manual(tag, _) => {
                 tag.number > 0 && (1..=16).contains(&tag.target) && tag.connection > 0
             }
             Self::Say(text) => !text.trim().is_empty() && text.chars().count() <= 2000,
@@ -139,6 +162,7 @@ impl State {
 }
 
 pub struct Voice {
+    materials: Arc<Catalog>,
     review_answers: bool,
     wait_limit: Duration,
     generation: Arc<AtomicU64>,
@@ -148,7 +172,7 @@ pub struct Voice {
 struct Host {
     profile: orange_program::presenter::Presenter,
     character: String,
-    materials: orange_program::materials::Catalog,
+    materials: Arc<Catalog>,
 }
 impl Voice {
     pub fn start(
@@ -171,10 +195,11 @@ impl Voice {
             .or_else(orange_dialogue::local_threads)
             .filter(|&n| n != 0);
         let mut dialogue = Dialogue::configured(threads, crate::meter::model_dispatch)?;
+        let materials = Arc::new(materials);
         let host = Host {
             profile,
             character,
-            materials,
+            materials: Arc::clone(&materials),
         };
         std::thread::spawn(move || {
             while rt.block_on(changes.changed()).is_ok() {
@@ -196,6 +221,7 @@ impl Voice {
             }
         });
         Ok(Self {
+            materials,
             review_answers,
             wait_limit,
             generation,
@@ -229,6 +255,7 @@ impl Voice {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
             return Err("invalid cue");
         }
+        prompt.validate_sources(&self.materials)?;
         let mut s = self.state.lock().expect("live voice");
         let fingerprint = prompt.fingerprint();
         if let Some((_, id, previous)) = s.accepted.iter().find(|(k, _, _)| k == &key) {
@@ -243,7 +270,7 @@ impl Voice {
         }
         let origin = match &prompt {
             Prompt::Ask { origin, .. } => *origin,
-            Prompt::Manual(tag) => Origin::Studio(*tag),
+            Prompt::Manual(tag, _) => Origin::Studio(*tag),
             Prompt::Say(_) => Origin::Operator,
         };
         let audience = origin != Origin::Operator;
@@ -295,9 +322,9 @@ impl Voice {
             s.accepted.pop_front();
         }
         s.accepted.push_back((key, id, fingerprint));
-        let manual = matches!(prompt, Prompt::Manual(_));
+        let manual = matches!(prompt, Prompt::Manual(..));
         let (question, status) = match &prompt {
-            Prompt::Manual(_) => (None, "awaiting_review"),
+            Prompt::Manual(..) => (None, "awaiting_review"),
             Prompt::Ask { question, .. } => ((!audience).then(|| question.clone()), "thinking"),
             Prompt::Say(_) => (None, "synthesizing"),
         };
@@ -318,6 +345,9 @@ impl Voice {
             clauses: 0,
         });
         let mut cue = json!({"generation":id,"state":status,"comment":comment});
+        if let Some(picks) = prompt.sources() {
+            cue["picked_slots"] = json!(picks.slots);
+        }
         if manual {
             cue["manual"] = true.into();
             cue["draft"] = "".into();
@@ -520,7 +550,7 @@ fn prepare(
         Ok(())
     };
     let full = match prompt {
-        Prompt::Manual(_) => {
+        Prompt::Manual(..) => {
             let Some(text) = approved_text(id, state, cancelled) else {
                 return Ok(());
             };
@@ -532,6 +562,7 @@ fn prepare(
             text
         }
         Prompt::Ask {
+            sources,
             model,
             question,
             origin,
@@ -543,17 +574,24 @@ fn prepare(
                 };
                 (turn.review_required, origin.context(&s))
             };
-            let references = dialogue.ask_presenter(
-                &model,
-                orange_dialogue::Host {
-                    name: &host.character,
-                    profile: &host.profile,
-                },
-                &history,
-                &question,
-                &host.materials,
-                !review,
-            );
+            let presenter = orange_dialogue::Host {
+                name: &host.character,
+                profile: &host.profile,
+            };
+            let references = if let Some(picks) = sources {
+                dialogue
+                    .ask_selected(&model, presenter, &question, &host.materials, &picks)
+                    .ok_or("invalid answer sources")?
+            } else {
+                dialogue.ask_presenter(
+                    &model,
+                    presenter,
+                    &history,
+                    &question,
+                    &host.materials,
+                    !review,
+                )
+            };
             monitor::report(json!({"cue":{"generation":id,"material_refs":references}}));
             loop {
                 if cancelled() {
@@ -858,6 +896,7 @@ mod tests {
             connection: 4,
         });
         let question = |origin| Prompt::Ask {
+            sources: None,
             origin,
             model: "local".into(),
             question: "它呢？".into(),
@@ -880,6 +919,52 @@ mod tests {
         assert!(s.clear_memory(8).is_err());
         assert_eq!(s.memory_revision, 9);
     }
+    #[test]
+    fn source_bound_questions_require_a_studio_selection_and_distinct_replay_keys() {
+        use orange_program::materials::Card;
+        let mut cat = Catalog {
+            cards: vec![Card {
+                code: "c".into(),
+                title: "Cup".into(),
+                facts: "Blue".into(),
+                approved: true,
+                ..Default::default()
+            }],
+        };
+        let picks = cat.pick(&[0]).unwrap();
+        let tag = Selection {
+            number: 2,
+            target: 1,
+            connection: 5,
+        };
+        let ask = |origin, sources| Prompt::Ask {
+            model: "local".into(),
+            question: "颜色？".into(),
+            origin,
+            sources,
+        };
+        let chosen = ask(Origin::Studio(tag), Some(picks.clone()));
+        assert!(chosen.validate_sources(&cat).is_ok());
+        assert_ne!(
+            chosen.fingerprint(),
+            ask(Origin::Studio(tag), None).fingerprint()
+        );
+        for origin in [Origin::Operator, Origin::Audience] {
+            assert!(
+                ask(origin, Some(picks.clone()))
+                    .validate_sources(&cat)
+                    .is_err()
+            );
+        }
+        cat.cards[0].facts = "Red".into();
+        assert!(chosen.validate_sources(&cat).is_err());
+        assert!(
+            Prompt::Manual(tag, Some(picks))
+                .validate_sources(&cat)
+                .is_err()
+        );
+    }
+
     #[test]
     fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
         let mut state = State {

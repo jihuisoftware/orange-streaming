@@ -181,6 +181,7 @@ impl Connection {
                 Some("replay not ready") => "还没有可保存的回放，请等待新的画面和声音",
                 Some("replay writer unavailable") => "无法启动回放写入，请稍后重试",
                 Some("recording mark expired") => "录像画面时间已变化，请刷新后重新标记",
+                Some("invalid answer sources") => "指定资料与本场审核版本不符，请重新核对",
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",
                 Some("recording segment changed" | "recording changed" | "recording inactive") => {

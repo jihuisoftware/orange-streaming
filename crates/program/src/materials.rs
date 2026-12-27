@@ -1,5 +1,6 @@
 //! Operator-approved room material. Only published entries may ground public responses.
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +42,72 @@ pub struct Reference {
 #[serde(default, deny_unknown_fields)]
 pub struct Catalog {
     pub cards: Vec<Card>,
+}
+
+/// Ordered positions in the approved launch catalogue. The digest binds
+/// these positions to the exact cards reviewed on the desk. No free-form
+/// facts, provider identifiers or unapproved drafts enter this request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Picks {
+    pub slots: Vec<u8>,
+    digest: String,
+}
+impl Picks {
+    pub const LIMIT: usize = 3;
+    pub fn valid_slots(slots: &[u8]) -> bool {
+        (1..=Self::LIMIT).contains(&slots.len())
+            && slots
+                .iter()
+                .enumerate()
+                .all(|(i, n)| usize::from(*n) < Catalog::MAX && !slots[..i].contains(n))
+    }
+}
+impl Catalog {
+    fn selected(&self, slots: &[u8]) -> Option<Vec<&Card>> {
+        if !Picks::valid_slots(slots) {
+            return None;
+        }
+        slots
+            .iter()
+            .map(|i| {
+                self.cards.get(usize::from(*i)).filter(|c| {
+                    c.approved && !c.title.trim().is_empty() && !c.facts.trim().is_empty()
+                })
+            })
+            .collect()
+    }
+    pub fn pick(&self, slots: &[u8]) -> Option<Picks> {
+        let cards = self.selected(slots)?;
+        let payload = serde_json::to_vec(&(slots, cards)).ok()?;
+        Some(Picks {
+            slots: slots.to_vec(),
+            digest: format!("{:x}", Sha256::digest(payload)),
+        })
+    }
+    pub fn resolve(&self, picks: &Picks) -> Option<Vec<&Card>> {
+        if &self.pick(&picks.slots)? != picks {
+            return None;
+        }
+        self.selected(&picks.slots)
+    }
+    pub fn chosen_references(&self, picks: &Picks) -> Option<Vec<Reference>> {
+        Some(
+            self.resolve(picks)?
+                .into_iter()
+                .map(Reference::from)
+                .collect(),
+        )
+    }
+}
+impl From<&Card> for Reference {
+    fn from(c: &Card) -> Self {
+        Self {
+            code: c.code.clone(),
+            title: c.title.clone(),
+            facts: c.facts.clone(),
+        }
+    }
 }
 
 fn normalized(text: &str) -> String {
@@ -111,11 +178,7 @@ impl Catalog {
         matches
             .into_iter()
             .take(3)
-            .map(|(_, c)| Reference {
-                code: c.code.clone(),
-                title: c.title.clone(),
-                facts: c.facts.clone(),
-            })
+            .map(|(_, c)| Reference::from(c))
             .collect()
     }
     /// Explicit product names win. A short follow-up can reuse the last mentioned item.
@@ -192,6 +255,55 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picks_bind_ordered_approved_rows_and_their_exact_versions() {
+        let mut catalog = Catalog {
+            cards: (0..5)
+                .map(|i| Card {
+                    code: format!("code{i}"),
+                    title: format!("产品 {i}"),
+                    facts: format!("内容 {i}"),
+                    script: "private line".into(),
+                    approved: i != 3,
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        for slots in [
+            &[][..],
+            &[3],
+            &[0, 3],
+            &[0, 1, 0],
+            &[0, 1, 2, 4],
+            &[8],
+            &[64],
+        ] {
+            assert!(catalog.pick(slots).is_none());
+        }
+        let chosen = catalog.pick(&[2, 1, 0]).unwrap();
+        let json = serde_json::to_string(&chosen).unwrap();
+        for marker in ["code", "private", "产品", "内容"] {
+            assert!(!json.contains(marker));
+        }
+        let roundtrip = serde_json::from_str::<Picks>(&json).unwrap();
+        let refs = catalog.chosen_references(&roundtrip).unwrap();
+        assert_eq!(
+            refs.iter().map(|r| r.code.as_str()).collect::<Vec<_>>(),
+            ["code2", "code1", "code0"]
+        );
+        let mut forged = chosen.clone();
+        forged.slots.reverse();
+        assert!(catalog.resolve(&forged).is_none());
+        let mut wire = serde_json::to_value(&chosen).unwrap();
+        wire["facts"] = "arbitrary text".into();
+        assert!(serde_json::from_value::<Picks>(wire).is_err());
+        catalog.cards[1].approved = false;
+        assert!(catalog.resolve(&chosen).is_none());
+        catalog.cards[1].approved = true;
+        catalog.cards[1].facts.push('a');
+        assert!(catalog.resolve(&chosen).is_none());
+    }
     #[test]
     fn csv_import_is_atomic_and_review_is_required_for_retrieval() {
         let mut lib = Catalog::default();

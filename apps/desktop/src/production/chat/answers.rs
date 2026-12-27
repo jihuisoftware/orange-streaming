@@ -1,9 +1,9 @@
-//! Operator responses to one selected comment. The question and the local
-//! catalogue remain on this desk. No provider text goes into the request.
+//! Local context for the active comment. For a manual draft the question
+//! and all text edits stay here until the operator approves the answer.
 #[cfg(test)]
 mod tests;
-use super::{Desk, RowId, connection, egui};
-use orange_program::materials::{Card, Catalog};
+use super::{AnswerMode, Desk, RowId, connection, egui};
+use orange_program::materials::{Card, Catalog, Picks};
 use serde_json::Value;
 
 pub(super) struct Selection {
@@ -12,6 +12,8 @@ pub(super) struct Selection {
     link: i64,
     question: String,
     matches: Vec<String>,
+    mode: AnswerMode,
+    picks: Option<Picks>,
 }
 
 impl Selection {
@@ -21,6 +23,8 @@ impl Selection {
         link: i64,
         question: &str,
         library: &Catalog,
+        mode: AnswerMode,
+        picks: Option<Picks>,
     ) -> Self {
         // Match only this question. Never inherit a previous customer's product.
         let matches = library
@@ -34,12 +38,19 @@ impl Selection {
             link,
             question: question.to_owned(),
             matches,
+            mode,
+            picks,
         }
     }
     fn matches(&self, cue: &Value) -> bool {
         let tag = &cue["comment"];
-        cue["manual"] == true
-            && cue["state"] == "awaiting_review"
+        let exact = match &self.picks {
+            Some(p) => cue["picked_slots"] == serde_json::json!(p.slots),
+            None => cue["picked_slots"].is_null(),
+        };
+        exact
+            && (cue["manual"] == true) == (self.mode == AnswerMode::Operator)
+            && matches!(cue["state"].as_str(), Some("thinking" | "awaiting_review"))
             && tag["target"] == self.row.target
             && tag["number"] == self.number
             && tag["connection"] == self.link
@@ -109,6 +120,8 @@ fn choices(
 }
 impl Desk {
     pub(in crate::production) fn bind_materials(&mut self, cards: &[Card]) {
+        self.picking = None;
+        self.answer = None;
         self.library = Catalog {
             cards: cards.iter().filter(|c| c.approved).cloned().collect(),
         };
@@ -122,14 +135,14 @@ impl Desk {
             choices(ui, text, &self.library, &[], 0);
         });
     }
-    pub(super) fn refresh_manual(&mut self, s: &Value) {
-        if let Some(local) = &self.manual {
+    pub(super) fn refresh_answer(&mut self, s: &Value) {
+        if let Some(local) = &self.answer {
             let source = self.sources.get(&local.row.target);
             let valid = source
                 .is_some_and(|src| src.feed.is_some() && src.inbox.selected(local.number))
                 && connection(s, local.row.target) == Some(local.link);
             if !valid || (self.pending.is_none() && !local.matches(&s["cue"])) {
-                self.manual = None;
+                self.answer = None;
             }
         }
     }
@@ -155,12 +168,41 @@ impl Desk {
         {
             return false;
         }
-        if cue["manual"] == true {
-            let Some(local) = self.manual.as_ref().filter(|entry| entry.matches(cue)) else {
+        let Some(local) = self.answer.as_ref().filter(|entry| entry.matches(cue)) else {
+            return false;
+        };
+        ui.label("原评论 · 审核时核对问题与资料");
+        ui.label(&local.question);
+        if let Some(picks) = &local.picks {
+            let Some(cards) = self.library.resolve(picks) else {
                 return false;
             };
-            ui.label("原评论 · 仅在本机核对");
-            ui.label(&local.question);
+            if local.mode == AnswerMode::Model {
+                let codes: Vec<_> = cards.iter().map(|c| &c.code).collect();
+                if cue["material_refs"] != serde_json::json!(codes) {
+                    return false;
+                }
+            }
+            ui.strong("本条指定资料 · 请逐项核对事实");
+            egui::ScrollArea::vertical()
+                .max_height(155.)
+                .id_salt(("answer-facts", local.number))
+                .show(ui, |ui| {
+                    for card in &cards {
+                        ui.strong(format!(
+                            "{} · {} · {}",
+                            card.kind.label(),
+                            card.code,
+                            card.title
+                        ));
+                        ui.label(&card.facts);
+                    }
+                });
+            let subset = Catalog {
+                cards: cards.into_iter().cloned().collect(),
+            };
+            choices(ui, text, &subset, &local.matches, local.number);
+        } else if cue["manual"] == true {
             ui.weak("直接写答复，或填入已审核的房间资料。只播报下方核对后的内容。");
             choices(ui, text, &self.library, &local.matches, local.number);
         }

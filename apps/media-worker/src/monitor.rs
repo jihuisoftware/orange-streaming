@@ -272,6 +272,7 @@ fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
     if let Some(cue) = event.get_mut("cue").and_then(Value::as_object_mut) {
         cue.remove("utterance");
         cue.remove("material_refs");
+        cue.remove("picked_slots");
         cue.remove("draft");
     }
     let _ = monitor.events.try_send(event);

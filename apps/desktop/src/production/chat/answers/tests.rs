@@ -155,7 +155,7 @@ fn keep_questions_and_unapproved_material_out_of_a_manual_request() {
         )
         .is_err()
     );
-    assert!(desk.manual.is_none());
+    assert!(desk.answer.is_none());
     assert_eq!(desk.rows().len(), 1);
     let mut cmd = Value::Null;
     desk.select_answer(
@@ -180,7 +180,7 @@ fn keep_questions_and_unapproved_material_out_of_a_manual_request() {
     );
     s["cue"] = json!({"state":"awaiting_review","manual":true,"comment":cmd["comment"]});
     desk.poll(&s, false, |_| panic!());
-    let held = desk.manual.as_ref().unwrap();
+    let held = desk.answer.as_ref().unwrap();
     assert_eq!(held.question, question);
     assert_eq!(desk.library.cards.len(), 2);
     assert_eq!(held.matches, ["cat-private"]);
@@ -188,6 +188,6 @@ fn keep_questions_and_unapproved_material_out_of_a_manual_request() {
     assert!(held.matches(&s["cue"]));
     s["destinations"][0]["connection"] = 28.into();
     desk.poll(&s, false, |_| true);
-    assert!(desk.manual.is_none());
+    assert!(desk.answer.is_none());
     assert_eq!(desk.number, 37);
 }
