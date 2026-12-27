@@ -32,6 +32,10 @@ pub struct Initial {
     #[serde(default)]
     pub lease_protocol: Option<u8>,
 }
+pub(crate) fn allows_command(until: u64) -> bool {
+    let now = wall_ms();
+    now > 0 && now < until && ACTIVE.get().is_some_and(active)
+}
 fn wall_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

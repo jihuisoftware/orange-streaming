@@ -1,4 +1,5 @@
 pub(crate) mod answers;
+mod media_fade;
 mod programme;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
@@ -33,6 +34,7 @@ pub async fn enqueue(
     cue: &LiveCue,
 ) -> Api<i64> {
     let kind = match cue {
+        LiveCue::MediaFade { edit } if edit.valid() => "media_fade",
         LiveCue::Gesture { .. } => "gesture",
         LiveCue::Programme { .. } => "programme",
         LiveCue::SwitchScene { .. } => "scene_switch",
@@ -112,6 +114,16 @@ pub async fn enqueue(
             || current.sample_48k.is_none()
             || (!*backup && current.blocked_by.is_some())
         {
+            return Err(StatusCode::CONFLICT);
+        }
+    } else if let LiveCue::MediaFade { edit } = cue {
+        let control = switch
+            .filter(|c| snap.get::<_, bool>(5) && !c.backup)
+            .ok_or(BAD)?;
+        let current = media_fade::read(tx, team, id, generation)
+            .await?
+            .ok_or(BAD)?;
+        if !current.allows(control, *edit) {
             return Err(StatusCode::CONFLICT);
         }
     } else if !snap.get::<_, bool>(3) || switch.is_some_and(|s| s.backup) {
@@ -194,6 +206,10 @@ pub async fn enqueue(
         .map_err(|_| DB)?;
     }
     let detail = match cue {
+        LiveCue::MediaFade { edit } => format!(
+            "g{generation} · 素材音量 {}% · {} ms · v{} · #{}",
+            edit.target, edit.fade_ms, edit.revision, n
+        ),
         LiveCue::Gesture { edit } => format!(
             "g{generation} {} v{} #{n}",
             edit.action.label(),
@@ -276,7 +292,13 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         && answers::withdrawn(tx, id, generation, turn)
             .await
             .map_err(|_| DB)?;
+    let media_fade = if status["media_fade"].is_null() {
+        None
+    } else {
+        media_fade::read(tx, team, id, generation).await?
+    };
     Ok(Console {
+        media_fade,
         gesture_cue: serde_json::from_value::<orange_program::gesture::script::Receipt>(
             status["gesture_cue"].clone(),
         )
@@ -395,6 +417,7 @@ pub async fn next(
                 &[&id,&generation,&receipt,&output,&(scene.revision as i64),&(sample as i64),&(elapsed as i64)]).await?;
         }
     }
+    media_fade::observe(tx, id, generation, status).await?;
     acknowledge(tx, id, generation, ack).await?;
     answers::observe(tx, id, generation, status).await?;
     tx.execute("UPDATE os_live_cues SET state='expired',payload=NULL WHERE schedule=$1 AND state='queued' AND expires<=clock_timestamp()",&[&id]).await?;
@@ -441,6 +464,7 @@ pub async fn next(
     let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
     let key = format!("team-{receipt}");
     let command = match cue {
+        LiveCue::MediaFade { edit } => json!({"command":"team_media_fade","edit":edit}),
         LiveCue::Gesture { edit } => json!({"command":"presenter_gesture","edit":edit}),
         LiveCue::Programme {
             expected,
@@ -476,7 +500,7 @@ async fn acknowledge(
 ) -> Result<(), tokio_postgres::Error> {
     if let Some((receipt, accepted)) = ack {
         let state = if accepted { "accepted" } else { "rejected" };
-        tx.execute("UPDATE os_live_cues SET state=$4 WHERE schedule=$1 AND generation=$2 AND id=$3 AND state='claimed'",
+        tx.execute("UPDATE os_live_cues SET state=$4 WHERE schedule=$1 AND generation=$2 AND id=$3 AND state='claimed' AND (kind!='media_fade' OR $4='rejected')",
             &[&id,&generation,&receipt,&state]).await?;
     }
     Ok(())

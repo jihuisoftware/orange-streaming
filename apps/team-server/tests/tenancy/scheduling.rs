@@ -16,6 +16,8 @@ pub(crate) mod endurance;
 mod gateway;
 #[path = "links.rs"]
 mod links;
+#[path = "media_fade.rs"]
+pub(super) mod media_fade;
 #[path = "nodes.rs"]
 mod nodes;
 #[path = "preview.rs"]

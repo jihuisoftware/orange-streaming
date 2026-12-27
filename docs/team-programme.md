@@ -6,6 +6,8 @@ Orange Streaming 0.2.112 lets an operator or administrator run a booked presente
 
 [Compare programme versions](programme-versions.md) to reuse an earlier opening or selected items. Save any pending room edits before checking or booking the next show.
 
+The [team media control](team-media-fades.md) is available independently of the presenter rundown. Lowering media during a spoken segment leaves the presenter and script position unchanged.
+
 ## During a broadcast
 
 [Trigger a supported gesture](presenter-gestures.md) without pausing the script or sending a model request. Gesture revisions and segment revisions are independent.
@@ -61,8 +63,8 @@ Run `cargo test --workspace --locked` for the cursor, worker, protocol, standby 
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.151/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.152/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.152/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.153/orange-team-server.exe).Path
 $env:ORANGE_TEST_PROGRAMME_TOOLS = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --ignored --exact --test-threads=1 --nocapture
 ```

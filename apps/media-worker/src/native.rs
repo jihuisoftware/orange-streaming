@@ -745,6 +745,8 @@ async fn broadcast_scene<const N: usize>(
     mut audio: AudioOutputs<N>,
     mut stop: watch::Receiver<bool>,
 ) -> Result<()> {
+    let team_audio = room.config.team_switch.is_some()
+        && (initial.scene.tone || initial.scene.clips().next().is_some());
     let mut programme = OnAir::new(initial);
     let mut emergency = backup::Backup::open(room)?;
     let mut backup = None;
@@ -831,7 +833,7 @@ async fn broadcast_scene<const N: usize>(
         programme.sample_media(room.scenes.as_ref(), sample, &mut pcm, delay);
         // One gain per bus after media timing and scene crossfade. Microphone,
         // desktop and speech signals join later in the normal router.
-        if room.local_standby && room.scenes.is_some() {
+        if (room.local_standby || team_audio) && room.scenes.is_some() {
             let gate = (!standby.active).then(|| standby.revision());
             let cue = if changed && gate.is_some() {
                 room.scenes.as_ref().and_then(|s| s.playlist_fade(sample))
@@ -995,6 +997,10 @@ async fn broadcast_scene<const N: usize>(
         }
         if delivery.all {
             room.standby.encoded(standby, sample, false);
+            if team_audio {
+                room.mixer
+                    .publish_team_fade(standby.revision(), sample + N as u64);
+            }
             if room.local_handoff {
                 room.handoff.encoded(revision, sample);
             }

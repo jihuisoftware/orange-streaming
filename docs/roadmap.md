@@ -282,6 +282,8 @@
 
 **0.2.152** · [Playlist audio](playlist-audio.md) ties optional media gain changes to the first frame of an accepted scene take. Planned gains can differ by output and persist through background playout. A live edit takes ownership of its selected buses until the next playlist run.
 
+**0.2.153** · [Team media fades](team-media-fades.md) let an operator lower or restore media on all public outputs of a scheduled scene. The desk shows the last applied level, programme time and remaining fade. A new node waits on standby before starting at the booked gain.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

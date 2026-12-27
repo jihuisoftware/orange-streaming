@@ -54,6 +54,9 @@ enum Command {
     TeamReply {
         text: String,
     },
+    TeamMediaFade {
+        edit: orange_program::team::media_fade::Edit,
+    },
     TeamProgramme {
         expected: u64,
         scene_revision: Option<u64>,
@@ -825,7 +828,9 @@ fn control(
             Ok(()) => serde_json::json!({"reviewed":generation}),
             Err(e) => serde_json::json!({"error":e}),
         },
-        Command::TeamReply { .. } | Command::TeamProgramme { .. } => {
+        Command::TeamMediaFade { .. }
+        | Command::TeamReply { .. }
+        | Command::TeamProgramme { .. } => {
             serde_json::json!({"error":"supervisor required"})
         }
         Command::Script {
@@ -1927,6 +1932,31 @@ async fn worker() -> io::Result<()> {
                     monitor::report(
                         serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":accepted}}),
                     );
+                    continue;
+                }
+                if let Command::TeamMediaFade { edit } = msg.operator_command {
+                    let accepted = msg.receipt > 0
+                        && !*stop.borrow()
+                        && controls.config.team_switch.is_some()
+                        && controls
+                            .config
+                            .scene
+                            .as_ref()
+                            .is_some_and(|s| s.tone || s.clips().next().is_some())
+                        && supervisor::allows_command(msg.valid_until_ms)
+                        && controls
+                            .standby
+                            .programme_permit(Some(edit.scene_revision))
+                            .is_ok_and(|_permit| {
+                                controls
+                                    .mixer
+                                    .team_fade(msg.receipt, edit, msg.valid_until_ms)
+                            });
+                    if !accepted {
+                        monitor::report(
+                            serde_json::json!({"operator_ack":{"id":msg.receipt,"accepted":false}}),
+                        );
+                    }
                     continue;
                 }
                 if let Command::TeamProgramme {

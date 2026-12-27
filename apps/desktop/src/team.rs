@@ -146,6 +146,17 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             {
                 "角色或动作状态已变化，请刷新中控后重试"
             }
+            StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY
+                if matches!(
+                    op,
+                    Action::LiveCue {
+                        cue: LiveCue::MediaFade { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "素材音量、画面或执行节点已改变，请刷新中控后重试"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }
@@ -854,6 +865,7 @@ impl Panel {
                             "node_resumed" => "节点恢复接单",
                             "scene_published" => "发布场景版本",
                             "live_cue" => "现场指令",
+                            "media_fade_result" => "节点素材音量回执",
                             "reply_drafted" => "提交人工答复",
                             "reply_approved" => "批准人工答复",
                             "reply_rejected" => "退回人工答复",

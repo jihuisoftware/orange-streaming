@@ -1,3 +1,4 @@
+mod media_fade;
 mod programme;
 mod replies;
 use eframe::egui;
@@ -7,6 +8,7 @@ use orange_program::team::{Action, AudienceFeed, AudienceOp, Console, LiveCue, S
 pub struct Panel {
     viewer: crate::viewing::Editor,
     programme: programme::Controls,
+    media_fade: media_fade::Panel,
     forget: bool,
     only_shortlist: bool,
     replies: replies::Panel,
@@ -75,6 +77,7 @@ impl Panel {
                 != c.scene_control.map(|v| v.revision)
         {
             self.restore = None;
+            self.media_fade.reset();
             self.programme.reset();
             self.replies = Default::default();
             self.review.clear();
@@ -90,6 +93,7 @@ impl Panel {
         {
             self.review = c.draft.clone().unwrap_or_default();
         }
+        self.media_fade.reconcile(&c);
         self.replies.sync(c.audience.as_ref());
         self.current = Some(c);
     }
@@ -285,6 +289,11 @@ impl Panel {
             ui.weak("本代次未准备好主场景，不能原地恢复。请检查素材和节点后重新排期。");
         }
         if s.scene_digest.is_some()
+            && let Some(edit) = self.media_fade.show(ui, c, self.refreshed)
+        {
+            return self.cue(s, status, LiveCue::MediaFade { edit });
+        }
+        if s.scene_digest.is_some()
             && (!s.scene_host
                 || self.scene_mode(s).or(s.scene_output.as_deref()) != Some("primary"))
         {
@@ -305,6 +314,12 @@ impl Panel {
                     generation: c.generation,
                     operation,
                 });
+            }
+            if let Some(interval) = self.media_fade.poll(c) {
+                ui.ctx().request_repaint_after(interval);
+                if ui.is_enabled() && self.refreshed.is_none_or(|t| t.elapsed() >= interval) {
+                    return Some(Action::Console { id: s.id });
+                }
             }
             return ui
                 .button("刷新中控")
@@ -435,6 +450,7 @@ impl Panel {
         }
         if cue.is_none()
             && let Some(interval) = gesture_poll(c)
+                .or_else(|| self.media_fade.poll(c))
                 .or_else(|| self.programme.poll_after(c))
                 .or_else(|| {
                     c.audience
@@ -703,7 +719,7 @@ mod tests {
                 }
                 None
             })
-            .expect("visible audience action");
+            .unwrap_or_else(|| panic!("missing visible console action {label}"));
         let button = |pressed| egui::Event::PointerButton {
             pos: point,
             button: egui::PointerButton::Primary,
@@ -747,6 +763,70 @@ mod tests {
                 ..
             })
         ));
+    }
+    #[test]
+    fn team_media_fade_works_without_a_presenter_and_clears_a_stale_choice() {
+        let mut panel = Panel::default();
+        let mut show: Show = serde_json::from_value(serde_json::json!({
+            "id":7,"runner":"worker","room":1,"route":1,"revision":2,"scene_digest":"demo",
+            "scene_output":"primary","title":"test","starts":0,"ends":100,"starts_utc":"",
+            "ends_utc":"","state":"sending","attempts":1,"sent":true
+        }))
+        .unwrap();
+        let snapshot = |generation: i32, scene: u64, revision: u64, fresh: bool, pending: bool| {
+            serde_json::from_value(serde_json::json!({
+                "show":7,"generation":generation,"remaining_calls":0,"turn":0,"state":"idle","requests":[],
+                "scene_control":{"revision":scene,"backup":false,"custom_backup":true,"pending":false,"sample_48k":1920,"elapsed_ms":12},
+                "media_fade":{"reading":{"scene_revision":scene,"revision":revision,"through_48k":48000,
+                    "current":1000000,"target":1000000,"remaining_ms":0,"pending":false,"last":null},
+                    "fresh":fresh,"pending":pending}
+            })).unwrap()
+        };
+        panel.set(snapshot(1, 4, 0, true, false));
+        assert!(click(&mut panel, &show, "团队素材音量").is_none());
+        assert!(click(&mut panel, &show, "降至 25%").is_none());
+        assert!(click(&mut panel, &show, "3 秒").is_none());
+        panel.set(snapshot(1, 4, 0, true, false));
+        let Some(Action::LiveCue {
+            id: 7,
+            generation: 1,
+            request_id,
+            cue: LiveCue::MediaFade { edit },
+        }) = click(&mut panel, &show, "应用团队素材音量")
+        else {
+            panic!("no fade")
+        };
+        assert_eq!(
+            (
+                edit.scene_revision,
+                edit.revision,
+                edit.target,
+                edit.fade_ms
+            ),
+            (4, 0, 25, 3000)
+        );
+        let Some(Action::LiveCue {
+            request_id: retry, ..
+        }) = click(&mut panel, &show, "应用团队素材音量")
+        else {
+            panic!("no retry")
+        };
+        assert_eq!(retry, request_id);
+        panel.set(snapshot(1, 4, 1, true, false));
+        assert!(click(&mut panel, &show, "应用团队素材音量").is_none());
+        assert!(click(&mut panel, &show, "素材淡出").is_none());
+        panel.set(snapshot(1, 4, 1, true, true));
+        panel.set(snapshot(1, 4, 1, true, false));
+        assert!(click(&mut panel, &show, "应用团队素材音量").is_none());
+        assert!(click(&mut panel, &show, "素材淡出").is_none());
+        panel.set(snapshot(1, 4, 1, false, false));
+        panel.set(snapshot(1, 4, 1, true, false));
+        assert!(click(&mut panel, &show, "应用团队素材音量").is_none());
+        assert!(click(&mut panel, &show, "素材淡出").is_none());
+        show.attempts = 2;
+        panel.set(snapshot(2, 0, 0, true, false));
+        assert!(click(&mut panel, &show, "团队素材音量").is_none());
+        assert!(click(&mut panel, &show, "应用团队素材音量").is_none());
     }
     #[test]
     fn operator_must_reconfirm_a_return_after_a_revision_or_generation_change() {
@@ -804,6 +884,7 @@ mod tests {
         let show:Show=serde_json::from_value(serde_json::json!({"id":9,"runner":"runner","room":1,"route":1,"revision":2,
             "title":"试播","starts":0,"ends":100,"starts_utc":"","ends_utc":"","state":"sending","attempts":4,"sent":true})).unwrap();
         panel.set(Console {
+            media_fade: None,
             gesture_cue: None,
             gesture: None,
             programme: None,
@@ -926,15 +1007,22 @@ mod tests {
         assert!(click(&mut panel, &preferred, "填入排期模型 · fixture:3b").is_none());
         assert_eq!(panel.model, "fixture:3b");
     }
-    #[test]
-    #[ignore = "run against the real temporary team service while its fixture show is live"]
-    fn native_operator_selects_visible_question() {
+    fn with_live_console(
+        prefix: &str,
+        verify: impl FnOnce(&Show, Console, &dyn Fn(Action) -> Reply),
+    ) {
         let url = super::super::endpoint(&std::env::var("ORANGE_TEST_TEAM_BASE").unwrap())
             .map_err(|e| e.text)
             .unwrap();
         let key = std::env::var("ORANGE_TEST_TEAM_MEMBER").unwrap();
-        let id = std::env::var("ORANGE_CHAT_SHOW").unwrap().parse().unwrap();
-        let room = std::env::var("ORANGE_CHAT_ROOM").unwrap().parse().unwrap();
+        let id = std::env::var(format!("{prefix}_SHOW"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let room = std::env::var(format!("{prefix}_ROOM"))
+            .unwrap()
+            .parse()
+            .unwrap();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -951,15 +1039,43 @@ mod tests {
         let Reply::Console(desk) = api(Action::Console { id }) else {
             panic!("missing console")
         };
-        assert_eq!(desk.audience.as_ref().unwrap().pending.len(), 1);
-        let mut panel = Panel {
-            model: std::env::var("ORANGE_TEST_TEAM_MODEL").unwrap(),
-            ..Default::default()
-        };
-        panel.set(desk);
-        let Reply::Console(accepted) = api(select(&mut panel, show)) else {
-            panic!("missing audience receipt")
-        };
-        assert_eq!(accepted.audience.unwrap().selected.len(), 1);
+        verify(show, desk, &api);
+    }
+    #[test]
+    #[ignore = "called from the isolated team media fixture"]
+    fn native_operator_restores_the_team_media_gain() {
+        with_live_console("ORANGE_FADE", |show, desk, api| {
+            assert_eq!(desk.generation, 2);
+            assert_eq!(desk.media_fade.unwrap().reading.current, 500000);
+            let mut panel = Panel::default();
+            panel.set(desk);
+            for label in ["团队素材音量", "恢复原音量", "半秒"] {
+                assert!(click(&mut panel, show, label).is_none());
+            }
+            let action = click(&mut panel, show, "应用团队素材音量").unwrap();
+            assert!(
+                matches!(&action,Action::LiveCue{generation:2,cue:LiveCue::MediaFade{edit},..} if edit.target==100 && edit.fade_ms==500)
+            );
+            let Reply::CueQueued(next) = api(action) else {
+                panic!("missing fade receipt")
+            };
+            assert_eq!(next.requests[0].kind, "media_fade");
+        });
+    }
+    #[test]
+    #[ignore = "run against the real temporary team service while its fixture show is live"]
+    fn native_operator_selects_visible_question() {
+        with_live_console("ORANGE_CHAT", |show, desk, api| {
+            assert_eq!(desk.audience.as_ref().unwrap().pending.len(), 1);
+            let mut panel = Panel {
+                model: std::env::var("ORANGE_TEST_TEAM_MODEL").unwrap(),
+                ..Default::default()
+            };
+            panel.set(desk);
+            let Reply::Console(accepted) = api(select(&mut panel, show)) else {
+                panic!("missing audience receipt")
+            };
+            assert_eq!(accepted.audience.unwrap().selected.len(), 1);
+        });
     }
 }

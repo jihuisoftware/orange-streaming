@@ -2,6 +2,7 @@
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
 mod clock;
 mod switching;
+mod team;
 use orange_capture::audio::{Kind, Track};
 use orange_program::mix::{
     InputBlock, Levels, MediaBuses, Meter, Mix, Outputs, Router, media_fade,
@@ -24,7 +25,7 @@ struct State {
 }
 pub struct Mixer {
     state: Mutex<State>,
-    media_fade: Mutex<media_fade::Controller>,
+    media_fade: Mutex<team::Fades>,
     scope: Option<orange_capture::Scope>,
     history: Option<orange_sessions::Reporter>,
 }
@@ -107,10 +108,14 @@ impl Mixer {
         Ok(s.version)
     }
     pub fn request_fade(&self, edit: media_fade::Edit, gate: u64) -> Result<u64, &'static str> {
-        self.media_fade.lock().unwrap().request(edit, gate)
+        self.media_fade
+            .lock()
+            .unwrap()
+            .controller
+            .request(edit, gate)
     }
     pub fn fade_status(&self) -> media_fade::Status {
-        self.media_fade.lock().unwrap().snapshot()
+        self.media_fade.lock().unwrap().controller.snapshot()
     }
     pub fn fade_media<const N: usize>(
         &self,
@@ -123,7 +128,7 @@ impl Mixer {
             .media_fade
             .lock()
             .unwrap()
-            .advance_with::<N>(sample, gate, cue);
+            .advance::<N>(sample, gate, cue);
         block.apply(buses);
         if let Some(history) = &self.history {
             for event in events.into_iter().flatten() {

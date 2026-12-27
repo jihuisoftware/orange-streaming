@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.152 内测操作指南
+# Orange Streaming · Windows 0.2.153 内测操作指南
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 
@@ -945,6 +945,8 @@ Windows 在按住提问期间准备本机识别器，松开后才送入本次语
 5. 用「播放动效」预览，确认后再切到节目。动效从切入的第一帧开始，包括转场时间。切走后再次切入会从头开始。定位或暂停草稿动效不会暂停媒体、声音或直播。画面动效的不透明度与图层本身和素材淡化相乘。把画面淡到透明不会关闭采集或静音。
 
 ## 播出中调整素材音量
+
+团队排期请从[团队直播中控](team-service.md#团队素材音量)调整各推流画幅共用的素材音量。以下说明适用于本地场景。
 
 在独立工作台开始录制或推流，或在 Windows 直播房间以场景模式开播。展开「素材淡变」，即可在本场调整视频、音乐和场景测试音的音量。
 
