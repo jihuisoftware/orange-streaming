@@ -42,7 +42,29 @@ fn connection(snapshot: &Value, id: &str) -> i64 {
         .unwrap()
 }
 
+async fn download(c: &Client, url: &str, token: &str, id: i64, expected: StatusCode) -> Vec<u8> {
+    let r = c
+        .post(format!("{url}/alerts.csv"))
+        .bearer_auth(token)
+        .json(&json!({"show":id}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), expected);
+    if expected == StatusCode::OK {
+        assert_eq!(r.headers()["cache-control"], "no-store");
+        assert!(
+            r.headers()["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("text/csv")
+        );
+    }
+    r.bytes().await.unwrap().to_vec()
+}
+
 pub(crate) async fn verify(dsn: &str, root: &Path) {
+    use orange_program::team::alerts::review::{scan, scan_for};
     let tools = PathBuf::from(std::env::var_os("ORANGE_TEST_REPLY_TOOLS").unwrap());
     let previous = std::env::var_os("ORANGE_TEST_OLD_TEAM_SERVER").unwrap();
     let operator = bootstrap(dsn, "Alert team", Command::new(&previous));
@@ -154,6 +176,19 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     })
     .await;
     let first = output(&live, id).unwrap();
+    let empty = download(c, url, read, past, StatusCode::OK).await;
+    let empty = scan(empty.as_slice()).unwrap();
+    assert_eq!((empty.summary.scope.alerts, empty.pages()), (0, 0));
+    assert!(
+        download(c, url, foreign, id, StatusCode::NOT_FOUND)
+            .await
+            .is_empty()
+    );
+    let live_csv = download(c, url, read, id, StatusCode::OK).await;
+    let first_report = scan(live_csv.as_slice()).unwrap();
+    assert_eq!(first_report.summary.scope.room, f.room);
+    assert_eq!(first_report.summary.open, 1);
+    assert_eq!(first_report.summary.unacknowledged, 1);
     assert_eq!(first["room"], f.room);
     assert_eq!(first["generation"], 1);
     assert!(first["acknowledged_by"].is_null());
@@ -241,6 +276,73 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     })
     .await;
     assert_eq!(final_page["active"], 0);
+    let final_csv = download(c, url, read, id, StatusCode::OK).await;
+    assert!(final_csv.starts_with(&[0xef, 0xbb, 0xbf]));
+    let csv = std::str::from_utf8(&final_csv).unwrap();
+    for private in [
+        "out0",
+        "out1",
+        "private-",
+        "127.0.0.1",
+        "schedule-test",
+        desk,
+        read,
+        token,
+    ] {
+        assert!(!csv.contains(private));
+    }
+    let final_report = scan_for(final_csv.as_slice(), Some(next_id)).unwrap();
+    let summary = &final_report.summary;
+    assert_eq!(
+        (
+            summary.open,
+            summary.recovered,
+            summary.ended,
+            summary.unacknowledged
+        ),
+        (0, 1, 1, 0)
+    );
+    assert_eq!(summary.scope.alerts, 2);
+    assert_eq!(summary.affected_lanes, 1);
+    assert!(summary.max_response_ms.is_some());
+    assert_eq!(summary.sum_ms, summary.union_ms);
+    assert!(summary.union_ms > 0 && summary.unmatched == 0);
+    let rows = final_report
+        .read_page(std::io::Cursor::new(&final_csv), 0)
+        .unwrap();
+    assert_eq!(final_report.focus, Some(1));
+    assert_eq!((rows[0].id, rows[1].id), (alert, next_id));
+    let quality = rows[0].lane.unwrap();
+    assert_eq!(quality.slot, 1);
+    assert!(quality.retries > 0);
+    assert_eq!(rows[1].lane.unwrap(), quality);
+    let path = root.join("verified-alerts.csv");
+    std::fs::write(&path, &final_csv).unwrap();
+    let check = server()
+        .arg("verify-alerts")
+        .arg(&path)
+        .env_remove("ORANGE_DATABASE_URL")
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let audit: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(audit, serde_json::to_value(summary).unwrap());
+    let last_line = csv.trim_end().rfind('\n').unwrap() + 1;
+    std::fs::write(&path, &final_csv[..last_line]).unwrap();
+    assert!(
+        !server()
+            .arg("verify-alerts")
+            .arg(&path)
+            .env_remove("ORANGE_DATABASE_URL")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     let raw = final_page.to_string();
     for secret in [
         "127.0.0.1",
@@ -361,6 +463,11 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     .await
     .unwrap();
     let fixed = wait(c, url, read, |p| p["active"] == 0).await;
+    let overlap = download(c, url, read, measured, StatusCode::OK).await;
+    let metric = scan(overlap.as_slice()).unwrap().summary;
+    assert_eq!(metric.scope.alerts, 4);
+    assert_eq!(metric.unmatched, 1);
+    assert!(metric.union_ms > 0 && metric.union_ms < metric.sum_ms);
     assert_eq!(
         entries(&fixed)
             .iter()
@@ -407,6 +514,32 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     }
     assert_eq!(pages, 5);
     assert_eq!(seen.len(), 139);
+    // Within one show, verify seeking across file offsets as well as list
+    // pagination. All the seeded intervals lie inside the prior node loss.
+    db.execute(
+        "INSERT INTO os_alerts(team,schedule,generation,kind,destination,opened,closed,resolution)
+        SELECT team,id,2,'no_video','private-id',to_timestamp(starts)+n*interval '20 milliseconds',
+            to_timestamp(starts)+n*interval '20 milliseconds'+interval '10 milliseconds','recovered'
+        FROM os_schedules CROSS JOIN generate_series(1,70) n WHERE id=$1",
+        &[&measured],
+    )
+    .await
+    .unwrap();
+    let many = download(c, url, read, measured, StatusCode::OK).await;
+    assert!(!String::from_utf8_lossy(&many).contains("private-id"));
+    let index = scan(many.as_slice()).unwrap();
+    assert_eq!(index.summary.scope.alerts, 74);
+    assert_eq!(index.pages(), 3);
+    assert_eq!(index.summary.union_ms, metric.union_ms);
+    assert_eq!(index.summary.sum_ms, metric.sum_ms + 700);
+    let mut ids = std::collections::BTreeSet::new();
+    for p in [2, 0, 1] {
+        for row in index.read_page(std::io::Cursor::new(&many), p).unwrap() {
+            assert!(ids.insert(row.id));
+        }
+    }
+    assert_eq!(ids.len(), 74);
+
     assert_eq!(
         call(c, url, token, json!({"operation":"alerts","before":0}))
             .await
@@ -422,6 +555,17 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     assert_eq!(
         call(c, url, desk, ack(next_id)).await.0,
         StatusCode::UNAUTHORIZED
+    );
+    assert!(
+        download(c, url, desk, id, StatusCode::UNAUTHORIZED)
+            .await
+            .is_empty()
+    );
+    eprintln!(
+        "Team review evidence {}",
+        json!({"live":first_report.summary,"complete":summary,"quality":quality,"overlap":metric,"bytes":final_csv.len(),
+        "multi_page_records":ids.len(),"multi_pages":index.pages(),
+        "viewer_export":true,"foreign_denied":true,"revoked_denied":true,"offline_cli_checked":true,"truncated_rejected":true,"no_clobber":true,"redacted":true,"empty_checked":true})
     );
     eprintln!(
         "Team alert evidence {}",

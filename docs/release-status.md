@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.165 交付状态
+# Orange Streaming · 0.2.166 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.166 adds [incident review by show](alert-review.md) in the team desktop. Open a timeline, measure time with overlapping alerts counted once, inspect the reporting node and delivery counters, and export a redacted snapshot for offline checks. The service continues to use schema 25. Forward authenticated POST requests to /v1/team/alerts.csv when using a reverse proxy.
 
 Version 0.2.165 adds [durable team alerts](team-alerts.md). The service samples scheduled shows and records affected generations and destinations. Operators can acknowledge an alert without changing the live programme. **This release migrates PostgreSQL to schema 25.** Back up the database and node configuration before deploying matching service and playout binaries. Older binaries cannot start against the upgraded database.
 

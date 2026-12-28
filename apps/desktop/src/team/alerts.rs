@@ -1,5 +1,6 @@
 //! The incident inbox polls independently of live controls and the preview
 //! feed. Acknowledgement is a staff action, never a media command.
+mod review;
 #[cfg(test)]
 mod tests;
 use super::{Failure, call_with, client_for, endpoint};
@@ -109,6 +110,7 @@ fn valid(page: &Page, filter: Filter, before: Option<i64>) -> bool {
 }
 #[derive(Default)]
 pub(super) struct Panel {
+    review: review::Panel,
     scope: Option<Scope>,
     worker: Option<Worker>,
     pending: Option<Job>,
@@ -121,6 +123,14 @@ pub(super) struct Panel {
     notice: String,
 }
 impl Panel {
+    pub(super) fn open_review(&mut self, team: i64, room: i64, show: i64) {
+        self.review.select(review::Target {
+            team,
+            room,
+            show,
+            focus: None,
+        });
+    }
     fn submit(&mut self, job: Job) {
         if self.pending.is_none()
             && self
@@ -302,7 +312,8 @@ impl Panel {
                     .show(ui, |ui| {
                         for e in &page.entries {
                             ui.push_id(e.id, |ui| {
-                                if entry(ui, e, workspace, self.pending.is_none()) {
+                                if entry(ui, e, workspace, self.pending.is_none(), &mut self.review)
+                                {
                                     ack = Some(e.id);
                                 }
                             });
@@ -312,6 +323,7 @@ impl Panel {
                     self.submit(Job::Acknowledge(id));
                 }
             });
+        self.review.show(ui.ctx(), base, token);
         ui.ctx().request_repaint_after(if self.pending.is_some() {
             Duration::from_millis(200)
         } else {
@@ -320,8 +332,8 @@ impl Panel {
         false
     }
 }
-fn entry(ui: &mut egui::Ui, e: &Entry, w: &Workspace, enabled: bool) -> bool {
-    let label = match e.kind {
+fn kind_label(kind: Kind) -> &'static str {
+    match kind {
         Kind::LateStart => "超过计划时间仍未开播",
         Kind::LostNode => "播出节点中断",
         Kind::Delivery => "目标未能持续发送",
@@ -331,13 +343,25 @@ fn entry(ui: &mut egui::Ui, e: &Entry, w: &Workspace, enabled: bool) -> bool {
         Kind::Failed => "场次失败",
         Kind::Interrupted => "场次中断",
         Kind::Missed => "错过开播时间",
-    };
-    let state = match e.resolution {
+    }
+}
+fn outcome(value: Option<Resolution>) -> &'static str {
+    match value {
         None => "仍在发生",
         Some(Resolution::Recovered) => "已恢复",
         Some(Resolution::Replaced) => "原执行代次已结束",
         Some(Resolution::Ended) => "场次已结束",
-    };
+    }
+}
+fn entry(
+    ui: &mut egui::Ui,
+    e: &Entry,
+    w: &Workspace,
+    enabled: bool,
+    review: &mut review::Panel,
+) -> bool {
+    let label = kind_label(e.kind);
+    let state = outcome(e.resolution);
     let name = w
         .rooms
         .iter()
@@ -347,6 +371,14 @@ fn entry(ui: &mut egui::Ui, e: &Entry, w: &Workspace, enabled: bool) -> bool {
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!("#{} · {label} · {state}", e.id));
+            if ui.button("复盘本场").clicked() {
+                review.select(review::Target {
+                    team: w.id,
+                    room: e.room,
+                    show: e.show,
+                    focus: Some(e.id),
+                });
+            }
             if e.acknowledged_by.is_none()
                 && w.member.role != Role::Viewer
                 && ui

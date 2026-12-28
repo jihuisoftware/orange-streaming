@@ -1,5 +1,6 @@
 //! An alert is a single observed occurrence. Operator acknowledgement and
 //! the outcome of that occurrence are independent facts.
+pub mod review;
 use serde::{Deserialize, Serialize};
 pub const PAGE: usize = 32;
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

@@ -30,6 +30,7 @@ pub(super) fn local_time(seconds: i64) -> String {
 }
 pub struct Editor {
     export: super::quality::Export,
+    pub(super) alert_review: Option<(i64, i64)>,
     preview: super::preview::Panel,
     pub console: super::console::Panel,
     pub history: Option<(i64, Vec<Run>)>,
@@ -51,6 +52,7 @@ impl Default for Editor {
     fn default() -> Self {
         Self {
             export: Default::default(),
+            alert_review: None,
             preview: Default::default(),
             console: Default::default(),
             history: None,
@@ -428,6 +430,9 @@ impl Editor {
                     if !ready {
                         ui.label("等待具备本场指定音色的播出节点");
                     }
+                }
+                if ui.button("告警复盘").clicked() {
+                    self.alert_review = Some((s.room, s.id));
                 }
                 if s.attempts > 0
                     && ui

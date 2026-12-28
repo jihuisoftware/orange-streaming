@@ -84,6 +84,25 @@ fn native_team_alert_acknowledges_only_the_failed_target() {
         (Kind::Delivery, "out0")
     );
     let id = alert.id;
+    let show = alert.show;
+    click(&mut panel, "复盘本场");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("case.csv");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let out = draw(&mut panel, vec![]);
+        if out.shapes.iter().any(
+            |p| matches!(&p.shape,egui::Shape::Text(t) if t.galley.job.text.contains("合并重叠后")),
+        ) {
+            let snapshot = panel.review.check_copy(&file, id).unwrap();
+            assert_eq!(snapshot.schedule, show);
+            break;
+        }
+        assert!(Instant::now() < deadline, "show review did not load");
+        thread::sleep(Duration::from_millis(35));
+    }
+    panel.review = Default::default();
+    draw(&mut panel, vec![]);
     click(&mut panel, "确认知悉");
     let until = Instant::now() + Duration::from_secs(8);
     loop {

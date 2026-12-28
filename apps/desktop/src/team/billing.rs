@@ -400,22 +400,21 @@ pub(super) async fn download(
     )
     .await
 }
-pub(super) async fn csv(
+pub(super) async fn csv_response(
     base: &str,
     token: &str,
     route: &str,
     query: serde_json::Value,
-    path: &Path,
-    quality_show: Option<i64>,
-) -> Result<(), String> {
+    graphics: bool,
+) -> Result<reqwest::Response, String> {
     let mut url = endpoint(base).map_err(|e| e.text)?;
     url.set_path(route);
     let client = client_for(&url, Duration::from_secs(120)).map_err(|e| e.text)?;
     let mut request = client.post(url).bearer_auth(token);
-    if quality_show.is_some() {
+    if graphics {
         request = request.header(orange_program::resources::GRAPHICS_HEADER, "1");
     }
-    let mut resp = request
+    let resp = request
         .json(&query)
         .send()
         .await
@@ -435,6 +434,18 @@ pub(super) async fn csv(
     {
         return Err("服务未返回 CSV 文件".into());
     }
+    Ok(resp)
+}
+
+pub(super) async fn csv(
+    base: &str,
+    token: &str,
+    route: &str,
+    query: serde_json::Value,
+    path: &Path,
+    quality_show: Option<i64>,
+) -> Result<(), String> {
+    let mut resp = csv_response(base, token, route, query, quality_show.is_some()).await?;
     let dir = path.parent().ok_or("缺少输出目录")?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
     while let Some(bytes) = resp.chunk().await.map_err(|_| "下载中断")? {

@@ -925,6 +925,10 @@ impl Panel {
                 });
             },
         );
+        if let Some((room, show)) = self.schedule.alert_review.take() {
+            self.alerts.open_review(s.id, room, show);
+            ctx.request_repaint();
+        }
         if let Some(op) = op {
             self.status.clear();
             self.send(&ctx, op);

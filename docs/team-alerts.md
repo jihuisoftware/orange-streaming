@@ -16,6 +16,8 @@ The migration enrolls existing live and future schedules. It does not reconstruc
 4. Check the outcome separately. A recovered source may still be on standby until the operator confirms return. A replacement generation and an ended show are recorded separately from recovery. The same fault after recovery creates a new alert.
 5. A stale sampler warning means there has been no recorded complete sweep in the last ten seconds. Check service health and the database. A connection failure clears the cached page. An empty or stale page cannot establish that a remote viewer is receiving the programme.
 
+Select **复盘本场** on an incident or **告警复盘** on its schedule for the [timeline and CSV report](alert-review.md). The desktop keeps the snapshot fixed until you refresh it.
+
 ## Detection rules
 
 The [sampler](../apps/team-server/src/alerts.rs) starts another pass about a second after the previous pass. A transaction processes up to 128 due schedules. Multiple service instances serialize each batch on a transaction-scoped advisory lock. The sampler updates the alert tables without changing media state, bookings or leases. Its [query](../apps/team-server/src/alerts/scan.sql) uses a single statement snapshot per batch.
@@ -46,7 +48,7 @@ cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.165/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.166/orange-team-server.exe).Path
 $built = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Desktop test build failed' }
 $desk = @($built | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {

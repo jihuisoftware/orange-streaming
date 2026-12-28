@@ -1,5 +1,6 @@
 //! Team alerts use a separate sampler. No lease or worker command waits
 //! for a page read, a recovery decision or a member acknowledgement.
+pub(crate) mod export;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
 use deadpool_postgres::Pool;

@@ -308,6 +308,8 @@
 
 **0.2.165** · [Team alerts](team-alerts.md) record late starts, interrupted nodes, retrying destinations, stalled video, missing status, protected capture loss and failed or missed shows. The desktop separates unacknowledged occurrences from active problems. Acknowledgement is team-scoped and audited. Only fresh observations can confirm recovery.
 
+**0.2.166** · [Show incident review](alert-review.md) links the alert inbox and schedule history to a timeline. Operators can examine a node change, see cumulative destination quality and separate acknowledgement time from recovery time. The desktop and the offline validator use the same CSV snapshot.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

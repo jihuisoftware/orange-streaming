@@ -34,7 +34,7 @@ Use a fresh PowerShell session with FFmpeg available at the example path or adju
 cargo test --locked --workspace -q -- room_playlist production::playlist:: scenes::playlist::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.165/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.166/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     foreach ($test in 'windows_room_playlist_handoff_and_autonomous_finish', 'windows_room_playlist_reads_only_the_approved_cards') {

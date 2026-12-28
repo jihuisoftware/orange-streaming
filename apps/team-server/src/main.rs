@@ -140,7 +140,7 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    const USAGE: &str = "orange-team-server verify-quality FILE.csv | verify-usage FILE.csv | create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
+    const USAGE: &str = "orange-team-server verify-alerts FILE.csv | verify-quality FILE.csv | verify-usage FILE.csv | create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
     if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
         println!("{USAGE}");
         return Ok(());
@@ -155,6 +155,13 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     {
         let report = orange_program::usage::audit::verify(std::fs::File::open(path)?)?;
         println!("{}", serde_json::to_string(&report)?);
+        return Ok(());
+    }
+    if let [op, path] = args.as_slice()
+        && op == "verify-alerts"
+    {
+        let audit = orange_program::team::alerts::review::scan(std::fs::File::open(path)?)?;
+        println!("{}", serde_json::to_string(&audit.summary)?);
         return Ok(());
     }
     if let [op, path] = args.as_slice()
@@ -241,6 +248,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .route_layer(axum::middleware::from_fn(rejected_upload))
                 .route("/v1/team/usage.csv", post(billing::download))
                 .route("/v1/team/quality.csv", post(quality::download))
+                .route("/v1/team/alerts.csv", post(alerts::export::download))
                 .route("/v1/team", post(api))
                 .layer(DefaultBodyLimit::max(512 * 1024))
                 .with_state(pool);
