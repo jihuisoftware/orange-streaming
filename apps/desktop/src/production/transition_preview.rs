@@ -209,7 +209,7 @@ impl Preview {
                                     "{}. {} · {}",
                                     i + 1,
                                     scene_name(deck, Source::Saved(*id)),
-                                    t.effect.label()
+                                    t.effect.description()
                                 ),
                             )
                             .clicked()
@@ -277,8 +277,20 @@ impl Preview {
         ui.horizontal_wrapped(|ui| self.controls.settings(ui));
         let spec = self.controls.selected();
         if spec != before || self.rate != profile.rate {
+            let same_timing = self.rate == profile.rate && spec.duration_ms == before.duration_ms;
             self.rate = profile.rate;
-            self.playhead.seek(0);
+            let last = Playhead::last(spec, self.rate);
+            // Keep the edited colour visible, including at either endpoint.
+            let frame = if spec.effect.palette().is_some() {
+                if same_timing && (1..last).contains(&self.playhead.frame) {
+                    self.playhead.frame
+                } else {
+                    (spec.samples() / 2).div_ceil(self.rate.samples() as u64)
+                }
+            } else {
+                0
+            };
+            self.playhead.seek(frame);
             self.note.clear();
         }
         if editor.pending() {
@@ -366,7 +378,7 @@ impl Preview {
             let t = manual.selected();
             ui.weak(format!(
                 "手动切场 · {} · {} ms",
-                t.effect.label(),
+                t.effect.description(),
                 t.duration_ms
             ));
         });

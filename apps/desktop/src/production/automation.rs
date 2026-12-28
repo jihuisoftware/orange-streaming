@@ -109,7 +109,7 @@ impl Panel {
             ui.label(format!(
                 "{} · {} · 已锁定，不随预览修改",
                 label,
-                e.transition.effect.label()
+                e.transition.effect.description()
             ));
             if let Trigger::SlideshowEnd { layer, .. } = e.trigger {
                 ui.weak(format!(
@@ -290,7 +290,7 @@ impl Panel {
                 ui.strong(format!("{when}后切入「{}」", scene.name));
                 ui.label(format!(
                     "{} · {} ms",
-                    transition.effect.label(),
+                    transition.effect.description(),
                     transition.duration_ms
                 ));
                 if !scene.bindings().is_empty() {

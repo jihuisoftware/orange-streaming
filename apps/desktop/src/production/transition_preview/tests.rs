@@ -137,6 +137,47 @@ fn rehearsal_changes_only_the_chosen_draft_after_explicit_apply() {
         original
     );
     assert_eq!(editor.saved_scenes(), deck.scenes);
+    // Palette edits pause at a visible frame without changing the live
+    // transition or a saved playlist step until explicitly applied.
+    use orange_program::scene::transition::Palette;
+    preview.pick_entry(1, list.transitions(), 1);
+    preview.controls.set(Transition {
+        effect: Effect::SweepLeft(Palette::ORANGE),
+        duration_ms: 800,
+    });
+    click(&mut preview, &mut list, &mut manual, "深海", true);
+    let ocean = Palette {
+        main: [16, 50, 85],
+        accent: [48, 224, 199],
+    };
+    let mut custom = Transition {
+        effect: Effect::SweepLeft(ocean),
+        duration_ms: 800,
+    };
+    assert_eq!(preview.controls.selected(), custom);
+    assert_eq!(preview.playhead.frame, 10);
+    assert_eq!(manual.selected(), spec);
+    assert_eq!(list.transitions(), expected);
+    click(&mut preview, &mut list, &mut manual, "下一帧", true);
+    click(&mut preview, &mut list, &mut manual, "对调", true);
+    custom.effect = Effect::SweepLeft(Palette {
+        main: ocean.accent,
+        accent: ocean.main,
+    });
+    assert_eq!(preview.controls.selected(), custom);
+    assert_eq!(preview.playhead.frame, 11);
+    click(
+        &mut preview,
+        &mut list,
+        &mut manual,
+        "应用到轮播第 2 项",
+        true,
+    );
+    expected[1].1 = custom;
+    assert_eq!(list.transitions(), expected);
+    assert_eq!(manual.selected(), spec);
+    click(&mut preview, &mut list, &mut manual, "应用到手动切场", true);
+    assert_eq!(manual.selected(), custom);
     preview.close();
     assert!(!preview.open && preview.selection.is_none());
 }

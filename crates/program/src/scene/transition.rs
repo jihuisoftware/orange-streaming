@@ -2,6 +2,20 @@
 use serde::{Deserialize, Serialize};
 mod motion;
 
+/// Opaque sRGB colours carried by the transition, independent of the room's assets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Palette {
+    pub main: [u8; 3],
+    pub accent: [u8; 3],
+}
+impl Palette {
+    pub const ORANGE: Self = Self {
+        main: [242, 105, 33],
+        accent: [255, 226, 157],
+    };
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effect {
@@ -22,9 +36,13 @@ pub enum Effect {
     SplitClose,
     IrisOpen,
     IrisClose,
+    FadeColor([u8; 3]),
+    SweepRight(Palette),
+    SweepLeft(Palette),
+    DiamondOpen(Palette),
 }
 impl Effect {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::Cut,
         Self::Dissolve,
         Self::FadeBlack,
@@ -41,7 +59,41 @@ impl Effect {
         Self::SplitClose,
         Self::IrisOpen,
         Self::IrisClose,
+        Self::FadeColor(Palette::ORANGE.main),
+        Self::SweepRight(Palette::ORANGE),
+        Self::SweepLeft(Palette::ORANGE),
+        Self::DiamondOpen(Palette::ORANGE),
     ];
+    pub fn palette(self) -> Option<Palette> {
+        match self {
+            Self::FadeColor(main) => Some(Palette {
+                main,
+                ..Palette::ORANGE
+            }),
+            Self::SweepRight(p) | Self::SweepLeft(p) | Self::DiamondOpen(p) => Some(p),
+            _ => None,
+        }
+    }
+    pub fn with_palette(self, colors: Palette) -> Self {
+        match self {
+            Self::FadeColor(_) => Self::FadeColor(colors.main),
+            Self::SweepRight(_) => Self::SweepRight(colors),
+            Self::SweepLeft(_) => Self::SweepLeft(colors),
+            Self::DiamondOpen(_) => Self::DiamondOpen(colors),
+            _ => self,
+        }
+    }
+    /// Include chosen sRGB values when reviewing a take or a portable playlist.
+    pub fn description(self) -> String {
+        let rgb = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
+        match self.palette() {
+            Some(p) if matches!(self, Self::FadeColor(_)) => {
+                format!("{} {}", self.label(), rgb(p.main))
+            }
+            Some(p) => format!("{} {} / {}", self.label(), rgb(p.main), rgb(p.accent)),
+            None => self.label().to_owned(),
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Cut => "直接切换",
@@ -60,6 +112,10 @@ impl Effect {
             Self::SplitClose => "向中间合拢",
             Self::IrisOpen => "圆形展开",
             Self::IrisClose => "圆形收拢",
+            Self::FadeColor(_) => "自选色淡变",
+            Self::SweepRight(_) => "斜带向右",
+            Self::SweepLeft(_) => "斜带向左",
+            Self::DiamondOpen(_) => "彩边菱形展开",
         }
     }
 }
@@ -149,7 +205,7 @@ impl Transition {
                     *b = ((u16::from(*a) * (256 - gain) + u16::from(*b) * gain + 128) >> 8) as u8;
                 }
             }
-            Effect::FadeBlack | Effect::FadeWhite => {
+            Effect::FadeBlack | Effect::FadeWhite | Effect::FadeColor(_) => {
                 // An odd frame count (including the default 600 ms) would
                 // otherwise place the solid frame between two actual output frames.
                 let frame = rate.samples() as u64;
@@ -160,14 +216,15 @@ impl Transition {
                 } else {
                     (elapsed - middle) * 256 / (duration - middle)
                 } as u16;
-                let base = if self.effect == Effect::FadeWhite {
-                    255 * (256 - gain)
-                } else {
-                    0
+                let color = match self.effect {
+                    Effect::FadeColor(rgb) => rgb,
+                    Effect::FadeWhite => [255; 3],
+                    _ => [0; 3],
                 };
+                let base = color.map(|v| u16::from(v) * (256 - gain) + 128);
                 for pixel in next.as_chunks_mut::<4>().0 {
-                    for channel in &mut pixel[..3] {
-                        *channel = ((u16::from(*channel) * gain + base + 128) >> 8) as u8;
+                    for (channel, offset) in pixel[..3].iter_mut().zip(base) {
+                        *channel = ((u16::from(*channel) * gain + offset) >> 8) as u8;
                     }
                 }
             }
@@ -206,6 +263,12 @@ mod tests {
                     Effect::Dissolve => [100, 90, 40, 255],
                     Effect::FadeBlack => [0, 0, 0, 255],
                     Effect::FadeWhite => [255; 4],
+                    Effect::FadeColor([r, g, b]) => [r, g, b, 255],
+                    // The independent coverage tests below include mixed boundary pixels.
+                    Effect::SweepLeft(_) | Effect::SweepRight(_) | Effect::DiamondOpen(_) => {
+                        assert_eq!(p[3], 255);
+                        continue;
+                    }
                     Effect::WipeRight | Effect::PushRight if i % 4 < 2 => [0, 180, 40, 255],
                     Effect::WipeLeft | Effect::PushLeft if i % 4 >= 2 => [0, 180, 40, 255],
                     Effect::WipeDown | Effect::PushDown if i < 4 => [0, 180, 40, 255],

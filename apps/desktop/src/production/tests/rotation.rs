@@ -68,6 +68,78 @@ fn room_events(room: i64, session: &str) -> Vec<Value> {
 }
 
 #[test]
+#[ignore = "packaged worker and an isolated profile, no camera or broadcaster account"]
+fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_programme_clock() {
+    let (dir, mut editor, mut p) = prepare("color-tour");
+    let storage = dir.join("saved-tour");
+    fs::create_dir(&storage).unwrap();
+    p.bind_room(1, &storage);
+    p.open = true;
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let click =
+        |p: &mut Panel, e: &mut Editor, label: &str| preload::click_in(&ctx, p, e, label, &[]);
+    for label in ["场景轮播", "填入配色示例", "保存本房间轮播"] {
+        click(&mut p, &mut editor, label);
+    }
+    assert!(!p.busy() && !p.unsaved_playlist());
+    let saved = crate::production::playlist::preset::Preset::read_room(&storage)
+        .unwrap()
+        .unwrap();
+    saved.check(&editor.saved_scenes()).unwrap();
+    assert_eq!(
+        (saved.len(), saved.rounds(), saved.minimum_room_reader()),
+        (5, 1, "0.2.168")
+    );
+    let saved = serde_json::to_value(saved).unwrap();
+    begin(&mut p, &editor);
+    let started = wait(current(&p), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 700
+    });
+    let session = started["session_id"].as_str().unwrap();
+    click(&mut p, &mut editor, "核对轮播…");
+    assert!(state(&current(&p).state().snapshot).is_null());
+    click(&mut p, &mut editor, "确认开始轮播");
+    let done = wait(current(&p), |s| phase(s) == "complete");
+    assert_eq!(done["scene"]["version"], 5);
+    assert_eq!(done["scene"]["id"], 2);
+    assert_eq!(done["recording"]["run"], started["recording"]["run"]);
+    assert_eq!(done["recording"]["state"], "recording");
+    assert_eq!(done["session_id"], session);
+    stop(&mut p);
+    let log = events(session);
+    let steps = |phase: &str| {
+        log.iter()
+            .filter(|v| v["phase"] == phase)
+            .collect::<Vec<_>>()
+    };
+    let triggered = steps("triggered");
+    let applied = steps("applied");
+    assert_eq!((triggered.len(), applied.len()), (5, 5));
+    let mut takes = vec![];
+    for (i, (a, b)) in triggered.iter().zip(&applied).enumerate() {
+        let template = &saved["items"][i]["entry"];
+        assert_eq!(a["transition"], template["transition"]);
+        assert_eq!(b["transition"], template["transition"]);
+        assert_eq!(b["target"], template["id"]);
+        let at = a["sample_48k"].as_u64().unwrap();
+        let end = b["sample_48k"].as_u64().unwrap();
+        assert_eq!(end - at, if i == 0 { 0 } else { 38400 });
+        if i > 0 {
+            // A fixed hold starts when the incoming transition finishes.
+            assert_eq!(at - applied[i - 1]["sample_48k"].as_u64().unwrap(), 96000);
+        }
+        takes.push(
+            json!({"at":at,"end":end,"target":b["target"],"effect":a["transition"]["effect"]}),
+        );
+    }
+    println!(
+        "Color tour evidence {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"takes":takes,"requires_confirmation":true,"sealed":true,"no_destinations":true})
+    );
+}
+
+#[test]
 #[ignore = "packaged workers and disposable profile; no camera or platform"]
 fn operator_can_hold_advance_and_abort_without_leaking_a_late_load() {
     let (dir, mut editor, mut p) = prepare("playlist-controls");

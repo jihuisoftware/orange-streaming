@@ -1,0 +1,93 @@
+{
+  "version": 4,
+  "rounds": 1,
+  "items": [
+    {
+      "entry": {
+        "id": 2,
+        "hold": {
+          "kind": "seconds",
+          "seconds": 2
+        },
+        "transition": {
+          "effect": "cut",
+          "duration_ms": 0
+        }
+      },
+      "scene_sha256": "d92ab4c3e450b880f8e29532e582e8864d4c1b8eef2d785a0b7bc2b192948c15"
+    },
+    {
+      "entry": {
+        "id": 1,
+        "hold": {
+          "kind": "seconds",
+          "seconds": 2
+        },
+        "transition": {
+          "effect": {
+            "fade_color": [16, 50, 85]
+          },
+          "duration_ms": 800
+        }
+      },
+      "scene_sha256": "90a86e9ff2684ebdb4f93caeb0bfce1f813164108b274d06f6659908e7995cb6"
+    },
+    {
+      "entry": {
+        "id": 2,
+        "hold": {
+          "kind": "seconds",
+          "seconds": 2
+        },
+        "transition": {
+          "effect": {
+            "sweep_right": {
+              "main": [242, 105, 33],
+              "accent": [255, 226, 157]
+            }
+          },
+          "duration_ms": 800
+        }
+      },
+      "scene_sha256": "d92ab4c3e450b880f8e29532e582e8864d4c1b8eef2d785a0b7bc2b192948c15"
+    },
+    {
+      "entry": {
+        "id": 1,
+        "hold": {
+          "kind": "seconds",
+          "seconds": 2
+        },
+        "transition": {
+          "effect": {
+            "sweep_left": {
+              "main": [16, 50, 85],
+              "accent": [48, 224, 199]
+            }
+          },
+          "duration_ms": 800
+        }
+      },
+      "scene_sha256": "90a86e9ff2684ebdb4f93caeb0bfce1f813164108b274d06f6659908e7995cb6"
+    },
+    {
+      "entry": {
+        "id": 2,
+        "hold": {
+          "kind": "seconds",
+          "seconds": 2
+        },
+        "transition": {
+          "effect": {
+            "diamond_open": {
+              "main": [155, 30, 86],
+              "accent": [255, 179, 192]
+            }
+          },
+          "duration_ms": 800
+        }
+      },
+      "scene_sha256": "d92ab4c3e450b880f8e29532e582e8864d4c1b8eef2d785a0b7bc2b192948c15"
+    }
+  ]
+}

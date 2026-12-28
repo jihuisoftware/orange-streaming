@@ -365,7 +365,7 @@ impl Panel {
             } else {
                 "下一项"
             };
-            ui.label(format!("{kind} · {name} · {}", e.transition.effect.label()));
+            ui.label(format!("{kind} · {name} · {}", e.transition.effect.description()));
             if !final_hold && let Some(delay) = list["next_delay_seconds"].as_u64() {
                 ui.weak(format!("下一项切入 {delay} 秒后显示信息卡"));
             }
@@ -578,6 +578,20 @@ impl Panel {
             {
                 self.entries = scenes.iter().map(|s| Entry::new(s.id)).collect();
             }
+            if self.entries.is_empty()
+                && ui
+                    .add_enabled(scenes.len() >= 2, egui::Button::new("填入配色示例"))
+                    .on_hover_text(
+                        "交替使用前两个已保存场景，生成五项轮播草稿。请核对内容和采集来源。",
+                    )
+                    .clicked()
+            {
+                self.note = self
+                    .color_tour(scenes)
+                    .err()
+                    .unwrap_or("已用前两个场景生成配色示例。可在转场预演中逐项查看。")
+                    .into();
+            }
         });
         if !self.entries.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -685,11 +699,11 @@ impl Panel {
                             scene.id,
                             scene.name,
                             if entry.transition.duration_ms == 0 {
-                                entry.transition.effect.label().to_owned()
+                                entry.transition.effect.description()
                             } else {
                                 format!(
                                     "{} {} ms",
-                                    entry.transition.effect.label(),
+                                    entry.transition.effect.description(),
                                     entry.transition.duration_ms
                                 )
                             }

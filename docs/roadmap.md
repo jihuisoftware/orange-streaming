@@ -312,6 +312,8 @@
 
 **0.2.167** · [Team output retry](team-retry.md) brings the local retry control to scheduled broadcasts. The service checks the operator, show, publisher generation and output. The publisher consumes a timer once, even with repeated requests or concurrent operators.
 
+**0.2.168** · [Color transitions](transition-rehearsal.md#try-the-color-transitions) run on the same sample clock as existing fades. The studio can rehearse both layouts, apply exact sRGB colors to manual takes, automatic takes or individual playlist entries. Existing scene packages remain readable.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

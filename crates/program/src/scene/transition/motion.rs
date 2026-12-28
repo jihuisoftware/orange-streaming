@@ -1,6 +1,7 @@
 //! Spatial transitions on already composited, opaque RGBA frames. Use
 //! overlapping moves within the incoming image so no third image is needed.
 use super::Effect;
+mod bands;
 
 // Integer smoothstep. Evaluate once per frame using the programme clock.
 const SCALE: u64 = 1 << 16;
@@ -103,6 +104,9 @@ pub(super) fn paint(
                 let left = (width - 1).saturating_sub(dx).div_ceil(2);
                 reveal(a, b, 4 * left, 4 * (width - left), opening);
             }
+        }
+        Effect::SweepLeft(p) | Effect::SweepRight(p) | Effect::DiamondOpen(p) => {
+            bands::paint(effect, p, amount, width, old, new);
         }
         _ => unreachable!("non-spatial transition"),
     }

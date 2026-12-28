@@ -364,6 +364,94 @@ fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
 }
 
 #[test]
+fn color_tour_uses_local_scene_ids_only_in_an_empty_draft() {
+    let mut list = Panel::default();
+    let scenes = [
+        Scene::new(93, "first".into()),
+        Scene::new(71, "second".into()),
+    ];
+    assert!(list.color_tour(&scenes[..1]).is_err());
+    assert!(list.entries.is_empty());
+    list.color_tour(&scenes).unwrap();
+    assert_eq!(list.rounds, 1);
+    assert_eq!(
+        list.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+        [71, 93, 71, 93, 71]
+    );
+    assert!(
+        list.entries
+            .iter()
+            .all(|e| e.media_fade.is_none() && e.cue.is_none())
+    );
+    let saved = list.entries.clone();
+    assert!(list.color_tour(&scenes).is_err());
+    assert_eq!(list.entries, saved);
+    assert_eq!(
+        preset::Preset::snapshot(&list, &scenes)
+            .unwrap()
+            .minimum_room_reader(),
+        "0.2.168"
+    );
+}
+
+#[test]
+fn color_tour_keeps_both_colors_and_requires_the_matching_reader() {
+    use orange_program::scene::{
+        Deck,
+        transition::{Effect, Palette},
+    };
+    let bytes = include_bytes!("../../../../../assets/templates/ColorTour.orange-playlist");
+    let deck = Deck::default();
+    let list = preset::Preset::parse(bytes).unwrap();
+    list.check(&deck.scenes).unwrap();
+    assert_eq!(list.minimum_room_reader(), "0.2.168");
+    assert_eq!(list.minimum_with_cards(), "0.2.168");
+    let mut panel = Panel::default();
+    list.apply(&mut panel);
+    let ocean = Palette {
+        main: [16, 50, 85],
+        accent: [48, 224, 199],
+    };
+    assert_eq!(
+        panel
+            .entries
+            .iter()
+            .map(|e| e.transition.effect)
+            .collect::<Vec<_>>(),
+        [
+            Effect::Cut,
+            Effect::FadeColor(ocean.main),
+            Effect::SweepRight(Palette::ORANGE),
+            Effect::SweepLeft(ocean),
+            Effect::DiamondOpen(Palette {
+                main: [155, 30, 86],
+                accent: [255, 179, 192]
+            })
+        ]
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("tour.orange-playlist");
+    list.write(&file, false).unwrap();
+    assert_eq!(
+        list,
+        preset::Preset::parse(&std::fs::read(&file).unwrap()).unwrap()
+    );
+    for version in [1, 2, 3, 5] {
+        let mut value: Value = serde_json::from_slice(bytes).unwrap();
+        value["version"] = version.into();
+        assert!(preset::Preset::parse(&serde_json::to_vec(&value).unwrap()).is_err());
+    }
+    let mut invalid: Value = serde_json::from_slice(bytes).unwrap();
+    invalid["items"][3]["entry"]["transition"]["effect"]["sweep_left"]["accent"] = json!([1, 2]);
+    std::fs::write(&file, serde_json::to_vec(&invalid).unwrap()).unwrap();
+    assert!(panel.load(&file, &deck.scenes).is_err());
+    assert_eq!(
+        list,
+        preset::Preset::snapshot(&panel, &deck.scenes).unwrap()
+    );
+}
+
+#[test]
 fn shipped_transition_tour_loads_on_a_fresh_deck_without_devices() {
     use orange_program::scene::{Deck, transition::Effect};
     let deck = Deck::default();
@@ -372,7 +460,7 @@ fn shipped_transition_tour_loads_on_a_fresh_deck_without_devices() {
     let mut list = Panel::default();
     list.load(&file, &deck.scenes).unwrap();
     assert_eq!(list.rounds, 1);
-    assert_eq!(list.entries.len(), Effect::ALL.len());
+    assert_eq!(list.entries.len(), 16);
     for (i, (entry, effect)) in list.entries.iter().zip(Effect::ALL).enumerate() {
         assert_eq!(entry.id, 2 - i as u32 % 2);
         assert_eq!(entry.transition.effect, effect);

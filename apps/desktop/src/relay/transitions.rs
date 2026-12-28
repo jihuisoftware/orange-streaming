@@ -1,14 +1,17 @@
+mod colors;
 use eframe::egui;
 use orange_program::scene::transition::{Effect, Transition};
 use serde_json::Value;
 
 pub(crate) struct Panel {
+    colors: colors::Editor,
     effect: Effect,
     duration_ms: u16,
 }
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            colors: Default::default(),
             effect: Effect::Cut,
             duration_ms: 600,
         }
@@ -33,7 +36,10 @@ pub fn progress(ui: &mut egui::Ui, status: &Value) {
 impl Panel {
     #[cfg(test)]
     pub(crate) fn configured(effect: Effect, duration_ms: u16) -> Self {
+        let mut colors = colors::Editor::default();
+        colors.sync(effect);
         Self {
+            colors,
             effect,
             duration_ms,
         }
@@ -87,6 +93,7 @@ impl Panel {
     }
 
     pub(crate) fn set(&mut self, transition: Transition) {
+        self.colors.sync(transition.effect);
         self.effect = transition.effect;
         if transition.effect != Effect::Cut {
             self.duration_ms = transition.duration_ms;
@@ -97,9 +104,14 @@ impl Panel {
             .selected_text(self.effect.label())
             .show_ui(ui, |ui| {
                 for effect in Effect::ALL {
-                    ui.selectable_value(&mut self.effect, effect, effect.label());
+                    let selected =
+                        std::mem::discriminant(&self.effect) == std::mem::discriminant(&effect);
+                    if ui.selectable_label(selected, effect.label()).clicked() {
+                        self.effect = self.colors.choose(effect);
+                    }
                 }
             });
+        self.colors.show(ui, &mut self.effect);
         if self.effect != Effect::Cut {
             ui.add(
                 egui::Slider::new(
@@ -167,10 +179,7 @@ mod tests {
     #[test]
     fn hotkey_requires_focus_readiness_and_a_fresh_unmodified_press() {
         let ctx = egui::Context::default();
-        let mut panel = Panel {
-            effect: Effect::WipeLeft,
-            duration_ms: 800,
-        };
+        let mut panel = Panel::configured(Effect::WipeLeft, 800);
         let mut press = |enabled, focused, repeat, modifiers, supported| {
             let mut result = None;
             let _ = ctx.run(

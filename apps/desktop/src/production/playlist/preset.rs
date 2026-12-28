@@ -40,6 +40,20 @@ fn requires_new_effect(t: Transition) -> bool {
 }
 
 impl Preset {
+    fn version_for(items: &[Reference]) -> u8 {
+        if items
+            .iter()
+            .any(|i| i.entry.transition.effect.palette().is_some())
+        {
+            4
+        } else if items.iter().any(|i| i.entry.media_fade.is_some()) {
+            3
+        } else if items.iter().any(|i| i.entry.cue.is_some()) {
+            2
+        } else {
+            1
+        }
+    }
     pub(crate) fn needs_cards(&self) -> bool {
         self.items.iter().any(|i| i.entry.cue.is_some())
     }
@@ -73,6 +87,9 @@ impl Preset {
         }
     }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self.version == 4 {
+            return "0.2.168";
+        }
         if self.has_fades() {
             return "0.2.152";
         }
@@ -113,13 +130,7 @@ impl Preset {
             });
         }
         Ok(Self {
-            version: if panel.entries.iter().any(|e| e.media_fade.is_some()) {
-                3
-            } else if panel.has_links() {
-                2
-            } else {
-                1
-            },
+            version: Self::version_for(&items),
             rounds: panel.rounds,
             items,
         })
@@ -155,7 +166,7 @@ impl Preset {
                     "{}. #{} {name} · {} · {hold}",
                     i + 1,
                     step.id,
-                    step.transition.effect.label()
+                    step.transition.effect.description()
                 ));
                 if let Some(fade) = step.media_fade {
                     ui.weak(fade.description());
@@ -167,13 +178,7 @@ impl Preset {
         });
     }
     fn validate(&self) -> Result<(), &'static str> {
-        let required = if self.has_fades() {
-            3
-        } else if self.needs_cards() {
-            2
-        } else {
-            1
-        };
+        let required = Self::version_for(&self.items);
         if self.version != required
             || self.rounds > MAX_ROUNDS
             || !(1..=MAX_SCENES).contains(&self.len())
@@ -350,6 +355,34 @@ impl crate::production::Panel {
 }
 
 impl Panel {
+    pub(super) fn color_tour(&mut self, scenes: &[Scene]) -> Result<(), &'static str> {
+        let [first, second, ..] = scenes else {
+            return Err("请先保存两个场景");
+        };
+        if !self.entries.is_empty() || self.review.is_some() {
+            return Err("请先清空编辑区并取消核对");
+        }
+        // Only borrow the timing and palette from the built-in template.
+        // File imports still check the exact scene digests as usual.
+        let example = Preset::parse(include_bytes!(
+            "../../../../../assets/templates/ColorTour.orange-playlist"
+        ))?;
+        self.entries = example
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, step)| Entry {
+                id: if i % 2 == 0 { second.id } else { first.id },
+                transition: step.entry.transition,
+                hold: step.entry.hold,
+                cue: None,
+                media_fade: None,
+            })
+            .collect();
+        self.clear_review();
+        self.rounds = 1;
+        Ok(())
+    }
     pub(super) fn save(&self, path: &Path, scenes: &[Scene]) -> Result<(), &'static str> {
         Preset::snapshot(self, scenes)?.write(path, false)
     }
@@ -385,17 +418,24 @@ impl Panel {
                     .into();
             }
         });
-        if self.entries.iter().any(|e| e.media_fade.is_some()) {
+        let colored = self
+            .entries
+            .iter()
+            .any(|e| e.transition.effect.palette().is_some());
+        if colored {
+            ui.weak("含自选色转场的轮播、房间包和备份需要 0.2.168 或更新版本。");
+        } else if self.entries.iter().any(|e| e.media_fade.is_some()) {
             ui.weak("含素材淡变的轮播需要 0.2.152 或更新版本。");
         }
         if self.has_links() {
             ui.weak(
                 "随场卡需要 0.2.104 或更新版本。轮播仅保存卡片摘要和延时，请另行导出配套卡组。",
             );
-        } else if self
-            .entries
-            .iter()
-            .any(|e| requires_new_effect(e.transition))
+        } else if !colored
+            && self
+                .entries
+                .iter()
+                .any(|e| requires_new_effect(e.transition))
         {
             ui.weak("当前轮播使用了新转场，载入设置或还原备份需要 0.2.101 或更新版本。");
         }
