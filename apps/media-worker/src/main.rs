@@ -2147,7 +2147,8 @@ async fn worker() -> io::Result<()> {
                 let fresh = now < u128::from(msg.valid_until_ms)
                     && matches!(
                         msg.operator_command,
-                        Command::Ask { .. }
+                        Command::RetryOutput { .. }
+                            | Command::Ask { .. }
                             | Command::PresenterGesture { .. }
                             | Command::Speak { .. }
                             | Command::Review { .. }

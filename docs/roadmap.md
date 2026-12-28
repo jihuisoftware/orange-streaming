@@ -310,6 +310,8 @@
 
 **0.2.166** · [Show incident review](alert-review.md) links the alert inbox and schedule history to a timeline. Operators can examine a node change, see cumulative destination quality and separate acknowledgement time from recovery time. The desktop and the offline validator use the same CSV snapshot.
 
+**0.2.167** · [Team output retry](team-retry.md) brings the local retry control to scheduled broadcasts. The service checks the operator, show, publisher generation and output. The publisher consumes a timer once, even with repeated requests or concurrent operators.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

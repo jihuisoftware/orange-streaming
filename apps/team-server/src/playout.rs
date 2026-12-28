@@ -543,6 +543,12 @@ async fn play(
                             state.quality = Some(report);
                         }
                         if let Some(map) = state.status.as_object_mut() {
+                            // A new worker under an older supervisor must never invite
+                            // a cue that supervisor cannot decode or acknowledge.
+                            map.remove("retry_output_version");
+                            if map.remove("worker_retry_version") == Some(json!(1)) {
+                                map.insert("retry_output_version".into(), json!(1));
+                            }
                             map.remove("output_quality");
                             map.remove("video_progress");
                             if let Some(report) = &state.quality {

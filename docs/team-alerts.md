@@ -26,7 +26,7 @@ The [sampler](../apps/team-server/src/alerts.rs) starts another pass about a sec
 | --- | --- | --- |
 | Late start | The initial queued or starting show is at least 15 seconds past its scheduled start. | Check route readiness, node availability and capacity. |
 | Node interruption | An active generation loses its lease or is waiting for unplanned takeover. An earlier generation with a recorded interruption or expired lease can also be detected after replacement. | Check the new generation and [verify recovery](recovery.md). A planned transfer alone does not count as node loss. |
-| Destination problem | A target reports retrying or stopped, or remains in connection, input or keyframe wait ten seconds after the run began. | Inspect the route and receiver. A different target can continue. |
+| Destination problem | A target reports retrying or stopped, or remains in connection, input or keyframe wait ten seconds after the run began. | Inspect the route and receiver. Once ready, [retry just this output](team-retry.md). |
 | Video progress missing | A sending lane reports video older than three seconds, or reports no frame age after the first ten seconds. | Check the sender and viewer independently. A new sending observation with a video age from zero to three seconds can clear the incident. |
 | Stale node status | A live sending generation at least ten seconds old has no control report in the last ten seconds. | Check telemetry. Stale readings cannot clear a destination or protected-source incident. |
 | Protected source lost | The latest scene status identifies an unavailable protected input. | Check the original input at its node. Confirm programme return separately. |
@@ -48,7 +48,7 @@ cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.166/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.167/orange-team-server.exe).Path
 $built = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Desktop test build failed' }
 $desk = @($built | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {

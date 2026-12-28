@@ -89,6 +89,9 @@ impl Lab<'_> {
         }
     }
     pub(super) fn launch(&self, token: &str, test: &str) -> Service {
+        Service(self.desktop(token, test).spawn().unwrap())
+    }
+    pub(super) fn desktop(&self, token: &str, test: &str) -> Command {
         let mut cmd = Command::new(std::env::var_os("ORANGE_TEST_TEAM_WALL_DESK").unwrap());
         cmd.arg(test)
             .args(["--ignored", "--exact", "--nocapture"])
@@ -100,7 +103,7 @@ impl Lab<'_> {
             .env("ORANGE_TEAM_WALL_SYNC", self.root)
             .env("LOCALAPPDATA", self.root.join("desk"))
             .env("HOME", self.root.join("desk"));
-        Service(cmd.spawn().unwrap())
+        cmd
     }
 }
 pub(super) async fn until(child: &mut Service, marker: Option<PathBuf>) {

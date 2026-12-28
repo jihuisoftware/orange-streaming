@@ -137,6 +137,8 @@ impl LinkFault {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Delivery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<crate::team::retry::Offer>,
     #[serde(default)]
     pub link: Option<Link>,
     #[serde(default)]

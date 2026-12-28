@@ -127,13 +127,22 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
         sample.sealed = sealed;
         let snapshot = crate::monitor::snapshot(false, None);
         let cue = &snapshot["cue"];
-        let delivery:Vec<_>=snapshot["destinations"].as_array().into_iter().flatten().map(|d|serde_json::json!({
-            "destination":d["destination"],"connection":d["connection"].as_i64().unwrap_or(0),"state":d["state"],
-            "transport":d["transport"].as_str().unwrap_or(""),"platform":d["platform"].as_str().unwrap_or("custom"),
-            "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"],
-            "source_origin_ms":d["source_origin_ms"],"video_age_ms":d["tracks"]["video_age_ms"],
-            "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
-            "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))})).collect();
+        let delivery: Vec<_> = snapshot["destinations"].as_array().into_iter().flatten().map(|d| {
+            let mut entry = serde_json::json!({
+                "destination":d["destination"],"connection":d["connection"].as_i64().unwrap_or(0),"state":d["state"],
+                "transport":d["transport"].as_str().unwrap_or(""),"platform":d["platform"].as_str().unwrap_or("custom"),
+                "ca_sha256":d["ca_sha256"],"error_kind":d["error_kind"],
+                "source_origin_ms":d["source_origin_ms"],"video_age_ms":d["tracks"]["video_age_ms"],
+                "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
+                "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))});
+            if !sealed && d["state"]=="retrying"
+                && let Some(index)=room.config.destinations.iter().position(|v|d["destination"]==v.id)
+                && let Some((ticket, remaining))=room.switches[index].pending() {
+                entry["retry_ticket"]=ticket.into();
+                entry["retry_in_ms"]=remaining.into();
+            }
+            entry
+        }).collect();
         let programme = room
             .config
             .team_programme()
@@ -141,7 +150,7 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
             .map(|p| p.progress());
         let replies = room.voice.is_some() && room.scenes.as_ref().is_none_or(|s| s.host_ready());
         let (answers, stops) = crate::monitor::team_answers();
-        let status = serde_json::json!({"media_return_version":1,"media_fade":room.mixer.team_level(),"gesture_cue":room.gestures.cue(),"gesture":room.gestures.snapshot(),"withdrawal_version":1,"answer_silence":stops,"answer_progress":answers,"team_replies":replies,"team_reply":cue["team_reply"],
+        let status = serde_json::json!({"worker_retry_version":1,"media_return_version":1,"media_fade":room.mixer.team_level(),"gesture_cue":room.gestures.cue(),"gesture":room.gestures.snapshot(),"withdrawal_version":1,"answer_silence":stops,"answer_progress":answers,"team_replies":replies,"team_reply":cue["team_reply"],
             "programme":programme,"resources":snapshot["resources"],"scene_control":room.standby.team_control(),"delivery":delivery,"generation":cue["generation"],"state":cue["state"],
             "draft":if cue["state"]=="awaiting_review"{cue["draft"].as_str()}else{None}});
         let event =

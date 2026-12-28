@@ -42,6 +42,45 @@ fn connection(snapshot: &Value, id: &str) -> i64 {
         .unwrap()
 }
 
+fn retry_cue(wait: &Value, key: u32) -> Value {
+    json!({"operation":"live_cue","id":wait["show"],"generation":wait["generation"],
+        "request_id":format!("{key:032x}"),"cue":{"kind":"retry_output","wait":wait}})
+}
+
+async fn timer(
+    c: &Client,
+    url: &str,
+    f: &Fixture,
+    show: &Value,
+    min_remaining: u64,
+    prior: Option<u64>,
+) -> Value {
+    let end = Instant::now() + Duration::from_secs(15);
+    loop {
+        let desk = session(c, url, f, show).await;
+        let targets = desk["delivery"].as_array().unwrap();
+        if let Some(offer) = targets
+            .iter()
+            .find(|v| v["destination"] == "out0")
+            .map(|v| &v["retry"])
+            && offer["remaining_ms"]
+                .as_u64()
+                .is_some_and(|ms| ms > min_remaining)
+            && offer["wait"]["ticket"].as_u64() != prior
+        {
+            assert!(targets.iter().any(|t| t["destination"] == "out1"
+                && t["state"] == "sending"
+                && t.get("retry").is_none()));
+            return offer.clone();
+        }
+        assert!(
+            Instant::now() < end,
+            "timed out waiting for the next retry timer"
+        );
+        sleep(Duration::from_millis(55)).await;
+    }
+}
+
 async fn download(c: &Client, url: &str, token: &str, id: i64, expected: StatusCode) -> Vec<u8> {
     let r = c
         .post(format!("{url}/alerts.csv"))
@@ -235,10 +274,115 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             .count(),
         1
     );
+    // Race different operators against two HTTP service instances while the
+    // receiver stays offline. Exactly one ticket is consumed. The node must
+    // acknowledge it even though the attempt cannot restore this output.
+    let missed = timer(c, url, &f, &show, 2800, None).await;
+    let (left, right) = tokio::join!(
+        call(c, url, token, retry_cue(&missed["wait"], 580)),
+        call(c, &second_url, desk, retry_cue(&missed["wait"], 581))
+    );
+    assert!(matches!(
+        (left.0, right.0),
+        (StatusCode::OK, StatusCode::CONFLICT) | (StatusCode::CONFLICT, StatusCode::OK)
+    ));
+    let end = Instant::now() + Duration::from_secs(6);
+    let earlier = loop {
+        let snapshot = session(c, url, &f, &show).await;
+        let rows = snapshot["requests"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(row["kind"], "retry_output");
+        if row["state"] == "accepted" {
+            assert!(
+                snapshot["delivery"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["destination"] == "out0" && t["state"] != "sending")
+            );
+            assert_eq!(connection(&snapshot, "out1"), healthy);
+            break row["id"].as_i64().unwrap();
+        }
+        assert!(
+            Instant::now() < end && matches!(row["state"].as_str(), Some("queued" | "claimed"))
+        );
+        sleep(Duration::from_millis(55)).await;
+    };
+    let unresolved = ok(c, &second_url, read, page("active")).await;
+    assert_eq!(output(&unresolved, id).unwrap()["id"], alert);
     drop(_service);
     let url = second_url.as_str();
+    // The replacement timer stays independent of the request handled above.
+    let offer = timer(c, url, &f, &show, 2900, missed["wait"]["ticket"].as_u64()).await;
+    let current = &offer["wait"];
+    let ticket = current["ticket"].as_u64().unwrap();
+    assert_eq!(current["show"], show);
+    assert_eq!(current["generation"], 1);
+    let request = retry_cue(current, 600);
+    assert_eq!(
+        call(c, url, read, request.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(c, url, foreign, request.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(c, url, token, retry_cue(&missed["wait"], 601)).await.0,
+        StatusCode::CONFLICT
+    );
+    let mut wrong = current.clone();
+    wrong["destination"] = "out1".into();
+    assert_eq!(
+        call(c, url, token, retry_cue(&wrong, 602)).await.0,
+        StatusCode::CONFLICT
+    );
+    let mut replaced = current.clone();
+    replaced["generation"] = 2.into();
+    assert_eq!(
+        call(c, url, token, retry_cue(&replaced, 603)).await.0,
+        StatusCode::CONFLICT
+    );
+    let mut mixed = request.clone();
+    mixed["cue"]["wait"]["show"] = (id + 1).into();
+    assert_eq!(
+        call(c, url, token, mixed).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
     let mut new = receivers(&tools, root, &addresses[..1], "reconnected");
+    sleep(Duration::from_millis(260)).await;
+    let retry_lab = Lab { url, ..lab };
+    let mut retry = Service(
+        retry_lab
+            .desktop(
+                desk,
+                "team::console::tests::native_team_retry_wakes_one_wait",
+            )
+            .env("ORANGE_RETRY_SHOW", id.to_string())
+            .env("ORANGE_RETRY_ROOM", f.room.to_string())
+            .env("ORANGE_RETRY_TICKET", ticket.to_string())
+            .spawn()
+            .unwrap(),
+    );
+    until(&mut retry, None).await;
     let resumed = wait_outputs(c, url, &f, &show, Some(original)).await;
+    let after = connection(&resumed, "out0");
+    assert!(after > original);
+    assert_eq!(call(c, url, token, request).await.0, StatusCode::CONFLICT);
+    let q=db.query("SELECT id,state,payload IS NULL,creator,expires<=clock_timestamp()+interval '4 seconds'
+        FROM os_live_cues WHERE schedule=$1 AND kind='retry_output' ORDER BY id DESC",&[&id]).await.unwrap();
+    assert_eq!(q.len(), 2);
+    assert_eq!(q[1].get::<_, i64>(0), earlier);
+    assert!(
+        q.iter()
+            .all(|row| row.get::<_, bool>(2) && row.get::<_, bool>(4))
+    );
+    let receipt = q[0].get::<_, i64>(0);
+    assert_eq!(q[0].get::<_, &str>(1), "accepted");
+    assert!(q[0].get::<_, bool>(2));
+    assert_eq!(q[0].get::<_, i64>(3), member["id"]);
     assert_eq!(connection(&resumed, "out1"), healthy);
     let recovered = wait(c, url, token, |p| {
         output(p, id).is_some_and(|e| e["resolution"] == "recovered")
@@ -365,6 +509,25 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         })
         .count();
     assert_eq!(audits, 2);
+    let retry_audits = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["action"] == "live_cue"
+                && e["subject"] == id
+                && e["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.contains("retry_output") && !d.contains("out0"))
+        })
+        .count();
+    assert_eq!(retry_audits, 2);
+    eprintln!(
+        "Team retry evidence {}",
+        json!({"receipt":receipt,"ticket":ticket,"first_receipt":earlier,"two_services":true,"concurrent_winners":1,"first_ack_still_down":true,"audits":retry_audits,"payload_cleared":true,
+        "old_connection":original,"new_connection":after,"unchanged_connection":healthy,"stale_rejected":true,"other_output_rejected":true,
+        "replacement_rejected":true,"mismatched_show_rejected":true,"viewer_denied":true,"foreign_denied":true,"replay_denied":true})
+    );
     let frames = scenes::decode(
         &tools,
         &root.join("first-1.flv"),

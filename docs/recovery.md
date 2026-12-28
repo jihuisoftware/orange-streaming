@@ -4,6 +4,8 @@ Orange Streaming 0.2.111 adds per-output checks for team shows after a [planned 
 
 ## During a show
 
+A failed destination can [retry immediately](team-retry.md) from the team console. Confirm progress on the new connection before collecting playback evidence.
+
 1. Open the team console and find the replacement generation under **接管核验**. Check the destination and canvas for each line.
 2. Watch on an independent receiver or the actual platform player. Look for content unique to this generation. If the old stream could still be buffered and you cannot tell which picture is playing, leave the recognition box clear.
 3. Select **记录实际观看结果** for that destination and choose the receiver, picture and sound separately. A silent protective scene can have a picture and no sound. An optional screenshot or recording stays on the operator's computer. Only its SHA-256 is submitted.

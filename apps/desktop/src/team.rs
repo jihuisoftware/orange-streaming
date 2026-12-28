@@ -159,6 +159,17 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             {
                 "素材音量、画面或执行节点已改变，请刷新中控后重试"
             }
+            StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY
+                if matches!(
+                    op,
+                    Action::LiveCue {
+                        cue: LiveCue::RetryOutput { .. },
+                        ..
+                    }
+                ) =>
+            {
+                "目标已重试或节点状态已变化，请核对最新线路状态"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }

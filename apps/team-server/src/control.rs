@@ -2,6 +2,7 @@ pub(crate) mod answers;
 mod media_fade;
 pub(crate) mod multiview;
 mod programme;
+mod retry;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
 use orange_program::team::{Console, CueRecord, LiveCue, SceneControl};
@@ -35,6 +36,9 @@ pub async fn enqueue(
     cue: &LiveCue,
 ) -> Api<i64> {
     let kind = match cue {
+        LiveCue::RetryOutput { wait } if wait.valid_for(id, generation, &wait.destination) => {
+            "retry_output"
+        }
         LiveCue::MediaFade { edit } if edit.valid() => "media_fade",
         LiveCue::Gesture { .. } => "gesture",
         LiveCue::Programme { .. } => "programme",
@@ -105,13 +109,16 @@ pub async fn enqueue(
     let switch = snap
         .get::<_, Option<&str>>(4)
         .and_then(|v| serde_json::from_str::<SceneControl>(v).ok());
-    if snap.get::<_, bool>(5) {
+    if snap.get::<_, bool>(5) && kind != "retry_output" {
         let pending:bool=tx.query_one("SELECT EXISTS(SELECT 1 FROM os_live_cues WHERE schedule=$1 AND generation=$2 AND kind='scene_switch' AND state IN ('queued','claimed'))",&[&id,&generation]).await.map_err(|_|DB)?.get(0);
         if pending || switch.is_some_and(|s| s.pending) {
             return Err(StatusCode::CONFLICT);
         }
     }
-    if let LiveCue::SwitchScene { expected, backup } = cue {
+    let mut retry_lifetime = None;
+    if let LiveCue::RetryOutput { wait } = cue {
+        retry_lifetime = Some(retry::admit(tx, id, generation, wait, &hash).await?);
+    } else if let LiveCue::SwitchScene { expected, backup } = cue {
         let current = switch.filter(|_| snap.get::<_, bool>(5)).ok_or(BAD)?;
         if current.revision != *expected
             || current.backup == *backup
@@ -210,6 +217,10 @@ pub async fn enqueue(
         .await
         .map_err(|_| DB)?
         .get(0);
+    if let Some(ms) = retry_lifetime {
+        tx.execute("UPDATE os_live_cues SET expires=least(expires,clock_timestamp()+$2::bigint*interval '1 millisecond') WHERE id=$1",
+            &[&n,&ms]).await.map_err(|_|DB)?;
+    }
     if let LiveCue::Review { turn, text } = cue {
         let turn = i64::try_from(*turn).map_err(|_| BAD)?;
         tx.execute(
@@ -220,6 +231,9 @@ pub async fn enqueue(
         .map_err(|_| DB)?;
     }
     let detail = match cue {
+        LiveCue::RetryOutput { wait } => {
+            format!("g{generation} · retry_output · wait {} · #{n}", wait.ticket)
+        }
         LiveCue::MediaFade { edit } => format!(
             "g{generation} · 素材音量 {}% · {} ms · v{} · #{}",
             edit.target, edit.fade_ms, edit.revision, n
@@ -258,7 +272,10 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
     let r = tx
         .query_opt(
             "SELECT s.attempts,CASE WHEN s.state='sending' THEN c.value::text END,
-        r.usage_rejected,r.usage_issue,u.outputs::text FROM os_schedules s
+        r.usage_rejected,r.usage_issue,u.outputs::text,
+        CASE WHEN s.state='sending' AND os_publisher_live(s.heartbeat,s.granted_at) AND s.ends>extract(epoch FROM clock_timestamp())
+            THEN floor(extract(epoch FROM clock_timestamp()-c.received_at)*1000)::bigint END
+        FROM os_schedules s
         LEFT JOIN os_control_status c ON c.schedule=s.id AND c.generation=s.attempts
         LEFT JOIN os_playout_runs r ON r.schedule=s.id AND r.generation=s.attempts
         LEFT JOIN os_usage_generations u ON u.schedule=r.schedule AND u.generation=r.generation
@@ -291,6 +308,8 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
             let mut entry = item.clone();
             if let Some(fields) = entry.as_object_mut() {
                 fields.remove("meter");
+                // The service constructs scoped offers from the live timer.
+                fields.remove("retry");
             }
             if let Ok(mut target) =
                 serde_json::from_value::<orange_program::viewing::Delivery>(entry)
@@ -300,6 +319,7 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
             }
         }
     }
+    retry::attach(tx, id, generation, &status, r.get(5), &mut delivery).await?;
     let programme = if status["programme"].is_null() {
         None
     } else {
@@ -467,17 +487,35 @@ pub async fn next(
                WHERE s.id=$1 AND m.id=$2 AND m.active AND m.role IN ('admin','operator') FOR SHARE OF m",
                &[&id,&author]).await?.is_some();
     }
+    // Never decode revoked payloads. Malformed or unsupported queued data
+    // must not bring down a publisher or be forwarded to the worker.
+    let cue = if active {
+        r.get::<_, Option<&str>>(1)
+            .and_then(|raw| serde_json::from_str::<LiveCue>(raw).ok())
+    } else {
+        None
+    };
+    let state = match &cue {
+        None if !active => "revoked",
+        None => "rejected",
+        Some(LiveCue::RetryOutput { wait }) if !retry::current(status, id, generation, wait) => {
+            "expired"
+        }
+        Some(_) => "claimed",
+    };
     tx.execute(
         "UPDATE os_live_cues SET state=$2,payload=NULL WHERE id=$1",
-        &[&receipt, &if active { "claimed" } else { "revoked" }],
+        &[&receipt, &state],
     )
     .await?;
-    if !active {
+    let Some(cue) = cue.filter(|_| state == "claimed") else {
         return Ok(None);
-    }
-    let cue: LiveCue = serde_json::from_str(r.get(1)).expect("validated operator cue");
+    };
     let key = format!("team-{receipt}");
     let command = match cue {
+        LiveCue::RetryOutput { wait } => {
+            json!({"command":"retry_output","id":wait.destination,"expected":wait.ticket})
+        }
         LiveCue::ReturnMedia { edit } => json!({"command":"team_return_media","edit":edit}),
         LiveCue::MediaFade { edit } => json!({"command":"team_media_fade","edit":edit}),
         LiveCue::Gesture { edit } => json!({"command":"presenter_gesture","edit":edit}),

@@ -11,6 +11,7 @@ fn controls(c: &Console) -> Option<Controls> {
 }
 mod programme;
 mod replies;
+mod retry;
 use eframe::egui;
 use orange_program::team::{Action, AudienceFeed, AudienceOp, Console, LiveCue, Show};
 
@@ -124,6 +125,9 @@ impl Panel {
         let c = self.current.as_ref()?;
         if c.generation != s.attempts {
             return Some(Action::Console { id: s.id });
+        }
+        if let Some(cue) = retry::show(ui, c, self.refreshed) {
+            return self.cue(s, status, cue);
         }
         crate::resources::live(ui, c.resources.as_ref());
         super::quality::live(ui, c.output_quality.as_ref(), &c.video_progress);
@@ -341,7 +345,7 @@ impl Panel {
                     operation,
                 });
             }
-            if let Some(interval) = self.media_fade.poll(c) {
+            if let Some(interval) = retry::poll(c).or_else(|| self.media_fade.poll(c)) {
                 ui.ctx().request_repaint_after(interval);
                 if ui.is_enabled() && self.refreshed.is_none_or(|t| t.elapsed() >= interval) {
                     return Some(Action::Console { id: s.id });
@@ -475,7 +479,8 @@ impl Panel {
             ));
         }
         if cue.is_none()
-            && let Some(interval) = gesture_poll(c)
+            && let Some(interval) = retry::poll(c)
+                .or_else(|| gesture_poll(c))
                 .or_else(|| self.media_fade.poll(c))
                 .or_else(|| self.programme.poll_after(c))
                 .or_else(|| {
@@ -1124,6 +1129,75 @@ mod tests {
             panic!("missing console")
         };
         verify(show, desk, &api);
+    }
+    #[test]
+    #[ignore = "requires the team retry exercise and a live publisher"]
+    fn native_team_retry_wakes_one_wait() {
+        use std::time::{Duration, Instant};
+        with_live_console("ORANGE_RETRY", |show, desk, api| {
+            let ticket: u64 = std::env::var("ORANGE_RETRY_TICKET")
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!(show.scene_digest.is_some() && !show.scene_host);
+            let lane = desk
+                .delivery
+                .iter()
+                .find(|t| t.destination == "out0")
+                .unwrap();
+            let offer = lane.retry.clone().expect("active ticket");
+            assert_eq!(ticket, offer.wait.ticket);
+            assert!(
+                desk.delivery
+                    .iter()
+                    .filter(|d| d.destination != "out0")
+                    .all(|d| d.retry.is_none())
+            );
+            let mut panel = Panel::default();
+            panel.set(desk);
+            let action = click(&mut panel, show, "立即重试").expect("retry action");
+            assert!(
+                matches!(&action,Action::LiveCue{generation:1,cue:LiveCue::RetryOutput{wait},..} if *wait==offer.wait)
+            );
+            let copy = serde_json::to_vec(&action).unwrap();
+            let started = Instant::now();
+            let Reply::CueQueued(queued) = api(action) else {
+                panic!("retry queue")
+            };
+            assert_eq!(queued.requests[0].kind, "retry_output");
+            assert!(
+                queued
+                    .delivery
+                    .iter()
+                    .all(|d| d.retry.as_ref().is_none_or(|r| r.wait != offer.wait))
+            );
+            let receipt = queued.requests[0].id;
+            // A dropped HTTP reply must allow replay with the same request ID.
+            let Reply::CueQueued(second) = api(serde_json::from_slice(&copy).unwrap()) else {
+                panic!("idempotent replay")
+            };
+            assert_eq!(second.requests[0].id, receipt);
+            loop {
+                let Reply::Console(updated) = api(Action::Console { id: show.id }) else {
+                    panic!("retry result")
+                };
+                let row = updated.requests.iter().find(|r| r.id == receipt).unwrap();
+                match row.state.as_str() {
+                    "accepted" => break,
+                    "queued" | "claimed" => {}
+                    state => panic!("publisher did not shorten the wait: {state}"),
+                }
+                assert!(started.elapsed() < Duration::from_secs(7));
+                std::thread::sleep(Duration::from_millis(65));
+            }
+            let ack_ms = started.elapsed().as_millis();
+            assert!(ack_ms < u128::from(offer.remaining_ms));
+            eprintln!(
+                "Team retry desk evidence {}",
+                serde_json::json!({"pointer":true,"idempotent":true,"host_free":true,
+                    "receipt":receipt,"ticket":ticket,"remaining_ms":offer.remaining_ms,"accepted_ms":ack_ms})
+            );
+        });
     }
     fn return_through_console(mute: bool) {
         with_live_console("ORANGE_FADE", |show, desk, api| {

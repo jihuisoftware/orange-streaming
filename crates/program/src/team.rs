@@ -6,6 +6,7 @@ pub mod preflight;
 pub mod programme;
 pub mod recovery;
 pub mod replies;
+pub mod retry;
 pub mod shortlist;
 pub mod transfer;
 pub mod versions;
@@ -424,6 +425,9 @@ pub enum Reply {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LiveCue {
+    RetryOutput {
+        wait: retry::Wait,
+    },
     /// Restore primary video and start the public media gain together.
     ReturnMedia {
         edit: media_fade::Edit,
