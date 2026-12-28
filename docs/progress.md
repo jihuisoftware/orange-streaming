@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.167 Retry a team output during backoff
+
+[Source 6cfa1f0](https://github.com/jihuisoftware/orange-streaming/commit/6cfa1f0fc3d66492941302d8521e2f8dd520978f) · [Operator and API guide](team-retry.md) · [Windows measurements and hashes](evidence/windows-0.2.167-team-retry.json)
+
+- Operators can skip one reconnect delay from a scheduled show's console. The offer belongs to a show, publisher generation, destination and timer. The service deducts the age of its status and the sender checks its own deadline. An older worker or supervisor continues automatic retries. The database stays at schema 25.
+- A host-free scene sent two layouts to local RTMP receivers. With one receiver down, two operators used different service instances to request the same retry. Only one request succeeded. The worker accepted that retry and the alert stayed open while the receiver was offline.
+- After one HTTP service stopped, the test restored the listener during a later delay. A desktop pointer click and a replay of the same request ID returned the same receipt. The desktop observed acceptance in 620 ms with an estimated 3269 ms remaining at the last reading. This measures command acknowledgement. The target changed from connection 2 to 3 and the alert subsequently recovered.
+- The unaffected output kept connection 1. FFmpeg decoded 396 video frames and 757760 mono samples at 48 kHz. Both distinct retries were audited and their queued payloads were cleared. The service refused attempts from a viewer or another team. It also rejected the wrong show, generation or output, as well as attempts to reuse an earlier wait.
+- Windows x64 passed 920 default Rust tests (284 ignored), 4 Node tests and 74 additional integration test executions. Checks included schema 24 and 25 upgrades, scene transfer and recovery, strict Windows and macOS cross-target Clippy, formatting and package verification.
+- The test used local receivers, temporary PostgreSQL and one computer. Remote playback, physical hardware, public accounts, long-duration and cross-machine recovery, signed installation and native macOS execution remain pending.
+
 ## 2026-12-28 · 0.2.166 Show incident timelines and offline review
 
 [Source d50580c](https://github.com/jihuisoftware/orange-streaming/commit/d50580c0b893c6e93a1e8dadbc8dcf64b6f41e5d) · [Review guide](alert-review.md) · [Windows measurements and hashes](evidence/windows-0.2.166-alert-review.json)
