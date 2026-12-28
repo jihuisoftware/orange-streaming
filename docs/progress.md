@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.169 Split a recording without stopping the programme
+
+[Source 3ee239f](https://github.com/jihuisoftware/orange-streaming/commit/3ee239f3b66c078a320cf220863bd6c229fd038b) · [Recording controls and checks](manual-recording-split.md) · [Windows measurements and hashes](evidence/windows-0.2.169-manual-split.json)
+
+- The studio and Windows room controls can start a new file at the next eligible video keyframe. The current file continues receiving video and late audio. The operator may cancel before that frame enters the queue. Rolling retention requires separate confirmation. A timer rollover already in the queue wins without opening an extra file.
+- The 25 fps FLV and 30 fps MP4 runs each created three files and preserved the recording run, monitor and output connection. FFmpeg decoded every part independently. All 308 AVC and 526 AAC packet hashes matched the continuous local receivers in order. Across 4 joins the largest deviation from nominal AAC packet spacing was 0.667 ms. Bookmarks remained attached to their original files.
+- With a three-second external keyframe interval, the recorder was still waiting at 1640 ms. The two files decoded to 75 and 35 frames. The studio pointer test saved two files without publishing. The [Windows room test](https://github.com/jihuisoftware/orange-streaming/commit/3ce418ee1e63b1d8bcb9fd0827ae9c22991f87cd) rejected a repeated request and decoded 50 and 24 frames from the two MP4 files. The two receiver files each contained 74 frames and both connections stayed open.
+- The initial unoptimized fault test reached 143 queued packets and timed out before the warning. Repeating the same test with the documented optimized packaging profile reached 192 packets during a 3500 ms stall. Each receiver decoded 616 frames. The six recording runs included redirection, a simulated reserve breach, partial writes and a healthy restart. 13 complete files and 2 recovery copies decoded.
+- Windows x64 passed 935 default Rust tests (290 ignored), 4 Node tests and 87 additional integration test executions. Formatting, strict Windows and macOS cross-target Clippy, portable file verification and node package checks passed.
+- These tests use local processes, synthetic media and injected storage faults. Physical storage failure, devices, public accounts, prolonged cross-machine operation, signed installation and native macOS execution remain pending.
+
 ## 2026-12-28 · 0.2.168 Custom color transitions and a five-step demo
 
 [Source 499486a](https://github.com/jihuisoftware/orange-streaming/commit/499486ab134fbca37bb51ada52d076fb5510298a) · [Rehearsal and reproduction](transition-rehearsal.md#try-the-color-transitions) · [Sample playlist](../assets/templates/ColorTour.orange-playlist) · [Windows measurements and hashes](evidence/windows-0.2.168-color-transitions.json)
