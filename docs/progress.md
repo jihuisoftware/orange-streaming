@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.165 Team alerts and incident acknowledgement
+
+[Source 97a5c27](https://github.com/jihuisoftware/orange-streaming/commit/97a5c27c6f1cbea6e8f9e30f4b6649dd1e6fe4a5) · [Operator workflow and upgrade notes](team-alerts.md) · [Windows measurements and hashes](evidence/windows-0.2.165-team-alerts.json)
+
+- The team service monitors scheduled shows even when the desktop is closed. It records late starts, lost nodes, target interruptions, video and status delays, protected input loss and terminal failures. The workspace separates unread alerts, active problems and the complete history. Acknowledging an occurrence records the member and time without changing playback.
+- The temporary PostgreSQL installation upgraded from schema 24 to 25 and retained its previous room and a due schedule. A completed show from before migration generated no retrospective alert. Deployment requires a backup and matching versions. In a separate mixed-version test, two 0.2.153 supervisors started before the migration and kept the old media return behaviour through a transfer.
+- The live exercise stopped one of two local RTMP receivers before opening the inbox. An operator acknowledged the problem with the pointer. Two service instances agreed on its ID. A replacement listener restored the target. The next interruption needed a new acknowledgement. Stopping the show while the second incident was open recorded an end without claiming recovery.
+- The healthy receiver kept its original connection. FFmpeg decoded 234 green frames and 446464 mono samples at 48 kHz. The tone remained audible in every checked half-second interval. Competing acknowledgements yielded one winner and 2 audit entries across the two incidents. Viewer writes, a foreign team and a revoked member were denied.
+- Separate synthetic database inputs checked stale status, generation replacement and protected input and video recovery. With 131 additional terminal records, the API returned 139 unique occurrences across 5 pages. Upgrade regressions included membership, billing integrity, backup and restore and comment moderation.
+- Windows x64 passed 908 default Rust tests (283 ignored), 4 Node tests and 73 additional integration test executions. Formatting, strict Windows and Mac cross-target Clippy and package verification passed.
+- The service samples periodically and can miss transient events between observations. All trials here used disposable databases and local processes. Public channels, physical devices and nodes, prolonged use, signing, installation and native macOS execution remain open.
+
 ## 2026-12-28 · 0.2.164 Team multiview and generation-safe standby
 
 [Source 2bb84c5](https://github.com/jihuisoftware/orange-streaming/commit/2bb84c59e3ed0ff8247d8630bdc2f4279bb21563) · [Operator guide and reproduction](team-multiview.md) · [Windows measurements and hashes](evidence/windows-0.2.164-team-multiview.json)
