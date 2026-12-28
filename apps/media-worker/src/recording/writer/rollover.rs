@@ -19,11 +19,16 @@ fn frame(t: u32) -> Item {
             audio: Some(Bytes::from_static(&[0xaf, 0, 0x11, 0x88])),
             metadata: None,
         })),
+        None,
     )
 }
 
 fn audio(t: u32) -> Item {
-    Item::Media(Message::Audio(t, Bytes::from_static(&[0xaf, 1, 1])), None)
+    Item::Media(
+        Message::Audio(t, Bytes::from_static(&[0xaf, 1, 1])),
+        None,
+        None,
+    )
 }
 
 fn failure(dir: &std::path::Path, packets: Vec<Item>, keep_recent: Option<u16>) -> Vec<PathBuf> {
@@ -106,7 +111,7 @@ fn partial_write_does_not_prevent_the_other_file_from_being_indexed() {
 fn malformed_next_keyframe_preserves_previous_segment() {
     let tmp = tempfile::tempdir().unwrap();
     let mut next = frame(2000);
-    if let Item::Media(Message::Video(_, ref mut payload), _) = next {
+    if let Item::Media(Message::Video(_, ref mut payload), _, _) = next {
         *payload = Bytes::from_static(&[0x17, 1, 0, 0, 0, 0, 0, 0, 16]);
     }
     let files = failure(tmp.path(), vec![frame(0), audio(21), next], None);
@@ -118,7 +123,11 @@ fn malformed_next_keyframe_preserves_previous_segment() {
 #[test]
 fn malformed_trailing_audio_preserves_new_segment() {
     let tmp = tempfile::tempdir().unwrap();
-    let late = Item::Media(Message::Audio(1999, Bytes::from_static(&[0xaf, 1])), None);
+    let late = Item::Media(
+        Message::Audio(1999, Bytes::from_static(&[0xaf, 1])),
+        None,
+        None,
+    );
     let files = failure(
         tmp.path(),
         vec![frame(0), audio(21), frame(2000), late],
@@ -134,7 +143,7 @@ fn malformed_trailing_audio_preserves_new_segment() {
 fn failed_open_does_not_expire_a_previous_recording() {
     let tmp = tempfile::tempdir().unwrap();
     let mut bad = frame(4000);
-    if let Item::Media(_, Some(ref mut headers)) = bad {
+    if let Item::Media(_, Some(ref mut headers), _) = bad {
         headers.video = Some(Bytes::from_static(&[0x17, 0]));
     }
     let files = failure(

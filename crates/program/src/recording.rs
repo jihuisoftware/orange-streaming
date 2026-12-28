@@ -5,6 +5,7 @@ use std::path::PathBuf;
 pub mod avc;
 pub mod mp4;
 pub mod recovery;
+pub mod split;
 pub const MIN_RESERVE_MIB: u32 = 32;
 pub const MAX_RESERVE_MIB: u32 = 1024 * 1024;
 pub const MIB: u64 = 1024 * 1024;

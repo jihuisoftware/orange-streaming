@@ -426,6 +426,7 @@ fn stalled_writer_has_a_hard_limit_and_does_not_block_other_subscribers() {
 
 #[cfg(windows)]
 mod pressure;
+mod split;
 
 #[test]
 fn stale_confirmation_cannot_stop_a_new_recording_in_the_same_room() {

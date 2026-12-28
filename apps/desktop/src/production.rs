@@ -21,6 +21,7 @@ pub(crate) mod playlist;
 pub(crate) mod preload;
 mod publication;
 mod record_live;
+pub(crate) mod record_split;
 mod rehearsal;
 #[cfg(windows)]
 mod saved_targets;
@@ -1252,6 +1253,14 @@ impl Panel {
                 }
                 if let Some(e)=rec["error"].as_str(){ui.colored_label(ui.visuals().error_fg_color,e);}
             });
+            if let Some(edit) = record_split::show(
+                ui,
+                s["session_id"].as_str(),
+                rec,
+                !self.ending && !run.stopping(),
+            ) {
+                run.send(json!({"command":"split_recording","edit":edit}));
+            }
             if let Some(mark) = self.marks.show(
                 ui,
                 s["session_id"].as_str(),

@@ -4,6 +4,8 @@ use orange_program::recording::recovery;
 
 #[path = "highlight.rs"]
 mod highlight;
+#[path = "manual_split.rs"]
+mod manual_split;
 
 fn exe() -> PathBuf {
     std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")

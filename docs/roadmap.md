@@ -314,6 +314,8 @@
 
 **0.2.168** · [Color transitions](transition-rehearsal.md#try-the-color-transitions) run on the same sample clock as existing fades. The studio can rehearse both layouts, apply exact sRGB colors to manual takes, automatic takes or individual playlist entries. Existing scene packages remain readable.
 
+**0.2.169** · [Manual recording splits](manual-recording-split.md) use the recorder's existing keyframe and delayed audio handling. The operator can cancel a pending request until the next usable keyframe enters the queue. A rollover already underway takes precedence.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

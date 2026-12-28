@@ -34,6 +34,49 @@ fn signed_addresses_preserve_private_bytes_and_reject_ambiguous_keys() {
 }
 
 #[test]
+#[ignore = "packaged worker and disposable recording-only studio"]
+fn operator_splits_the_current_recording_without_stopping_the_programme() {
+    let (dir, mut editor, mut panel) = prepare("split-recording");
+    panel.open = true;
+    panel.recording.as_mut().unwrap().segment_seconds = 60;
+    begin(&mut panel, &editor);
+    let before = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["ready"] == true
+            && s["recording"]["segment_video_ms"].as_u64().unwrap_or(0) >= 400
+    });
+    let ctx = egui::Context::default();
+    click(&ctx, &mut panel, &mut editor, "新建录像分段");
+    let after = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["phase"] == "complete"
+            && s["recording"]["segment_video_ms"].as_u64().unwrap_or(0) > 500
+    });
+    assert_eq!(after["recording"]["state"], "recording");
+    assert_eq!(after["recording"]["parts"], 2);
+    assert_eq!(after["recording"]["run"], before["recording"]["run"]);
+    assert_eq!(after["session_id"], before["session_id"]);
+    assert_eq!(
+        after["recording"]["monitor_epoch"],
+        before["recording"]["monitor_epoch"]
+    );
+    assert_ne!(after["recording"]["path"], before["recording"]["path"]);
+    assert_eq!(after["scene"]["version"], before["scene"]["version"]);
+    stop(&mut panel);
+    assert_eq!(movies(&dir).len(), 2);
+    let log = orange_sessions::record(
+        &background::root(),
+        1,
+        before["session_id"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert!(log.recordings.len() == 2 && log.recordings.iter().all(|r| r.complete));
+    println!(
+        "Split button evidence {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"recording_only":true,"pointer":true,
+        "same_session":true,"same_run":true,"files":2,"durations_ms":log.recordings.iter().map(|r|r.duration_ms).collect::<Vec<_>>()})
+    );
+}
+
+#[test]
 #[ignore = "packaged worker and local FFmpeg receiver, no platform"]
 fn button_skips_one_backoff_without_changing_recording() {
     let (dir, mut editor, mut panel) = prepare("manual-retry");

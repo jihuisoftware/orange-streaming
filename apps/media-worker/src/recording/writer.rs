@@ -1,6 +1,7 @@
 //! Both containers share the same segment clock, space checks, recovery
 //! boundaries and journal. Never copy external metadata or publishing keys.
 use super::{Fault, Headers, Issue, Item, Message, Recording, Shared};
+use orange_program::recording::split::Phase;
 use orange_program::recording::{Container, mp4::Mux};
 use orange_sessions::RecordingFile;
 use std::{
@@ -130,6 +131,21 @@ impl Part {
         self.bytes += buf.len() as u64;
         Ok(())
     }
+    fn finish_previous(
+        self,
+        spec: &Recording,
+        shared: &Shared,
+        retained: &mut std::collections::VecDeque<Self>,
+    ) -> Result<()> {
+        self.finish(spec, shared, retained)?;
+        let mut p = shared.progress.lock().unwrap();
+        if p.split.phase == Phase::Sealing {
+            p.split.phase = Phase::Complete;
+            drop(p);
+            shared.event("recording_split_complete");
+        }
+        Ok(())
+    }
     fn finish(
         mut self,
         spec: &Recording,
@@ -235,8 +251,14 @@ fn run_with_space(
     if let Err(issue) = result {
         shared.fail(issue);
     }
-    for pending in [segments.draining, segments.active].into_iter().flatten() {
-        if let Err(issue) = pending.finish(spec, shared, &mut segments.retained) {
+    for (previous, pending) in [(true, segments.draining), (false, segments.active)] {
+        let Some(pending) = pending else { continue };
+        let closed = if previous {
+            pending.finish_previous(spec, shared, &mut segments.retained)
+        } else {
+            pending.finish(spec, shared, &mut segments.retained)
+        };
+        if let Err(issue) = closed {
             shared.fail(issue);
             result = result.and(Err(issue));
         }
@@ -266,7 +288,7 @@ fn write_packets(
         // Consume replayed packets in order before the following boundary.
         // They use the same mux, rollover logic, error and space checks.
         let (item, queued) = if let Some(packet) = final_audio.next() {
-            (Item::Media(packet, None), false)
+            (Item::Media(packet, None, None), false)
         } else if let Ok(next) = rx.recv() {
             (next, true)
         } else {
@@ -288,10 +310,10 @@ fn write_packets(
             }
             continue;
         }
-        let Item::Media(msg, headers) = item else {
+        let Item::Media(msg, headers, split) = item else {
             shared.progress.lock().unwrap().writing = false;
             if let Some(old) = draining.take() {
-                old.finish(spec, shared, retained)?;
+                old.finish_previous(spec, shared, retained)?;
             }
             if let Some(old) = part.take() {
                 old.finish(spec, shared, retained)?;
@@ -323,17 +345,19 @@ fn write_packets(
             since_check = 0;
         }
         buf.clear();
+        let manual = split == Some(sequence) && part.is_some();
         if let Some(h) = headers
             && h.audio.is_some()
             && h.video.is_some()
             && part.as_ref().is_none_or(|p| {
-                ts.wrapping_sub(p.origin) >= spec.segment_seconds * 1000
+                manual
+                    || ts.wrapping_sub(p.origin) >= spec.segment_seconds * 1000
                     || p.config.video != h.video
                     || p.config.audio != h.audio
             })
         {
             if let Some(old) = draining.take() {
-                old.finish(spec, shared, retained)?;
+                old.finish_previous(spec, shared, retained)?;
             }
             sequence += 1;
             let next = Part::open(spec, ts, &h, sequence, &mut buf)?;
@@ -383,12 +407,18 @@ fn write_packets(
             shared.event("recording_started");
         }
         let mut p = shared.progress.lock().unwrap();
+        let superseded =
+            first && !manual && matches!(p.split.phase, Phase::Waiting | Phase::Queued);
         if first {
             p.path = Some(current.path.clone());
+            p.new_part(sequence, manual);
             p.parts = sequence;
             p.latest_video_ms = None;
             p.latest_video_at = None;
             p.writing = true;
+        }
+        if kind == 8 && !trailing_audio {
+            p.has_audio = true;
         }
         if kind == 9 {
             // Late AAC can still belong to the preceding file. Only the
@@ -406,6 +436,9 @@ fn write_packets(
         p.bytes += buf.len() as u64;
         p.duration_ms += u64::from(current.duration - previous);
         drop(p);
+        if superseded {
+            shared.event("recording_split_superseded");
+        }
         if first || previous / 1000 != current.duration / 1000 {
             shared.report(false);
         }
@@ -416,7 +449,7 @@ fn write_packets(
             && !trailing_audio
             && let Some(old) = draining.take()
         {
-            old.finish(spec, shared, retained)?;
+            old.finish_previous(spec, shared, retained)?;
         }
     }
     Ok(())
@@ -452,6 +485,7 @@ mod tests {
                     audio: Some(Bytes::from_static(&[0xaf, 0, 0x11, 0x88])),
                     metadata: None,
                 })),
+                None,
             );
             shared.queued_bytes.fetch_add(msg.size(), Ordering::Relaxed);
             shared.queued_packets.fetch_add(1, Ordering::Relaxed);

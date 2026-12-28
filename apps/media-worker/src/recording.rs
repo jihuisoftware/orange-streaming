@@ -2,6 +2,7 @@
 //! than dropping individual dependent frames or blocking the RTMP senders.
 mod marks;
 mod replay;
+mod split;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -29,7 +30,7 @@ const MAX_PACKETS: usize = 192;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 enum Item {
-    Media(Message, Option<Box<Headers>>),
+    Media(Message, Option<Box<Headers>>, Option<u32>),
     AudioTail(RecordingTail),
     Pause,
     Boundary,
@@ -38,7 +39,7 @@ impl Item {
     fn size(&self) -> usize {
         match self {
             Self::AudioTail(tail) => tail.size(),
-            Self::Media(Message::Video(_, p) | Message::Audio(_, p), headers) => {
+            Self::Media(Message::Video(_, p) | Message::Audio(_, p), headers, _) => {
                 p.len()
                     + headers.as_ref().map_or(0, |h| {
                         h.video.as_ref().map_or(0, |v| v.len())
@@ -84,6 +85,8 @@ impl Issue {
 }
 #[derive(Default)]
 struct Progress {
+    split: orange_program::recording::split::Status,
+    has_audio: bool,
     // A pause stops admission immediately, but only the writer can
     // acknowledge that all earlier data and both parts have been sealed.
     pending_pauses: usize,
@@ -168,6 +171,9 @@ impl Shared {
         let mut p = self.progress.lock().unwrap();
         if p.failure.is_none() {
             p.failure = Some(reason);
+            if p.split.busy() {
+                p.split.phase = orange_program::recording::split::Phase::Failed;
+            }
             p.writing = false;
             drop(p);
             self.event("recording_failed");
@@ -188,6 +194,7 @@ struct Job {
 }
 impl Job {
     fn boundary(&mut self) {
+        self.cancel_wait();
         self.monitor_epoch = self.monitor_epoch.saturating_add(1);
         self.replay.reset();
         self.shared.progress.lock().unwrap().pending_boundaries += 1;
@@ -270,6 +277,7 @@ impl Job {
         });
         json!({"state":state, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
+             "split":p.split_status(state=="recording"),
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
@@ -431,7 +439,12 @@ impl Recorder {
                     audio: headers.audio.clone(),
                 })
             });
-            job.enqueue(Item::Media(msg.clone(), snapshot));
+            let split = if key && headers.audio.is_some() && headers.video.is_some() {
+                job.shared.progress.lock().unwrap().claim_split()
+            } else {
+                None
+            };
+            job.enqueue(Item::Media(msg.clone(), snapshot, split));
             if job.tx.is_some() {
                 job.replay.push(headers, msg, key);
             } else {
@@ -473,6 +486,7 @@ impl Recorder {
             job.monitor_epoch = job.monitor_epoch.saturating_add(1);
             job.paused = paused;
             if paused {
+                job.cancel_wait();
                 job.replay.reset();
                 job.shared.progress.lock().unwrap().pending_pauses += 1;
                 job.finish_audio();
@@ -583,6 +597,7 @@ impl Recorder {
     // shutdown. Never synthesize an extra tail for an encoder failure.
     pub fn stop(&self) {
         if let Some(job) = self.job.lock().unwrap().as_mut() {
+            job.cancel_wait();
             job.tail = Default::default();
             job.replay.disable();
             job.tx = None;
@@ -592,6 +607,7 @@ impl Recorder {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
         if let Some(job) = job.as_mut() {
+            job.cancel_wait();
             job.finish_audio();
             job.replay.disable();
             job.tx = None;
@@ -603,6 +619,7 @@ impl Recorder {
         let job = self.job.lock().unwrap().take();
         let retiring = self.retiring.lock().unwrap().take();
         for mut job in [job, retiring].into_iter().flatten() {
+            job.cancel_wait();
             job.tx = None;
             if job.thread.join().is_err() || job.shared.progress.lock().unwrap().failure.is_some() {
                 complete = false;

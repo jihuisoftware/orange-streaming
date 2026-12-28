@@ -4,6 +4,8 @@ Orange Streaming 0.2.117 finishes the final AAC packets of local programmes on m
 
 ## During a show
 
+To put the next chapter into a new file while the recorder keeps running, use [manual split](manual-recording-split.md). The recorder still routes delayed AAC packets by timestamp.
+
 - To close all outputs, use **结束本场** and allow the worker to finish. Wait until the recording is closed before copying or moving it.
 - To keep the live stream going, pause or stop the recorder itself. Pausing stops new recording input immediately. During **正在暂停，保存末段** the writer is finishing the current file. The worker reports `paused` only after the writer has sealed it. Resume starts a new file on a usable keyframe. Check the recording state before relying on the new file.
 - The recording and stream can use different mixes. Verify the recording column when a source must stay local. The final packets follow the recording's own audio selection.
@@ -27,7 +29,7 @@ Use Windows with FFmpeg, FFprobe and a matched portable build. The test uses syn
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.168/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.169/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- routing::boundary::live_pause_stop_restart routing::boundary::recording_only_scene --ignored --test-threads=1 --nocapture
 ```
 

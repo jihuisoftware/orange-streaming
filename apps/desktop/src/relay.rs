@@ -79,6 +79,7 @@ enum Action {
     SetLevels(u64, Levels),
     StartRecording(Recording, Option<u64>),
     PauseRecording(bool, Option<u64>),
+    SplitRecording(orange_program::recording::split::Request),
     StopRecording(Option<u64>),
     MarkRecording(orange_sessions::marks::Request),
     InstantReplay(orange_sessions::clips::Request),
@@ -565,6 +566,7 @@ impl Manager {
                 json!({"command":"pause_recording","paused":paused})
             }
             Action::StopRecording(_) => json!({"command":"stop_recording"}),
+            Action::SplitRecording(edit) => json!({"command":"split_recording","edit":edit}),
             Action::MarkRecording(mark) => json!({"command":"mark_recording","mark":mark}),
             Action::InstantReplay(edit) => json!({"command":"instant_replay","edit":edit}),
             Action::TakeScene(version, scene, transition) => {

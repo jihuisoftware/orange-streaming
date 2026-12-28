@@ -257,6 +257,16 @@ impl Panel {
                     ui.weak("可在下方重新选择目录并开始录制，新录像将从关键帧开始。");
                 }
             }
+            if let Some(edit) = crate::production::record_split::show(
+                ui,
+                s.session_id.as_deref(),
+                r,
+                !busy
+                    && action.is_none()
+                    && s.received.elapsed() < std::time::Duration::from_secs(3),
+            ) {
+                action = Some(Action::SplitRecording(edit));
+            }
             if let Some(mark) = self.marks.show(
                 ui,
                 s.session_id.as_deref(),

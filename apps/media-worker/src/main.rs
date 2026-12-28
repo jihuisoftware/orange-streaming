@@ -149,6 +149,9 @@ enum Command {
         expected_run: Option<u64>,
         recording: orange_program::recording::Recording,
     },
+    SplitRecording {
+        edit: orange_program::recording::split::Request,
+    },
     PauseRecording {
         paused: bool,
         #[serde(default)]
@@ -794,6 +797,10 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
+        Command::SplitRecording { edit } => match room.recorder.split(edit) {
+            Ok(revision) => serde_json::json!({"split_revision":revision}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
         Command::PauseRecording {
             paused,
             expected_run,
