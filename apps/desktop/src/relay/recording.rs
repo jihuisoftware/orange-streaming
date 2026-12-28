@@ -468,6 +468,126 @@ mod tests {
         assert_eq!(relay.inputs[0].key, "private");
         assert!(store.saved_destinations().unwrap().is_none());
     }
+    /// Drive the room-specific action adapter as well as the shared widget.
+    /// Both publishers and the local file must survive a stale second click.
+    #[test]
+    #[ignore = "packaged Windows worker and two local FFmpeg receivers"]
+    fn windows_room_splits_only_the_recorder_and_rejects_a_stale_click() {
+        use crate::{
+            production::tests::{finish, path},
+            relay::{
+                Scene,
+                live_tests::{click, local_scene, manager},
+            },
+        };
+        use std::{fs, path::Path, process::Command};
+        let dir = path("ORANGE_OUTPUT_TEST_HOME").join("room-split");
+        fs::create_dir(&dir).unwrap();
+        let manager = manager();
+        let mut scene = Scene::new(1, "Local split check".into());
+        scene.add(orange_program::scene::Input::Pattern).unwrap();
+        scene.tone = true;
+        scene.validate().unwrap();
+        let (mut run, mut sinks, before) = local_scene(&manager, &dir, 1, 1, scene, true);
+        assert!(before.recording["split"]["ready"] == true);
+        let ctx = egui::Context::default();
+        let mut panel = Panel::default();
+        let Some(Action::SplitRecording(request)) = click("新建录像分段", |events| {
+            let mut choice = None;
+            let frame = ctx.run(
+                egui::RawInput {
+                    focused: true,
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1050., 820.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .show(ctx, |ui| choice = panel.controls(ui, &before, true, false));
+                },
+            );
+            (frame, choice)
+        }) else {
+            panic!("missing room split action")
+        };
+        run.send(Action::SplitRecording(request)).unwrap();
+        let after = run.wait(|s| {
+            assert_ne!(s.recording["state"], "failed");
+            s.recording["split"]["phase"] == "complete"
+                && s.recording["segment_video_ms"]
+                    .as_u64()
+                    .is_some_and(|t| t >= 850)
+        });
+        assert_eq!(after.recording["run"], before.recording["run"]);
+        assert_eq!(after.recording["parts"], 2);
+        assert_eq!(
+            before.recording["monitor_epoch"],
+            after.recording["monitor_epoch"]
+        );
+        assert!(run.send(Action::SplitRecording(request)).is_err());
+        let final_view = run.snapshot();
+        assert_eq!(final_view.destinations.len(), 2);
+        for output in &before.destinations {
+            let same = final_view
+                .destinations
+                .iter()
+                .find(|lane| lane.destination == output.destination)
+                .unwrap();
+            assert_eq!(same.current(0), Some(output.connection));
+            assert!(same.media_bytes > output.media_bytes);
+        }
+        run.send(Action::Stop).unwrap();
+        for sink in &mut sinks {
+            finish(sink);
+        }
+        let record =
+            orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
+        run.1.clear();
+        assert_eq!(record.recording_runs.len(), 1);
+        assert_eq!(record.recordings.len(), 2);
+        let decode = |file: &Path| {
+            let output = Command::new(path("FFMPEG_BIN").join("ffmpeg.exe"))
+                .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+                .arg(file)
+                .args([
+                    "-an",
+                    "-vf",
+                    "scale=16:16",
+                    "-fps_mode",
+                    "passthrough",
+                    "-pix_fmt",
+                    "gray",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ])
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout.len() % 256, 0);
+            output.stdout.len() / 256
+        };
+        let parts = record
+            .recordings
+            .iter()
+            .map(|r| {
+                assert!(r.complete && !r.expired);
+                decode(Path::new(&r.path))
+            })
+            .collect::<Vec<_>>();
+        let streams = ["one.flv", "two.flv"].map(|name| decode(&dir.join(name)));
+        assert!(parts.iter().all(|&n| n >= 20));
+        assert!(streams.iter().all(|&n| n >= 40));
+        eprintln!(
+            "Room split evidence {}",
+            serde_json::json!({"version":env!("CARGO_PKG_VERSION"),
+            "parts":parts,"streams":streams,"connections_kept":true,"stale_refused":true,"single_run":true,"pointer":true})
+        );
+    }
+
     #[test]
     fn record_only_disables_network_and_requires_a_directory() {
         let mut p = Panel::default();
