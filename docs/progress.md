@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.166 Show incident timelines and offline review
+
+[Source d50580c](https://github.com/jihuisoftware/orange-streaming/commit/d50580c0b893c6e93a1e8dadbc8dcf64b6f41e5d) · [Review guide](alert-review.md) · [Windows measurements and hashes](evidence/windows-0.2.166-alert-review.json)
+
+- The alert inbox and schedule history now open a timeline for one show. Selecting an interval jumps to the first relevant incident. The desktop shows the acknowledgement, outcome, node and matching output quality. An export saves the same snapshot under a new filename. The service remains on schema 25.
+- One of two local RTMP receivers was stopped twice. The first incident recovered and the second closed at show end. The final report covered 6518 ms with a longest acknowledgement delay of 2146 ms. The affected output recorded 3 retries for the generation. The healthy receiver kept its connection and FFmpeg decoded 235 frames and 448512 mono samples.
+- An active viewer could download the 620-byte final export. The offline command reproduced the summary and rejected a truncated copy. A foreign show and a revoked member could not be used for download. The desktop refused to overwrite the first export.
+- Four incidents from synthetic node and status inputs covered 27222 ms after merging overlaps, compared with 30259 ms summed separately. Adding 70 intervals inside that coverage preserved its duration. Seeking out of sequence returned 74 distinct records across 3 pages. A separate 96-record desktop test used pointer events to select a later interval and the newest alert.
+- Windows x64 passed 915 default Rust tests (283 ignored), 4 Node tests and 73 additional integration test executions. Checks included upgrades from 0.2.164 and 0.2.165, previous-node compatibility, formatting, strict Windows and macOS cross-target Clippy and package verification.
+- Alert windows describe sampled service state. They cannot establish viewer downtime or billing. Tests here used local receivers and temporary databases. Physical devices and hosts, public accounts, endurance, signed installation and native macOS execution remain pending.
+
 ## 2026-12-28 · 0.2.165 Team alerts and incident acknowledgement
 
 [Source 97a5c27](https://github.com/jihuisoftware/orange-streaming/commit/97a5c27c6f1cbea6e8f9e30f4b6649dd1e6fe4a5) · [Operator workflow and upgrade notes](team-alerts.md) · [Windows measurements and hashes](evidence/windows-0.2.165-team-alerts.json)
