@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-28 · 0.2.168 Custom color transitions and a five-step demo
+
+[Source 499486a](https://github.com/jihuisoftware/orange-streaming/commit/499486ab134fbca37bb51ada52d076fb5510298a) · [Rehearsal and reproduction](transition-rehearsal.md#try-the-color-transitions) · [Sample playlist](../assets/templates/ColorTour.orange-playlist) · [Windows measurements and hashes](evidence/windows-0.2.168-color-transitions.json)
+
+- The studio and Windows room controls can fade through an exact sRGB color, sweep left or right with an accent stripe or reveal the incoming picture through a diamond. The shared painter handles fractional pixel boundaries without allocating a third full image. Rehearsal pauses on a visible frame for color edits. The new effects require playlist format 4 and reader 0.2.168. The earlier playlist formats and scene files remain supported.
+- In a recording-only studio test, pointer input filled an empty playlist using two local scenes, saved it, reviewed it and confirmed playback. The five recorded takes matched the saved palette and order. The initial cut was immediate. Each subsequent transition occupied 38,400 samples and each hold after a completed take lasted 96,000 samples at 48 kHz. Playback finished with the recording still active.
+- FFmpeg decoded 936 frames in total across the portrait recordings and four loopback receiver files at 25 and 30 fps. The test checked 533,334 color samples including 4,358 on the leading stripe. The portrait receiver and recorder had identical compressed video payloads. In 72 audio windows the largest shared-tone amplitude deviation from unity was 0.31%. The original transition exercises also passed.
+- The first dense grid run encountered a channel difference of 12 after encoding and failed its initial strict below-12 threshold. For the new effects the test now measures both the distribution and individual outliers. In the packaged run the largest difference was 12, the highest 99th percentile was 6 and the largest per-frame mean was 2.337 on a 0–255 scale. 8 of 1,600,002 channel samples differed by at least 12. The evidence records limits and coverage exclusions. Unit tests check subpixel geometry independently before encoding.
+- Windows x64 passed 929 default Rust tests (286 ignored), 4 Node tests and 79 additional integration test executions. Formatting, strict Windows and macOS cross-target Clippy, portable and node package verification passed.
+- These checks used synthetic images and tones, local recordings and loopback receivers. Native macOS, physical devices and hosts, public accounts, endurance, cross-machine recovery and signed installation remain pending.
+
 ## 2026-12-28 · 0.2.167 Retry a team output during backoff
 
 [Source 6cfa1f0](https://github.com/jihuisoftware/orange-streaming/commit/6cfa1f0fc3d66492941302d8521e2f8dd520978f) · [Operator and API guide](team-retry.md) · [Windows measurements and hashes](evidence/windows-0.2.167-team-retry.json)
