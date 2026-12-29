@@ -132,3 +132,25 @@ fn trial_only_writes_to_fresh_paths_and_rejects_unexpected_arguments() {
     );
     assert_eq!(root.path().read_dir().unwrap().count(), 2);
 }
+
+#[test]
+fn dual_cli_requires_fresh_paths_for_all_three_samples() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("test.json");
+    for canvas in [Canvas::Landscape, Canvas::Portrait] {
+        let other = received_path(&path, canvas);
+        fs::write(&other, b"existing").unwrap();
+        assert!(
+            cli([
+                path.clone().into_os_string(),
+                "--dual-loopback".into(),
+                "--keep-sample".into()
+            ]
+            .into_iter())
+            .is_err()
+        );
+        assert_eq!(fs::read(&other).unwrap(), b"existing");
+        assert!(!path.exists() && !path.with_extension("mp4").exists());
+        fs::remove_file(other).unwrap();
+    }
+}

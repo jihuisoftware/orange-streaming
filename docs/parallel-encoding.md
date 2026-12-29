@@ -2,6 +2,8 @@
 
 When a generated session needs more than one encoded picture, each native video encoder runs on a dedicated thread. A clean recording can have a separate encoder on the same canvas. Windows hardware publishing keeps its existing scheduling policy. Destinations using the same picture still share one encoder. A single software picture needs no additional encoding thread.
 
+Try the [dual-output check](dual-trial.md) before a show to exercise both encoders, two local receivers and an independent recording without using a platform account.
+
 ## Reading the live panel
 
 Open **逐帧耗时** in the studio outputs or the local room controls. It shows the frame budget, the number of frames exceeding it, mean stage times, and the timestamp and breakdown of the slowest frame so far. These values follow the programme clock and reset with a new session. Frame work excludes waiting for the next tick. At 25 fps the budget is 40 ms. At 30 fps it is about 33.33 ms.

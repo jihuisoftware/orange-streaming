@@ -114,6 +114,10 @@ impl Panel {
             "用彩条画面和同步提示音录制 MP4，自动回读检测音画偏差。测试音只写入文件，不播放。",
         );
         ui.weak("不读取现有房间，不启用摄像头或麦克风，不连接平台或模型。试录会占用编码资源，请避开正式播出。");
+        ui.checkbox(&mut self.options.dual, "同时试推横竖屏到本机");
+        if self.options.dual {
+            ui.weak("两路 RTMP 只发往本机。额外生成横屏、竖屏两份临时收流录像，逐份检查音画和时间戳。下方画幅用于主录像。");
+        }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.label("画幅");
@@ -252,13 +256,64 @@ impl Panel {
                 );
             });
         }
+        if !sample.received.is_empty() {
+            ui.separator();
+            ui.strong("双路本机回环");
+            for capture in &sample.received {
+                let data = &capture.report;
+                let state = if capture.passed {
+                    "通过"
+                } else {
+                    "需检查"
+                };
+                ui.group(|ui| {
+                    ui.label(format!(
+                        "{} · {state} · {} 帧 · {} 对 · P95 {:.2} ms",
+                        capture.canvas.label(),
+                        data["frames"],
+                        data["pairs"],
+                        number(&data["abs_p95_ms"])
+                    ));
+                    ui.label(format!(
+                        "重试 {} · 跳帧 {} · 积压丢包 {} · 缺失 {} 对",
+                        data["retries"],
+                        data["skipped_frames"],
+                        data["lagged_packets"],
+                        data["missing"]
+                    ));
+                    ui.weak(format!(
+                        "最长包间隔 · 视频 {:.2} ms · 音频 {:.2} ms",
+                        number(&data["longest_video_interval_us"]) / 1000.,
+                        number(&data["longest_audio_interval_us"]) / 1000.
+                    ));
+                    if ui
+                        .button(format!("另存{}收流样片", capture.canvas.label()))
+                        .clicked()
+                        && let Some(mut path) = rfd::FileDialog::new()
+                            .add_filter("MP4", &["mp4"])
+                            .set_file_name(format!("Orange-{}.mp4", capture.canvas.key()))
+                            .save_file()
+                    {
+                        if path.extension().is_none() {
+                            path.set_extension("mp4");
+                        }
+                        let result = save(&path, |out| {
+                            io::copy(&mut File::open(&capture.file)?, out)?;
+                            Ok(())
+                        });
+                        self.note =
+                            result.map_or_else(|e| e, |()| format!("已保存 {}", path.display()));
+                    }
+                });
+            }
+        }
         if r["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
                 "试写检查有提醒，正式录制前请复核磁盘空间和输出设置。",
             );
         }
-        ui.weak("只验证本次测试信号和本机录像。真实设备、网络、平台和长时间运行需另外检查。");
+        ui.weak("仅验证本机和合成信号。真实设备、公网、平台观看和长时间运行需另外检查。");
         let mut again = false;
         ui.horizontal_wrapped(|ui| {
             for movie in [true, false] {
@@ -389,11 +444,24 @@ mod tests {
         click(&mut p, &ctx, "30 fps");
         assert_eq!(p.options.canvas, Canvas::Portrait);
         assert_eq!(p.options.rate, Rate::Fps30);
+        assert!(!p.options.dual);
+        click(&mut p, &ctx, "同时试推横竖屏到本机");
+        assert!(p.options.dual);
         assert!(p.job.is_none() && p.sample.is_none());
     }
     #[test]
     #[ignore = "release media worker, isolated trial folder, internal test bars only"]
     fn quick_start_records_reports_and_cancels() {
+        exercise(false);
+    }
+
+    #[test]
+    #[ignore = "packaged worker, two local RTMP receivers and temporary recordings"]
+    fn dual_trial_runs_and_cancels_through_the_desk() {
+        exercise(true);
+    }
+
+    fn exercise(dual: bool) {
         assert!(std::env::var_os("ORANGE_TEST_MEDIA_WORKER").is_some());
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().join("本机测试 with spaces");
@@ -405,6 +473,10 @@ mod tests {
             ..Default::default()
         };
         for cancel in [true, false] {
+            if p.options.dual != dual {
+                click(&mut p, &ctx, "同时试推横竖屏到本机");
+            }
+            assert_eq!(p.options.dual, dual);
             click(&mut p, &ctx, "开始本机试录");
             assert!(p.job.is_some());
             let until = Instant::now() + Duration::from_secs(75);
@@ -425,7 +497,36 @@ mod tests {
                 assert!(p.sample.is_none());
                 assert_eq!(p.note, CANCELLED);
             } else {
-                let sample = p.sample.as_ref().expect("missing recording");
+                let sample = p
+                    .sample
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("missing recording: {}", p.note));
+                assert_eq!(sample.received.len(), if dual { 2 } else { 0 });
+                assert_eq!(sample.report["target_count"], sample.received.len());
+                assert_eq!(sample.report["external_target_count"], 0);
+                for capture in &sample.received {
+                    assert!(
+                        capture.passed && capture.file.is_file(),
+                        "{}",
+                        capture.report
+                    );
+                    assert_eq!(capture.report["connections"], 1);
+                    assert_eq!(capture.report["retries"], 0);
+                }
+                if dual {
+                    let text = sample.report.to_string();
+                    for private in [
+                        "127.0.0.1",
+                        "stream_key",
+                        "control_token",
+                        "本机测试",
+                        "target-1",
+                        "session_id",
+                    ] {
+                        assert!(!text.contains(private));
+                    }
+                    eprintln!("Dual desktop evidence {}", sample.report["loopback"]);
+                }
                 assert!(sample.issue.is_none(), "{:?}", sample.issue);
                 let saved = tmp.path().join("sample.mp4");
                 sample.save_movie(&saved).unwrap();

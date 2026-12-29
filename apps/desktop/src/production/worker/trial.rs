@@ -1,5 +1,6 @@
 //! A ten-second local programme. The check does not accept a room ID,
-//! a device, an external source, a user draft or a destination.
+//! a device, an external source, a user draft or a user-chosen destination.
+mod dual;
 mod panel;
 pub(crate) use panel::Panel;
 #[cfg(test)]
@@ -29,6 +30,7 @@ const TARGET_MS: u64 = 10000;
 const CANCELLED: &str = "已取消本机试录";
 #[derive(Default, Clone, Copy)]
 struct Options {
+    dual: bool,
     canvas: Canvas,
     resolution: Resolution,
     rate: Rate,
@@ -179,6 +181,7 @@ impl Metrics {
 struct Sample {
     _dir: tempfile::TempDir,
     movie: PathBuf,
+    received: Vec<dual::Capture>,
     report: Value,
     issue: Option<&'static str>,
 }
@@ -211,6 +214,36 @@ fn save_report(path: &Path, data: &Value) -> Result<()> {
         writeln!(out)
     })
 }
+fn read_history(home: &Path, session: &str) -> Result<orange_sessions::Record> {
+    let archive = home.join(if cfg!(windows) {
+        "Orange Streaming/SceneStudio"
+    } else {
+        "Library/Application Support/Orange Streaming/SceneStudio"
+    });
+    orange_sessions::record(&archive, 1, session).map_err(|_| "无法读取试录收尾记录".into())
+}
+
+fn complete_movie(record: &orange_sessions::Record, folder: &Path) -> Result<PathBuf> {
+    let [item] = record.recordings.as_slice() else {
+        return Err("试录没有生成单个完整的 MP4".into());
+    };
+    let movie = PathBuf::from(&item.path);
+    if !item.complete
+        || item.expired
+        || item.bytes == 0
+        || movie.parent() != Some(folder)
+        || movie.extension().and_then(|s| s.to_str()) != Some("mp4")
+        || !fs::symlink_metadata(&movie).is_ok_and(|m| m.is_file() && m.len() == item.bytes)
+    {
+        return Err("录像文件或收尾记录不完整".into());
+    }
+    Ok(movie)
+}
+
+fn received_path(report: &Path, canvas: Canvas) -> PathBuf {
+    report.with_extension(format!("{}.mp4", canvas.key()))
+}
+
 fn run(
     exe: &Path,
     options: Options,
@@ -227,7 +260,12 @@ fn run(
         .map_err(|_| "无法创建临时试录目录，请检查权限")?;
     let home = dir.path().join("profile");
     let session = nonce()?;
-    let config = options.config(dir.path(), &session)?;
+    let mut config = options.config(dir.path(), &session)?;
+    let mut receivers = if options.dual {
+        dual::start(exe, dir.path(), &mut config, stop)?
+    } else {
+        Vec::new()
+    };
     progress(2, None);
     let checks = inspect_with(isolated_worker(exe, &home), &config)?;
     if !checks.ready() {
@@ -268,33 +306,32 @@ fn run(
     child.wait(Duration::from_secs(25))?;
     cancelled(stop)?;
     progress(82, None);
-    let archive = home.join(if cfg!(windows) {
-        "Orange Streaming/SceneStudio"
-    } else {
-        "Library/Application Support/Orange Streaming/SceneStudio"
-    });
-    let record =
-        orange_sessions::record(&archive, 1, &session).map_err(|_| "无法读取试录收尾记录")?;
-    let [item] = record.recordings.as_slice() else {
-        return Err("试录没有生成单个完整的 MP4".into());
-    };
-    let movie = PathBuf::from(&item.path);
-    if !item.complete
-        || item.expired
-        || item.bytes == 0
-        || movie.parent() != Some(dir.path())
-        || movie.extension().and_then(|s| s.to_str()) != Some("mp4")
-        || !record.outputs.is_empty()
-        || !fs::symlink_metadata(&movie).is_ok_and(|m| m.is_file() && m.len() == item.bytes)
-    {
-        return Err("录像文件或收尾记录不完整".into());
+    for receiver in &mut receivers {
+        receiver.seal(stop)?;
     }
+    let record = read_history(&home, &session)?;
+    if record.outputs.len() != receivers.len() || (options.dual && record.lost != 0) {
+        return Err("试录线路数量或记录异常".into());
+    }
+    let movie = complete_movie(&record, dir.path())?;
+    let item = &record.recordings[0];
+    let span = if options.dual { 5 } else { 16 };
     let sync = orange_capture::player::measure_sync_span(&movie, Span::Full, |n| {
-        progress(83 + ((u16::from(n.min(100)) * 16 / 100) as u8), None);
+        progress(83 + ((u16::from(n.min(100)) * span / 100) as u8), None);
         !stop.load(Ordering::Acquire)
     })?;
     cancelled(stop)?;
-    let issue = metrics.verdict(options, &sync);
+    let mut issue = metrics.verdict(options, &sync);
+    let mut received = Vec::new();
+    for (i, receiver) in receivers.into_iter().enumerate() {
+        let sample = receiver.inspect(options, &record.outputs, stop, |n| {
+            progress(88 + i as u8 * 5 + n / 20, None);
+        })?;
+        if !sample.passed && issue.is_none() {
+            issue = Some("本机回环收流未通过，请检查逐路数据和编码负载。");
+        }
+        received.push(sample);
+    }
     let warnings: Vec<_> = checks
         .checks
         .iter()
@@ -303,7 +340,9 @@ fn run(
         .collect();
     let report = json!({
         "version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
-        "source":"synthetic_bars_tone","target_count":0,"canvas":options.canvas,"video":options.profile(),
+        "source":"synthetic_bars_tone","target_count":received.len(),"external_target_count":0,
+        "loopback":received.iter().map(|c|&c.report).collect::<Vec<_>>(),
+        "canvas":options.canvas,"video":options.profile(),
         "checks":checks.checks.len(),"warnings":warnings,"recording_bytes":item.bytes,
         "recording_ms":item.duration_ms,"capture_wall_ms":wall_ms,"total_ms":start.elapsed().as_millis(),
         "preview_pictures":metrics.pictures,"last_preview_sample":metrics.last_preview,
@@ -314,6 +353,7 @@ fn run(
     Ok(Sample {
         _dir: dir,
         movie,
+        received,
         report,
         issue,
     })
@@ -340,12 +380,19 @@ fn cli(args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
             Some("--portrait")=>options.canvas=Canvas::Portrait,
             Some("--30fps")=>options.rate=Rate::Fps30,
             Some("--1080p")=>options.resolution=Resolution::P1080,
+            Some("--dual-loopback")=>options.dual=true,
             Some("--keep-sample")=>keep=true,
-            _=>return Err("用法 orange-streaming --check-programme NEW.json [--portrait] [--30fps] [--1080p] [--keep-sample]".into())
+            _=>return Err("用法 orange-streaming --check-programme NEW.json [--portrait] [--30fps] [--1080p] [--dual-loopback] [--keep-sample]".into())
         }
     }
     let sample = path.with_extension("mp4");
-    if keep && sample.exists() {
+    if keep
+        && (sample.exists()
+            || options.dual
+                && [Canvas::Landscape, Canvas::Portrait]
+                    .into_iter()
+                    .any(|c| received_path(&path, c).exists()))
+    {
         return Err("同名 MP4 已存在".into());
     }
     let parent = std::path::absolute(&path).map_err(|_| "报告路径无效")?;
@@ -360,6 +407,12 @@ fn cli(args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
         Ok(v) => {
             if keep {
                 v.save_movie(&sample)?;
+                for capture in &v.received {
+                    save(&received_path(&path, capture.canvas), |out| {
+                        io::copy(&mut File::open(&capture.file)?, out)?;
+                        Ok(())
+                    })?;
+                }
             }
             save_report(&path, &v.report)?;
             if let Some(reason) = v.issue {

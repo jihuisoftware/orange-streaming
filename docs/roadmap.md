@@ -404,6 +404,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Encoder timing and frame preparation](parallel-encoding.md#native-frame-preparation) separate dispatch and codec time by output. Windows x64 uses an optional vectorised NV12 conversion with a portable fallback. The programme still rejects late pictures, even after a cover or a scene change.
 
+[Dual-output quick trial](dual-trial.md) exercises landscape and portrait RTMP on loopback while recording locally. Each received file has its own timing and audio checks. No platform settings or physical inputs are required.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
