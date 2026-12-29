@@ -261,7 +261,15 @@ impl Player {
             self.delay.clear();
         }
         match action {
-            Transport::Pause => self.paused = true,
+            Transport::Pause => {
+                self.paused = true;
+                // An empty queue means the *next* block is late. The current
+                // decoded block is a valid pause point and no advance will
+                // poll again until play. Initial loads and seeks have none.
+                if self.current.is_some() {
+                    self.buffering = false;
+                }
+            }
             Transport::Play if !self.ended => self.paused = false,
             Transport::Restart | Transport::Play => {
                 self.requests.select(0);
@@ -421,6 +429,38 @@ impl Players {
         scene: &Scene,
         profile: &orange_program::video::Profile,
     ) -> Result<()> {
+        self.sync_clips(store, scene, profile, None)
+    }
+    /// Match one preview decoder against an unsaved excerpt. The ordinary
+    /// programme sync never sees this override. Keep all other clocks intact.
+    pub fn sync_preview(
+        &mut self,
+        store: &ImageStore,
+        scene: &Scene,
+        trial: Option<(u32, &Clip)>,
+    ) -> Result<()> {
+        self.sync_clips(store, scene, &Default::default(), trial)
+    }
+    /// Drop queued frames for one layer even when applying exactly the
+    /// range just rehearsed. Its replacement must start at the in point.
+    pub fn discard_preview(&mut self, id: u32) {
+        self.0.remove(&id);
+    }
+    fn sync_clips(
+        &mut self,
+        store: &ImageStore,
+        scene: &Scene,
+        profile: &orange_program::video::Profile,
+        trial: Option<(u32, &Clip)>,
+    ) -> Result<()> {
+        let clips = || {
+            scene.clips().map(|(id, original)| {
+                let clip = trial
+                    .filter(|(target, c)| *target == id && c.file == original.file)
+                    .map_or(original, |(_, c)| c);
+                (id, clip)
+            })
+        };
         let samples = profile.rate.samples();
         let max_edge = profile
             .resolution
@@ -429,11 +469,9 @@ impl Players {
         self.0.retain(|id, p| {
             p.samples == samples
                 && p.max_edge == max_edge
-                && scene
-                    .clips()
-                    .any(|(i, clip)| *id == i && clip.source_key() == p.clip.source_key())
+                && clips().any(|(i, clip)| *id == i && clip.source_key() == p.clip.source_key())
         });
-        for (id, clip) in scene.clips() {
+        for (id, clip) in clips() {
             if let Some(player) = self.0.get_mut(&id) {
                 player.clip.clone_from(clip);
             } else {
@@ -1035,6 +1073,46 @@ mod tests {
         assert!(frames.contains_key(&1));
         assert_eq!(players.displayed_sample(1), None);
     }
+    #[test]
+    fn pausing_while_waiting_for_the_next_block_holds_a_ready_edit_point() {
+        let mut players = Players(BTreeMap::from([(1, track(false))]));
+        let mut frames = Frames::new();
+        let mut pcm = [0; SAMPLES];
+        players.sample(0, &mut frames, &mut pcm);
+        let clip = players.0[&1].clip.clone();
+        let (tx, rx) = mpsc::sync_channel(2);
+        let p = players.0.get_mut(&1).unwrap();
+        let next = p.rx.recv().unwrap();
+        p.rx = rx;
+        // A late decoder leaves a real current block while waiting for
+        // the following one. Pausing must keep that exact block available.
+        players.sample(1920, &mut frames, &mut pcm);
+        assert!(players.status_for(1, &clip).unwrap().buffering);
+        let picture = frames[&1].clone();
+        players.control(1, Transport::Pause);
+        pcm.fill(0);
+        players.sample(3840, &mut frames, &mut pcm);
+        let held = players.status_for(1, &clip).unwrap();
+        assert!(held.paused && !held.buffering && !held.finished);
+        assert_eq!(held.source_position(), 0);
+        assert_eq!(players.displayed_sample(1), Some(0));
+        assert_eq!(pcm, [0; SAMPLES]);
+        tx.send(next).unwrap();
+        players.sample(5760, &mut frames, &mut pcm);
+        assert!(Arc::ptr_eq(&picture, &frames[&1]));
+        players.control(1, Transport::Play);
+        players.sample(7680, &mut frames, &mut pcm);
+        assert_eq!(players.displayed_sample(1), Some(1920));
+        assert_eq!(pcm[0], 20);
+
+        // A pending seek has no decoded block yet and must keep its gate.
+        players.seek_preview(1, &clip, 500).unwrap();
+        players.control(1, Transport::Pause);
+        players.sample(9600, &mut frames, &mut pcm);
+        assert!(players.status_for(1, &clip).unwrap().buffering);
+        assert!(!players.ready() && players.displayed_sample(1).is_none());
+    }
+
     #[test]
     fn pause_holds_the_image_and_restart_fences_old_decode_work() {
         let mut players = Players(BTreeMap::from([(1, track(true))]));

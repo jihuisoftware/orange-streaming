@@ -13,6 +13,7 @@ struct Draft {
     saved: Trim,
     start: String,
     end: String,
+    trial: Option<Trim>,
 }
 impl Draft {
     fn new(owner: (u32, u32), clip: &Clip) -> Self {
@@ -20,6 +21,7 @@ impl Draft {
             owner,
             file: clip.file.clone(),
             saved: clip.trim,
+            trial: None,
             start: timestamp(u64::from(clip.trim.start_ms)),
             end: clip
                 .trim
@@ -62,6 +64,37 @@ pub(super) fn label(trim: Trim) -> String {
 }
 
 impl Editor {
+    pub(super) fn active(&self) -> Option<(u32, Trim)> {
+        let draft = self.0.as_ref()?;
+        Some((draft.owner.1, draft.trial?))
+    }
+    /// The rehearsal belongs to one saved source. Never transfer it to a
+    /// replacement, a locked layer or another scene with the same layer ID.
+    pub(super) fn trial_clip(
+        &mut self,
+        scene: &orange_program::scene::Scene,
+    ) -> Option<(u32, Clip)> {
+        let (id, range) = self.active()?;
+        let draft = self.0.as_ref()?;
+        let found = scene.layers.iter().find(|l| l.id == id && !l.locked);
+        if let Some(orange_program::scene::Input::Media { clip }) = found.map(|layer| &layer.input)
+            && draft.owner.0 == scene.id
+            && draft.file == clip.file
+            && draft.saved == clip.trim
+        {
+            let mut preview = clip.clone();
+            preview.trim = range;
+            preview.repeat = true;
+            return Some((id, preview));
+        }
+        self.0 = None;
+        None
+    }
+    pub(super) fn stop_trial(&mut self) {
+        if let Some(draft) = &mut self.0 {
+            draft.trial = None;
+        }
+    }
     pub(super) fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -75,6 +108,34 @@ impl Editor {
             .is_some_and(|d| d.owner != owner || d.file != clip.file || d.saved != clip.trim)
         {
             self.0 = None;
+        }
+        if let Some((_, trial)) = self.active() {
+            let loaded = reading.as_ref().is_some_and(|p| {
+                p.trim == trial && p.error.is_none() && !p.buffering && p.duration > 0
+            });
+            ui.group(|ui| {
+                ui.strong(format!("循环试播 · {}", label(trial)));
+                ui.weak("仅供预览。停止试播后可以继续调整入点和出点。");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("停止试播").clicked() {
+                        self.stop_trial();
+                    } else if ui
+                        .add_enabled(
+                            loaded && trial != clip.trim,
+                            egui::Button::new("应用播放区间"),
+                        )
+                        .clicked()
+                    {
+                        clip.trim = trial;
+                        self.0 = None;
+                    } else if ui.button("取消选段").clicked()
+                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    {
+                        self.0 = None;
+                    }
+                });
+            });
+            return;
         }
         ui.horizontal_wrapped(|ui| {
             if self.0.is_none() && ui.button("编辑播放区间…").clicked() {
@@ -137,6 +198,12 @@ impl Editor {
                 }
             }
             ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled(range.is_ok() && reading.as_ref().is_some_and(|p|p.error.is_none()),
+                    egui::Button::new("循环试播选段")).on_hover_text("仅在草稿中循环播放选段。停止试听设备输出，不保存或切场。").clicked()
+                    && let Ok((trim,_))=range {
+                    draft.trial=Some(trim);
+                    ui.ctx().request_repaint();
+                }
                 if ui.add_enabled(range.is_ok_and(|(r, _)| r != clip.trim), egui::Button::new("应用播放区间")).clicked()
                     && let Ok((trim, _)) = range {
                     clip.trim = trim;
@@ -180,4 +247,57 @@ fn out_of_bounds_and_unfinished_input_leave_the_draft_untouched() {
     );
     assert_eq!(len, 2755 * 48);
     assert!(draft.saved.full());
+}
+
+#[test]
+fn trial_is_scoped_to_the_unlocked_source_and_never_changes_its_saved_range() {
+    use orange_program::scene::{
+        Input, Scene,
+        media::{Format, MediaFile},
+    };
+    let mut scene = Scene::new(7, "A".into());
+    let original = Clip::new(MediaFile {
+        format: Format::Wav,
+        digest: "a".repeat(64),
+    });
+    let id = scene
+        .add(Input::Media {
+            clip: original.clone(),
+        })
+        .unwrap();
+    let trial = Trim {
+        start_ms: 120,
+        end_ms: Some(1240),
+    };
+    let open = || {
+        let mut d = Draft::new((scene.id, id), &original);
+        d.trial = Some(trial);
+        Editor(Some(d))
+    };
+    let mut editor = open();
+    let (target, clip) = editor.trial_clip(&scene).unwrap();
+    assert_eq!(target, id);
+    assert!(clip.repeat);
+    assert_eq!(clip.trim, trial);
+    assert_eq!(scene.clips().next().unwrap().1, &original);
+    editor.stop_trial();
+    assert!(editor.active().is_none() && editor.0.is_some());
+    for action in ["scene", "layer", "file", "trim", "lock", "delete"] {
+        let mut edited = scene.clone();
+        let mut editor = open();
+        let Input::Media { clip } = &mut edited.layers[0].input else {
+            unreachable!()
+        };
+        match action {
+            "scene" => edited.id += 1,
+            "layer" => edited.layers[0].id += 1,
+            "file" => clip.file.digest = "b".repeat(64),
+            "trim" => clip.trim.start_ms = 40,
+            "lock" => edited.layers[0].locked = true,
+            "delete" => edited.layers.clear(),
+            _ => unreachable!(),
+        }
+        assert!(editor.trial_clip(&edited).is_none(), "{action}");
+        assert!(editor.trial_clip(&scene).is_none());
+    }
 }

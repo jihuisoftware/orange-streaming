@@ -281,6 +281,15 @@ fn music_import_preview_controls_and_saved_settings_use_no_output_device() {
 
 #[test]
 fn applying_paused_in_and_out_points_keeps_the_original_and_supports_undo() {
+    trim_paused_positions(false);
+}
+
+#[test]
+fn applying_a_trial_restarts_the_saved_excerpt_without_changing_repeat() {
+    trim_paused_positions(true);
+}
+
+fn trim_paused_positions(trial: bool) {
     let tmp = tempfile::tempdir().unwrap();
     let library = orange_program::scene::ImageStore::new(tmp.path());
     let source = library
@@ -337,11 +346,55 @@ fn applying_paused_in_and_out_points_keeps_the_original_and_supports_undo() {
     ui.click("继续");
     let last = pause_at(&mut ui, first + 320);
     ui.click("用暂停位置设出点");
+    let original_loop = ui
+        .store
+        .scenes()
+        .unwrap()
+        .current()
+        .clips()
+        .next()
+        .unwrap()
+        .1
+        .repeat;
+    if trial {
+        ui.click("循环试播选段");
+        assert!(ui.editor.ready().is_none());
+        let deadline = Instant::now() + Duration::from_secs(7);
+        loop {
+            ui.draw(vec![]);
+            if ui
+                .editor
+                .media
+                .displayed_sample(id)
+                .is_some_and(|n| (first * 48..last * 48).contains(&n))
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        ui.click("暂停");
+        ui.draw(vec![]);
+        assert!(
+            ui.store
+                .scenes()
+                .unwrap()
+                .current()
+                .clips()
+                .next()
+                .unwrap()
+                .1
+                .trim
+                .full()
+        );
+        assert!(ui.editor.ready().is_none());
+    }
     ui.click("应用播放区间");
     let saved = ui.store.scenes().unwrap();
     let clip = saved.current().clips().next().unwrap().1;
     assert_eq!(u64::from(clip.trim.start_ms), first);
-    assert_eq!(u64::from(clip.trim.end_ms.unwrap()), last);
+    assert_eq!(clip.trim.end_ms.map(u64::from), Some(last));
+    assert_eq!(clip.repeat, original_loop);
     assert_eq!(clip.file, original);
     let until = Instant::now() + Duration::from_secs(5);
     while ui.editor.media.displayed_sample(id).is_none() {

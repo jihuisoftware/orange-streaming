@@ -278,7 +278,7 @@ By default the last scene remains live. [Opt in for one finite run](playlist-end
 
 ## 0.2.114 Playback ranges
 
-Use the original timecodes to [select a video or audio excerpt](media-trim.md). Its clock drives progress and automatic changes. Subtitles stay on source time. A change to either boundary starts a new decoder for that layer.
+Use the original timecodes to [select a video or audio excerpt](media-trim.md). Its clock drives progress and automatic changes. Subtitles stay on source time. A change to either boundary starts a new decoder for that layer. The editor can [rehearse a temporary loop](media-trim.md#loop-before-applying) without writing a new scene revision or changing an active programme.
 
 ## 0.2.113 Media subtitles
 

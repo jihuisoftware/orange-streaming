@@ -14,6 +14,35 @@ Changing a range stops local media audition. Replacing the media with different 
 
 [Audio and picture fades](media-fades.md) use the in and out points of the excerpt. They do not change its length.
 
+## Loop before applying
+
+Select **循环试播选段** after setting a valid in and out point. The selected preview decoder restarts at the proposed in point and repeats the half-open interval. Try a pause or restart to inspect subtitles and fades. The source file, saved range and repeat switch remain unchanged. The editor stops local speaker audition when the trial starts or ends. Normal monitoring safeguards still apply.
+
+- **停止试播** or **返回草稿预览** restores the saved preview while retaining the proposed timecodes for further edits.
+- **取消选段** or Escape discards the pending edit. A changed source, deleted layer or lock invalidates the trial.
+- **应用播放区间** commits a changed range and starts a fresh preview at its in point. A trial loop never turns on the saved repeat setting. Undo restores the prior range.
+
+During a trial the draft is ineligible for a manual take. Already scheduled takes and playlists continue with their own scene copies. The [Windows handbook](../packaging/windows/studio.md#应用前循环试播) describes these controls.
+
+A held, decoded picture can be marked even if the following block has not arrived. A new seek without a decoded block still shows a loading indicator. Both cases are covered by the [decoder regression](../crates/capture/src/player.rs).
+
+### Check preview isolation
+
+In a dedicated Windows PowerShell session with the matching portable build and FFmpeg, run the following checks.
+
+```powershell
+cargo test --locked -p orange-capture --lib -- pausing_while_waiting_for_the_next_block
+cargo test --locked -p orange-streaming --bin orange-streaming -- applying_paused_in_and_out_points applying_a_trial_restarts trial_is_scoped
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.178-excerpt/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
+$env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+cargo test --locked -p orange-streaming --bin orange-streaming -- loop_unsaved_excerpt_without_changing_programme_or_draft --ignored --test-threads=1 --nocapture
+```
+
+The [studio exercise](../apps/desktop/src/production/tests/seeking.rs) selects a one-second green excerpt with a shifted subtitle while a red section is on air. It checks the loop, pause, F9 fence, return to the saved draft and both live connections. FFmpeg checks the landscape and portrait receivers and the recording for any green image or preview tone.
+
 ## What follows the edit
 
 | Consumer | Behaviour |

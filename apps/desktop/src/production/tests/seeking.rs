@@ -247,11 +247,90 @@ fn verify(path: &Path) -> Value {
     json!({"red_frames":frames.len(),"programme_windows":wanted,"peak_preview_frequency":outside})
 }
 
+fn loop_excerpt(ctx: &Context, editor: &mut Editor, panel: &mut Panel) -> Value {
+    click(ctx, editor, "编辑播放区间…");
+    click(ctx, editor, "用暂停位置设入点");
+    click(ctx, editor, "精确定位…");
+    click(ctx, editor, "+1 秒");
+    check_preview(ctx, editor, 20300, 1, true);
+    click(ctx, editor, "用暂停位置设出点");
+    click(ctx, editor, "循环试播选段");
+    assert!(editor.ready().is_none());
+    press(panel, editor, egui::Key::F9, true);
+    let until = Instant::now() + Duration::from_secs(9);
+    let mut loops = 0;
+    let mut last = None;
+    let mut seen = 0;
+    let mut caption_frames = 0;
+    let mut min = u64::MAX;
+    let mut max = 0;
+    while loops < 2 {
+        draw(ctx, editor, vec![]);
+        assert!(editor.ready().is_none(), "trial became eligible for a take");
+        if let Some((at, pixels)) = editor.preview_samples(1)
+            && Some(at) != last
+        {
+            assert!(
+                (19300 * 48..20300 * 48).contains(&at),
+                "outside excerpt at {at}"
+            );
+            assert!(pixels[0][1] > 190, "unexpected picture at {at}");
+            if pixels
+                .iter()
+                .filter(|p| p[..3].iter().all(|&v| v > 170))
+                .count()
+                > 10
+            {
+                caption_frames += 1;
+            }
+            if last.is_some_and(|prior| prior > at) {
+                loops += 1;
+            }
+            min = min.min(at);
+            max = max.max(at);
+            last = Some(at);
+            seen += 1;
+        }
+        assert!(Instant::now() < until, "loop count {loops} at {last:?}");
+        thread::sleep(Duration::from_millis(17));
+    }
+    assert!(seen > 10 && caption_frames == seen && min == 19300 * 48 && max > 20100 * 48);
+    click(ctx, editor, "暂停");
+    draw(ctx, editor, vec![]);
+    let frozen = editor.preview_samples(1).unwrap().0;
+    thread::sleep(Duration::from_millis(230));
+    draw(ctx, editor, vec![]);
+    assert_eq!(editor.preview_samples(1).unwrap().0, frozen);
+    click(ctx, editor, "返回草稿预览");
+    click(ctx, editor, "取消选段");
+    let until = Instant::now() + Duration::from_secs(7);
+    while editor.ready().is_none() {
+        draw(ctx, editor, vec![]);
+        assert!(Instant::now() < until);
+        thread::sleep(Duration::from_millis(15));
+    }
+    let restored = editor.preview_samples(1).unwrap().0;
+    assert!((1000 * 48..4000 * 48).contains(&restored));
+    json!({"loops":loops,"preview_frames":seen,"caption_frames":caption_frames,"min_48k":min,"max_48k":max,
+        "held_48k":frozen,"restored_48k":restored,"f9_blocked":true})
+}
+
 #[test]
 #[ignore = "requires the packaged media worker, FFmpeg and an isolated studio profile"]
 fn draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead() {
+    run_preview(false)
+}
+
+#[test]
+#[ignore = "packaged media worker, local MP4 and two isolated receivers"]
+fn loop_unsaved_excerpt_without_changing_programme_or_draft() {
+    run_preview(true)
+}
+
+fn run_preview(trial: bool) {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        let (dir, _, mut panel) = prepare(&format!("draft-seek-{}", rate.fps()));
+        let name = if trial { "excerpt" } else { "draft-seek" };
+        let (dir, _, mut panel) = prepare(&format!("{name}-{}", rate.fps()));
         let ctx = Context::default();
         let mut editor = input(&dir, false);
         let saved = editor.saved_scenes();
@@ -292,19 +371,25 @@ fn draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead() {
         }
         click(&ctx, &mut editor, "定位到本条字幕");
         check_preview(&ctx, &mut editor, 19300, 1, true);
-        click(&ctx, &mut editor, "下一条");
-        click(&ctx, &mut editor, "定位到本条字幕");
-        check_preview(&ctx, &mut editor, 26300, 2, true);
-        click(&ctx, &mut editor, "精确定位…");
-        click(&ctx, &mut editor, "−40 ms");
-        check_preview(&ctx, &mut editor, 26260, 2, false);
-        click(&ctx, &mut editor, "+40 ms");
-        check_preview(&ctx, &mut editor, 26300, 2, true);
-        click(&ctx, &mut editor, "到末尾");
-        check_preview(&ctx, &mut editor, 28999, 2, false);
-        thread::sleep(Duration::from_millis(1300));
-        check_preview(&ctx, &mut editor, 28999, 2, false);
+        let details = if trial {
+            loop_excerpt(&ctx, &mut editor, &mut panel)
+        } else {
+            click(&ctx, &mut editor, "下一条");
+            click(&ctx, &mut editor, "定位到本条字幕");
+            check_preview(&ctx, &mut editor, 26300, 2, true);
+            click(&ctx, &mut editor, "精确定位…");
+            click(&ctx, &mut editor, "−40 ms");
+            check_preview(&ctx, &mut editor, 26260, 2, false);
+            click(&ctx, &mut editor, "+40 ms");
+            check_preview(&ctx, &mut editor, 26300, 2, true);
+            click(&ctx, &mut editor, "到末尾");
+            check_preview(&ctx, &mut editor, 28999, 2, false);
+            thread::sleep(Duration::from_millis(1300));
+            check_preview(&ctx, &mut editor, 28999, 2, false);
+            json!({"preview_positions_ms":[1000,19300,26300,26260,26300,28999],"stable_hold_ms":1300})
+        };
         assert_eq!(editor.saved_scenes(), saved);
+        let run = panel.active.as_ref().unwrap();
         let last = wait(run, |s| {
             s["recording"]["duration_ms"].as_u64().unwrap_or(0) >= 3250
         });
@@ -337,10 +422,17 @@ fn draft_seek_and_subtitle_jumps_cannot_move_the_live_playhead() {
             movies[0].clone(),
         ]
         .map(|p| verify(&p));
-        let report = json!({"version":env!("CARGO_PKG_VERSION"),"fps":rate.fps(),"trim_ms":[1000,29000],
-            "preview_positions_ms":[1000,19300,26300,26260,26300,28999],"stable_hold_ms":1300,
+        let mut report = json!({"version":env!("CARGO_PKG_VERSION"),"fps":rate.fps(),"trim_ms":[1000,29000],
             "start_sample":first["scene"]["media_sample"],"end_sample":last["scene"]["media_sample"],
             "outputs":outputs,"same_connections":true,"unchanged_draft":true,"programme_revision":0});
-        eprintln!("Preview seek evidence {report}");
+        report
+            .as_object_mut()
+            .unwrap()
+            .extend(details.as_object().unwrap().clone());
+        if trial {
+            eprintln!("Excerpt loop evidence {report}");
+        } else {
+            eprintln!("Preview seek evidence {report}");
+        }
     }
 }

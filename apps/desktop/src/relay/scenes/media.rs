@@ -42,6 +42,7 @@ pub(super) struct Media {
     players: Players,
     review: review::Review,
     trim: trim::Editor,
+    trial: Option<(u32, orange_program::scene::media::Trim)>,
     seek: seek::Panel,
     slide_selection: Option<(u32, u32, usize)>,
     redraw: bool,
@@ -66,6 +67,7 @@ impl Media {
             players: Players::default(),
             review: Default::default(),
             trim: Default::default(),
+            trial: None,
             seek: Default::default(),
             slide_selection: None,
             redraw: false,
@@ -534,7 +536,7 @@ impl Media {
         std::mem::take(&mut self.redraw)
     }
     fn seek_to(&mut self, scene: u32, id: u32, clip: &Clip, at: u64) -> bool {
-        if self.scene != Some(scene) {
+        if self.scene != Some(scene) || self.trial.is_some_and(|(trial, _)| trial == id) {
             return false;
         }
         if let Err(error) = self.players.seek_preview(id, clip, at) {
@@ -673,12 +675,19 @@ impl Media {
                     ui.checkbox(&mut clip.audio.muted, "素材静音");
                 });
                 clip_sends(ui, &mut clip.sends);
-                let reading = self.players.status_for(layer.id, clip);
+                let reading = if let Some((_, range)) = self.trial.filter(|(id, _)| *id == layer.id)
+                {
+                    let mut selected = clip.clone();
+                    selected.trim = range;
+                    self.players.status_for(layer.id, &selected)
+                } else {
+                    self.players.status_for(layer.id, clip)
+                };
                 ui.push_id(("media-fades", scene, layer.id), |ui| {
                     fade::controls(ui, clip, reading.as_ref())
                 });
                 self.trim.show(ui, (scene, layer.id), clip, reading);
-                if clip.file.format.video() {
+                if clip.file.format.video() && self.trim.active().is_none() {
                     self.subtitle_controls(ui, scene, layer.id, clip, canvas)
                 }
             }
@@ -721,15 +730,23 @@ impl Media {
     pub fn stop(&mut self) {
         self.audition.disconnect();
         self.seek = Default::default();
+        self.trim = Default::default();
+        self.trial = None;
         self.players = Players::default();
         self.scene = None;
     }
     pub fn playable(&self, scene: &Scene) -> bool {
+        if self.trim.active().is_some() || self.trial.is_some() {
+            return false;
+        }
         scene.clips().next().is_none()
             || (self.scene == Some(scene.id)
                 && !self.unavailable
                 && self.players.ready()
-                && self.players.statuses().len() == scene.clips().count())
+                && self.players.statuses().len() == scene.clips().count()
+                && scene
+                    .clips()
+                    .all(|(id, clip)| self.players.status_for(id, clip).is_some()))
     }
     pub fn preview(
         &mut self,
@@ -740,17 +757,52 @@ impl Media {
     ) {
         self.unavailable = false;
         self.seek.retain(scene);
+        let mut trial = self.trim.trial_clip(scene);
+        if let Some((id, clip)) = &trial {
+            let stop = ui
+                .horizontal_wrapped(|ui| {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        format!(
+                            "试播中 · 图层 #{id} · {} · 暂停手动切入",
+                            trim::label(clip.trim)
+                        ),
+                    );
+                    ui.button("返回草稿预览").clicked()
+                })
+                .inner;
+            if stop || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if stop {
+                    self.trim.stop_trial();
+                } else {
+                    self.trim = Default::default();
+                }
+                trial = None;
+            }
+        }
+        let wanted = trial.as_ref().map(|(id, clip)| (*id, clip.trim));
+        if self.trial != wanted {
+            // Never reuse queued audio, a held texture or the loop cursor
+            // across the boundary between an audition and a saved edit.
+            self.audition.stop();
+            self.seek = Default::default();
+            for (id, _) in self.trial.into_iter().chain(wanted) {
+                self.players.discard_preview(id);
+                frames.remove(&id);
+            }
+            self.trial = wanted;
+            self.redraw = true;
+            ui.ctx().request_repaint();
+        }
         if scene.clips().next().is_none() && !self.audition.active() {
             self.audition.stop();
             self.players = Players::default();
             return;
         }
-        if let Err(e) = self
-            .store
-            .as_ref()
-            .map_err(|e| *e)
-            .and_then(|s| self.players.sync(s, scene))
-        {
+        if let Err(e) = self.store.as_ref().map_err(|e| *e).and_then(|s| {
+            self.players
+                .sync_preview(s, scene, trial.as_ref().map(|(id, c)| (*id, c)))
+        }) {
             self.audition.stop();
             self.unavailable = true;
             ui.colored_label(ui.visuals().error_fg_color, e);
@@ -773,7 +825,8 @@ impl Media {
             if let Some(op) = transport(ui, &status, false) {
                 self.audition.reset();
                 self.players.control(status.layer, op);
-            } else if let Some((_, clip)) = scene.clips().find(|(id, _)| *id == status.layer)
+            } else if !self.trial.is_some_and(|(id, _)| id == status.layer)
+                && let Some((_, clip)) = scene.clips().find(|(id, _)| *id == status.layer)
                 && let Some(at) = self.seek.show(ui, scene.id, clip, &status)
                 && self.seek_to(scene.id, status.layer, clip, at)
             {
@@ -892,11 +945,32 @@ pub(crate) fn transport(ui: &mut egui::Ui, p: &Playback, live: bool) -> Option<T
                 ui.colored_label(ui.visuals().error_fg_color, e);
                 return;
             }
+            if p.duration == 0 {
+                if p.buffering {
+                    ui.label("读取中…");
+                }
+                return;
+            }
+            // A time label, loop count or buffering hint can change between
+            // press and release. Keep both transport buttons ahead of them.
+            if ui
+                .add_enabled(
+                    !p.finished,
+                    egui::Button::new(if p.paused { "继续" } else { "暂停" }),
+                )
+                .clicked()
+            {
+                action = Some(if p.paused {
+                    Transport::Play
+                } else {
+                    Transport::Pause
+                });
+            }
+            if ui.button("从头播放").clicked() {
+                action = Some(Transport::Restart);
+            }
             if p.buffering {
                 ui.label("读取中…");
-            }
-            if p.duration == 0 {
-                return;
             }
             ui.label(format!(
                 "{:.1} / {:.1} 秒",
@@ -916,16 +990,6 @@ pub(crate) fn transport(ui: &mut egui::Ui, p: &Playback, live: bool) -> Option<T
             }
             if p.loops > 0 {
                 ui.label(format!("循环 {} 次", p.loops));
-            }
-            if !p.finished && ui.button(if p.paused { "继续" } else { "暂停" }).clicked() {
-                action = Some(if p.paused {
-                    Transport::Play
-                } else {
-                    Transport::Pause
-                });
-            }
-            if ui.button("从头播放").clicked() {
-                action = Some(Transport::Restart);
             }
             if live {
                 let db = 20. * (f32::from(p.peak.max(1)) / 32768.).log10();
@@ -982,4 +1046,61 @@ pub(crate) fn transport(ui: &mut egui::Ui, p: &Playback, live: bool) -> Option<T
         }
     });
     action
+}
+
+/// The decoder may catch up between pointer down and release. Even the
+/// final frame must not replace the pause button with a clickable restart.
+#[test]
+fn transport_holds_the_pause_button_in_place_when_progress_changes() {
+    let mut p: Playback = serde_json::from_value(serde_json::json!({
+        "layer":1,"format":"mp4","peak":0,"position":0,"duration":4800000,
+        "paused":false,"finished":false,"loops":0,"buffering":false,
+        "audio":{"percent":100,"muted":false},"repeat":false,"error":null
+    }))
+    .unwrap();
+    for live in [false, true] {
+        let ctx = egui::Context::default();
+        let buttons = |s: &Playback| {
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(420., 600.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        transport(ui, s, live);
+                    });
+                },
+            );
+            let mut positions = vec![];
+            for item in output.shapes {
+                if let egui::Shape::Text(t) = item.shape
+                    && matches!(t.galley.job.text.as_str(), "暂停" | "从头播放")
+                {
+                    positions.push(t.visual_bounding_rect().center());
+                }
+            }
+            positions
+        };
+        p.buffering = false;
+        p.finished = false;
+        p.position = 0;
+        p.loops = 0;
+        let base = buttons(&p);
+        assert_eq!(base.len(), 2);
+        p.buffering = true;
+        p.position = 4_300_000;
+        p.loops = 10;
+        assert_eq!(
+            buttons(&p),
+            base,
+            "a progress label displaced the transport"
+        );
+        p.buffering = false;
+        p.finished = true;
+        assert_eq!(buttons(&p), base, "a finished clip displaced the transport");
+    }
 }

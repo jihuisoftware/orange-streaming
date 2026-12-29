@@ -13,6 +13,8 @@ When the timeline spans an excerpt, the position beside it and the precise time 
 
 See the [Windows operator guide](../packaging/windows/studio.md#定位草稿中的素材) for the Chinese workflow.
 
+To check the proposed in and out points together, [loop the unsaved excerpt](media-trim.md#loop-before-applying). Stop the trial to resume normal timeline navigation.
+
 ## Check a subtitle
 
 Select a video layer with [SRT subtitles](media-subtitles.md). Open **核对字幕与时间**, browse to a cue and click **定位到本条字幕**. The editor applies the signed subtitle offset before checking the cue against the playback range.

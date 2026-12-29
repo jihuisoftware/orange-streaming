@@ -340,6 +340,8 @@
 
 **Team usage** · [Monthly room comparison](room-usage.md) ranks rooms by committed amount, programme time or retries. Operators can find rooms with gaps or rejected checkpoints and inspect their individual shows. The report keeps the existing per-show rounding and budget policy.
 
+**Media preparation** · [Loop a proposed excerpt](media-trim.md#loop-before-applying) on the draft canvas before saving its boundaries. The editor holds manual takes during rehearsal. A paused frame remains usable as an edit point when the next decoder block is late.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
