@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.172 Arrange multiple layers as one edit
+
+[Source e986eb4](https://github.com/jihuisoftware/orange-streaming/commit/e986eb4ad9f3faae65a6e55b6d2abbed99e01722) · [Arrangement guide](layer-arrangement.md) · [Windows measurements and hashes](evidence/windows-0.2.172-multi-layer.json)
+
+- The independent studio and Windows room editor can move and scale a selection, align its layers, or distribute the gaps. Only the chosen canvas and the selected keyframe or start position change. The selection is temporary. Applying it saves ordinary scene coordinates in one undoable edit.
+- Editor checks covered shared edges during resizing, minimum dimensions, spacing with unequal sizes, ineligible and locked layers, keyframe isolation, Escape during a drag and cancellation. A Windows room test verified one persisted revision, undo and redo.
+- At 25 and 30 fps the operator arranged three panels in a landscape row and a portrait column. F9 during the edit left the original programme on air. After applying both layouts, a separate preloaded take switched both receivers and the recording. Each receiver showed three panels. The clean MP4 excluded the middle panel.
+- FFmpeg decoded 663 frames across the two runs and FFprobe checked 1134 audio packets. The largest measured edge deviation was 1 pixel on the 320 by 180 landscape or 180 by 320 portrait analysis grid. The largest packet timestamp deviation from the nominal cadence was 667 microseconds. Both connections stayed up in each run.
+- Windows x64 passed 953 default Rust tests (295 ignored), 4 Node tests and 93 additional integration test executions. Checks also covered single-layer placement, scene overview, rolling retention, formatting, Windows and macOS cross-target Clippy, portable file verification and node packages.
+- The runs used synthetic layers, local recordings and loopback receivers. Physical inputs, real platform accounts, prolonged cross-machine operation, signed deployment and native macOS execution remain pending.
+
 ## 2026-12-29 · 0.2.171 Search and preview saved scenes on two canvases
 
 [Source f307556](https://github.com/jihuisoftware/orange-streaming/commit/f307556e1a1a24ee5a63b3f63cfd66c9e181b63e) · [Scene overview and checks](scene-overview.md) · [Windows measurements and hashes](evidence/windows-0.2.171-scene-overview.json)
