@@ -111,6 +111,7 @@ impl Panel {
             self.system.show(ui,Kind::System,"系统声音",&mut self.levels.system);
             routing(ui,&mut self.levels.routes,source,self.mic.selected.is_some(),self.system.selected.is_some());
             processing(ui,&mut self.levels.effects,source,self.mic.selected.is_some(),self.system.selected.is_some());
+            crate::compression::controls(ui,&mut self.levels.effects,source!=Source::Pattern);
         });
         for (title, picker) in [("麦克风", &self.mic), ("系统声音", &self.system)] {
             if let Some((_, name)) = &picker.selected {
@@ -260,6 +261,9 @@ impl Panel {
                     !s.mix["microphone"].is_null(),
                     !s.mix["system"].is_null(),
                 );
+                if s.mix["speech_compression"] == 1 {
+                    crate::compression::controls(ui, &mut draft.effects, source != Source::Pattern);
+                }
             }
             if let Some(request) = ui
                 .add_enabled_ui(!busy && *draft == levels, |ui| {
@@ -290,6 +294,7 @@ impl Panel {
 fn output_meter(ui: &mut egui::Ui, meter: Meter) {
     peak(ui, meter.output);
     crate::ducking::meter(ui, meter);
+    crate::compression::meter(ui, meter);
     if meter.clipped {
         ui.colored_label(ui.visuals().error_fg_color, "削波，请降低增益");
     }
@@ -520,6 +525,19 @@ mod tests {
             panic!("monitor selection not restored")
         };
         assert_eq!(restored, initial);
+        snapshot.mix["version"] = json!(6);
+        snapshot.mix["levels"] = json!(initial);
+        snapshot.mix["speech_compression"] = json!(1);
+        for label in ["人声动态压缩", "角色语音压缩", "麦克风压缩"] {
+            assert!(click(label, &snapshot).is_none());
+        }
+        let Some(Action::SetLevels(6, compressed)) = click("应用混音", &snapshot) else {
+            panic!("missing compression update");
+        };
+        let mut expected = initial;
+        expected.effects.presenter_compressor = Some(Default::default());
+        expected.effects.mic_compressor = Some(Default::default());
+        assert_eq!(compressed, expected);
     }
 
     #[test]

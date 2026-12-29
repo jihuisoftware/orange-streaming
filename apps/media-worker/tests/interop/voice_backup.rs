@@ -106,42 +106,7 @@ fn measure(path: &Path, origin: u64, auto: u64, manual: u64, cut: u64) -> Value 
 fn approved_backup_survives_missing_voice_and_obeys_human_takeover() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let asset = orange_avatar::Asset::Builtin {
-        id: "orange-duck".into(),
-    };
-    let digest = asset.content_digest().unwrap().to_owned();
-    let mut scene = Scene::new(1, "Studio".into());
-    scene
-        .add(Input::Avatar {
-            digest: digest.clone(),
-        })
-        .unwrap();
-    let rect = Rect {
-        x: 360,
-        y: 210,
-        w: 270,
-        h: 270,
-    };
-    scene.layers[0].landscape.bounds = rect;
-    scene.layers[0].portrait.bounds = rect;
-    let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
-    let servers = ports
-        .each_ref()
-        .map(|s| format!("rtmp://{}/live", s.local_addr().unwrap()));
-    drop(ports);
-    let mut sinks =
-        [0, 1].map(|i| receiver(&format!("{}/test", servers[i]), root, &format!("out{i}")));
-    let (mut child, addr) = start_local(
-        &worker(),
-        root,
-        json!([{"id":"wide","server":servers[0],"stream_key":"test","canvas":"landscape"},
-            {"id":"tall","server":servers[1],"stream_key":"test","canvas":"portrait"}]),
-        json!({"scene":scene,"mix":{},"scene_host":{"asset":asset,"name":"Host","rundown":{"show_captions":true,
-            "presenters":{(digest):{"voice":{"id":"intentionally-uninstalled-local-voice"}}}}},
-            "session":{"id":ID,"room_id":1,"revision":1,"title":"Voice fallback","actor_key":"orange-duck"},
-            "recording":{"directory":root,"canvas":"portrait","container":"mp4","segment_seconds":60}}),
-        true,
-    );
+    let (mut child, addr, mut sinks) = launch(root, orange_program::video::Rate::Fps25);
     let initial = wait(&addr, |s| {
         s["recording"]["duration_ms"]
             .as_u64()
@@ -285,3 +250,45 @@ fn approved_backup_survives_missing_voice_and_obeys_human_takeover() {
         "cleared":true,"events":2,"outputs":outputs})
     );
 }
+
+fn launch(root: &Path, rate: orange_program::video::Rate) -> (Process, String, [Process; 2]) {
+    let asset = orange_avatar::Asset::Builtin {
+        id: "orange-duck".into(),
+    };
+    let digest = asset.content_digest().unwrap().to_owned();
+    let mut scene = Scene::new(1, "Studio".into());
+    scene
+        .add(Input::Avatar {
+            digest: digest.clone(),
+        })
+        .unwrap();
+    let rect = Rect {
+        x: 360,
+        y: 210,
+        w: 270,
+        h: 270,
+    };
+    scene.layers[0].landscape.bounds = rect;
+    scene.layers[0].portrait.bounds = rect;
+    let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let servers = ports
+        .each_ref()
+        .map(|s| format!("rtmp://{}/live", s.local_addr().unwrap()));
+    drop(ports);
+    let sinks = [0, 1].map(|i| receiver(&format!("{}/test", servers[i]), root, &format!("out{i}")));
+    let (child, addr) = start_local(
+        &worker(),
+        root,
+        json!([{"id":"wide","server":servers[0],"stream_key":"test","canvas":"landscape"},
+            {"id":"tall","server":servers[1],"stream_key":"test","canvas":"portrait"}]),
+        json!({"scene":scene,"video":orange_program::video::Profile{rate,..Default::default()},"mix":{},"scene_host":{"asset":asset,"name":"Host","rundown":{"show_captions":true,
+            "presenters":{(digest):{"voice":{"id":"intentionally-uninstalled-local-voice"}}}}},
+            "session":{"id":ID,"room_id":1,"revision":1,"title":"Voice fallback","actor_key":"orange-duck"},
+            "recording":{"directory":root,"canvas":"portrait","container":"mp4","segment_seconds":60}}),
+        true,
+    );
+    (child, addr, sinks)
+}
+
+#[path = "compression.rs"]
+mod compression;

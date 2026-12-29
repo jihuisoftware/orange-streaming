@@ -22,6 +22,10 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 
 打开[素材淡变](../packaging/windows/studio.md#播出中调整素材音量)，为推流、录像和监听分别设定音量比例和本次淡变时长。调音台的静音和发送开关仍然有效。
 
+## 试验人声压缩
+
+在双测试音模式中打开「人声动态压缩」，勾选「麦克风压缩」，选择「麦克风 · 强压」。试录时 440 Hz 测试音应减弱，660 Hz 系统测试音保持原电平。请在未启用讲话压低、限幅和降噪时单独比较。实际角色语音请在本机录像中核对。[操作指南](../packaging/windows/studio.md#人声动态压缩) · [测试方法](speech-compression.md)
+
 ## 试验讲话压低
 
 在双测试音模式下，选「讲话时自动压低背景音 → 仅麦克风 → 仅系统声音」，将「降至」设为 40%。从推流列取消麦克风，录制列保留两路。推流列的 660 Hz 测试音应维持原音量，录制列的 660 Hz 会压低 60%，440 Hz 不变。观察触发电平和阈值标线，另存试录后可回放。角色语音需在本机场景播出时测试。详见[操作指南](../packaging/windows/studio.md#讲话时自动压低背景音)和[信号验证](speech-ducking.md#local-regression)。
@@ -42,7 +46,7 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.176/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.177/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
 ```
 
@@ -68,7 +72,7 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 在「调音台」运行「音频共享自检」，或在 Windows 免安装版中使用下列命令。选一个新目录，每轮都检查合成音频、节目路由、预览重连和模拟快慢时钟。测试不读取设备。
 
 ```powershell
-node tools/test-support/audio-check.mjs target/portable-0.2.176/orange-streaming.exe target/interop/audio-095 10
+node tools/test-support/audio-check.mjs target/portable-0.2.177/orange-streaming.exe target/interop/audio-095 10
 ```
 
 报告中的 `programme.verified_samples` 是已逐点核对的采样数。首块失败时可能为 0。某项计数缺失表示该项没有读数。自检如果收到媒体进程的错误回执，会区分采样不连续、缓冲丢弃、音频缺口、路由错误和实例变化。只有收到有效就绪回执且实例编号不同，才会提示预览和节目没有共用实例。报告不写入实例编号、设备名称或进程原始消息。

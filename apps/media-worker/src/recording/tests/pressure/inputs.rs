@@ -107,16 +107,22 @@ fn peaks(file: &Path, origin: u64, marks: &[u64], expected: &[bool]) -> Vec<u16>
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "synthetic hot switching with real shared capture, native AAC, two local FFmpeg receivers"]
 async fn switch_live_inputs_without_crossing_buses() {
-    exercise(false).await;
+    exercise(false, false).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "synthetic inputs, two loopback receivers, AAC and MP4"]
 async fn question_input_locks_are_audible_only_after_separate_releases() {
-    exercise(true).await;
+    exercise(true, false).await;
 }
 
-async fn exercise(question: bool) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "synthetic shared mic and system sources, native AAC and two local receivers"]
+async fn live_microphone_compression_isolated_from_system_recording() {
+    exercise(false, true).await;
+}
+
+async fn exercise(question: bool, compress: bool) {
     let tmp = tempfile::tempdir().unwrap();
     let root =
         PathBuf::from(std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").unwrap()).join(format!(
@@ -288,6 +294,32 @@ async fn exercise(question: bool) {
             change_mute(&room, &stop, unlock(mixer, Input::Microphone, 11)).await,
         ));
     }
+    let mut reductions = vec![];
+    if compress {
+        // Both inputs carry the same synthetic sample counter. The two
+        // receivers get mic only, and the recording gets system audio only.
+        for active in [false, true, false] {
+            levels.effects.mic_compressor = active.then_some(orange_program::mix::Compressor {
+                threshold_db: -18,
+                ratio: 3,
+                attack_ms: 5,
+                release_ms: 900,
+            });
+            let old = mixer.snapshot()["version"].as_u64().unwrap();
+            marks.push(applied(mixer, mixer.set(old, levels).unwrap()).await);
+            let state = mixer.snapshot();
+            let meters = &state["outputs"];
+            let db = meters["stream"]["mic_compression_db10"].as_u64().unwrap();
+            assert_eq!(meters["recording"]["mic_compression_db10"], 0);
+            assert_eq!(meters["monitor"]["mic_compression_db10"], 0);
+            if active {
+                assert!((50..=120).contains(&db), "{db}");
+            } else {
+                assert_eq!(db, 0);
+            }
+            reductions.push(db);
+        }
+    }
     let end = monitor::snapshot(false, None);
     stop.send_replace(true);
     producer.await.unwrap();
@@ -322,6 +354,10 @@ async fn exercise(question: bool) {
         recorded.extend([false, false, true, true]);
         public.extend([false, false, false, true]);
     }
+    if compress {
+        recorded.extend([true; 3]);
+        public.extend([true; 3]);
+    }
     assert_eq!(marks.len(), recorded.len());
     assert!(marks.windows(2).all(|p| p[1] >= p[0] + 48000), "{marks:?}");
     let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&recorded),
@@ -332,6 +368,34 @@ async fn exercise(question: bool) {
         let origin = d["source_origin_ms"].as_u64().unwrap() * 48;
         assert_eq!(d["quality"]["retries"], 0);
         stats[name] = json!({"frames":decode(&file),"audio":check_healthy_audio(&file),"peaks":peaks(&file,origin,&marks,&public)});
+    }
+    if compress {
+        let last_three = |v: &Value| {
+            let values = v.as_array().unwrap();
+            std::array::from_fn::<_, 3, _>(|i| values[values.len() - 3 + i].as_u64().unwrap())
+        };
+        let system = last_three(&stats["file_peaks"]);
+        assert!(system.iter().all(|n| *n > 6500), "{system:?}");
+        let mut microphones = vec![];
+        for d in end["destinations"].as_array().unwrap() {
+            let name = d["destination"].as_str().unwrap();
+            let peaks = last_three(&stats[name]["peaks"]);
+            assert!(
+                peaks[0] > 6500 && peaks[1] < 6000 && peaks[2] > 6500,
+                "{peaks:?}"
+            );
+            microphones.push(peaks);
+        }
+        assert_eq!(microphones.len(), 2);
+        eprintln!(
+            "Microphone compression evidence {}",
+            json!({
+                "version":env!("CARGO_PKG_VERSION"),"stream_peaks":microphones,
+                "recorded_system_peaks":system,"stream_db10":reductions,
+                "mic_not_recorded":true,"system_not_published":true,
+                "stages_48k":&marks[marks.len()-3..],"shared_source":true
+            })
+        );
     }
     let mut export = vec![];
     orange_sessions::export(&db, 1, &id, &mut export).unwrap();

@@ -154,6 +154,7 @@ pub(crate) struct Panel {
     scene_text: scene_text::Panel,
     scene_timers: scene_timers::Panel,
     ducking: crate::ducking::Live,
+    compression: crate::compression::Live,
     marks: crate::history::marks::Live,
     record_move: record_move::Panel,
     instant: crate::history::instant::Live,
@@ -316,6 +317,7 @@ impl Panel {
             scene_text: Default::default(),
             scene_timers: Default::default(),
             ducking: Default::default(),
+            compression: Default::default(),
             marks: Default::default(),
             record_move: Default::default(),
             instant: Default::default(),
@@ -1465,9 +1467,10 @@ impl Panel {
                 if let Ok(mix)=editor.studio_mix() {
                     let mut levels=mix.levels;
                     let supported=s["mix"]["custom_ducking"]==true;
-                    let compatible=supported || levels.ducking.is_default() || !levels.duck_background;
+                    let compatible=(supported || levels.ducking.is_default() || !levels.duck_background)
+                        && crate::compression::compatible(&s["mix"],levels.effects);
                     if ui.add_enabled(compatible,egui::Button::new("应用调音台参数"))
-                        .on_disabled_hover_text("当前媒体进程不支持自定义讲话压低，请先关闭或恢复默认值。")
+                        .on_disabled_hover_text("当前媒体进程不支持所选的人声压缩或自定义讲话压低，请先关闭不支持的设置。")
                         .clicked(){
                         if !supported {levels.ducking=Default::default();}
                         run.send(json!({"command":"set_levels","expected":v,"levels":levels}));
@@ -1498,6 +1501,12 @@ impl Panel {
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
         if let Some(cmd) = self.ducking.show(ui, s, !self.ending && !run.stopping()) {
+            run.send(cmd);
+        }
+        if let Some(cmd) =
+            self.compression
+                .show(ui, s, !self.ending && !run.stopping() && !status.stale())
+        {
             run.send(cmd);
         }
         if let Some(edit) = self

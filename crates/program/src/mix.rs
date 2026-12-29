@@ -2,6 +2,9 @@
 use serde::{Deserialize, Serialize};
 /// Wide media sums, ordered as stream, recording and monitor.
 pub type MediaBuses<const N: usize = { crate::monitor_feed::SAMPLES }> = [[i32; N]; 3];
+mod compression;
+pub use compression::Compressor;
+use compression::Envelope;
 mod ducking;
 pub mod input_mute;
 pub mod media_fade;
@@ -93,6 +96,10 @@ pub struct Meter {
     #[serde(default)]
     pub mic_reduction_percent: u8,
     #[serde(default)]
+    pub mic_compression_db10: u16,
+    #[serde(default)]
+    pub presenter_compression_db10: u16,
+    #[serde(default)]
     pub limit_reduction_percent: u8,
     pub programme: u16,
     #[serde(default)]
@@ -135,6 +142,8 @@ pub struct SceneMix {
     mic_delay: Delay,
     system_delay: Delay,
     noise: Noise,
+    mic_compressor: Envelope,
+    presenter_compressor: Envelope,
     limiter: Limiter,
     duck: Duck,
 }
@@ -142,6 +151,7 @@ impl SceneMix {
     pub fn reset_mic(&mut self) {
         self.mic_delay.clear();
         self.duck.clear_mic();
+        self.mic_compressor = Envelope::default();
         self.noise = Noise::default();
     }
     pub fn reset_system(&mut self) {
@@ -187,6 +197,9 @@ impl SceneMix {
                 self.noise = Noise::default();
             }
             self.mic_delay.apply(levels.effects.mic_ms, &mut mic);
+            meter.mic_compression_db10 = self
+                .mic_compressor
+                .apply(levels.effects.mic_compressor, &mut mic);
         }
         if levels.mute_all || system_gain == 0 {
             self.reset_system();
@@ -194,6 +207,13 @@ impl SceneMix {
             self.system_delay
                 .apply(levels.effects.system_ms, &mut system);
         }
+        let mut role = *presenter;
+        let compression = if levels.mute_all || voice_gain == 0 {
+            None
+        } else {
+            levels.effects.presenter_compressor
+        };
+        meter.presenter_compression_db10 = self.presenter_compressor.apply(compression, &mut role);
         let active = self.duck.begin(levels);
         let wide: [i32; N] = std::array::from_fn(|i| {
             meter.programme = meter
@@ -203,7 +223,7 @@ impl SceneMix {
             if levels.mute_all {
                 return 0;
             }
-            let voice = i64::from(presenter[i]) * voice_gain;
+            let voice = i64::from(role[i]) * voice_gain;
             let microphone = i64::from(mic[i]) * mic_gain;
             let [media_gain, desktop_gain] = if active {
                 self.duck.gains(voice / 100, microphone / 100)

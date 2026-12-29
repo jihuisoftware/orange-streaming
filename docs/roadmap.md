@@ -334,6 +334,8 @@
 
 **0.2.176** · [Switch recording folders at a keyframe](recording-relocation.md) during local recording and simultaneous streaming. The same run retains its audio, canvas, container, reserve and rolling policy. The writer can keep recording to the original directory if the new one fails its initial write.
 
+**0.2.177** · [Speech compression](speech-compression.md) controls microphone and presenter dynamics independently on the 48 kHz programme clock. Each stream, recording and monitor mix uses only its own routed signal to compute gain reduction.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

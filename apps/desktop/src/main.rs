@@ -2,6 +2,7 @@
 
 #[cfg(windows)]
 mod characters;
+mod compression;
 #[cfg(windows)]
 mod dialogue;
 mod ducking;

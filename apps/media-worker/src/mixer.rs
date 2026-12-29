@@ -153,7 +153,7 @@ impl Mixer {
     }
     pub fn snapshot(&self) -> Value {
         let s = self.state.lock().unwrap();
-        json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),"custom_ducking":true,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
+        json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
@@ -199,7 +199,7 @@ impl Sources<'_> {
         levels.mute_all = true;
     }
     pub fn mix<const N: usize>(&mut self, sample: u64, source: &[i16; N]) -> Outputs<N> {
-        self.render(sample, &[source.map(i32::from); 3], None)
+        self.render_mode(sample, &[[0; N]; 3], Some(source), true)
     }
     pub fn mix_scene<const N: usize>(
         &mut self,
@@ -214,6 +214,15 @@ impl Sources<'_> {
         sample: u64,
         source: &orange_program::mix::MediaBuses<N>,
         presenter: Option<&[i16; N]>,
+    ) -> Outputs<N> {
+        self.render_mode(sample, source, presenter, false)
+    }
+    fn render_mode<const N: usize>(
+        &mut self,
+        sample: u64,
+        source: &orange_program::mix::MediaBuses<N>,
+        presenter: Option<&[i16; N]>,
+        full_screen: bool,
     ) -> Outputs<N> {
         if self.frame.is_none() {
             self.begin();
@@ -245,7 +254,24 @@ impl Sources<'_> {
             Some((Port::System, block)) => (read_mic(), block),
             None => (read_mic(), read_system()),
         };
-        let out = self.router.mix(levels, source, presenter, &mic, &system);
+        // Full-screen presenters use the original programme fader and sends.
+        // Route their samples through the speech processor without changing
+        // the saved matrix, input gates, reported meters or legacy ducking.
+        let mut effective = levels;
+        if full_screen {
+            effective.duck_background = false;
+            effective.presenter = levels.programme;
+            let r = &mut effective.routes;
+            for c in [&mut r.stream, &mut r.recording, &mut r.monitor] {
+                c.presenter = c.programme;
+            }
+        }
+        let mut out = self.router.mix(effective, source, presenter, &mic, &system);
+        if full_screen {
+            for bus in [&mut out.stream, &mut out.recording, &mut out.monitor] {
+                bus.meter.programme = std::mem::take(&mut bus.meter.presenter);
+            }
+        }
         self.last = levels;
         let mic_status = status(&self.mic, sample, &mut self.mic_clock);
         let system_status = status(&self.system, sample, &mut self.system_clock);
@@ -491,6 +517,42 @@ mod tests {
         assert_eq!(muted.stream.pcm, [0; SAMPLES]);
         assert!(!muted.stream.role_enabled);
     }
+    #[test]
+    fn full_screen_compression_keeps_the_programme_fader_and_send_matrix() {
+        let mixer = Mixer::new(None);
+        let mut inputs = mixer.open(None);
+        let mut levels = Levels::default();
+        levels.effects.presenter_compressor = Some(Default::default());
+        levels.presenter.muted = true;
+        levels.programme.percent = 50;
+        levels.routes.recording.programme = false;
+        levels.routes.monitor.presenter = false;
+        mixer.set(0, levels).unwrap();
+        let source = [20000; SAMPLES];
+        let out = inputs.mix(0, &source);
+        assert!(out.stream.role_enabled && !out.recording.role_enabled);
+        assert_eq!(out.recording.pcm, [0; SAMPLES]);
+        assert_eq!(out.recording.meter.presenter_compression_db10, 0);
+        assert_eq!(out.stream.pcm, out.monitor.pcm);
+        assert_eq!(out.stream.pcm[0], 10000);
+        assert!(out.stream.pcm[SAMPLES - 1] < 4000);
+        assert_eq!(out.stream.meter.programme, 20000);
+        assert_eq!(out.stream.meter.presenter, 0);
+        let status = mixer.snapshot();
+        assert_eq!(status["levels"], serde_json::json!(levels));
+        assert_eq!(status["speech_compression"], 1);
+        assert!(
+            status["outputs"]["stream"]["presenter_compression_db10"]
+                .as_u64()
+                .unwrap()
+                > 70
+        );
+        let mut bad = levels;
+        bad.effects.presenter_compressor.as_mut().unwrap().ratio = 0;
+        assert!(mixer.set(1, bad).is_err());
+        assert_eq!(mixer.snapshot()["version"], 1);
+    }
+
     #[test]
     fn live_controls_reject_stale_changes_and_never_require_devices() {
         let config = Mix::default();

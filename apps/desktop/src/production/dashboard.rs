@@ -316,6 +316,7 @@ pub(super) fn sound(ui: &mut egui::Ui, s: &Value) {
                 );
                 if let Ok(m) = serde_json::from_value(outputs[k].clone()) {
                     crate::ducking::meter(ui, m);
+                    crate::compression::meter(ui, m);
                 }
             }
         }

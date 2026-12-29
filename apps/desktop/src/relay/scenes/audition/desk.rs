@@ -465,6 +465,7 @@ impl Desk {
                     );
                 }
                 crate::ducking::controls(ui, &mut self.levels, true);
+                crate::compression::controls(ui, &mut self.levels.effects, true);
                 if self.levels.duck_background {
                     crate::ducking::detector(
                         ui,
@@ -500,6 +501,7 @@ impl Desk {
                             ui.label(label);
                             level(ui, meter.output);
                             crate::ducking::meter(ui, meter);
+                            crate::compression::meter(ui, meter);
                             if meter.clipped {
                                 ui.colored_label(ui.visuals().warn_fg_color, "过载");
                             }
@@ -556,6 +558,36 @@ mod tests {
         let mut mixer = Desk::default();
         mixer.demo();
         mixer
+    }
+    #[test]
+    fn trial_compresses_the_mic_test_tone_without_changing_the_system_tone() {
+        let mut d = rig();
+        d.levels.effects.mic_compressor = Some(orange_program::mix::Compressor {
+            threshold_db: -30,
+            ratio: 4,
+            attack_ms: 4,
+            release_ms: 180,
+        });
+        d.trial.start(0);
+        for tick in 0..10 {
+            d.mix(tick, &[[0; SAMPLES]; 3]);
+        }
+        let pcm = &d.trial.pcm[5 * SAMPLES..];
+        let amplitude = |hz: f64| {
+            let mut x = 0.;
+            let mut y = 0.;
+            for (i, &v) in pcm.iter().enumerate() {
+                let t = std::f64::consts::TAU * i as f64 * hz / 48000.;
+                x += f64::from(v) * t.sin();
+                y += f64::from(v) * t.cos();
+            }
+            2. * x.hypot(y) / pcm.len() as f64
+        };
+        assert!((1400.0..1500.0).contains(&amplitude(440.)));
+        assert!((amplitude(660.) - 4096.).abs() < 2.);
+        assert!(d.meters[1].mic_compression_db10 > 80);
+        assert_eq!(d.meters[2].mic_compression_db10, 0);
+        assert_eq!(d.trial.gaps, 0);
     }
     #[test]
     fn only_explicit_monitor_routes_and_disconnect_is_terminal() {
