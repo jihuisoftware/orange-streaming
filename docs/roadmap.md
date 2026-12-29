@@ -356,6 +356,8 @@
 
 **Local connection recovery** · [Restart one active output](manual-reconnect.md) without changing its destination settings, the other senders or the recording run. Each request is bound to the current connection. The sender history distinguishes operator restarts from automatic retries.
 
+The 0.2.179 development preview adds [room image replacement](image-replacement.md). A single reviewed draft edit updates selected stills and slideshow pages, checks inherited masks and leaves the on-air scene running. Public platform, device and macOS runtime trials remain open.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

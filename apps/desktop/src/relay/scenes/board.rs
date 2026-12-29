@@ -53,9 +53,12 @@ fn render(scene: &Scene, store: &Result<ImageStore>) -> Result<Pair> {
     } else {
         Pictures::default()
     };
+    render_pictures(scene, &pictures)
+}
+
+pub(super) fn render_pictures(scene: &Scene, pictures: &Pictures) -> Result<Pair> {
     let draw = |canvas| -> Result<egui::ColorImage> {
-        let mut mixer =
-            Compositor::at_resolution(scene, canvas, true, &pictures, Resolution::P720)?;
+        let mut mixer = Compositor::at_resolution(scene, canvas, true, pictures, Resolution::P720)?;
         let size = mixer.size();
         let mut pixels = vec![0; size[0] * size[1] * 4];
         mixer.render(0, &mut pixels);

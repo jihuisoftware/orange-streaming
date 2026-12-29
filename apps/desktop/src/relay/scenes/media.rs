@@ -908,6 +908,9 @@ impl Media {
         }
         true
     }
+    pub(super) fn reload_pictures(&mut self) {
+        self.reload = true;
+    }
     pub(super) fn image_store(&self) -> Load<ImageStore> {
         self.store.clone()
     }

@@ -62,6 +62,40 @@ fn decode(bytes: &[u8], remaining: &mut u64) -> Result<RgbaImage, &'static str> 
     Ok(reader().decode().map_err(|_| "图片解码失败")?.into_rgba8())
 }
 
+/// Bytes and decoded pixels belong to a single proposed edit. A file picker
+/// can be cancelled after review without adding anything to the library.
+#[derive(Clone)]
+pub struct StagedImage {
+    key: String,
+    bytes: Arc<[u8]>,
+    pixels: Arc<RgbaImage>,
+}
+
+impl StagedImage {
+    pub fn read(path: &Path) -> Result<Self, &'static str> {
+        let bytes = read_file(path)?;
+        let mut budget = MAX_PIXELS;
+        let pixels = Arc::new(decode(&bytes, &mut budget)?);
+        let key = format!("{:x}", Sha256::digest(&bytes));
+        Ok(Self {
+            key,
+            bytes: bytes.into(),
+            pixels,
+        })
+    }
+    pub fn digest(&self) -> &str {
+        &self.key
+    }
+    pub fn size(&self) -> (u32, u32) {
+        self.pixels.dimensions()
+    }
+    pub fn save(&self, store: &ImageStore) -> Result<(), &'static str> {
+        store
+            .publish(&self.key, &self.bytes)
+            .map_err(|_| "无法保存到场景图片库")
+    }
+}
+
 #[derive(Clone)]
 pub struct ImageStore(PathBuf);
 impl ImageStore {
@@ -69,13 +103,20 @@ impl ImageStore {
         Self(profile.join("scene-images"))
     }
     pub fn import_file(&self, path: &Path) -> Result<String, &'static str> {
-        let bytes = read_file(path)?;
-        let mut budget = MAX_PIXELS;
-        decode(&bytes, &mut budget)?;
-        let key = format!("{:x}", Sha256::digest(&bytes));
-        self.publish(&key, &bytes)
-            .map_err(|_| "无法保存到场景图片库")?;
-        Ok(key)
+        let staged = StagedImage::read(path)?;
+        staged.save(self)?;
+        Ok(staged.key)
+    }
+
+    pub fn stage_existing(&self, key: &str) -> Result<StagedImage, &'static str> {
+        if !valid_digest(key) {
+            return Err("图片标识无效");
+        }
+        let staged = StagedImage::read(&self.0.join(key))?;
+        if staged.key != key {
+            return Err("图片内容已变化，请重新导入");
+        }
+        Ok(staged)
     }
     /// Keep selection order and repeated pages. Verify the entire batch
     /// before adding any original to the content-addressed library.
@@ -118,6 +159,15 @@ impl ImageStore {
         Ok(())
     }
     pub fn load(&self, scene: &Scene) -> Result<Pictures, &'static str> {
+        self.load_staged(scene, None)
+    }
+    /// Count the proposed replacement against the same distinct-image budget
+    /// as a saved scene. No file needs to be published to render the proposal.
+    pub fn load_staged(
+        &self,
+        scene: &Scene,
+        staged: Option<&StagedImage>,
+    ) -> Result<Pictures, &'static str> {
         scene.validate()?;
         let mut pictures = Pictures::default();
         let mut remaining = TOTAL_PIXELS;
@@ -128,6 +178,16 @@ impl ImageStore {
         {
             for digest in layer.image_digests() {
                 if pictures.images.contains_key(digest) {
+                    continue;
+                }
+                if let Some(proposal) = staged.filter(|s| s.key == digest) {
+                    let (w, h) = proposal.size();
+                    remaining = remaining
+                        .checked_sub(u64::from(w) * u64::from(h))
+                        .ok_or("场景图片像素总量超过限制")?;
+                    pictures
+                        .images
+                        .insert(digest.to_owned(), Arc::clone(&proposal.pixels));
                     continue;
                 }
                 let bytes = read_file(&self.0.join(digest))?;

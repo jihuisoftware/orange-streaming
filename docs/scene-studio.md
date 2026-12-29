@@ -25,6 +25,8 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 第二项只适用于 Windows。可另将 `ORANGE_TEST_OLD_PROFILE_EXE` 指向旧版解包的桌面程序，验证旧版创建的备份。测试只查找并关闭自己启动的应用窗口，不安装 MSI。实际安装、快捷方式、回退和断电恢复需在隔离机器上另行复验。
 
+Use [room image replacement](image-replacement.md) to change selected stills and individual slideshow pages in one reversible edit. Review both layouts before taking a changed draft live.
+
 ## 制作与监看
 
 在当前场景点[复用图层](../packaging/windows/studio.md#复用场景中的图层)，可从同一房间里的场景批量加入图层。选择当前场景可原位复制。

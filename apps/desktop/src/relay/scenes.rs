@@ -25,6 +25,7 @@ mod motion;
 mod placement;
 use placement::arrange::{Group, Outcome};
 mod recall;
+mod replace;
 mod reuse;
 #[cfg(test)]
 pub(crate) use placement::tests::Desk as PlacementDesk;
@@ -63,6 +64,7 @@ pub(crate) struct Editor {
     arrange: Option<Group>,
     crop: placement::crop::Panel,
     reuse: Option<orange_program::scene::reuse::Selection>,
+    replacement: Option<replace::Panel>,
     motion: motion::Timeline,
     masks: masks::Panel,
     start: Instant,
@@ -101,6 +103,7 @@ impl Editor {
             arrange: None,
             crop: Default::default(),
             reuse: None,
+            replacement: None,
             masks: Default::default(),
             motion,
             start: Instant::now(),
@@ -152,6 +155,7 @@ impl Editor {
             && self.arrange.is_none()
             && !self.crop.active()
             && self.reuse.is_none()
+            && self.replacement.is_none()
             && (self.preview.is_some() || self.deck.current().mask_count() == 0)
             && self.capture.frames.issues.is_empty()
             && self
@@ -188,6 +192,7 @@ impl Editor {
         self.placement.cancel();
         self.crop = Default::default();
         self.reuse = None;
+        self.replacement = None;
         self.media.stop();
         self.host.stop();
         self.capture = Default::default();
@@ -222,6 +227,7 @@ impl Editor {
 
     fn release_bindings(&mut self) {
         self.reuse = None;
+        self.replacement = None;
         for deck in std::iter::once(&mut self.deck)
             .chain(std::iter::once(&mut self.saved))
             .chain(self.undo.iter_mut())
@@ -280,6 +286,7 @@ impl Editor {
         self.placement.cancel();
         self.crop = Default::default();
         self.reuse = None;
+        self.replacement = None;
     }
 
     #[cfg(windows)]
@@ -301,6 +308,7 @@ impl Editor {
             || self.arrange.is_some()
             || self.crop.active()
             || self.reuse.is_some()
+            || self.replacement.is_some()
             || self.media.transferring()
             || self.media.audition.pending()
     }
@@ -383,7 +391,7 @@ impl Editor {
             && !self.placement.active()
             && self.saved == self.deck
             && self.deck.current().validate().is_ok();
-        if self.reuse.is_none() {
+        if self.reuse.is_none() && self.replacement.is_none() {
             self.media
                 .bundles(ui, &mut self.deck, exportable, ready, &self.host);
         }
@@ -417,6 +425,27 @@ impl Editor {
                 }
             });
         }
+        if let Some(panel) = &mut self.replacement {
+            match panel.show(ui, &self.deck, self.media.image_store()) {
+                replace::Action::Review => {
+                    ui.add_enabled_ui(false, |ui| self.preview_scene(ui, &before, canvas_before));
+                    return;
+                }
+                replace::Action::Cancel => self.replacement = None,
+                replace::Action::Apply(deck) => {
+                    self.replacement = None;
+                    self.deck = deck;
+                    if self.deck.current() != before.current() {
+                        self.preview = None;
+                        self.render_error = None;
+                        self.media.reload_pictures();
+                    }
+                    self.save_draft(ui, &before, false, save);
+                }
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
         if let Some(pick) = &mut self.reuse {
             match reuse::show(ui, &self.deck, pick) {
                 reuse::Action::Review => {
@@ -441,6 +470,20 @@ impl Editor {
         }
         ui.horizontal_wrapped(|ui| {
             ui.strong("场景草稿");
+            if replace::available(&self.deck)
+                && ui
+                    .add_enabled(
+                        !self.pending() && !self.media.busy() && self.error.is_empty(),
+                        egui::Button::new("批量换图…"),
+                    )
+                    .on_hover_text("检查同一张图在房间内的所有引用，选择要更新的图层或轮播页。")
+                    .clicked()
+            {
+                self.board.close();
+                self.capture.cancel();
+                self.replacement = replace::Panel::new(&self.deck, self.layer);
+                ui.ctx().request_repaint();
+            }
             if ui
                 .button("场景速览…")
                 .on_hover_text("并排查看已保存场景的横竖屏布局。选择只更新预览。")

@@ -24,6 +24,10 @@ The [backup recording](backup-voice.md) uses the current presenter audio channel
 
 [Live presenter captions](live-captions.md) reuse the rehearsal renderer and the current speech cursor. Both layouts change together without restarting a voice clip or changing the scene. The original scene package and saved presenter plan remain unchanged.
 
+## Replace a product image in several scenes
+
+Open [批量换图…](image-replacement.md), choose the affected layers and slideshow pages, and compare landscape and portrait layouts. Confirm the draft once, check the moving preview and take the revised scene when ready.
+
 ## 0.2.172 Arrange several layers in one edit
 
 [Multi-layer arrangement](layer-arrangement.md) uses the current canvas and the selected start or keyframe. A temporary selection can span text, images, avatars, video and capture layers. Applying saves ordinary bounds and leaves layer order, masks, audio, timing and the other layout intact. A separate take is required to put the edit on air.

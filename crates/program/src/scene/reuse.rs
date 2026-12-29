@@ -3,6 +3,7 @@
 use super::{Deck, Input, MAX_LAYERS, Rect, Scene, privacy::MAX_MASKS};
 use std::collections::BTreeSet;
 
+pub mod replace;
 #[cfg(test)]
 mod tests;
 
