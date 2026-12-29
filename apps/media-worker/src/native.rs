@@ -2,6 +2,7 @@ pub(crate) mod backup;
 mod clean;
 #[cfg(windows)]
 pub(crate) mod hardware;
+pub(crate) mod picture;
 use crate::config::NativeSource;
 use crate::encode::{AudioOutputs, AudioPackets, FRAME_SAMPLES, RATE, VideoEncoder};
 use crate::ingest::Room;
@@ -652,6 +653,10 @@ async fn produce<const N: usize>(
             emergency.paint(v);
             v.prepare(&room, tick, pose.sample_48k, &mixed);
         }
+        if room.local_standby {
+            room.picture_watch
+                .observe(&room.config, &variants, pose.sample_48k);
+        }
         let delivery = publish(&mut variants, &sound, pose.sample_48k, &mixed.recording.pcm)?;
         room.gestures.encoded(
             pose.sample_48k,
@@ -1006,6 +1011,9 @@ async fn broadcast_scene<const N: usize>(
                 clean.pixels.copy_from_slice(&variant.rgba);
             }
             variant.prepare(room, tick, sample, &mixed);
+        }
+        if room.local_standby {
+            room.picture_watch.observe(&room.config, &variants, sample);
         }
         let publish_start = Instant::now();
         let delivery = publish(&mut variants, &sound, sample, &mixed.recording.pcm)?;

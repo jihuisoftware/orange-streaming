@@ -114,6 +114,9 @@ enum Command {
     LiveCaptions {
         edit: captions::live::Edit,
     },
+    PictureWatch {
+        edit: orange_program::video::watch::Edit,
+    },
     SilenceWatch {
         edit: orange_program::mix::silence::Edit,
     },
@@ -464,6 +467,9 @@ fn snapshot(
     if room.config.mix.is_some() {
         s["mix"] = room.mixer.snapshot();
         s["mix"]["switchable"] = room.local_standby.into();
+        if room.local_standby {
+            s["mix"]["picture_watch"] = serde_json::json!(room.picture_watch.snapshot());
+        }
     }
     if room.local_standby && room.scenes.is_some() {
         s["media_fade"] = serde_json::json!(room.mixer.fade_status());
@@ -821,6 +827,19 @@ fn control(
             match result {
                 Ok(n) => serde_json::json!({"caption_revision":n}),
                 Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::PictureWatch { edit } => {
+            if !room.local_standby
+                || room.config.session.is_none()
+                || room.config.mix.is_none()
+                || *stop.borrow()
+            {
+                return serde_json::json!({"error":"picture watch unavailable"});
+            }
+            match room.picture_watch.edit(edit) {
+                Ok(revision) => serde_json::json!({"picture_revision":revision}),
+                Err(reason) => serde_json::json!({"error":reason}),
             }
         }
         Command::SilenceWatch { edit } => {
@@ -2134,6 +2153,7 @@ async fn worker() -> io::Result<()> {
             && !config.preview_only()
             && config.session.is_some(),
         handoff: handoff::Handoff::default(),
+        picture_watch: native::picture::Watch::new(&config, history.as_ref().map(|s| s.reporter())),
         mixer: mixer::Mixer::new(config.mix.as_ref())
             .in_scope(config.control_token.as_deref())
             .with_history(history.as_ref().map(|s| s.reporter())),

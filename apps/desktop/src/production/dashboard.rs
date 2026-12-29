@@ -1,4 +1,5 @@
 //! Live independent output data. Local transmission is not playback confirmation.
+pub(crate) mod picture;
 pub(crate) mod reconnect;
 pub(crate) mod silence;
 use eframe::egui;
@@ -65,6 +66,10 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
         }
     }
     if let Some(label) = silence::summary(&snapshot["mix"]) {
+        parts.push(label);
+        warning = true;
+    }
+    if let Some(label) = picture::summary(&snapshot["mix"]) {
         parts.push(label);
         warning = true;
     }

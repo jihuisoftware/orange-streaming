@@ -32,6 +32,10 @@ Open [批量换图…](image-replacement.md), choose the affected layers and sli
 
 [Multi-layer arrangement](layer-arrangement.md) uses the current canvas and the selected start or keyframe. A temporary selection can span text, images, avatars, video and capture layers. Applying saves ordinary bounds and leaves layer order, masks, audio, timing and the other layout intact. A separate take is required to put the edit on air.
 
+## Diagnose a black or still picture
+
+Enable [picture alerts](picture-watch.md) on a single output while publishing landscape and portrait. If an overlay masks a black source, compare the full programme with the clean recording. Acknowledge one alert, take a moving scene and inspect the recovery times in session history.
+
 ## 0.2.178 Watch a connected platform
 
 [Per-target platform checks](platform-watch.md) run through the existing read-only comment connection. They work without a presenter and cannot change scenes, mixer settings, media connections or saved viewing checks.

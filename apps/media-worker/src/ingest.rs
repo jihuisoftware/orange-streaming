@@ -25,6 +25,7 @@ pub struct Room {
     pub local_standby: bool,
     pub standby: crate::standby::Standby,
     pub handoff: crate::handoff::Handoff,
+    pub picture_watch: crate::native::picture::Watch,
     pub mixer: crate::mixer::Mixer,
     pub recorder: Arc<crate::recording::Recorder>,
     pub scenes: Option<crate::scenes::Switcher>,

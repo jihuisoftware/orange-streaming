@@ -242,6 +242,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
         local_handoff: false,
         standby: Default::default(),
         handoff: Default::default(),
+        picture_watch: Default::default(),
         mixer: crate::mixer::Mixer::new(config.mix.as_ref()).with_history(Some(journal.reporter())),
         recorder: rec.clone(),
         scenes: None,

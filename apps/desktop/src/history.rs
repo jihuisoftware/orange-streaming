@@ -753,6 +753,15 @@ impl History {
                         } else {
                             ui.weak("素材定位记录不可读");
                         }
+                    } else if kind == "picture_watch" {
+                        if let Ok(event) =
+                            serde_json::from_str::<orange_program::video::watch::Event>(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("画面提醒记录不可读");
+                        }
                     } else if kind == "silence_watch" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::mix::silence::Event>(detail)
@@ -868,6 +877,7 @@ fn label(value: &str) -> &str {
         "presenter_gesture" => "形象动作",
         "media_cue" => "素材定位",
         "layer_mix" => "现场图层",
+        "picture_watch" => "画面提醒",
         "silence_watch" => "无声提醒",
         "input_mute" => "输入静音锁",
         "media_fade" => "素材淡变",

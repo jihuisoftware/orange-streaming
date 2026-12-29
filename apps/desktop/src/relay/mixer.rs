@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod picture;
 use super::{Action, Snapshot, Source};
 use eframe::egui;
 use orange_capture::audio::{self, Devices, Kind};
@@ -133,6 +135,15 @@ impl Panel {
                 && s.received.elapsed() < std::time::Duration::from_secs(3),
         ) {
             return Some(Action::SilenceWatch(edit));
+        }
+        if let Some(edit) = crate::production::dashboard::picture::controls(
+            ui,
+            &s.mix,
+            !busy
+                && s.source == "publishing"
+                && s.received.elapsed() < std::time::Duration::from_secs(3),
+        ) {
+            return Some(Action::PictureWatch(edit));
         }
         let levels: Levels = serde_json::from_value(s.mix["levels"].clone()).ok()?;
         let separate = s.mix["outputs"].is_object();

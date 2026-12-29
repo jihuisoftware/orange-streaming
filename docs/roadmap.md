@@ -358,6 +358,8 @@
 
 The 0.2.179 development preview adds [room image replacement](image-replacement.md). A single reviewed draft edit updates selected stills and slideshow pages, checks inherited masks and leaves the on-air scene running. Public platform, device and macOS runtime trials remain open.
 
+The Windows development preview adds [black and still picture alerts](picture-watch.md) for each publishing orientation and the recording. They use the programme clock and remain independent of the desktop connection.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

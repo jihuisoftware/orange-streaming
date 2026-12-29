@@ -563,6 +563,24 @@ pub fn thumbnail(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     }
 }
 
+/// Count one active picture per canvas, regardless of the number of publishers.
+pub(crate) fn sending_canvas(destinations: &[crate::config::Destination], canvas: Canvas) -> bool {
+    let monitor = MONITOR
+        .get()
+        .expect("initialized monitor")
+        .lock()
+        .expect("monitor lock");
+    let now = Instant::now();
+    destinations
+        .iter()
+        .filter(|d| d.canvas.unwrap_or_default() == canvas)
+        .any(|d| {
+            monitor.outputs.get(&d.id).is_some_and(|output| {
+                current(output, monitor.send_progress.get(&d.id), now).is_some()
+            })
+        })
+}
+
 pub fn has_sending_target() -> bool {
     MONITOR
         .get()
