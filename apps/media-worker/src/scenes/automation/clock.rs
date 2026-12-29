@@ -31,6 +31,32 @@ impl Deadline {
             anchor,
         }))
     }
+    // Change only the target. Re-arming from scratch would reset the
+    // monotonic baseline and conceal a wall-clock jump.
+    pub(crate) fn retarget(
+        &self,
+        previous: Trigger,
+        until: Trigger,
+    ) -> Result<(Self, u64), &'static str> {
+        let Ok((now, false)) = self.poll() else {
+            return Err(CHANGED);
+        };
+        if previous.target_ms() != Some(self.target)
+            || !until.upcoming(now)
+            || until.target_ms() == Some(self.target)
+        {
+            return Err(CHANGED);
+        }
+        Ok((
+            Self {
+                target: until.target_ms().ok_or(CHANGED)?,
+                started: self.started,
+                anchor: self.anchor,
+            },
+            now,
+        ))
+    }
+
     #[cfg(test)]
     pub(crate) fn expire(&mut self) {
         self.target = 1;
@@ -57,6 +83,25 @@ impl Deadline {
 mod tests {
     use super::*;
     use orange_program::scene::automation::{CLOCK_WINDOW_MS, Event};
+    #[test]
+    fn a_replacement_retains_the_original_clock_guard() {
+        let at = |seconds| Trigger::AtTime {
+            unix_seconds: seconds,
+            offset_minutes: 0,
+        };
+        let target = now_ms() / 1000 + 60;
+        let mut original = Deadline::arm(at(target)).unwrap().unwrap();
+        let (mut changed, _) = original.retarget(at(target), at(target + 30)).unwrap();
+        assert_eq!(changed.started, original.started);
+        assert_eq!(changed.anchor, original.anchor);
+        assert_eq!(original.target, target * 1000);
+        assert_eq!(changed.target, (target + 30) * 1000);
+        changed.anchor -= 10_000;
+        assert!(changed.retarget(at(target + 30), at(target + 60)).is_err());
+        original.expire();
+        assert!(original.retarget(at(target), at(target + 30)).is_err());
+    }
+
     #[test]
     fn trigger_window_is_absolute_with_no_implicit_next_day() {
         let target = 1_800_000_000_000;

@@ -394,6 +394,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Session mixer memories](mix-memories.md) let a local operator store two live mixes, compare their sends, gains and processing, and recall one on a programme block. The worker keeps them across desk reconnection and discards them on audio capture turnover.
 
+[Publishing window edits](publishing-windows.md#change-the-cutoff-without-interrupting-an-output) move a group's cutoff before or during transmission. Extending publication requires another programme review. Shortening a live window still works during source loss.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

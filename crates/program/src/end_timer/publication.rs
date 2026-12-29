@@ -29,6 +29,10 @@ pub enum Phase {
     Missed,
     SafeStop,
     StoppedEarly,
+    Retimed {
+        previous: Trigger,
+        changed_unix_ms: u64,
+    },
     Ended,
 }
 impl Phase {
@@ -42,6 +46,7 @@ impl Phase {
             Self::Missed => "已过时，未开推",
             Self::SafeStop => "时钟异常或已过时，已按安排停推",
             Self::StoppedEarly => "已提前结束推流时段",
+            Self::Retimed { .. } => "已修改停推时刻",
             Self::Ended => "本场已结束，未执行",
         }
     }
@@ -89,6 +94,21 @@ impl Event {
             && self.numbers.iter().all(|n| (1..=16).contains(n))
             && self.numbers.windows(2).all(|p| p[0] < p[1])
             && match self.phase {
+                Phase::Retimed {
+                    previous,
+                    changed_unix_ms,
+                } => {
+                    self.applied_unix_ms.is_none()
+                        && changed_unix_ms > 0
+                        && self.window().is_some_and(|(start, end)| {
+                            valid_window(start, previous)
+                                && previous.upcoming(changed_unix_ms)
+                                && end.upcoming(changed_unix_ms)
+                                && previous.target_ms() != end.target_ms()
+                                && (self.action == Action::Enable)
+                                    == (start.target_ms() > Some(changed_unix_ms))
+                        })
+                }
                 Phase::StoppedEarly => self.window_stop() && self.applied_unix_ms.is_none(),
                 Phase::Cancelled => !self.window_stop() && self.applied_unix_ms.is_none(),
                 Phase::Applied => self.applied_unix_ms.is_some_and(|t| {
@@ -118,6 +138,18 @@ impl Event {
             || self.at.label(),
             |(start, end)| format!("{} 至 {}", start.label(), end.label()),
         );
+        if let Phase::Retimed { previous, .. } = self.phase
+            && let Some((_, end)) = self.window()
+        {
+            return format!(
+                "{} · 目标 {} · 停推 {} → {} · 时段 #{}",
+                self.phase.label(),
+                self.targets(),
+                previous.label(),
+                end.label(),
+                self.revision
+            );
+        }
         let delay = self
             .at
             .target_ms()

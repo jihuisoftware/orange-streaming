@@ -73,6 +73,72 @@ fn one_reservation_per_destination_and_explicit_termination_of_a_live_window() {
     assert_eq!(state.schedules()[0]["event"]["revision"], 2);
 }
 #[test]
+fn edit_a_future_cutoff_without_replacing_the_start_permit_or_consuming_the_stop() {
+    let mut opening = plan(Some(&scene()));
+    let start = opening.event.at;
+    let at = |delta| Trigger::AtTime {
+        unix_seconds: start.target_ms().unwrap() / 1000 + delta,
+        offset_minutes: 0,
+    };
+    let original = at(80);
+    let replacement = at(120);
+    assert!(opening.retime(original, replacement).is_err());
+    opening.cutoff = windows::cutoff(Action::Enable, start, Some(original)).unwrap();
+    opening.event.paired_at = Some(original);
+    for wrong in [start, original, at(86400), Trigger::After { seconds: 12 }] {
+        assert!(opening.retime(original, wrong).is_err());
+        assert_eq!(opening.event.window(), Some((start, original)));
+    }
+    let receipt = opening.retime(original, replacement).unwrap();
+    assert!(receipt.valid() && receipt.description().contains("停推"));
+    assert_eq!(receipt.window(), Some((start, replacement)));
+    assert!(matches!(receipt.phase,Phase::Retimed{previous,..} if previous==original));
+    assert_eq!(opening.event.phase, Phase::Armed);
+    assert_eq!(opening.decision(Some(&scene())), None);
+    assert!(opening.retime(original, at(90)).is_err());
+    let mut changed = scene();
+    changed["mix"]["version"] = json!(3);
+    assert_eq!(
+        opening.decision(Some(&changed)),
+        Some((Phase::Changed, None))
+    );
+    opening.deadline.expire();
+    assert!(opening.retime(replacement, at(100)).is_err());
+    let mut stop = opening.into_stop().unwrap();
+    assert_eq!(stop.event.at, replacement);
+    assert!(stop.event.window_stop());
+    stop.deadline.expire();
+    assert!(stop.retime(replacement, at(20)).is_err());
+    assert_eq!(stop.decision(None), Some((Phase::SafeStop, None)));
+}
+
+#[test]
+fn retimed_live_group_cannot_revive_a_manually_stopped_member() {
+    let mut stop = plan(None);
+    let old = stop.event.at;
+    let start = Trigger::AtTime {
+        unix_seconds: old.target_ms().unwrap() / 1000 - 90,
+        offset_minutes: 0,
+    };
+    let end = Trigger::AtTime {
+        unix_seconds: old.target_ms().unwrap() / 1000 + 60,
+        offset_minutes: 0,
+    };
+    stop.event.paired_at = Some(start);
+    stop.event.numbers = vec![1, 2];
+    let mut receipt = stop.retime(old, end).unwrap();
+    assert!(receipt.valid());
+    assert_eq!(stop.update(vec![false, true, true]), [false, false, true]);
+    assert!(stop.retime(old, end).is_err());
+    receipt.phase = Phase::Retimed {
+        previous: old,
+        changed_unix_ms: old.target_ms().unwrap(),
+    };
+    assert!(!receipt.valid());
+    assert!(stop.retime(end, old).unwrap().valid());
+}
+
+#[test]
 fn a_timed_selection_never_combines_additions_and_removals() {
     assert_eq!(
         delta(&[true, false], &[true, true]),

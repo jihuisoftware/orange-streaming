@@ -332,6 +332,14 @@ enum Command {
         #[serde(default)]
         until: Option<orange_program::scene::automation::Trigger>,
     },
+    RetimePublication {
+        expected: u64,
+        schedule: u64,
+        previous: orange_program::scene::automation::Trigger,
+        until: orange_program::scene::automation::Trigger,
+        #[serde(default)]
+        permit: Option<publication::Permit>,
+    },
     CancelPublication {
         expected: u64,
         #[serde(default)]
@@ -1498,6 +1506,18 @@ fn control(
         } => match &room.publication {
             Some(controller) if !*stop.borrow() => controller
                 .schedule(room, expected, targets, permit, at, until)
+                .unwrap_or_else(|error| serde_json::json!({"error":error})),
+            _ => serde_json::json!({"error":"publication unavailable"}),
+        },
+        Command::RetimePublication {
+            expected,
+            schedule,
+            previous,
+            until,
+            permit,
+        } => match &room.publication {
+            Some(controller) if !*stop.borrow() => controller
+                .retime(room, expected, schedule, previous, until, permit)
                 .unwrap_or_else(|error| serde_json::json!({"error":error})),
             _ => serde_json::json!({"error":"publication unavailable"}),
         },

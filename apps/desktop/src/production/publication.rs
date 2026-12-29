@@ -39,6 +39,7 @@ impl Panel {
 #[derive(Default)]
 pub(super) struct Desk {
     review: Option<Review>,
+    adjustment: Option<windows::Adjustment>,
     note: &'static str,
 }
 
@@ -112,7 +113,19 @@ impl Desk {
             } else if s["card"]["id"].is_string() {
                 ui.weak("当前信息卡也会出现在新启用的目标上，请先核对节目监看。");
             }
-            let scheduled = schedule::status(ui, s, run);
+            let scheduled = schedule::status(ui, s, run, &mut self.adjustment);
+            if let Some(edit) = &mut self.adjustment {
+                self.review = None;
+                if edit.show(ui, s, run) {
+                    self.adjustment = None;
+                }
+                // Keep the emergency stop path available throughout a review.
+                self.buttons(ui, false, revision, context, &active, scheduled);
+                if self.review.is_some() {
+                    self.adjustment = None;
+                }
+                return;
+            }
             if !available && !scheduled {
                 ui.weak(if external {
                     "等待上游关键帧和新的画面。"

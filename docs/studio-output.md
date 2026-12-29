@@ -129,6 +129,8 @@ node tools/test-support/end-timer.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 在「先录后推」选择目标和开推时间，勾选「同时安排停推」并核对结束时刻。点「确认推流时段」。可用「新增定时安排…」为其他目标设置不同的时段。已开推的时段可提前结束，录像继续。详见[时段操作和验证](publishing-windows.md)。
 
+Choose **修改停推时间** to [revise only the end of a publishing window](publishing-windows.md#change-the-cutoff-without-interrupting-an-output). Check the live programme and the target numbers again before approving an extension.
+
 #### 先录后推复验
 
 使用本地合成节目和三个独立媒体进程分别接收横屏、竖屏和转推。下列命令在已准备好 FFmpeg 的 Windows 项目目录运行，不使用真实平台。第一组实际重建工作台，验证未确认时没有连接、重接后继续录像、选路、停止、恢复和过期操作拒绝。第二组核对先停录后推流、再开录时保持原连接。最后用独立解码器检查第一组五份文件。

@@ -14,7 +14,90 @@ pub(super) fn cutoff(
     Deadline::arm(end).map_err(|_| "invalid publication window")
 }
 
+impl Controller {
+    pub(crate) fn retime(
+        &self,
+        room: &Room,
+        expected: u64,
+        schedule: u64,
+        previous: Trigger,
+        until: Trigger,
+        permit: Option<Permit>,
+    ) -> Result<Value, &'static str> {
+        let mut state = self.state.lock().unwrap();
+        let next = state.next(expected)?;
+        let plan = state
+            .pending
+            .iter_mut()
+            .find(|p| p.event.revision == schedule)
+            .ok_or(CHANGED)?;
+        let (_, old) = plan.event.window().ok_or(CHANGED)?;
+        if previous != old || next == u64::MAX {
+            return Err(CHANGED);
+        }
+        // Extending an existing grant publishes additional live content.
+        // A shorter cutoff remains available during source loss.
+        if until.target_ms() > old.target_ms() {
+            let snapshot = crate::snapshot(room, false, None, None);
+            let current = Context::read(&snapshot);
+            if !ready(&snapshot)
+                || (plan.context.is_some() && plan.context != current)
+                || !confirmed(permit, current, self.now())
+            {
+                return Err(REVIEW);
+            }
+        }
+        let receipt = plan.retime(old, until)?;
+        state.revision = next;
+        monitor::report(json!({"publication_schedule_event":receipt}));
+        Ok(json!({"publication_revision":next}))
+    }
+}
+
 impl Pending {
+    // Keep the existing grant and route mask even for a partially stopped
+    // group. Neither a rejected edit nor a successful edit toggles a sender.
+    pub(super) fn retime(
+        &mut self,
+        previous: Trigger,
+        until: Trigger,
+    ) -> Result<Event, &'static str> {
+        let (start, old) = self.event.window().ok_or(CHANGED)?;
+        if self.event.phase != Phase::Armed
+            || old != previous
+            || !orange_program::end_timer::publication::valid_window(start, until)
+        {
+            return Err(CHANGED);
+        }
+        let active = self.event.window_stop();
+        let deadline = if active {
+            &mut self.deadline
+        } else {
+            if !matches!(self.deadline.poll(), Ok((_, false))) {
+                return Err(CHANGED);
+            }
+            self.cutoff.as_mut().ok_or(CHANGED)?
+        };
+        let (replacement, changed_unix_ms) = deadline.retarget(previous, until)?;
+        let mut receipt = self.event.clone();
+        if active {
+            receipt.at = until;
+        } else {
+            receipt.paired_at = Some(until);
+        }
+        receipt.phase = Phase::Retimed {
+            previous,
+            changed_unix_ms,
+        };
+        if !receipt.valid() {
+            return Err(CHANGED);
+        }
+        *deadline = replacement;
+        self.event.at = receipt.at;
+        self.event.paired_at = receipt.paired_at;
+        Ok(receipt)
+    }
+
     pub(super) fn into_stop(self) -> Option<Self> {
         let deadline = self.cutoff?;
         let start = self.event.at;

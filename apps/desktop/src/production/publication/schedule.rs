@@ -31,8 +31,13 @@ pub(in crate::production) fn summary(s: &Value) -> Option<String> {
     ))
 }
 
-pub(super) fn status(ui: &mut egui::Ui, s: &Value, run: &worker::Run) -> bool {
-    if super::windows::status(ui, s, run) {
+pub(super) fn status(
+    ui: &mut egui::Ui,
+    s: &Value,
+    run: &worker::Run,
+    edit: &mut Option<super::windows::Adjustment>,
+) -> bool {
+    if super::windows::status(ui, s, run, edit) {
         return true;
     }
     let Some(event) = event(s) else {

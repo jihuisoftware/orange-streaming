@@ -77,6 +77,7 @@ impl Context {
                     || s["card"]["rotation"]["pending"] == true
                     || s["standby"]["pending"] != false
                     || s["handoff"]["pending"] == true
+                    || mix["input_mute"]["pending"] == true
                     || mix["applied_version"] != mix["version"]
                 {
                     return None;
@@ -114,7 +115,7 @@ impl Context {
                 &s["scene"]["layer_mix"],
                 &s["scene"]["slideshows"],
                 &s["live_captions"],
-                &s["mix"]["input_mute"],
+                &s["mix"]["input_mute"]["last"],
                 &s["media_fade"],
                 &s["end_timer"],
             ]
@@ -187,7 +188,7 @@ impl Controller {
             fields.remove("paired_at");
         }
         state["publication"] = json!({"revision":review.revision,"permit":permit,"schedule_version":1,
-            "route_windows":true,"schedules":schedules,"schedule":primary,"last":review.last(),
+            "route_windows":true,"retime_windows":true,"schedules":schedules,"schedule":primary,"last":review.last(),
             "can_schedule_start":schedule::ready(&state)});
         state
     }
@@ -289,6 +290,8 @@ mod tests {
             ),
             ("standby", "revision", json!(6)),
             ("mix", "version", json!(3)),
+            ("mix", "input_mute", json!({"last":{"revision":1}})),
+            ("mix", "input_mute", json!({"pending":true})),
             ("handoff", "revision", json!(1)),
             ("recording", "state", json!("failed")),
             ("recording", "run", json!(8)),
