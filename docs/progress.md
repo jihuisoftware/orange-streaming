@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Return to a prepared rundown segment (0.2.178 development preview)
+
+[Source 2192dda](https://github.com/jihuisoftware/orange-streaming/commit/2192ddada4cc2e79c1f36d5c96399916e118ba70) · [Operator instructions](host-return.md) · [Windows measurements and hashes](evidence/windows-0.2.178-host-return.json)
+
+- After F7, prepare another rundown segment while the human presenter remains in control. Confirm to start it at the beginning. Ordinary return keeps the original position and pause state. Reopening the Windows room controls preserves the prepared selection.
+- At 25 and 30 fps the studio returned directly to the third segment. Its first audio block matched the encoder handoff at samples 203,520 and 204,800 respectively on the 48 kHz clock. Both RTMP connections stayed open. All 10 stale, mismatched or premature requests were rejected.
+- The two local receivers and the recording had a maximum absolute peak of 0 inside the measured takeover windows with all other audio off. The maximum frame timestamp deviation was 0.667 ms. Separate ordinary return tests checked speech, silence, captions and product headings for the three bundled presenters.
+- Windows x64 passed 1,007 default Rust tests, 29 additional integration checks and four Node tests. Strict Clippy passed on Windows and for both Mac targets. The verified portable build is in `target/portable-0.2.178-host-return`. Installers are unchanged. Microphone and model interaction, platform accounts, long runs, physical failover and native Mac operation remain pending.
+
 ## 2026-12-29 · Review an instant replay during the show (0.2.178 development preview)
 
 [Source 50db13b](https://github.com/jihuisoftware/orange-streaming/commit/50db13be75ad89f0d1d2356b1d11e8a23bf52643) · [Operator instructions](instant-replay.md#review-a-saved-replay-during-the-show) · [Windows measurements and hashes](evidence/windows-0.2.178-live-review.json)

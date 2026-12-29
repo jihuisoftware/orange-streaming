@@ -1,0 +1,423 @@
+{
+  "schema": 1,
+  "version": "0.2.178",
+  "build": "selected presenter return preview",
+  "revision": "2192ddada4cc2e79c1f36d5c96399916e118ba70",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.178-host-return",
+  "sha256": {
+    "orange-media-worker.exe": "ed08cc1d98a837f68b30bfe4f71bf8eabe21cd1be25f0057cdd8825070383fe3",
+    "orange-avatar-worker.exe": "c30e98b14f0d68965889707c13643dc376235b71b56e85338619efaa9fc5a16e",
+    "orange-streaming.exe": "e33de68733dd1936e5967a129c83b8b8c3eeb5d5365ac8fab44c602436f8da99",
+    "portable.json": "2818406ed4f70604a4637590f44980e040ead3ff8629d3137f5a0b6f94257230",
+    "orange-team-server.exe": "af48cfb1257f6ee841bca4f8ed63e360fd87112e46b3434f9fc9ba3d4cda2c65"
+  },
+  "scope": "Windows x64 local studio and full-screen Windows room with installed Mandarin speech synthesis, built-in presenters, isolated storage and FFmpeg loopback. Portable preview. Unrelated Pet Street changes excluded. No live microphone, model, platform accounts, endurance, physical multi-node, installer or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1007,
+      "failed": 0,
+      "ignored": 321,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "links": 675,
+    "additional": 29,
+    "groups": {
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "roles": {
+        "passed": 3,
+        "filters": [
+          "studio_script_handoff",
+          "presenter_gestures_leave_speech_running_and_expire_on_handoff",
+          "studio_live_captions_do_not_change_the_notebook_or_restart_speech"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "backup": {
+        "passed": 1,
+        "filters": [
+          "approved_backup_survives_missing_voice_and_obeys_human_takeover"
+        ]
+      },
+      "handoff": {
+        "passed": 4,
+        "filters": [
+          "scene_studio::transfer::tests::native_room_handoff",
+          "production::tests::host::migrated_room_plays_only_after_explicit_binding"
+        ],
+        "stages": [
+          "send",
+          "edit",
+          "verify",
+          "playback"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_keeps_media_silent_on_return",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      }
+    }
+  },
+  "method": {
+    "instructions": "docs/host-return.md#local-regression",
+    "clock": "All times and cursors are samples at 48 kHz. The first selected block is the last committed rundown sample plus one frame (1920 or 1600 samples) minus the cumulative selected cursor. Compare with the acknowledged handoff sample. This checks the local timeline, not platform latency or the onset of audible speech.",
+    "studio": "Play the opening segment. Press F7, prepare segment 3, wait through a 920 ms hold and confirm from the dock. Reject an unstaged play, old rundown revision, wrong segment, wrong handoff revision and a repeated play. Check the original parked cursor, unchanged file, one selection event, stable renderer, same recording run and uninterrupted connections.",
+    "room": "Take over the separate room opening. Prepare the third row, reopen the control panel, confirm the prepared selection and check for one completed recording and one return_selected event.",
+    "output_order": [
+      "landscape RTMP receiver",
+      "portrait RTMP receiver",
+      "MP4 recording"
+    ],
+    "audio": "FFmpeg decoded mono signed 16-bit PCM at 48 kHz. No other inputs. Require absolute peaks above 250 before takeover and after return and below 35 in between. Trim 200 ms from the end of the before window and 250 ms from either edge of the hold and start of the after window.",
+    "unit": "Controlled PCM at 25 and 30 fps verifies the first samples of the selected clip, retry after synthesis failure, superseded audio eviction, late encoder receipts, pause preservation on ordinary return and the handoff revision checks.",
+    "packet_timing": "FFprobe packet presentation timestamps for both receiver files and the recording at each rate. video_worst_offset_ms is the largest absolute deviation from the first frame plus the zero-based frame number divided by fps. largest_audio_step_ms measures the maximum adjacent AAC packet spacing. These values do not measure end-to-end A/V sync.",
+    "ordinary_return": "Run tools/test-support/studio-host-report.mjs on the studio_script_handoff fixtures in script mode. Confirm the 25 fps video timeline, decoded speech and silence windows, product titles and captions for all three built-in presenters."
+  },
+  "stats": {
+    "outputs": 6,
+    "largest_held_peak": 0,
+    "min_before_peak": 29303,
+    "min_after_peak": 17514,
+    "rejected_requests": 10
+  },
+  "studio": [
+    {
+      "first_selected_sample": 203520,
+      "fps": 25,
+      "held_cursor": 84480,
+      "notebook_unchanged": true,
+      "outputs": [
+        {
+          "after": 17673,
+          "before": 29470,
+          "held": 0,
+          "samples": 309248
+        },
+        {
+          "after": 17673,
+          "before": 29470,
+          "held": 0,
+          "samples": 309248
+        },
+        {
+          "after": 17673,
+          "before": 29470,
+          "held": 0,
+          "samples": 309248
+        }
+      ],
+      "rejected_requests": 5,
+      "returned": 203520,
+      "same_connections": true,
+      "same_renderer": true,
+      "segment": 3,
+      "selected_events": 1,
+      "takeover": 128640
+    },
+    {
+      "first_selected_sample": 204800,
+      "fps": 30,
+      "held_cursor": 88000,
+      "notebook_unchanged": true,
+      "outputs": [
+        {
+          "after": 17514,
+          "before": 29303,
+          "held": 0,
+          "samples": 312320
+        },
+        {
+          "after": 17514,
+          "before": 29303,
+          "held": 0,
+          "samples": 312320
+        },
+        {
+          "after": 17514,
+          "before": 29303,
+          "held": 0,
+          "samples": 312320
+        }
+      ],
+      "rejected_requests": 5,
+      "returned": 204800,
+      "same_connections": true,
+      "same_renderer": true,
+      "segment": 3,
+      "selected_events": 1,
+      "takeover": 129600
+    }
+  ],
+  "room": {
+    "held_cursor": 46080,
+    "reopened_controls": true,
+    "returned": 65280,
+    "sealed_recording": true,
+    "segment": 3,
+    "takeover": 53760
+  },
+  "packet_timing": [
+    {
+      "rate": 25,
+      "output": "recording",
+      "width": 1280,
+      "height": 720,
+      "frames": 161,
+      "audio_packets": 302,
+      "hz": 48000,
+      "video_worst_offset_ms": 0,
+      "largest_audio_step_ms": 21.334,
+      "first_audio_relative_ms": 0
+    },
+    {
+      "rate": 25,
+      "output": "tall",
+      "width": 720,
+      "height": 1280,
+      "frames": 161,
+      "audio_packets": 302,
+      "hz": 48000,
+      "video_worst_offset_ms": 0,
+      "largest_audio_step_ms": 22,
+      "first_audio_relative_ms": 0
+    },
+    {
+      "rate": 25,
+      "output": "wide",
+      "width": 1280,
+      "height": 720,
+      "frames": 161,
+      "audio_packets": 302,
+      "hz": 48000,
+      "video_worst_offset_ms": 0,
+      "largest_audio_step_ms": 22,
+      "first_audio_relative_ms": 0
+    },
+    {
+      "rate": 30,
+      "output": "recording",
+      "width": 1280,
+      "height": 720,
+      "frames": 195,
+      "audio_packets": 305,
+      "hz": 48000,
+      "video_worst_offset_ms": 0,
+      "largest_audio_step_ms": 21.334,
+      "first_audio_relative_ms": 0
+    },
+    {
+      "rate": 30,
+      "output": "tall",
+      "width": 720,
+      "height": 1280,
+      "frames": 195,
+      "audio_packets": 305,
+      "hz": 48000,
+      "video_worst_offset_ms": 0.667,
+      "largest_audio_step_ms": 22,
+      "first_audio_relative_ms": 0
+    },
+    {
+      "rate": 30,
+      "output": "wide",
+      "width": 1280,
+      "height": 720,
+      "frames": 195,
+      "audio_packets": 305,
+      "hz": 48000,
+      "video_worst_offset_ms": 0.667,
+      "largest_audio_step_ms": 22,
+      "first_audio_relative_ms": 0
+    }
+  ],
+  "ordinary_return": [
+    {
+      "actor": "orange-duck",
+      "frames": 420,
+      "silence": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "speech": [
+        14189,
+        11793,
+        19194,
+        17548,
+        19278
+      ],
+      "first_ack_ms": 32,
+      "second_ack_ms": 15,
+      "ink": [
+        [
+          721,
+          538
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          721,
+          540
+        ],
+        [
+          0,
+          441
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "actor": "studio-fox",
+      "frames": 402,
+      "silence": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "speech": [
+        14189,
+        11793,
+        19233,
+        17606,
+        19221
+      ],
+      "first_ack_ms": 13,
+      "second_ack_ms": 15,
+      "ink": [
+        [
+          721,
+          538
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          721,
+          540
+        ],
+        [
+          0,
+          437
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "actor": "seed-san",
+      "frames": 405,
+      "silence": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "speech": [
+        14118,
+        11791,
+        19221,
+        17711,
+        19321
+      ],
+      "first_ack_ms": 11,
+      "second_ack_ms": 28,
+      "ink": [
+        [
+          721,
+          538
+        ],
+        [
+          0,
+          39
+        ],
+        [
+          721,
+          540
+        ],
+        [
+          0,
+          438
+        ],
+        [
+          0,
+          39
+        ],
+        [
+          0,
+          41
+        ]
+      ]
+    }
+  ]
+}
