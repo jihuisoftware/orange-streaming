@@ -105,7 +105,10 @@ async fn primary_codec_loss_resumes_shared_recording_without_interrupting_portra
         tokio::time::sleep(Duration::from_millis(1450)).await;
     }
     let wide = health("programme", "landscape", 2, false).await;
-    health("programme", "portrait", 0, false).await;
+    let healthy = health("programme", "portrait", 0, false).await;
+    assert_eq!(healthy["timing"]["late"], 0);
+    assert_eq!(wide["timing"]["late"], 1);
+    assert!(wide["timing"]["last_late"]["encode_us"].as_u64().unwrap() >= 600_000);
     let gaps = healthy_gaps("tall");
     finish(stop, producer, &rec, &mut journal, &mut sinks).await;
     let report = orange_sessions::record(&db, 1, &id).unwrap();
@@ -224,6 +227,13 @@ async fn late_clean_and_portrait_encoders_do_not_stop_the_other_feeds() {
     until(&rec, |s| s["state"] == "waiting_keyframe").await;
     let private = health("clean", "landscape", 1, false).await;
     assert!(private["skipped"].as_u64().unwrap() >= 8);
+    assert_eq!(private["timing"]["late"], 1);
+    assert!(
+        private["timing"]["last_late"]["encode_us"]
+            .as_u64()
+            .unwrap()
+            >= 600_000
+    );
     until(&rec, |s| s["parts"] == 2 && s["state"] == "recording").await;
     tokio::time::sleep(Duration::from_millis(1150)).await;
     CLEAN_FAULT.store(2, Ordering::SeqCst);

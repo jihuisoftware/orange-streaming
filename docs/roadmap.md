@@ -402,6 +402,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.182** · The [Windows beta](windows-beta.md) delivers these previews together. A dedicated Start menu shortcut opens the independent studio with its output controls. The rooms and profile manager entries remain available. The release keeps team schema 26 and the existing portable scene and playlist formats.
 
+[Encoder timing and frame preparation](parallel-encoding.md#native-frame-preparation) separate dispatch and codec time by output. Windows x64 uses an optional vectorised NV12 conversion with a portable fallback. The programme still rejects late pictures, even after a cover or a scene change.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -18,7 +18,21 @@ Each concurrent encoder opens and releases its own native objects. At most one f
 
 Concurrent encoders share a 55 ms wait budget for each tick. See [recovery when an encoder stalls](recording-encoder-recovery.md) for late frame handling, keyframe requirements and recording boundaries. External RTMP passthrough does not use this path.
 
+## Native frame preparation
+
+Windows converts packed RGBA into limited-range BT.601 NV12 before submitting a picture to Media Foundation. The x64 fast path uses AVX2 when available. The fallback and the remaining pixels at the end of a row use the same integer rounding. Each chroma sample covers four pixels. The Apple adapter converts visible rows into opaque BGRA while leaving the system's row padding intact. These conversions allocate no per-frame scratch space.
+
+For concurrent encoders the panel also shows the slowest completed request per picture and the last discarded late reply. See [the recovery guide](recording-encoder-recovery.md#scope-and-timing) for interpretation. Keep the 55 ms shared wait limit separate from the measured processing time.
+
 ## Reproduce
+
+Run the byte comparisons with `cargo test --locked -p orange-program -- video::convert::`. For an optional CPU comparison on the same host, run the following without other builds in progress.
+
+```sh
+cargo test --release --locked -p orange-program -- compare_native_frame_conversion --ignored --nocapture --test-threads=1
+```
+
+The test compares all output bytes against the previous implementation before and after timing 41 conversions per method at each size. It alternates execution order and reports median and P95 nanoseconds. A conversion speedup alone cannot guarantee the end-to-end frame rate.
 
 Run the unit checks in the workspace. For the ignored case set `FFMPEG_BIN` to the directory with FFmpeg and FFprobe and use a fresh disposable profile for `LOCALAPPDATA` and `ORANGE_OUTPUT_TEST_HOME`. Point `ORANGE_TEST_PROGRAM_WORKER` and `ORANGE_TEST_MEDIA_WORKER` at the packaged media worker.
 

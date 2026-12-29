@@ -1,4 +1,5 @@
 //! One frozen output profile per programme. Orientation remains per destination.
+pub mod convert;
 pub mod watch;
 use crate::{canvas::Canvas, signal::SAMPLE_RATE};
 use serde::{Deserialize, Serialize};

@@ -11,7 +11,45 @@ use std::{
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+struct Cost {
+    sample_48k: u64,
+    dispatch_us: u64,
+    encode_us: u64,
+}
+impl Cost {
+    fn elapsed(self) -> u64 {
+        self.dispatch_us.saturating_add(self.encode_us)
+    }
+}
+
+/// Attribute both stages to the same submitted picture. An outstanding
+/// codec call is counted only once its owner returns, even after a timeout.
+#[derive(Default, serde::Serialize)]
+pub(super) struct Timing {
+    replies: u64,
+    late: u64,
+    peak: Option<Cost>,
+    last_late: Option<Cost>,
+}
+impl Timing {
+    fn observe(&mut self, cost: Cost, late: bool) {
+        self.replies = self.replies.saturating_add(1);
+        if self
+            .peak
+            .is_none_or(|previous| previous.elapsed() < cost.elapsed())
+        {
+            self.peak = Some(cost);
+        }
+        if late {
+            self.late = self.late.saturating_add(1);
+            self.last_late = Some(cost);
+        }
+    }
+}
+
 struct Request {
+    submitted: Instant,
     at: u64,
     pixels: Vec<u8>,
     key: bool,
@@ -23,6 +61,7 @@ enum Reply {
         at: u64,
         pixels: Vec<u8>,
         packets: Result<Vec<Message>>,
+        cost: Cost,
     },
     Reopened(Message),
 }
@@ -83,11 +122,20 @@ fn run<C: Codec>(
         }
         loop {
             let Ok(request) = requests.recv() else { return };
+            let started = Instant::now();
             let packets = encode(&mut codec, &request);
+            let cost = Cost {
+                sample_48k: request.at,
+                dispatch_us: started
+                    .saturating_duration_since(request.submitted)
+                    .as_micros() as u64,
+                encode_us: started.elapsed().as_micros() as u64,
+            };
             let failed = packets.is_err();
             if results
                 .send(Reply::Frame {
                     at: request.at,
+                    cost,
                     pixels: request.pixels,
                     packets,
                 })
@@ -128,6 +176,7 @@ pub(super) struct Lane {
     step: u64,
     refresh: bool,
     pub(super) header: Message,
+    pub(super) timing: Timing,
     #[cfg(all(test, windows))]
     pub(super) fault: u8,
 }
@@ -156,6 +205,7 @@ impl Lane {
             send,
             replies,
             state: State::Idle,
+            timing: Timing::default(),
             next: 0,
             step,
             refresh: false,
@@ -172,7 +222,8 @@ impl Lane {
             self.state = match self.replies.try_recv() {
                 // This reply belongs to a discarded tick. Even an IDR could
                 // expose the picture from before an emergency cover.
-                Ok(Reply::Frame { packets, .. }) if self.state == State::Late => {
+                Ok(Reply::Frame { packets, cost, .. }) if self.state == State::Late => {
+                    self.timing.observe(cost, true);
                     if packets.is_ok() {
                         State::Idle
                     } else {
@@ -202,6 +253,7 @@ impl Lane {
         }
         let len = pixels.len();
         let request = Request {
+            submitted: Instant::now(),
             at,
             pixels: std::mem::take(pixels),
             key: std::mem::take(&mut self.refresh) || at != self.next,
@@ -241,7 +293,9 @@ impl Lane {
                 at: returned,
                 pixels: buffer,
                 packets,
+                cost,
             }) if returned == at => {
+                self.timing.observe(cost, false);
                 *pixels = buffer;
                 self.state = State::Idle;
                 packets.map_err(|_| {

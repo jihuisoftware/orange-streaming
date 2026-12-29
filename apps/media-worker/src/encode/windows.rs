@@ -236,34 +236,6 @@ fn audio_type(sub: &GUID) -> Result<IMFMediaType> {
     }
 }
 
-/// Convert opaque sRGB frames to limited-range BT.601 NV12. Average chroma across each 2x2 block.
-fn rgba_nv12(rgba: &[u8], w: usize, h: usize, out: &mut [u8]) {
-    let (y, uv) = out.split_at_mut(w * h);
-    for row in (0..h).step_by(2) {
-        for x in (0..w).step_by(2) {
-            let mut sum = [0i32; 3];
-            for k in [
-                row * w + x,
-                row * w + x + 1,
-                (row + 1) * w + x,
-                (row + 1) * w + x + 1,
-            ] {
-                let r = i32::from(rgba[k * 4]);
-                let g = i32::from(rgba[k * 4 + 1]);
-                let b = i32::from(rgba[k * 4 + 2]);
-                y[k] = (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16) as u8;
-                sum[0] += r;
-                sum[1] += g;
-                sum[2] += b;
-            }
-            let [r, g, b] = sum;
-            let i = row / 2 * w + x;
-            uv[i] = (((-38 * r - 74 * g + 112 * b + 512) >> 10) + 128) as u8;
-            uv[i + 1] = (((112 * r - 94 * g - 18 * b + 512) >> 10) + 128) as u8;
-        }
-    }
-}
-
 fn annex_b(data: &[u8]) -> Result<Vec<&[u8]>> {
     let mut units = Vec::new();
     let mut start = None;
@@ -454,7 +426,7 @@ impl VideoEncoder {
         if self.video_sample == 0 && self.video.events.is_some() {
             self.request_keyframe();
         }
-        rgba_nv12(rgba, self.w, self.h, &mut self.nv12);
+        orange_program::video::convert::nv12(rgba, self.w, self.h, &mut self.nv12)?;
         let mut packets = vec![];
         for (ts, data) in self
             .video

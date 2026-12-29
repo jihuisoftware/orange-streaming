@@ -25,6 +25,31 @@ impl Codec for Local {
 }
 
 #[test]
+fn peak_dispatch_and_encode_times_never_mix_different_frames() {
+    let mut timing = Timing::default();
+    for (sample, dispatch, encode, late) in [
+        (0, 10000, 40000, false),
+        (1600, 53000, 3000, true),
+        (3200, 200, 54000, false),
+    ] {
+        timing.observe(
+            Cost {
+                sample_48k: sample,
+                dispatch_us: dispatch,
+                encode_us: encode,
+            },
+            late,
+        );
+    }
+    let peak = timing.peak.unwrap();
+    assert_eq!(
+        (peak.sample_48k, peak.dispatch_us, peak.encode_us),
+        (1600, 53000, 3000)
+    );
+    assert_eq!((timing.replies, timing.late), (3, 1));
+}
+
+#[test]
 fn two_in_flight_encoders_keep_their_own_pixels_keys_and_times() {
     let start = || {
         let (entered, started) = mpsc::sync_channel(1);
@@ -122,6 +147,7 @@ fn late_codec_is_not_queued_and_never_returns_the_previous_pixels() {
     for i in 1..=150 {
         assert_eq!(lane.begin(1920 * i, &mut pixels), Err(Miss::Late));
         assert_eq!(pixels.as_ptr(), address);
+        assert_eq!(lane.timing.replies, 0);
     }
     release.send(()).unwrap();
     let end = Instant::now() + Duration::from_secs(1);
@@ -132,6 +158,9 @@ fn late_codec_is_not_queued_and_never_returns_the_previous_pixels() {
     assert!(started.recv_timeout(Duration::from_secs(1)).unwrap());
     release.send(()).unwrap();
     let packets = lane.finish(1920 * 151, &mut pixels, end).unwrap();
+    assert_eq!(lane.timing.replies, 2);
+    assert_eq!(lane.timing.late, 1);
+    assert_eq!(lane.timing.last_late.unwrap().sample_48k, 0);
     assert_eq!(pixels, [25, 44, 63, 255]);
     assert_eq!(pixels.as_ptr(), address);
     assert!(matches!(&packets[0],Message::Video(1,data) if data.as_ref()==pixels));

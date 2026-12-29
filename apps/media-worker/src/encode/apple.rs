@@ -252,14 +252,7 @@ impl VideoEncoder {
             // locked. Leave any allocator-defined padding untouched.
             for (y, row) in rgba.chunks_exact(w * 4).enumerate() {
                 let dest = std::slice::from_raw_parts_mut(dst.add(pitch * y), w * 4);
-                for (out, src) in dest
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut()
-                    .zip(row.as_chunks::<4>().0)
-                {
-                    *out = [src[2], src[1], src[0], 255];
-                }
+                orange_program::video::convert::bgra_row(row, dest);
             }
             check(
                 CVPixelBufferUnlockBaseAddress(&buffer, flags),

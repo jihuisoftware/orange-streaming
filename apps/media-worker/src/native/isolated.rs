@@ -94,6 +94,7 @@ impl Lane {
     }
     pub(super) fn status(&self) -> Value {
         json!({"canvas":self.canvas,"role":self.role.name(),"cause":self.cause,"gaps":self.count,"skipped":self.missed,
+            "timing":self.codec.timing,
             "recovering":self.recovering(),"closed":self.blocked==Some(Miss::Closed),
             "duration_ms":self.gap.map_or(self.last_ms,|t|t.elapsed().as_millis() as u64)})
     }

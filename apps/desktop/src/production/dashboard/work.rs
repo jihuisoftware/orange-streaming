@@ -17,6 +17,53 @@ fn read(programme: &Value) -> Option<(FrameWork, Option<PeakFrame>, Rate)> {
     Some((work, peak, rate))
 }
 
+fn encoder_cost(health: &Value, key: &str) -> Option<String> {
+    let timing = &health["timing"];
+    let replies = timing["replies"].as_u64()?;
+    let late = timing["late"].as_u64()?;
+    if replies == 0 || late > replies || (key == "last_late" && late == 0) {
+        return None;
+    }
+    let mark = &timing[key];
+    let sample = mark["sample_48k"].as_u64()?;
+    let dispatch = mark["dispatch_us"].as_u64()?;
+    let encode = mark["encode_us"].as_u64()?;
+    let total = dispatch.checked_add(encode)?;
+    let label = if key == "last_late" {
+        "上次迟到"
+    } else {
+        "最慢返回"
+    };
+    Some(format!(
+        "{label} · 节目 {:.2} 秒 · 共 {:.2} ms · 调度 {:.2} · 编码 {:.2} ms",
+        sample as f64 / 48000.,
+        total as f64 / 1000.,
+        dispatch as f64 / 1000.,
+        encode as f64 / 1000.
+    ))
+}
+
+fn breakdown(ui: &mut egui::Ui, programme: &Value) {
+    let Some(items) = programme["encoder_health"].as_array() else {
+        return;
+    };
+    let mut shown = false;
+    for item in items {
+        let (Some(label), Some(peak)) = (super::encoder_label(item), encoder_cost(item, "peak"))
+        else {
+            continue;
+        };
+        shown = true;
+        ui.label(format!("{label} · {peak}"));
+        if let Some(late) = encoder_cost(item, "last_late") {
+            ui.weak(format!("迟到返回 {} 次 · {late}", item["timing"]["late"]));
+        }
+    }
+    if shown {
+        ui.weak("调度从提交画面算到编码线程接收。编码包含色彩转换和编码器调用。只统计已返回的画面，迟到次数和跳过帧数可能不同。");
+    }
+}
+
 pub(super) fn show(ui: &mut egui::Ui, programme: &Value) {
     let Some((work, peak, rate)) = read(programme) else {
         return;
@@ -33,8 +80,30 @@ pub(super) fn show(ui: &mut egui::Ui, programme: &Value) {
         if let Some(count)=programme["parallel_video_encoders"].as_u64().filter(|&n|n>0){
             ui.label(format!("附加并行编码器 {count} 路"));
         }
+        breakdown(ui,programme);
         ui.weak("本场累计，不含等待下一帧。超时不代表丢帧。输出包含编码等待和本机分发，不代表平台播放。");
     });
+}
+
+#[test]
+fn encoder_details_require_completed_measurements_and_skip_legacy_snapshots() {
+    let mut lane = serde_json::json!({"canvas":"portrait","role":"programme"});
+    assert!(encoder_cost(&lane, "peak").is_none());
+    let cost = serde_json::json!({"sample_48k":96000,"dispatch_us":2400,"encode_us":51400});
+    lane["timing"] = serde_json::json!({"replies":17,"late":0,"peak":cost,"last_late":cost});
+    let label = encoder_cost(&lane, "peak").unwrap();
+    for expected in ["2.00 秒", "53.80 ms", "调度 2.40", "编码 51.40 ms"] {
+        assert!(label.contains(expected));
+    }
+    assert!(encoder_cost(&lane, "last_late").is_none());
+    lane["timing"]["late"] = 1.into();
+    assert!(
+        encoder_cost(&lane, "last_late")
+            .unwrap()
+            .contains("上次迟到")
+    );
+    lane["timing"]["late"] = 18.into();
+    assert!(encoder_cost(&lane, "peak").is_none());
 }
 
 #[test]
