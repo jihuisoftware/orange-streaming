@@ -170,6 +170,16 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             {
                 "目标已重试或节点状态已变化，请核对最新线路状态"
             }
+            StatusCode::CONFLICT
+                if matches!(op, Action::CheckSeries { .. } | Action::BookSeries { .. }) =>
+            {
+                "重复排期的版本、时段或并发条件已变化，请刷新后检查全部场次"
+            }
+            StatusCode::UNPROCESSABLE_ENTITY
+                if matches!(op, Action::CheckSeries { .. } | Action::BookSeries { .. }) =>
+            {
+                "请核对团队服务版本、场次间隔、已保存的节目内容和模型设置。每场须在未来 366 天内开始"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }
@@ -536,6 +546,29 @@ impl Panel {
                 self.schedule.answers = Default::default();
                 self.schedule.history = Some((id, attempts));
                 self.schedule.observations = observations;
+            }
+            Ok(Reply::SeriesCheck(report)) => {
+                if !self.schedule.receive_series(report) {
+                    self.status = "重复排期已更改，请重新检查全部场次".into();
+                }
+            }
+            Ok(Reply::SeriesBooked(receipt)) => {
+                self.schedule.ack();
+                let action = if receipt.replayed {
+                    "已核对原排期"
+                } else {
+                    "已提交重复排期"
+                };
+                self.status = format!("{action} · 共 {} 场", receipt.ids.len());
+                if !receipt.budget_warnings.is_empty() {
+                    self.status.push_str(&format!(
+                        " · {} 场触发预算提醒，请查看团队用量",
+                        receipt.budget_warnings.len()
+                    ));
+                }
+                let room = receipt.room;
+                self.schedule.last_series = Some(receipt);
+                self.send(ctx, Action::Calendar { room });
             }
             Ok(Reply::BookingCheck(report)) => {
                 if !self.schedule.receive_check(report) {

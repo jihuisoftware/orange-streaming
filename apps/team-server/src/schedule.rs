@@ -1,5 +1,6 @@
 pub(crate) mod dispatch;
 pub(crate) mod preflight;
+pub(crate) mod series;
 pub(crate) mod transfer;
 pub(crate) mod versions;
 use crate::store::{Api, audit, read_room};
@@ -248,14 +249,29 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
     let window = orange_program::team::preflight::Request::from(&b);
     let (start, end) = window.window(now).ok_or(BAD)?;
     let source = preflight::source(tx, team, &window, now).await?;
+    lock_source(tx, &source, b.preferred_model.is_some()).await?;
+    let (id, warning) = reserve_window(tx, team, user, &source, &b, start, end).await?;
+    let mut show = one(tx, team, id).await?;
+    show.budget_warning = warning;
+    Ok(show)
+}
+
+async fn lock_source(
+    tx: &Transaction<'_>,
+    source: &preflight::Source,
+    prefer_model: bool,
+) -> Api<()> {
     source.admit()?;
-    if b.preferred_model.is_some() && source.room.asset.is_none() && source.default_digest.is_none()
-    {
+    if prefer_model && source.room.asset.is_none() && source.default_digest.is_none() {
         return Err(BAD);
     }
     // Only an actual reservation takes destination locks. Re-evaluate
     // conflicts after acquiring every lock, regardless of earlier checks.
-    for key in &source.targets {
+    // Series and single bookings can share several destinations across teams.
+    // Always acquire those locks in the same order.
+    let mut keys: Vec<_> = source.targets.iter().collect();
+    keys.sort_unstable();
+    for key in keys {
         tx.query_one(
             "SELECT pg_advisory_xact_lock(hashtextextended($1,52391))",
             &[key],
@@ -263,7 +279,19 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         .await
         .map_err(|_| DB)?;
     }
-    if !preflight::check_window(tx, team, &source, start, end)
+    Ok(())
+}
+
+async fn reserve_window(
+    tx: &Transaction<'_>,
+    team: i64,
+    user: i64,
+    source: &preflight::Source,
+    b: &Booking,
+    start: i64,
+    end: i64,
+) -> Api<(i64, Option<String>)> {
+    if !preflight::check_window(tx, team, source, start, end)
         .await?
         .issues
         .is_empty()
@@ -281,9 +309,7 @@ pub async fn book(tx: &Transaction<'_>, team: i64, user: i64, b: Booking) -> Api
         &[&team,&b.room,&b.route,&user,&b.request_id,&b.start,&start,&end,&b.revision,&draft,&asset,&default_digest,&scene,&backup,&b.preferred_model]).await.map_err(|_|DB)?.get(0);
     let warning = crate::billing::reserve(tx, team, id, targets.len()).await?;
     audit(tx, team, user, "show_booked", id, &b.revision.to_string()).await?;
-    let mut show = one(tx, team, id).await?;
-    show.budget_warning = warning;
-    Ok(show)
+    Ok((id, warning))
 }
 pub async fn stop(tx: &Transaction<'_>, team: i64, user: i64, id: i64) -> Api<Show> {
     let affected = tx

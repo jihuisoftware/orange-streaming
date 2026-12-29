@@ -34,6 +34,8 @@ mod recovery;
 pub(super) mod replies;
 #[path = "scenes.rs"]
 pub(super) mod scenes;
+#[path = "series_playout.rs"]
+pub(super) mod series_playout;
 #[path = "transfer.rs"]
 pub(super) mod transfer;
 #[path = "versions.rs"]

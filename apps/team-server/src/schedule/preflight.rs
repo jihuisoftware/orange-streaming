@@ -122,7 +122,7 @@ pub(super) async fn source(tx: &Transaction<'_>, team: i64, b: &Request, now: i6
 pub(super) struct Window {
     pub issues: Vec<Issue>,
     capacity: i32,
-    peak: i64,
+    pub(super) peak: i64,
 }
 
 pub(super) async fn check_window(
@@ -312,16 +312,25 @@ pub(super) async fn candidates(
 }
 
 pub(crate) async fn inspect(tx: &Transaction<'_>, team: i64, request: Request) -> Api<Report> {
-    let checked_at = clock(tx).await?;
+    Ok(inspect_source(tx, team, request, clock(tx).await?).await?.0)
+}
+
+pub(super) async fn inspect_source(
+    tx: &Transaction<'_>,
+    team: i64,
+    request: Request,
+    checked_at: i64,
+) -> Api<(Report, Source)> {
     let (starts, ends) = request.window(checked_at).ok_or(BAD)?;
-    let mut source = source(tx, team, &request, checked_at).await?;
+    let source = source(tx, team, &request, checked_at).await?;
     let window = check_window(tx, team, &source, starts, ends).await?;
-    source.issues.extend(window.issues);
+    let mut issues = source.issues.clone();
+    issues.extend(window.issues);
     let outputs = source.targets.len();
     let estimate: Estimate =
         crate::billing::estimate(tx, team, starts, request.duration_secs, outputs).await?;
     if estimate.deny_over_budget && estimate.over() {
-        source.issues.push(Issue::Budget);
+        issues.push(Issue::Budget);
     }
     let primary_complete = scene_complete(tx, team, source.room.scene.as_ref()).await?;
     let backup_complete = scene_complete(tx, team, source.room.backup.as_ref()).await?;
@@ -360,22 +369,25 @@ pub(crate) async fn inspect(tx: &Transaction<'_>, team: i64, request: Request) -
         .into_iter()
         .map(|c| c.worker)
         .collect();
-    Ok(Report {
-        request,
-        checked_at,
-        starts,
-        ends,
-        outputs,
-        capacity: window.capacity,
-        peak: window.peak,
-        estimate,
-        workers,
-        primary_complete,
-        backup_complete,
-        actor_complete,
-        needs_capture: source.capture(),
-        presenter: source.actor().is_some(),
-        named_voice: source.voice().is_some(),
-        issues: source.issues,
-    })
+    Ok((
+        Report {
+            request,
+            checked_at,
+            starts,
+            ends,
+            outputs,
+            capacity: window.capacity,
+            peak: window.peak,
+            estimate,
+            workers,
+            primary_complete,
+            backup_complete,
+            actor_complete,
+            needs_capture: source.capture(),
+            presenter: source.actor().is_some(),
+            named_voice: source.voice().is_some(),
+            issues,
+        },
+        source,
+    ))
 }

@@ -389,6 +389,12 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         } => Reply::TransferStatus(
             crate::schedule::transfer::cancel(&tx, team, user.id, id, generation, transfer).await?,
         ),
+        Action::CheckSeries { plan } => {
+            Reply::SeriesCheck(crate::schedule::series::inspect(&tx, team, plan).await?)
+        }
+        Action::BookSeries { plan, request_id } => Reply::SeriesBooked(
+            crate::schedule::series::book(&tx, team, user.id, plan, &request_id).await?,
+        ),
         Action::Book { booking } => {
             Reply::Booking(crate::schedule::book(&tx, team, user.id, booking).await?)
         }

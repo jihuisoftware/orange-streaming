@@ -346,6 +346,8 @@
 
 **Presenter handoff** · [Prepare a chosen rundown segment](host-return.md) while a human is in control. A separate confirmation starts that segment from the beginning. Ordinary return preserves the existing cursor and pause state.
 
+**Team scheduling** · [Reserve daily or weekly shows](booking-series.md) in one transaction. The operator can inspect conflicts and monthly totals across all dates. Nodes receive independent, frozen shows that can be cancelled separately.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

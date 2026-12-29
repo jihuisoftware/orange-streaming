@@ -279,3 +279,106 @@ fn administrator_must_select_then_confirm_a_different_node_for_this_generation()
             .any(|(s, _)| s.contains("south") || s == confirm)
     );
 }
+
+fn checked_series(plan: &series::Plan, blocked: bool) -> series::Report {
+    let price = json!({"month":"2032-05","committed_fen":0,"additional_fen":37,"budget_fen":500,"deny_over_budget":true});
+    let later = plan
+        .following
+        .iter()
+        .enumerate()
+        .map(|(i, start)| {
+            let issues = if blocked && i == 1 {
+                vec!["target_conflict"]
+            } else {
+                vec![]
+            };
+            json!({"starts":start,"peak":0,"issues":issues,"estimate":price})
+        })
+        .collect::<Vec<_>>();
+    serde_json::from_value(json!({"plan":plan,"first":{
+        "request":plan.first,"checked_at":plan.first.start-1000,"starts":plan.first.start,
+        "ends":plan.first.start+plan.first.duration_secs,"outputs":2,"capacity":2,"peak":0,
+        "issues":[],"estimate":price,"workers":[],"needs_capture":false,"presenter":true,"named_voice":false
+    },"later":later})).unwrap()
+}
+
+#[test]
+fn calendar_checks_every_start_and_retries_the_same_confirmed_series() {
+    let room: Room = serde_json::from_value(
+        json!({"id":7,"revision":4,"draft":{"title":"Series","opening":"","rundown":{}}}),
+    )
+    .unwrap();
+    let mut e = Editor {
+        start: "2032-05-10 13:15:00".to_owned(),
+        ..Default::default()
+    };
+    e.apply(serde_json::from_value(json!({"room":7,"capacity":2,"routes":[{"id":11,"name":"Route","online":true}],"shows":[]})).unwrap());
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let labels = |e: &mut Editor, role| {
+        frame(&ctx, e, &room, role, vec![])
+            .0
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect::<Vec<_>>()
+    };
+    assert!(!labels(&mut e, Role::Viewer).iter().any(|t| t == "重复排期"));
+    assert!(act(&ctx, &mut e, &room, "重复排期").is_none());
+    let submit = "确认提交全部 3 场";
+    let visible = labels(&mut e, Role::Operator);
+    assert!(
+        !visible
+            .iter()
+            .any(|t| t == submit || t.contains("提交已保存版本"))
+    );
+    let check = |e: &mut Editor| {
+        let Action::CheckSeries { plan } = click(&ctx, e, &room, "检查全部场次") else {
+            panic!()
+        };
+        plan
+    };
+    let daily = check(&mut e);
+    assert_eq!(daily.following.len(), 2);
+    assert!(local_time(daily.following[1]).starts_with("2032-05-12 13:15:00"));
+    assert!(e.receive_series(checked_series(&daily, true)));
+    assert!(!labels(&mut e, Role::Operator).iter().any(|t| t == submit));
+    assert!(act(&ctx, &mut e, &room, "每周").is_none());
+    let weekly = check(&mut e);
+    assert!(local_time(weekly.following[1]).starts_with("2032-05-24 13:15:00"));
+    assert!(!e.receive_series(checked_series(&daily, false)));
+    let request = check(&mut e);
+    assert!(e.receive_series(checked_series(&request, false)));
+    assert!(e.request.is_none());
+    let Action::BookSeries { plan, request_id } = click(&ctx, &mut e, &room, submit) else {
+        panic!()
+    };
+    assert_eq!(plan, weekly);
+    e.invalidate_check();
+    let Action::BookSeries {
+        plan: again,
+        request_id: key,
+    } = click(&ctx, &mut e, &room, "重试原批次")
+    else {
+        panic!()
+    };
+    assert_eq!(key, request_id);
+    assert_eq!(again, plan);
+    e.minutes += 1;
+    assert!(
+        !labels(&mut e, Role::Operator)
+            .iter()
+            .any(|t| t == submit || t == "重试原批次")
+    );
+    let edited = check(&mut e);
+    assert!(e.receive_series(checked_series(&edited, false)));
+    e.draft_changed(true);
+    assert!(!labels(&mut e, Role::Operator).iter().any(|t| t == submit));
+    e.draft_changed(false);
+    assert!(!labels(&mut e, Role::Operator).iter().any(|t| t == submit));
+    e.immediate = true;
+    assert!(
+        !labels(&mut e, Role::Operator)
+            .iter()
+            .any(|t| t == "重复排期" || t == "检查全部场次")
+    );
+}

@@ -7,6 +7,7 @@ pub mod programme;
 pub mod recovery;
 pub mod replies;
 pub mod retry;
+pub mod series;
 pub mod shortlist;
 pub mod transfer;
 pub mod versions;
@@ -286,6 +287,13 @@ pub enum Action {
         revision: i64,
         drain: bool,
     },
+    CheckSeries {
+        plan: series::Plan,
+    },
+    BookSeries {
+        plan: series::Plan,
+        request_id: String,
+    },
     Book {
         booking: Booking,
     },
@@ -337,6 +345,8 @@ impl Action {
             | Self::ProgrammeVersions { .. }
             | Self::ProgrammeVersion { .. }
             | Self::CheckBooking { .. }
+            | Self::CheckSeries { .. }
+            | Self::BookSeries { .. }
             | Self::ChooseAsset { .. }
             | Self::ChooseScenes { .. }
             | Self::Console { .. }
@@ -372,6 +382,7 @@ impl Action {
                 | Self::Invite { .. }
                 | Self::ChangeMember { .. }
                 | Self::Book { .. }
+                | Self::BookSeries { .. }
                 | Self::StopBooking { .. }
                 | Self::SetCapacity { .. }
                 | Self::SetNodeDrain { .. }
@@ -418,6 +429,8 @@ pub enum Reply {
     },
     Calendar(Calendar),
     BookingCheck(preflight::Report),
+    SeriesCheck(series::Report),
+    SeriesBooked(series::Receipt),
     TransferOptions(transfer::Options),
     TransferStatus(transfer::Receipt),
     Booking(Show),

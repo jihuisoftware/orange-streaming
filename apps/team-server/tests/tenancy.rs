@@ -176,7 +176,22 @@ mod room_usage;
 async fn postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams() {
     isolated_database(Exercise::RoomUsage).await;
 }
+#[path = "tenancy/series.rs"]
+mod series;
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "starts a private PostgreSQL cluster and local team service"]
+async fn postgres_repeated_bookings_are_atomic_and_idempotent() {
+    isolated_database(Exercise::Series).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "isolated PostgreSQL, two local nodes, Mandarin narration and local FFmpeg receivers"]
+async fn postgres_series_starts_and_ends_only_the_uncancelled_occurrences() {
+    isolated_database(Exercise::SeriesPlayout).await;
+}
+
 enum Exercise {
+    SeriesPlayout,
+    Series,
     RoomUsage,
     Alerts,
     Multiview,
@@ -267,6 +282,17 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::SeriesPlayout) {
+        let tools = PathBuf::from(
+            std::env::var_os("ORANGE_TEST_SERIES_TOOLS").expect("set ORANGE_TEST_SERIES_TOOLS"),
+        );
+        scheduling::series_playout::verify(&dsn, &tools, dir.path()).await;
+        return;
+    }
+    if matches!(exercise, Exercise::Series) {
+        series::verify(&dsn).await;
+        return;
+    }
     if matches!(exercise, Exercise::RoomUsage) {
         room_usage::verify(&dsn).await;
         return;

@@ -1,5 +1,6 @@
 mod check;
 mod relocate;
+mod repeat;
 #[cfg(test)]
 mod tests;
 use chrono::{Local, NaiveDateTime, TimeZone};
@@ -43,6 +44,8 @@ pub struct Editor {
     start: String,
     minutes: u32,
     check: check::Panel,
+    repeat: repeat::Panel,
+    pub(super) last_series: Option<series::Receipt>,
     edited: bool,
     relocate: relocate::Panel,
     request: Option<Booking>,
@@ -67,6 +70,8 @@ impl Default for Editor {
                 .to_string(),
             minutes: 30,
             check: Default::default(),
+            repeat: Default::default(),
+            last_series: None,
             edited: false,
             relocate: Default::default(),
             request: None,
@@ -109,18 +114,23 @@ impl Editor {
     }
     pub(super) fn draft_changed(&mut self, edited: bool) {
         if edited && !self.edited {
-            self.check.invalidate_report();
+            self.invalidate_check();
         }
         self.edited = edited;
     }
     pub fn invalidate_check(&mut self) {
         self.check.invalidate_report();
+        self.repeat.invalidate();
+    }
+    pub fn receive_series(&mut self, report: series::Report) -> bool {
+        self.repeat.receive(report)
     }
     pub fn receive_check(&mut self, r: preflight::Report) -> bool {
         self.check.receive(r)
     }
     pub fn ack(&mut self) {
         self.check.clear();
+        self.repeat = Default::default();
         self.request = None;
         self.stop = None;
     }
@@ -129,6 +139,8 @@ impl Editor {
             self.history = None;
             self.answers = Default::default();
             self.observations.clear();
+            self.last_series = None;
+            self.repeat = Default::default();
         }
         self.preview.reconcile(&data.shows);
         self.relocate.reconcile(&data.shows);
@@ -137,7 +149,7 @@ impl Editor {
             .as_ref()
             .is_none_or(|c| c.room != data.room || c.capacity != data.capacity)
         {
-            self.check.invalidate_report();
+            self.invalidate_check();
             self.capacity = data.capacity;
         }
         if !data.routes.iter().any(|r| Some(r.id) == self.route) {
@@ -168,6 +180,9 @@ impl Editor {
             return action;
         };
         ui.label(format!("团队并发上限 {} 场", cal.capacity));
+        if let Some(receipt) = self.last_series.as_ref().filter(|r| r.room == room.id) {
+            repeat::receipt(ui, receipt, cal);
+        }
         ui.collapsing("播出节点与维护", |ui| {
             if let Some(choice) = super::nodes::show(ui, &cal.nodes, room.id, role) {
                 action = Some(choice);
@@ -323,42 +338,57 @@ impl Editor {
                         },
                         |scene| scene.host.is_some(),
                     );
-                    if let Some(op) = self.check.show(ui, window.clone(), presenter, status) {
-                        action = Some(op);
-                    }
-                    if ui
-                        .add_enabled(
+                    let settings = self.check.settings(ui, window.clone(), presenter);
+                    if self.repeat.options(ui, self.immediate) {
+                        self.check.invalidate_report();
+                        if let Some(op) = self.repeat.show(
+                            ui,
+                            settings,
+                            self.check.preferred_model().is_some(),
                             valid_scene,
-                            egui::Button::new(format!(
-                                "提交已保存版本 {} 的播出排期",
-                                room.revision
-                            )),
-                        )
-                        .clicked()
-                    {
-                        if let Some(mut w) = window {
-                            let preferred_model = self.check.preferred_model();
-                            w.model = preferred_model.clone().unwrap_or_default();
-                            if self.request.as_ref().is_none_or(|b| !w.matches(b)) {
-                                self.request =
-                                    crate::production::nonce().ok().map(|request_id| Booking {
-                                        preferred_model,
-                                        room: w.room,
-                                        revision: w.revision,
-                                        route: w.route,
-                                        start: w.start,
-                                        duration_secs: w.duration_secs,
-                                        request_id,
-                                    });
-                            }
-                            if let Some(b) = &self.request {
-                                action = Some(Action::Book { booking: b.clone() });
+                            status,
+                        ) {
+                            action = Some(op);
+                        }
+                    } else {
+                        if let Some(op) = self.check.show(ui, settings, status) {
+                            action = Some(op);
+                        }
+                        if ui
+                            .add_enabled(
+                                valid_scene,
+                                egui::Button::new(format!(
+                                    "提交已保存版本 {} 的播出排期",
+                                    room.revision
+                                )),
+                            )
+                            .clicked()
+                        {
+                            if let Some(mut w) = window {
+                                let preferred_model = self.check.preferred_model();
+                                w.model = preferred_model.clone().unwrap_or_default();
+                                if self.request.as_ref().is_none_or(|b| !w.matches(b)) {
+                                    self.request =
+                                        crate::production::nonce().ok().map(|request_id| Booking {
+                                            preferred_model,
+                                            room: w.room,
+                                            revision: w.revision,
+                                            route: w.route,
+                                            start: w.start,
+                                            duration_secs: w.duration_secs,
+                                            request_id,
+                                        });
+                                }
+                                if let Some(b) = &self.request {
+                                    action = Some(Action::Book { booking: b.clone() });
+                                } else {
+                                    *status = "无法生成排期编号".into();
+                                }
                             } else {
-                                *status = "无法生成排期编号".into();
+                                *status =
+                                    "请输入有效且唯一的本机时间，夏令时重复的时刻请改选其他时间"
+                                        .into();
                             }
-                        } else {
-                            *status =
-                                "请输入有效且唯一的本机时间，夏令时重复的时刻请改选其他时间".into();
                         }
                     }
                 }

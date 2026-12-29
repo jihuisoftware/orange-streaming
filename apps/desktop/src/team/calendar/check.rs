@@ -25,7 +25,7 @@ pub(super) fn window(room: &Room, route: i64, start: i64, minutes: u32) -> Reque
     }
 }
 
-fn issue(i: Issue) -> &'static str {
+pub(super) fn issue(i: Issue) -> &'static str {
     match i {
         Issue::MissingSource => "线路没有默认角色，请先选择主场景或团队角色。",
         Issue::ActorMismatch => "主场景与已选角色版本不一致。",
@@ -104,13 +104,12 @@ impl Panel {
         }
     }
 
-    pub fn show(
+    pub fn settings(
         &mut self,
         ui: &mut egui::Ui,
         mut request: Option<Request>,
         presenter: bool,
-        status: &mut String,
-    ) -> Option<Action> {
+    ) -> Option<Request> {
         ui.horizontal_wrapped(|ui| {
             ui.label("问答模型（可选）");
             ui.add(
@@ -143,6 +142,15 @@ impl Panel {
                 );
             }
         }
+        request
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        request: Option<Request>,
+        status: &mut String,
+    ) -> Option<Action> {
         let check = ui
             .button("检查排期条件")
             .on_hover_text("按已保存的房间版本检查，不创建排期或预留资源。");
@@ -166,7 +174,7 @@ impl Panel {
     }
 }
 
-fn show_report(ui: &mut egui::Ui, r: &Report, age: Duration) {
+pub(super) fn show_report(ui: &mut egui::Ui, r: &Report, age: Duration) {
     let warning = ui.visuals().warn_fg_color;
     let stale = age >= Duration::from_secs(15);
     if stale {
