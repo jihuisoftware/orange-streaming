@@ -28,6 +28,10 @@ The [backup recording](backup-voice.md) uses the current presenter audio channel
 
 [Multi-layer arrangement](layer-arrangement.md) uses the current canvas and the selected start or keyframe. A temporary selection can span text, images, avatars, video and capture layers. Applying saves ordinary bounds and leaves layer order, masks, audio, timing and the other layout intact. A separate take is required to put the edit on air.
 
+## Return to a recently used layout
+
+[Recent scenes](scene-recall.md) lists distinct completed visits in reverse departure order. Selecting one prepares the matching local layout for preview. It preserves the current programme, active schedules and the normal take confirmation path.
+
 ## 0.2.171 Browse both layouts before a take
 
 Open the [scene overview](scene-overview.md) to search saved layouts by name, ID or input kind. Thumbnail generation uses the static layout rules from transition rehearsal. A capture source remains a placeholder until the operator selects the scene for ordinary preview. The file format stays unchanged.

@@ -328,6 +328,8 @@
 
 **Local comment review** · [Manual drafting during model failure](draft-recovery.md) preserves the active viewer question and approved material choices when generation fails or the operator stops it. The original review deadline and withdrawal rules stay in effect.
 
+**Local scene switching** · [Recall a recent scene](scene-recall.md) for preview after a completed take. The operator can return to a previous shot with the usual preload and take controls, including after the desk reconnects.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

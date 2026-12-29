@@ -77,7 +77,7 @@ pub(crate) fn snapshot(room: &Room, room_id: i64) -> Option<Value> {
     let scene = room
         .scenes
         .as_ref()
-        .map(|s| s.status())
+        .map(|s| s.snapshot(false))
         .unwrap_or(Value::Null);
     let minimum_sample = scene["sample_48k"]
         .as_u64()

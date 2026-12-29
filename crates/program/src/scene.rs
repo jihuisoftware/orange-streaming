@@ -15,6 +15,7 @@ pub mod media;
 pub mod motion;
 pub mod playlist;
 pub mod privacy;
+pub mod recall;
 mod render;
 pub mod reuse;
 pub mod slideshow;

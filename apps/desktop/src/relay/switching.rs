@@ -5,7 +5,6 @@ mod tests;
 use super::{Manager, Snapshot, request, transitions};
 use crate::production::{automation, preload, transition_preview};
 use eframe::egui;
-use orange_program::scene::Scene;
 use serde_json::{Value, json};
 use std::{
     net::SocketAddr,
@@ -191,7 +190,7 @@ impl Desk {
         &mut self,
         ui: &mut egui::Ui,
         s: &Snapshot,
-        preview: Option<&Scene>,
+        mut editor: Option<&mut super::scenes::Editor>,
         enabled: bool,
         previewing: bool,
     ) {
@@ -199,6 +198,19 @@ impl Desk {
         let stale = s.received.elapsed() >= Duration::from_secs(3);
         let connected = s.session_id.is_some() && s.session_id == self.session && !stale;
         let available = enabled && connected && !self.pending();
+        let recalling = editor.as_mut().is_some_and(|desk| {
+            desk.recent_scenes(
+                ui,
+                s.session_id.as_deref(),
+                &s.scene,
+                available
+                    && !previewing
+                    && !self.automatic.reviewing()
+                    && s.source == "publishing"
+                    && state["standby"]["pending"] == false,
+            )
+        });
+        let preview = editor.and_then(|e| e.ready());
         let loading = self.loading.as_ref().and_then(|job| job.slot.as_deref());
         let mut outgoing = None;
         let mut control = preload::Control::Room(&mut outgoing);
@@ -238,7 +250,7 @@ impl Desk {
                             manual,
                             s.scene.get("transition").is_some(),
                             "切到直播",
-                            !previewing,
+                            !previewing && !recalling,
                         )
                     })
                     .inner;

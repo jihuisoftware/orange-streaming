@@ -6,7 +6,7 @@ mod arrangement;
 mod audience_poll;
 mod automatic;
 mod background;
-mod board;
+pub(crate) mod board;
 mod clean;
 mod cropping;
 mod deferred;

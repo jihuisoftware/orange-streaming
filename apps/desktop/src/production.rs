@@ -1606,16 +1606,6 @@ impl Panel {
                 "切场前来源已失效，保留原场景。请检查预览和设备后重试。",
             );
         }
-        let ready = editor.ready();
-        let compatible = !ready.is_some_and(|scene| {
-            scene
-                .host()
-                .is_some_and(|key| s["host"]["digest"].as_str() != Some(key))
-        });
-        let enabled = scene["pending"] != true
-            && s["standby"]["pending"] != true
-            && !self.ending
-            && compatible;
         let list_enabled = !self.ending
             && !self.automatic.reviewing()
             && status.loading_slot.is_none()
@@ -1630,6 +1620,27 @@ impl Panel {
             &mut self.playlist,
             list_enabled && scene["playlist"]["active"] != true,
         );
+        let recalling = editor.recent_scenes(
+            ui,
+            s["session_id"].as_str(),
+            scene,
+            list_enabled
+                && !run.stopping()
+                && !status.stale()
+                && !previewing
+                && !self.chat.editing_card()
+                && !self.card_deck.reviewing(),
+        );
+        let ready = editor.ready();
+        let compatible = !ready.is_some_and(|scene| {
+            scene
+                .host()
+                .is_some_and(|key| s["host"]["digest"].as_str() != Some(key))
+        });
+        let enabled = scene["pending"] != true
+            && s["standby"]["pending"] != true
+            && !self.ending
+            && compatible;
         let mut commands = preload::Control::Studio(run);
         if self.playlist.show(
             ui,
@@ -1667,6 +1678,7 @@ impl Panel {
                             true,
                             "切到预览",
                             allow_take
+                                && !recalling
                                 && !editor.browsing(ui.ctx())
                                 && !previewing
                                 && !self.chat.editing_card()

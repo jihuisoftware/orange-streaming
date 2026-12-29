@@ -24,6 +24,7 @@ mod media;
 mod motion;
 mod placement;
 use placement::arrange::{Group, Outcome};
+mod recall;
 mod reuse;
 #[cfg(test)]
 pub(crate) use placement::tests::Desk as PlacementDesk;
@@ -45,6 +46,7 @@ struct Preview {
 
 pub(crate) struct Editor {
     board: board::Board,
+    recent_session: Option<String>,
     deck: Deck,
     saved: Deck,
     undo: Vec<Deck>,
@@ -82,6 +84,7 @@ impl Editor {
         let motion = motion::Timeline::for_scene(deck.current());
         Self {
             board: Default::default(),
+            recent_session: None,
             saved: deck.clone(),
             deck,
             undo: vec![],
@@ -180,6 +183,7 @@ impl Editor {
     pub fn stop_preview(&mut self) {
         self.arrange = None;
         self.board.close();
+        self.recent_session = None;
         self.masks = Default::default();
         self.placement.cancel();
         self.crop = Default::default();

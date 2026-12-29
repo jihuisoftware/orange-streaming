@@ -12,6 +12,8 @@ Find a saved layout in the [scene overview](scene-overview.md). Selecting a layo
 
 ## Make a manual take
 
+To prepare a return shot, use [recent scenes](scene-recall.md). The local worker keeps up to six distinct departures even when the operator closes and reopens the desk. The editor checks the saved layout and active device bindings before selecting it for preview.
+
 Start a recording or stream. Select the next scene and choose **预载预览素材**. The media worker prepares assets for both layouts and keeps one slot for up to 60 seconds. Preloading alone does not subscribe the programme to new capture devices or start the incoming media clock. The editor can already be previewing a selected device.
 
 After **素材已预载** appears, review the preview, choose an effect and click **切到直播** or press F9. A changed scene, different device binding, expired slot or standby revision invalidates the match. Return to the exact approved preview if the slot is still valid, or cancel and preload again. A failed match disables the take. A new desk can see that another preload exists and must explicitly cancel it before reserving its own slot.

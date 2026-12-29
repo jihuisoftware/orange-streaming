@@ -2,6 +2,8 @@
 
 In Orange Streaming 0.2.171, open **场景速览…** next to **场景草稿** in the independent studio or the Windows room's scene editor. You can inspect a room's saved layouts while the programme continues. Each tile shows landscape on the left and portrait on the right. The number before the name is the position on this page. The number after the name is the scene ID.
 
+For a layout that just left the programme, [recall a recent scene](scene-recall.md) by visit time and version. The overview remains available for browsing edited layouts or scenes that have never been on air.
+
 ## Prepare a scene
 
 1. Search for part of a name or enter an exact ID such as `#12`. The source filters select scenes containing capture, avatar or media layers, including hidden layers. **定位当前预览** clears the search and filter and returns to the page containing the selected draft.

@@ -1462,7 +1462,6 @@ impl Relay {
                         version + 1
                     ));
                 });
-                let draft = self.scenes.as_ref().and_then(|s| s.ready());
                 let enabled = !self.closing
                     && self.end.is_none()
                     && !pending
@@ -1473,11 +1472,11 @@ impl Relay {
                     self.switching.show(
                         ui,
                         snapshot,
-                        draft,
+                        self.scenes.as_mut(),
                         enabled && (!self.busy || self.inspecting),
                         previewing,
                     );
-                } else if let Some(draft) = draft {
+                } else if let Some(draft) = self.scenes.as_ref().and_then(|s| s.ready()) {
                     // Older room workers only understand direct takes.
                     if draft
                         .host()

@@ -460,7 +460,7 @@ fn snapshot(
     s["recording_canvas"] =
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
     if let Some(scenes) = &room.scenes {
-        s["scene"] = scenes.status();
+        s["scene"] = scenes.snapshot(room.supports_scene_controls());
         if room.supports_scene_controls() {
             s["scene"]["take_version"] = 1.into();
             s["scene"]["playlist_version"] = 1.into();

@@ -13,7 +13,7 @@ use crate::{
     },
 };
 use orange_program::scene::{
-    Deck, ImageStore, Input,
+    Deck, ImageStore, Input, Scene,
     media::{Clip, Transport},
     transition::{Effect, Transition},
 };
@@ -163,7 +163,8 @@ impl Operator {
                         &mut self.list,
                         enabled,
                     );
-                    self.desk.show(ui, &s, self.editor.ready(), true, preview);
+                    self.desk
+                        .show(ui, &s, Some(&mut self.editor), true, preview);
                 });
             },
         )
@@ -510,6 +511,114 @@ fn windows_room_switch_preload_rehearsal_and_media_end() {
         "Room switch media {}",
         json!({"events":events,"outputs":outputs,"first_applied":applied,"media_end":expected,
         "pause_48k":time(&frozen)-time(&armed),"position_48k":pos,"dissolve_ms":600,"connections_kept":true,"stale_f9_blocked":true,"overview_checked":true,"redacted":true})
+    );
+}
+
+#[test]
+#[ignore = "packaged worker, isolated Windows room, FFmpeg and two local receivers"]
+fn windows_recall_after_reopen_uses_only_verified_saved_layouts() {
+    use crate::production::tests::board::verify;
+    let dir = folder("room-recall");
+    let m = manager();
+    let (mut run, mut sinks, initial) = local_scene(&m, &dir, 1, 1, colour(1, [220, 20, 10]), true);
+    let blue = colour(2, [24, 41, 213]);
+    assert_eq!(initial.scene["recent"], json!([]));
+    let mut first = Operator::open(&m, &blue);
+    first.key(&run);
+    let middle = first.wait(&run, |s| {
+        s.scene["version"] == 1 && s.scene["pending"] == false
+    });
+    let cut = middle.scene["sample_48k"].as_u64().unwrap();
+    assert!(cut.is_multiple_of(1920));
+    assert_eq!(middle.scene["recent"][0]["id"], 1);
+    assert!(
+        !middle.scene["recent"]
+            .to_string()
+            .contains("private-target")
+    );
+    drop(first);
+
+    // The new desk has no local take history. A modified draft with the
+    // same scene number must not silently replace the previous shot.
+    let mut op = Operator::open(&m, &blue);
+    let mut changed = Deck::default();
+    changed.scenes = vec![colour(1, [12, 213, 25]), blue.clone()];
+    changed.selected = 2;
+    op.editor = Editor::new(changed);
+    op.press(&run, "最近播过的场景");
+    let labels = op
+        .frame(&run, vec![])
+        .shapes
+        .into_iter()
+        .filter_map(|s| {
+            if let egui::Shape::Text(t) = s.shape {
+                Some(t.galley.job.text.clone())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert!(labels.iter().any(|s| s.contains("布局或来源已变更")));
+    assert!(!labels.iter().any(|s| s.contains("找回预览 #1")));
+    op.key(&run);
+    assert!(!op.desk.pending());
+    op.choose(&blue);
+    op.press(&run, "最近播过的场景");
+    op.press(&run, "找回预览 #1");
+    assert!(op.editor.pending());
+    load_preview(&op.ctx, &mut op.editor, 1);
+    let loaded = op.load(&run);
+    assert_eq!(loaded.scene["id"], 2);
+    assert_eq!(loaded.scene["version"], 1);
+    let held = run.wait(|s| time(s) > cut + 69000);
+    assert_eq!(held.scene["id"], 2);
+    assert_eq!(held.scene["pending"], false);
+    op.key(&run);
+    let finished = op.wait(&run, |s| {
+        s.scene["version"] == 2 && s.scene["pending"] == false
+    });
+    assert_eq!(finished.scene["id"], 1);
+    assert_eq!(finished.scene["recent"][0]["id"], 2);
+    assert_eq!(finished.scene["recent"][0]["sample_48k"], cut);
+    assert_eq!(finished.scene["recent"].as_array().unwrap().len(), 1);
+    let back = finished.scene["sample_48k"].as_u64().unwrap();
+    assert!(back.is_multiple_of(1920));
+    let end = run.wait(|s| time(s) > back + 60000);
+    assert_eq!(end.recording["run"], initial.recording["run"]);
+    assert!(initial.destinations.iter().all(|a| {
+        end.destinations
+            .iter()
+            .any(|b| a.destination == b.destination && a.connection == b.connection)
+    }));
+    let raw = request(m.address, &m.token, json!({"command":"snapshot"}))
+        .unwrap()
+        .unwrap();
+    assert!(history(&mut run).is_empty());
+    for sink in &mut sinks {
+        finish(sink);
+    }
+    let files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let origin = |id: &str| {
+        raw["destinations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["destination"] == id)
+            .unwrap()["source_origin_ms"]
+            .as_u64()
+            .unwrap()
+    };
+    eprintln!(
+        "Room recall evidence {}",
+        json!({
+            "version":env!("CARGO_PKG_VERSION"),"pointer":true,"f9_held":true,
+            "reopened":true,"changed_draft_blocked":true,"preloaded":true,
+            "connections_kept":true,"same_recording":true,"cut_48k":cut,"back_48k":back,
+            "wide":verify(&dir.join("one.flv"),origin("output-1"),cut,Some(back)),
+            "tall":verify(&dir.join("two.flv"),origin("output-2"),cut,Some(back)),
+            "recording":verify(&files[0],0,cut,Some(back))
+        })
     );
 }
 

@@ -470,6 +470,7 @@ struct State {
     take_failed: bool,
     version: u64,
     active: Option<(Scene, u64)>,
+    recent: orange_program::scene::recall::Recent,
     preload: Option<preload::Slot>,
     automation: automation::Automation,
     playlist: playlist::Playlist,
@@ -752,6 +753,7 @@ impl Switcher {
                 return None;
             }
             let next = state.applying.take().unwrap();
+            let version = state.version;
             state.version += 1;
             self.auto_result(&mut state, Phase::Applied, sample);
             state.last_transition = next.transition;
@@ -761,7 +763,9 @@ impl Switcher {
             state.slides.begin(&next.scene);
             state.timers.begin(&next.scene);
             state.scene_start = next.start;
-            state.active = Some((next.scene, sample));
+            if let Some((old, from)) = state.active.replace((next.scene, sample)) {
+                state.recent.leave(&old, version, from, scene.id);
+            }
             self.playlist_applied(&mut state, sample);
         } else if state.active.is_none() {
             state.slides.begin(scene);
@@ -780,7 +784,11 @@ impl Switcher {
             && s.pending.is_none()
             && s.applying.is_none()
     }
-    pub fn status(&self) -> Value {
+    #[cfg(test)]
+    fn status(&self) -> Value {
+        self.snapshot(true)
+    }
+    pub fn snapshot(&self, local: bool) -> Value {
         let state = self.state.lock().unwrap();
         let Some((active, sample)) = &state.active else {
             return Value::Null;
@@ -815,7 +823,7 @@ impl Switcher {
         let mut playlist = state.playlist.status(state.automation.clock);
         let (countdowns, timers) = state.timer_status(&mut automatic, &mut playlist);
         let slideshows = state.slide_status(active, &mut automatic, &mut playlist);
-        json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
+        let mut out = json!({"id":active.id,"name":active.name,"version":state.version,"capture_sources":sources,
             "countdowns":countdowns,"timers":timers,"texts":state.texts.status(active),
             "slideshows":slideshows,
             "layer_mix":self.layer_status(&state,active),
@@ -824,7 +832,11 @@ impl Switcher {
             "host_present":state.host_present,"renderer_pid":state.host_pid,"host_sample_48k":state.host_sample,
             "automatic":automatic,"playlist":playlist,"playlist_finish":true,"card_sync":state.playlist.sync_status(),"media":state.media,"media_sample":state.media_sample,"media_revision":state.media_revision,"media_pending":state.command.is_some() || state.cue.pending(),
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
-            "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()})
+            "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()});
+        if local {
+            out["recent"] = json!(state.recent.visits());
+        }
+        out
     }
 }
 
@@ -869,11 +881,18 @@ mod tests {
                 assert_eq!(status["transition"]["elapsed_ms"], step * 40);
                 assert_eq!(status["pending"], true);
                 assert_eq!(status["name"], "A");
+                assert_eq!(status["recent"], json!([]));
             }
         }
         assert!(air.outgoing.is_none());
         assert_eq!(s.status()["sample_48k"], 30720);
         assert_eq!(s.status()["name"], "B");
+        assert!(s.snapshot(false).get("recent").is_none());
+        let recent: Vec<orange_program::scene::recall::Visit> =
+            serde_json::from_value(s.status()["recent"].clone()).unwrap();
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].version, 0);
+        assert!(recent[0].matches(&a));
         assert_eq!(s.request(0, b.clone(), spec), Ok(1));
         assert_eq!(s.request(0, b, Transition::default()), Err("scene changed"));
     }
