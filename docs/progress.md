@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.181 beta and operator holds
+
+[Source f7de255](https://github.com/jihuisoftware/orange-streaming/commit/f7de2556d31329a8d6e858a14f5b0b50ac9c6d0f) · [Operator guide](operator-holds.md) · [Beta packaging](windows-beta.md) · [Measurements and SHA-256 digests](evidence/windows-0.2.181.json)
+
+- A playlist can hold a product demonstration or Q&A until a local operator confirms the next prepared scene. Each visit needs a new release. An operator hold on the final item cannot authorize playlist shutdown. Format 6 carries the hold across room transfers. Earlier formats remain available for lists without it.
+- After closing the desk, the programme held until the operator returned. The two-round cases checked 1173 frames at 25 fps and 1401 at 30 fps across two loopback receivers and a recording. Every decoded colour change matched its programme sample. The automatic return took exactly one second. The room rejected an old release and sealed the recording after the separately approved 48,000-sample ending.
+- The unsigned MSI matched all 11 portable files. Three node executables matched the same build. The extracted desktop measured 25.04 fps in landscape and 30.03 fps in portrait. Independent decoding measured absolute A/V P95 of 0 ms over nine pairs in each recording. The team database remains at schema 26.
+- 1074 default Rust tests, 43 additional local cases and five Node tests passed. Formatting and strict Windows and macOS target checks passed. Public platforms, physical devices and nodes, signing, actual installer upgrades, long sessions and native macOS execution remain pending.
+
 ## 2026-12-30 · Recording-only comment rehearsal (0.2.180 development preview)
 
 [Source c6c6513](https://github.com/jihuisoftware/orange-streaming/commit/c6c651327052675ae6a06ec1578a3f30cb034282) · [Operator guide](comment-rehearsal.md) · [Windows measurements and hashes](evidence/windows-0.2.180-comment-rehearsal.json)
