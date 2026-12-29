@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.175 Directional cover and reveal transitions
+
+[Source b05b46a](https://github.com/jihuisoftware/orange-streaming/commit/b05b46aaf5b4eff0086610637eb723ac25d6e46e) · [Slides and verification](slide-transitions.md) · [Slide tour](../assets/templates/SlideTour.orange-playlist) · [Windows measurements and hashes](evidence/windows-0.2.175-slide-transitions.json)
+
+- The upper scene can slide in or out in four directions. The lower scene stays in place and receives a soft edge shadow. Manual takes, rehearsal and playlists share the renderer. Playlists with a slide require format 5. Earlier effect sets retain their own minimum reader. This build also includes scene recall and manual recovery of pending comment drafts from the two development previews.
+- At 25 and 30 fps, FFmpeg decoded 1,803 frames across four loopback receivers and two local recordings. All eight movements used distinct colour quadrants. The maximum channel error was 4 on the 8-bit scale across 874,800 sampled cells away from resampling and shadow edges. Coordinate-tagged unit tests checked the shadow and the exact source pixels on small, odd, wide and tall layouts.
+- Across 144 audio windows the largest shared-tone amplitude error was 0.37% relative to the reference. The largest absolute fade error was 0.28 percentage points. The programme clock kept the shared file playing. The recorded nine-step example required confirmation and used 38,400 samples per slide with a 96,000-sample hold between transitions.
+- Windows x64 passed 974 default Rust tests (307 ignored), four Node tests and 55 additional integration executions. Formatting and strict Windows and macOS cross-target Clippy passed. Regression runs included scene switching, external relay, presenter recovery, a Windows-only room transfer, local PostgreSQL isolation and upgrade from the 0.2.174 service. The separate Pet Street application was excluded.
+- The Windows portable directory, MSI and node ZIP are ready for local testing. The portable manifest verified 11 files and the node package verified nine. All three node executables matched the portable files. Public platform playback, real capture hardware, extended sessions, signed installation and native macOS migration remain pending.
+
 ## 2026-12-29 · Recall recent scenes for preview (0.2.174 development preview)
 
 [Source 71d3784](https://github.com/jihuisoftware/orange-streaming/commit/71d3784c9d2280616328dca56870e00ce436b441) · [Scene recall and regression steps](scene-recall.md) · [Windows measurements and hashes](evidence/windows-0.2.174-scene-recall.json)

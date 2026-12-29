@@ -1,0 +1,3124 @@
+{
+  "schema": 1,
+  "version": "0.2.175",
+  "revision": "b05b46aaf5b4eff0086610637eb723ac25d6e46e",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.175",
+  "sha256": {
+    "orange-avatar-worker.exe": "0e5e6bc493c595b89035fcf3b198ab4205f8e026554632b018925d534bcfb9e6",
+    "orange-media-worker.exe": "6535c7d8a594f3e48d5fca4bde785cae4a935edb8bcf329f36c9cf6a901287e1",
+    "portable.json": "57a50fd578bae9e8d743ce68c63178c6b0ab3fa19ab0af70b75695cd9d9bb1e1",
+    "orange-team-server.exe": "33f3a6b8e5bb2f1a213802b7504b2e48109642577a8568f3cb846a61ce9f317c",
+    "OrangeStreaming-Node-0.2.175-x64.zip": "ff5eb8cfe67d616e1f1b05406548867f45557bfe05487194851acced666c7fe0",
+    "orange-streaming.exe": "f82e0d98a478b7f57e5e7fc42bea8df668169674a7ff9532e3185b4060dcff06",
+    "OrangeStreaming-0.2.175-x64.msi": "f8a7660b5e1381ef0a9e817d258a00a7dd9eed91bb90bbcb802044afb51a74b2"
+  },
+  "scope": "Windows x64 development release in an isolated Cargo output directory. The separate Pet Street application and its local workspace changes are excluded. All test channels use loopback. No real account, physical device, installation, long run or native macOS execution.",
+  "tests": {
+    "workspace": {
+      "bins": 36,
+      "passed": 974,
+      "failed": 0,
+      "ignored": 307,
+      "excluded": [
+        "orange-pet-street"
+      ]
+    },
+    "format": [
+      "orange-streaming",
+      "orange-media-worker",
+      "orange-program"
+    ],
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "node": 4,
+    "portable_files": 11,
+    "node_files": 9,
+    "node_matches_portable": true,
+    "additional": 55,
+    "groups": {
+      "slides": {
+        "passed": 1,
+        "filters": [
+          "sliding_layers_keep_the_underlying_scene_in_place_at_both_rates"
+        ]
+      },
+      "recent": {
+        "passed": 2,
+        "filters": [
+          "studio_recall_stays_in_preview_until_explicit_return",
+          "windows_recall_after_reopen_uses_only_verified_saved_layouts"
+        ]
+      },
+      "boardStudio": {
+        "passed": 1,
+        "filters": [
+          "live_scene_overview_changes_only_the_preview_until_an_explicit_take"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "studioSwitch": {
+        "passed": 8,
+        "filters": [
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "idle_slot_expires_without_publishing_or_restarting",
+          "control_release_cover_and_dormant_presenter",
+          "visible_countdown_can_be_selected_after_it_has_started",
+          "live_timer_panel_survives_reattachment_and_resumes_a_frozen_take",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "media_end_honours_both_trim_points_after_pause_and_background_reopen",
+          "slideshow_end_panel_rechecks_link_and_retains_paused_take"
+        ]
+      },
+      "playlist": {
+        "passed": 1,
+        "filters": [
+          "windows_room_playlist_handoff"
+        ]
+      },
+      "palette": {
+        "passed": 3,
+        "filters": [
+          "palette_transitions_on_two_canvases_preserve_shared_audio_and_recording",
+          "four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock",
+          "spatial_transitions_and_white_fade_match_the_rendered_outputs"
+        ]
+      },
+      "studioList": {
+        "passed": 10,
+        "filters": [
+          "production::tests::rotation::",
+          "production::transition_preview::frames::tests::a_verified_local_video_provides_the_first_frame_on_both_canvases",
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "backup": {
+        "passed": 1,
+        "filters": [
+          "approved_backup_survives_missing_voice_and_obeys_human_takeover"
+        ]
+      },
+      "backupDesk": {
+        "passed": 2,
+        "filters": [
+          "windows_room_can_play_a_reviewed_recording_when_script_synthesis_fails",
+          "studio_backup_is_single_use_and_stays_private_until_triggered"
+        ]
+      },
+      "fixture": {
+        "passed": 2,
+        "filters": [
+          "failed_comment_model_keeps_question_for_manual_review",
+          "operator_takes_pending_"
+        ]
+      },
+      "upgrade": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "handoff": {
+        "passed": 4,
+        "filters": [
+          "scene_studio::transfer::tests::native_room_handoff",
+          "production::tests::host::migrated_room_plays_only_after_explicit_binding"
+        ],
+        "stages": [
+          "send",
+          "edit",
+          "verify",
+          "playback"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_keeps_media_silent_on_return",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      }
+    },
+    "filter_note": "The second comment fixture is listed by unique prefix. The room handoff filter runs three stages. The team media test invokes three desktop checks."
+  },
+  "slide_method": "Two scenes with different quadrant colours alternate. The packaged media worker sends landscape and portrait to independent FFmpeg receivers while recording portrait. For each of eight effects at 25 and 30 fps, examine every transition frame on a downscaled grid. Use an independent continuous translation to determine which quadrant should be visible. Omit samples near quadrant, shadow and resampling edges. Check per-frame mean and per-channel errors, packet cadence and portrait payload equality with the recording. Unit tests cover exact coordinates and shadow attenuation before encoding.",
+  "audio_method": "At 200, 400 and 600 ms in each 800 ms transition the three amplitudes are outgoing, incoming and shared. The changing tones alternate between 500 Hz and 1 kHz. The shared 310 Hz tone keeps playing. Measure deviations from expected gain against 4095.",
+  "tour_method": "The desktop test uses pointer events to create the nine-step draft, save it, start recording with no streaming destinations, review and explicitly confirm the run. Journal timestamps are 48 kHz samples. Compare them with the shipped SlideTour template. Every hold lasts 96000 samples and each slide spans 38400 samples.",
+  "slides": {
+    "totals": {
+      "frames": 1803,
+      "points": 874800,
+      "channels": 2624400,
+      "max_error": 4,
+      "max_p99": 2,
+      "max_frame_mean": 1.3466666666666667,
+      "large_errors": 0,
+      "audio_windows": 144,
+      "max_shared_relative_error": 0.003657703016979208,
+      "max_fade_absolute_error": 0.002849554852089653
+    },
+    "rounds": [
+      {
+        "events": [
+          "#1 · v9 · 10360 ms · 向下移出 800 ms",
+          "#2 · v8 · 9040 ms · 向上移出 800 ms",
+          "#1 · v7 · 7720 ms · 向右移出 800 ms",
+          "#2 · v6 · 6440 ms · 向左移出 800 ms",
+          "#1 · v5 · 5160 ms · 向下覆盖 800 ms",
+          "#2 · v4 · 3880 ms · 向上覆盖 800 ms",
+          "#1 · v3 · 2600 ms · 向右覆盖 800 ms",
+          "#2 · v2 · 1280 ms · 向左覆盖 800 ms",
+          "#1 · v1 · 0 ms"
+        ],
+        "fps": 25,
+        "recording": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3064.8355734400047,
+                  1022.1768727883266,
+                  4093.8882944022234
+                ],
+                [
+                  2045.565935988374,
+                  2048.1260935289265,
+                  4096.584477172383
+                ],
+                [
+                  1018.880692540569,
+                  3076.296757528101,
+                  4092.879577018836
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_left",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 480,
+              "worst_frame_mean": 1.3222222222222222
+            },
+            {
+              "audio": [
+                [
+                  3066.055340237885,
+                  1021.005440234828,
+                  4098.334991372605
+                ],
+                [
+                  2045.61393211672,
+                  2045.3774536130704,
+                  4095.9601575259817
+                ],
+                [
+                  1021.2681371808328,
+                  3065.2470999313427,
+                  4092.1204955706426
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_right",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 1800,
+              "worst_frame_mean": 1.3222222222222222
+            },
+            {
+              "audio": [
+                [
+                  3061.9827531164915,
+                  1026.0216148121165,
+                  4099.866910325156
+                ],
+                [
+                  2044.4967809896525,
+                  2051.51084632746,
+                  4088.34335003167
+                ],
+                [
+                  1023.6850584876918,
+                  3075.1997324878876,
+                  4089.8984290541384
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_up",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 3080,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3074.447140267305,
+                  1018.0642555257907,
+                  4093.577040839735
+                ],
+                [
+                  2041.7828859617382,
+                  2046.245933739021,
+                  4092.8418536795716
+                ],
+                [
+                  1022.0220323194084,
+                  3069.691657429724,
+                  4092.5895850219104
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_down",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 4360,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.484276479262,
+                  1022.1732784880603,
+                  4097.557843522682
+                ],
+                [
+                  2038.9744226054243,
+                  2050.9351032957134,
+                  4089.401808266796
+                ],
+                [
+                  1016.0286444567175,
+                  3070.6616394508233,
+                  4092.6820994505265
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_left",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 5640,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3072.976232121757,
+                  1015.847918457684,
+                  4088.2806082219477
+                ],
+                [
+                  2044.8957569805361,
+                  2036.463908337468,
+                  4085.1395130661067
+                ],
+                [
+                  1020.4462318066697,
+                  3067.0747605046427,
+                  4082.832791407047
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_right",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 6920,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.0206361635605,
+                  1022.9205737465253,
+                  4094.7090209672824
+                ],
+                [
+                  2045.6581939689613,
+                  2047.5484880281247,
+                  4080.530742982564
+                ],
+                [
+                  1022.8769853604443,
+                  3076.5679252056093,
+                  4099.562431218636
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_up",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 8240,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3070.4597770122737,
+                  1019.5341191550158,
+                  4089.101365497574
+                ],
+                [
+                  2049.420680854984,
+                  2043.072213439339,
+                  4101.171087310527
+                ],
+                [
+                  1021.2248681890458,
+                  3068.5190846090886,
+                  4091.8807693529084
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_down",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 9560,
+              "worst_frame_mean": 1.3333333333333333
+            }
+          ],
+          "frames": 272,
+          "origin_ms": 0
+        },
+        "tall": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3064.8355734400047,
+                  1022.1768727883266,
+                  4093.8882944022234
+                ],
+                [
+                  2045.565935988374,
+                  2048.1260935289265,
+                  4096.584477172383
+                ],
+                [
+                  1018.880692540569,
+                  3076.296757528101,
+                  4092.879577018836
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_left",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 480,
+              "worst_frame_mean": 1.3222222222222222
+            },
+            {
+              "audio": [
+                [
+                  3066.055340237885,
+                  1021.005440234828,
+                  4098.334991372605
+                ],
+                [
+                  2045.61393211672,
+                  2045.3774536130704,
+                  4095.9601575259817
+                ],
+                [
+                  1021.2681371808328,
+                  3065.2470999313427,
+                  4092.1204955706426
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_right",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 1800,
+              "worst_frame_mean": 1.3222222222222222
+            },
+            {
+              "audio": [
+                [
+                  3061.9827531164915,
+                  1026.0216148121165,
+                  4099.866910325156
+                ],
+                [
+                  2044.4967809896525,
+                  2051.51084632746,
+                  4088.34335003167
+                ],
+                [
+                  1023.6850584876918,
+                  3075.1997324878876,
+                  4089.8984290541384
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_up",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 3080,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3074.447140267305,
+                  1018.0642555257907,
+                  4093.577040839735
+                ],
+                [
+                  2041.7828859617382,
+                  2046.245933739021,
+                  4092.8418536795716
+                ],
+                [
+                  1022.0220323194084,
+                  3069.691657429724,
+                  4092.5895850219104
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_down",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 4360,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.484276479262,
+                  1022.1732784880603,
+                  4097.557843522682
+                ],
+                [
+                  2038.9744226054243,
+                  2050.9351032957134,
+                  4089.401808266796
+                ],
+                [
+                  1016.0286444567175,
+                  3070.6616394508233,
+                  4092.6820994505265
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_left",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 5640,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3072.976232121757,
+                  1015.847918457684,
+                  4088.2806082219477
+                ],
+                [
+                  2044.8957569805361,
+                  2036.463908337468,
+                  4085.1395130661067
+                ],
+                [
+                  1020.4462318066697,
+                  3067.0747605046427,
+                  4082.832791407047
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_right",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 6920,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.0206361635605,
+                  1022.9205737465253,
+                  4094.7090209672824
+                ],
+                [
+                  2045.6581939689613,
+                  2047.5484880281247,
+                  4080.530742982564
+                ],
+                [
+                  1022.8769853604443,
+                  3076.5679252056093,
+                  4099.562431218636
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_up",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 8240,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3070.4597770122737,
+                  1019.5341191550158,
+                  4089.101365497574
+                ],
+                [
+                  2049.420680854984,
+                  2043.072213439339,
+                  4101.171087310527
+                ],
+                [
+                  1021.2248681890458,
+                  3068.5190846090886,
+                  4091.8807693529084
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_down",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 9560,
+              "worst_frame_mean": 1.3333333333333333
+            }
+          ],
+          "frames": 272,
+          "origin_ms": 0
+        },
+        "version": "0.2.175",
+        "wide": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3064.8355734400047,
+                  1022.1768727883266,
+                  4093.8882944022234
+                ],
+                [
+                  2045.565935988374,
+                  2048.1260935289265,
+                  4096.584477172383
+                ],
+                [
+                  1018.880692540569,
+                  3076.296757528101,
+                  4092.879577018836
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_left",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 480,
+              "worst_frame_mean": 1.3266666666666667
+            },
+            {
+              "audio": [
+                [
+                  3066.055340237885,
+                  1021.005440234828,
+                  4098.334991372605
+                ],
+                [
+                  2045.61393211672,
+                  2045.3774536130704,
+                  4095.9601575259817
+                ],
+                [
+                  1021.2681371808328,
+                  3065.2470999313427,
+                  4092.1204955706426
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_right",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 1800,
+              "worst_frame_mean": 1.314102564102564
+            },
+            {
+              "audio": [
+                [
+                  3061.9827531164915,
+                  1026.0216148121165,
+                  4099.866910325156
+                ],
+                [
+                  2044.4967809896525,
+                  2051.51084632746,
+                  4088.34335003167
+                ],
+                [
+                  1023.6850584876918,
+                  3075.1997324878876,
+                  4089.8984290541384
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_up",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 3080,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3074.447140267305,
+                  1018.0642555257907,
+                  4093.577040839735
+                ],
+                [
+                  2041.7828859617382,
+                  2046.245933739021,
+                  4092.8418536795716
+                ],
+                [
+                  1022.0220323194084,
+                  3069.691657429724,
+                  4092.5895850219104
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_down",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                8460,
+                0,
+                0,
+                8190
+              ],
+              "start_ms": 4360,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.484276479262,
+                  1022.1732784880603,
+                  4097.557843522682
+                ],
+                [
+                  2038.9744226054243,
+                  2050.9351032957134,
+                  4089.401808266796
+                ],
+                [
+                  1016.0286444567175,
+                  3070.6616394508233,
+                  4092.6820994505265
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_left",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 5640,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3072.976232121757,
+                  1015.847918457684,
+                  4088.2806082219477
+                ],
+                [
+                  2044.8957569805361,
+                  2036.463908337468,
+                  4085.1395130661067
+                ],
+                [
+                  1020.4462318066697,
+                  3067.0747605046427,
+                  4082.832791407047
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_right",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 6920,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.0206361635605,
+                  1022.9205737465253,
+                  4094.7090209672824
+                ],
+                [
+                  2045.6581939689613,
+                  2047.5484880281247,
+                  4080.530742982564
+                ],
+                [
+                  1022.8769853604443,
+                  3076.5679252056093,
+                  4099.562431218636
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_up",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 8240,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3070.4597770122737,
+                  1019.5341191550158,
+                  4089.101365497574
+                ],
+                [
+                  2049.420680854984,
+                  2043.072213439339,
+                  4101.171087310527
+                ],
+                [
+                  1021.2248681890458,
+                  3068.5190846090886,
+                  4091.8807693529084
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_down",
+              "grid_checks": 16650,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                8190,
+                0,
+                0,
+                8460
+              ],
+              "start_ms": 9560,
+              "worst_frame_mean": 1.34
+            }
+          ],
+          "frames": 272,
+          "origin_ms": 0
+        }
+      },
+      {
+        "events": [
+          "#1 · v9 · 10466 ms · 向下移出 800 ms",
+          "#2 · v8 · 9166 ms · 向上移出 800 ms",
+          "#1 · v7 · 7866 ms · 向右移出 800 ms",
+          "#2 · v6 · 6566 ms · 向左移出 800 ms",
+          "#1 · v5 · 5266 ms · 向下覆盖 800 ms",
+          "#2 · v4 · 3966 ms · 向上覆盖 800 ms",
+          "#1 · v3 · 2666 ms · 向右覆盖 800 ms",
+          "#2 · v2 · 1300 ms · 向左覆盖 800 ms",
+          "#1 · v1 · 0 ms"
+        ],
+        "fps": 30,
+        "recording": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3072.025798384951,
+                  1022.8989225099521,
+                  4092.9743533272062
+                ],
+                [
+                  2039.6613519118252,
+                  2046.481659879769,
+                  4100.679962161868
+                ],
+                [
+                  1024.7300975717724,
+                  3070.601555594001,
+                  4090.469990041058
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_left",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 500,
+              "worst_frame_mean": 1.3322222222222222
+            },
+            {
+              "audio": [
+                [
+                  3072.5997761967924,
+                  1020.1447849629699,
+                  4095.7979131926695
+                ],
+                [
+                  2050.8479536165037,
+                  2035.8310728806928,
+                  4099.931558001943
+                ],
+                [
+                  1028.5218896580798,
+                  3060.9985961574566,
+                  4089.557078189354
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_right",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 1866,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3068.2237976186675,
+                  1022.2321790191432,
+                  4089.4043731308207
+                ],
+                [
+                  2039.3636974707247,
+                  2046.49483581721,
+                  4092.2300581512764
+                ],
+                [
+                  1019.3716512873664,
+                  3064.2131953045223,
+                  4087.905829549231
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_up",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 3166,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3069.6465243971725,
+                  1015.07658384464,
+                  4100.320092222758
+                ],
+                [
+                  2048.0248674192303,
+                  2035.8488441249838,
+                  4090.9527045261666
+                ],
+                [
+                  1022.8103362943835,
+                  3069.236366514653,
+                  4094.335685838974
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_down",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 4466,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3070.9413546195065,
+                  1022.0276577840649,
+                  4085.7946191629317
+                ],
+                [
+                  2046.6297829547793,
+                  2047.518961266569,
+                  4084.47158650056
+                ],
+                [
+                  1028.740822855957,
+                  3068.5448229457133,
+                  4090.724025514751
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_left",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 5766,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3074.1321634180117,
+                  1019.7974840510922,
+                  4092.367569052008
+                ],
+                [
+                  2044.9146207180993,
+                  2044.4612065616805,
+                  4089.7622069854815
+                ],
+                [
+                  1022.4616062127461,
+                  3065.6660262863525,
+                  4096.677350878406
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_right",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 4,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 7066,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.28555997367,
+                  1020.2081448100934,
+                  4083.8613279995207
+                ],
+                [
+                  2054.1667334949293,
+                  2039.1470176954017,
+                  4080.02170614547
+                ],
+                [
+                  1026.5415302990289,
+                  3070.7940409341695,
+                  4082.1768866149955
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_up",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 8366,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3065.9090282232287,
+                  1018.1898987171085,
+                  4098.1436683084585
+                ],
+                [
+                  2054.831510827939,
+                  2036.0890083069867,
+                  4087.689415232986
+                ],
+                [
+                  1025.6293394877712,
+                  3066.8205482128787,
+                  4085.4795053007997
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_down",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 9666,
+              "worst_frame_mean": 1.3333333333333333
+            }
+          ],
+          "frames": 329,
+          "origin_ms": 0
+        },
+        "tall": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3072.025798384951,
+                  1022.8989225099521,
+                  4092.9743533272062
+                ],
+                [
+                  2039.6613519118252,
+                  2046.481659879769,
+                  4100.679962161868
+                ],
+                [
+                  1024.7300975717724,
+                  3070.601555594001,
+                  4090.469990041058
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_left",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 500,
+              "worst_frame_mean": 1.3322222222222222
+            },
+            {
+              "audio": [
+                [
+                  3072.5997761967924,
+                  1020.1447849629699,
+                  4095.7979131926695
+                ],
+                [
+                  2050.8479536165037,
+                  2035.8310728806928,
+                  4099.931558001943
+                ],
+                [
+                  1028.5218896580798,
+                  3060.9985961574566,
+                  4089.557078189354
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_right",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 1866,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3068.2237976186675,
+                  1022.2321790191432,
+                  4089.4043731308207
+                ],
+                [
+                  2039.3636974707247,
+                  2046.49483581721,
+                  4092.2300581512764
+                ],
+                [
+                  1019.3716512873664,
+                  3064.2131953045223,
+                  4087.905829549231
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_up",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 3166,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3069.6465243971725,
+                  1015.07658384464,
+                  4100.320092222758
+                ],
+                [
+                  2048.0248674192303,
+                  2035.8488441249838,
+                  4090.9527045261666
+                ],
+                [
+                  1022.8103362943835,
+                  3069.236366514653,
+                  4094.335685838974
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_down",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 4466,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3070.9413546195065,
+                  1022.0276577840649,
+                  4085.7946191629317
+                ],
+                [
+                  2046.6297829547793,
+                  2047.518961266569,
+                  4084.47158650056
+                ],
+                [
+                  1028.740822855957,
+                  3068.5448229457133,
+                  4090.724025514751
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_left",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 5766,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3074.1321634180117,
+                  1019.7974840510922,
+                  4092.367569052008
+                ],
+                [
+                  2044.9146207180993,
+                  2044.4612065616805,
+                  4089.7622069854815
+                ],
+                [
+                  1022.4616062127461,
+                  3065.6660262863525,
+                  4096.677350878406
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_right",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 4,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 7066,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.28555997367,
+                  1020.2081448100934,
+                  4083.8613279995207
+                ],
+                [
+                  2054.1667334949293,
+                  2039.1470176954017,
+                  4080.02170614547
+                ],
+                [
+                  1026.5415302990289,
+                  3070.7940409341695,
+                  4082.1768866149955
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_up",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 8366,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3065.9090282232287,
+                  1018.1898987171085,
+                  4098.1436683084585
+                ],
+                [
+                  2054.831510827939,
+                  2036.0890083069867,
+                  4087.689415232986
+                ],
+                [
+                  1025.6293394877712,
+                  3066.8205482128787,
+                  4085.4795053007997
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_down",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 9666,
+              "worst_frame_mean": 1.3333333333333333
+            }
+          ],
+          "frames": 329,
+          "origin_ms": 0
+        },
+        "version": "0.2.175",
+        "wide": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3072.025798384951,
+                  1022.8989225099521,
+                  4092.9743533272062
+                ],
+                [
+                  2039.6613519118252,
+                  2046.481659879769,
+                  4100.679962161868
+                ],
+                [
+                  1024.7300975717724,
+                  3070.601555594001,
+                  4090.469990041058
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_left",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 4,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 500,
+              "worst_frame_mean": 1.3093333333333332
+            },
+            {
+              "audio": [
+                [
+                  3072.5997761967924,
+                  1020.1447849629699,
+                  4095.7979131926695
+                ],
+                [
+                  2050.8479536165037,
+                  2035.8310728806928,
+                  4099.931558001943
+                ],
+                [
+                  1028.5218896580798,
+                  3060.9985961574566,
+                  4089.557078189354
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_right",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 1866,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3068.2237976186675,
+                  1022.2321790191432,
+                  4089.4043731308207
+                ],
+                [
+                  2039.3636974707247,
+                  2046.49483581721,
+                  4092.2300581512764
+                ],
+                [
+                  1019.3716512873664,
+                  3064.2131953045223,
+                  4087.905829549231
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_up",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 3166,
+              "worst_frame_mean": 1.3466666666666667
+            },
+            {
+              "audio": [
+                [
+                  3069.6465243971725,
+                  1015.07658384464,
+                  4100.320092222758
+                ],
+                [
+                  2048.0248674192303,
+                  2035.8488441249838,
+                  4090.9527045261666
+                ],
+                [
+                  1022.8103362943835,
+                  3069.236366514653,
+                  4094.335685838974
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "cover_down",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  390,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                10080,
+                0,
+                0,
+                9720
+              ],
+              "start_ms": 4466,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3070.9413546195065,
+                  1022.0276577840649,
+                  4085.7946191629317
+                ],
+                [
+                  2046.6297829547793,
+                  2047.518961266569,
+                  4084.47158650056
+                ],
+                [
+                  1028.740822855957,
+                  3068.5448229457133,
+                  4090.724025514751
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_left",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 3,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 5766,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3074.1321634180117,
+                  1019.7974840510922,
+                  4092.367569052008
+                ],
+                [
+                  2044.9146207180993,
+                  2044.4612065616805,
+                  4089.7622069854815
+                ],
+                [
+                  1022.4616062127461,
+                  3065.6660262863525,
+                  4096.677350878406
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_right",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 7066,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3071.28555997367,
+                  1020.2081448100934,
+                  4083.8613279995207
+                ],
+                [
+                  2054.1667334949293,
+                  2039.1470176954017,
+                  4080.02170614547
+                ],
+                [
+                  1026.5415302990289,
+                  3070.7940409341695,
+                  4082.1768866149955
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_up",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 4,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 8366,
+              "worst_frame_mean": 1.3333333333333333
+            },
+            {
+              "audio": [
+                [
+                  3065.9090282232287,
+                  1018.1898987171085,
+                  4098.1436683084585
+                ],
+                [
+                  2054.831510827939,
+                  2036.0890083069867,
+                  4087.689415232986
+                ],
+                [
+                  1025.6293394877712,
+                  3066.8205482128787,
+                  4085.4795053007997
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": "reveal_down",
+              "grid_checks": 19800,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  900
+                ],
+                [
+                  90,
+                  780
+                ],
+                [
+                  420,
+                  810
+                ],
+                [
+                  690,
+                  780
+                ],
+                [
+                  900,
+                  900
+                ]
+              ],
+              "max_error": 2,
+              "p99": 2,
+              "region_checks": [
+                9720,
+                0,
+                0,
+                10080
+              ],
+              "start_ms": 9666,
+              "worst_frame_mean": 1.3333333333333333
+            }
+          ],
+          "frames": 329,
+          "origin_ms": 0
+        }
+      }
+    ],
+    "tour": {
+      "no_destinations": true,
+      "requires_confirmation": true,
+      "sealed": true,
+      "takes": [
+        {
+          "at": 40320,
+          "effect": "cut",
+          "end": 40320,
+          "target": 2
+        },
+        {
+          "at": 136320,
+          "effect": "cover_left",
+          "end": 174720,
+          "target": 1
+        },
+        {
+          "at": 270720,
+          "effect": "reveal_right",
+          "end": 309120,
+          "target": 2
+        },
+        {
+          "at": 405120,
+          "effect": "cover_right",
+          "end": 443520,
+          "target": 1
+        },
+        {
+          "at": 539520,
+          "effect": "reveal_left",
+          "end": 577920,
+          "target": 2
+        },
+        {
+          "at": 673920,
+          "effect": "cover_up",
+          "end": 712320,
+          "target": 1
+        },
+        {
+          "at": 808320,
+          "effect": "reveal_down",
+          "end": 846720,
+          "target": 2
+        },
+        {
+          "at": 942720,
+          "effect": "cover_down",
+          "end": 981120,
+          "target": 1
+        },
+        {
+          "at": 1077120,
+          "effect": "reveal_up",
+          "end": 1115520,
+          "target": 2
+        }
+      ],
+      "version": "0.2.175"
+    }
+  },
+  "regression": {
+    "recall": {
+      "studio": {
+        "back_48k": 230400,
+        "connections_kept": true,
+        "cut_48k": 113280,
+        "f9_held": true,
+        "pointer": true,
+        "recording": {
+          "after": 61,
+          "before": 59,
+          "origin_ms": 0,
+          "returned": 40
+        },
+        "same_recording": true,
+        "tall": {
+          "after": 61,
+          "before": 59,
+          "origin_ms": 0,
+          "returned": 40
+        },
+        "version": "0.2.175",
+        "wide": {
+          "after": 61,
+          "before": 59,
+          "origin_ms": 0,
+          "returned": 40
+        }
+      },
+      "room": {
+        "back_48k": 122880,
+        "changed_draft_blocked": true,
+        "connections_kept": true,
+        "cut_48k": 53760,
+        "f9_held": true,
+        "pointer": true,
+        "preloaded": true,
+        "recording": {
+          "after": 36,
+          "before": 28,
+          "origin_ms": 0,
+          "returned": 32
+        },
+        "reopened": true,
+        "same_recording": true,
+        "tall": {
+          "after": 36,
+          "before": 28,
+          "origin_ms": 0,
+          "returned": 32
+        },
+        "version": "0.2.175",
+        "wide": {
+          "after": 36,
+          "before": 28,
+          "origin_ms": 0,
+          "returned": 32
+        }
+      },
+      "frames": 768
+    },
+    "overview": {
+      "method": "apps/desktop/src/production/tests/board.rs uses an isolated independent studio with one local MP4 and two loopback RTMP outputs. The editor selects scene two through a tile. Reopen the overview and send F9, then require scene one without a pending change while recording advances. Close the overview and send F9 again. Require one take and unchanged connection and recording identifiers. Decode every frame of both receiver files and the MP4 with FFmpeg, area-scale to one RGB pixel and check red before and blue from the reported cut at 25 fps. For each source, origin_ms is the time of its first encoded frame relative to the programme. Frame offsets use 1920 samples at 48 kHz.",
+      "scope": "Synthetic scenes without capture, an avatar or an account. The Windows room editor test uses an in-memory database. Physical input permissions and native Mac shortcut handling remain unverified.",
+      "back_48k": null,
+      "connections_kept": true,
+      "cut_48k": 115200,
+      "f9_held": true,
+      "pointer": true,
+      "recording": {
+        "after": 39,
+        "before": 60,
+        "origin_ms": 0
+      },
+      "same_recording": true,
+      "tall": {
+        "after": 39,
+        "before": 60,
+        "origin_ms": 0
+      },
+      "version": "0.2.175",
+      "wide": {
+        "after": 39,
+        "before": 60,
+        "origin_ms": 0
+      }
+    },
+    "backup": {
+      "frames": 438,
+      "audio_packets": 822,
+      "min_active": 5994,
+      "max_inactive": 0,
+      "manual_ms_to_takeover": 640
+    },
+    "room_handoff": {
+      "version": "0.2.175",
+      "stages": [
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        }
+      ],
+      "mac_native_edit": false,
+      "sha256": [
+        "de858f1cf7e4d8845f40b59a357396d7bd2ca5e7d68dfd32211d1d66881c2dfa",
+        "9ef84d6d239685cd777ebbd3caf55c530b6034da4677a815bd072b79c7c2c9e8"
+      ],
+      "playlist": {
+        "entries": 4,
+        "rounds": [
+          2,
+          3
+        ],
+        "scene_ids": [
+          [
+            1,
+            2,
+            1,
+            4
+          ],
+          [
+            2,
+            4,
+            2,
+            1
+          ]
+        ],
+        "sha256": [
+          "e852448d9dddd85994dfbb4ef576bba937a1e72e8eaf473aeb0cddab60fd38c7",
+          "e372f0f21716d2601ffa7e58897d46c6c2e0721ed6dc6d809401d7df17afb267"
+        ],
+        "sizes": [
+          620922,
+          620916
+        ],
+        "bindings": 0,
+        "output_started": false
+      },
+      "sizes": [
+        620129,
+        620123
+      ],
+      "scenes": 4,
+      "distinct_images": 2,
+      "distinct_media": 1,
+      "bundled_actors": 1,
+      "changed": [
+        "opening",
+        "text",
+        "portrait_camera_crop",
+        "landscape_avatar_x"
+      ],
+      "recording": {
+        "format": "1080p30 H.264/AAC",
+        "frames": 88,
+        "samples_48k": 141312,
+        "initial_peak": 0,
+        "peak": 27444
+      }
+    },
+    "team_media": [
+      {
+        "changes_48k": [
+          88320,
+          430080,
+          495360
+        ],
+        "frames": 305,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      },
+      {
+        "changes_48k": [
+          88320,
+          430080,
+          495360
+        ],
+        "frames": 305,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      }
+    ],
+    "previous_service": "0.2.174",
+    "prior_billing_retained": true,
+    "switching": {
+      "frames": 750,
+      "stable_checks": 639
+    },
+    "color_transitions": {
+      "frames": 942,
+      "grid_checks": 533334,
+      "accent_checks": 4358,
+      "max_channel_error": 12,
+      "max_p99": 6,
+      "max_frame_mean": 2.5680555555555555,
+      "channel_errors_at_least_12": 6,
+      "audio_windows": 72,
+      "shared_peak_fractional_error": 0.00307385319295983
+    }
+  }
+}
