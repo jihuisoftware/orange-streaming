@@ -169,7 +169,15 @@ async fn postgres_team_multiview_tracks_two_rooms_and_transfer() {
 async fn postgres_team_alerts_persist_acknowledgement_and_recovery() {
     isolated_database(Exercise::Alerts).await;
 }
+#[path = "tenancy/room_usage.rs"]
+mod room_usage;
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "starts a temporary PostgreSQL cluster and an isolated team service"]
+async fn postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams() {
+    isolated_database(Exercise::RoomUsage).await;
+}
 enum Exercise {
+    RoomUsage,
     Alerts,
     Multiview,
     LegacyMedia,
@@ -259,6 +267,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::RoomUsage) {
+        room_usage::verify(&dsn).await;
+        return;
+    }
     if matches!(exercise, Exercise::Alerts) {
         scheduling::alerts::verify(&dsn, dir.path()).await;
         return;

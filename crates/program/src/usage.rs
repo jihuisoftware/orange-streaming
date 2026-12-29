@@ -78,8 +78,75 @@ pub struct Line {
     pub output_fen_hour: Option<i64>,
     pub model_fen_call: Option<i64>,
 }
+/// Room comparisons and individual shows have independent pages. Older
+/// clients can still request the first page using the original payload.
+pub const ROOMS_PER_PAGE: i64 = 20;
+
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomOrder {
+    #[default]
+    Committed,
+    Programme,
+    Retries,
+}
+
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct RoomQuery {
+    pub page: u32,
+    pub order: RoomOrder,
+    pub review_only: bool,
+}
+
+impl RoomQuery {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn offset(self) -> i64 {
+        i64::from(self.page) * ROOMS_PER_PAGE
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RoomUsage {
+    pub room: i64,
+    pub shows: i64,
+    pub partial: i64,
+    pub unmetered: i64,
+    pub live: i64,
+    pub cost_fen: i64,
+    pub reserved_fen: i64,
+    #[serde(flatten)]
+    pub totals: Totals,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RoomPage {
+    pub query: RoomQuery,
+    pub count: i64,
+    pub flagged: i64,
+    pub shows: i64,
+    pub reserved_fen: i64,
+    pub items: Vec<RoomUsage>,
+}
+impl RoomPage {
+    pub fn matching(&self) -> i64 {
+        if self.query.review_only {
+            self.flagged
+        } else {
+            self.count
+        }
+    }
+    pub fn more(&self) -> bool {
+        self.query.page < u32::MAX && self.query.offset() + ROOMS_PER_PAGE < self.matching()
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Report {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_room: Option<Box<RoomPage>>,
     pub totals: Totals,
     pub month: String,
     pub room: Option<i64>,

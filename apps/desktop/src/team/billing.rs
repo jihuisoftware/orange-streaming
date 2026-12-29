@@ -1,3 +1,4 @@
+mod rooms;
 use super::{client_for, endpoint};
 use chrono::Utc;
 use eframe::egui;
@@ -125,7 +126,18 @@ impl Panel {
         self.report.as_ref().is_some_and(|r| r.room == Some(id))
     }
     fn query(&self, after: i64) -> Action {
+        let comparison = self
+            .report
+            .as_ref()
+            .filter(|r| r.month == self.month && r.room == self.room)
+            .and_then(|r| r.by_room.as_deref())
+            .map(|page| page.query)
+            .unwrap_or_default();
+        self.request(after, comparison)
+    }
+    fn request(&self, after: i64, comparison: orange_program::usage::RoomQuery) -> Action {
         Action::Usage {
+            comparison,
             month: self.month.clone(),
             room: self.room,
             after,
@@ -134,7 +146,7 @@ impl Panel {
     pub(super) fn first_page(&mut self) -> Action {
         self.after = vec![0];
         self.details = None;
-        self.query(0)
+        self.request(0, Default::default())
     }
     pub(super) fn apply(&mut self, data: Report) {
         if self.revision != Some(data.revision) {
@@ -226,6 +238,19 @@ impl Panel {
             r.totals.model_calls,
             r.totals.retries
         ));
+        if let Some(page) = r.by_room.as_deref()
+            && let Some(choice) = rooms::show(ui, workspace, r.room, page)
+        {
+            return Some(match choice {
+                rooms::Choice::Compare(comparison) => {
+                    self.request(*self.after.last().unwrap_or(&0), comparison)
+                }
+                rooms::Choice::Scope(next) => {
+                    self.room = next;
+                    self.first_page()
+                }
+            });
+        }
         if r.policy.budget_fen > 0 {
             let ratio = r.committed_fen as f64 / r.policy.budget_fen as f64;
             ui.label(format!(

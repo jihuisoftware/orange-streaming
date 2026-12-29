@@ -177,6 +177,7 @@ pub async fn report(
     month: String,
     room: Option<i64>,
     after: i64,
+    comparison: orange_program::usage::RoomQuery,
 ) -> Api<Report> {
     scope(tx, team, &month, room).await?;
     if after < 0 {
@@ -184,19 +185,40 @@ pub async fn report(
     }
     let (policy, revision) = policy(tx, team).await?;
     // A single statement gives the amounts and the page the same snapshot during active playout.
-    let rows=tx.query("WITH month_rows AS MATERIALIZED(SELECT * FROM os_checked_bill_lines WHERE team=$1 AND month=$2),
-        totals AS (SELECT coalesce(sum(cost_fen),0)::bigint AS spent,coalesce(sum(cost_fen+reserved_fen),0)::bigint AS committed FROM month_rows),
-        scoped AS (SELECT * FROM month_rows WHERE $3::bigint IS NULL OR room=$3),
-        scope_totals AS (SELECT coalesce(sum(cost_fen),0)::bigint AS scope_fen,
-            coalesce(sum(rejected),0)::bigint AS scope_rejected,
-            count(*) FILTER(WHERE coverage IN ('partial','unmetered')) AS unknown,
-            coalesce(sum(programme_ms),0)::bigint AS scope_programme,coalesce(sum(output_ms),0)::bigint AS scope_output,
-            coalesce(sum(model_calls),0)::bigint AS scope_calls,coalesce(sum(media_bytes),0)::bigint AS scope_bytes,
-            coalesce(sum(retries),0)::bigint AS scope_retries,sum(gpu_engine_ms)::bigint AS scope_gpu,
-            coalesce(sum(gpu_sample_ms),0)::bigint AS scope_sample FROM scoped),
-        page AS (SELECT * FROM scoped WHERE show>$4 ORDER BY show LIMIT 101)
-        SELECT * FROM totals CROSS JOIN scope_totals LEFT JOIN page ON true ORDER BY show",&[&team,&month,&room,&after]).await.map_err(|_|DB)?;
+    use orange_program::usage::{ROOMS_PER_PAGE, RoomOrder, RoomPage};
+    if room.is_some() && !comparison.is_default() {
+        return Err(BAD);
+    }
+    let order = match comparison.order {
+        RoomOrder::Committed => "committed",
+        RoomOrder::Programme => "programme",
+        RoomOrder::Retries => "retries",
+    };
+    let rows = tx
+        .query(
+            include_str!("billing/report.sql"),
+            &[
+                &team,
+                &month,
+                &room,
+                &after,
+                &comparison.offset(),
+                &comparison.review_only,
+                &order,
+                &ROOMS_PER_PAGE,
+            ],
+        )
+        .await
+        .map_err(|_| DB)?;
     let sums = &rows[0];
+    let by_room = Some(Box::new(RoomPage {
+        query: comparison,
+        count: sums.get("room_count"),
+        flagged: sums.get("flagged"),
+        shows: sums.get("show_count"),
+        reserved_fen: sums.get("scope_reserved"),
+        items: serde_json::from_str(sums.get("room_rows")).map_err(|_| DB)?,
+    }));
     let totals = orange_program::usage::Totals {
         rejected: sums.get("scope_rejected"),
         programme_ms: sums.get("scope_programme"),
@@ -221,6 +243,7 @@ pub async fn report(
         .map(line)
         .collect();
     Ok(Report {
+        by_room,
         totals,
         month,
         room,

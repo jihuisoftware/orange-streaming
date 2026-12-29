@@ -17,6 +17,10 @@ use serde::{Deserialize, Serialize};
 /// of its supervisor's database round trip, never from the pipe delivery.
 pub const PUBLISH_LEASE_MS: u64 = 6000;
 
+/// Also sizes the server's migration array, so a new migration requires
+/// the node package to declare the same database revision.
+pub const DATABASE_SCHEMA: usize = 25;
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -224,6 +228,8 @@ pub enum Action {
         cue: LiveCue,
     },
     Usage {
+        #[serde(default, skip_serializing_if = "crate::usage::RoomQuery::is_default")]
+        comparison: crate::usage::RoomQuery,
         month: String,
         room: Option<i64>,
         #[serde(default)]

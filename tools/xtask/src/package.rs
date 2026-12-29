@@ -266,14 +266,15 @@ fn build_node(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> 
         || value["protocol"] != 1
         || value["node_capture"] != 1
         || value["lease_protocol"] != 1
-        || value["publish_lease_ms"] != 6000
+        || value["publish_lease_ms"] != orange_program::team::PUBLISH_LEASE_MS
     {
         return Err("incorrect scene protocol or release version".into());
     }
     fs::write(
         inputs.join("manifest.json"),
         serde_json::to_vec_pretty(&serde_json::json!({
-            "name":"Orange Streaming Node","platform":"windows-x64","version":version,"scene_protocol":1,"node_capture":1,"lease_protocol":1,"database_schema":14,"sha256":sums
+            "name":"Orange Streaming Node","platform":"windows-x64","version":version,"scene_protocol":1,"node_capture":1,"lease_protocol":1,
+            "database_schema":orange_program::team::DATABASE_SCHEMA,"sha256":sums
         }))?,
     )?;
     sums.insert("manifest.json".into(), hash(inputs.join("manifest.json"))?);

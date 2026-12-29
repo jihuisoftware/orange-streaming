@@ -1110,6 +1110,7 @@ mod tests {
         panel.send(
             &ctx,
             Action::Usage {
+                comparison: Default::default(),
                 month: chrono::Utc::now().format("%Y-%m").to_string(),
                 room: Some(id),
                 after: 0,

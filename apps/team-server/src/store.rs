@@ -43,7 +43,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         .query_one("SELECT to_regclass('os_schema') IS NOT NULL", &[])
         .await?
         .get(0);
-    let migrations = [
+    let migrations: [&str; orange_program::team::DATABASE_SCHEMA] = [
         include_str!("schema.sql"),
         include_str!("schedules.sql"),
         include_str!("usage.sql"),
@@ -335,9 +335,12 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
             crate::control::enqueue(&tx, team, user.id, id, generation, &request_id, &cue).await?;
             Reply::CueQueued(crate::control::console(&tx, team, id).await?)
         }
-        Action::Usage { month, room, after } => {
-            Reply::Usage(crate::billing::report(&tx, team, month, room, after).await?)
-        }
+        Action::Usage {
+            month,
+            room,
+            after,
+            comparison,
+        } => Reply::Usage(crate::billing::report(&tx, team, month, room, after, comparison).await?),
         Action::UsageDetail { id } => Reply::UsageDetail {
             id,
             generations: crate::billing::detail(&tx, team, id).await?,
