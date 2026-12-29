@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Review an instant replay during the show (0.2.178 development preview)
+
+[Source 50db13b](https://github.com/jihuisoftware/orange-streaming/commit/50db13be75ad89f0d1d2356b1d11e8a23bf52643) · [Operator instructions](instant-replay.md#review-a-saved-replay-during-the-show) · [Windows measurements and hashes](evidence/windows-0.2.178-live-review.json)
+
+- Open a completed replay from the current recording in the studio or Windows room. Pause, seek and inspect the waveform without opening speakers. Saving again keeps the first clip on screen until the operator selects the new one. The review window can still appear in a shared desktop capture.
+- At 25 and 30 fps the studio recorded a green clean feed with a private tone. Independent decoding found the public red overlay on all 1,262 frames across the four local receiver files. Public audio peaked at 0. The two originals and four replay files retained the clean picture and peaked at 4,155 or more.
+- In a Windows room the recorder stayed paused at 4.224 s while the operator viewed a saved clip with an empty buffer. Both connections remained active through resume and both recording segments closed. After an earlier test exposed overlapping controls, the player now opens on the opposite side of the screen.
+- Windows x64 passed 1,003 default Rust tests, 36 additional integration checks and four Node tests. Strict Clippy passed on Windows and for both Mac target architectures. The verified preview is in `target/portable-0.2.178-live-review`. The existing installer is unchanged. Native Mac, real accounts, physical devices, multi-node failover and long-duration checks remain pending.
+
 ## 2026-12-29 · Rehearse an unsaved excerpt (0.2.178 development preview)
 
 [Source c565428](https://github.com/jihuisoftware/orange-streaming/commit/c5654281c5b006a5329cb18d4fd53e07872252ac) · [Controls and checks](media-trim.md#loop-before-applying) · [Windows measurements and hashes](evidence/windows-0.2.178-excerpt.json)
