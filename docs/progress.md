@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · One-time local scene changes (0.2.179 development preview)
+
+[Source 1234f02](https://github.com/jihuisoftware/orange-streaming/commit/1234f02c4f7162d553dce5ff96b386059d6e0a31) · [Scheduling guide](clock-takes.md) · [Windows measurements and hashes](evidence/windows-0.2.179-clock-take.json)
+
+- The studio and Windows room desk resolve a chosen local time to one UTC instant with the original offset. Both check the schedule before confirmation. The media worker checks it again before and after device activation. Standby, missed deadlines and large clock changes cancel the take.
+- Two short Windows runs used a delayed confirmation and a detached desk. The local worker triggered 8 ms after the target at 25 fps and 20 ms after it at 30 fps. The two loopback receivers and recording matched the programme cut across 1695 decoded frames. These observations exclude platform playback. The room test covered cancellation, stale requests, standby and manual advance after reattaching, with no second take.
+- 1043 default Rust tests, 36 additional local cases and five Node tests passed, along with formatting, strict Windows and macOS target checks and portable verification. The preview is in `target/portable-0.2.179-clock-take`. The installer is unchanged. External devices, real channels, long sessions and macOS execution remain open.
+
 ## 2026-12-29 · Recover interrupted video encoders independently (0.2.179 development preview)
 
 [Source f6ae057](https://github.com/jihuisoftware/orange-streaming/commit/f6ae0571355a3bc19bd8150edecd7974ecabaab2) · [Recovery guide](recording-encoder-recovery.md) · [Windows evidence and hashes](evidence/windows-0.2.179-encoder-recovery.json)

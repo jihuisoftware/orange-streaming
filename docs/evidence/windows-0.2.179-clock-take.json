@@ -1,0 +1,532 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "build": "local-time scene changes development preview",
+  "revision": "1234f02c4f7162d553dce5ff96b386059d6e0a31",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.179-clock-take",
+  "sha256": {
+    "orange-media-worker.exe": "d2d95c77d2da0cf160da804cb6bdfe2e76035cf725b85550d719f8b38cf54db4",
+    "orange-avatar-worker.exe": "efacaf54bafe779cbf33e099289adb9baf474da02a3ff15652030cd1f11d7152",
+    "orange-streaming.exe": "91c96f618b51429817f2d1e96b37b706536f038fc4539a14f1ddc8b88a3f3199",
+    "portable.json": "122e8b077853596af0805046bdcebcc2ed4af78e54ca9ead24e1f11e722ba7ee",
+    "orange-team-server.exe": "d9b533121d9f9ea11e3086a10769ed9ee18e61aa5714f5c40b49499981ff0811"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 packaged media worker, isolated profiles, generated scenes and local receivers. No real platform, physical device, long run, installer change or macOS execution. Unrelated edits excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1043,
+      "failed": 0,
+      "ignored": 337,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 858,
+    "additional": 36,
+    "groups": {
+      "clock": {
+        "passed": 2,
+        "filters": [
+          "fixed_local_time_switch_runs_detached_and_matches_received_frames",
+          "windows_room_clock_take_respects_cover_cancel_and_manual_advance"
+        ]
+      },
+      "automatic": {
+        "passed": 5,
+        "filters": [
+          "control_release_cover_and_dormant_presenter",
+          "visible_countdown_can_be_selected_after_it_has_started",
+          "live_timer_panel_survives_reattachment_and_resumes_a_frozen_take",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "media_end_honours_both_trim_points_after_pause_and_background_reopen"
+        ]
+      },
+      "parallel": {
+        "passed": 1,
+        "filters": [
+          "parallel_encoding_keeps_both_canvases_and_private_frames_in_step"
+        ]
+      },
+      "picture": {
+        "passed": 2,
+        "filters": [
+          "picture_alerts_distinguish_both_canvases_and_the_clean_recorder",
+          "room_picture_watch_resets_on_pause_and_emergency_cover"
+        ]
+      },
+      "swap": {
+        "passed": 1,
+        "filters": [
+          "reviewed_room_image_swap_waits_for_take_and_keeps_masks"
+        ]
+      },
+      "relink": {
+        "passed": 2,
+        "filters": [
+          "restart_one_live_publisher_without_restarting_the_studio_or_relay",
+          "room_reconnect_recovers_decodable_video_after_the_listener_returns"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "studio": "Use the local clock picker in egui. Wait 1250 ms before confirmation and detach the studio before the approved time. Reattach, compare the worker journal and the programme switch sample with centre RGB on every decoded frame. Outputs in order are landscape and portrait RTMP and the independent MP4. Packet timing errors are video then AAC.",
+    "room": "Use the Windows room UI to cancel, reject an old revision, enter standby, return, reopen the controls and take the approved target early. Wait past the deadline to detect duplicate execution.",
+    "timing": "Delay in milliseconds is the worker's trigger timestamp minus the scheduled UTC second. It is a local observation on two short runs. It excludes the player and transport. Missed cues and clock jumps use simulated time in unit tests.",
+    "decoded_frames": 1695
+  },
+  "studio": [
+    {
+      "background": true,
+      "events": [
+        {
+          "armed_48k": 151680,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 151680,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "at_time",
+            "offset_minutes": 480,
+            "unix_seconds": 1798558897
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 151680,
+          "early": false,
+          "origin_version": 0,
+          "phase": "triggered",
+          "revision": 1,
+          "sample_48k": 374400,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "at_time",
+            "offset_minutes": 480,
+            "unix_seconds": 1798558897
+          },
+          "triggered_48k": 374400,
+          "triggered_unix_ms": 1798558897008
+        },
+        {
+          "armed_48k": 151680,
+          "early": false,
+          "origin_version": 0,
+          "phase": "applied",
+          "revision": 1,
+          "sample_48k": 374400,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "at_time",
+            "offset_minutes": 480,
+            "unix_seconds": 1798558897
+          },
+          "triggered_48k": 374400,
+          "triggered_unix_ms": 1798558897008
+        }
+      ],
+      "fps": 25,
+      "outputs": [
+        {
+          "aac_packets": 497,
+          "after": 70,
+          "before": 195,
+          "frames": 265,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 497,
+          "after": 70,
+          "before": 195,
+          "frames": 265,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 497,
+          "after": 70,
+          "before": 195,
+          "frames": 265,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "remaining_ms_at_arm": 4603,
+      "same_connections": true,
+      "trigger_delay_ms": 8
+    },
+    {
+      "background": true,
+      "events": [
+        {
+          "armed_48k": 155200,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 155200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "at_time",
+            "offset_minutes": 480,
+            "unix_seconds": 1798558908
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 155200,
+          "early": false,
+          "origin_version": 0,
+          "phase": "triggered",
+          "revision": 1,
+          "sample_48k": 348800,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "at_time",
+            "offset_minutes": 480,
+            "unix_seconds": 1798558908
+          },
+          "triggered_48k": 348800,
+          "triggered_unix_ms": 1798558908020
+        },
+        {
+          "armed_48k": 155200,
+          "early": false,
+          "origin_version": 0,
+          "phase": "applied",
+          "revision": 1,
+          "sample_48k": 348800,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "at_time",
+            "offset_minutes": 480,
+            "unix_seconds": 1798558908
+          },
+          "triggered_48k": 348800,
+          "triggered_unix_ms": 1798558908020
+        }
+      ],
+      "fps": 30,
+      "outputs": [
+        {
+          "aac_packets": 469,
+          "after": 82,
+          "before": 218,
+          "frames": 300,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 469,
+          "after": 82,
+          "before": 218,
+          "frames": 300,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 469,
+          "after": 82,
+          "before": 218,
+          "frames": 300,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "remaining_ms_at_arm": 3722,
+      "same_connections": true,
+      "trigger_delay_ms": 20
+    }
+  ],
+  "room": {
+    "events": [
+      {
+        "armed_48k": 63360,
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 1,
+        "sample_48k": 63360,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558919
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 63360,
+        "early": false,
+        "origin_version": 0,
+        "phase": "cancelled",
+        "revision": 1,
+        "sample_48k": 67200,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558919
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 82560,
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 2,
+        "sample_48k": 82560,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558919
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 82560,
+        "early": false,
+        "origin_version": 0,
+        "phase": "covered",
+        "revision": 2,
+        "sample_48k": 88320,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558919
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 103680,
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 3,
+        "sample_48k": 103680,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558920
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 103680,
+        "early": true,
+        "origin_version": 0,
+        "phase": "triggered",
+        "revision": 3,
+        "sample_48k": 107520,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558920
+        },
+        "triggered_48k": 107520,
+        "triggered_unix_ms": 1798558914305
+      },
+      {
+        "armed_48k": 103680,
+        "early": true,
+        "origin_version": 0,
+        "phase": "applied",
+        "revision": 3,
+        "sample_48k": 107520,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798558920
+        },
+        "triggered_48k": 107520,
+        "triggered_unix_ms": 1798558914305
+      }
+    ],
+    "manual_lead_ms": 5695,
+    "no_second_take": true,
+    "recording_sealed": true,
+    "stale_revision_denied": true
+  },
+  "single": {
+    "mean_fps": 25.033620925393052,
+    "fps_samples": [
+      25.47254260748115,
+      24.694070104291946,
+      25.03523709621292,
+      25.030597498653883,
+      25.041048056467947,
+      25.252853912434368,
+      24.960417769501127,
+      24.83717322399882,
+      24.9786480594953
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10071,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 12702,
+      "inputs_us": 58479,
+      "composition_us": 129491,
+      "publish_us": 912607
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2334,
+      "composition_us": 1645,
+      "publish_us": 8722
+    }
+  }
+}
