@@ -40,9 +40,17 @@ pub enum Effect {
     SweepRight(Palette),
     SweepLeft(Palette),
     DiamondOpen(Palette),
+    CoverLeft,
+    CoverRight,
+    CoverUp,
+    CoverDown,
+    RevealLeft,
+    RevealRight,
+    RevealUp,
+    RevealDown,
 }
 impl Effect {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 28] = [
         Self::Cut,
         Self::Dissolve,
         Self::FadeBlack,
@@ -63,7 +71,28 @@ impl Effect {
         Self::SweepRight(Palette::ORANGE),
         Self::SweepLeft(Palette::ORANGE),
         Self::DiamondOpen(Palette::ORANGE),
+        Self::CoverLeft,
+        Self::CoverRight,
+        Self::CoverUp,
+        Self::CoverDown,
+        Self::RevealLeft,
+        Self::RevealRight,
+        Self::RevealUp,
+        Self::RevealDown,
     ];
+    pub fn is_slide(self) -> bool {
+        matches!(
+            self,
+            Self::CoverLeft
+                | Self::CoverRight
+                | Self::CoverUp
+                | Self::CoverDown
+                | Self::RevealLeft
+                | Self::RevealRight
+                | Self::RevealUp
+                | Self::RevealDown
+        )
+    }
     pub fn palette(self) -> Option<Palette> {
         match self {
             Self::FadeColor(main) => Some(Palette {
@@ -116,6 +145,14 @@ impl Effect {
             Self::SweepRight(_) => "斜带向右",
             Self::SweepLeft(_) => "斜带向左",
             Self::DiamondOpen(_) => "彩边菱形展开",
+            Self::CoverLeft => "向左覆盖",
+            Self::CoverRight => "向右覆盖",
+            Self::CoverUp => "向上覆盖",
+            Self::CoverDown => "向下覆盖",
+            Self::RevealLeft => "向左移出",
+            Self::RevealRight => "向右移出",
+            Self::RevealUp => "向上移出",
+            Self::RevealDown => "向下移出",
         }
     }
 }
@@ -269,10 +306,35 @@ mod tests {
                         assert_eq!(p[3], 255);
                         continue;
                     }
-                    Effect::WipeRight | Effect::PushRight if i % 4 < 2 => [0, 180, 40, 255],
-                    Effect::WipeLeft | Effect::PushLeft if i % 4 >= 2 => [0, 180, 40, 255],
-                    Effect::WipeDown | Effect::PushDown if i < 4 => [0, 180, 40, 255],
-                    Effect::WipeUp | Effect::PushUp if i >= 4 => [0, 180, 40, 255],
+                    Effect::WipeRight
+                    | Effect::PushRight
+                    | Effect::CoverRight
+                    | Effect::RevealRight
+                        if i % 4 < 2 =>
+                    {
+                        [0, 180, 40, 255]
+                    }
+                    Effect::WipeLeft
+                    | Effect::PushLeft
+                    | Effect::CoverLeft
+                    | Effect::RevealLeft
+                        if i % 4 >= 2 =>
+                    {
+                        [0, 180, 40, 255]
+                    }
+                    Effect::WipeDown
+                    | Effect::PushDown
+                    | Effect::CoverDown
+                    | Effect::RevealDown
+                        if i < 4 =>
+                    {
+                        [0, 180, 40, 255]
+                    }
+                    Effect::WipeUp | Effect::PushUp | Effect::CoverUp | Effect::RevealUp
+                        if i >= 4 =>
+                    {
+                        [0, 180, 40, 255]
+                    }
                     Effect::SplitOpen | Effect::IrisOpen if (1..=2).contains(&(i % 4)) => {
                         [0, 180, 40, 255]
                     }

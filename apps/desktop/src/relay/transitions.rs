@@ -112,6 +112,14 @@ impl Panel {
                 }
             });
         self.colors.show(ui, &mut self.effect);
+        if self.effect.is_slide() {
+            ui.weak(match self.effect {
+                Effect::CoverLeft | Effect::CoverRight | Effect::CoverUp | Effect::CoverDown => {
+                    "新场景滑入，原场景保持原位。方向指新场景的移动方向。"
+                }
+                _ => "原场景滑出，露出保持原位的新场景。方向指原场景的移动方向。",
+            });
+        }
         if self.effect != Effect::Cut {
             ui.add(
                 egui::Slider::new(

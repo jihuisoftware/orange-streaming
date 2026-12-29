@@ -41,7 +41,9 @@ fn requires_new_effect(t: Transition) -> bool {
 
 impl Preset {
     fn version_for(items: &[Reference]) -> u8 {
-        if items
+        if items.iter().any(|i| i.entry.transition.effect.is_slide()) {
+            5
+        } else if items
             .iter()
             .any(|i| i.entry.transition.effect.palette().is_some())
         {
@@ -87,6 +89,9 @@ impl Preset {
         }
     }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self.version == 5 {
+            return "0.2.175";
+        }
         if self.version == 4 {
             return "0.2.168";
         }
@@ -356,17 +361,27 @@ impl crate::production::Panel {
 
 impl Panel {
     pub(super) fn color_tour(&mut self, scenes: &[Scene]) -> Result<(), &'static str> {
+        self.install_tour(
+            scenes,
+            include_bytes!("../../../../../assets/templates/ColorTour.orange-playlist"),
+        )
+    }
+    pub(super) fn slide_tour(&mut self, scenes: &[Scene]) -> Result<(), &'static str> {
+        self.install_tour(
+            scenes,
+            include_bytes!("../../../../../assets/templates/SlideTour.orange-playlist"),
+        )
+    }
+    fn install_tour(&mut self, scenes: &[Scene], bytes: &[u8]) -> Result<(), &'static str> {
         let [first, second, ..] = scenes else {
             return Err("请先保存两个场景");
         };
         if !self.entries.is_empty() || self.review.is_some() {
             return Err("请先清空编辑区并取消核对");
         }
-        // Only borrow the timing and palette from the built-in template.
-        // File imports still check the exact scene digests as usual.
-        let example = Preset::parse(include_bytes!(
-            "../../../../../assets/templates/ColorTour.orange-playlist"
-        ))?;
+        // The built-in tours borrow only timing and effects. External
+        // imports still check the exact scene digests before replacing a draft.
+        let example = Preset::parse(bytes)?;
         self.entries = example
             .items
             .iter()
@@ -422,7 +437,10 @@ impl Panel {
             .entries
             .iter()
             .any(|e| e.transition.effect.palette().is_some());
-        if colored {
+        let slides = self.entries.iter().any(|e| e.transition.effect.is_slide());
+        if slides {
+            ui.weak("含覆盖或移出转场的轮播、房间包和备份需要 0.2.175 或更新版本。");
+        } else if colored {
             ui.weak("含自选色转场的轮播、房间包和备份需要 0.2.168 或更新版本。");
         } else if self.entries.iter().any(|e| e.media_fade.is_some()) {
             ui.weak("含素材淡变的轮播需要 0.2.152 或更新版本。");
@@ -432,6 +450,7 @@ impl Panel {
                 "随场卡需要 0.2.104 或更新版本。轮播仅保存卡片摘要和延时，请另行导出配套卡组。",
             );
         } else if !colored
+            && !slides
             && self
                 .entries
                 .iter()

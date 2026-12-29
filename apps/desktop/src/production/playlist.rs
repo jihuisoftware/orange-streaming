@@ -592,6 +592,20 @@ impl Panel {
                     .unwrap_or("已用前两个场景生成配色示例。可在转场预演中逐项查看。")
                     .into();
             }
+            if self.entries.is_empty()
+                && ui
+                    .add_enabled(scenes.len() >= 2, egui::Button::new("填入滑动示例"))
+                    .on_hover_text(
+                        "用前两个已保存场景演示四个方向的覆盖和移出，共九项。请先核对布局和设备。",
+                    )
+                    .clicked()
+            {
+                self.note = self
+                    .slide_tour(scenes)
+                    .err()
+                    .unwrap_or("已填入滑动示例。可在转场预演中逐项查看。")
+                    .into();
+            }
         });
         if !self.entries.is_empty() {
             ui.horizontal_wrapped(|ui| {

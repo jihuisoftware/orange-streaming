@@ -70,7 +70,22 @@ fn room_events(room: i64, session: &str) -> Vec<Value> {
 #[test]
 #[ignore = "packaged worker and an isolated profile, no camera or broadcaster account"]
 fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_programme_clock() {
-    let (dir, mut editor, mut p) = prepare("color-tour");
+    exercise_tour(false)
+}
+
+#[test]
+#[ignore = "packaged worker, isolated recording, no camera or platform"]
+fn slide_tour_executes_all_eight_slides_only_after_confirmation() {
+    exercise_tour(true)
+}
+
+fn exercise_tour(slide: bool) {
+    let (case, button, count, minimum) = if slide {
+        ("slide-tour", "填入滑动示例", 9usize, "0.2.175")
+    } else {
+        ("color-tour", "填入配色示例", 5usize, "0.2.168")
+    };
+    let (dir, mut editor, mut p) = prepare(case);
     let storage = dir.join("saved-tour");
     fs::create_dir(&storage).unwrap();
     p.bind_room(1, &storage);
@@ -79,7 +94,7 @@ fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_program
     ctx.style_mut(|s| s.animation_time = 0.);
     let click =
         |p: &mut Panel, e: &mut Editor, label: &str| preload::click_in(&ctx, p, e, label, &[]);
-    for label in ["场景轮播", "填入配色示例", "保存本房间轮播"] {
+    for label in ["场景轮播", button, "保存本房间轮播"] {
         click(&mut p, &mut editor, label);
     }
     assert!(!p.busy() && !p.unsaved_playlist());
@@ -89,7 +104,7 @@ fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_program
     saved.check(&editor.saved_scenes()).unwrap();
     assert_eq!(
         (saved.len(), saved.rounds(), saved.minimum_room_reader()),
-        (5, 1, "0.2.168")
+        (count, 1, minimum)
     );
     let saved = serde_json::to_value(saved).unwrap();
     begin(&mut p, &editor);
@@ -101,7 +116,7 @@ fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_program
     assert!(state(&current(&p).state().snapshot).is_null());
     click(&mut p, &mut editor, "确认开始轮播");
     let done = wait(current(&p), |s| phase(s) == "complete");
-    assert_eq!(done["scene"]["version"], 5);
+    assert_eq!(done["scene"]["version"], count);
     assert_eq!(done["scene"]["id"], 2);
     assert_eq!(done["recording"]["run"], started["recording"]["run"]);
     assert_eq!(done["recording"]["state"], "recording");
@@ -115,7 +130,7 @@ fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_program
     };
     let triggered = steps("triggered");
     let applied = steps("applied");
-    assert_eq!((triggered.len(), applied.len()), (5, 5));
+    assert_eq!((triggered.len(), applied.len()), (count, count));
     let mut takes = vec![];
     for (i, (a, b)) in triggered.iter().zip(&applied).enumerate() {
         let template = &saved["items"][i]["entry"];
@@ -134,7 +149,12 @@ fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_program
         );
     }
     println!(
-        "Color tour evidence {}",
+        "{} {}",
+        if slide {
+            "Slide tour evidence"
+        } else {
+            "Color tour evidence"
+        },
         json!({"version":env!("CARGO_PKG_VERSION"),"takes":takes,"requires_confirmation":true,"sealed":true,"no_destinations":true})
     );
 }

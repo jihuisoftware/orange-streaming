@@ -294,7 +294,8 @@ fn new_effects_survive_room_handoff_without_changing_the_original_format() {
         })
         .collect::<Vec<_>>();
     let list = Preset::playback(&scenes, &steps);
-    assert_eq!(list.minimum_room_reader(), "0.2.168");
+    assert_eq!(list.minimum_room_reader(), "0.2.175");
+    assert_eq!(list.minimum_with_cards(), "0.2.175");
     assert_eq!(
         Preset::playback(&scenes, &steps[..16]).minimum_room_reader(),
         "0.2.101"

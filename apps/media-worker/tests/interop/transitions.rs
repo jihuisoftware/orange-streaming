@@ -1,5 +1,7 @@
 #[path = "motion.rs"]
 mod motion;
+#[path = "slides.rs"]
+mod slides;
 #[path = "ticker.rs"]
 mod ticker;
 use super::media::amplitude;
@@ -131,6 +133,7 @@ fn check_capture(
 ) -> Value {
     let fps = u64::from(rate.fps());
     let colored = starts.iter().any(|(e, _)| e.palette().is_some());
+    let detailed = colored || starts.iter().any(|(e, _)| e.is_slide());
     let origin_frame = (origin * fps + 500) / 1000;
     let steps = fps * 4 / 5;
     let video = packets(path, "v");
@@ -147,7 +150,7 @@ fn check_capture(
             );
         }
     }
-    let (cols, rows) = if colored { (160, 96) } else { (64, 32) };
+    let (cols, rows) = if detailed { (160, 96) } else { (64, 32) };
     let raw = decode(
         path,
         &[
@@ -196,17 +199,20 @@ fn check_capture(
             let mut incoming = 0;
             let mut count = 0;
             let mut frame_error = 0.;
-            let step_y = if colored { 3 } else { 4 };
-            let step_x = if colored { 5 } else { 8 };
+            let step_y = if detailed { 3 } else { 4 };
+            let step_x = if detailed { 5 } else { 8 };
             for y in (step_y / 2..rows).step_by(step_y) {
                 for x in (step_x / 2..cols).step_by(step_x) {
                     let u = (x as f64 + 0.5) / cols as f64;
                     let v = (y as f64 + 0.5) / rows as f64;
                     let pixel = frames[index].as_chunks::<3>().0[y * cols + x];
-                    if colored {
-                        let Some((expected, region)) =
+                    if detailed {
+                        let expected_pixel = if effect.is_slide() {
+                            slides::colour_at(effect, u, v, eased, n)
+                        } else {
                             colour_at(effect, (u, v), aspect, t, old, new)
-                        else {
+                        };
+                        let Some((expected, region)) = expected_pixel else {
                             continue;
                         };
                         for k in 0..3 {
@@ -279,7 +285,7 @@ fn check_capture(
                 }
             }
             assert!(count >= 32);
-            if colored {
+            if detailed {
                 let mean = frame_error / (3 * count) as f64;
                 worst_mean = worst_mean.max(mean);
                 assert!(
@@ -293,7 +299,7 @@ fn check_capture(
             }
         }
         let outliers = errors.iter().filter(|&&v| v >= 12.).count();
-        let p99 = if colored {
+        let p99 = if detailed {
             assert!(
                 outliers * 1000 <= errors.len(),
                 "{effect:?} has {outliers} channel errors of 12 or more"
@@ -305,6 +311,9 @@ fn check_capture(
         } else {
             0.
         };
+        if effect.is_slide() {
+            assert!(regions[0] > 500 && regions[3] > 500);
+        }
         if colored {
             assert!(regions[0] > 500 && regions[1] > 500 && regions[3] > 500);
             if !matches!(effect, Effect::FadeColor(_)) {
@@ -339,7 +348,9 @@ fn four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock() {
 fn spatial_transitions_and_white_fade_match_the_rendered_outputs() {
     let added: Vec<_> = Effect::ALL
         .into_iter()
-        .filter(|e| *e != Effect::Cut && !EFFECTS.contains(e) && e.palette().is_none())
+        .filter(|e| {
+            *e != Effect::Cut && !EFFECTS.contains(e) && e.palette().is_none() && !e.is_slide()
+        })
         .collect();
     assert_eq!(added.len(), 11);
     exercise(&added, Rate::Fps25);
@@ -374,6 +385,9 @@ fn exercise(effects: &[Effect], rate: Rate) {
     let scenes = [0, 1].map(|index| {
         let mut scene = Scene::new(index as u32 + 1, format!("场景 {}", index + 1));
         scene.background = COLORS[index];
+        if effects.iter().any(|e| e.is_slide()) {
+            slides::markers(&mut scene, index);
+        }
         scene.add(Input::Media { clip: bed.clone() }).unwrap();
         scene
             .add(Input::Media {
@@ -514,7 +528,9 @@ fn exercise(effects: &[Effect], rate: Rate) {
             rate,
         );
     }
-    if effects.iter().any(|e| e.palette().is_some()) {
+    if effects.iter().any(|e| e.is_slide()) {
+        eprintln!("Slide transition evidence {report}");
+    } else if effects.iter().any(|e| e.palette().is_some()) {
         eprintln!("Palette transition evidence {report}");
     }
     if let Some(path) = proof {

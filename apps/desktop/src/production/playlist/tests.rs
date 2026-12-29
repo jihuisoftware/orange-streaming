@@ -364,6 +364,54 @@ fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
 }
 
 #[test]
+fn slide_tour_is_versioned_without_upgrading_earlier_presets() {
+    use orange_program::scene::{Deck, transition::Effect};
+    let deck = Deck::default();
+    let bytes = include_bytes!("../../../../../assets/templates/SlideTour.orange-playlist");
+    let p = preset::Preset::parse(bytes).unwrap();
+    assert_eq!(p.minimum_room_reader(), "0.2.175");
+    assert_eq!(p.minimum_with_cards(), "0.2.175");
+    p.check(&deck.scenes).unwrap();
+    let mut fresh = Panel::default();
+    assert!(fresh.slide_tour(&deck.scenes[..1]).is_err());
+    fresh.slide_tour(&deck.scenes).unwrap();
+    assert_eq!(fresh.entries.len(), 9);
+    assert_eq!(fresh.rounds, 1);
+    assert!(fresh.review.is_none());
+    assert_eq!(fresh.entries[0].transition, Transition::default());
+    let unique = fresh
+        .entries
+        .iter()
+        .skip(1)
+        .map(|e| e.transition.effect.label())
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(unique.len(), 8);
+    assert!(
+        fresh.entries[1..]
+            .iter()
+            .all(|e| e.transition.effect.is_slide() && e.transition.duration_ms == 800)
+    );
+    let snap = preset::Preset::snapshot(&fresh, &deck.scenes).unwrap();
+    assert_eq!(p, snap);
+    assert!(fresh.slide_tour(&deck.scenes).is_err());
+    assert_eq!(p, preset::Preset::snapshot(&fresh, &deck.scenes).unwrap());
+    let mut wire: Value = serde_json::from_slice(bytes).unwrap();
+    for version in [1, 2, 3, 4, 6] {
+        wire["version"] = version.into();
+        assert!(preset::Preset::parse(&serde_json::to_vec(&wire).unwrap()).is_err());
+    }
+    wire["version"] = 5.into();
+    wire["items"][1]["entry"]["transition"]["effect"] = "slide_unknown".into();
+    assert!(preset::Preset::parse(&serde_json::to_vec(&wire).unwrap()).is_err());
+    fresh.entries[1].transition.effect = Effect::FadeColor([2, 33, 210]);
+    let mixed = preset::Preset::snapshot(&fresh, &deck.scenes).unwrap();
+    assert_eq!(mixed.minimum_room_reader(), "0.2.175");
+    fresh.entries.truncate(2);
+    let earlier = preset::Preset::snapshot(&fresh, &deck.scenes).unwrap();
+    assert_eq!(earlier.minimum_room_reader(), "0.2.168");
+}
+
+#[test]
 fn color_tour_uses_local_scene_ids_only_in_an_empty_draft() {
     let mut list = Panel::default();
     let scenes = [

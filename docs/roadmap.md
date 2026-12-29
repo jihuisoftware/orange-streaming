@@ -330,6 +330,8 @@
 
 **Local scene switching** · [Recall a recent scene](scene-recall.md) for preview after a completed take. The operator can return to a previous shot with the usual preload and take controls, including after the desk reconnects.
 
+**0.2.175** · [Slide transitions](slide-transitions.md) move either the incoming or outgoing scene in four directions. The same motion, shadow and programme clock apply in transition rehearsal, local scene controls and playlists on both canvases.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

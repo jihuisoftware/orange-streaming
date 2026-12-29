@@ -2,6 +2,7 @@
 //! overlapping moves within the incoming image so no third image is needed.
 use super::Effect;
 mod bands;
+mod slide;
 
 // Integer smoothstep. Evaluate once per frame using the programme clock.
 const SCALE: u64 = 1 << 16;
@@ -108,6 +109,7 @@ pub(super) fn paint(
         Effect::SweepLeft(p) | Effect::SweepRight(p) | Effect::DiamondOpen(p) => {
             bands::paint(effect, p, amount, width, old, new);
         }
+        e if e.is_slide() => slide::paint(e, amount, width, old, new),
         _ => unreachable!("non-spatial transition"),
     }
 }

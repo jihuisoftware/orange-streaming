@@ -2,6 +2,10 @@
 
 Open the independent studio, expand **录制与推流**, choose **本机场景**, and click **转场预演…**. For a [Windows room](room-switching.md), choose **直播中控 → 场景制作 → 转场预演…**. Rehearsal works before a broadcast and while the local scene programme is running. The panel has no media-worker connection. It changes no output, starts no live input and sends no commands. Existing live and preview devices keep their own lifecycle.
 
+## Try sliding one scene over another
+
+Choose [cover or reveal](slide-transitions.md) in the rehearsal controls. Inspect the stationary layout and moving edge at half duration. Use **填入滑动示例** in an empty playlist to compare opposite directions on the first two saved scenes. The [standalone slide tour](../assets/templates/SlideTour.orange-playlist) works with the initial unmodified layouts.
+
 ## Try the color transitions
 
 In an empty **场景轮播** list, choose **填入配色示例**. The studio alternates the first two saved scenes in the room. The first step cuts to scene two. Four 800 ms transitions follow. Each two-second hold starts when the previous transition finishes. Review the actual inputs before running a playlist. The button creates an editable draft. It never starts a capture, recording or broadcast.
@@ -70,7 +74,7 @@ For the optional synthetic MP4 and dual-output tests on Windows, use the package
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.174/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.175/orange-media-worker.exe).Path
 cargo test --workspace --locked --bin orange-streaming -- production::transition_preview:: --include-ignored --test-threads=1
 cargo test --workspace --locked --test interop -- transitions:: --ignored --nocapture --test-threads=1
 ```
