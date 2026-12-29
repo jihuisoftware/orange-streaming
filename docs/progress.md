@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Warn on sustained silence (0.2.179 development preview)
+
+[Source 748ce1c](https://github.com/jihuisoftware/orange-streaming/commit/748ce1c1a336e86539674a13499161b1873898cf) · [Operator instructions](silence-watch.md) · [Windows measurements and hashes](evidence/windows-0.2.179-audio-watch.json)
+
+- The independent studio and Windows room console can watch stream and recording audio separately. Each warning is opt-in for this session. The worker continues while the studio is detached. Acknowledgement changes no mixer settings.
+- At 25 and 30 fps, each of the four warnings opened exactly 144,000 programme samples after the corresponding send was silenced. The public mix recovered after 9,600 samples of sustained sound. Two local receivers and an MP4 per rate showed a maximum quiet peak of 0 and a minimum audible peak of 4,100. AAC timestamps deviated by at most 667 µs from the packet clock.
+- In the Windows room, pausing recording interrupted only that timer. Both receivers remained connected and standby suspended both warnings. Session history and the structured export retain incident and recovery events.
+- Windows x64 passed 1,017 default Rust tests, 31 extra integration checks and four Node tests. Strict Clippy passed for Windows and both Mac targets. Use `target/portable-0.2.179-audio-watch`. The current MSI and node ZIP are unchanged. The warning measures local mix levels. Platform playback, real devices, long-duration and native Mac checks remain pending.
+
 ## 2026-12-29 · Windows 0.2.179 beta and team database checks
 
 [Source cd4345a](https://github.com/jihuisoftware/orange-streaming/commit/cd4345a797ab343bcfb7a1d0a62873b210094809) · [Upgrade instructions](team-upgrades.md) · [Test measurements and package hashes](evidence/windows-0.2.179.json)

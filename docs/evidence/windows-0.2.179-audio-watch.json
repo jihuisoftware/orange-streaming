@@ -1,0 +1,363 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "revision": "748ce1c1a336e86539674a13499161b1873898cf",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "build": "silence warnings development preview",
+  "portable": "target/portable-0.2.179-audio-watch",
+  "sha256": {
+    "orange-media-worker.exe": "1a0c9c5f3a20b883988731a6e0363a8acf4aef704542c056a32d5059a78de691",
+    "orange-avatar-worker.exe": "e20f46aafad59349b00a57a0308f967974e08ae63144368de19cb137826c0293",
+    "orange-streaming.exe": "dcb450341b4f2a37f1cbfdb7cf83aeead73ff7be670bf6c833fda24e65c116f2",
+    "portable.json": "be45f3e69f3aca5825aa95bd519f28623e957ed0350099a413ddbba793b94084",
+    "orange-team-server.exe": "bf0d39d5aab17134da0b5d9fda9a5e50b1630cd5c5976a1bdab85f4bd5087615"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 independent studio and local Windows room. No live microphone, platform account, physical failover or native Mac acceptance. This preview excludes the unrelated working tree changes and leaves the 0.2.179 MSI and node archive unchanged.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1017,
+      "failed": 0,
+      "ignored": 326,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "links": 807,
+    "additional": 31,
+    "groups": {
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "levels": {
+        "passed": 2,
+        "filters": [
+          "input_mute_buttons_and_shortcut_preserve_media_and_reattach",
+          "media_fade_is_independent_per_bus_and_survives_reattachment"
+        ]
+      },
+      "dynamics": {
+        "passed": 2,
+        "filters": [
+          "live_speech_compression_preserves_routes_and_signal_timing",
+          "live_ducking_changes_trigger_depth_and_routes_without_restarting"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "database": {
+        "passed": 1,
+        "filters": [
+          "postgres_database_preflight_and_controlled_upgrade"
+        ]
+      },
+      "book": {
+        "passed": 1,
+        "filters": [
+          "postgres_repeated_bookings_are_atomic_and_idempotent"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "instructions": "docs/silence-watch.md#local-checks",
+    "programme": "48 kHz post-limiter peaks. At most 32 counts as quiet. A continuous three-second interval opens an incident. Recovery requires 9600 consecutive samples in above-threshold blocks. Reported positions are on the local programme clock.",
+    "studio": "A synthetic 750 Hz tone feeds both mixes. Disable the public send, detach the desk, reopen and acknowledge the warning. Enable the public send and disable the recording send. Restore both and then apply a full mute for over three seconds. Match typed events from the session export to the applied samples and confirm the two original connections.",
+    "markers": "Programme sample of public silence, private silence and full mute. at_48k and since_48k are session-relative sample positions.",
+    "output_order": [
+      "landscape receiver",
+      "portrait receiver",
+      "MP4 recording"
+    ],
+    "peaks": "FFmpeg decoded mono 48 kHz signed 16-bit PCM. Measure the absolute peak from 0.5 to 2 seconds after each marker, compensating for the receiver origin. Require less than 30 in the quiet paths and above 2000 in the other path. Compare AAC presentation timestamps with the first packet plus n times 1024/48000 seconds.",
+    "room": "Watch both mixes during a silent scene. Pause recording before the deadline. Acknowledge the stream warning, reject its duplicate and resume the recording. Verify a new recording interval and interruption of both warnings on standby.",
+    "limits": "These warnings cannot prove remote playback or delivery. No automated action changes the audio routing."
+  },
+  "metrics": {
+    "opened": 4,
+    "max_quiet_peak": 0,
+    "min_audible_peak": 4100,
+    "max_aac_time_error_us": 667
+  },
+  "studio": [
+    {
+      "background": true,
+      "events": [
+        {
+          "at_48k": 213120,
+          "bus": "stream",
+          "incident": 1,
+          "kind": "opened",
+          "seconds": 3,
+          "since_48k": 69120
+        },
+        {
+          "at_48k": 249600,
+          "bus": "stream",
+          "incident": 1,
+          "kind": "acknowledged",
+          "seconds": 3,
+          "since_48k": 69120
+        },
+        {
+          "at_48k": 261120,
+          "bus": "stream",
+          "incident": 1,
+          "kind": "recovered",
+          "seconds": 3,
+          "since_48k": 69120
+        },
+        {
+          "at_48k": 395520,
+          "bus": "recording",
+          "incident": 1,
+          "kind": "opened",
+          "seconds": 3,
+          "since_48k": 251520
+        },
+        {
+          "at_48k": 414720,
+          "bus": "recording",
+          "incident": 1,
+          "kind": "recovered",
+          "seconds": 3,
+          "since_48k": 251520
+        }
+      ],
+      "fps": 25,
+      "markers": [
+        69120,
+        251520,
+        416640
+      ],
+      "mute_suppressed": true,
+      "outputs": [
+        {
+          "aac_packets": 593,
+          "max_time_error_us": 667,
+          "peaks": [
+            0,
+            4100,
+            0
+          ],
+          "private": false
+        },
+        {
+          "aac_packets": 593,
+          "max_time_error_us": 667,
+          "peaks": [
+            0,
+            4100,
+            0
+          ],
+          "private": false
+        },
+        {
+          "aac_packets": 593,
+          "max_time_error_us": 0,
+          "peaks": [
+            4100,
+            0,
+            0
+          ],
+          "private": true
+        }
+      ],
+      "same_connections": true
+    },
+    {
+      "background": true,
+      "events": [
+        {
+          "at_48k": 212800,
+          "bus": "stream",
+          "incident": 1,
+          "kind": "opened",
+          "seconds": 3,
+          "since_48k": 68800
+        },
+        {
+          "at_48k": 249600,
+          "bus": "stream",
+          "incident": 1,
+          "kind": "acknowledged",
+          "seconds": 3,
+          "since_48k": 68800
+        },
+        {
+          "at_48k": 262400,
+          "bus": "stream",
+          "incident": 1,
+          "kind": "recovered",
+          "seconds": 3,
+          "since_48k": 68800
+        },
+        {
+          "at_48k": 396800,
+          "bus": "recording",
+          "incident": 1,
+          "kind": "opened",
+          "seconds": 3,
+          "since_48k": 252800
+        },
+        {
+          "at_48k": 412800,
+          "bus": "recording",
+          "incident": 1,
+          "kind": "recovered",
+          "seconds": 3,
+          "since_48k": 252800
+        }
+      ],
+      "fps": 30,
+      "markers": [
+        68800,
+        252800,
+        417600
+      ],
+      "mute_suppressed": true,
+      "outputs": [
+        {
+          "aac_packets": 594,
+          "max_time_error_us": 667,
+          "peaks": [
+            0,
+            4100,
+            0
+          ],
+          "private": false
+        },
+        {
+          "aac_packets": 594,
+          "max_time_error_us": 667,
+          "peaks": [
+            0,
+            4100,
+            0
+          ],
+          "private": false
+        },
+        {
+          "aac_packets": 594,
+          "max_time_error_us": 0,
+          "peaks": [
+            4100,
+            0,
+            0
+          ],
+          "private": true
+        }
+      ],
+      "same_connections": true
+    }
+  ],
+  "room": {
+    "events": 5,
+    "held": {
+      "recording": {
+        "elapsed_ms": 0,
+        "incidents": 1,
+        "phase": "muted",
+        "seconds": 3
+      },
+      "revision": 3,
+      "stream": {
+        "elapsed_ms": 0,
+        "incidents": 1,
+        "phase": "muted",
+        "seconds": 3
+      }
+    },
+    "parts": 2,
+    "paused": {
+      "recording": {
+        "elapsed_ms": 0,
+        "incidents": 0,
+        "phase": "inactive",
+        "seconds": 3
+      },
+      "revision": 2,
+      "stream": {
+        "elapsed_ms": 3000,
+        "incidents": 1,
+        "phase": "alert",
+        "seconds": 3
+      }
+    },
+    "resumed": {
+      "recording": {
+        "elapsed_ms": 3000,
+        "incidents": 1,
+        "phase": "alert",
+        "seconds": 3
+      },
+      "revision": 3,
+      "stream": {
+        "elapsed_ms": 6840,
+        "incidents": 1,
+        "phase": "acknowledged",
+        "seconds": 3
+      }
+    },
+    "same_connections": true
+  }
+}
