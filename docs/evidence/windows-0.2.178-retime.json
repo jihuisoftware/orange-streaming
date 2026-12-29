@@ -1,0 +1,285 @@
+{
+  "schema": 1,
+  "version": "0.2.178",
+  "build": "team rescheduling preview",
+  "revision": "abdf057f2061c077844b32bca72c6dfddc2f4288",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.178-retime",
+  "sha256": {
+    "orange-media-worker.exe": "b39beed1f01cbcce36b593c7f14631c71d32365ccceffaa97f0104ee37f753f6",
+    "orange-avatar-worker.exe": "1dd637d1a75d97224a2466c1f9ddb0b62e8b879b3e31d77b02b2be3f6ee638ee",
+    "orange-streaming.exe": "83a2dee7e330f1f7e6869b940364781f3d807ab13a2a1c4053605433935668fc",
+    "portable.json": "ecfd8f6e122b5f111226160dfa5285cf3410968250b803998b3b1dae099ba2c7",
+    "orange-team-server.exe": "56a18358b1984abac6d372482fb97b099b0330c3c24b2f6d2e0e25d68dfded47"
+  },
+  "node": {
+    "path": "target/OrangeStreaming-Node-0.2.178-x64-retime.zip",
+    "sha256": "737adcf14236bac5b26f9121ea5b553e51e3a3c5422818d8838cf9b857e23d2d",
+    "database_schema": 26,
+    "files": 9,
+    "executables_matching_portable": 3
+  },
+  "scope": "Windows x64. Disposable local PostgreSQL and HTTP fixtures. Two logical workers on one host, Mandarin speech and FFmpeg loopback. Neither the actual team database nor real accounts were used. No physical failover, installed upgrade, signed release, endurance or native Mac acceptance. Unrelated Pet Street work excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1012,
+      "failed": 0,
+      "ignored": 323,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "links": 793,
+    "additional": 31,
+    "groups": {
+      "book": {
+        "passed": 1,
+        "filters": [
+          "postgres_repeated_bookings_are_atomic_and_idempotent"
+        ]
+      },
+      "air": {
+        "passed": 1,
+        "filters": [
+          "postgres_series_starts_and_ends_only_the_uncancelled_occurrences"
+        ]
+      },
+      "upgrade": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "alarm25": {
+        "passed": 3,
+        "filters": [
+          "postgres_team_alerts_persist_acknowledgement_and_recovery",
+          "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+          "team::console::tests::native_team_retry_wakes_one_wait"
+        ]
+      },
+      "alarm24": {
+        "passed": 3,
+        "filters": [
+          "postgres_team_alerts_persist_acknowledgement_and_recovery",
+          "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+          "team::console::tests::native_team_retry_wakes_one_wait"
+        ]
+      },
+      "rooms": {
+        "passed": 1,
+        "filters": [
+          "postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_keeps_media_silent_on_return",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      }
+    }
+  },
+  "method": {
+    "instructions": "docs/rescheduling.md#local-checks",
+    "desktop": "Calendar pointer input opens related shows, advances the ID cursor and enters an exact ID. The operator edits a local start, confirms the date and sees stale edit and cancel controls discarded after refresh. The viewer has no editing controls.",
+    "database": "Create a series with the prior schema 25 team build and reopen using the new service. Test a conflicting slot, denied budget move to a different UTC month, overlapping self-move with a team capacity of one, concurrent operators, same-target replay, a return to the original time, a stale edit, a permitted cross-month move, and cancellation. Validate the original ID, duration, requested start, alert watch, frozen rate and ordered batch. The 35 reservation fixtures and 205 older synthetic entries make 240 records.",
+    "playout": "Two local workers compete for three ten-second slots. Cancel the second, edit the room and move the third start from 20 to 24 seconds after the first. Restart the control service. Reject rescheduling and stale queued cancellation once each active show is sending. Check exactly one attempt for each aired show, zero for the cancellation, and the stored start of the moved show.",
+    "media": "H.264 landscape 1280 by 720 and portrait 720 by 1280. Count frames using FFprobe. Decode AAC to 48 kHz signed 16-bit mono PCM with FFmpeg and require a peak above 250 for the original spoken opening. Frame counts describe received media and do not establish ten seconds of uninterrupted playback.",
+    "packaging": "Check the portable manifest and every node ZIP payload against its manifest and compare the three node executables with the portable copies.",
+    "alert_upgrades": "The original test assumed all pre-upgrade failures were unwatched. It failed on schema 25, which already queues inserted shows. The corrected test checks that schema 24 creates no retrospective alert, schema 25 delivers the already queued failure exactly once, and a normal end is quiet on both paths. No production code changed after packaging."
+  },
+  "series": {
+    "audit_entries": 4,
+    "capacity_detected": true,
+    "cross_team_hidden": true,
+    "final_rows": 35,
+    "frozen": 4,
+    "max_batch": 31,
+    "max_batch_ms": 126,
+    "monthly_prior_fen": [
+      0,
+      10,
+      0,
+      10
+    ],
+    "queued_after_cancel": 3,
+    "rate_rows": 4,
+    "restarted": true,
+    "retries": 2,
+    "rolled_back": [
+      "budget",
+      "last_target_conflict"
+    ],
+    "shows": 4,
+    "viewer_denied": true,
+    "warning_count": 2
+  },
+  "retime": {
+    "budget_rollback": true,
+    "concurrent_winners": 1,
+    "conflict_rollback": true,
+    "frozen_rate": 8,
+    "moves": 3,
+    "pages": [
+      50,
+      50,
+      50,
+      50,
+      40
+    ],
+    "preserved_request": true,
+    "prior": 25,
+    "related": 4,
+    "same_id": true,
+    "schema": 26,
+    "stale_cancel_rejected": true,
+    "total": 240,
+    "watch_aligned": true
+  },
+  "playout": {
+    "aired": [
+      {
+        "attempts": 1,
+        "occurrence": 1,
+        "outputs": [
+          {
+            "frames": 252,
+            "peak": 30115,
+            "portrait": false
+          },
+          {
+            "frames": 252,
+            "peak": 30115,
+            "portrait": true
+          }
+        ],
+        "state": "ended"
+      },
+      {
+        "attempts": 1,
+        "occurrence": 3,
+        "outputs": [
+          {
+            "frames": 245,
+            "peak": 30020,
+            "portrait": false
+          },
+          {
+            "frames": 245,
+            "peak": 30020,
+            "portrait": true
+          }
+        ],
+        "state": "ended"
+      }
+    ],
+    "cancelled_attempts": 0,
+    "duration_secs": 10,
+    "physical_hosts": 1,
+    "restarted": true,
+    "shifted_seconds": 4,
+    "stale_live_cancel_rejected": true,
+    "workers": 2
+  },
+  "test_revision": "10b95b60ef6b5737c7514ad2082f02368e8c0454",
+  "alert_upgrades": [
+    {
+      "ack_audits": 2,
+      "another_service": true,
+      "cross_team_refused": true,
+      "first_recovered": true,
+      "from": 24,
+      "healthy_connection_kept": true,
+      "healthy_frames": 363,
+      "healthy_samples": 694272,
+      "late": true,
+      "missed": true,
+      "normal_end_quiet": true,
+      "pages": 5,
+      "pending_failure_preserved": false,
+      "redacted": true,
+      "replacement_seen": true,
+      "revoked": true,
+      "second_ended": true,
+      "seeded_terminal_rows": 131,
+      "service_restarted": true,
+      "stale_report_held": true,
+      "to": 26,
+      "two_occurrences": true,
+      "unique_entries": 139,
+      "viewer_read_only": true
+    },
+    {
+      "ack_audits": 2,
+      "another_service": true,
+      "cross_team_refused": true,
+      "first_recovered": true,
+      "from": 25,
+      "healthy_connection_kept": true,
+      "healthy_frames": 397,
+      "healthy_samples": 759808,
+      "late": true,
+      "missed": true,
+      "normal_end_quiet": true,
+      "pages": 5,
+      "pending_failure_preserved": true,
+      "redacted": true,
+      "replacement_seen": true,
+      "revoked": true,
+      "second_ended": true,
+      "seeded_terminal_rows": 131,
+      "service_restarted": true,
+      "stale_report_held": true,
+      "to": 26,
+      "two_occurrences": true,
+      "unique_entries": 140,
+      "viewer_read_only": true
+    }
+  ]
+}

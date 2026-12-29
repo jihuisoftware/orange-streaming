@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Find and reschedule a team broadcast (0.2.178 development preview)
+
+[Source abdf057](https://github.com/jihuisoftware/orange-streaming/commit/abdf057f2061c077844b32bca72c6dfddc2f4288) · [Operator and upgrade instructions](rescheduling.md) · [Windows evidence and checksums](evidence/windows-0.2.178-retime.json)
+
+**Back up PostgreSQL and route files before starting the team service or a worker.** This preview upgrades team databases to schema 26. The earlier series preview has the same application version and uses schema 25.
+
+- Members can retrieve an exact ID, page through a room or reopen a whole series. An operator can move one unclaimed show while retaining its ID, duration, original rates and frozen programme.
+- The disposable database upgraded from schema 25. Five pages returned all 240 shows in descending ID order. One of two competing changes succeeded. Destination overlap, a hard budget limit and stale controls left the existing booking intact. The alert watch followed all three successful time changes.
+- Alert upgrades from schemas 24 and 25 produced 139 and 140 distinct entries respectively. The [corrected regression](https://github.com/jihuisoftware/orange-streaming/commit/10b95b60ef6b5737c7514ad2082f02368e8c0454) accounts for one pending failure already tracked by schema 25. A normal ending generated no alert on either path.
+- Two workers on one PC started the first and third shows exactly once each after the service restarted. The second had zero attempts. The third used the revised start four seconds later than planned. Landscape and portrait receivers each decoded 252 frames on the first show and 245 on the third.
+- Windows x64 passed 1,012 default Rust tests, 31 additional integration checks and four Node tests. Strict Clippy passed for Windows and both Mac targets. The portable preview and node ZIP have matching workers. Native Mac, platform accounts, physical failover, installer and long-duration checks remain pending.
+
 ## 2026-12-29 · Daily and weekly team bookings (0.2.178 development preview)
 
 [Source 6302a4e](https://github.com/jihuisoftware/orange-streaming/commit/6302a4e70b2cd58ec75e276a1437dd371a9234c6) · [Operator instructions](booking-series.md) · [Windows measurements and hashes](evidence/windows-0.2.178-series.json)
