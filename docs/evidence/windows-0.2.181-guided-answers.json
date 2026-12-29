@@ -1,0 +1,369 @@
+{
+  "schema": 1,
+  "version": "0.2.181",
+  "date": "2026-12-30",
+  "build": "Guided presenter answers development preview",
+  "revision": "cf6c4b5ec6ae3c5ac4c394ba0a221f7680225e86",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.181-guided-answers",
+  "sha256": {
+    "orange-media-worker.exe": "98b0778bd6bd4389a357ca647d2274558de23d1c0e5b4dd6c67d025ed3c573d9",
+    "orange-avatar-worker.exe": "0e8f2ff72218c9b082240e86663134ed1866187ad2819aa95c9b0fc7fca1be31",
+    "orange-streaming.exe": "017dfabf5f0e8422dc38cc2a66160d3dfea780226d8ea6d666331c5e6adbb55b",
+    "portable.json": "eec2e58ac8670c648e1246bb4a45be289fa727e539102ba9a9c3aaff3ddd68b4",
+    "orange-team-server.exe": "7d1f5d928ab26e302ed42dc3ab72622636f1cdc2976e9cd7d336fc91a711693c"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64, isolated profiles, an opt-in local HTTP model fixture, generated comment events, built-in presenters, installed Mandarin synthesis, private MP4 recordings, two local RTMP receivers and disposable PostgreSQL. No live provider, model quality, physical microphone, prolonged run, installer upgrade or native Mac acceptance. Unrelated local edits excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1098,
+      "failed": 0,
+      "ignored": 364,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 1226,
+    "additional": 43,
+    "groups": {
+      "guide": {
+        "passed": 5,
+        "filters": [
+          "guided_manual_rejects_stale_approval_and_records_only_reviewed_words",
+          "guided_model_uses_only_explicit_facts_before_review",
+          "guided_model_failure_preserves_the_same_approved_sources",
+          "guided_operator_takes_over_the_pending_draft",
+          "room_guided_reply_survives_a_matching_desk_and_rejects_an_edited_notebook"
+        ]
+      },
+      "dual": {
+        "passed": 2,
+        "filters": [
+          "guided_review_rejoins_the_frozen_catalogue_and_both_receivers",
+          "explicit_sources_to_operator_review_and_archive"
+        ]
+      },
+      "comments": {
+        "passed": 4,
+        "filters": [
+          "room_comments_manual_approval_and_withdrawal",
+          "selected_comment_to_manual_review_speech_and_archive",
+          "operator_takes_pending_",
+          "failed_comment_model_keeps_question_for_manual_review"
+        ]
+      },
+      "operator": {
+        "passed": 2,
+        "filters": [
+          "operator_holds_survive_detachment_and_require_a_fresh_release_each_round",
+          "room_operator_hold_blocks_an_armed_ending_and_resumes_after_reattach"
+        ]
+      },
+      "practice": {
+        "passed": 4,
+        "filters": [
+          "local_rehearsal_withdraws_reviews_and_records_only_approved_speech",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause",
+          "deferred_publishing_refuses_rehearsal_before_connecting",
+          "room_rehearsal_withdraws_a_simulated_question_on_screen"
+        ]
+      },
+      "viewers": {
+        "passed": 2,
+        "filters": [
+          "local_mute_cancels_the_review_without_silencing_the_other_chat",
+          "muting_a_viewer_retires_exactly_their_live_comment_card"
+        ]
+      },
+      "roomChat": {
+        "passed": 2,
+        "filters": [
+          "room_comments_only_second_destination_without_a_presenter",
+          "room_graphics_two_feeds_moderation_and_poll"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "broadcast": {
+        "passed": 14,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      },
+      "presenters": {
+        "passed": 2,
+        "filters": [
+          "layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "renderer_loss_only_removes_the_actor_while_video_and_music_continue"
+        ]
+      }
+    }
+  },
+  "method": {
+    "studio": "Operate the independent desk on a scene with a built-in presenter. Force review with ordinary review settings off. Select two approved entries and exclude a conflicting alias and an unapproved draft. Exercise rejection, manual preparation, successful local fixture, simulated model error and manual takeover. Check stale approvals, memory counters, event counts and diagnostic exclusions. Decode signed 16-bit PCM before and after approval.",
+    "fixture": "The success endpoint only returns its draft if the payload has one user question, no prior assistant turn, the chosen titles and facts, no unrelated material or scripts, and streaming disabled. Replace the fixture answer with an approved script before speaking.",
+    "room": "Use a full-screen Windows room with no destinations, change the local notebook on reconnection, check rejection of unbound approval and reconnect with the original materials. Measure the preapproval and answer audio peaks.",
+    "handoff": "Send a direct manual request to a two-output session. Reject altered scene, renderer, host, standby, prior generation and source bindings. Retry the same key and recover the existing review in a replacement desk. Decode both RTMP files and the recording. Check a single guided event and no platform answer rows."
+  },
+  "studio": [
+    {
+      "approved_sample": 101760,
+      "case": "manual",
+      "destinations": 0,
+      "events": 2,
+      "export_private": true,
+      "memory_turns": 0,
+      "output": {
+        "approved_peak": 28828,
+        "frames": 203,
+        "preapproval_peak": 0
+      },
+      "picks": 2,
+      "review_binding_checked": true
+    },
+    {
+      "approved_sample": 107520,
+      "case": "failure",
+      "destinations": 0,
+      "events": 1,
+      "export_private": true,
+      "memory_turns": 0,
+      "output": {
+        "approved_peak": 28753,
+        "frames": 206,
+        "preapproval_peak": 0
+      },
+      "picks": 2,
+      "review_binding_checked": true
+    },
+    {
+      "approved_sample": 107520,
+      "case": "success",
+      "destinations": 0,
+      "events": 1,
+      "export_private": true,
+      "memory_turns": 0,
+      "output": {
+        "approved_peak": 28753,
+        "frames": 201,
+        "preapproval_peak": 0
+      },
+      "picks": 2,
+      "review_binding_checked": true
+    },
+    {
+      "approved_sample": 96000,
+      "case": "take",
+      "destinations": 0,
+      "events": 1,
+      "export_private": true,
+      "memory_turns": 0,
+      "output": {
+        "approved_peak": 28831,
+        "frames": 194,
+        "preapproval_peak": 0
+      },
+      "picks": 2,
+      "review_binding_checked": true
+    }
+  ],
+  "room": {
+    "approved_sample": 63360,
+    "audio": {
+      "answer_peak": 10082,
+      "hold_peak": 0,
+      "origin_48k": 0,
+      "samples": 436224
+    },
+    "changed_notebook_blocked": true,
+    "destinations": 0,
+    "matched_after_reopen": true,
+    "memory_turns": 0,
+    "unbound_approval_denied": true
+  },
+  "handoff": {
+    "altered_sources_denied": true,
+    "approved_sample": 86400,
+    "connections_kept": true,
+    "lost": 0,
+    "outputs": [
+      {
+        "approved_peak": 14372,
+        "frames": 176,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14372,
+        "frames": 176,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14372,
+        "frames": 176,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "rejoined": true,
+    "retries": 0,
+    "retry_idempotent": true,
+    "stale_fields_denied": 5
+  },
+  "comments": [
+    {
+      "approval_required": true,
+      "conflicting_alias_excluded": true,
+      "draft_ms": 45,
+      "memory_turns": 0,
+      "method": "operator",
+      "original_and_facts_displayed": true,
+      "outputs": [
+        {
+          "approved_peak": 23605,
+          "frames": 133,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 23605,
+          "frames": 133,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 23605,
+          "frames": 133,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "redaction_checked": true,
+      "selected_count": 2,
+      "stale_material_denied": true,
+      "target": 1,
+      "voice_at_48k": 55680,
+      "warm_ms": 0
+    },
+    {
+      "approval_required": true,
+      "conflicting_alias_excluded": true,
+      "draft_ms": 290,
+      "memory_turns": 0,
+      "method": "model_error_to_operator",
+      "original_and_facts_displayed": true,
+      "outputs": [
+        {
+          "approved_peak": 23617,
+          "frames": 139,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 23617,
+          "frames": 139,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 23617,
+          "frames": 139,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "redaction_checked": true,
+      "selected_count": 2,
+      "stale_material_denied": true,
+      "target": 2,
+      "voice_at_48k": 67200,
+      "warm_ms": 0
+    }
+  ],
+  "trial": {
+    "mean_fps": 25.02448780713303,
+    "fps_samples": [
+      25.187128253728932,
+      25.335320272066262,
+      24.768349061730355,
+      25.203227680433542,
+      24.754813474460853,
+      25.263638210708653,
+      24.786449862564098,
+      24.88312349044378,
+      25.03833995806078
+    ],
+    "sample_count": 9,
+    "recording_ms": 10112,
+    "capture_wall_ms": 10107,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 232,
+      "over_budget": 0,
+      "peak_us": 13563,
+      "inputs_us": 68801,
+      "composition_us": 159151,
+      "publish_us": 1165961
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2689,
+      "composition_us": 1619,
+      "publish_us": 9255
+    }
+  }
+}

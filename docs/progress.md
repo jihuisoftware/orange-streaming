@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Guided presenter answers (0.2.181 development preview)
+
+[Source cf6c4b5](https://github.com/jihuisoftware/orange-streaming/commit/cf6c4b5ec6ae3c5ac4c394ba0a221f7680225e86) · [Operator guide](guided-answers.md) · [Windows measurements and hashes](evidence/windows-0.2.181-guided-answers.json)
+
+- Local presenters can answer a direct question using one to three approved products or knowledge entries without a chat connection. Manual preparation works offline. A model draft requires explicit selection and review. Operators can take over before generation completes or write the reply after a model error. Continuous memory and platform answer counts stay separate.
+- Four recording-only studio cases covered manual drafting, a controlled model response, failure and operator takeover. A local HTTP fixture checked the selected facts and excluded a competing alias, script and unapproved material. The full-screen Windows room denied approval with a changed notebook and accepted the matching desk.
+- A replacement studio desk recovered the same pending review without reconnecting either local receiver. The worker rejected changes to the scene, renderer, host, standby and previous generation, a different material selection and approval without a matching selection. The landscape stream, portrait stream and MP4 each had a signed 16-bit PCM peak of zero before approval and 14,372 during the answer.
+- 1,098 default Rust tests, 43 additional local cases and five Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.181-guided-answers`. The beta installer is unchanged. Real model quality and latency, platform accounts, physical devices, long sessions and native Mac operation remain open.
+
 ## 2026-12-30 · On-air layer placement (0.2.181 development preview)
 
 [Source 3a325e9](https://github.com/jihuisoftware/orange-streaming/commit/3a325e9dd83a6e2c4612f8d639647b72d4d01feb) · [Operator guide](live-placement.md) · [Windows measurements and hashes](evidence/windows-0.2.181-live-placement.json)
