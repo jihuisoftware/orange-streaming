@@ -353,3 +353,89 @@ fn live_cards(mute: bool) {
         println!("Live cards {report}");
     }
 }
+
+#[test]
+#[ignore = "packaged scene recorder with two local MP4 parts"]
+fn rehearsal_card_records_only_after_review_and_dies_on_pause() {
+    let (dir, _, mut panel) = prepare("practice-card");
+    let mut deck = Deck::default();
+    deck.scenes[0].layers.clear();
+    deck.scenes[0].tone = false;
+    deck.scenes[0].background = [6, 7, 9];
+    let editor = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
+    begin(&mut panel, &editor);
+    let run = panel.active.as_ref().unwrap();
+    let initial = wait(run, |s| {
+        s["card"]["practice"]["link"].is_i64()
+            && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1200
+    });
+    let desk = &mut panel.chat;
+    desk.tick(&initial, run);
+    desk.sources
+        .get_mut(&0)
+        .unwrap()
+        .simulate("本地模拟问题")
+        .unwrap();
+    desk.cards
+        .select(
+            &desk.sources,
+            &initial,
+            RowId {
+                target: 0,
+                serial: 0,
+            },
+        )
+        .unwrap();
+    let draft = desk.cards.draft.as_mut().unwrap();
+    assert_eq!(draft.spec.title, "模拟提问");
+    draft.spec.position = Position::Upper;
+    draft.spec.accent = Accent::Jade;
+    draft.spec.seconds = 25;
+    assert!(run.state().snapshot["card"]["id"].is_null());
+    let mut replay = confirm(desk, &initial, &egui::Context::default(), run);
+    let visible = shown(run, 1);
+    let start = visible["card"]["start_sample_48k"].as_u64().unwrap();
+    assert_eq!(visible["card"]["origin"]["target"], 0);
+    assert!(!visible.to_string().contains("本地模拟问题"));
+    pump_for(desk, run, 1300);
+    // No desktop tick after this point until the worker itself revokes the card.
+    let rec = visible["recording"]["run"].clone();
+    run.send(json!({"command":"pause_recording","paused":true,"expected_run":rec}));
+    wait(run, |s| {
+        s["recording"]["state"] == "paused"
+            && s["card"]["id"].is_null()
+            && s["card"]["practice"].is_null()
+    });
+    run.send(json!({"command":"pause_recording","paused":false,"expected_run":rec}));
+    let resumed = wait(run, |s| {
+        s["recording"]["parts"] == 2 && s["card"]["practice"]["link"].is_i64()
+    });
+    assert_ne!(
+        resumed["card"]["practice"]["link"],
+        initial["card"]["practice"]["link"]
+    );
+    desk.tick(&resumed, run);
+    assert!(desk.rows().is_empty());
+    replay["edit"]["id"] = "b".repeat(32).into();
+    replay["edit"]["issued_ms"] = resumed["card"]["now_ms"].clone();
+    replay["edit"]["expected"] = resumed["card"]["revision"].clone();
+    assert!(run.fixture_command(replay).is_err());
+    pump_for(desk, run, 1250);
+    assert!(run.state().snapshot["card"]["id"].is_null());
+    stop(&mut panel);
+    let files = movies(&dir);
+    assert_eq!(files.len(), 2);
+    let (first, area) = card_pixels(&files[0], false, 0);
+    let (second, after) = card_pixels(&files[1], false, 0);
+    let before = area(start - 24000, true);
+    let on = area(start + 24000, true);
+    let clear = after(24000, true);
+    assert_eq!(before, [0, 0]);
+    assert!(on[0] > 10 && on[1] > 4, "{on:?}");
+    assert_eq!(clear, [0, 0]);
+    eprintln!(
+        "Rehearsal card evidence {}",
+        json!({"frames":[first,second],"before":before,
+        "visible":on,"resumed":clear,"stale_edit_rejected":true,"start_sample":start})
+    );
+}

@@ -4,6 +4,8 @@ A virtual presenter in the independent studio can read an operator-written answe
 
 Use [scene narration](scene-narration.md) to schedule spoken cards. Live inserts take priority over a card reading.
 
+Use [comment rehearsal](comment-rehearsal.md) to practice selecting a viewer question, withdrawing a draft and approving a reply without connecting a chat account.
+
 ## Rehearse a product announcement
 
 1. In **独立场景制作**, prepare a local scene with the presenter. In the host settings, choose the character and an installed Mandarin voice. Save an approved product or knowledge entry with its name, facts and optional script.

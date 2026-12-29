@@ -12,6 +12,8 @@ To prepare a reusable list before going live, see [card decks](card-decks.md). T
 
 For a correction inside an existing title or scrolling announcement, use [live text controls](live-text.md). The current card stays in place.
 
+Try [comment rehearsal](comment-rehearsal.md) in a recording-only scene to preview and withdraw simulated questions without a chat account.
+
 ## Working with a card
 
 A [shortlisted question](comment-shortlists.md) can be edited and approved for display. Showing a card leaves the question available for a separate answer.

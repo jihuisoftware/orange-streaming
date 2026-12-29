@@ -38,7 +38,10 @@ impl Picker {
         }
     }
     fn show(&mut self, ui: &mut egui::Ui, question: &str, library: &Catalog) {
-        ui.strong(format!("目标 {} · 为这条评论指定资料", self.row.target));
+        ui.strong(format!(
+            "{} · 为这条评论指定资料",
+            super::rehearsal::label(self.row.target)
+        ));
         ui.label(question);
         ui.weak("只用于本次选答。请核对问题指的是哪件商品，最多选 3 条。");
         let hints = library.lookup(question, None);
@@ -143,7 +146,7 @@ impl Desk {
         let src = self.sources.get(&id.target)?;
         if s["answer_sources_version"] != 1
             || self.library.cards.is_empty()
-            || src.feed.is_none()
+            || !src.connected()
             || !src.reading
             || s["source"] != "publishing"
             || s["handoff"]["human"] != false

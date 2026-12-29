@@ -16,7 +16,9 @@ const CHANGED: &str = "评论、来源或推流连接已变化，请重新核对
 impl Desk {
     fn mute_candidate(&self, row: RowId, s: &Value) -> Option<Review> {
         let src = self.sources.get(&row.target)?;
-        src.feed.as_ref()?;
+        if !src.connected() {
+            return None;
+        }
         let (_, _, selection) = src.inbox.mute_impact(row.serial, now())?;
         Some(Review {
             row,
@@ -55,8 +57,8 @@ impl Desk {
         self.refresh_answer(s);
         self.refresh_picker(s, false);
         self.note = format!(
-            "目标 {} · 本地屏蔽 #{number}。解除后只接收新评论。",
-            row.target
+            "{} · 本地屏蔽 #{number}。解除后只接收新评论。",
+            super::rehearsal::label(row.target)
         );
         Ok(())
     }
@@ -110,7 +112,7 @@ impl Desk {
         let mut cancel = false;
         ui.push_id(("mute-review",row.target,row.serial,review.epoch,review.link),|ui|{
             ui.group(|ui|{
-                ui.strong(format!("目标 {} · 仅在本机屏蔽此观众？",row.target));
+                ui.strong(format!("{} · 仅在本机屏蔽此观众？",super::rehearsal::label(row.target)));
                 if let Some(r)=inbox.pending.iter().find(|r|r.serial==row.serial){
                     ui.label(format!("{} · {}",r.author,r.text));
                 }

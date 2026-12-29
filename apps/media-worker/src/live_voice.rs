@@ -113,9 +113,7 @@ impl Prompt {
     }
     fn valid(&self) -> bool {
         match self {
-            Self::Manual(tag, _) => {
-                tag.number > 0 && (1..=16).contains(&tag.target) && tag.connection > 0
-            }
+            Self::Manual(tag, _) => tag.number > 0 && tag.target <= 16 && tag.connection > 0,
             Self::TeamReply { receipt, text } => {
                 *receipt > 0 && orange_program::team::replies::valid(text)
             }
@@ -198,6 +196,7 @@ impl State {
 }
 
 pub struct Voice {
+    pub(crate) practice: crate::rehearsal::Gate,
     materials: Arc<Catalog>,
     pub catalog_digest: String,
     review_answers: bool,
@@ -269,6 +268,7 @@ impl Voice {
             }
         });
         Ok(Self {
+            practice: Default::default(),
             catalog_digest: materials.broadcast_digest(),
             materials,
             review_answers,
@@ -277,6 +277,13 @@ impl Voice {
             jobs,
             state,
         })
+    }
+    fn valid_comment(&self, tag: Selection) -> bool {
+        if tag.target == 0 {
+            self.practice.accepts(tag.connection)
+        } else {
+            tag.sending()
+        }
     }
     pub fn last_selection(&self) -> u64 {
         self.state.lock().expect("live voice").last_selection
@@ -359,7 +366,7 @@ impl Voice {
             None
         };
         if let Some(tag) = comment {
-            if tag.number <= s.last_selection {
+            if tag.number <= s.last_selection || tag.target == 0 && !self.valid_comment(tag) {
                 return Err("selection is stale or voice busy");
             }
             s.last_selection = tag.number;
@@ -445,7 +452,7 @@ impl Voice {
             return Err("answer not awaiting review");
         }
         if let Some(text) = approved {
-            if t.comment.is_some_and(|tag| !tag.sending()) {
+            if t.comment.is_some_and(|tag| !self.valid_comment(tag)) {
                 return Err("comment destination changed");
             }
             let text = text.trim();
@@ -803,7 +810,7 @@ impl Track {
         if s.turn
             .as_ref()
             .and_then(|t| t.comment)
-            .is_some_and(|tag| !tag.sending())
+            .is_some_and(|tag| !voice.valid_comment(tag))
         {
             voice.cancel_locked(&mut s, false);
         }

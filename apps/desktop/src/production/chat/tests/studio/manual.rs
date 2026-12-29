@@ -166,7 +166,7 @@ fn draw(ctx: &egui::Context, p: &mut Panel, events: Vec<egui::Event>) -> egui::F
     )
 }
 
-fn click(ctx: &egui::Context, p: &mut Panel, label: &str) {
+pub(super) fn click(ctx: &egui::Context, p: &mut Panel, label: &str) {
     for _ in 0..3 {
         draw(ctx, p, vec![]);
     }
@@ -201,7 +201,7 @@ fn click(ctx: &egui::Context, p: &mut Panel, label: &str) {
     }
 }
 
-fn held(p: &mut Panel, number: u64) -> Value {
+pub(super) fn held(p: &mut Panel, number: u64) -> Value {
     let until = Instant::now() + Duration::from_secs(5);
     let s = pump(p, |_, s| {
         assert!(Instant::now() < until, "manual selection not accepted");

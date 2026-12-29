@@ -64,15 +64,24 @@ impl Desk {
             .values()
             .map(|v| v.inbox.pending.len())
             .sum::<usize>();
-        let label = format!("观众评论 · {count} 条待选 · {active} 路已连接或授权中");
+        let practice = self.sources.contains_key(&0);
+        let label = if practice {
+            format!("模拟评论排练 · {count} 条待选")
+        } else {
+            format!("观众评论 · {count} 条待选 · {active} 路已连接或授权中")
+        };
         egui::CollapsingHeader::new(label)
             .id_salt("studio-chat")
             .show(ui, |ui| {
-                self.connections(ui, s);
+                if practice {
+                    self.practice_controls(ui, s);
+                } else {
+                    self.connections(ui, s);
+                }
                 if !self.note.is_empty() {
                     ui.label(&self.note);
                 }
-                if !self.sources.values().any(|v| v.feed.is_some()) {
+                if !self.sources.values().any(|v| v.connected()) {
                     return;
                 }
                 if let Some(host) = speaker {
@@ -267,7 +276,7 @@ impl Desk {
         let Some(source) = self.sources.get(&id.target) else {
             return false;
         };
-        if source.feed.is_none()
+        if !source.connected()
             || !source
                 .inbox
                 .pending
@@ -400,10 +409,14 @@ impl Desk {
             .show(ui, |ui| {
                 for &(id, row) in rows.iter().skip(page * PAGE).take(PAGE) {
                     let source = &self.sources[&id.target];
-                    let can = ready && source.feed.is_some() && connection(s, id.target).is_some();
-                    ui.push_id((id.target, id.serial), |ui| {
+                    let can = ready && source.connected() && connection(s, id.target).is_some();
+                    ui.push_id((id.target, id.serial, source.poll_epoch), |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.weak(format!("目标 {} · {}", id.target, source.platform.name()));
+                            if id.target == 0 {
+                                ui.weak("模拟评论");
+                            } else {
+                                ui.weak(format!("目标 {} · {}", id.target, source.platform.name()));
+                            }
                             ui.strong(&row.author);
                             ui.weak(format!("{} 秒前", (time - row.at).max(0)));
                             if speaker.is_some()
@@ -431,7 +444,7 @@ impl Desk {
                                 && ui
                                     .add_enabled(
                                         self.cards.can_draft(s)
-                                            && source.feed.is_some()
+                                            && source.connected()
                                             && connection(s, id.target).is_some(),
                                         egui::Button::new("编辑上屏"),
                                     )
@@ -441,7 +454,7 @@ impl Desk {
                             }
                             if ui
                                 .add_enabled(
-                                    source.feed.is_some() && connection(s, id.target).is_some(),
+                                    source.connected() && connection(s, id.target).is_some(),
                                     egui::Button::new("屏蔽此观众…"),
                                 )
                                 .clicked()

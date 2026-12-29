@@ -146,6 +146,7 @@ impl State {
 }
 
 pub struct Controller {
+    pub(crate) practice: crate::rehearsal::Gate,
     // The same wire slots identify output-N in Windows rooms and
     // target-N in the independent studio. Never probe both namespaces.
     room_outputs: bool,
@@ -156,6 +157,7 @@ pub struct Controller {
 impl Default for Controller {
     fn default() -> Self {
         Self {
+            practice: Default::default(),
             room_outputs: false,
             state: Default::default(),
             created: Instant::now(),
@@ -239,7 +241,13 @@ impl Controller {
                 .iter()
                 .any(|d| d.id == controller.destination(origin) && d.platform.studio_comments())
         };
-        if edit.origin.is_some_and(|o| !eligible(o)) {
+        if edit.origin.is_some_and(|o| {
+            if o.practice() {
+                !room.config.destinations.is_empty() || !controller.practice.accepts(o.connection)
+            } else {
+                !eligible(o)
+            }
+        }) {
             return Err("card source changed");
         }
         let poll = if let Content::Poll(board) = &edit.spec {
@@ -366,7 +374,11 @@ impl Controller {
         })
     }
     fn sending(&self, o: Origin) -> bool {
-        monitor::connection_is_sending(&self.destination(o), o.connection)
+        if o.practice() {
+            self.practice.accepts(o.connection)
+        } else {
+            monitor::connection_is_sending(&self.destination(o), o.connection)
+        }
     }
     pub fn update(&self, id: &str, renew: Option<u64>) -> bool {
         let mut s = self.state.lock().unwrap();
@@ -507,6 +519,7 @@ mod tests {
         .unwrap();
         let start = Instant::now() - Duration::from_secs(10);
         let controller = Controller {
+            practice: Default::default(),
             room_outputs: false,
             created: start,
             preparation: Arc::new(tokio::sync::Semaphore::new(1)),

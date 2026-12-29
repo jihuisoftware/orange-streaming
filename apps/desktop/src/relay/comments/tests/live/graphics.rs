@@ -71,16 +71,20 @@ fn vote(id: &str, author: &str, value: &str) -> Message {
 }
 enum Scenario {
     Recording,
+    Practice,
     Chat,
     Rotation,
 }
 fn exercise_graphics(scenario: Scenario) {
-    let live = !matches!(scenario, Scenario::Recording);
+    let live = matches!(scenario, Scenario::Chat | Scenario::Rotation);
+    let practice = matches!(scenario, Scenario::Practice);
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
     let dir = home.join(if rotation {
         "graphics-rotation"
+    } else if practice {
+        "graphics-practice"
     } else if live {
         "graphics-live"
     } else {
@@ -182,6 +186,54 @@ fn exercise_graphics(scenario: Scenario) {
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);
 
+    if practice {
+        assert!(initial.card["practice"]["link"].is_i64());
+        for button in [
+            "模拟评论排练 · 0 条待选",
+            "模拟提问 · 小狗",
+            "编辑上屏",
+            "预览横竖屏",
+            "确认上屏",
+        ] {
+            desk.click(&run, button);
+        }
+        let shown = visible(&mut desk, &run);
+        assert_eq!(shown.card["origin"]["target"], 0);
+        let start = shown.card["start_sample_48k"].as_u64().unwrap();
+        pump(&mut desk, &run, |s| through(s) > start + 48000);
+        desk.click(&run, "撤回全部模拟评论");
+        let off = pump(&mut desk, &run, |s| s.card["last"] == "hidden");
+        let cleared = through(&off) + 24000;
+        pump(&mut desk, &run, |s| through(s) > cleared + 24000);
+        run.send(Action::Stop).unwrap();
+        run.1.clear();
+        let files = movies(&dir);
+        assert_eq!(files.len(), 1);
+        let (frames, pixels) = card_pixels(&files[0], false, 0);
+        let counts = [
+            pixels(start - 14400, false),
+            pixels(start + 24000, false),
+            pixels(cleared, false),
+        ];
+        assert_eq!(counts[0], [0, 0]);
+        assert!(counts[1][0] > 10 && counts[1][1] > 4);
+        assert_eq!(counts[2], [0, 0]);
+        let db = orange_sessions::user_data().unwrap();
+        let log = orange_sessions::record(&db, 1, &id).unwrap();
+        assert!(log.answers.is_empty() && log.outputs.is_empty() && log.lost == 0);
+        let mut bytes = Vec::new();
+        orange_sessions::export(&db, 1, &id, &mut bytes).unwrap();
+        let export = String::from_utf8(bytes).unwrap();
+        for private in ["小狗", "模拟观众", "practice-1"] {
+            assert!(!export.contains(private));
+        }
+        eprintln!(
+            "Rehearsal room evidence {}",
+            json!({"frames":frames,"pixel_counts":counts,"start_sample":start,
+            "withdrawn_by_sample":through(&off),"destinations":log.outputs.len(),"private_export_checked":true})
+        );
+        return;
+    }
     if rotation {
         rotation::exercise(&mut desk, &mut run, &initial, &dir, &mut sinks);
         return;
@@ -358,6 +410,12 @@ fn exercise_graphics(scenario: Scenario) {
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_recording_only_product_lease_and_simulated_poll() {
     exercise_graphics(Scenario::Recording);
+}
+
+#[test]
+#[ignore = "isolated Windows recording, packaged room worker and FFmpeg"]
+fn room_rehearsal_withdraws_a_simulated_question_on_screen() {
+    exercise_graphics(Scenario::Practice);
 }
 #[test]
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]

@@ -31,7 +31,7 @@ fn pump(panel: &mut Panel, until: impl Fn(&Desk, &Value) -> bool) -> Value {
             "status {:?} / {} / {}",
             state.note,
             s["cue"]["state"],
-            panel.chat.sources[&1].status
+            panel.chat.sources.values().next().map_or("", |s| s.status)
         );
         thread::sleep(Duration::from_millis(40));
     }
@@ -398,6 +398,7 @@ fn check_private(diag: &str) {
 mod dual;
 mod manual;
 mod narration;
+mod rehearsal;
 
 fn next_row(desk: &Desk, target: usize) -> RowId {
     desk.rows()

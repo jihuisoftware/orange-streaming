@@ -21,6 +21,7 @@ mod playout;
 mod preflight;
 mod publication;
 mod recording;
+mod rehearsal;
 mod resources;
 mod room_monitor;
 mod rtmp;
@@ -501,6 +502,10 @@ fn snapshot(
     }
     if let Some(c) = &room.cards {
         s["card"] = c.snapshot();
+        if let Some(link) = c.practice.current() {
+            let last = room.voice.as_ref().map_or(0, |v| v.last_selection());
+            s["card"]["practice"] = serde_json::json!({"link":link,"last":last});
+        }
         if room.config.host().is_none() {
             s["card"]["narrator"] = "system".into();
         } else if room.local_handoff && room.config.speaking_host().is_some() {
@@ -557,17 +562,25 @@ fn snapshot(
 }
 
 fn check_comment(room: &Room, tag: live_voice::Selection) -> Result<(), &'static str> {
-    let target = tag.destination();
+    let eligible = if tag.target == 0 {
+        room.config.destinations.is_empty()
+            && room
+                .voice
+                .as_ref()
+                .is_some_and(|voice| voice.practice.accepts(tag.connection))
+    } else {
+        let target = tag.destination();
+        room.config
+            .destinations
+            .iter()
+            .any(|d| d.id == target && d.platform.studio_comments())
+            && tag.sending()
+    };
     if !room.local_handoff
         || tag.room_output == independent()
         || tag.number == 0
         || tag.connection <= 0
-        || !room
-            .config
-            .destinations
-            .iter()
-            .any(|d| d.id == target && d.platform.studio_comments())
-        || !tag.sending()
+        || !eligible
     {
         return Err("comment destination changed");
     }
@@ -2212,6 +2225,7 @@ async fn worker() -> io::Result<()> {
         publication,
         publisher: Semaphore::new(1),
     });
+    rehearsal::bind(&room);
     let background = if independent()
         && !supervised
         && room.config.session.is_some()

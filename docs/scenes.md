@@ -136,6 +136,10 @@ A local [scene room](room-graphics.md) can display approved text and run a poll 
 
 Use [local viewer mutes](viewer-mutes.md) on a queued question or a current selection. Check that the pinned comment disappears and an unrelated destination can still supply the next question.
 
+## Recording-only comment rehearsal
+
+A local scene worker with no reserved outputs can issue a rehearsal reference while recording. Target zero identifies a simulated question scoped to the current recorder run and writing epoch. Real chat targets retain their destination and connection identities. The reference is runtime state and never enters the scene document. See [comment rehearsal](comment-rehearsal.md).
+
 ## 0.2.158 Room comments
 
 The [Windows room desk](room-comments.md) can collect and sort comments without a presenter. The operator can request a manual or model-assisted reply when a presenter is available. The desk blocks approval if the selected comment is withdrawn or its connection changes.

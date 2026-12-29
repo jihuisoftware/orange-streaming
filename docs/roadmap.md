@@ -376,6 +376,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 The independent studio and Windows room inbox now support [local viewer mutes](viewer-mutes.md). Operators can withdraw questions from one account on one source while keeping poll eligibility independent.
 
+[Recording-only comment rehearsal](comment-rehearsal.md) covers local moderation, question cards and reviewed presenter replies. Live provider checks remain separate.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

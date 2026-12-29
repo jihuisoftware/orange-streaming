@@ -757,6 +757,8 @@ Windows 房间也可以在场景制作中[展示审核过的评论、发起投�
 
 ## 评论选答与观看核验
 
+不接平台时，先用[本机录像排练模拟评论](comment-rehearsal.md)，练习筛选、上屏、撤回与人工拟答。
+
 Windows 房间也可以同时接入两路聊天室。请参阅[房间操作指南](../packaging/windows/studio.md#在房间中处理观众评论)和[选答保护与复验](room-comments.md)。
 
 团队排期使用另一套[人工拟答和审核流程](../packaging/windows/team-service.md#团队人工拟答)，直播中可[撤回指定选答](../packaging/windows/team-service.md#撤回一条团队选答)，下播后可[查看团队选答记录](../packaging/windows/team-service.md#团队选答记录)。以下介绍独立工作台。

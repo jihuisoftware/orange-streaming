@@ -43,6 +43,11 @@ pub struct Origin {
     pub connection: i64,
 }
 impl Origin {
+    /// Reserved solely for an operator-rehearsed question. Never valid for
+    /// a platform vote, publication target or real destination.
+    pub fn practice(self) -> bool {
+        self.target == 0 && self.connection > 0
+    }
     pub fn valid(self) -> bool {
         (1..=16).contains(&self.target) && self.connection > 0
     }
@@ -74,6 +79,7 @@ impl Default for Spec {
 pub const TITLE_LIMIT: usize = 16;
 pub const TEXT_LIMIT: usize = 72;
 pub const QUESTION: &str = "观众提问";
+pub const PRACTICE_QUESTION: &str = "模拟提问";
 
 impl Spec {
     pub fn validate(&self, origin: Option<Origin>) -> Result<(), &'static str> {
@@ -91,7 +97,9 @@ impl Spec {
             return Err("显示时长应为 3 至 120 秒");
         }
         if let Some(o) = origin
-            && (!o.valid() || self.title != QUESTION || !(3..=30).contains(&self.seconds))
+            && (!(o.valid() && self.title == QUESTION
+                || o.practice() && self.title == PRACTICE_QUESTION)
+                || !(3..=30).contains(&self.seconds))
         {
             return Err("观众提问只允许显示 3 至 30 秒，请重新选择评论");
         }
@@ -292,6 +300,16 @@ mod tests {
         assert!(spec.validate(origin).is_ok());
         spec.seconds = 31;
         assert!(spec.validate(origin).is_err());
+        let practice = Origin {
+            target: 0,
+            connection: 5,
+        };
+        assert!(!practice.valid());
+        spec.seconds = 10;
+        assert!(spec.validate(Some(practice)).is_err());
+        spec.title = PRACTICE_QUESTION.into();
+        assert!(spec.validate(origin).is_err());
+        assert!(spec.validate(Some(practice)).is_ok());
     }
     #[test]
     fn entry_and_exit_use_the_programme_clock() {

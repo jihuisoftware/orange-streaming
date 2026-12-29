@@ -521,12 +521,10 @@ impl Live {
         if let Some(phase) = cue["state"].as_str() {
             if phase == "cancelled" && cue["silenced"] == false {
                 ui.label("已收到打断请求，等待本机停声");
-            } else if let Some(number) = cue["comment"]["number"].as_u64() {
-                let origin = cue["comment"]["target"]
-                    .as_u64()
-                    .map(|t| format!("目标 {t} · "))
-                    .unwrap_or_default();
-                ui.strong(format!("{origin}观众选答 #{number} · {}", cue_state(phase)));
+            } else if let Some(label) =
+                crate::production::chat::Desk::selection_label(&cue["comment"])
+            {
+                ui.strong(format!("{label} · {}", cue_state(phase)));
             } else {
                 ui.label(cue_state(phase));
             }

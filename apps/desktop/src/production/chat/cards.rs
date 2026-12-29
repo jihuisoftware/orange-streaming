@@ -41,9 +41,9 @@ impl Pin {
     }
     fn present(self, sources: &Sources, s: &Value) -> bool {
         connection(s, self.row.target) == Some(self.link)
-            && sources.get(&self.row.target).is_some_and(|src| {
-                src.feed.is_some() && src.inbox.available(self.row.serial, now())
-            })
+            && sources
+                .get(&self.row.target)
+                .is_some_and(|src| src.connected() && src.inbox.available(self.row.serial, now()))
     }
 }
 
@@ -187,10 +187,14 @@ impl Draft {
         timed: bool,
     ) {
         if let Some(pin) = self.pin {
-            ui.strong(format!(
-                "目标 {} · 连接 #{} · 观众提问",
-                pin.row.target, pin.link
-            ));
+            if pin.row.target == 0 {
+                ui.strong("模拟提问 · 仅本机录像");
+            } else {
+                ui.strong(format!(
+                    "目标 {} · 连接 #{} · 观众提问",
+                    pin.row.target, pin.link
+                ));
+            }
             ui.weak("只上屏核对后的正文，昵称不会自动加入。请删除隐私、链接或不适合直播的内容。");
         } else {
             if materials.iter().any(|item| item.approved) {
@@ -313,7 +317,12 @@ impl Panel {
             .find(|v| v.serial == id.serial)
             .ok_or("评论已移除")?;
         let spec = Spec {
-            title: QUESTION.into(),
+            title: if id.target == 0 {
+                orange_program::scene::card::PRACTICE_QUESTION
+            } else {
+                QUESTION
+            }
+            .into(),
             text: row.text.split_whitespace().collect::<Vec<_>>().join(" "),
             ..Default::default()
         };
@@ -430,6 +439,8 @@ impl Panel {
                     "投票中"
                 } else if card["rotation"].is_object() {
                     "卡组"
+                } else if card["origin"]["target"] == 0 {
+                    "模拟提问"
                 } else if card["origin"].is_object() {
                     "观众提问"
                 } else {

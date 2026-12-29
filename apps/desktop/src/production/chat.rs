@@ -8,6 +8,7 @@ pub(crate) mod draft_fixture;
 mod inbox;
 mod moderation;
 mod panel;
+mod rehearsal;
 #[cfg(windows)]
 pub(crate) use panel::Presenter;
 mod sources;
@@ -84,6 +85,7 @@ struct Source {
     cleared: i64,
     target: usize,
     feed: Option<Feed>,
+    practice: Option<rehearsal::Practice>,
     waiting_for_chat: bool,
     watch_stopped: bool,
     inbox: Inbox,
@@ -107,6 +109,7 @@ impl Default for Source {
             cleared: 0,
             target: 0,
             feed: None,
+            practice: None,
             waiting_for_chat: false,
             watch_stopped: false,
             inbox: Inbox::default(),
@@ -131,6 +134,9 @@ fn destination(snapshot: &Value, number: usize) -> Option<&Value> {
         .find(|d| d["destination"] == id)
 }
 fn connection(snapshot: &Value, number: usize) -> Option<i64> {
+    if number == 0 {
+        return rehearsal::link(snapshot);
+    }
     super::watch::connection(destination(snapshot, number)?)
 }
 impl Source {
@@ -161,6 +167,7 @@ impl Source {
         self.watch_stopped = self.feed.as_ref().is_some_and(|f| f.check.has_summary());
         self.reading = false;
         self.feed = None;
+        self.practice = None;
         self.waiting_for_chat = false;
         self.code = None;
         self.status = message;
@@ -393,7 +400,10 @@ impl Desk {
             source.withdrawals += 1;
             if self.number == number {
                 self.pending = None;
-                self.note = format!("目标 {} · 已请求取消选答 #{number}", source.target);
+                self.note = format!(
+                    "{} · 已请求取消选答 #{number}",
+                    rehearsal::label(source.target)
+                );
             }
         }
         Ok(())
@@ -454,7 +464,8 @@ impl Desk {
         for source in self.sources.values_mut() {
             source.tick(s, stopping);
         }
-        if !self.sources.values().any(|source| source.feed.is_some()) {
+        self.sync_practice(s, stopping);
+        if !self.sources.values().any(Source::connected) {
             self.filter.clear();
             self.page = 0;
             self.only_focused = false;
@@ -475,7 +486,8 @@ impl Desk {
             {
                 self.pending = None;
                 self.note = format!(
-                    "目标 {target} · 选答 #{} 已受理，回答需人工审核",
+                    "{} · 选答 #{} 已受理，回答需人工审核",
+                    rehearsal::label(target),
                     self.number
                 );
             } else if sent.elapsed().as_secs() >= 5 {
@@ -500,7 +512,7 @@ impl Desk {
             && self
                 .sources
                 .get(&(target as usize))
-                .is_some_and(|source| source.feed.is_some() && source.inbox.selected(number))
+                .is_some_and(|source| source.connected() && source.inbox.selected(number))
     }
 
     fn busy(&self) -> bool {
@@ -564,7 +576,7 @@ impl Desk {
         let source = self
             .sources
             .get_mut(&target)
-            .filter(|v| v.feed.is_some())
+            .filter(|v| v.connected())
             .ok_or("评论已断开")?;
         let model = self.model.trim();
         if mode == AnswerMode::Operator && s["manual_answer_version"] != 1 {
@@ -612,7 +624,7 @@ impl Desk {
         source.inbox.choose(i, number);
         self.number = number;
         self.pending = Some((target, Instant::now()));
-        self.note = format!("目标 {target} · 正在提交选答 #{number}");
+        self.note = format!("{} · 正在提交选答 #{number}", rehearsal::label(target));
         Ok(())
     }
 

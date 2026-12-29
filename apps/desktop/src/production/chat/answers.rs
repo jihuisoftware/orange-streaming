@@ -166,7 +166,7 @@ impl Desk {
         if let Some(local) = &self.answer {
             let source = self.sources.get(&local.row.target);
             let valid = source
-                .is_some_and(|src| src.feed.is_some() && src.inbox.selected(local.number))
+                .is_some_and(|src| src.connected() && src.inbox.selected(local.number))
                 && connection(s, local.row.target) == Some(local.link);
             if !valid || (self.pending.is_none() && !local.matches(&s["cue"])) {
                 self.answer = None;
@@ -193,6 +193,9 @@ impl Desk {
         let Some(local) = self.answer.as_ref().filter(|entry| entry.matches(cue)) else {
             return false;
         };
+        if tag["target"] == 0 {
+            ui.strong("模拟选答 · 仅本机录像");
+        }
         ui.label("原评论 · 审核时核对问题与资料");
         ui.label(&local.question);
         if let Some(picks) = &local.picks {

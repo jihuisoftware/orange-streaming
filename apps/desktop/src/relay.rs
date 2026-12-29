@@ -1727,13 +1727,11 @@ impl Relay {
                     }
                 });
                 if let Some(state) = snapshot.cue["state"].as_str() {
-                    if let Some(number) = snapshot.cue["comment"]["number"].as_u64()
-                        && state != "awaiting_review"
+                    if state != "awaiting_review"
+                        && let Some(label) =
+                            crate::production::chat::Desk::selection_label(&snapshot.cue["comment"])
                     {
-                        ui.strong(format!(
-                            "目标 {} · 观众选答 #{number}",
-                            snapshot.cue["comment"]["target"]
-                        ));
+                        ui.strong(label);
                     }
                     ui.label(match state {
                         "thinking" => "正在等待本机模型回答",

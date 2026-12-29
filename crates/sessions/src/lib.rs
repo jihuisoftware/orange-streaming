@@ -374,10 +374,13 @@ impl Entry {
             } else {
                 let tag: orange_program::scene::card::Origin =
                     serde_json::from_value(msg["origin"].clone()).ok()?;
-                if !tag.valid() {
+                if tag.practice() {
+                    "模拟提问 · 仅录像".into()
+                } else if tag.valid() {
+                    format!("评论 · 目标 {} · 连接 #{}", tag.target, tag.connection)
+                } else {
                     return None;
                 }
-                format!("评论 · 目标 {} · 连接 #{}", tag.target, tag.connection)
             };
             Some((
                 "live_card".into(),
@@ -576,16 +579,27 @@ impl Entry {
                 || (v["cue"]["state"] == "awaiting_review" && v["cue"]["manual"] == true))
         {
             let tag = &v["cue"]["comment"];
-            Some((
-                "comment_selected".into(),
-                format!(
-                    "选答 #{} · 目标 {} · 连接 #{} · 问答 #{}",
-                    tag["number"].as_u64()?,
-                    tag["target"].as_u64()?,
-                    tag["connection"].as_i64()?,
-                    v["cue"]["generation"].as_u64()?
-                ),
-            ))
+            if tag["target"] == 0 {
+                Some((
+                    "practice_question".into(),
+                    format!(
+                        "模拟选答 #{} · 问答 #{}",
+                        tag["number"].as_u64()?,
+                        v["cue"]["generation"].as_u64()?
+                    ),
+                ))
+            } else {
+                Some((
+                    "comment_selected".into(),
+                    format!(
+                        "选答 #{} · 目标 {} · 连接 #{} · 问答 #{}",
+                        tag["number"].as_u64()?,
+                        tag["target"].as_u64()?,
+                        tag["connection"].as_i64()?,
+                        v["cue"]["generation"].as_u64()?
+                    ),
+                ))
+            }
         } else if let Some(cue) = v["cue"]["state"].as_str() {
             Some((
                 "cue".into(),

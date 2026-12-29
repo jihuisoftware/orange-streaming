@@ -388,11 +388,8 @@ impl Panel {
         text: &mut String,
     ) -> Option<Action> {
         let comment = &s.cue["comment"];
-        if !comment.is_null() {
-            ui.strong(format!(
-                "目标 {} · 观众选答 #{}",
-                comment["target"], comment["number"]
-            ));
+        if let Some(label) = Desk::selection_label(comment) {
+            ui.strong(label);
         }
         let available = s.received.elapsed() < Duration::from_secs(3)
             && s.cue["review_remaining_ms"] != 0
@@ -415,7 +412,7 @@ impl Panel {
             if let Some(ms) = s.cue["review_remaining_ms"].as_u64() {
                 ui.weak(format!("审核剩余 {} 秒", ms.div_ceil(1000)));
             }
-            if !comment.is_null() {
+            if !comment.is_null() && comment["target"] != 0 {
                 ui.weak("批准后向所有节目目标播报，可能进入录像。不会在聊天室发帖。");
             }
             ui.add(
