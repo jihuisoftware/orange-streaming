@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Native playlist checks (0.2.181)
+
+[Source c00b883](https://github.com/jihuisoftware/orange-streaming/commit/c00b88346b0a527707e139f650ffd2946792fcf3) · [Reproduction](native-playlists.md) · [Windows measurements](evidence/windows-0.2.181-native-playlists.json) · [Native run 167](https://github.com/jihuisoftware/orange-streaming/actions/runs/52614992240)
+
+- Reproduced exit 101 in the trimmed ending test with `FFMPEG_BIN` unset. The default Mac package now runs six local control tests. Native CI requires a separate three-test receiver group on Windows and both Mac architectures. The extended two-pass packet audit remains available in the Mac loopback build.
+- The Windows x64 portable worker passed all ten playlist cases. Seven receiver trials produced identical frame counts across both canvases and the MP4. In the recording-only trial both live audio peaks were zero. The extended audit matched 403 and 485 landscape video packets at 25 and 30 fps and verified common audio across all three outputs.
+- The isolated workspace passed formatting, 1,098 default Rust tests and five Node tests. Four negative checks covered missing tools, output reuse, an invalid group and an obsolete test name. The worker came from the guided answers preview with identical Rust sources.
+- New main pushes retain the active run and the newest waiting revision. Manual checks run independently. The hosted run started. Native Mac results, physical devices and accounts remain unverified here.
+
 ## 2026-12-30 · Guided presenter answers (0.2.181 development preview)
 
 [Source cf6c4b5](https://github.com/jihuisoftware/orange-streaming/commit/cf6c4b5ec6ae3c5ac4c394ba0a221f7680225e86) · [Operator guide](guided-answers.md) · [Windows measurements and hashes](evidence/windows-0.2.181-guided-answers.json)
