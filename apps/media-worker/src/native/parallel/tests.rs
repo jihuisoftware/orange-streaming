@@ -12,7 +12,7 @@ impl Codec for Local {
     fn header(&self) -> Result<Message> {
         Ok(Message::Video(0, Bytes::from_static(b"header")))
     }
-    fn compress(&mut self, pixels: &[u8], key: bool) -> Result<Vec<Message>> {
+    fn compress(&mut self, pixels: &[u8], _at: u64, key: bool) -> Result<Vec<Message>> {
         self.entered.send(key)?;
         self.resume.recv_timeout(Duration::from_secs(3))?;
         let n = self.calls.get();
@@ -29,7 +29,9 @@ fn two_in_flight_encoders_keep_their_own_pixels_keys_and_times() {
     let start = || {
         let (entered, started) = mpsc::sync_channel(1);
         let (release, resume) = mpsc::sync_channel(1);
-        let (lane, _) = Lane::start(1600, move || {
+        let mut input = Some((entered, resume));
+        let lane = Lane::start(1600, move || {
+            let (entered, resume) = input.take().ok_or("only one mock encoder")?;
             Ok(Local {
                 calls: Rc::default(),
                 entered,
@@ -49,28 +51,39 @@ fn two_in_flight_encoders_keep_their_own_pixels_keys_and_times() {
     b.begin(0, &mut right).unwrap();
     assert!(left.is_empty() && right.is_empty());
     assert!(a.begin(0, &mut right).is_err());
-    assert!(a.finish(1600, &mut left).is_err());
+    assert!(
+        a.finish(1600, &mut left, Instant::now() + Duration::from_secs(1))
+            .is_err()
+    );
     // Both encoders must enter before either is allowed to finish.
     assert!(first.recv_timeout(Duration::from_secs(1)).unwrap());
     assert!(!second.recv_timeout(Duration::from_secs(1)).unwrap());
     next.send(()).unwrap();
-    let packets = b.finish(0, &mut right).unwrap();
+    let packets = b
+        .finish(0, &mut right, Instant::now() + Duration::from_secs(1))
+        .unwrap();
     assert!(matches!(&packets[0],Message::Video(0,p) if p.as_ref()==[21,22]));
     assert!(b.begin(0, &mut right).is_err());
     go.send(()).unwrap();
-    let packets = a.finish(0, &mut left).unwrap();
+    let packets = a
+        .finish(0, &mut left, Instant::now() + Duration::from_secs(1))
+        .unwrap();
     assert!(matches!(&packets[0],Message::Video(0,p) if p.as_ref()==[10,11]));
     assert_eq!(original, [left.as_ptr(), right.as_ptr()]);
     left[0] = 255;
     a.begin(1600, &mut left).unwrap();
     assert!(!first.recv_timeout(Duration::from_secs(1)).unwrap());
     go.send(()).unwrap();
-    assert!(a.finish(1600, &mut left).is_err());
+    assert!(
+        a.finish(1600, &mut left, Instant::now() + Duration::from_secs(1))
+            .is_err()
+    );
     assert_eq!(left, [255, 11]);
     b.begin(1600, &mut right).unwrap();
     next.send(()).unwrap();
     assert!(matches!(
-        b.finish(1600, &mut right).unwrap()[0],
+        b.finish(1600, &mut right, Instant::now() + Duration::from_secs(1))
+            .unwrap()[0],
         Message::Video(1, _)
     ));
 }
@@ -80,4 +93,46 @@ fn codec_startup_error_is_returned_to_the_programme() {
     assert!(
         matches!(Lane::start::<Local>(1920,||Err("device unavailable".into())),Err(e) if e.to_string()=="device unavailable")
     );
+}
+
+#[test]
+fn late_codec_is_not_queued_and_never_returns_the_previous_pixels() {
+    let (entered, started) = mpsc::sync_channel(1);
+    let (release, resume) = mpsc::sync_channel(1);
+    let mut input = Some((entered, resume));
+    let mut lane = Lane::start(1920, move || {
+        let (entered, resume) = input.take().ok_or("one codec")?;
+        Ok(Local {
+            entered,
+            resume,
+            calls: Rc::default(),
+        })
+    })
+    .unwrap();
+    let mut pixels = vec![222, 0, 0, 255];
+    lane.begin(0, &mut pixels).unwrap();
+    assert!(!started.recv_timeout(Duration::from_secs(1)).unwrap());
+    assert!(matches!(
+        lane.finish(0, &mut pixels, Instant::now()),
+        Err(Miss::Late)
+    ));
+    assert_eq!(pixels, [0; 4]);
+    pixels.copy_from_slice(&[25, 44, 63, 255]);
+    let address = pixels.as_ptr();
+    for i in 1..=150 {
+        assert_eq!(lane.begin(1920 * i, &mut pixels), Err(Miss::Late));
+        assert_eq!(pixels.as_ptr(), address);
+    }
+    release.send(()).unwrap();
+    let end = Instant::now() + Duration::from_secs(1);
+    while lane.begin(1920 * 151, &mut pixels) == Err(Miss::Late) {
+        assert!(Instant::now() < end);
+        thread::yield_now();
+    }
+    assert!(started.recv_timeout(Duration::from_secs(1)).unwrap());
+    release.send(()).unwrap();
+    let packets = lane.finish(1920 * 151, &mut pixels, end).unwrap();
+    assert_eq!(pixels, [25, 44, 63, 255]);
+    assert_eq!(pixels.as_ptr(), address);
+    assert!(matches!(&packets[0],Message::Video(1,data) if data.as_ref()==pixels));
 }

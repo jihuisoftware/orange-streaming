@@ -362,6 +362,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Parallel encoding and frame timing](parallel-encoding.md) overlap work for different pictures while keeping one programme clock. Both the live desk and the native trial report can show the three stages of the slowest frame.
 
+[Multi-output encoder recovery](recording-encoder-recovery.md) bounds the wait for independent pictures. A stalled clean encoder can recover into a new recording part while healthy publishers continue.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

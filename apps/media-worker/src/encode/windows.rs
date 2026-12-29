@@ -435,6 +435,18 @@ impl VideoEncoder {
                 unsafe { codec.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &VARIANT::from(1u32)) };
         }
     }
+    /// A recovered encoder resumes on the programme clock. A gap skips
+    /// samples instead of presenting the next picture at a past timestamp.
+    pub fn frame_at(&mut self, rgba: &[u8], at: u64, key: bool) -> Result<Vec<Message>> {
+        if at < self.video_sample {
+            return Err("video clock moved backwards".into());
+        }
+        if key || at != self.video_sample {
+            self.request_keyframe();
+        }
+        self.video_sample = at;
+        self.frame(rgba)
+    }
     pub fn frame(&mut self, rgba: &[u8]) -> Result<Vec<Message>> {
         if rgba.len() != 4 * self.w * self.h {
             return Err(io::Error::other("invalid programme frame size").into());

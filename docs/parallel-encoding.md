@@ -1,6 +1,6 @@
 # Parallel encoding and frame timing
 
-When publishing landscape and portrait together, the worker starts the second native video encoder on a dedicated thread. A clean recording that needs its own encoder also has a dedicated thread. The primary software path stays on the programme thread. Windows hardware publishing keeps its existing asynchronous scheduling and recovery policy. Destinations using the same picture still share one encoder. Single-picture output needs no additional encoding thread.
+When a generated session needs more than one encoded picture, each native video encoder runs on a dedicated thread. A clean recording can have a separate encoder on the same canvas. Windows hardware publishing keeps its existing scheduling policy. Destinations using the same picture still share one encoder. A single software picture needs no additional encoding thread.
 
 ## Reading the live panel
 
@@ -16,7 +16,7 @@ The stages are wall-clock intervals on the programme thread. A slow frame does n
 
 Each concurrent encoder opens and releases its own native objects. At most one frame per encoder is outstanding. The worker transfers ownership of the RGBA buffer and gets it back together with the encoded packets. Only the programme thread can send them. A new tick cannot overtake the current one. Keyframe requests travel with the intended frame. A shared-canvas clean recording has its own pixels, encoder headers and local feed. Public output is delivered before collecting that private result. A failed private branch is disconnected without falling back to the public pixels.
 
-This is a synchronous frame boundary. A slow encoder can still delay a tick. A missing secondary response times out after four seconds. This safeguard does not guarantee real-time performance. External RTMP passthrough does not use this path.
+Concurrent encoders share a 55 ms wait budget for each tick. See [recovery when an encoder stalls](recording-encoder-recovery.md) for late frame handling, keyframe requirements and recording boundaries. External RTMP passthrough does not use this path.
 
 ## Reproduce
 

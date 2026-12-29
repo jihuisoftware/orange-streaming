@@ -74,7 +74,29 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
         parts.push(label);
         warning = true;
     }
+    if let Some(lanes) = snapshot["programme"]["encoder_health"].as_array() {
+        for item in lanes {
+            if item["recovering"] == true
+                && let Some(label) = encoder_label(item)
+            {
+                parts.push(format!("{label}中断"));
+                warning = true;
+            }
+        }
+    }
     (parts.join(" · "), warning)
+}
+
+fn encoder_label(item: &Value) -> Option<String> {
+    let canvas: orange_program::canvas::Canvas =
+        serde_json::from_value(item["canvas"].clone()).ok()?;
+    let route = match item["role"].as_str() {
+        Some("clean") => "净版录像",
+        Some("recording") => "录像",
+        Some("programme") => "节目",
+        _ => "硬件编码",
+    };
+    Some(format!("{} {route}", canvas.label()))
 }
 
 pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
@@ -83,9 +105,7 @@ pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
         return;
     };
     for item in items {
-        let Ok(canvas) =
-            serde_json::from_value::<orange_program::canvas::Canvas>(item["canvas"].clone())
-        else {
+        let Some(label) = encoder_label(item) else {
             continue;
         };
         let Some(gaps) = item["gaps"].as_u64().filter(|n| *n > 0) else {
@@ -96,14 +116,11 @@ pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
         let state = if item["closed"] == true {
             "编码线程已退出，请停播后重新检查设备".to_owned()
         } else if item["recovering"] == true {
-            format!("已中断 {ms} ms，等待原设备输出关键帧")
+            format!("已中断 {ms} ms，等待当前节目的关键帧")
         } else {
             format!("已恢复，上次中断 {ms} ms")
         };
-        let text = format!(
-            "{} 硬件编码 · {state} · 本场中断 {gaps} 次，跳过 {skipped} 帧",
-            canvas.label()
-        );
+        let text = format!("{label} · {state} · 本场中断 {gaps} 次，跳过 {skipped} 帧");
         if item["recovering"] == true {
             ui.colored_label(ui.visuals().warn_fg_color, text);
         } else {
@@ -423,6 +440,24 @@ pub(crate) fn storage(ui: &mut egui::Ui, r: &Value, state: &str) {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn recovery_warning_identifies_the_correct_picture_on_a_shared_canvas() {
+        let mut s = json!({"programme":{"encoder_health":[
+            {"canvas":"landscape","role":"clean","recovering":true},
+            {"canvas":"landscape","role":"programme","recovering":false},
+            {"canvas":"portrait","recovering":true}
+        ]}});
+        assert_eq!(
+            headline(&s),
+            (
+                "横屏 16:9 净版录像中断 · 竖屏 9:16 硬件编码中断".into(),
+                true
+            )
+        );
+        s["programme"]["encoder_health"][0]["recovering"] = false.into();
+        s["programme"]["encoder_health"][2]["recovering"] = false.into();
+        assert_eq!(headline(&s), ("".into(), false));
+    }
     #[test]
     fn toolbar_distinguishes_recording_progress_inactive_and_stalled_links() {
         let mut s =

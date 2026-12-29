@@ -1,13 +1,13 @@
 //! A local-only video branch used when the same canvas also has a network
 //! destination. Its feed has no publishing subscribers. Every sample still
 //! runs through the existing recording, segment, replay and audio-tail path.
-use super::{AudioPackets, Canvas, Feed, Message, Result, parallel};
+use super::{AudioPackets, Canvas, Feed, Message, Result, isolated};
 use crate::recording::Recorder;
 use orange_program::video::Profile;
 use std::sync::Arc;
 
 pub(super) struct Lane {
-    encoder: parallel::Lane,
+    encoder: isolated::Lane,
     feed: Feed,
     pub(super) pixels: Vec<u8>,
 }
@@ -19,7 +19,7 @@ impl Lane {
         audio: Message,
     ) -> Result<Box<Self>> {
         let (width, height) = profile.resolution.size(canvas);
-        let (encoder, header) = parallel::Lane::open(profile, canvas)?;
+        let (encoder, header) = isolated::Lane::open(profile, canvas, isolated::Role::Clean)?;
         let feed = Feed::new(recorder, Some(canvas));
         feed.send(header)?;
         feed.send(audio)?;
@@ -29,7 +29,10 @@ impl Lane {
             pixels: vec![0; (width * height * 4) as usize],
         }))
     }
-    pub(super) fn begin(&mut self, at: u64) -> Result<()> {
+    pub(super) fn status(&self) -> serde_json::Value {
+        self.encoder.status()
+    }
+    pub(super) fn begin(&mut self, at: u64) {
         self.encoder.begin(at, &mut self.pixels)
     }
     pub(super) fn publish(
@@ -37,14 +40,20 @@ impl Lane {
         sound: &AudioPackets,
         at: u64,
         recording: &[i16],
+        until: std::time::Instant,
     ) -> Result<()> {
-        for packet in self.encoder.finish(at, &mut self.pixels)? {
-            self.feed.native_picture(packet, at, recording)?;
+        if self
+            .encoder
+            .finish(until, &self.feed, at, &mut self.pixels, recording)?
+        {
+            self.audio(sound)?;
         }
-        self.audio(sound)
+        Ok(())
     }
     pub(super) fn audio(&self, sound: &AudioPackets) -> Result<()> {
-        self.feed.audio(&sound.stream, sound.recording.as_deref())?;
+        if !self.encoder.recovering() {
+            self.feed.audio(&sound.stream, sound.recording.as_deref())?;
+        }
         Ok(())
     }
 }

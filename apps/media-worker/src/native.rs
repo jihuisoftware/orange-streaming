@@ -2,6 +2,7 @@ pub(crate) mod backup;
 mod clean;
 #[cfg(windows)]
 pub(crate) mod hardware;
+pub(crate) mod isolated;
 mod parallel;
 pub(crate) mod picture;
 use crate::config::NativeSource;
@@ -29,7 +30,7 @@ use tokio::time::{Instant, timeout};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 enum Encoder {
     Direct(VideoEncoder),
-    Concurrent(Box<parallel::Lane>),
+    Concurrent(Box<isolated::Lane>),
     #[cfg(windows)]
     Hardware(Box<hardware::Lane>),
 }
@@ -37,7 +38,7 @@ impl Encoder {
     fn open(
         profile: &orange_program::video::Profile,
         canvas: Canvas,
-        concurrent: bool,
+        concurrent: Option<isolated::Role>,
     ) -> Result<(Self, Message)> {
         #[cfg(windows)]
         if VideoEncoder::hardware_selected(profile)? {
@@ -45,8 +46,8 @@ impl Encoder {
             let header = lane.header();
             return Ok((Self::Hardware(Box::new(lane)), header));
         }
-        if concurrent {
-            let (lane, header) = parallel::Lane::open(profile, canvas)?;
+        if let Some(role) = concurrent {
+            let (lane, header) = isolated::Lane::open(profile, canvas, role)?;
             return Ok((Self::Concurrent(Box::new(lane)), header));
         }
         let (w, h) = profile.resolution.size(canvas);
@@ -56,26 +57,29 @@ impl Encoder {
     }
 }
 
+// Count extra concurrent pictures beyond the primary programme.
 fn parallel_count(variants: &[Variant]) -> usize {
-    variants
+    let public = variants
         .iter()
-        .filter(|v| !v.failed)
-        .map(|v| {
-            usize::from(matches!(v.encoder, Encoder::Concurrent(_)))
-                + usize::from(v.private.is_some())
-        })
-        .sum()
+        .filter(|v| !v.failed && matches!(v.encoder, Encoder::Concurrent(_)))
+        .count();
+    public.saturating_sub(1) + variants.iter().filter(|v| v.private.is_some()).count()
 }
 
 fn encoder_health(variants: &[Variant]) -> Vec<serde_json::Value> {
-    variants
-        .iter()
-        .filter_map(|variant| match &variant.encoder {
+    let mut health = Vec::new();
+    for variant in variants {
+        match &variant.encoder {
             #[cfg(windows)]
-            Encoder::Hardware(lane) => Some(lane.status()),
-            Encoder::Direct(_) | Encoder::Concurrent(_) => None,
-        })
-        .collect()
+            Encoder::Hardware(lane) => health.push(lane.status()),
+            Encoder::Concurrent(lane) => health.push(lane.status()),
+            Encoder::Direct(_) => {}
+        }
+        if let Some(clean) = &variant.private {
+            health.push(clean.status());
+        }
+    }
+    health
 }
 
 struct Variant {
@@ -209,7 +213,9 @@ fn finish_audio<const N: usize>(
         {
             variant.feed.recording_video_failed();
         }
-        if variant.failed {
+        if variant.failed
+            || matches!(&variant.encoder,Encoder::Concurrent(lane) if lane.recovering())
+        {
             continue;
         }
         variant
@@ -225,30 +231,19 @@ fn publish(
     at: u64,
     recording: &[i16],
 ) -> Result<Delivery> {
-    // Both hardware encoders are already running. Share a single wait budget
-    // and skip further waits on an outstanding late result.
-    #[cfg(windows)]
+    // A single deadline for all video work on this tick, including the
+    // private recording. Outstanding requests are only polled on later ticks.
     let until = std::time::Instant::now() + Duration::from_millis(55);
     let mut sent = 0;
     let mut disabled = 0;
     let multiple = variants.len() > 1;
-    // Monitoring and the picture check have finished with this tick. Move
-    // secondary buffers to their owning threads before encoding the primary.
+    // The picture and monitor checks have released this tick's buffers.
     for v in variants.iter_mut().filter(|v| !v.failed) {
-        if let Some(private) = &mut v.private
-            && private.begin(at).is_err()
-        {
-            v.feed.recording_video_failed();
-            v.private = None;
+        if let Some(private) = &mut v.private {
+            private.begin(at);
         }
-        if let Encoder::Concurrent(lane) = &mut v.encoder
-            && let Err(error) = lane.begin(at, &mut v.rgba)
-        {
-            if !v.clean_only {
-                return Err(error);
-            }
-            v.feed.recording_video_failed();
-            v.failed = true;
+        if let Encoder::Concurrent(lane) = &mut v.encoder {
+            lane.begin(at, &mut v.rgba);
         }
     }
     for v in &mut *variants {
@@ -265,8 +260,8 @@ fn publish(
                     }
                 }
                 Encoder::Concurrent(lane) => {
-                    for packet in lane.finish(at, &mut v.rgba)? {
-                        v.feed.native_picture(packet, at, recording)?;
+                    if !lane.finish(until, &v.feed, at, &mut v.rgba, recording)? {
+                        return Ok(false);
                     }
                 }
                 #[cfg(windows)]
@@ -294,7 +289,7 @@ fn publish(
     // to the recorder and never route the public overlay to a clean file.
     for v in &mut *variants {
         if let Some(private) = &mut v.private
-            && private.publish(sound, at, recording).is_err()
+            && private.publish(sound, at, recording, until).is_err()
         {
             v.feed.recording_video_failed();
             v.private = None;
@@ -503,9 +498,21 @@ async fn produce<const N: usize>(
         .filter(|s| s.rundown.show_captions)
         .map(|s| s.rundown.caption_layout);
     let mut extra = room.config.clean_encoder();
+    let concurrent = feeds.len() > 1 || extra.is_some();
     for (canvas, mut feed) in feeds {
         let (w, h) = room.config.video.resolution.size(canvas);
-        let (encoder, header) = Encoder::open(&room.config.video, canvas, !variants.is_empty())?;
+        let role = if room
+            .config
+            .destinations
+            .iter()
+            .any(|d| d.canvas.unwrap_or_default() == canvas)
+        {
+            isolated::Role::Programme
+        } else {
+            isolated::Role::Recording
+        };
+        let (encoder, header) =
+            Encoder::open(&room.config.video, canvas, concurrent.then_some(role))?;
         let private = if extra.as_ref().is_some_and(|(c, _)| *c == canvas) {
             let (_, profile) = extra.take().unwrap();
             feed.publish_only();

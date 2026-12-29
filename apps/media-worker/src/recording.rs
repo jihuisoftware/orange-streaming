@@ -489,7 +489,6 @@ impl Recorder {
             }
         }
     }
-    #[cfg(windows)]
     pub fn encoder_gap(&self, canvas: Option<Canvas>) {
         if let Some(job) = self.job.lock().unwrap().as_mut()
             && job.spec.canvas == canvas

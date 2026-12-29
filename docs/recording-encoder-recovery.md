@@ -1,0 +1,30 @@
+# Recovery when a video encoder stops responding
+
+A generated programme can publish landscape and portrait and record a clean view without overlays. If one encoder stalls, watch the output named in the toolbar. The same canvas can have separate programme and clean recording encoders. The detail panel shows the current interruption, total incidents and skipped frames. History and the session export distinguish the affected roles.
+
+## During a show
+
+1. Check the named output in the live controls. An interruption can be limited to one orientation or to a clean recording. Check the actual platform player separately.
+2. Keep healthy destinations running. The worker waits for a keyframe from the current programme and sends fresh AVC configuration before that frame. A local encoder error triggers another attempt to open it. The connection can still fail independently if the destination times out.
+3. If the affected picture is being recorded, the recorder closes the current part and waits for a fresh keyframe to start the next one. Check the file list afterwards. The skipped interval cannot be recovered. A separate clean feed never substitutes public pixels.
+4. Emergency cover still replaces the picture. A public output with a pending interruption can delay confirmation until delivery resumes. Never infer that all outputs have switched from just one preview. If a codec remains stuck or its thread exits, plan a controlled stop and check the device before restarting.
+
+## Scope and timing
+
+Sessions with more than one encoded picture run the native video encoders on their own threads. Multiple publishers of one identical picture share the same encoder. A single software picture still uses the direct path. Existing Windows hardware scheduling stays in place. External compressed RTMP relay does not enter this encoder path.
+
+The programme thread submits at most one outstanding picture per encoder. It gives all video results together a 55 ms wait budget per tick. This limits waiting for codec replies. Scheduling delays, composition, packet handling and other work can still lengthen a frame. The time budget does not guarantee 25 or 30 fps.
+
+When a reply misses the deadline, subsequent ticks poll the outstanding operation without waiting for it. The worker discards the old result even if it is a keyframe. It accepts a replacement only when the picture belongs to the current tick and begins a new independently decodable interval. The stalled feed skips the corresponding audio. A returned codec error causes the owning thread to release and reopen the codec with backoff from 200 ms to four seconds. A call that never returns does not create more threads or an unbounded frame queue.
+
+## Local regression on Windows
+
+Set `FFMPEG_BIN` to a directory containing FFmpeg and FFprobe. Run each receiver test in its own process because each session owns the worker's process-wide monitor. Fault injection exists only in the test binary. It requires no camera, account or hardware encoder.
+
+```powershell
+cargo test --locked --workspace --bin orange-media-worker -- native::parallel:: native::isolated::
+cargo test --locked --workspace --bin orange-media-worker -- late_clean_and_portrait_encoders_do_not_stop_the_other_feeds --ignored --test-threads=1 --nocapture
+cargo test --locked --workspace --bin orange-media-worker -- primary_codec_loss_resumes_shared_recording_without_interrupting_portrait --ignored --test-threads=1 --nocapture
+```
+
+The 540p25 test delays the private clean encoder, forces an error, then interrupts portrait three times. It checks fresh covered frames after standby, a continuous landscape feed and the absence of a red public overlay in every decoded clean part. The 540p30 test interrupts the first encoder twice, records its landscape picture and checks uninterrupted portrait. Both tests use native encoders and local RTMP listeners, validate packet times, decode completed files, check reconnection counts and inspect sender write gaps. Real platforms, storage devices, driver faults and macOS execution require separate trials.

@@ -36,6 +36,10 @@ Open [批量换图…](image-replacement.md), choose the affected layers and sli
 
 Enable [picture alerts](picture-watch.md) on a single output while publishing landscape and portrait. If an overlay masks a black source, compare the full programme with the clean recording. Acknowledge one alert, take a moving scene and inspect the recovery times in session history.
 
+## Keep the healthy picture on air
+
+Check [independent encoder recovery](recording-encoder-recovery.md) with a public overlay, a clean file and two RTMP receivers. Interrupt the recording and each publishing orientation in turn. Confirm the unaffected output stays continuous and every new recording part starts at a keyframe.
+
 ## Measure parallel outputs
 
 Publish both orientations and record a clean copy. Check [frame timing](parallel-encoding.md), then inspect the recordings and receiver timestamps. Confirm that the clean copy never carries the public overlay.

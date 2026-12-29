@@ -59,6 +59,10 @@ fn decode(file: &Path) -> usize {
     check_packets(file, 0).0
 }
 fn check_packets(file: &Path, gaps: usize) -> (usize, Vec<usize>) {
+    check_cadence(file, gaps, 25)
+}
+fn check_cadence(file: &Path, gaps: usize, fps: u32) -> (usize, Vec<usize>) {
+    let step = 1.0 / f64::from(fps);
     let result = tool("ffmpeg")
         .args(["-nostdin", "-v", "error", "-xerror", "-i"])
         .arg(file)
@@ -93,9 +97,9 @@ fn check_packets(file: &Path, gaps: usize) -> (usize, Vec<usize>) {
     let mut boundaries = Vec::new();
     for (n, pair) in packets.windows(2).enumerate() {
         let delta = time(&pair[1]) - time(&pair[0]);
-        if (delta - 0.040).abs() > 0.001 {
+        if (delta - step).abs() > 0.001 {
             assert!(
-                delta > 0.040 && pair[1]["flags"].as_str().unwrap().contains('K'),
+                delta > step && pair[1]["flags"].as_str().unwrap().contains('K'),
                 "invalid recovery at {n} delta {delta}"
             );
             boundaries.push(n + 1);
@@ -178,6 +182,7 @@ async fn until(rec: &Recorder, accept: impl Fn(&Value) -> bool) -> Value {
     }
 }
 mod inputs;
+mod isolated;
 struct Fixture {
     room: Arc<Room>,
     rec: Arc<Recorder>,

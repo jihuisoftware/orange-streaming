@@ -687,8 +687,14 @@ impl Entry {
             Some((
                 "encoder".into(),
                 format!(
-                    "{} · 第 {} 次{} · {} ms · 累计跳过 {} 帧",
+                    "{}{} · 第 {} 次{} · {} ms · 累计跳过 {} 帧",
                     canvas.label(),
+                    match info["role"].as_str() {
+                        Some("clean") => " 净版录像",
+                        Some("recording") => " 录像",
+                        Some("programme") => " 节目",
+                        _ => "",
+                    },
                     info["gaps"].as_u64()?,
                     state,
                     info["duration_ms"].as_u64()?,

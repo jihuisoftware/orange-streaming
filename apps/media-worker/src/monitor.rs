@@ -199,7 +199,9 @@ fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
             .programme
             .get_mut("encoder_health")
             .and_then(Value::as_array_mut)
-        && let Some(item) = items.iter_mut().find(|x| x["canvas"] == update["canvas"])
+        && let Some(item) = items
+            .iter_mut()
+            .find(|x| x["canvas"] == update["canvas"] && x["role"] == update["role"])
     {
         *item = update.clone();
     }

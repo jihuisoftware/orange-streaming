@@ -320,6 +320,18 @@ impl VideoEncoder {
     pub fn request_keyframe(&mut self) {
         self.refresh = true;
     }
+    /// A recovered encoder resumes on the programme clock. A gap skips
+    /// samples instead of presenting the next picture at a past timestamp.
+    pub fn frame_at(&mut self, rgba: &[u8], at: u64, key: bool) -> Result<Vec<Message>> {
+        if at < self.sample {
+            return Err("video clock moved backwards".into());
+        }
+        if key || at != self.sample {
+            self.request_keyframe();
+        }
+        self.sample = at;
+        self.frame(rgba)
+    }
     pub fn frame(&mut self, rgba: &[u8]) -> Result<Vec<Message>> {
         let key = self.sample.is_multiple_of(RATE as u64);
         let refresh = std::mem::take(&mut self.refresh);
