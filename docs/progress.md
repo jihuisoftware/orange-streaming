@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Native failure diagnostics and output evidence (0.2.181)
+
+[Source 99ab4a8](https://github.com/jihuisoftware/orange-streaming/commit/99ab4a8f91a4f719b427334b1978d819e26700bd) · [Reproduction](native-playlists.md#investigate-a-native-check) · [Local results](evidence/windows-0.2.181-native-checks.json) · [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52622963055)
+
+- The native runner identifies failing stages and links Rust source locations in check annotations. It retains the child exit status and rejects incomplete storage and playlist measurements. Successful notices report aggregate timing and recovery results. The workflow keeps normal log output separate from the generated annotations.
+- On Windows, a reserve test failed before deliberate pressure while another target was compiling. The runner emitted exit 101 and linked the initial recording assertion. The isolated rerun passed both tests with zero retries, 40 AV pairs for locked rollover and 36 for reserve pressure. A missing decoder directory independently triggered a decoder lookup annotation.
+- The existing mixer-memory worker passed six playlist controls and three receiver tests. The seven receiver cases covered both frame rates with a maximum scheduled delay of 31 ms. The workspace passed formatting, 1,103 default Rust tests and 14 Node tests.
+- The new hosted run was pending when checked. [Earlier run 167](https://github.com/jihuisoftware/orange-streaming/actions/runs/52614992240) passed both Windows playlist groups. Apple silicon still had failures in the app and native media step, playlist receivers and full-image isolation. The earlier job exposed only exit codes, so the causes are unconfirmed.
+
 ## 2026-12-30 · Session mixer memories (0.2.181 development preview)
 
 [Source daba549](https://github.com/jihuisoftware/orange-streaming/commit/daba549031801b4bb3a2c66d925427dae25fabb3) · [Operator guide](mix-memories.md) · [Windows measurements](evidence/windows-0.2.181-mix-memories.json)

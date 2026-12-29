@@ -1,0 +1,514 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.181",
+  "revision": "99ab4a8f91a4f719b427334b1978d819e26700bd",
+  "system": "Windows x64",
+  "node": "24.19.0",
+  "worker": {
+    "built_from": "daba549031801b4bb3a2c66d925427dae25fabb3",
+    "sha256": "c4951cb0304debf46c8a9040dead116744616469b7b5b360a24e97e1764f3619"
+  },
+  "scope": "Local synthetic media and loopback receivers. The changes touch the validation tools and test code only. No host disk was filled. Native Mac execution and external acceptance remain separate.",
+  "tests": {
+    "format": true,
+    "workspace": {
+      "bins": 36,
+      "passed": 1103,
+      "failed": 0,
+      "ignored": 368
+    },
+    "node": 14,
+    "additional": {
+      "controls": 6,
+      "receivers": 3,
+      "windows_storage": 2
+    }
+  },
+  "negative": [
+    {
+      "case": "Reserve threshold reached before controlled pressure while a second Cargo target was compiling. This attempt failed, with one of two tests passing. The stage and assertion location were emitted automatically.",
+      "annotation": "::error file=apps/media-worker/tests/interop/storage_volume.rs,line=123,title=Windows recording isolation::Windows recording isolation / initial recording at apps/media-worker/tests/interop/storage_volume.rs:123 (process exit 101)",
+      "exit": 101
+    },
+    {
+      "case": "FFMPEG_BIN absent",
+      "annotation": "::error title=Playlist receivers::Playlist receivers / decoder lookup (process exit 1)",
+      "exit": 1
+    }
+  ],
+  "method": "Ran the Windows native playlist steps using Git Bash and the packaged worker. Independently replayed the actual receiver log through the final validator. Reran both storage cases sequentially after the other builds and playlist tests stopped. Pressure is bounded to 32 MiB of padding. The rollover fault locks only the duration field in a temporary segment.",
+  "notices": [
+    "::notice title=Windows recording isolation::sync, 3/4 parts sealed, 40 AV pairs, worst P95 0.00 ms, zero retries",
+    "::notice title=Windows recording isolation::reserve, 3/3 parts sealed, 36 AV pairs, worst P95 0.00 ms, zero retries",
+    "::notice title=Playlist receivers::Seven cases at 25 and 30 fps, peak scheduled delay 31 ms\r"
+  ],
+  "storage": [
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "sync",
+      "os": "windows",
+      "parts": 4,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7411,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 863,
+        "change_ms": 0,
+        "duration_ms": 18411,
+        "frames": 460,
+        "pairs": 17
+      },
+      "version": "0.2.181",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 863,
+        "change_ms": 0,
+        "duration_ms": 18411,
+        "frames": 460,
+        "pairs": 17
+      }
+    },
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "reserve",
+      "os": "windows",
+      "parts": 3,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 349,
+        "change_ms": null,
+        "duration_ms": 7448,
+        "frames": 186,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 771,
+        "change_ms": 0,
+        "duration_ms": 16448,
+        "frames": 411,
+        "pairs": 15
+      },
+      "version": "0.2.181",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 771,
+        "change_ms": 0,
+        "duration_ms": 16448,
+        "frames": 411,
+        "pairs": 15
+      },
+      "margin_before_mib": 8,
+      "margin_under_pressure_mib": -28
+    }
+  ],
+  "receivers": [
+    {
+      "case": "Playlist end",
+      "background": true,
+      "first": 76800,
+      "fps": 25,
+      "outputs": [
+        {
+          "audio_samples": 315392,
+          "frames": 164,
+          "tone_last": 313110,
+          "tone_start": 220794
+        },
+        {
+          "audio_samples": 315392,
+          "frames": 164,
+          "tone_last": 313110,
+          "tone_start": 220794
+        },
+        {
+          "audio_samples": 315392,
+          "frames": 164,
+          "tone_last": 313110,
+          "tone_start": 220794
+        }
+      ],
+      "reason": "playlist_stop",
+      "recording_only_audio": false,
+      "recording_sealed": true,
+      "rejoined": false,
+      "second": 220800,
+      "stop": 314880,
+      "trim_ms": [
+        220,
+        2143
+      ]
+    },
+    {
+      "case": "Playlist end",
+      "background": true,
+      "first": 78400,
+      "fps": 30,
+      "outputs": [
+        {
+          "audio_samples": 315392,
+          "frames": 197,
+          "tone_last": 315019,
+          "tone_start": 222394
+        },
+        {
+          "audio_samples": 315392,
+          "frames": 197,
+          "tone_last": 315019,
+          "tone_start": 222394
+        },
+        {
+          "audio_samples": 315392,
+          "frames": 197,
+          "tone_last": 315019,
+          "tone_start": 222394
+        }
+      ],
+      "reason": "playlist_stop",
+      "recording_only_audio": false,
+      "recording_sealed": true,
+      "rejoined": true,
+      "second": 222400,
+      "stop": 315200,
+      "trim_ms": [
+        220,
+        2143
+      ]
+    },
+    {
+      "case": "Playlist end",
+      "background": true,
+      "first": 76800,
+      "fps": 30,
+      "outputs": [
+        {
+          "audio_samples": 314368,
+          "frames": 196,
+          "silent_peak": 0
+        },
+        {
+          "audio_samples": 314368,
+          "frames": 196,
+          "silent_peak": 0
+        },
+        {
+          "audio_samples": 314368,
+          "frames": 196,
+          "tone_last": 313110,
+          "tone_start": 220794
+        }
+      ],
+      "reason": "playlist_stop",
+      "recording_only_audio": true,
+      "recording_sealed": true,
+      "rejoined": true,
+      "second": 220800,
+      "stop": 313600,
+      "trim_ms": [
+        220,
+        2143
+      ]
+    },
+    {
+      "case": "Operator hold",
+      "background": true,
+      "cuts_48k": [
+        349440,
+        537600,
+        585600,
+        662400
+      ],
+      "fps": 25,
+      "manual": true,
+      "outputs": [
+        {
+          "aac_packets": 749,
+          "frames": 399,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            182,
+            98,
+            25,
+            40,
+            54
+          ],
+          "tall": false
+        },
+        {
+          "aac_packets": 749,
+          "frames": 399,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            182,
+            98,
+            25,
+            40,
+            54
+          ],
+          "tall": true
+        },
+        {
+          "aac_packets": 749,
+          "frames": 399,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "spans": [
+            182,
+            98,
+            25,
+            40,
+            54
+          ],
+          "tall": false
+        }
+      ],
+      "pause_denied": true,
+      "releases": 2,
+      "remaining_ms_at_arm": 4163,
+      "same_connections": true,
+      "trigger_delay_ms": 0
+    },
+    {
+      "case": "Operator hold",
+      "background": true,
+      "cuts_48k": [
+        352000,
+        539200,
+        587200,
+        664000
+      ],
+      "fps": 30,
+      "manual": true,
+      "outputs": [
+        {
+          "aac_packets": 749,
+          "frames": 479,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            220,
+            117,
+            30,
+            48,
+            64
+          ],
+          "tall": false
+        },
+        {
+          "aac_packets": 749,
+          "frames": 479,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            220,
+            117,
+            30,
+            48,
+            64
+          ],
+          "tall": true
+        },
+        {
+          "aac_packets": 749,
+          "frames": 479,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "spans": [
+            220,
+            117,
+            30,
+            48,
+            64
+          ],
+          "tall": false
+        }
+      ],
+      "pause_denied": true,
+      "releases": 2,
+      "remaining_ms_at_arm": 4191,
+      "same_connections": true,
+      "trigger_delay_ms": 9
+    },
+    {
+      "case": "Timed list",
+      "background": true,
+      "cuts_48k": [
+        347520,
+        395520,
+        443520,
+        491520
+      ],
+      "fps": 25,
+      "manual": false,
+      "outputs": [
+        {
+          "aac_packets": 602,
+          "frames": 321,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            181,
+            25,
+            25,
+            25,
+            65
+          ],
+          "tall": false
+        },
+        {
+          "aac_packets": 602,
+          "frames": 321,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            181,
+            25,
+            25,
+            25,
+            65
+          ],
+          "tall": true
+        },
+        {
+          "aac_packets": 602,
+          "frames": 321,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "spans": [
+            181,
+            25,
+            25,
+            25,
+            65
+          ],
+          "tall": false
+        }
+      ],
+      "pause_denied": true,
+      "releases": 0,
+      "remaining_ms_at_arm": 4142,
+      "same_connections": true,
+      "trigger_delay_ms": 31
+    },
+    {
+      "case": "Timed list",
+      "background": true,
+      "cuts_48k": [
+        360000,
+        408000,
+        456000,
+        504000
+      ],
+      "fps": 30,
+      "manual": false,
+      "outputs": [
+        {
+          "aac_packets": 615,
+          "frames": 393,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            225,
+            30,
+            30,
+            30,
+            78
+          ],
+          "tall": false
+        },
+        {
+          "aac_packets": 615,
+          "frames": 393,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            225,
+            30,
+            30,
+            30,
+            78
+          ],
+          "tall": true
+        },
+        {
+          "aac_packets": 615,
+          "frames": 393,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "spans": [
+            225,
+            30,
+            30,
+            30,
+            78
+          ],
+          "tall": false
+        }
+      ],
+      "pause_denied": true,
+      "releases": 0,
+      "remaining_ms_at_arm": 4419,
+      "same_connections": true,
+      "trigger_delay_ms": 12
+    }
+  ],
+  "receiver_order": [
+    "landscape RTMP",
+    "portrait RTMP",
+    "MP4"
+  ],
+  "ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52622963055",
+    "when_observed": "pending",
+    "acceptance_claimed": false
+  }
+}
