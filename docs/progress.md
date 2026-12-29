@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Rehearse an unsaved excerpt (0.2.178 development preview)
+
+[Source c565428](https://github.com/jihuisoftware/orange-streaming/commit/c5654281c5b006a5329cb18d4fd53e07872252ac) · [Controls and checks](media-trim.md#loop-before-applying) · [Windows measurements and hashes](evidence/windows-0.2.178-excerpt.json)
+
+- Mark an in point and an out point, then preview the selection on repeat. The desk blocks manual takes until the original or applied range reopens. Returning keeps the proposed points. Applying preserves the original repeat setting and supports undo.
+- Pausing during a late read now keeps a decoded frame available for marking. A pending seek still waits for a real frame. Progress labels no longer move the pause and restart buttons. Four focused tests passed six consecutive rounds. Both defects reproduced independently, though the exact cause of the earlier intermittent failure remains uncertain.
+- At 25 and 30 fps the operator preview looped the green 19.300–20.300 s selection twice. Captions appeared on all 102 sampled preview frames. The two local receivers and recording retained the red programme across 693 decoded frames. The strongest preview tone measured 3.62 against a limit of 120. Both connections stayed open and the draft remained unchanged.
+- Windows x64 passed 1,000 default Rust tests, 35 additional integration checks and four Node tests. Strict Clippy passed for Windows and both Mac targets. The verified portable preview is in `target/portable-0.2.178-excerpt`. Existing installers are unchanged. Native Mac, live devices, platform accounts, physical failover and endurance remain pending.
+
 ## 2026-12-29 · Monthly team usage by room (0.2.178 development preview)
 
 [Source badceb7](https://github.com/jihuisoftware/orange-streaming/commit/badceb711f1651aeb54571438c7a528ad50b813f) · [Usage controls and checks](room-usage.md) · [Windows measurements and hashes](evidence/windows-0.2.178-room-usage.json)
