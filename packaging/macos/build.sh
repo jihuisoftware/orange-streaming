@@ -138,10 +138,7 @@ test -s "$out/deferred/staged/verified.json"
 mkdir "$out/auto-take"
 ORANGE_OUTPUT_TEST_HOME="$out/auto-take" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::automatic::control_release_cover_and_dormant_presenter -- --ignored --exact --nocapture
 test -s "$out/auto-take/auto-operator/verified.json"
-mkdir "$out/rotation"
-ORANGE_OUTPUT_TEST_HOME="$out/rotation" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rotation:: -- --ignored --test-threads=1 --nocapture --skip two_passes_run_in_background_with_exact_media_boundaries
-test -s "$out/rotation/playlist-controls/verified.json"
-test -s "$out/rotation/playlist-full/verified.json"
+sh tools/test-support/playlist-checks.sh controls "$out/rotation" "$target"
 mkdir "$out/timers"
 ORANGE_OUTPUT_TEST_HOME="$out/timers" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::timed:: -- --ignored --test-threads=1 --nocapture --skip detached_scene_seals_recording_and_both_outputs_without_a_desktop
 for trial in timer-cancel timed-external timed-paused; do
@@ -170,6 +167,7 @@ if [ "${ORANGE_TEST_STUDIO_SPEECH:-0}" = 1 ]; then
 fi
 if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     test -x "$FFMPEG_BIN/ffmpeg"
+    sh tools/test-support/playlist-checks.sh receivers "$out/rotation-receivers" "$target"
     ORANGE_OUTPUT_TEST_HOME="$out/auto-take" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::automatic::dual_outputs_follow_the_programme_clock_and_real_media_end -- --ignored --exact --nocapture
     node tools/test-support/automatic-scenes.mjs "$out/auto-take" > "$out/automatic-scenes.json"
     ORANGE_OUTPUT_TEST_HOME="$out/rotation" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::rotation::two_passes_run_in_background_with_exact_media_boundaries -- --ignored --exact --nocapture

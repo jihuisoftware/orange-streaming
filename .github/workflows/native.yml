@@ -12,11 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-studio-${{ github.ref }}
-  # Keep a running main build through the MSI rollback and room round trips.
-  # Pull requests can replace an older run with their latest revision.
-  # Keep each main revision queued while a previous machine is in use.
-  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
+  # Let the running main revision finish MSI rollback and both room transfers.
+  # Keep only the newest pending push. Explicit manual checks run independently.
+  group: native-studio-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -77,6 +75,11 @@ jobs:
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           node tools/test-support/native-trial-report.mjs $file
           if ($LASTEXITCODE -ne 0 -or $child.ExitCode -ne 0) { throw 'The local programme did not pass' }
+      - name: Hold, advance and end a local scene playlist without external decoders
+        shell: bash
+        run: |
+          export ORANGE_TEST_MEDIA_WORKER="$ORANGE_PORTABLE/orange-media-worker.exe"
+          sh tools/test-support/playlist-checks.sh controls "$RUNNER_TEMP/orange-playlist"
       - name: Locate FFmpeg and FFprobe for the independent receiver checks
         run: |
           if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
@@ -117,16 +120,11 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::automatic::control_release_cover_and_dormant_presenter -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Auto operator .*"host_visible_after_take":true')) { throw 'Missing automatic scene check' }
-      - name: Hold, advance and end a local scene playlist
+      - name: Verify playlist timing and final packets on two receivers
+        shell: bash
         run: |
-          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
-          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-playlist')).FullName
-          $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rotation:: -- --ignored --test-threads=1 --nocapture --skip two_passes_run_in_background_with_exact_media_boundaries
-          $report
-          if ($LASTEXITCODE -ne 0) { throw 'Playlist regression' }
-          foreach ($dir in 'playlist-controls','playlist-full') {
-            if (!(Test-Path -LiteralPath (Join-Path $env:ORANGE_OUTPUT_TEST_HOME "$dir/verified.json"))) { throw "Missing playlist report $dir" }
-          }
+          export ORANGE_TEST_MEDIA_WORKER="$ORANGE_PORTABLE/orange-media-worker.exe"
+          sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers"
       - name: Require a fresh operator release after reopening a Windows room
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -297,6 +295,21 @@ jobs:
       - name: Build ad-hoc app and test native media without input devices
         if: success() || failure()
         run: sh packaging/macos/build.sh
+      - name: Verify playlist timing and final packets on two receivers
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          export ORANGE_TEST_MEDIA_WORKER="$1"
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+          bin=$(command -v ffmpeg)
+          export FFMPEG_BIN="${bin%/*}"
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers" "$host"
       - name: Verify programme measurements even if another check failed
         if: "!cancelled() && hashFiles('target/installer/mac-*/programme.json') != ''"
         run: |

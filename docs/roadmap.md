@@ -388,6 +388,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Guided presenter answers](guided-answers.md) cover one-off product and knowledge questions without a provider feed. The local operator chooses launch materials and reviews a manual or model draft. This path leaves ongoing conversation memory and platform answer counts unchanged.
 
+[Native playlist checks](native-playlists.md) exercise the packaged media worker in two stages. Local controls run without a decoder installation. A separate loopback stage checks timed starts, operator releases and the last encoded packets on both canvases and the recording.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
