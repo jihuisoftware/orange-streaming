@@ -66,6 +66,10 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
             warning |= problem;
         }
     }
+    if let Some(label) = super::publication::summary(snapshot) {
+        parts.push(label);
+        warning = true;
+    }
     if let Some(label) = silence::summary(&snapshot["mix"]) {
         parts.push(label);
         warning = true;

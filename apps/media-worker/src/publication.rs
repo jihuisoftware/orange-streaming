@@ -1,5 +1,6 @@
 //! Staged start for an independent studio session. A route set is immutable
 //! for the life of its reservation. Only the enabled subset changes.
+mod schedule;
 use crate::{Room, monitor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,6 +19,8 @@ struct Context {
     programme: Programme,
     recording_run: u64,
     recording_state: String,
+    #[serde(default)]
+    edits: [u64; 7],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,7 +71,9 @@ impl Context {
                 let mix = &s["mix"];
                 if scene["pending"] != false
                     || scene["media_pending"] != false
-                    || scene["timers"]["pending"] == true
+                    || ["timers", "texts", "layer_mix", "slideshows"]
+                        .iter()
+                        .any(|k| scene[*k]["pending"] == true)
                     || s["card"]["rotation"]["pending"] == true
                     || s["standby"]["pending"] != false
                     || s["handoff"]["pending"] == true
@@ -104,19 +109,29 @@ impl Context {
             programme,
             recording_run: s["recording"]["run"].as_u64()?,
             recording_state: s["recording"]["state"].as_str()?.to_owned(),
+            edits: [
+                &s["scene"]["texts"],
+                &s["scene"]["layer_mix"],
+                &s["scene"]["slideshows"],
+                &s["live_captions"],
+                &s["mix"]["input_mute"],
+                &s["media_fade"],
+                &s["end_timer"],
+            ]
+            .map(|v| v["revision"].as_u64().unwrap_or(0)),
         })
     }
 }
 
 pub struct Controller {
     clock: Instant,
-    revision: Mutex<u64>,
+    state: Mutex<schedule::State>,
 }
 impl Default for Controller {
     fn default() -> Self {
         Self {
             clock: Instant::now(),
-            revision: Mutex::new(0),
+            state: Default::default(),
         }
     }
 }
@@ -153,13 +168,13 @@ impl Controller {
     pub fn snapshot(&self, read: impl FnOnce() -> Value) -> Value {
         // Serialize only operator edits and snapshots. The encoders, recorder
         // and publishers never wait for a route review.
-        let revision = self.revision.lock().unwrap();
+        let review = self.state.lock().unwrap();
         let mut state = read();
         let permit = Context::read(&state).map(|context| Permit {
             issued_ms: self.now(),
             context,
         });
-        state["publication"] = json!({"revision":*revision,"permit":permit});
+        state["publication"] = json!({"revision":review.revision,"permit":permit,"schedule_version":1,"schedule":review.status(),"can_schedule_start":schedule::ready(&state)});
         state
     }
 
@@ -170,11 +185,8 @@ impl Controller {
         ids: Vec<String>,
         permit: Option<Permit>,
     ) -> Result<Value, &'static str> {
-        let mut revision = self.revision.lock().unwrap();
-        if *revision != expected {
-            return Err("publish selection changed");
-        }
-        let next = revision.checked_add(1).ok_or("publish selection changed")?;
+        let mut review = self.state.lock().unwrap();
+        let next = review.next(expected)?;
         let routes = &room.config.destinations;
         let enabled = selection(routes.iter().map(|d| d.id.as_str()), &ids)?;
         let changed = room
@@ -190,6 +202,9 @@ impl Controller {
             .iter()
             .zip(&enabled)
             .any(|(switch, &on)| on && !switch.enabled());
+        if adding && review.armed() {
+            return Err("publish selection changed");
+        }
         // Never make stopping a route depend on a working source.
         if adding
             && !confirmed(
@@ -201,10 +216,18 @@ impl Controller {
             return Err("publication review required");
         }
 
+        review.manual(&enabled);
+        Self::switch(room, &enabled);
+        review.revision = next;
+        Ok(json!({"publication_revision":next,"enabled_count":ids.len()}))
+    }
+
+    fn switch(room: &Room, enabled: &[bool]) {
+        let routes = &room.config.destinations;
         // No fallible work remains. First disarm removed routes. Unchanged
         // publishers retain their socket, retry counter and recording feed.
         for wanted in [false, true] {
-            for ((switch, d), &on) in room.switches.iter().zip(routes).zip(&enabled) {
+            for ((switch, d), &on) in room.switches.iter().zip(routes).zip(enabled) {
                 if on != wanted || switch.enabled() == on {
                     continue;
                 }
@@ -212,9 +235,9 @@ impl Controller {
                 monitor::report(json!({"destination":d.id,"enabled":on}));
             }
         }
-        *revision = next;
-        monitor::report(json!({"studio_publication":"changed","count":ids.len()}));
-        Ok(json!({"publication_revision":next,"enabled_count":ids.len()}))
+        monitor::report(
+            json!({"studio_publication":"changed","count":enabled.iter().filter(|&&on|on).count()}),
+        );
     }
 }
 

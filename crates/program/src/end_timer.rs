@@ -1,5 +1,6 @@
 //! Session-local countdown for stopping the whole programme. Values describe
 //! elapsed time, never a timezone or a machine-specific clock epoch.
+pub mod publication;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_HOURS: u32 = 999;

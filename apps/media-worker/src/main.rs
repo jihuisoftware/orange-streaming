@@ -301,6 +301,16 @@ enum Command {
     FinishQuestionInput {
         ticket: u64,
     },
+    SchedulePublication {
+        expected: u64,
+        targets: Vec<String>,
+        #[serde(default)]
+        permit: Option<publication::Permit>,
+        at: orange_program::scene::automation::Trigger,
+    },
+    CancelPublication {
+        expected: u64,
+    },
     PublishSelection {
         expected: u64,
         targets: Vec<String>,
@@ -1312,6 +1322,23 @@ fn control(
             Some(controller) => controller.snapshot(|| snapshot(room, preview, canvas, compare)),
             None => snapshot(room, preview, canvas, compare),
         },
+        Command::SchedulePublication {
+            expected,
+            targets,
+            permit,
+            at,
+        } => match &room.publication {
+            Some(controller) if !*stop.borrow() => controller
+                .schedule(room, expected, targets, permit, at)
+                .unwrap_or_else(|error| serde_json::json!({"error":error})),
+            _ => serde_json::json!({"error":"publication unavailable"}),
+        },
+        Command::CancelPublication { expected } => match &room.publication {
+            Some(controller) if !*stop.borrow() => controller
+                .cancel_schedule(expected)
+                .unwrap_or_else(|error| serde_json::json!({"error":error})),
+            _ => serde_json::json!({"error":"publication unavailable"}),
+        },
         Command::PublishSelection {
             expected,
             targets,
@@ -1431,7 +1458,11 @@ async fn management(
             if keep.is_some()
                 && let Some(cards) = &room.cards
             {
-                cards.detach();
+                if let Some(controller) = &room.publication {
+                    controller.detach_cards(cards);
+                } else {
+                    let _ = cards.detach();
+                }
             }
             if keep.is_some()
                 && let Some(s) = &room.scenes
@@ -2418,11 +2449,16 @@ async fn worker() -> io::Result<()> {
     };
     let slots = Arc::new(Semaphore::new(8));
     let admin_slots = Arc::new(Semaphore::new(8));
+    let mut publication_tick = tokio::time::interval(std::time::Duration::from_millis(100));
+    publication_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut health = tokio::time::interval(std::time::Duration::from_secs(1));
     let reason = loop {
         tokio::select! {
             _ = sample_clock.tick(), if resources.is_some() => {
                 if let Some(r) = &mut resources { r.sample(); }
+            }
+            _ = publication_tick.tick(), if room.publication.is_some() => {
+                if let Some(controller)=&room.publication{controller.tick(&room,&stopped);}
             }
             _ = health.tick(), if background.is_some() => {
                 if let Some(s)=&room.scenes{s.expire_preload(room.standby.frame().revision());}
@@ -2486,6 +2522,9 @@ async fn worker() -> io::Result<()> {
         }
     };
     keepalive.send_replace(true);
+    if let Some(controller) = &room.publication {
+        controller.finish_schedule();
+    }
     if let Some(mut sampler) = resources {
         sampler.sample();
     }

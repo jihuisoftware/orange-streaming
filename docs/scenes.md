@@ -100,6 +100,10 @@ The [team desk](team-multiview.md) shows multiple active schedules without switc
 
 The [opt-in overview](room-multiview.md) shows recent landscape and portrait programme pictures. Each room keeps its own session identity, scene version and standby revision. A hidden scene change invalidates an outstanding restore confirmation. External RTMP relays report status without decoding the upstream video.
 
+## Change the active destinations at a fixed time
+
+In a deferred session, [schedule a route change](timed-publishing.md) while the recorder continues. Check the permit against the original programme. If a scheduled scene change invalidates it, review the new picture before confirming another start.
+
 ## Start a whole playlist at a fixed time
 
 Prepare a holding scene and [schedule the first playlist entry](timed-playlist.md). After the first cut, verify the remaining transitions and repeat timing against the programme clock.

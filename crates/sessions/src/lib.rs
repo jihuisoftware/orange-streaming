@@ -387,6 +387,16 @@ impl Entry {
                     msg["sample_48k"].as_u64()? / 48
                 ),
             ))
+        } else if let Some(msg) = v.get("publication_schedule_event") {
+            let e: orange_program::end_timer::publication::Event =
+                serde_json::from_value(msg.clone()).ok()?;
+            if !e.valid() {
+                return None;
+            }
+            Some((
+                "publication_schedule".into(),
+                serde_json::to_string(&e).ok()?,
+            ))
         } else if let Some(msg) = v.get("playlist_event") {
             let e: orange_program::scene::playlist::Event =
                 serde_json::from_value(msg.clone()).ok()?;
@@ -1488,6 +1498,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
             {
                 row["connection"] = connection.into();
                 row["detail"] = format!("手动重连 · 原连接 {connection}").into();
+            }
+        } else if kind == "publication_schedule" {
+            if let Ok(item) =
+                serde_json::from_str::<orange_program::end_timer::publication::Event>(&detail)
+                && item.valid()
+            {
+                row["detail"] = item.description().into();
+                row["publication_schedule"] = serde_json::to_value(item)?;
+            } else {
+                row["detail"] = "定时推流记录不可读".into();
             }
         } else if kind == "playlist" {
             if let Ok(item) =

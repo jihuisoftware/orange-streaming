@@ -73,7 +73,7 @@ impl Trigger {
             None
         }
     }
-    pub(super) fn valid_fire(self, observed: u64, early: bool) -> bool {
+    pub(crate) fn valid_fire(self, observed: u64, early: bool) -> bool {
         let Some(target) = self.target_ms() else {
             return false;
         };

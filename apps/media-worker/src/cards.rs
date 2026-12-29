@@ -397,10 +397,15 @@ impl Controller {
             .and_then(|c| c.rotation.as_mut())
             .is_some_and(|r| r.revision == expected && r.clock.request(op))
     }
-    pub fn detach(&self) {
-        // Invalidate even a show request still being rasterized.
+    // Only an empty slot may carry a pending route approval across this
+    // revision. Return the exact pair from inside the same critical section.
+    pub fn detach(&self) -> Option<(u64, u64)> {
         let mut s = self.state.lock().unwrap();
+        let prior = s.revision;
+        let empty = s.current.is_none();
+        // Invalidate even a show request still being rasterized.
         s.remove("detached");
+        empty.then_some((prior, s.revision))
     }
     pub fn frame(&self, room: &Room, sample: u64, standby: crate::standby::Frame) -> Option<Frame> {
         // Read the scene before taking the card lock. A take in progress can

@@ -1,4 +1,5 @@
 mod automation;
+pub(crate) use automation::clock::Deadline;
 mod levels;
 mod media_cue;
 pub(crate) mod playlist;

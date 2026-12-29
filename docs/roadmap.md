@@ -368,6 +368,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Timed scene playlists](timed-playlist.md) can start a reviewed sequence at a fixed local time within a running studio or room session. Only the first visit uses the wall clock. Later entries follow the programme clock.
 
+[Timed publishing controls](timed-publishing.md) let a running studio recording enable or stop selected destinations at a reviewed local time. The worker checks for programme changes before starting a route. Stop actions are independent of input health.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

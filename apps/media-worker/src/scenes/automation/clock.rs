@@ -1,5 +1,5 @@
 //! Local civil time is resolved exactly once by the desk. Only a UTC instant
-//! crosses the process boundary. The worker makes the decision on a video tick.
+//! crosses the process boundary. Worker controls check the same clock limits.
 use super::{CHANGED, Phase, Trigger};
 use orange_program::scene::automation::CLOCK_GRACE_MS;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -10,13 +10,13 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-pub(in crate::scenes) struct Deadline {
+pub(crate) struct Deadline {
     target: u64,
     started: Instant,
     anchor: u64,
 }
 impl Deadline {
-    pub(in crate::scenes) fn arm(trigger: Trigger) -> Result<Option<Self>, &'static str> {
+    pub(crate) fn arm(trigger: Trigger) -> Result<Option<Self>, &'static str> {
         let Trigger::AtTime { .. } = trigger else {
             return Ok(None);
         };
@@ -32,13 +32,13 @@ impl Deadline {
         }))
     }
     #[cfg(test)]
-    pub(in crate::scenes) fn expire(&mut self) {
+    pub(crate) fn expire(&mut self) {
         self.target = 1;
     }
-    pub(in crate::scenes) fn remaining(&self) -> u64 {
+    pub(crate) fn remaining(&self) -> u64 {
         self.target.saturating_sub(now_ms())
     }
-    pub(in crate::scenes) fn poll(&self) -> Result<(u64, bool), Phase> {
+    pub(crate) fn poll(&self) -> Result<(u64, bool), Phase> {
         self.check(now_ms(), self.started.elapsed().as_millis() as u64)
     }
     fn check(&self, now: u64, elapsed: u64) -> Result<(u64, bool), Phase> {

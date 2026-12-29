@@ -2,6 +2,8 @@
 //! confirmations. Selecting a subset never modifies the frozen route list.
 use super::{Destination, Panel, Value, egui, json, watch, worker};
 use std::collections::BTreeSet;
+mod schedule;
+pub(super) use schedule::summary;
 
 impl Panel {
     pub(super) fn staged(&self) -> bool {
@@ -44,6 +46,7 @@ struct Review {
     context: Value,
     targets: BTreeSet<String>,
     stop_all: bool,
+    clock: Option<super::automation::clock::Picker>,
 }
 
 fn request(state: &Value, targets: &BTreeSet<String>) -> Value {
@@ -85,7 +88,8 @@ impl Desk {
             .filter(|r| r.data["enabled"] == true)
             .map(|r| r.id.to_owned())
             .collect();
-        let available = context.is_object() && !run.stopping();
+        let available =
+            context.is_object() && !run.stopping() && info["schedule"]["event"]["phase"] != "armed";
         if self.review.as_ref().is_some_and(|r| {
             r.revision != revision || !r.stop_all && (!available || r.context != *context)
         }) {
@@ -103,7 +107,8 @@ impl Desk {
             } else if s["card"]["id"].is_string() {
                 ui.weak("当前信息卡也会出现在新启用的目标上，请先核对节目监看。");
             }
-            if !available {
+            let scheduled = schedule::status(ui, s, run);
+            if !available && !scheduled {
                 ui.weak(if external {
                     "等待上游关键帧和新的画面。"
                 } else {
@@ -149,6 +154,7 @@ impl Desk {
                     context: context.clone(),
                     targets: active.clone(),
                     stop_all: false,
+                    clock: None,
                 });
             }
             if !active.is_empty() && ui.button("停止全部推流…").clicked() {
@@ -158,6 +164,7 @@ impl Desk {
                     context: Value::Null,
                     targets: BTreeSet::new(),
                     stop_all: true,
+                    clock: None,
                 });
             }
         });
@@ -255,7 +262,7 @@ impl Review {
     }
 
     fn confirm(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         active: &BTreeSet<String>,
         s: &Value,
@@ -267,6 +274,9 @@ impl Review {
             self.targets.difference(active).count(),
             active.difference(&self.targets).count()
         ));
+        if let Some(done) = self.timed(ui, active, s, run) {
+            return done;
+        }
         let label = if self.targets.is_empty() {
             "确认停止全部推流"
         } else if active.is_empty() {
