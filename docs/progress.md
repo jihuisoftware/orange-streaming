@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.176 Change recording folders during a show
+
+[Source 7554c03](https://github.com/jihuisoftware/orange-streaming/commit/7554c038d265bb4cb2aace1299d1e17cfa4782e1) · [Operator guide and regression steps](recording-relocation.md) · [Windows measurements and hashes](evidence/windows-0.2.176-recording-relocation.json)
+
+- Both local desks can probe a new directory, confirm within 30 seconds and start a new file at an eligible keyframe. The recorder retains its run, view, audio routing and rolling policy. A refused initial write keeps the keyframe available for the original file. Unit tests covered missing and aliased directories, a simulated reserve failure, a partial first write, cancellation, late AAC, pause and resume, and retention across directories.
+- At 25 fps in FLV and 30 fps in MP4, the folder change and a subsequent normal split produced six complete files. All 306 video and 522 audio packets matched the two local receivers in order. The largest AAC spacing deviation across 4 joins was 0.667 ms. The recording run, monitoring epoch, connection and bookmark associations stayed intact.
+- A controlled external encoder supplied a keyframe every 75 frames. The request was still pending at 1680 ms and the two files decoded to 75 and 35 frames. Four saved replay clips used the new locations and the private recording mix. The Windows room test retained both publishing connections. The independent studio test used recording only.
+- Windows x64 passed 979 default Rust tests (312 ignored), four Node tests and 46 additional integration executions. Formatting, strict Windows and macOS cross-target Clippy and the portable and node package checks passed. Regression coverage included injected storage pressure, prior-service upgrades, local room transfer, scene transitions and presenter recovery. The separate Pet Street application was excluded.
+- The Windows portable build, MSI and node ZIP are ready for local testing. Storage tests used disposable directories on one machine. File selection was supplied at the picker boundary. Physical drive changes, real disk exhaustion, public accounts, prolonged sessions, installation and native macOS execution remain pending.
+
 ## 2026-12-29 · 0.2.175 Directional cover and reveal transitions
 
 [Source b05b46a](https://github.com/jihuisoftware/orange-streaming/commit/b05b46aaf5b4eff0086610637eb723ac25d6e46e) · [Slides and verification](slide-transitions.md) · [Slide tour](../assets/templates/SlideTour.orange-playlist) · [Windows measurements and hashes](evidence/windows-0.2.175-slide-transitions.json)
