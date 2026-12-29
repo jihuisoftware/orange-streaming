@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Audience poll runoffs and repeats (0.2.181 development preview)
+
+[Source 9ff7620](https://github.com/jihuisoftware/orange-streaming/commit/9ff7620758ebdc3b0802155211b61dc6fea9b7eb) · [Operator guide](audience-polls.md#break-a-tie-or-repeat-a-question) · [Windows measurements and hashes](evidence/windows-0.2.181-poll-runoffs.json)
+
+- Operators can run a new vote among tied leaders or repeat the current choices. Each new prompt needs its own review and display confirmation. The original feed selection and scene links stay fixed. An unsuccessful start preserves the last closed counts while the source and session remain valid.
+- The Pet Street rehearsal tied options 2 and 4, continued to a runoff and repeated the reduced list. Choice 2 won the third round. The linked preview opened scene 4 while scene 1 stayed on air. All three prompts used distinct IDs and shared a single recording.
+- A Windows scene room counted two synthetic chat feeds in a real local programme. The runoff finished 1 to 2. Both RTMP receivers and the MP4 decoded 718 frames each, with matching prompt and result visibility checks, no reconnections and no private ballot data in the export.
+- Windows passed 1,116 default Rust tests, nine packaged cases, 14 Node tests, formatting and strict Clippy. The synthetic trial measured 25.04 fps and matched nine AV pairs. Both Mac targets passed cross-target Clippy for the affected crates. [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52630920041) were queued. Native Mac playback and real chat accounts remain unverified.
+- Run `target/portable-0.2.181-poll-runoffs/orange-streaming.exe` with its entire folder. The original beta installer is unchanged.
+
 ## 2026-12-30 · Planned recording directory changes (0.2.181 development preview)
 
 [Source fda59f1](https://github.com/jihuisoftware/orange-streaming/commit/fda59f18f066d45016bc5098ffd192816b0dbffe) · [Operator guide](recording-relocation.md#plan-a-one-time-move) · [Windows measurements](evidence/windows-0.2.181-planned-recording.json)

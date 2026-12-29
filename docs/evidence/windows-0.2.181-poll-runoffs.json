@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.181",
+  "build": "Audience poll runoff and repeat development preview",
+  "revision": "9ff7620758ebdc3b0802155211b61dc6fea9b7eb",
+  "system": "Windows x64",
+  "portable": "target/portable-0.2.181-poll-runoffs",
+  "sha256": {
+    "orange-media-worker.exe": "8f2bf6842c6f3d826a443a6545acbdc06776c7bc675eb1fe344783553372f2fc",
+    "orange-avatar-worker.exe": "187e7971b169ad1a7e47a510c1e6dd257acd6c80c6dfd87ea2cee6fc7292ce4e",
+    "orange-streaming.exe": "12da2a35a4095a6eb5f854f0b237e617ce57a2c7fd3748707b47b1118de59e02",
+    "orange-team-server.exe": "c9c0bce32d407cddcbde240952cd32e3e6517d09989c270c051818d0f14017cc",
+    "portable.json": "050d9df60aa31cb9a9892d903257ab523785e4e3a70db3a02e7b9bf6ce40b9c8",
+    "studio.md": "b90c7a93f7dd07cdb34382a5515da56a555adde68be6bf00ad04fe619fb64538"
+  },
+  "database_schema": 26,
+  "scope": "Local Pet Street rehearsal, synthetic chat feeds, local programme worker, loopback RTMP and MP4. No public platform session or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1116,
+      "failed": 0,
+      "ignored": 376,
+      "threads": 2
+    },
+    "node": 14,
+    "format_checked": true,
+    "documentation_paths": 273,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for the affected crates"
+    ],
+    "groups": {
+      "studio": {
+        "passed": 1,
+        "filters": [
+          "pet_street_runoff_and_repeat_keep_original_scene_links"
+        ]
+      },
+      "room": {
+        "passed": 1,
+        "filters": [
+          "room_runoff_recounts_both_chats_and_matches_both_canvases"
+        ]
+      },
+      "prior": {
+        "passed": 2,
+        "filters": [
+          "rehearse_a_poll_without_destinations_and_end_it_early",
+          "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts"
+        ]
+      },
+      "moderation": {
+        "passed": 3,
+        "filters": [
+          "room_graphics_two_feeds_moderation_and_poll",
+          "room_graphics_recording_only_product_lease_and_simulated_poll",
+          "room_rehearsal_withdraws_a_simulated_question_on_screen"
+        ]
+      },
+      "recording": {
+        "passed": 2,
+        "filters": [
+          "studio_arms_and_cancels_low_space_then_moves_while_detached",
+          "windows_room_plans_one_timed_recording_move"
+        ]
+      }
+    },
+    "additional": 9
+  },
+  "method": {
+    "studio": "Use the installed Pet Street template. Tie first-round options 2 and 4, follow with a tied runoff and then repeat the two choices. The winner is new number 2. Verify three distinct question IDs, zero old votes, original linked preview 4 and unchanged on-air scene 1. Confirm results separately.",
+    "room": "Send independent YouTube and Twitch fixtures to a scene room using two RTMP receivers and a local MP4. Tie options 2 and 4 and approve a runoff. Reuse voting accounts with new messages. Exercise moderation and the late-page interval. Inspect rendered card pixels in all three files, programme continuity, and session history without voter IDs or choice labels.",
+    "inbox": "Check changed connections, late pages, replayed messages, ignored accounts on excluded channels, zero votes, malformed mappings, failure recovery and repeated ties."
+  },
+  "studio": {
+    "aggregate": {
+      "choices": 2,
+      "continuation": {
+        "kind": "repeat",
+        "originals": [
+          2,
+          4
+        ],
+        "round": 3
+      },
+      "counts": [
+        1,
+        2
+      ],
+      "inputs": 0
+    },
+    "one_recording": true,
+    "preview": 4,
+    "programme": 1,
+    "starts_48k": [
+      67200,
+      90240,
+      115200
+    ],
+    "unique_ids": true
+  },
+  "room": {
+    "counts": [
+      1,
+      2
+    ],
+    "events": 8,
+    "first_hidden_sample": 240000,
+    "inputs": 2,
+    "outputs": [
+      {
+        "frames": 718,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            272,
+            24
+          ],
+          [
+            269,
+            25
+          ],
+          [
+            203,
+            32
+          ],
+          [
+            201,
+            32
+          ],
+          [
+            196,
+            60
+          ],
+          [
+            206,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 718,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            272,
+            24
+          ],
+          [
+            269,
+            25
+          ],
+          [
+            203,
+            32
+          ],
+          [
+            201,
+            32
+          ],
+          [
+            196,
+            60
+          ],
+          [
+            206,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 718,
+        "origin_48k": 0,
+        "portrait": true,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            245,
+            49
+          ],
+          [
+            245,
+            49
+          ],
+          [
+            168,
+            60
+          ],
+          [
+            168,
+            60
+          ],
+          [
+            196,
+            81
+          ],
+          [
+            195,
+            80
+          ]
+        ]
+      }
+    ],
+    "poll": {
+      "choices": 2,
+      "continuation": {
+        "kind": "runoff",
+        "originals": [
+          2,
+          4
+        ],
+        "round": 2
+      },
+      "counts": [
+        1,
+        2
+      ],
+      "inputs": 2
+    },
+    "recording_first": true,
+    "redacted": true,
+    "scene_version_unchanged": true,
+    "start_samples": [
+      61440,
+      731520,
+      1157760
+    ]
+  },
+  "trial": {
+    "mean_fps": 25.036698084811718,
+    "fps_samples": [
+      25.349755945224636,
+      24.93727555852544,
+      24.890846458228808,
+      25.278827902420225,
+      24.67226839006738,
+      25.280661528793555,
+      24.748770283102175,
+      25.283196107165743,
+      24.888680589777493
+    ],
+    "sample_count": 9,
+    "recording_ms": 10112,
+    "capture_wall_ms": 10126,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 1,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 22517,
+      "inputs_us": 73184,
+      "composition_us": 162495,
+      "publish_us": 1282136
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2844,
+      "composition_us": 3149,
+      "publish_us": 16523
+    }
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52630920041"
+}
