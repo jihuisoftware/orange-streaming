@@ -326,6 +326,8 @@
 
 **0.2.174** · [Backup voice](backup-voice.md) lets a local operator preload one approved recording, play it on demand or use it once if speech synthesis fails before a local answer or announcement begins. Human takeover interrupts playback.
 
+**Local comment review** · [Manual drafting during model failure](draft-recovery.md) preserves the active viewer question and approved material choices when generation fails or the operator stops it. The original review deadline and withdrawal rules stay in effect.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

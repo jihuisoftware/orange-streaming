@@ -539,7 +539,11 @@ impl Live {
             }
         }
         if let Some((_, generation, text)) = &mut self.review {
-            ui.strong(if cue["manual"] == true {
+            ui.strong(if cue["draft_recovery"] == "model_error" {
+                "模型未能生成回答 · 请人工拟答或丢弃"
+            } else if cue["draft_recovery"] == "operator" {
+                "已停止生成 · 请人工拟答或丢弃"
+            } else if cue["manual"] == true {
                 "人工拟答 · 不调用模型"
             } else {
                 "回答草稿 · 核对后再播"

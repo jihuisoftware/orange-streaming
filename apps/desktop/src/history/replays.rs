@@ -193,10 +193,12 @@ impl Panel {
         } else {
             "未记录批准"
         };
-        let method = if a.manual {
-            "人工拟答"
-        } else {
-            "模型拟答"
+        use orange_sessions::DraftRecovery;
+        let method = match a.recovery {
+            Some(DraftRecovery::Operator) => "生成中转人工拟答",
+            Some(DraftRecovery::ModelError) => "模型故障转人工拟答",
+            None if a.manual => "人工拟答",
+            None => "模型拟答",
         };
         ui.separator();
         ui.label(format!(

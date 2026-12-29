@@ -226,6 +226,10 @@ enum Command {
     ViewerCheck {
         check: orange_program::viewing::Check,
     },
+    TakeDraft {
+        generation: u64,
+        comment: live_voice::Selection,
+    },
     Review {
         generation: u64,
         text: Option<String>,
@@ -544,7 +548,8 @@ fn control(
 ) -> serde_json::Value {
     let standby_permit = if matches!(
         cmd,
-        Command::PrepareAnswer { .. }
+        Command::TakeDraft { .. }
+            | Command::PrepareAnswer { .. }
             | Command::Ask { .. }
             | Command::Speak { .. }
             | Command::Review { .. }
@@ -570,7 +575,8 @@ fn control(
     };
     let _permit = if matches!(
         cmd,
-        Command::PrepareAnswer { .. }
+        Command::TakeDraft { .. }
+            | Command::PrepareAnswer { .. }
             | Command::Ask { .. }
             | Command::Speak { .. }
             | Command::Review { .. }
@@ -590,7 +596,10 @@ fn control(
     };
     if matches!(
         cmd,
-        Command::Speak { .. } | Command::Ask { .. } | Command::PrepareAnswer { .. }
+        Command::Speak { .. }
+            | Command::Ask { .. }
+            | Command::PrepareAnswer { .. }
+            | Command::TakeDraft { .. }
     ) && room.voice.is_some()
         && (!monitor::accepts_native_cues()
             || room.scenes.as_ref().is_some_and(|s| !s.host_ready()))
@@ -948,6 +957,19 @@ fn control(
         }
         Command::ViewerCheck { .. } => {
             serde_json::json!({"error":"use authenticated session management"})
+        }
+        Command::TakeDraft {
+            generation,
+            comment,
+        } => {
+            let result = check_comment(room, comment).and_then(|()| {
+                let voice = room.voice.as_ref().ok_or("voice unavailable")?;
+                voice.take_draft(generation, comment)
+            });
+            match result {
+                Ok(()) => serde_json::json!({"draft_taken": generation}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
         }
         Command::Review { generation, text } => match room
             .voice

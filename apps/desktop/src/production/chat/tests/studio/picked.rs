@@ -5,15 +5,23 @@ use super::*;
 #[test]
 #[ignore = "Packaged workers, synthetic chat, local speech and FFmpeg receivers"]
 fn explicit_sources_to_operator_review_and_archive() {
-    exercise_sources(false)
+    exercise_sources(false, false)
 }
 #[test]
 #[ignore = "Packaged workers, synthetic chat, local Ollama, speech and FFmpeg receivers"]
 fn explicit_sources_to_model_review_and_archive() {
-    exercise_sources(true)
+    exercise_sources(true, false)
 }
 
-fn exercise_sources(model: bool) {
+#[test]
+#[ignore = "local draft fixture, packaged workers, synthetic comments and two receivers"]
+fn failed_comment_model_keeps_question_for_manual_review() {
+    exercise_sources(true, true)
+}
+
+fn exercise_sources(model: bool, recover: bool) {
+    use crate::production::chat::draft_fixture;
+    let server = recover.then(|| draft_fixture::Server::start(false));
     let library = json!({"cards":[
         {"kind":"product","code":"DRAFT","title":"未审核商品","facts":"内部草稿","approved":false},
         {"kind":"product","code":"OLD","title":"琥珀杯","facts":"琥珀杯售价 78 元。","aliases":"这个","approved":true},
@@ -21,7 +29,9 @@ fn exercise_sources(model: bool) {
         {"kind":"knowledge","code":"SHIP","title":"配送说明","facts":"本店提供自提服务。","approved":true}
     ]});
     let (dir, editor, mut panel, asset) = with_materials(
-        if model {
+        if recover {
+            "chosen-recovery"
+        } else if model {
             "chosen-model"
         } else {
             "chosen-manual"
@@ -42,12 +52,14 @@ fn exercise_sources(model: bool) {
         Canvas::Portrait,
         "twitch",
     );
-    let local = if model {
+    let local = if recover {
+        draft_fixture::MODEL.into()
+    } else if model {
         std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap()
     } else {
         String::new()
     };
-    let warm = if model {
+    let warm = if model && !recover {
         panel.speaker.warm_test(&local).as_millis()
     } else {
         0
@@ -125,7 +137,24 @@ fn exercise_sources(model: bool) {
     let draft_ms = start.elapsed().as_millis();
     assert_eq!(pending["cue"]["picked_slots"], json!([1, 2]));
     assert_eq!(pending["cue"]["comment"]["target"], target);
-    if model {
+    if let Some(server) = &server {
+        server.wait();
+        assert_eq!(pending["cue"]["draft_recovery"], "model_error");
+        assert_eq!(pending["cue"]["draft"], "");
+        assert_eq!(pending["cue"]["material_refs"], json!(["CUP", "SHIP"]));
+        assert!(!pending["cue"].to_string().contains("private-fixture-error"));
+        assert_eq!(pending["dialogue_memory"]["turns"], 0);
+        let duplicate = json!({"command":"take_draft","generation":pending["cue"]["generation"],
+            "host_revision":host,"comment":pending["cue"]["comment"]});
+        assert!(
+            panel
+                .active
+                .as_ref()
+                .unwrap()
+                .fixture_command(duplicate)
+                .is_err()
+        );
+    } else if model {
         assert_eq!(pending["cue"]["material_refs"], json!(["CUP", "SHIP"]));
         let reply = pending["cue"]["draft"].as_str().unwrap();
         assert!(
@@ -155,7 +184,10 @@ fn exercise_sources(model: bool) {
     for excluded in ["未审核商品", "琥珀杯售价 78 元。", "only-private-token"] {
         assert!(!shown.iter().any(|s| s.contains(excluded)));
     }
-    if !model {
+    if !model || recover {
+        if recover {
+            assert!(shown.iter().any(|s| s.contains("模型未能生成回答")));
+        }
         click(&ctx, &mut panel, "填入话术");
     }
     thread::sleep(Duration::from_millis(420));
@@ -190,6 +222,10 @@ fn exercise_sources(model: bool) {
     assert_eq!(log.answers.len(), 1);
     let entry = &log.answers[0];
     assert_eq!(entry.manual, !model);
+    assert_eq!(
+        entry.recovery,
+        recover.then_some(orange_sessions::DraftRecovery::ModelError)
+    );
     assert_eq!(entry.picked_slots, [1, 2]);
     assert_eq!(log.rundown.materials.cards[1].code, "CUP");
     assert_eq!(entry.state, "finished");
@@ -199,6 +235,11 @@ fn exercise_sources(model: bool) {
     orange_sessions::export(&root, 1, &session, &mut raw).unwrap();
     let diag = String::from_utf8(raw).unwrap();
     check_private(&diag);
+    if let Some(server) = server {
+        server.wait();
+        assert!(diag.contains("model_error_to_operator"));
+        assert!(!diag.contains("private-fixture-error"));
+    }
     for word in [
         question,
         "CUP",
@@ -211,7 +252,7 @@ fn exercise_sources(model: bool) {
     }
     println!(
         "Chosen answer evidence {}",
-        json!({"method":if model{"model"}else{"operator"},"selected_count":entry.picked_slots.len(),
+        json!({"method":if recover {"model_error_to_operator"}else if model{"model"}else{"operator"},"selected_count":entry.picked_slots.len(),
         "warm_ms":warm,"draft_ms":draft_ms,"target":target,"voice_at_48k":at,"outputs":outputs,
         "stale_material_denied":true,"conflicting_alias_excluded":true,"original_and_facts_displayed":true,"approval_required":true,"redaction_checked":true,"memory_turns":0})
     );

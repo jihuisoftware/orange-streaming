@@ -3,6 +3,8 @@
 mod answers;
 pub(crate) mod cards;
 mod collector;
+#[cfg(test)]
+pub(crate) mod draft_fixture;
 mod inbox;
 mod panel;
 #[cfg(windows)]

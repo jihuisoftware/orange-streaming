@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 use crate::apple_speech as orange_voice;
 pub(crate) mod backup;
+mod draft;
 mod release;
 mod timing;
 use crate::monitor;
@@ -687,38 +688,49 @@ fn prepare(
                     !review,
                 )
             };
-            monitor::report(json!({"cue":{"generation":id,"material_refs":references}}));
-            loop {
-                if cancelled() {
-                    dialogue.cancel();
+            let local = matches!(origin, Origin::Studio(_));
+            monitor::report(
+                json!({"cue":{"generation":id,"material_refs":references,"draft_control":local}}),
+            );
+            if let Origin::Studio(tag) = origin {
+                let Some(text) = draft::wait(id, tag, state, dialogue, cancelled)? else {
                     return Ok(());
-                }
-                match dialogue.poll() {
-                    Some(Reply::Clause(text)) if !review => synthesize(text)?,
-                    Some(Reply::Clause(_)) => return Err("unexpected unreviewed stream".into()),
-                    Some(Reply::Answer(full)) if review => {
-                        {
-                            let mut s = state.lock().expect("live voice");
-                            let Some(t) = s.turn.as_mut().filter(|t| t.id == id) else {
+                };
+                synthesize(text.clone())?;
+                text
+            } else {
+                loop {
+                    if cancelled() {
+                        dialogue.cancel();
+                        return Ok(());
+                    }
+                    match dialogue.poll() {
+                        Some(Reply::Clause(text)) if !review => synthesize(text)?,
+                        Some(Reply::Clause(_)) => return Err("unexpected unreviewed stream".into()),
+                        Some(Reply::Answer(full)) if review => {
+                            {
+                                let mut s = state.lock().expect("live voice");
+                                let Some(t) = s.turn.as_mut().filter(|t| t.id == id) else {
+                                    return Ok(());
+                                };
+                                t.draft_ready = true;
+                                monitor::report(
+                                    json!({"cue":{"generation":id,"state":"awaiting_review","draft":full}}),
+                                );
+                            }
+                            let Some(reviewed) = approved_text(id, state, cancelled) else {
                                 return Ok(());
                             };
-                            t.draft_ready = true;
-                            monitor::report(
-                                json!({"cue":{"generation":id,"state":"awaiting_review","draft":full}}),
-                            );
+                            synthesize(reviewed.clone())?;
+                            break reviewed;
                         }
-                        let Some(reviewed) = approved_text(id, state, cancelled) else {
-                            return Ok(());
-                        };
-                        synthesize(reviewed.clone())?;
-                        break reviewed;
+                        Some(Reply::Answer(full)) => break full,
+                        Some(Reply::Error(e)) => return Err(e),
+                        Some(Reply::Models(_) | Reply::Warmed(_)) => {
+                            return Err("unexpected model status".into());
+                        }
+                        None => std::thread::sleep(Duration::from_millis(10)),
                     }
-                    Some(Reply::Answer(full)) => break full,
-                    Some(Reply::Error(e)) => return Err(e),
-                    Some(Reply::Models(_) | Reply::Warmed(_)) => {
-                        return Err("unexpected model status".into());
-                    }
-                    None => std::thread::sleep(Duration::from_millis(10)),
                 }
             }
         }

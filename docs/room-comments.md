@@ -16,7 +16,7 @@ Reading and sorting a comment does not request a response. From 0.2.159 a [Windo
 Bring the full-screen presenter or an avatar layer on air. Wait for the presenter to finish any current answer and for the selected stream connection to be healthy.
 
 - **人工拟答** opens a blank answer. Write the line or choose an approved script from the room. This path needs a speech voice and no language model.
-- **生成待审回答** sends the selected question to the local model. The operator can choose the model warmed in the room controls. A viewer question does not inherit the operator's conversation or update it.
+- **生成待审回答** sends the selected question to the local model. The operator can choose the model warmed in the room controls. A viewer question does not inherit the operator's conversation or update it. [Switch to manual drafting](draft-recovery.md) while generation is pending. If the model reports an error, review starts with a blank answer.
 - **指定资料…** binds one to three approved entries to this question. Check the facts before approving. If a reopened room has different material, the desk cannot offer its new catalogue for this broadcast. Existing automatic matching still uses the copy frozen at launch.
 
 Check the target, selection number, original comment and proposed text. Choose **批准并播出** or discard the answer. Approval is required even if operator questions can play immediately. The reply can reach all active outputs and recordings. The app does not post a message to the platform.

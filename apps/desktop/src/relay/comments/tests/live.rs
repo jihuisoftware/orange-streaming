@@ -128,6 +128,20 @@ impl Desk {
     }
 }
 fn exercise(model: Option<&str>, ordinary: bool) -> Value {
+    exercise_inner(model, ordinary, false)
+}
+
+#[test]
+#[ignore = "local draft fixture, packaged Windows room, synthetic comments, speech and FFmpeg"]
+fn operator_takes_pending_model_draft_without_losing_the_selection() {
+    use crate::production::chat::draft_fixture;
+    let result = exercise_inner(Some(draft_fixture::MODEL), false, true);
+    eprintln!("Room draft recovery evidence {result}");
+}
+
+fn exercise_inner(model: Option<&str>, ordinary: bool, take: bool) -> Value {
+    use crate::production::chat::draft_fixture;
+    let fixture = take.then(|| draft_fixture::Server::start(true));
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
     let is_model = model.is_some();
@@ -148,7 +162,7 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
         ingest_key: "local".into(),
     };
     let model = model.unwrap_or("");
-    if is_model {
+    if is_model && !take {
         crate::production::host::RoomModel::for_room(model).warm_test(model);
     }
     let id = crate::secrets::token().unwrap();
@@ -338,7 +352,37 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
             "按指定资料人工拟答"
         },
     );
+    if let Some(server) = &fixture {
+        server.wait();
+        let pending = run.wait(|s| s.cue["state"] == "thinking" && s.cue["draft_control"] == true);
+        let until = Instant::now() + Duration::from_secs(2);
+        loop {
+            desk.panel.poll(Some(&pending), &catalog);
+            if desk
+                .panel
+                .active
+                .as_ref()
+                .unwrap()
+                .control
+                .accepted
+                .is_some_and(|(n, g)| n == 2 && pending.cue["generation"] == g)
+            {
+                break;
+            }
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(10));
+        }
+        let wrong = json!({"command":"take_draft","generation":pending.cue["generation"].as_u64().unwrap()+1,
+            "comment":pending.cue["comment"]});
+        assert!(!desk.panel.active.as_mut().unwrap().control.send(wrong));
+        desk.click(&run, "停止生成，转人工拟答");
+    }
     let mut second = desk.waiting(&run, 2);
+    if take {
+        assert_eq!(second.cue["draft_recovery"], "operator");
+        assert_eq!(second.cue["draft"], "");
+        assert!(!second.cue.to_string().contains("late-fixture-answer"));
+    }
     assert_eq!(second.cue["comment"]["target"], 2);
     assert_eq!(second.cue["picked_slots"], json!([0]));
     assert_eq!(second.cue["manual"] == true, !is_model);
@@ -364,7 +408,7 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
     assert!(!desk.can_approve(&second));
     desk.click(
         &run,
-        if is_model {
+        if is_model && !take {
             "替换为话术"
         } else {
             "填入话术"
@@ -454,6 +498,11 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
     assert_eq!(log.lost, 0);
     let rows=log.answers.iter().rev().map(|r|json!({"number":r.number,"destination":r.destination,"manual":r.manual,"state":r.state,"picks":r.picked_slots})).collect::<Vec<_>>();
     assert_eq!(rows.len(), 4);
+    let answered = log.answers.iter().find(|a| a.number == 2).unwrap();
+    assert_eq!(
+        answered.recovery,
+        take.then_some(orange_sessions::DraftRecovery::Operator)
+    );
     assert_eq!(rows[3]["state"], "cancelled");
     assert_eq!(rows[3]["destination"], "output-1");
     assert_eq!(rows[0]["state"], "cancelled");
@@ -481,7 +530,11 @@ fn exercise(model: Option<&str>, ordinary: bool) -> Value {
         .iter()
         .all(|word| !text.contains(word))
     );
-    json!({"actor":actor,"model":is_model,"outputs":outputs,"receipts":rows,"answer_48k":answer,
+    if let Some(server) = fixture {
+        server.wait();
+        assert!(text.contains("model_to_operator") && !text.contains("late-fixture-answer"));
+    }
+    json!({"actor":actor,"model":is_model,"manual_takeover":take,"outputs":outputs,"receipts":rows,"answer_48k":answer,
         "duplicate_filtered":true,"late_removal_safe":true,"withdrawn":true,"other_link_blocked":true,"reconnected_desk":true,"catalog_checked":true,
         "no_conversation_memory":true,"redacted":true,"connections_kept_through_reply":true,"disabled_lane_cancelled":true,"healthy_lane_kept":true,"other_desk_blocked":true})
 }

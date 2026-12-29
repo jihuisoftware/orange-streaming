@@ -119,6 +119,33 @@ fn choices(
         });
 }
 impl Desk {
+    pub(super) fn take_draft(&self, s: &Value) -> Option<Value> {
+        let cue = &s["cue"];
+        let local = self.answer.as_ref()?;
+        if self.busy()
+            || s["source"] != "publishing"
+            || s["handoff"]["human"] != false
+            || s["handoff"]["pending"] != false
+            || s["standby"]["active"] != false
+            || s["standby"]["pending"] != false
+            || s["standby"]["fallback"] == true
+            || cue["state"] != "thinking"
+            || cue["draft_control"] != true
+            || local.mode != AnswerMode::Model
+            || !local.matches(cue)
+            || !self.reviewable(cue)
+            || connection(s, local.row.target) != Some(local.link)
+        {
+            return None;
+        }
+        let generation = cue["generation"].as_u64()?;
+        let host = s["handoff"]["revision"].as_u64()?;
+        Some(
+            serde_json::json!({"command":"take_draft","generation":generation,
+            "host_revision":host,"comment":cue["comment"]}),
+        )
+    }
+
     pub(crate) fn bind_materials(&mut self, cards: &[Card]) {
         self.picking = None;
         self.answer = None;
@@ -197,7 +224,7 @@ impl Desk {
                 cards: cards.into_iter().cloned().collect(),
             };
             choices(ui, text, &subset, &local.matches, local.number);
-        } else if cue["manual"] == true {
+        } else if cue["manual"] == true || cue["draft_recovery"].is_string() {
             ui.weak("直接写答复，或填入已审核的房间资料。只播报下方核对后的内容。");
             choices(ui, text, &self.library, &local.matches, local.number);
         }

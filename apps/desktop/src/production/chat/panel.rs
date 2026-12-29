@@ -51,6 +51,17 @@ impl Desk {
                     return;
                 }
                 if let Some(host) = speaker {
+                    if let Some(cmd) = self.take_draft(s) {
+                        ui.label(format!("选答 #{} 正在生成。转人工后将放弃模型回答，审核时间不重置。",self.number));
+                        if ui.button("停止生成，转人工拟答").clicked() {
+                            self.note = if send(cmd) {
+                                "已请求停止生成，请在主持区核对本条选答。"
+                            } else {
+                                "暂时无法转人工，请核对连接与选答状态。"
+                            }.into();
+                            return;
+                        }
+                    }
                     if let Some((name, age)) = host.warmed {
                         ui.horizontal_wrapped(|ui| {
                             ui.weak(format!(

@@ -22,13 +22,43 @@ pub(super) const SCHEMA: &str = "
         session TEXT NOT NULL,generation INTEGER NOT NULL,
         PRIMARY KEY(session,generation),
         FOREIGN KEY(session,generation) REFERENCES studio_answers(session,generation)
+    );
+    CREATE TABLE IF NOT EXISTS answer_recoveries(
+        session TEXT NOT NULL,generation INTEGER NOT NULL,
+        reason TEXT NOT NULL CHECK(reason IN ('operator','model_error')),
+        PRIMARY KEY(session,generation),
+        FOREIGN KEY(session,generation) REFERENCES studio_answers(session,generation)
     );";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftRecovery {
+    Operator,
+    ModelError,
+}
+
+impl DraftRecovery {
+    fn parse(reason: &str) -> Option<Self> {
+        match reason {
+            "operator" => Some(Self::Operator),
+            "model_error" => Some(Self::ModelError),
+            _ => None,
+        }
+    }
+
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Operator => "operator",
+            Self::ModelError => "model_error",
+        }
+    }
+}
 
 pub(super) struct Update {
     generation: i64,
     state: &'static str,
     origin: Option<(i64, String, i64)>,
     manual: bool,
+    recovery: Option<DraftRecovery>,
     slots: Vec<u8>,
     programme: Option<replay::Programme>,
 }
@@ -81,6 +111,9 @@ impl Update {
         Some(Self {
             slots: slots(&cue["picked_slots"]),
             manual,
+            recovery: cue["draft_recovery"]
+                .as_str()
+                .and_then(DraftRecovery::parse),
             programme,
             generation,
             state,
@@ -110,6 +143,24 @@ impl Update {
                 )?;
             }
         } else {
+            // A recovery is a change of drafting method on an existing model
+            // selection. Late events cannot reclassify an approved/closed turn.
+            if self.state == "awaiting_review"
+                && let Some(reason) = self.recovery
+            {
+                let changed = tx.execute(
+                    "UPDATE studio_answers SET state='awaiting_review',last_update=?3
+                     WHERE session=?1 AND generation=?2 AND state='thinking' AND approved IS NULL",
+                    params![session, self.generation, at],
+                )?;
+                if changed == 1 {
+                    tx.execute(
+                        "INSERT INTO answer_recoveries(session,generation,reason) VALUES(?1,?2,?3)",
+                        params![session, self.generation, reason.reason()],
+                    )?;
+                }
+                return Ok(());
+            }
             let changed=tx.execute("UPDATE studio_answers SET state=?3,last_update=?4,approved=CASE WHEN ?3='approved' THEN COALESCE(approved,?4) ELSE approved END
                 WHERE session=?1 AND generation=?2 AND state NOT IN ('finished','rejected','expired','failed','cancelled')",
                 params![session,self.generation,self.state,at])?;
@@ -126,7 +177,9 @@ impl Update {
 pub struct Answer {
     /// Positions in the session's immutable, published notebook.
     pub picked_slots: Vec<u8>,
+    /// The original selection used the manual path without calling a model.
     pub manual: bool,
+    pub recovery: Option<DraftRecovery>,
     pub number: i64,
     pub destination: String,
     pub connection: i64,
@@ -148,10 +201,11 @@ fn each(
 ) -> super::Result<()> {
     let mut query = tx.prepare(
         "SELECT a.number,a.destination,a.connection,a.generation,a.state,a.selected,a.approved,a.last_update,
-            t.start_sample,t.samples,p.loopback,m.generation IS NOT NULL,b.slots
+            t.start_sample,t.samples,p.loopback,m.generation IS NOT NULL,b.slots,recovery.reason
         FROM studio_answers a LEFT JOIN answer_programme t ON t.session=a.session AND t.generation=a.generation
         LEFT JOIN progress_sources p ON p.session=a.session AND p.id=a.destination
         LEFT JOIN manual_answers m ON m.session=a.session AND m.generation=a.generation
+        LEFT JOIN answer_recoveries recovery ON recovery.session=a.session AND recovery.generation=a.generation
         LEFT JOIN answer_sources b ON b.session=a.session AND b.generation=a.generation
         WHERE a.session=?1 ORDER BY a.number DESC LIMIT ?2 OFFSET ?3",
     )?;
@@ -177,6 +231,10 @@ fn each(
             },
             loopback: r.get(10)?,
             manual: r.get(11)?,
+            recovery: r
+                .get::<_, Option<String>>(13)?
+                .as_deref()
+                .and_then(DraftRecovery::parse),
             picked_slots: r
                 .get::<_, Option<String>>(12)?
                 .and_then(|data| serde_json::from_str(&data).ok())
@@ -217,7 +275,12 @@ pub(super) fn export(
         writeln!(
             out,
             "{}",
-            serde_json::json!({"type":"studio_answer","number":r.number,"method":if r.manual {"operator"}else{"model"},
+            serde_json::json!({"type":"studio_answer","number":r.number,"method":match r.recovery {
+                Some(DraftRecovery::Operator) => "model_to_operator",
+                Some(DraftRecovery::ModelError) => "model_error_to_operator",
+                None if r.manual => "operator",
+                None => "model",
+            },
             "destination":aliases.get(&r.destination),"connection":r.connection,"generation":r.generation,"state":r.state,
             "programme":r.programme,"selected_ms":r.selected_ms,"approved_ms":r.approved_ms,"last_update_ms":r.updated_ms})
         )?;

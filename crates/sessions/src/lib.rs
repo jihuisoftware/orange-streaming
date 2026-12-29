@@ -11,7 +11,7 @@ mod video_input;
 pub use video_input::CaptureSummary;
 pub mod profile;
 pub mod storage;
-pub use answers::{Answer, PAGE_SIZE as ANSWER_PAGE_SIZE, replay};
+pub use answers::{Answer, DraftRecovery, PAGE_SIZE as ANSWER_PAGE_SIZE, replay};
 pub mod timeline;
 pub mod trial;
 use orange_program::{recording::Run as RecordingRun, rundown::Rundown};

@@ -258,7 +258,10 @@ impl Connection {
                 Some("dictation changed" | "scene changed") => "场景或问答状态已变化，请核对后再试",
                 Some("comment destination changed") => "选答的推流连接已变化，请重新选择评论",
                 Some(
-                    "stale answer" | "answer not awaiting review" | "review already committed",
+                    "stale answer"
+                    | "answer not awaiting review"
+                    | "review already committed"
+                    | "draft no longer pending",
                 ) => "审核已超时或状态已变化，请核对当前回答",
                 Some("voice busy" | "selection is stale or voice busy") => {
                     "正在处理另一轮问答，请等待或先打断角色"

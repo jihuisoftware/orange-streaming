@@ -79,6 +79,70 @@ fn click(
 }
 
 #[test]
+fn draft_recovery_keeps_one_selection_and_ignores_late_transitions() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = Launch {
+        id: "c".repeat(32),
+        room_id: 1,
+        revision: 1,
+        title: "test".into(),
+        actor_key: "scene".into(),
+    };
+    let mut target = Target::new(
+        "target-1".into(),
+        "127.0.0.1".into(),
+        "rtmp://127.0.0.1/live",
+        "demo",
+    );
+    target.platform = Platform::Twitch;
+    let mut log = Journal::begin_programme(
+        dir.path(),
+        &spec,
+        "scene",
+        "",
+        &Default::default(),
+        &[target],
+    )
+    .unwrap();
+    let reporter = log.reporter();
+    for generation in 1..=3 {
+        reporter.observe(&json!({"cue":{"state":"thinking","generation":generation,
+            "comment":{"target":1,"connection":3,"number":generation}}}));
+        if generation < 3 {
+            let reason = if generation == 1 {
+                "operator"
+            } else {
+                "model_error"
+            };
+            reporter.observe(&json!({"cue":{"state":"awaiting_review","generation":generation,"draft_recovery":reason,"draft":"private"}}));
+        }
+        reporter.observe(&json!({"cue":{"state":"cancelled","generation":generation}}));
+        reporter.observe(&json!({"cue":{"state":"awaiting_review","generation":generation,"draft_recovery":"operator"}}));
+    }
+    log.close("operator_stop").unwrap();
+    let record = orange_sessions::record(dir.path(), 1, &spec.id).unwrap();
+    assert_eq!(record.answers.len(), 3);
+    assert!(
+        record
+            .answers
+            .iter()
+            .all(|a| a.state == "cancelled" && !a.manual && a.programme.is_none())
+    );
+    use orange_sessions::DraftRecovery;
+    assert_eq!(record.answers[0].recovery, None);
+    assert_eq!(record.answers[1].recovery, Some(DraftRecovery::ModelError));
+    assert_eq!(record.answers[2].recovery, Some(DraftRecovery::Operator));
+    let mut diag = vec![];
+    orange_sessions::export(dir.path(), 1, &spec.id, &mut diag).unwrap();
+    let text = String::from_utf8(diag).unwrap();
+    assert!(
+        text.contains("model_error_to_operator")
+            && text.contains("model_to_operator")
+            && !text.contains("private")
+    );
+}
+
+#[test]
 fn source_history_uses_the_frozen_notebook_and_keeps_the_first_binding() {
     use orange_program::{materials::Card, rundown::Rundown};
     let dir = tempfile::tempdir().unwrap();

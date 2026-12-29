@@ -32,10 +32,14 @@ impl Drop for Session {
 // a slow selection. Only the matching local acknowledgement can authorize
 // review or withdrawal, even if another desk used the same sequence number.
 type Ack = (u64, u64);
+enum ControlReply {
+    Selection(Result<Ack, &'static str>),
+    Redirect(Ack, bool),
+}
 struct Control {
     graphics: Option<graphics::Graphics>,
     commands: mpsc::SyncSender<Value>,
-    replies: mpsc::Receiver<Result<Ack, &'static str>>,
+    replies: mpsc::Receiver<ControlReply>,
     accepted: Option<Ack>,
     error: Option<&'static str>,
 }
@@ -50,6 +54,23 @@ impl Control {
             for mut cmd in requests {
                 let kind = cmd["command"].as_str().unwrap_or_default();
                 let withdrawal = kind == "withdraw_comment";
+                if kind == "take_draft" {
+                    // Losing a race to model completion must not revoke our
+                    // ownership of the resulting review or its withdrawal.
+                    if let Some((n, g)) = owner
+                        && cmd["comment"]["number"] == n
+                        && cmd["generation"] == g
+                        && cmd["comment"]["room_output"] == true
+                    {
+                        cmd["session_id"] = session.clone().into();
+                        let confirmed = request(address, &token, cmd)
+                            .ok()
+                            .flatten()
+                            .is_some_and(|response| response["draft_taken"] == g);
+                        let _ = send.send(ControlReply::Redirect((n, g), confirmed));
+                    }
+                    continue;
+                }
                 if withdrawal {
                     if owner.is_none_or(|(n, _)| cmd["number"] != n) {
                         continue;
@@ -66,7 +87,9 @@ impl Control {
                     if !reply.is_ok_and(|v| {
                         v.is_some_and(|ack| owner.is_some_and(|(n, _)| ack["withdrawn"] == n))
                     }) {
-                        let _ = send.send(Err("撤回未获确认，请核对本场播报并在必要时打断。"));
+                        let _ = send.send(ControlReply::Selection(Err(
+                            "撤回未获确认，请核对本场播报并在必要时打断。",
+                        )));
                     }
                     owner = None;
                     continue;
@@ -75,7 +98,9 @@ impl Control {
                     .ok()
                     .flatten()
                     .and_then(|r| Some((number?, r["generation"].as_u64()?)));
-                let _ = send.send(owner.ok_or("选答未获确认，请核对主持、评论和线路状态。"));
+                let _ = send.send(ControlReply::Selection(
+                    owner.ok_or("选答未获确认，请核对主持、评论和线路状态。"),
+                ));
             }
         });
         Self {
@@ -87,6 +112,12 @@ impl Control {
         }
     }
     fn send(&mut self, cmd: Value) -> bool {
+        if cmd["command"] == "take_draft" {
+            return self
+                .accepted
+                .is_some_and(|(n, g)| cmd["comment"]["number"] == n && cmd["generation"] == g)
+                && self.commands.try_send(cmd).is_ok();
+        }
         if matches!(
             cmd["command"].as_str(),
             Some("show_card" | "renew_card" | "hide_card")
@@ -109,8 +140,14 @@ impl Control {
     fn tick(&mut self) {
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
-                Ok(ack) => self.accepted = Some(ack),
-                Err(e) => {
+                ControlReply::Redirect(ack, confirmed) => {
+                    if self.accepted == Some(ack) {
+                        self.error =
+                            (!confirmed).then_some("转人工未获确认，请核对当前草稿和剩余时间。");
+                    }
+                }
+                ControlReply::Selection(Ok(ack)) => self.accepted = Some(ack),
+                ControlReply::Selection(Err(e)) => {
                     self.accepted = None;
                     self.error = Some(e);
                 }
@@ -365,7 +402,11 @@ impl Panel {
                 "等待最新选答与原评论确认。已撤回、断线或超时的回答不能批准。",
             );
         } else {
-            if s.cue["manual"] == true {
+            if s.cue["draft_recovery"] == "model_error" {
+                ui.strong("模型未能生成回答 · 请人工拟答或丢弃");
+            } else if s.cue["draft_recovery"] == "operator" {
+                ui.strong("已停止生成 · 请人工拟答或丢弃");
+            } else if s.cue["manual"] == true {
                 ui.strong("人工拟答 · 不调用模型");
             } else {
                 ui.label("待审核回答");

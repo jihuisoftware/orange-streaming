@@ -666,6 +666,8 @@ node tools/test-support/dialogue-report.mjs $env:ORANGE_TEST_NATIVE_EVIDENCE
 
 ### 人工拟答与资料插播
 
+生成观众选答时可[转人工拟答](../packaging/windows/studio.md#模型等待期间转人工拟答)。本机模型报错时，主持区保留原问题和指定资料，改为等待人工填写。审核时间不重置。[处理规则与测试](draft-recovery.md)
+
 在本机场景中启用虚拟主持后，直接选用已审核资料填入插播框，或在观众评论中选「人工拟答」。可在断开模型服务时使用。确认操作、审核倒计时、评论限频与播后记录见[操作指南](../packaging/windows/studio.md#人工拟答与资料插播)和[开发说明](operator-replies.md)。
 
 ### 连续问答与观众选答

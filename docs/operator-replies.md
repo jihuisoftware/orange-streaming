@@ -19,6 +19,8 @@ Use [catalogue updates](catalogue-updates.md) to check a revised product list an
 
 ## Answer a selected comment
 
+If a model fails or takes too long, [take over the draft](draft-recovery.md) while the original selection is still valid. The question and any selected cards stay together until approval, dismissal or expiry.
+
 For scheduled team shows, see [shared review and approval](team-replies.md). For a local Windows room use [room comments](room-comments.md). The workflow below applies to the independent studio.
 
 Use the [comment shortlist](comment-shortlists.md) to order questions before taking one for review. A successful selection consumes its pending row.

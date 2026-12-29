@@ -90,6 +90,41 @@ fn deleted_questions_discard_the_picker_without_claiming_a_turn() {
 }
 
 #[test]
+fn only_the_live_owner_can_redirect_a_pending_selection() {
+    let (mut desk, mut s, _, _tx) = fixture();
+    desk.model = "local".into();
+    desk.picking.as_mut().unwrap().choose(1);
+    let mut cmd = Value::Null;
+    desk.submit_picks(&s, 3, AnswerMode::Model, |v| {
+        cmd = v;
+        true
+    })
+    .unwrap();
+    s["cue"] = json!({"state":"thinking","generation":19,"comment":cmd["comment"],"picked_slots":[1],"draft_control":true});
+    assert!(desk.take_draft(&s).is_none());
+    desk.poll(&s, false, |_| panic!());
+    let redirect = desk.take_draft(&s).unwrap();
+    assert_eq!(
+        redirect,
+        json!({"command":"take_draft","generation":19,"host_revision":3,"comment":cmd["comment"]})
+    );
+    for (key, value) in [
+        ("/cue/draft_control", json!(false)),
+        ("/cue/picked_slots", json!([0])),
+        ("/cue/state", json!("awaiting_review")),
+        ("/cue/comment/number", json!(4)),
+        ("/destinations/0/connection", json!(30)),
+        ("/handoff/human", json!(true)),
+        ("/standby/pending", json!(true)),
+        ("/source", json!("stale")),
+    ] {
+        let mut changed = s.clone();
+        *changed.pointer_mut(key).unwrap() = value;
+        assert!(desk.take_draft(&changed).is_none(), "{key}");
+    }
+}
+
+#[test]
 fn submission_is_atomic_and_specific_to_a_single_question() {
     for mode in [AnswerMode::Operator, AnswerMode::Model] {
         let (mut desk, mut status, _, tx) = fixture();
