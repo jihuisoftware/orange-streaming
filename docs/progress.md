@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.178 Optional platform status checks
+
+[Source 6ae8b54](https://github.com/jihuisoftware/orange-streaming/commit/6ae8b54a791e848bf46bae9fca8c4655d56b1a7d) · [Operator controls and regression steps](platform-watch.md) · [Windows measurements and hashes](evidence/windows-0.2.178-platform-watch.json)
+
+- YouTube and Twitch comment connections can check platform status every one, three or five minutes. Each destination starts with automatic checks off. The desk shows changes outside the collapsed inbox, respects retry limits and cancels the watch on connection changes. A result cannot start or stop a broadcast or register a viewing observation.
+- The packaged worker ran a presenter-free scene with two loopback receivers and one MP4. Local HTTP and WebSocket fixtures both reported live on the first request. With the inbox collapsed, the second responses arrived after 60088 ms. An ended YouTube video stopped its watch. Twitch reported an inactive channel and the operator stopped that watch manually. Each fixture received two lookups. The YouTube collector delivered 59 more page responses during the interval.
+- Video packet timestamps stayed continuous at 25 fps across the landscape receiver, portrait receiver and recording (1562, 1562, 1562 frames respectively). Both original connections and the same recording run remained active. The viewing log stayed empty. Deterministic tests covered longer intervals, query failures, retry deadlines, authorization changes and cancellation in studio and room controls.
+- Windows x64 passed 993 default Rust tests (315 ignored), four Node tests and 42 additional integration executions. Concurrent development changed the shared workspace during an earlier run. The counted workspace and integration tests used a clean export of the linked release revision. Formatting, strict Windows and macOS cross-target Clippy and package verification passed.
+- Windows portable, MSI and node builds are available for local testing. Real account authorization, public playback, physical capture, installation, prolonged operation and native Mac execution remain pending.
+
 ## 2026-12-29 · 0.2.177 Microphone and presenter compression
 
 [Source fb6e1cb](https://github.com/jihuisoftware/orange-streaming/commit/fb6e1cbd44062613504266e1088568a94bd132eb) · [Controls and verification](speech-compression.md) · [Windows measurements and hashes](evidence/windows-0.2.177-speech-compression.json)
