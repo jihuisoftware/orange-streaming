@@ -1,0 +1,261 @@
+{
+  "schema": 1,
+  "version": "0.2.174",
+  "build": "draft-recovery preview",
+  "revision": "09e94dd90840690458897769157a5c3ad6d20600",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "portable": "target/portable-0.2.174-draft-recovery",
+  "sha256": {
+    "orange-media-worker.exe": "8434a2c0377128762fe65a16dc1e7b2661da72e66665a649caa82595692816c2",
+    "orange-avatar-worker.exe": "36ed2018c6331f76bb2b9987d5e0fb1293b0f30fae610705ea42de30ad9e26b8",
+    "orange-streaming.exe": "01d018efc046b527e16db089ac2ba73c4e0086bd5fb60c40ed1138d9e32b439a",
+    "portable.json": "464c1842f0d40f8899592105e5c12e8e176b0147892407d0ed5334aa830794e3",
+    "orange-team-server.exe": "a4ddc9db9a761972659237cfc67f9d9e9806da3bae2e80a741d53729b50ef3ef"
+  },
+  "scope": "Local Windows x64 development build. The streaming packages and tests use an isolated Cargo output directory. Unrelated Pet Street application work and local workspace membership edits were left out of this change. No public chat, physical input, listener assessment, installation, prolonged session or native Mac run.",
+  "tests": {
+    "workspace": {
+      "bins": 36,
+      "passed": 968,
+      "failed": 0,
+      "ignored": 303,
+      "excluded": [
+        "orange-pet-street"
+      ]
+    },
+    "format": [
+      "orange-streaming",
+      "orange-media-worker",
+      "orange-sessions"
+    ],
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "node": 4,
+    "portable_files": 11,
+    "additional": 26,
+    "groups": {
+      "fixture": {
+        "passed": 2,
+        "filters": [
+          "failed_comment_model_keeps_question_for_manual_review",
+          "operator_takes_pending_"
+        ]
+      },
+      "backup": {
+        "passed": 1,
+        "filters": [
+          "approved_backup_survives_missing_voice_and_obeys_human_takeover"
+        ]
+      },
+      "backupDesk": {
+        "passed": 2,
+        "filters": [
+          "windows_room_can_play_a_reviewed_recording_when_script_synthesis_fails",
+          "studio_backup_is_single_use_and_stays_private_until_triggered"
+        ]
+      },
+      "ordinaryChat": {
+        "passed": 1,
+        "filters": [
+          "room_comments_only_second_destination_without_a_presenter"
+        ]
+      },
+      "offline": {
+        "passed": 4,
+        "filters": [
+          "room_comments_manual_approval_and_withdrawal",
+          "losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+          "selected_comment_to_manual_review_speech_and_archive",
+          "explicit_sources_to_operator_review_and_archive"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "chatMix": {
+        "passed": 4,
+        "filters": [
+          "room_comments_model_review_and_materials",
+          "concurrent_rooms_keep_moderation_and_recorded_origins_separate",
+          "explicit_sources_to_model_review_and_archive",
+          "protected_questions_in_native_and_scene_rooms"
+        ]
+      }
+    },
+    "filter_note": "The second fixture uses the unique test prefix. The full invocation is in docs/draft-recovery.md."
+  },
+  "method": "Synthetic comments enter the regular collectors. A loopback HTTP fixture returns 500 to the studio or holds the room request for up to eight seconds. Both scenarios use the packaged workers, pointer input, local Mandarin synthesis and FFmpeg decoding. Each scenario verifies a single model request, an empty manual draft, the original material selection, explicit approval, one selected answer in the recording and a redacted history with the correct change of drafting method. Output arrays list two loopback receivers followed by one local recording. The room also cancels three other selections. A separate success case uses the installed local model.",
+  "http_failure": {
+    "approval_required": true,
+    "conflicting_alias_excluded": true,
+    "draft_ms": 288,
+    "memory_turns": 0,
+    "method": "model_error_to_operator",
+    "original_and_facts_displayed": true,
+    "outputs": [
+      {
+        "approved_peak": 23617,
+        "frames": 140,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 23617,
+        "frames": 140,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 23617,
+        "frames": 140,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "redaction_checked": true,
+    "selected_count": 2,
+    "stale_material_denied": true,
+    "target": 2,
+    "voice_at_48k": 67200,
+    "warm_ms": 0
+  },
+  "operator_redirect": {
+    "actor": "studio-fox",
+    "answer_48k": 132480,
+    "catalog_checked": true,
+    "connections_kept_through_reply": true,
+    "disabled_lane_cancelled": true,
+    "duplicate_filtered": true,
+    "healthy_lane_kept": true,
+    "late_removal_safe": true,
+    "manual_takeover": true,
+    "model": true,
+    "no_conversation_memory": true,
+    "other_desk_blocked": true,
+    "other_link_blocked": true,
+    "outputs": [
+      {
+        "answer_peak": 10117,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 485376
+      },
+      {
+        "answer_peak": 10117,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 490496
+      },
+      {
+        "answer_peak": 10117,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 490496
+      }
+    ],
+    "receipts": [
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 1,
+        "picks": [],
+        "state": "cancelled"
+      },
+      {
+        "destination": "output-2",
+        "manual": false,
+        "number": 2,
+        "picks": [
+          0
+        ],
+        "state": "finished"
+      },
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 3,
+        "picks": [],
+        "state": "cancelled"
+      },
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 4,
+        "picks": [],
+        "state": "cancelled"
+      }
+    ],
+    "reconnected_desk": true,
+    "redacted": true,
+    "withdrawn": true
+  },
+  "local_model_control": {
+    "approval_required": true,
+    "conflicting_alias_excluded": true,
+    "draft_ms": 4877,
+    "memory_turns": 0,
+    "method": "model",
+    "original_and_facts_displayed": true,
+    "outputs": [
+      {
+        "approved_peak": 23045,
+        "frames": 236,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 23045,
+        "frames": 236,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 23045,
+        "frames": 236,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "redaction_checked": true,
+    "selected_count": 2,
+    "stale_material_denied": true,
+    "target": 2,
+    "voice_at_48k": 293760,
+    "warm_ms": 25
+  },
+  "backup_regression": {
+    "frames": 456,
+    "audio_packets": 855,
+    "min_active": 5999,
+    "max_inactive": 0,
+    "manual_ms_to_takeover": 640
+  }
+}

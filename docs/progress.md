@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Local comment drafting recovery (0.2.174 development preview)
+
+[Source 09e94dd](https://github.com/jihuisoftware/orange-streaming/commit/09e94dd90840690458897769157a5c3ad6d20600) · [Operator controls and tests](draft-recovery.md) · [Measurements and hashes](evidence/windows-0.2.174-draft-recovery.json)
+
+- An operator can stop a pending model request and fill the answer manually. Model errors also open a blank review. The original question, selected materials, connection and deadline stay in force. The session log distinguishes these two paths from a direct manual answer.
+- A local HTTP 500 fixture reproduced a failed generation request in the studio. The manual editor appeared after 288 ms with both chosen entries and the original question. The second fixture held generation open while the Windows room operator stopped it. Both tests checked that a single request was made and the resulting approved line stayed out of conversation memory.
+- FFmpeg decoded two local receivers and one recording per case. All six preapproval windows had peak zero. The approved peaks were 23,617 in the studio and 10,117 in the room. A separate run with the installed model reached normal review in 4877 ms. The underlying cause of the earlier model service error remains unknown.
+- Windows x64 passed 968 default Rust tests (303 ignored), four Node tests and 26 additional integration executions. Checks included formatting of the three edited packages, Windows Clippy, Apple Silicon and Intel Mac cross-target Clippy, and verification of all 11 portable files. The separate Pet Street application under development was excluded.
+- The Windows preview is in `target/portable-0.2.174-draft-recovery`. The existing 0.2.174 installation packages are unchanged. Synthetic comments and local outputs cover the workflow. Real accounts, listening checks, long sessions, native macOS runs and installer acceptance remain pending.
+
 ## 2026-12-29 · 0.2.174 One-shot presenter backup recording
 
 [Source 3bddb19](https://github.com/jihuisoftware/orange-streaming/commit/3bddb19d615dca72db6d56c7e0db1837037b93ac) · [Backup voice and verification](backup-voice.md) · [Windows measurements and hashes](evidence/windows-0.2.174-backup-voice.json)
