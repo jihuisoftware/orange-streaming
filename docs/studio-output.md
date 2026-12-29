@@ -324,6 +324,8 @@ cargo test --locked -p orange-media-worker --test interop capture::playlist_stop
 
 ### 安排下一次自动切场
 
+选择[指定时刻](clock-takes.md)可在未来 24 小时内按本地时间切场。请核对日期、时区偏移和设备。确认后即使关闭工作台，后台也会按已选时刻开始转场。错过超过两秒会取消。
+
 图片轮播选择「停在末张」或「播完隐藏」后，可以[在最后一张播完时切换](../packaging/windows/studio.md#图片播完后切场)。联动操作会随当前场景和本次确认一起失效。
 
 [播出中调整画面计时器](../packaging/windows/studio.md#播出中调整画面计时器)时，关联的自动切场或末项下播会等待计时器继续。暂停画面计时器不影响本场定时结束。

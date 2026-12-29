@@ -100,6 +100,10 @@ The [team desk](team-multiview.md) shows multiple active schedules without switc
 
 The [opt-in overview](room-multiview.md) shows recent landscape and portrait programme pictures. Each room keeps its own session identity, scene version and standby revision. A hidden scene change invalidates an outstanding restore confirmation. External RTMP relays report status without decoding the upstream video.
 
+## Start a transition at a fixed time
+
+Use [指定时刻](clock-takes.md) for an announced start time. Verify the displayed date and UTC offset, then approve the prepared copy. The worker records the clock decision and the programme sample for both orientations.
+
 ## 0.2.162 Preload and schedule a room scene
 
 The [Windows room switcher](room-switching.md) uses the same preview checks as the independent studio. An operator can inspect a transition locally, preload the next scene, take it manually or confirm a trigger on the programme clock. The worker checks both the approved content and the device bindings. The active room list reports recent plans without exposing raw event details.

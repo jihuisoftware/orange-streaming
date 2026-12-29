@@ -1,4 +1,35 @@
 use super::*;
+impl Panel {
+    pub(crate) fn reviewed_time(&self) -> Option<u64> {
+        self.review.as_ref()?.request.trigger.target_ms()
+    }
+}
+#[test]
+fn timed_review_needs_a_current_session_and_clock_capable_preload() {
+    let mut panel = Panel {
+        layer: Some(Source::Clock),
+        ..Default::default()
+    };
+    let mut s = json!({"session_id":"live","source":"publishing","standby":{"active":false,"pending":false,"revision":7},
+        "scene":{"version":4,"pending":false,"media_pending":false,"preload":{"id":"slot","expected":4,"gate":7,"remaining_ms":12000,"ready":true}}});
+    let now = chrono::Local::now();
+    panel
+        .clock
+        .set((now + chrono::Duration::minutes(10)).naive_local());
+    assert!(panel.plan(&s, "slot", Transition::default()).is_none());
+    s["scene"]["preload"]["clock_take"] = true.into();
+    let frozen = panel.plan(&s, "slot", Transition::default()).unwrap();
+    assert!(matches!(frozen.request.trigger, Trigger::AtTime { .. }));
+    s["scene"]["preload"]["remaining_ms"] = 7000.into();
+    assert!(panel.plan(&s, "slot", Transition::default()) == Some(frozen.clone()));
+    s["session_id"] = "other".into();
+    assert!(panel.plan(&s, "slot", Transition::default()) != Some(frozen));
+    panel
+        .clock
+        .set((now - chrono::Duration::hours(1)).naive_local());
+    assert!(panel.plan(&s, "slot", Transition::default()).is_none());
+}
+
 #[test]
 fn slideshow_end_review_tracks_the_visit_and_transport_revision_only() {
     let panel = Panel {

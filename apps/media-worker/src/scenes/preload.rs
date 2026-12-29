@@ -21,7 +21,7 @@ pub(super) struct Slot {
 impl Slot {
     pub(super) fn status(&self) -> Value {
         json!({"id":self.id.as_ref(),"expected":self.expected,"gate":self.gate,
-            "activating":self.activating,"ready":self.ready.is_some(),"remaining_ms":self.deadline.saturating_duration_since(Instant::now()).as_millis()})
+            "clock_take":true,"activating":self.activating,"ready":self.ready.is_some(),"remaining_ms":self.deadline.saturating_duration_since(Instant::now()).as_millis()})
     }
     fn valid(&self, gate: u64) -> bool {
         gate == self.gate && Instant::now() < self.deadline
@@ -185,7 +185,7 @@ impl Switcher {
         scene: &Scene,
     ) -> Result<(Loading<'_>, Box<Prepared>), &'static str> {
         let mut s = self.state.lock().unwrap();
-        s.can_arm(spec)?;
+        let _ = s.can_arm(spec)?;
         let slot = s
             .preload
             .as_mut()

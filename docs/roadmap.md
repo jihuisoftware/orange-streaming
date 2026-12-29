@@ -364,6 +364,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Multi-output encoder recovery](recording-encoder-recovery.md) bounds the wait for independent pictures. A stalled clean encoder can recover into a new recording part while healthy publishers continue.
 
+[Local-time scene changes](clock-takes.md) let a running studio or room session start a reviewed transition at a fixed local time. The worker retains the absolute deadline after the desk detaches and cancels a missed cue.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

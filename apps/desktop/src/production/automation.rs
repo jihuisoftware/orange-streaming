@@ -9,6 +9,7 @@ use orange_program::scene::{
 };
 use serde_json::{Value, json};
 
+mod clock;
 #[cfg(test)]
 mod tests;
 #[derive(Clone, PartialEq, Eq)]
@@ -19,6 +20,7 @@ struct Review {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
+    Clock,
     Media(u32),
     Slideshow(u32),
     Countdown(u32, u32),
@@ -27,6 +29,7 @@ enum Source {
 pub(crate) struct Panel {
     seconds: u32,
     layer: Option<Source>,
+    clock: clock::Picker,
     review: Option<Review>,
     error: Option<&'static str>,
 }
@@ -35,6 +38,7 @@ impl Default for Panel {
         Self {
             seconds: 10,
             layer: None,
+            clock: Default::default(),
             review: None,
             error: None,
         }
@@ -56,6 +60,13 @@ pub(crate) fn summary(snapshot: &Value) -> Option<String> {
     let state = &snapshot["scene"]["automatic"];
     let when = if state["immediate"] == true {
         "即将切入".to_owned()
+    } else if let Trigger::AtTime { .. } = e.trigger {
+        let label = clock::label(e.trigger);
+        if let Some(ms) = state["remaining_ms"].as_u64() {
+            format!("{label} · 剩余 {} 秒", ms.div_ceil(1000))
+        } else {
+            label
+        }
     } else if state["slideshow_paused"] == true {
         "等待图片轮播继续".to_owned()
     } else if state["timer_paused"] == true {
@@ -165,7 +176,12 @@ impl Panel {
         {
             return None;
         }
-        let trigger = if let Some(Source::Countdown(layer, seconds)) = self.layer {
+        let trigger = if self.layer == Some(Source::Clock) {
+            if pre["clock_take"] != true {
+                return None;
+            }
+            self.clock.trigger().ok()?
+        } else if let Some(Source::Countdown(layer, seconds)) = self.layer {
             if !live["countdowns"].as_array()?.iter().any(|t| {
                 t["layer"] == layer
                     && t["seconds"] == seconds
@@ -248,7 +264,11 @@ impl Panel {
     ) {
         if self.review.is_some() && self.review != self.plan(s, slot, transition) {
             self.review = None;
-            self.error = Some("场景、媒体或转场已变化，请重新核对。");
+            self.error = Some(if self.layer == Some(Source::Clock) {
+                "时刻已过或场景已变化，请重新选择并核对。"
+            } else {
+                "场景、媒体或转场已变化，请重新核对。"
+            });
         }
         if let Some(review) = self.review.clone() {
             ui.group(|ui| {
@@ -286,8 +306,17 @@ impl Panel {
                         ));
                     }
                 }
-                let when = review.request.trigger.label();
-                ui.strong(format!("{when}后切入「{}」", scene.name));
+                if let Trigger::AtTime { .. } = review.request.trigger {
+                    ui.strong(format!(
+                        "{} 切入「{}」",
+                        clock::label(review.request.trigger),
+                        scene.name
+                    ));
+                    ui.weak("确认后锁定该时刻。错过超过 2 秒或系统时钟大幅跳变会取消，不会补切。");
+                } else {
+                    let when = review.request.trigger.label();
+                    ui.strong(format!("{when}后切入「{}」", scene.name));
+                }
                 ui.label(format!(
                     "{} · {} ms",
                     transition.effect.description(),
@@ -306,6 +335,10 @@ impl Panel {
                             "scene":scene, "captures":scene.bindings()
                         });
                         if run.preload(slot, cmd) {
+                            if self.layer == Some(Source::Clock) {
+                                self.layer = None;
+                                self.clock = Default::default();
+                            }
                             self.clear();
                         } else {
                             self.error = Some("操作繁忙，请稍后重试。");
@@ -382,6 +415,15 @@ impl Panel {
                             });
                         }
                     }
+                }
+                if s["scene"]["preload"]["clock_take"] == true {
+                    ui.selectable_value(&mut self.layer, Some(Source::Clock), "指定时刻");
+                    if self.layer == Some(Source::Clock) {
+                        self.clock.show(ui);
+                    }
+                } else if self.layer == Some(Source::Clock) {
+                    self.layer = None;
+                    self.clock = Default::default();
                 }
                 let review = self.plan(s, slot, transition);
                 if matches!(self.layer, Some(Source::Slideshow(..))) && review.is_none() {

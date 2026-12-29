@@ -1,6 +1,7 @@
 //! Drive the independent desk and the real authenticated worker. No public
 //! destination, camera, microphone, user draft or model is involved.
 use super::*;
+mod clock;
 use orange_program::scene::{
     Input, Scene,
     automation::{Request, Trigger},

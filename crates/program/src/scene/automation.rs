@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Trigger {
+    /// UTC instant approved at the desk. The offset is frozen only for display.
+    AtTime {
+        unix_seconds: u64,
+        offset_minutes: i16,
+    },
     SlideshowEnd {
         layer: u32,
         duration_ms: u32,
@@ -58,9 +63,33 @@ fn is_initial(value: &u64) -> bool {
     *value == 0
 }
 
+pub const CLOCK_WINDOW_MS: u64 = 86_400_000;
+pub const CLOCK_GRACE_MS: u64 = 2_000;
 impl Trigger {
+    pub fn target_ms(self) -> Option<u64> {
+        if let Self::AtTime { unix_seconds, .. } = self {
+            unix_seconds.checked_mul(1000)
+        } else {
+            None
+        }
+    }
+    pub fn upcoming(self, now_ms: u64) -> bool {
+        self.valid()
+            && self
+                .target_ms()
+                .and_then(|target| target.checked_sub(now_ms))
+                .is_some_and(|delta| (1..=CLOCK_WINDOW_MS).contains(&delta))
+    }
     pub fn valid(self) -> bool {
         match self {
+            Self::AtTime {
+                unix_seconds,
+                offset_minutes,
+            } => {
+                (-840..=840).contains(&offset_minutes)
+                    && unix_seconds > 0
+                    && self.target_ms().is_some()
+            }
             Self::After { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
             Self::SlideshowEnd {
                 layer, duration_ms, ..
@@ -73,6 +102,23 @@ impl Trigger {
     }
     pub fn label(self) -> String {
         match self {
+            Self::AtTime {
+                unix_seconds,
+                offset_minutes,
+            } => {
+                let t = (i64::from(offset_minutes) * 60 + (unix_seconds % 86400) as i64)
+                    .rem_euclid(86400);
+                let sign = if offset_minutes < 0 { '-' } else { '+' };
+                let offset = offset_minutes.unsigned_abs();
+                format!(
+                    "指定时刻 {:02}:{:02}:{:02} UTC{sign}{:02}:{:02}",
+                    t / 3600,
+                    t / 60 % 60,
+                    t % 60,
+                    offset / 60,
+                    offset % 60
+                )
+            }
             Self::After { seconds } => format!("倒计时 {}", crate::end_timer::duration(seconds)),
             Self::SlideshowEnd { layer, .. } => format!("图片轮播 #{layer} 播完"),
             Self::MediaEnd { layer, .. } => format!("媒体图层 #{layer} 播完"),
@@ -100,6 +146,8 @@ pub enum Phase {
     Cancelled,
     Covered,
     SourceChanged,
+    Missed,
+    ClockChanged,
     Triggered,
     Failed,
     Applied,
@@ -112,6 +160,8 @@ impl Phase {
             Self::Cancelled => "已取消自动切场",
             Self::Covered => "已转入备用，自动切场已取消",
             Self::SourceChanged => "原媒体循环、失效或已更换，自动切场已取消",
+            Self::Missed => "已错过指定时刻，自动切场已取消",
+            Self::ClockChanged => "系统时间发生变化，自动切场已取消",
             Self::Triggered => "已触发，等待切场完成",
             Self::Failed => "目标来源未就绪，已保留原场景",
             Self::Applied => "自动切场完成",
@@ -131,6 +181,8 @@ pub struct Event {
     pub armed_48k: u64,
     pub sample_48k: u64,
     pub triggered_48k: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triggered_unix_ms: Option<u64>,
     pub early: bool,
 }
 impl Event {
@@ -138,6 +190,7 @@ impl Event {
         self.revision != 0
             && self.target != 0
             && self.trigger.valid()
+            && self.clock_valid()
             && self.transition.validate().is_ok()
             && self.sample_48k >= self.armed_48k
             && (self.phase == Phase::Ended
@@ -150,15 +203,41 @@ impl Event {
                 .triggered_48k
                 .is_none_or(|t| (self.armed_48k..=self.sample_48k).contains(&t))
     }
+    fn clock_valid(self) -> bool {
+        let clock_only = matches!(self.phase, Phase::Missed | Phase::ClockChanged);
+        let Some(target) = self.trigger.target_ms() else {
+            return !clock_only && self.triggered_unix_ms.is_none();
+        };
+        match (self.triggered_48k, self.triggered_unix_ms) {
+            (None, None) => !self.early,
+            (Some(_), Some(observed)) => {
+                !clock_only
+                    && if self.early {
+                        observed <= target.saturating_add(CLOCK_GRACE_MS)
+                            && target.saturating_sub(observed) <= CLOCK_WINDOW_MS
+                    } else {
+                        observed
+                            .checked_sub(target)
+                            .is_some_and(|d| d <= CLOCK_GRACE_MS)
+                    }
+            }
+            _ => false,
+        }
+    }
     pub fn description(self) -> String {
         format!(
-            "{} · 场景 #{} · {} · {} · 节目 {:.3} 秒{}",
+            "{} · 场景 #{} · {} · {} · 节目 {:.3} 秒{}{}",
             self.phase.label(),
             self.target,
             self.trigger.label(),
             self.transition.effect.label(),
             self.sample_48k as f64 / 48000.,
-            if self.early { " · 手动提前" } else { "" }
+            if self.early { " · 手动提前" } else { "" },
+            match (self.trigger.target_ms(), self.triggered_unix_ms) {
+                (Some(target), Some(observed)) if !self.early =>
+                    format!(" · 触发偏差 +{} ms", observed.saturating_sub(target)),
+                _ => String::new(),
+            }
         )
     }
 }

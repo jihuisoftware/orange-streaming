@@ -3,6 +3,7 @@
 use super::{Prepared, State, Switcher, Value, json};
 use orange_program::scene::automation::{Event, Phase, Request, Trigger};
 use std::sync::Arc;
+mod clock;
 
 const CHANGED: &str = "automatic take changed";
 
@@ -11,6 +12,7 @@ pub(super) struct Plan {
     gate: u64,
     prepared: Box<Prepared>,
     due: Option<u64>,
+    wall: Option<clock::Deadline>,
     immediate: bool,
     last_pose: Option<u64>,
 }
@@ -51,8 +53,12 @@ impl Automation {
         if let Some(plan) = &self.plan {
             value["name"] = json!(plan.prepared.scene.name);
             value["captures"] = json!(plan.prepared.scene.bindings().len());
-            value["remaining_ms"] =
-                json!(plan.due.map(|n| n.saturating_sub(self.clock).div_ceil(48)));
+            value["remaining_ms"] = json!(
+                plan.wall
+                    .as_ref()
+                    .map(clock::Deadline::remaining)
+                    .or_else(|| plan.due.map(|n| n.saturating_sub(self.clock).div_ceil(48)))
+            );
             value["immediate"] = plan.immediate.into();
         }
         value
@@ -110,7 +116,7 @@ impl Switcher {
 }
 
 impl State {
-    pub(super) fn can_arm(&self, req: Request) -> Result<(), &'static str> {
+    pub(super) fn can_arm(&self, req: Request) -> Result<Option<clock::Deadline>, &'static str> {
         if !req.trigger.valid()
             || req.expected != self.version
             || req.expected == u64::MAX
@@ -178,7 +184,8 @@ impl State {
         {
             return Err("automatic media changed");
         }
-        Ok(())
+        // Validate before opening devices and again after activation.
+        clock::Deadline::arm(req.trigger)
     }
 }
 
@@ -210,9 +217,10 @@ impl Switcher {
         slot: Arc<str>,
         mut next: Box<Prepared>,
     ) -> Result<u64, &'static str> {
-        s.can_arm(request)?;
+        let wall = s.can_arm(request)?;
         let clock = s.automation.clock;
         let due = match request.trigger {
+            Trigger::AtTime { .. } => None,
             Trigger::After { seconds } => Some(
                 clock
                     .checked_add(48000 * u64::from(seconds))
@@ -237,6 +245,7 @@ impl Switcher {
             armed_48k: clock,
             sample_48k: clock,
             triggered_48k: None,
+            triggered_unix_ms: None,
             early: false,
             phase: Phase::Armed,
         });
@@ -245,6 +254,7 @@ impl Switcher {
             gate: request.gate,
             prepared: next,
             due,
+            wall,
             immediate: false,
             last_pose: None,
         });
@@ -341,10 +351,20 @@ impl Switcher {
         if let Trigger::Countdown { layer, seconds, .. } = event.trigger {
             plan.due = state.timers.deadline(state.scene_start, layer, seconds);
         }
+        let mut observed = None;
         let cancel = if Some(plan.gate) != gate {
             Some(Phase::Covered)
         } else if state.command.is_some() {
             return false;
+        } else if let Some(deadline) = &plan.wall {
+            match deadline.poll() {
+                Ok((now, due)) => {
+                    observed = Some(now);
+                    plan.due = due.then_some(sample);
+                    None
+                }
+                Err(phase) => Some(phase),
+            }
         } else if let Trigger::MediaEnd { layer, .. } = event.trigger {
             (!self.media_deadline(
                 &state.media,
@@ -370,6 +390,7 @@ impl Switcher {
             return false;
         }
         event.early = plan.immediate;
+        event.triggered_unix_ms = observed;
         let next = state.automation.plan.take().unwrap();
         state.pending = Some(*next.prepared);
         self.log_auto(state, Phase::Triggered, sample);
@@ -592,10 +613,45 @@ mod tests {
             prior: 0,
         };
         assert_eq!(
-            s.state.lock().unwrap().can_arm(request),
+            s.state.lock().unwrap().can_arm(request).map(|_| ()),
             Err("automatic countdown changed")
         );
         assert!(s.begin_frame(192000).is_none());
+    }
+    #[test]
+    fn late_wall_take_is_discarded_even_if_an_early_take_was_queued() {
+        let s = active();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let trigger = Trigger::AtTime {
+            unix_seconds: now + 30,
+            offset_minutes: 0,
+        };
+        arm(&s, trigger, 0);
+        s.advance_auto(48000 * 120, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Armed);
+        assert!(s.status()["automatic"]["remaining_ms"].as_u64().unwrap() > 0);
+        s.control_auto(1, true, Some(2)).unwrap();
+        s.state
+            .lock()
+            .unwrap()
+            .automation
+            .plan
+            .as_mut()
+            .unwrap()
+            .wall
+            .as_mut()
+            .unwrap()
+            .expire();
+        s.advance_auto(48000 * 121, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Missed);
+        assert!(s.begin_frame(48000 * 121).is_none());
+        assert!(s.control_auto(1, true, Some(2)).is_err());
+        arm(&s, trigger, 1);
+        s.advance_auto(48000 * 122, None, 0);
+        assert_eq!(phase(&s), Phase::Covered);
     }
     #[test]
     fn programmed_takes_use_the_clock_keep_their_frozen_target_and_only_fire_once() {

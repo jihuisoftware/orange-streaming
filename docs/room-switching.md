@@ -25,6 +25,7 @@ Choose a trigger with the slot ready. Click **安排切场…**, review the targ
 | Trigger | Clock and operator controls |
 | --- | --- |
 | **确认后计时** | Count programme time from the worker accepting the request. |
+| [**指定时刻**](clock-takes.md) | Schedule a single local date and time up to 24 hours ahead. Check the UTC offset and allow time for device activation. |
 | **计时器 #… 归零** | Follow the existing [countdown](scene-timers.md). The original start time is preserved. |
 | **图层 #… 播完** | Wait for a non-looping media layer to reach its selected end. Pausing the layer suspends progress. |
 | **图片轮播 #… 播完** | Follow the [finite slideshow](slideshow-automation.md). Pausing or changing pages affects the deadline. |

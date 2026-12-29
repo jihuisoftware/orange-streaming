@@ -1,6 +1,7 @@
 //! Operator controls against a packaged room worker. Synthetic sources
 //! exercise real transitions, recording and independent RTMP receivers.
 use super::*;
+mod clock;
 use crate::{
     production::{
         playlist,
