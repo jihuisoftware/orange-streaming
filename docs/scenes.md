@@ -36,6 +36,10 @@ Open [批量换图…](image-replacement.md), choose the affected layers and sli
 
 Enable [picture alerts](picture-watch.md) on a single output while publishing landscape and portrait. If an overlay masks a black source, compare the full programme with the clean recording. Acknowledge one alert, take a moving scene and inspect the recovery times in session history.
 
+## Measure parallel outputs
+
+Publish both orientations and record a clean copy. Check [frame timing](parallel-encoding.md), then inspect the recordings and receiver timestamps. Confirm that the clean copy never carries the public overlay.
+
 ## 0.2.178 Watch a connected platform
 
 [Per-target platform checks](platform-watch.md) run through the existing read-only comment connection. They work without a presenter and cannot change scenes, mixer settings, media connections or saved viewing checks.

@@ -24,13 +24,27 @@ const work=Object.fromEntries(
     ["frames","over_budget","peak_us","inputs_us","composition_us","publish_us"]
         .map(key=>[key,numeric(data.frame_work?.[key])])
 );
+// Older workers supply only cumulative timing. Forward a single validated
+// frame and no raw settings, strings or unrelated report fields.
+const peakKeys=["frame","inputs_us","composition_us","publish_us"];
+const candidate=Object.fromEntries(peakKeys.map(k=>[k,numeric(data.peak_frame?.[k])]));
+const stages=peakKeys.slice(1);
+const sum=stages.reduce((v,k)=>v+candidate[k],0);
+const peak=Object.values(candidate).every(Number.isSafeInteger) &&
+    Object.values(work).every(Number.isSafeInteger) && candidate.frame<work.frames &&
+    stages.every(k=>candidate[k]<=work[k]) && Number.isSafeInteger(sum) &&
+    sum<=work.peak_us && work.peak_us-sum<=2 ? candidate : null;
+const peakLine=peak ? "Slowest frame #" + peak.frame + " in ms for inputs " +
+    (peak.inputs_us/1000).toFixed(3) + ", composition " + (peak.composition_us/1000).toFixed(3) +
+    ", publish " + (peak.publish_us/1000).toFixed(3) + "." :
+    "The stage breakdown of the slowest frame is unavailable.";
 const measurements={
     mean_fps:numeric(data.mean_fps),fps_samples:fps.slice(0,40),sample_count:fps.length,
     recording_ms:numeric(data.recording_ms),capture_wall_ms:numeric(data.capture_wall_ms),
     preview_pictures:numeric(data.preview_pictures),last_preview_sample:numeric(data.last_preview_sample),
     pairs:Array.isArray(data.sync?.pairs)?data.sync.pairs.length:null,
     missing:numeric(data.sync?.missing),abs_p95_ms:numeric(data.sync?.abs_p95_ms),
-    max_write_ms:numeric(data.max_write_ms),peak_queued_bytes:numeric(data.peak_queued_bytes),frame_work:work
+    max_write_ms:numeric(data.max_write_ms),peak_queued_bytes:numeric(data.peak_queued_bytes),frame_work:work,peak_frame:peak
 };
 console.log("Trial measurements " + JSON.stringify(measurements));
 
@@ -40,6 +54,7 @@ requireCheck(data.source === "synthetic_bars_tone" && data.target_count === 0 &&
     data.canvas === "landscape" && data.video?.rate === "fps25" && data.video?.resolution === "p720",
     "Unexpected input or output settings");
 requireCheck(data.passed === true, "Native application did not report success");
+requireCheck(data.peak_frame == null || peak !== null, "Inconsistent peak frame timing");
 const samplesValid = fps.length >= 7 && fps.every(v => v !== null);
 requireCheck(samplesValid, "Expected at least seven valid frame rate samples");
 if (samplesValid) {
@@ -85,7 +100,7 @@ if (failures.length) {
                 " frames exceeded 40 ms. Peak total work " + format(work.peak_us === null ? null : work.peak_us / 1000) + " ms.",
             "Mean time per frame in ms for inputs " + format(ms.inputs) + ", composition " +
                 format(ms.composition) + ", publish " + format(ms.publish) + ".",
-            "These averages cannot identify which stage caused the slowest frame.", ""
+            peakLine, ""
         ].join("\n"));
     }
     process.exitCode = 1;
@@ -99,6 +114,6 @@ if (failures.length) {
         appendFileSync(process.env.GITHUB_STEP_SUMMARY,
             "### Synthetic 720p25 · " + data.os + "/" + data.arch + "\n\n" +
             summary.recording_ms + " ms · " + summary.mean_fps + " fps · " +
-            summary.pairs + " AV pairs · absolute P95 " + summary.abs_p95_ms + " ms\n");
+            summary.pairs + " AV pairs · absolute P95 " + summary.abs_p95_ms + " ms\n\n" + peakLine + "\n");
     }
 }

@@ -72,6 +72,23 @@ test("failed reports expose numeric evidence but no raw issue, path or settings"
     assert.ok(!early.log.includes(example.issue));
 });
 
+test("only forward the matching slowest frame and its three numeric stages", () => {
+    const example=fixture();
+    const peak={frame:185,inputs_us:4000,composition_us:12000,publish_us:41998};
+    example.peak_frame={...peak,path:"hidden directory"};
+    const ok=report(example);
+    assert.equal(ok.status,0);
+    assert.deepEqual(ok.summary.peak_frame,peak);
+    assert.ok(!ok.log.includes("hidden directory"));
+    assert.match(ok.markdown,/Slowest frame #185.*4\.000.*12\.000.*41\.998/);
+    assert.match(report({...example,passed:false}).markdown,/Slowest frame #185/);
+    for(const edit of [{frame:226},{inputs_us:3999},{publish_us:42001},{composition_us:"unknown"}]) {
+        const invalid=report({...example,peak_frame:{...peak,...edit}});
+        assert.equal(invalid.status,1);
+        assert.equal(invalid.summary.peak_frame,null);
+    }
+});
+
 test("preserve the Intel Mac slowdown as a failure with actionable, numeric diagnostics", () => {
     // Measurements from hosted job 160708315260. Use the fixture identity for this unit test.
     const input = fixture();

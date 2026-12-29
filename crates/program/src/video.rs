@@ -61,6 +61,98 @@ pub struct FrameWork {
     pub peak_us: u64,
 }
 
+/// The three stages of one actual frame. Never combine independently observed
+/// stage maxima. Frame numbers use the same zero-based clock as the worker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeakFrame {
+    pub frame: u64,
+    pub inputs_us: u64,
+    pub composition_us: u64,
+    pub publish_us: u64,
+}
+impl PeakFrame {
+    pub fn matches(&self, work: &FrameWork) -> bool {
+        let sum = self
+            .inputs_us
+            .checked_add(self.composition_us)
+            .and_then(|v| v.checked_add(self.publish_us));
+        self.frame < work.frames
+            && self.inputs_us <= work.inputs_us
+            && self.composition_us <= work.composition_us
+            && self.publish_us <= work.publish_us
+            && sum
+                .and_then(|value| work.peak_us.checked_sub(value))
+                .is_some_and(|rounding| rounding <= 2)
+    }
+}
+#[derive(Default)]
+pub struct Timings {
+    pub work: FrameWork,
+    pub peak: Option<PeakFrame>,
+    longest: std::time::Duration,
+}
+impl Timings {
+    pub fn observe(&mut self, rate: Rate, stages: [std::time::Duration; 3]) {
+        let elapsed = stages.into_iter().fold(
+            std::time::Duration::ZERO,
+            std::time::Duration::saturating_add,
+        );
+        if self.peak.is_none() || elapsed > self.longest {
+            self.longest = elapsed;
+            let [inputs_us, composition_us, publish_us] =
+                stages.map(|t| u64::try_from(t.as_micros()).unwrap_or(u64::MAX));
+            self.peak = Some(PeakFrame {
+                frame: self.work.frames,
+                inputs_us,
+                composition_us,
+                publish_us,
+            });
+        }
+        self.work.observe(rate, stages);
+    }
+}
+
+#[test]
+fn peak_keeps_one_actual_frame_including_sub_microsecond_ties() {
+    use std::time::Duration;
+    let mut timing = Timings::default();
+    for ns in [
+        [2_000_000, 35_000_000, 3_000_000],
+        [31_000_999, 6_000_999, 3_000_999],
+        [1_000_000, 1_000_000, 38_000_000],
+    ] {
+        timing.observe(Rate::Fps25, ns.map(Duration::from_nanos));
+    }
+    let peak = timing.peak.unwrap();
+    assert_eq!(timing.work.peak_us, 40002);
+    assert_eq!(
+        peak,
+        PeakFrame {
+            frame: 1,
+            inputs_us: 31000,
+            composition_us: 6000,
+            publish_us: 3000
+        }
+    );
+    assert!(peak.matches(&timing.work));
+    assert!(!PeakFrame { frame: 3, ..peak }.matches(&timing.work));
+    assert!(
+        !PeakFrame {
+            inputs_us: u64::MAX,
+            ..peak
+        }
+        .matches(&timing.work)
+    );
+    assert!(
+        !PeakFrame {
+            publish_us: 2999,
+            ..peak
+        }
+        .matches(&timing.work)
+    );
+}
+
 impl FrameWork {
     pub fn observe(&mut self, rate: Rate, stages: [std::time::Duration; 3]) {
         let [inputs, composition, publish] = stages;

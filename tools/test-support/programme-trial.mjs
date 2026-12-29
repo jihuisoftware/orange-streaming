@@ -107,6 +107,14 @@ for (const [name,flags] of [["横屏 25",["--keep-sample"]],["竖屏 30",["--por
     const work=r.frame_work;
     assert.ok(work.frames>0 && work.over_budget<=work.frames && work.peak_us>0);
     for(const key of ["inputs_us","composition_us","publish_us"])assert.ok(Number.isSafeInteger(work[key])&&work[key]>0);
+    const peak=r.peak_frame;
+    assert.ok(Number.isSafeInteger(peak.frame)&&peak.frame>=0&&peak.frame<work.frames);
+    let sum=0;
+    for(const key of ["inputs_us","composition_us","publish_us"]){
+        assert.ok(Number.isSafeInteger(peak[key])&&peak[key]>=0&&peak[key]<=work[key]);
+        sum+=peak[key];
+    }
+    assert.ok(sum<=work.peak_us&&work.peak_us-sum<=2);
     const text=JSON.stringify(r);
     for(const privateText of [root,data,"Orange Streaming","invalid-existing-draft","stream_key","control_token","127.0.0.1"]) {
         assert.ok(!text.includes(privateText));

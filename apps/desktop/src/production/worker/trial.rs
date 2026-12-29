@@ -91,6 +91,7 @@ fn cancelled(stop: &AtomicBool) -> Result<()> {
 struct Metrics {
     fps: Vec<f64>,
     work: Option<FrameWork>,
+    peak: Option<orange_program::video::PeakFrame>,
     last_frame: Option<u64>,
     last_preview: Option<u64>,
     pictures: u64,
@@ -119,6 +120,11 @@ impl Metrics {
                 .filter(|work| {
                     work.frames.checked_sub(1) == Some(n) && work.over_budget <= work.frames
                 });
+            self.peak = serde_json::from_value::<orange_program::video::PeakFrame>(
+                video["peak_frame"].clone(),
+            )
+            .ok()
+            .filter(|p| self.work.is_some_and(|work| p.matches(&work)));
         }
         self.peak_bytes = self
             .peak_bytes
@@ -301,7 +307,7 @@ fn run(
         "checks":checks.checks.len(),"warnings":warnings,"recording_bytes":item.bytes,
         "recording_ms":item.duration_ms,"capture_wall_ms":wall_ms,"total_ms":start.elapsed().as_millis(),
         "preview_pictures":metrics.pictures,"last_preview_sample":metrics.last_preview,
-        "fps_samples":metrics.fps,"mean_fps":metrics.average(),"frame_work":metrics.work,"peak_queued_bytes":metrics.peak_bytes,
+        "fps_samples":metrics.fps,"mean_fps":metrics.average(),"frame_work":metrics.work,"peak_frame":metrics.peak,"peak_queued_bytes":metrics.peak_bytes,
         "max_write_ms":metrics.max_write_ms,"sync":sync,"passed":issue.is_none(),"issue":issue,
     });
     progress(100, None);

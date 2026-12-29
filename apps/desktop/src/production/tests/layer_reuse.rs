@@ -1,6 +1,7 @@
 //! Reuse two layouts of one local MP4 while a single copy is on air. The
 //! omitted donor owns the source mask. Measure the programme at the receivers.
 use super::*;
+mod parallel;
 mod picture;
 mod replace;
 use crate::relay::scenes::PlacementDesk;

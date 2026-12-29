@@ -2,6 +2,7 @@
 pub(crate) mod picture;
 pub(crate) mod reconnect;
 pub(crate) mod silence;
+mod work;
 use eframe::egui;
 use serde_json::Value;
 
@@ -77,6 +78,7 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
 }
 
 pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
+    work::show(ui, programme);
     let Some(items) = programme["encoder_health"].as_array() else {
         return;
     };

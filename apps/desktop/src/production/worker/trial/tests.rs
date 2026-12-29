@@ -28,17 +28,23 @@ fn frame_work_is_a_cumulative_snapshot_tied_to_one_fps_report() {
         frames: 26,
         over_budget: 2,
         peak_us: 45000,
-        ..Default::default()
+        inputs_us: 4000,
+        composition_us: 11000,
+        publish_us: 42000,
     };
     let mut snapshot = json!({"programme":{"frame":25,"actual_fps":25.0,"frame_work":work}});
+    snapshot["programme"]["peak_frame"] =
+        json!({"frame":24,"inputs_us":4000,"composition_us":6000,"publish_us":35000});
     for _ in 0..4 {
         metrics.observe(&snapshot).unwrap();
     }
     assert_eq!(metrics.fps, [25.]);
     assert_eq!(metrics.work, Some(work));
+    assert_eq!(metrics.peak.unwrap().frame, 24);
     snapshot["programme"]["frame"] = 50.into();
     metrics.observe(&snapshot).unwrap();
     assert_eq!(metrics.work, None);
+    assert!(metrics.peak.is_none());
     snapshot["programme"]["frame"] = 75.into();
     snapshot["programme"]["frame_work"]["frames"] = 76.into();
     snapshot["programme"]["frame_work"]["over_budget"] = 77.into();

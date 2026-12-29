@@ -158,6 +158,8 @@ Version 0.2.103 adds [room card decks](card-decks.md). Prepare a set before the 
 
 Version 0.2.102 adds [live cards](live-cards.md) for ordinary broadcasts and local recordings. Viewer cards require explicit approval and a current source connection. Real-channel and hardware acceptance remain deferred.
 
+The [frame timing panel](parallel-encoding.md) and native trial now identify the stages of the slowest frame. Multi-picture timing measurements do not close the Intel Mac single-output performance gate.
+
 Version 0.2.101 adds [transition rehearsal](transition-rehearsal.md) for both canvas orientations. Development is focused on features. Real-device, account, longevity and distribution acceptance are deferred. The [earlier Intel Mac frame-rate shortfall](evidence/native-0.2.96.json) remains open.
 
 Version 0.2.100 adds [post-show review of individual replies](answer-replay.md). The operator can link a playback finding to the original chat selection. Separate observations are still required for live platform playback, authorization and the four-hour trial.

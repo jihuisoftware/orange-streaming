@@ -360,6 +360,8 @@ The 0.2.179 development preview adds [room image replacement](image-replacement.
 
 The Windows development preview adds [black and still picture alerts](picture-watch.md) for each publishing orientation and the recording. They use the programme clock and remain independent of the desktop connection.
 
+[Parallel encoding and frame timing](parallel-encoding.md) overlap work for different pictures while keeping one programme clock. Both the live desk and the native trial report can show the three stages of the slowest frame.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

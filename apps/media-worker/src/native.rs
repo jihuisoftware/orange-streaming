@@ -2,6 +2,7 @@ pub(crate) mod backup;
 mod clean;
 #[cfg(windows)]
 pub(crate) mod hardware;
+mod parallel;
 pub(crate) mod picture;
 use crate::config::NativeSource;
 use crate::encode::{AudioOutputs, AudioPackets, FRAME_SAMPLES, RATE, VideoEncoder};
@@ -28,16 +29,25 @@ use tokio::time::{Instant, timeout};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 enum Encoder {
     Direct(VideoEncoder),
+    Concurrent(Box<parallel::Lane>),
     #[cfg(windows)]
     Hardware(Box<hardware::Lane>),
 }
 impl Encoder {
-    fn open(profile: &orange_program::video::Profile, canvas: Canvas) -> Result<(Self, Message)> {
+    fn open(
+        profile: &orange_program::video::Profile,
+        canvas: Canvas,
+        concurrent: bool,
+    ) -> Result<(Self, Message)> {
         #[cfg(windows)]
         if VideoEncoder::hardware_selected(profile)? {
             let lane = hardware::Lane::open(profile, canvas)?;
             let header = lane.header();
             return Ok((Self::Hardware(Box::new(lane)), header));
+        }
+        if concurrent {
+            let (lane, header) = parallel::Lane::open(profile, canvas)?;
+            return Ok((Self::Concurrent(Box::new(lane)), header));
         }
         let (w, h) = profile.resolution.size(canvas);
         let enc = VideoEncoder::new(w, h, profile)?;
@@ -46,13 +56,24 @@ impl Encoder {
     }
 }
 
+fn parallel_count(variants: &[Variant]) -> usize {
+    variants
+        .iter()
+        .filter(|v| !v.failed)
+        .map(|v| {
+            usize::from(matches!(v.encoder, Encoder::Concurrent(_)))
+                + usize::from(v.private.is_some())
+        })
+        .sum()
+}
+
 fn encoder_health(variants: &[Variant]) -> Vec<serde_json::Value> {
     variants
         .iter()
         .filter_map(|variant| match &variant.encoder {
             #[cfg(windows)]
             Encoder::Hardware(lane) => Some(lane.status()),
-            Encoder::Direct(_) => None,
+            Encoder::Direct(_) | Encoder::Concurrent(_) => None,
         })
         .collect()
 }
@@ -158,6 +179,11 @@ impl Variant {
             }
             #[cfg(windows)]
             Encoder::Hardware(lane) => lane.begin(&self.rgba, sample, key),
+            Encoder::Concurrent(lane) => {
+                if key {
+                    lane.request_keyframe();
+                }
+            }
         }
     }
 }
@@ -206,23 +232,40 @@ fn publish(
     let mut sent = 0;
     let mut disabled = 0;
     let multiple = variants.len() > 1;
+    // Monitoring and the picture check have finished with this tick. Move
+    // secondary buffers to their owning threads before encoding the primary.
+    for v in variants.iter_mut().filter(|v| !v.failed) {
+        if let Some(private) = &mut v.private
+            && private.begin(at).is_err()
+        {
+            v.feed.recording_video_failed();
+            v.private = None;
+        }
+        if let Encoder::Concurrent(lane) = &mut v.encoder
+            && let Err(error) = lane.begin(at, &mut v.rgba)
+        {
+            if !v.clean_only {
+                return Err(error);
+            }
+            v.feed.recording_video_failed();
+            v.failed = true;
+        }
+    }
     for v in &mut *variants {
         if v.failed {
             disabled += 1;
             continue;
         }
-        // An independent recorder has its own feed and AVC headers. Even
-        // after an error the network feed stays disconnected from the writer.
-        if let Some(private) = &mut v.private
-            && private.publish(sound, at, recording).is_err()
-        {
-            v.feed.recording_video_failed();
-            v.private = None;
-        }
+
         let result = (|| -> Result<bool> {
             match &mut v.encoder {
                 Encoder::Direct(enc) => {
                     for packet in enc.frame(&v.rgba)? {
+                        v.feed.native_picture(packet, at, recording)?;
+                    }
+                }
+                Encoder::Concurrent(lane) => {
+                    for packet in lane.finish(at, &mut v.rgba)? {
                         v.feed.native_picture(packet, at, recording)?;
                     }
                 }
@@ -245,6 +288,16 @@ fn publish(
                 disabled += 1;
             }
             Err(e) => return Err(e),
+        }
+    }
+    // Deliver public output first. Private transport errors stay confined
+    // to the recorder and never route the public overlay to a clean file.
+    for v in &mut *variants {
+        if let Some(private) = &mut v.private
+            && private.publish(sound, at, recording).is_err()
+        {
+            v.feed.recording_video_failed();
+            v.private = None;
         }
     }
     Ok(Delivery {
@@ -452,7 +505,7 @@ async fn produce<const N: usize>(
     let mut extra = room.config.clean_encoder();
     for (canvas, mut feed) in feeds {
         let (w, h) = room.config.video.resolution.size(canvas);
-        let (encoder, header) = Encoder::open(&room.config.video, canvas)?;
+        let (encoder, header) = Encoder::open(&room.config.video, canvas, !variants.is_empty())?;
         let private = if extra.as_ref().is_some_and(|(c, _)| *c == canvas) {
             let (_, profile) = extra.take().unwrap();
             feed.publish_only();
@@ -532,6 +585,7 @@ async fn produce<const N: usize>(
     let mut restarting = JoinSet::new();
     let mut measured_since = deadline;
     let mut measured_frames = 0u32;
+    let mut timing = orange_program::video::Timings::default();
     monitor::report(json!({"source":"publishing"}));
     loop {
         if *stop.borrow() {
@@ -541,6 +595,7 @@ async fn produce<const N: usize>(
             _=stop.changed()=>break,
             _=tokio::time::sleep_until(deadline)=>()
         }
+        let frame_start = Instant::now();
         let standby = room.standby.frame();
         if standby.active {
             opening = None;
@@ -584,6 +639,7 @@ async fn produce<const N: usize>(
                     .and_then(std::result::Result::ok)
             });
         }
+        let paint_start = Instant::now();
         let presenter = renderer
             .as_ref()
             .and_then(|r| Some((r._child.id()?, r.gestures)));
@@ -657,7 +713,16 @@ async fn produce<const N: usize>(
             room.picture_watch
                 .observe(&room.config, &variants, pose.sample_48k);
         }
+        let publish_start = Instant::now();
         let delivery = publish(&mut variants, &sound, pose.sample_48k, &mixed.recording.pcm)?;
+        timing.observe(
+            room.config.video.rate,
+            [
+                paint_start.duration_since(frame_start),
+                publish_start.duration_since(paint_start),
+                publish_start.elapsed(),
+            ],
+        );
         room.gestures.encoded(
             pose.sample_48k,
             delivery.all && !covered && pose.greeting_strength != Some(0),
@@ -685,7 +750,7 @@ async fn produce<const N: usize>(
             let fps = (window >= Duration::from_secs(1))
                 .then(|| f64::from(measured_frames) / window.as_secs_f64());
             monitor::report(
-                json!({"programme":{"frame":tick,"sample_48k":pose.sample_48k,"rendering":true,"mouth":mouth,"renderer_pid":r._child.id(),"actual_fps":fps,"profile":room.config.video,"encoder_health":encoder_health(&variants),"video_encoders":variants.len(),"audio_encoders":audio.count()}}),
+                json!({"programme":{"frame":tick,"sample_48k":pose.sample_48k,"rendering":true,"mouth":mouth,"renderer_pid":r._child.id(),"actual_fps":fps,"frame_work":timing.work,"peak_frame":timing.peak,"parallel_video_encoders":parallel_count(&variants),"profile":room.config.video,"encoder_health":encoder_health(&variants),"video_encoders":variants.len(),"audio_encoders":audio.count()}}),
             );
             measured_since = Instant::now();
             measured_frames = 0;
@@ -800,7 +865,7 @@ async fn broadcast_scene<const N: usize>(
     let mut tick = 0;
     let mut measured_since = Instant::now();
     let mut measured_frames = 0;
-    let mut work = orange_program::video::FrameWork::default();
+    let mut timing = orange_program::video::Timings::default();
     while !*stop.borrow() {
         tokio::select! {
             _ = stop.changed() => break,
@@ -1019,7 +1084,7 @@ async fn broadcast_scene<const N: usize>(
         let delivery = publish(&mut variants, &sound, sample, &mixed.recording.pcm)?;
         room.gestures
             .encoded(sample, delivery.all && ready && matching_pose);
-        work.observe(
+        timing.observe(
             room.config.video.rate,
             [
                 paint_start.duration_since(frame_start),
@@ -1060,7 +1125,8 @@ async fn broadcast_scene<const N: usize>(
             let actual_fps =
                 (tick != 0).then(|| f64::from(measured_frames) / elapsed.as_secs_f64());
             monitor::report(json!({"programme":{
-                "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps, "frame_work":work,
+                "frame":tick, "sample_48k":sample, "rendering":true, "actual_fps":actual_fps, "frame_work":timing.work,"peak_frame":timing.peak,
+                "parallel_video_encoders":parallel_count(&variants),
                 "renderer_pid":pid,"mouth":mouth,"host_available":ready,
                 "profile":room.config.video,"encoder_health":encoder_health(&variants),
                 "video_encoders":variants.iter().map(|v|usize::from(!v.failed)+usize::from(v.private.is_some())).sum::<usize>(),
