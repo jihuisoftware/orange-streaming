@@ -307,9 +307,15 @@ enum Command {
         #[serde(default)]
         permit: Option<publication::Permit>,
         at: orange_program::scene::automation::Trigger,
+        #[serde(default)]
+        until: Option<orange_program::scene::automation::Trigger>,
     },
     CancelPublication {
         expected: u64,
+        #[serde(default)]
+        schedule: Option<u64>,
+        #[serde(default)]
+        stop_now: bool,
     },
     PublishSelection {
         expected: u64,
@@ -1327,15 +1333,20 @@ fn control(
             targets,
             permit,
             at,
+            until,
         } => match &room.publication {
             Some(controller) if !*stop.borrow() => controller
-                .schedule(room, expected, targets, permit, at)
+                .schedule(room, expected, targets, permit, at, until)
                 .unwrap_or_else(|error| serde_json::json!({"error":error})),
             _ => serde_json::json!({"error":"publication unavailable"}),
         },
-        Command::CancelPublication { expected } => match &room.publication {
+        Command::CancelPublication {
+            expected,
+            schedule,
+            stop_now,
+        } => match &room.publication {
             Some(controller) if !*stop.borrow() => controller
-                .cancel_schedule(expected)
+                .cancel_schedule(room, expected, schedule, stop_now)
                 .unwrap_or_else(|error| serde_json::json!({"error":error})),
             _ => serde_json::json!({"error":"publication unavailable"}),
         },

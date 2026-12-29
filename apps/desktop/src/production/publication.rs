@@ -3,6 +3,7 @@
 use super::{Destination, Panel, Value, egui, json, watch, worker};
 use std::collections::BTreeSet;
 mod schedule;
+mod windows;
 pub(super) use schedule::summary;
 
 impl Panel {
@@ -47,6 +48,7 @@ struct Review {
     targets: BTreeSet<String>,
     stop_all: bool,
     clock: Option<super::automation::clock::Picker>,
+    end: Option<super::automation::clock::Picker>,
 }
 
 fn request(state: &Value, targets: &BTreeSet<String>) -> Value {
@@ -88,8 +90,11 @@ impl Desk {
             .filter(|r| r.data["enabled"] == true)
             .map(|r| r.id.to_owned())
             .collect();
-        let available =
-            context.is_object() && !run.stopping() && info["schedule"]["event"]["phase"] != "armed";
+        let scheduled = info["schedule"]["event"]["phase"] == "armed";
+        let available = context.is_object()
+            && !run.stopping()
+            && (!scheduled
+                || (info["route_windows"] == true && windows::reserved(s).len() < routes.len()));
         if self.review.as_ref().is_some_and(|r| {
             r.revision != revision || !r.stop_all && (!available || r.context != *context)
         }) {
@@ -125,7 +130,7 @@ impl Desk {
                     self.review = None;
                 }
             } else {
-                self.buttons(ui, available, revision, context, &active);
+                self.buttons(ui, available, revision, context, &active, scheduled);
             }
         });
     }
@@ -137,9 +142,12 @@ impl Desk {
         revision: u64,
         context: &Value,
         active: &BTreeSet<String>,
+        scheduled: bool,
     ) {
         ui.horizontal_wrapped(|ui| {
-            let label = if active.is_empty() {
+            let label = if scheduled {
+                "新增定时安排…"
+            } else if active.is_empty() {
                 "选择推流目标"
             } else {
                 "调整推流目标"
@@ -154,7 +162,8 @@ impl Desk {
                     context: context.clone(),
                     targets: active.clone(),
                     stop_all: false,
-                    clock: None,
+                    clock: scheduled.then(Default::default),
+                    end: None,
                 });
             }
             if !active.is_empty() && ui.button("停止全部推流…").clicked() {
@@ -165,6 +174,7 @@ impl Desk {
                     targets: BTreeSet::new(),
                     stop_all: true,
                     clock: None,
+                    end: None,
                 });
             }
         });
@@ -225,8 +235,13 @@ impl Review {
                 "当前录像未在写入，请核对录像状态。",
             );
         }
+        let reserved = windows::reserved(s);
         if ui.small_button("全选目标").clicked() {
-            self.targets = routes.iter().map(|r| r.id.to_owned()).collect();
+            self.targets = routes
+                .iter()
+                .filter(|r| !reserved.contains(&r.number) || r.data["enabled"] == true)
+                .map(|r| r.id.to_owned())
+                .collect();
         }
         for row in routes {
             let Some(dest) = destinations.get(row.number.saturating_sub(1)) else {
@@ -239,6 +254,10 @@ impl Review {
             };
             let mut on = self.targets.contains(row.id);
             ui.push_id(row.id, |ui| {
+                if reserved.contains(&row.number) {
+                    ui.weak(format!("目标 {} · 已有安排", row.number));
+                    return;
+                }
                 if ui
                     .checkbox(
                         &mut on,

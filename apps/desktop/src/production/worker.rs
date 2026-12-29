@@ -208,6 +208,8 @@ impl Connection {
                 Some("retry changed") => "这次重试等待已结束，请核对当前连接",
                 Some("reconnect changed") => "本路连接已变化，请刷新后重新确认",
                 Some("mixed publication schedule") => "请分别安排定时开推和定时停推",
+                Some("publication target reserved") => "目标已有定时安排，请先核对对应线路",
+                Some("invalid publication window") => "请核对开推和停推时刻，停推必须晚于开推",
                 Some("invalid publication clock") => "请重新选择未来 24 小时内的推流时刻",
                 Some("publication review required" | "publish selection changed") => {
                     "节目、线路或确认时限已变化，请重新核对推流目标"

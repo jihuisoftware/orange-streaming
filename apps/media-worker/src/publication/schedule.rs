@@ -9,12 +9,14 @@ use orange_program::{
 
 #[cfg(test)]
 mod tests;
+mod windows;
 
 const CHANGED: &str = "publish selection changed";
 const REVIEW: &str = "publication review required";
 
 struct Pending {
     deadline: Deadline,
+    cutoff: Option<Deadline>,
     // Indices point into the immutable configuration of this worker.
     event: Event,
     context: Option<Context>,
@@ -22,7 +24,7 @@ struct Pending {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) revision: u64,
-    pending: Option<Pending>,
+    pending: Vec<Pending>,
     last: Option<Event>,
 }
 
@@ -67,37 +69,6 @@ impl State {
         }
         expected.checked_add(1).ok_or(CHANGED)
     }
-    pub(super) fn status(&self) -> Value {
-        match &self.pending {
-            Some(plan) => json!({"event":plan.event,"remaining_ms":plan.deadline.remaining()}),
-            None => self
-                .last
-                .as_ref()
-                .map_or(Value::Null, |event| json!({"event":event})),
-        }
-    }
-    pub(super) fn armed(&self) -> bool {
-        self.pending.is_some()
-    }
-    fn complete(&mut self, phase: Phase, at: Option<u64>) {
-        let Some(mut plan) = self.pending.take() else {
-            return;
-        };
-        plan.event.phase = phase;
-        plan.event.applied_unix_ms = at;
-        monitor::report(json!({"publication_schedule_event":plan.event}));
-        self.last = Some(plan.event);
-    }
-    pub(super) fn manual(&mut self, enabled: &[bool]) {
-        // Disarming remains available even with a failed input. A partial
-        // manual stop must not invalidate the remaining planned stops.
-        if self.pending.as_ref().is_some_and(|plan| {
-            plan.event.action == Action::Enable
-                || plan.event.numbers.iter().all(|&n| !enabled[n as usize - 1])
-        }) {
-            self.complete(Phase::Cancelled, None);
-        }
-    }
 }
 
 impl Pending {
@@ -110,7 +81,18 @@ impl Pending {
         }
         match self.deadline.poll() {
             Ok((_, false)) => None,
-            Ok((ms, true)) => Some((Phase::Applied, Some(ms))),
+            Ok((ms, true)) => {
+                if let Some(end) = &self.cutoff {
+                    match end.poll() {
+                        Ok((_, false)) => {}
+                        Ok((_, true)) | Err(ClockPhase::Missed) => {
+                            return Some((Phase::Missed, None));
+                        }
+                        Err(_) => return Some((Phase::ClockChanged, None)),
+                    }
+                }
+                Some((Phase::Applied, Some(ms)))
+            }
             // An anomalous clock must neither launch an unattended stream
             // nor leave a route transmitting past its scheduled cutoff.
             Err(_) if self.event.action == Action::Stop => Some((Phase::SafeStop, None)),
@@ -137,15 +119,20 @@ impl Controller {
         ids: Vec<String>,
         permit: Option<Permit>,
         at: Trigger,
+        until: Option<Trigger>,
     ) -> Result<Value, &'static str> {
         let mut state = self.state.lock().unwrap();
         let revision = state.next(expected)?;
-        if state.armed() || revision == u64::MAX {
+        if revision == u64::MAX {
             return Err(CHANGED);
         }
         let routes = &room.config.destinations;
         let desired = selection(routes.iter().map(|d| d.id.as_str()), &ids)?;
         let (action, numbers) = delta(&active(room), &desired)?;
+        if state.reserved(&numbers) {
+            return Err("publication target reserved");
+        }
+        let cutoff = windows::cutoff(action, at, until)?;
         let context = if action == Action::Enable {
             let snapshot = crate::snapshot(room, false, None, None);
             let current = Context::read(&snapshot);
@@ -164,6 +151,7 @@ impl Controller {
             revision,
             action,
             numbers,
+            paired_at: until,
             at,
             phase: Phase::Armed,
             applied_unix_ms: None,
@@ -172,65 +160,89 @@ impl Controller {
             return Err(CHANGED);
         }
         monitor::report(json!({"publication_schedule_event":event}));
-        state.pending = Some(Pending {
+        state.pending.push(Pending {
             deadline,
+            cutoff,
             event,
             context,
         });
         state.revision = revision;
         Ok(json!({"publication_revision":revision}))
     }
-    pub(crate) fn cancel_schedule(&self, expected: u64) -> Result<Value, &'static str> {
+    pub(crate) fn cancel_schedule(
+        &self,
+        room: &Room,
+        expected: u64,
+        id: Option<u64>,
+        stop_now: bool,
+    ) -> Result<Value, &'static str> {
         let mut state = self.state.lock().unwrap();
         let next = state.next(expected)?;
-        if !state.armed() {
-            return Err(CHANGED);
+        let index = state.find(id, stop_now)?;
+        if stop_now {
+            // Ending a live window can only remove its approved routes.
+            let mask = state.pending[index].update(active(room));
+            Self::switch(room, &mask);
+            state.complete(index, Phase::StoppedEarly, None);
+        } else {
+            state.complete(index, Phase::Cancelled, None);
         }
-        state.complete(Phase::Cancelled, None);
         state.revision = next;
         Ok(json!({"publication_revision":next}))
     }
     pub(crate) fn tick(&self, room: &Room, stop: &tokio::sync::watch::Receiver<bool>) {
         let mut state = self.state.lock().unwrap();
-        let Some(plan) = &state.pending else {
-            return;
-        };
-        let snapshot = plan
-            .context
-            .as_ref()
-            .map(|_| crate::snapshot(room, false, None, None));
-        let Some((phase, at)) = plan.decision(snapshot.as_ref()) else {
-            return;
-        };
-        if *stop.borrow() {
+        if !state.armed() {
             return;
         }
-        if matches!(phase, Phase::Applied | Phase::SafeStop) {
-            let mask = plan.update(active(room));
-            Self::switch(room, &mask);
+        // Stops never depend on a valid input. Start checks share one live
+        // snapshot per tick, even when several destinations start together.
+        for action in [Action::Stop, Action::Enable] {
+            let snapshot = (action == Action::Enable
+                && state.pending.iter().any(|p| p.context.is_some()))
+            .then(|| crate::snapshot(room, false, None, None));
+            for i in (0..state.pending.len()).rev() {
+                let plan = &state.pending[i];
+                if plan.event.action != action {
+                    continue;
+                }
+                let Some((phase, at)) = plan.decision(snapshot.as_ref()) else {
+                    continue;
+                };
+                if *stop.borrow() {
+                    return;
+                }
+                if matches!(phase, Phase::Applied | Phase::SafeStop) {
+                    let mask = plan.update(active(room));
+                    Self::switch(room, &mask);
+                }
+                state.complete(i, phase, at);
+                state.revision = state.revision.saturating_add(1);
+            }
         }
-        state.complete(phase, at);
-        state.revision = state.revision.saturating_add(1);
     }
     pub(crate) fn detach_cards(&self, cards: &crate::cards::Controller) {
         // A background handoff fences late card work even if the live picture
         // had no card. Never refresh an unrelated edit or a visible removal.
         let mut state = self.state.lock().unwrap();
-        let change = cards.detach();
-        if let Some(Context {
-            programme: super::Programme::Scene { card_revision, .. },
-            ..
-        }) = state
-            .pending
-            .as_mut()
-            .and_then(|plan| plan.context.as_mut())
-            && let Some((before, after)) = change
-            && *card_revision == Some(before)
-        {
-            *card_revision = Some(after);
+        let Some((before, after)) = cards.detach() else {
+            return;
+        };
+        for plan in &mut state.pending {
+            if let Some(Context {
+                programme: super::Programme::Scene { card_revision, .. },
+                ..
+            }) = &mut plan.context
+                && *card_revision == Some(before)
+            {
+                *card_revision = Some(after);
+            }
         }
     }
     pub(crate) fn finish_schedule(&self) {
-        self.state.lock().unwrap().complete(Phase::Ended, None);
+        let mut state = self.state.lock().unwrap();
+        while state.armed() {
+            state.complete(0, Phase::Ended, None);
+        }
     }
 }

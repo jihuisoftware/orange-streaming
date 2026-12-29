@@ -1,6 +1,7 @@
 //! An armed action changes only the reviewed local destinations. The two
 //! receiving desks record actual media and never use a public address.
 use super::*;
+mod windows;
 use orange_program::end_timer::publication::{Event, Phase};
 
 fn phase(s: &Value) -> &Value {

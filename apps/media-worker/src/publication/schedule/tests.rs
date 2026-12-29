@@ -17,6 +17,7 @@ fn plan(source: Option<&Value>) -> Pending {
     Pending {
         deadline: Deadline::arm(at).unwrap().unwrap(),
         context: source.and_then(Context::read),
+        cutoff: None,
         event: Event {
             revision: 1,
             phase: Phase::Armed,
@@ -28,8 +29,48 @@ fn plan(source: Option<&Value>) -> Pending {
             numbers: vec![2],
             at,
             applied_unix_ms: None,
+            paired_at: None,
         },
     }
+}
+#[test]
+fn one_reservation_per_destination_and_explicit_termination_of_a_live_window() {
+    let mut opening = plan(Some(&scene()));
+    let start = opening.event.at;
+    let end = Trigger::AtTime {
+        unix_seconds: start.target_ms().unwrap() / 1000 + 90,
+        offset_minutes: 480,
+    };
+    assert!(windows::cutoff(Action::Stop, start, Some(end)).is_err());
+    assert!(windows::cutoff(Action::Enable, start, Some(start)).is_err());
+    assert!(windows::cutoff(Action::Enable, end, Some(start)).is_err());
+    opening.cutoff = windows::cutoff(Action::Enable, start, Some(end)).unwrap();
+    opening.event.paired_at = Some(end);
+    assert!(opening.event.valid());
+    let stop = opening.into_stop().unwrap();
+    assert!(stop.event.valid() && stop.event.window_stop());
+    assert_eq!(stop.event.at, end);
+    assert_eq!(stop.event.paired_at, Some(start));
+    assert!(stop.context.is_none() && stop.cutoff.is_none());
+    assert_eq!(stop.update(vec![true, true]), [true, false]);
+    assert!(!stop.cancelled_by(&[false, true]));
+    assert!(stop.cancelled_by(&[true, false]));
+    let mut other = plan(Some(&scene()));
+    other.event.revision = 2;
+    other.event.numbers = vec![1];
+    let state = State {
+        revision: 3,
+        pending: vec![stop, other],
+        last: None,
+    };
+    assert!(state.reserved(&[2, 3]));
+    assert!(!state.reserved(&[3]));
+    assert!(state.find(None, false).is_err());
+    assert!(state.find(Some(1), false).is_err());
+    assert_eq!(state.find(Some(1), true), Ok(0));
+    assert_eq!(state.find(Some(2), false), Ok(1));
+    assert!(state.find(Some(2), true).is_err());
+    assert_eq!(state.schedules()[0]["event"]["revision"], 2);
 }
 #[test]
 fn a_timed_selection_never_combines_additions_and_removals() {

@@ -18,14 +18,23 @@ pub(in crate::production) fn summary(s: &Value) -> Option<String> {
     let left = s["publication"]["schedule"]["remaining_ms"]
         .as_u64()?
         .div_ceil(1000);
+    let count = s["publication"]["schedules"].as_array().map_or(0, Vec::len);
+    let prefix = if count > 1 {
+        format!("{count} 项安排 · 下一项")
+    } else {
+        String::new()
+    };
     Some(format!(
-        "{} {} · 剩余 {left} 秒",
+        "{prefix}{} {} · 剩余 {left} 秒",
         e.action.label(),
         e.targets()
     ))
 }
 
 pub(super) fn status(ui: &mut egui::Ui, s: &Value, run: &worker::Run) -> bool {
+    if super::windows::status(ui, s, run) {
+        return true;
+    }
     let Some(event) = event(s) else {
         return false;
     };
@@ -65,14 +74,17 @@ impl Review {
         s: &Value,
         run: &worker::Run,
     ) -> Option<bool> {
-        if s["publication"]["schedule_version"] != 1
-            || s["publication"]["schedule"]["event"]["phase"] == "armed"
-        {
+        let pending = s["publication"]["schedule"]["event"]["phase"] == "armed";
+        let windows = s["publication"]["route_windows"] == true;
+        if s["publication"]["schedule_version"] != 1 || pending && (self.stop_all || !windows) {
             return None;
         }
-        let mut enabled = self.clock.is_some();
-        if ui.checkbox(&mut enabled, "按指定时刻执行").changed() {
-            self.clock = enabled.then(Default::default);
+        if !pending {
+            let mut enabled = self.clock.is_some();
+            if ui.checkbox(&mut enabled, "按指定时刻执行").changed() {
+                self.clock = enabled.then(Default::default);
+                self.end = None;
+            }
         }
         let picker = self.clock.as_mut()?;
         let start = !self.targets.is_subset(active);
@@ -111,7 +123,15 @@ impl Review {
         };
         picker.show(ui);
         let at = picker.trigger().ok();
-        let label = if start {
+        let end_valid = if start && !stop && windows {
+            super::windows::choose_end(ui, at, &mut self.end)
+        } else {
+            self.end = None;
+            true
+        };
+        let label = if self.end.is_some() {
+            "确认推流时段"
+        } else if start {
             "确认定时开推"
         } else {
             "确认定时停推"
@@ -120,15 +140,18 @@ impl Review {
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
-                        valid && at.is_some() && !run.stopping(),
+                        valid && end_valid && at.is_some() && !run.stopping(),
                         egui::Button::new(label),
                     )
                     .clicked()
                 {
-                    run.send(
-                        json!({"command":"schedule_publication","expected":self.revision,"at":at,
-                    "targets":self.targets,"permit":s["publication"]["permit"]}),
-                    );
+                    let mut command=json!({"command":"schedule_publication","expected":self.revision,"at":at,
+                        "targets":self.targets,"permit":s["publication"]["permit"]});
+                    if let Some(end)=&self.end{
+                        let Ok(until)=end.trigger() else{return false;};
+                        command["until"]=json!(until);
+                    }
+                    run.send(command);
                     true
                 } else {
                     ui.button("取消线路操作").clicked()

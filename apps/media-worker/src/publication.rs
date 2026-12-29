@@ -174,7 +174,21 @@ impl Controller {
             issued_ms: self.now(),
             context,
         });
-        state["publication"] = json!({"revision":review.revision,"permit":permit,"schedule_version":1,"schedule":review.status(),"can_schedule_start":schedule::ready(&state)});
+        let schedules = review.schedules();
+        // Keep the single-plan projection for earlier studio clients.
+        let mut primary = schedules
+            .first()
+            .cloned()
+            .or_else(|| review.last().map(|event| json!({"event":event})));
+        if let Some(fields) = primary
+            .as_mut()
+            .and_then(|plan| plan["event"].as_object_mut())
+        {
+            fields.remove("paired_at");
+        }
+        state["publication"] = json!({"revision":review.revision,"permit":permit,"schedule_version":1,
+            "route_windows":true,"schedules":schedules,"schedule":primary,"last":review.last(),
+            "can_schedule_start":schedule::ready(&state)});
         state
     }
 

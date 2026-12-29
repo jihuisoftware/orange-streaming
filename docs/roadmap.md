@@ -370,6 +370,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Timed publishing controls](timed-publishing.md) let a running studio recording enable or stop selected destinations at a reviewed local time. The worker checks for programme changes before starting a route. Stop actions are independent of input health.
 
+[Independent publishing windows](publishing-windows.md) let a running studio recording use different start and stop times for separate platform destinations. Each approved stop stays bound to its own group.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
