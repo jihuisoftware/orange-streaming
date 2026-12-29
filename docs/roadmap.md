@@ -382,6 +382,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Timed microphone releases](timed-microphone.md) let an operator make a short contribution using the existing microphone routes. The worker restores the lock on timeout, standby, a capture change or a new mix.
 
+[Node maintenance checks](node-maintenance.md) show current playout, transfers and the next 24 hours of bookings on the team's registered routes. The desk suggests distinct eligible spare nodes for sending shows. Only the existing transfer workflow can change a publisher.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

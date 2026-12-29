@@ -191,6 +191,14 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             StatusCode::NOT_FOUND if matches!(op, Action::BrowseCalendar { .. }) => {
                 "本房间没有这个场次或对应批次，仍显示原列表"
             }
+            StatusCode::CONFLICT
+                if matches!(op, Action::NodeImpact { .. } | Action::SetNodeDrain { .. }) =>
+            {
+                "节点维护设置已变化，请刷新排期后重新检查"
+            }
+            StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::NodeImpact { .. }) => {
+                "请核对团队服务是否支持节点维护检查"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }
@@ -396,6 +404,7 @@ impl Panel {
                 self.status = "预览响应与当前请求不符".into()
             }
             Err(e) => {
+                self.schedule.clear_impact();
                 self.schedule.invalidate_check();
                 if e.status == Some(StatusCode::UNAUTHORIZED) {
                     self.clear();
@@ -428,6 +437,7 @@ impl Panel {
                     self.schedule.console = Default::default();
                 }
                 if s.member.role != Role::Admin {
+                    self.schedule.clear_impact();
                     self.schedule.clear_transfer();
                     self.members.clear();
                     self.issued = None;
@@ -584,6 +594,11 @@ impl Panel {
             Ok(Reply::BookingCheck(report)) => {
                 if !self.schedule.receive_check(report) {
                     self.status = "排期设置已更改，请重新检查".into();
+                }
+            }
+            Ok(Reply::NodeImpact(report)) => {
+                if !self.schedule.receive_impact(report) {
+                    self.status = "节点或排期已变化，请刷新后重新检查维护影响".into();
                 }
             }
             Ok(Reply::TransferOptions(data)) => {

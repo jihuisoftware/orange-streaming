@@ -4,6 +4,8 @@ Orange Streaming 0.2.108 adds an optional preflight check for a saved room revis
 
 For several dates, use [daily or weekly team bookings](booking-series.md). The desk checks all proposed slots and monthly reservations before offering batch submission.
 
+For maintenance of an existing node, [inspect the affected shows and alternate nodes](node-maintenance.md) using the versions already booked.
+
 ## Operator workflow
 
 1. Open **团队工作台** as an operator or administrator and select a saved room. Choose **查看或刷新开停播排期**. Select a route, start time and duration. **立即开播** uses the service clock when the request reaches the server.

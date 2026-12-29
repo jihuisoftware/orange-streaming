@@ -146,6 +146,13 @@ pub(crate) async fn verify(
         .unwrap()
         .get(0);
     assert_ne!(source, target);
+    let impact = |node| json!({"operation":"node_impact","room":f.room,"node":node,"revision":1});
+    let report = ok(c, url, &f.token, impact(source)).await;
+    assert_eq!(report["active_total"], 1);
+    assert_eq!(report["entries"][0]["show"], *id);
+    assert_eq!(report["entries"][0]["state"], "sending");
+    assert_eq!(report["entries"][0]["suggestion"]["node"], target);
+    assert!(!report.to_string().contains(&main));
     assert_eq!(claims(&db, id).await, 3);
     for token in [&op["token"], &viewer["token"]] {
         for request in [options.clone(), move_to(id, target, 721)] {
@@ -169,6 +176,10 @@ pub(crate) async fn verify(
     );
     let drain = |node, revision, drain| json!({"operation":"set_node_drain","room":f.room,"node":node,"revision":revision,"drain":drain});
     ok(c, url, &f.token, drain(target, 1, true)).await;
+    let blocked = ok(c, url, &f.token, impact(source)).await;
+    assert_eq!(blocked["entries"][0]["alternatives"], 0);
+    assert!(blocked["entries"][0]["suggestion"].is_null());
+    assert_eq!(claims(&db, id).await, 3);
     assert_eq!(
         call(c, url, &f.token, move_to(id, target, 721)).await.0,
         StatusCode::PRECONDITION_FAILED
@@ -197,6 +208,11 @@ pub(crate) async fn verify(
     .unwrap();
     let waiting = ok(c, url, &f.token, move_to(id, offline, 722)).await;
     assert_eq!(waiting["phase"], "waiting");
+    let outgoing = ok(c, url, &f.token, impact(source)).await;
+    let incoming = ok(c, url, &f.token, impact(offline)).await;
+    assert_eq!(outgoing["entries"][0]["state"], "leaving");
+    assert_eq!(incoming["entries"][0]["state"], "incoming");
+    assert_eq!(claims(&db, id).await, 3);
     assert_eq!(
         call(c, url, &f.token, move_to(id, target, 723)).await.0,
         StatusCode::CONFLICT
@@ -361,7 +377,7 @@ pub(crate) async fn verify(
     .await;
     assert_eq!(generations["generations"].as_array().unwrap().len(), 3);
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"logical_nodes":2,"outputs":2,
-        "unchanged_end":true,"frozen_scene":true,"operator_and_viewer_refused":true,"cross_team_refused":true,
+        "maintenance_checked":true,"pending_impact":true,"unchanged_end":true,"frozen_scene":true,"operator_and_viewer_refused":true,"cross_team_refused":true,
         "same_node_refused":true,"draining_refused":true,"cancelled":true,"expired":true,
         "revocation_aborted":true,"stale_generation_refused":true,"idempotent":true,
         "supervisors_survived":true,"generations":3,"metered_generations":3,"claims_after_stop":0,

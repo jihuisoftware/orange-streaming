@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.110 lets an administrator request a planned transfer for one sending show. This is useful when a supervisor needs maintenance before the scheduled end. A move **disconnects and reconnects all outputs for that show**. Expect a gap at the receivers. Other bookings are unaffected.
 
+Before taking a whole node out of service, [check its impact across team rooms](node-maintenance.md). Check the individual show again before confirming a move.
+
 ## Operator procedure
 
 1. Check the spare node's route, installed components and authorization. The two supervisors must use different stable logical node IDs. For machine maintenance, drain new work on the original node first. Draining by itself leaves current shows running. A single transfer does not set or clear drain mode.

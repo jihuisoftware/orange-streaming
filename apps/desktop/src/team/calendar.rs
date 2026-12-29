@@ -1,4 +1,5 @@
 mod check;
+mod maintenance;
 mod relocate;
 mod repeat;
 #[cfg(test)]
@@ -48,6 +49,7 @@ pub struct Editor {
     repeat: repeat::Panel,
     pub(super) last_series: Option<series::Receipt>,
     edited: bool,
+    maintenance: maintenance::Panel,
     relocate: relocate::Panel,
     request: Option<Booking>,
     stop: Option<(i64, Option<i64>)>,
@@ -75,6 +77,7 @@ impl Default for Editor {
             repeat: Default::default(),
             last_series: None,
             edited: false,
+            maintenance: Default::default(),
             relocate: Default::default(),
             request: None,
             stop: None,
@@ -111,6 +114,12 @@ impl Editor {
         if let Some(c) = &self.calendar {
             self.relocate.receive(data, &c.shows);
         }
+    }
+    pub fn receive_impact(&mut self, report: orange_program::team::maintenance::Report) -> bool {
+        self.maintenance.receive(report, self.calendar.as_ref())
+    }
+    pub fn clear_impact(&mut self) {
+        self.maintenance = Default::default();
     }
     pub fn clear_transfer(&mut self) {
         self.relocate = Default::default();
@@ -162,6 +171,7 @@ impl Editor {
         self.timing.reconcile(&data);
         self.preview.reconcile(&data.shows);
         self.relocate.reconcile(&data.shows);
+        self.maintenance.reconcile(&data);
         if self
             .calendar
             .as_ref()
@@ -204,8 +214,17 @@ impl Editor {
         if let Some(receipt) = self.last_series.as_ref().filter(|r| r.room == room.id) {
             repeat::receipt(ui, receipt, cal);
         }
+        if role != Role::Admin {
+            self.maintenance = Default::default();
+        }
         ui.collapsing("播出节点与维护", |ui| {
+            if role == Role::Admin
+                && let Some(op) = self.maintenance.show(ui, cal)
+            {
+                action = Some(op);
+            }
             if let Some(choice) = super::nodes::show(ui, &cal.nodes, room.id, role) {
+                self.maintenance.begin(&choice);
                 action = Some(choice);
             }
         });

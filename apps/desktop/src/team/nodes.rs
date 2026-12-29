@@ -78,6 +78,18 @@ pub(super) fn show(
             }
             if role == Role::Admin
                 && ui
+                    .button("检查维护影响")
+                    .on_hover_text("查看本团队在此节点的在播场次、迁移和未来 24 小时的相关排期。不会更改接单状态。")
+                    .clicked()
+            {
+                action = Some(Action::NodeImpact {
+                    room,
+                    node: node.node,
+                    revision: node.revision,
+                });
+            }
+            if role == Role::Admin
+                && ui
                     .button(if node.draining {
                         "恢复本团队在此节点接单"
                     } else {

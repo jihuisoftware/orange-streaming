@@ -1,0 +1,140 @@
+//! Drive the calendar controls, including role and node-revision changes.
+use super::*;
+use orange_program::team::maintenance::Report;
+
+fn selected() -> Room {
+    serde_json::from_value(
+        json!({"id":7,"revision":4,"draft":{"title":"Demo","opening":"","rundown":{}}}),
+    )
+    .unwrap()
+}
+fn calendar(rev: i64) -> Calendar {
+    serde_json::from_value(json!({
+        "room":7,"capacity":2,"routes":[],"shows":[],
+        "nodes":[{"node":8,"name":"source","route":11,"revision":rev,"draining":false,
+        "hardware":{"arch":"test"},"workers":["local"],"last_seen":1,"slot_available":true}]
+    }))
+    .unwrap()
+}
+fn report() -> Report {
+    serde_json::from_value(json!({
+        "room":7,"node":8,"revision":3,"draining":false,"checked_at":1000,
+        "active_total":1,"queued_total":0,
+        "entries":[{"show":93,"room":7,"route":11,"generation":2,"starts":1,"ends":1200,
+          "state":"sending","alternatives":1,"with_model":0,
+          "suggestion":{"node":12,"name":"green","with_model":false},
+          "old_worker":false,"pending_target":false,"obstacles":[]}]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn maintenance_check_is_not_a_transfer_or_a_drain_and_clears_on_change() {
+    let room = selected();
+    let mut e = Editor::default();
+    e.apply(calendar(3));
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let labels = |e: &mut Editor, role| {
+        frame(&ctx, e, &room, role, vec![])
+            .0
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect::<Vec<_>>()
+    };
+    assert!(act_as(&ctx, &mut e, &room, Role::Viewer, "播出节点与维护").is_none());
+    for role in [Role::Viewer, Role::Operator] {
+        assert!(!labels(&mut e, role).iter().any(|s| s == "检查维护影响"));
+    }
+    let press = |e: &mut Editor, label: &str| act_as(&ctx, e, &room, Role::Admin, label);
+    assert!(matches!(
+        press(&mut e, "检查维护影响"),
+        Some(Action::NodeImpact {
+            room: 7,
+            node: 8,
+            revision: 3
+        })
+    ));
+    let mut wrong = report();
+    wrong.node += 1;
+    assert!(!e.receive_impact(wrong));
+    assert!(!e.receive_impact(report()));
+    assert!(matches!(
+        press(&mut e, "检查维护影响"),
+        Some(Action::NodeImpact { .. })
+    ));
+    assert!(e.receive_impact(report()));
+    let suggestion = |s: &String| s.contains("建议核对 green");
+    assert!(labels(&mut e, Role::Admin).iter().any(suggestion));
+    e.maintenance.expire();
+    let expired = labels(&mut e, Role::Admin);
+    assert!(expired.iter().any(|s| s.contains("快照已过期")));
+    assert!(!expired.iter().any(suggestion));
+    assert!(matches!(
+        press(&mut e, "定位本场"),
+        Some(Action::BrowseCalendar {
+            room: 7,
+            page: SchedulePage::Exact { id: 93 }
+        })
+    ));
+    assert!(matches!(
+        press(&mut e, "刷新维护检查"),
+        Some(Action::NodeImpact { .. })
+    ));
+    assert!(e.receive_impact(report()));
+    e.apply(calendar(4));
+    assert!(!labels(&mut e, Role::Admin).iter().any(suggestion));
+    e.apply(calendar(3));
+    press(&mut e, "检查维护影响");
+    assert!(e.receive_impact(report()));
+    assert!(!labels(&mut e, Role::Operator).iter().any(suggestion));
+    assert!(!labels(&mut e, Role::Admin).iter().any(suggestion));
+}
+
+#[test]
+#[ignore = "temporary PostgreSQL service and an isolated team admin"]
+fn native_operator_inspects_node_impact_without_changing_policy() {
+    let url =
+        super::super::super::endpoint(&std::env::var("ORANGE_TEST_TEAM_BASE").unwrap()).unwrap();
+    let key = std::env::var("ORANGE_TEST_TEAM_MEMBER").unwrap();
+    let id = std::env::var("ORANGE_TEST_NODE_ROOM")
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let api = |op| {
+        rt.block_on(super::super::super::call(url.clone(), key.clone(), op))
+            .unwrap()
+    };
+    let Reply::Room(room) = api(Action::Room { id }) else {
+        panic!("room")
+    };
+    let Reply::Calendar(cal) = api(Action::Calendar { room: id }) else {
+        panic!("calendar")
+    };
+    let mut e = Editor::default();
+    e.apply(cal);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let press = |e: &mut Editor, label: &str| act_as(&ctx, e, &room, Role::Admin, label);
+    press(&mut e, "播出节点与维护");
+    let action = press(&mut e, "检查维护影响").unwrap();
+    assert!(matches!(action, Action::NodeImpact { .. }));
+    let Reply::NodeImpact(data) = api(action) else {
+        panic!("missing impact")
+    };
+    assert_eq!(data.active_total, 2);
+    assert_eq!(data.queued_total, 1);
+    assert!(!data.draining && e.receive_impact(data));
+    let (labels, op) = frame(&ctx, &mut e, &room, Role::Admin, vec![]);
+    assert!(op.is_none());
+    assert!(
+        labels
+            .iter()
+            .any(|(s, _)| s.contains("独立备用节点建议 · 2/2"))
+    );
+    assert!(press(&mut e, "收起检查结果").is_none());
+}

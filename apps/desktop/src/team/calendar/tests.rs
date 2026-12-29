@@ -1,6 +1,7 @@
 //! Exercise the actual calendar buttons. An inspection cannot create a
 //! booking nonce, even when the service reports a clear window.
 use super::*;
+mod maintenance;
 use serde_json::json;
 
 fn frame(

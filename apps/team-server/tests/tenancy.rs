@@ -1,6 +1,8 @@
 use rand::{RngCore, rngs::OsRng};
 #[path = "tenancy/assets.rs"]
 mod assets;
+#[path = "tenancy/maintenance.rs"]
+mod maintenance;
 #[path = "tenancy/preflight.rs"]
 mod preflight;
 #[path = "tenancy/scheduling.rs"]
@@ -196,7 +198,14 @@ mod database;
 async fn postgres_database_preflight_and_controlled_upgrade() {
     isolated_database(Exercise::Database).await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "disposable PostgreSQL, team HTTP service and optional native operator"]
+async fn postgres_node_maintenance_impact_is_scoped_and_read_only() {
+    isolated_database(Exercise::Maintenance).await;
+}
+
 enum Exercise {
+    Maintenance,
     Database,
     SeriesPlayout,
     Series,
@@ -290,6 +299,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Maintenance) {
+        maintenance::verify(&dsn, dir.path()).await;
+        return;
+    }
     if matches!(exercise, Exercise::Database) {
         database::verify(&dsn).await;
         return;

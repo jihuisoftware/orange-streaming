@@ -205,10 +205,14 @@ pub(super) struct Requirements<'a> {
     pub model: Option<&'a str>,
 }
 
-pub(super) fn frozen<'a>(
-    show: &'a Row,
-    draft: &'a orange_program::team::Draft,
-) -> Requirements<'a> {
+pub(super) fn frozen<'a>(show: &'a Row, draft: &orange_program::team::Draft) -> Requirements<'a> {
+    frozen_requirements(
+        show,
+        !draft.opening.trim().is_empty() || !draft.rundown.items.is_empty(),
+    )
+}
+
+pub(super) fn frozen_requirements(show: &Row, speech: bool) -> Requirements<'_> {
     Requirements {
         team: show.get("team"),
         room: show.get("room"),
@@ -221,7 +225,7 @@ pub(super) fn frozen<'a>(
             None
         },
         voice: show.get("required_voice"),
-        speech: !draft.opening.trim().is_empty() || !draft.rundown.items.is_empty(),
+        speech,
         model: show.get("preferred_model"),
     }
 }
@@ -231,6 +235,15 @@ pub(super) struct Candidate {
     pub transfer_ready: bool,
     pub runner: Option<String>,
     pub worker: Worker,
+}
+
+impl Candidate {
+    pub(super) fn transfer_target(&self, owner: i64) -> bool {
+        self.transfer_ready
+            && self.worker.node != owner
+            && self.runner.is_some()
+            && self.worker.obstacles.is_empty()
+    }
 }
 
 pub(super) fn model_state(code: Option<&str>) -> Option<ModelState> {
@@ -298,29 +311,53 @@ pub(super) async fn candidates(
     req: &Requirements<'_>,
     now: i64,
 ) -> Result<Vec<Candidate>, tokio_postgres::Error> {
-    // Keep capability rows separate, even for two supervisors on one node.
-    let rows=tx.query("SELECT n.id AS node,n.name,t.draining,cap.slot_available IS FALSE AS full_node,
+    let mut result = batch(tx, std::slice::from_ref(req), now).await?;
+    Ok(result.pop().unwrap())
+}
+
+// Keep every (show, worker) pair separate. In particular, two visits to
+// one route can need different frozen voices, captures or model checks.
+pub(super) async fn batch(
+    tx: &Transaction<'_>,
+    requests: &[Requirements<'_>],
+    now: i64,
+) -> Result<Vec<Vec<Candidate>>, tokio_postgres::Error> {
+    let mut groups: Vec<Vec<Candidate>> = (0..requests.len()).map(|_| Vec::new()).collect();
+    if requests.is_empty() {
+        return Ok(groups);
+    }
+    let teams: Vec<_> = requests.iter().map(|r| r.team).collect();
+    let rooms: Vec<_> = requests.iter().map(|r| r.room).collect();
+    let routes: Vec<_> = requests.iter().map(|r| r.route).collect();
+    let scenes: Vec<_> = requests.iter().map(|r| r.scene).collect();
+    let voices: Vec<_> = requests.iter().map(|r| r.voice).collect();
+    let models: Vec<_> = requests.iter().map(|r| r.model).collect();
+    let rows=tx.query("SELECT q.idx,n.id AS node,n.name,t.draining,cap.slot_available IS FALSE AS full_node,
         w.runner,w.actor_digest,coalesce(w.transfer_ready,false) AS transfer_ready,w.runner IS NOT NULL AS online,coalesce(w.scene_protocol,0) AS protocol,
-        w.bound_scene IS NOT DISTINCT FROM $5::text AS bound,
-        CASE WHEN $6::text IS NULL THEN jsonb_array_length(w.voices)>0
-            ELSE w.voices @> jsonb_build_array(jsonb_build_object('id',$6::text)) END AS voice_ok,
+        w.bound_scene IS NOT DISTINCT FROM q.scene AS bound,
+        CASE WHEN q.voice IS NULL THEN jsonb_array_length(w.voices)>0
+            ELSE w.voices @> jsonb_build_array(jsonb_build_object('id',q.voice)) END AS voice_ok,
         EXISTS(SELECT 1 FROM os_schedules a WHERE a.team=r.team AND a.route=r.route AND a.node=r.node
              AND a.runner=w.runner AND a.state IN ('starting','sending','stopping')) AS busy,
-        os_model_state(r.route,r.node,w.runner,$7,$4::bigint) AS model_state
-        FROM os_node_routes r JOIN os_nodes n ON n.id=r.node
+        os_model_state(r.route,r.node,w.runner,q.model,$4::bigint) AS model_state
+        FROM unnest($1::bigint[],$2::bigint[],$3::bigint[],$5::text[],$6::text[],$7::text[])
+             WITH ORDINALITY AS q(team,room,route,scene,voice,model,idx)
+        JOIN os_node_routes r ON r.team=q.team AND r.room=q.room AND r.route=q.route
+        JOIN os_nodes n ON n.id=r.node
         JOIN os_node_capacity cap ON cap.id=r.node
         JOIN os_team_nodes t ON t.team=r.team AND t.node=r.node
         LEFT JOIN os_node_workers w ON w.route=r.route AND w.node=r.node AND w.seen_at>=$4::bigint-15
-        WHERE r.team=$1 AND r.room=$2 AND r.route=$3 ORDER BY n.name,w.runner",
-        &[&req.team,&req.room,&req.route,&now,&req.scene,&req.voice,&req.model]).await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| Candidate {
+        ORDER BY q.idx,n.name,w.runner",
+        &[&teams,&rooms,&routes,&now,&scenes,&voices,&models]).await?;
+    for row in rows {
+        let i = (row.get::<_, i64>("idx") - 1) as usize;
+        groups[i].push(Candidate {
             transfer_ready: row.get("transfer_ready"),
             runner: row.get("runner"),
-            worker: worker(&row, req),
-        })
-        .collect())
+            worker: worker(&row, &requests[i]),
+        });
+    }
+    Ok(groups)
 }
 
 pub(crate) async fn inspect(tx: &Transaction<'_>, team: i64, request: Request) -> Api<Report> {

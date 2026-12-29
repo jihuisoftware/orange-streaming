@@ -1,4 +1,5 @@
 pub(crate) mod dispatch;
+pub(crate) mod maintenance;
 pub(crate) mod preflight;
 pub(crate) mod retime;
 use orange_program::team::SchedulePage;

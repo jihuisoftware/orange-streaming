@@ -290,6 +290,35 @@ pub async fn list(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Vec<NodeRou
         .collect()
 }
 
+pub(crate) async fn policy(
+    tx: &Transaction<'_>,
+    team: i64,
+    room: i64,
+    node: i64,
+    revision: i64,
+) -> Api<bool> {
+    let row = tx
+        .query_opt(
+            "SELECT t.revision,t.draining FROM os_team_nodes t
+        WHERE t.team=$1 AND t.node=$2 AND EXISTS(SELECT 1 FROM os_node_routes r
+        WHERE r.team=t.team AND r.node=t.node AND r.room=$3) FOR SHARE OF t",
+            &[&team, &node, &room],
+        )
+        .await
+        .map_err(|e| {
+            if e.code() == Some(&tokio_postgres::error::SqlState::T_R_SERIALIZATION_FAILURE) {
+                StatusCode::CONFLICT
+            } else {
+                DB
+            }
+        })?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if row.get::<_, i64>(0) != revision {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(row.get(1))
+}
+
 pub async fn drain(
     tx: &Transaction<'_>,
     team: i64,
@@ -299,20 +328,7 @@ pub async fn drain(
     revision: i64,
     drain: bool,
 ) -> Api<()> {
-    let row = tx
-        .query_opt(
-            "SELECT t.revision,t.draining FROM os_team_nodes t
-        WHERE t.team=$1 AND t.node=$2 AND EXISTS(SELECT 1 FROM os_node_routes r
-        WHERE r.team=t.team AND r.node=t.node AND r.room=$3)",
-            &[&team, &node, &room],
-        )
-        .await
-        .map_err(|_| DB)?
-        .ok_or(StatusCode::NOT_FOUND)?;
-    if row.get::<_, i64>(0) != revision {
-        return Err(StatusCode::CONFLICT);
-    }
-    if row.get::<_, bool>(1) != drain {
+    if policy(tx, team, room, node, revision).await? != drain {
         tx.execute(
             "UPDATE os_team_nodes SET draining=$3, revision=revision+1 WHERE team=$1 AND node=$2",
             &[&team, &node, &drain],

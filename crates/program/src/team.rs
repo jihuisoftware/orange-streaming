@@ -1,5 +1,6 @@
 pub mod alerts;
 pub mod answers;
+pub mod maintenance;
 pub mod media_fade;
 pub mod multiview;
 pub mod preflight;
@@ -281,6 +282,11 @@ pub enum Action {
         generation: i32,
         transfer: i64,
     },
+    NodeImpact {
+        room: i64,
+        node: i64,
+        revision: i64,
+    },
     SetNodeDrain {
         room: i64,
         node: i64,
@@ -370,6 +376,7 @@ impl Action {
             | Self::Reschedule { .. }
             | Self::StopBooking { .. } => Role::Operator,
             Self::SetUsagePolicy { .. }
+            | Self::NodeImpact { .. }
             | Self::TransferOptions { .. }
             | Self::TransferShow { .. }
             | Self::CancelTransfer { .. }
@@ -445,6 +452,7 @@ pub enum Reply {
     BookingCheck(preflight::Report),
     SeriesCheck(series::Report),
     SeriesBooked(series::Receipt),
+    NodeImpact(maintenance::Report),
     TransferOptions(transfer::Options),
     TransferStatus(transfer::Receipt),
     Booking(Show),

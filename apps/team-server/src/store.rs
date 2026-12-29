@@ -234,6 +234,13 @@ pub(crate) async fn authorize(
 pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
     let mut conn = pool.get().await.map_err(|_| DB)?;
     let tx = conn.transaction().await.map_err(|_| DB)?;
+    // A maintenance preview compares several routes. Observe registrations,
+    // bookings and policy in the same snapshot without changing claim isolation.
+    if matches!(&op, Action::NodeImpact { .. }) {
+        tx.batch_execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .await
+            .map_err(|_| DB)?;
+    }
     let (team, name, user) = authorize(&tx, token, op.changes_data()).await?;
     let allowed = match op.permission() {
         Role::Viewer => true,
@@ -242,6 +249,17 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
     };
     if !allowed {
         return Err(StatusCode::FORBIDDEN);
+    }
+    if matches!(&op, Action::NodeImpact { .. }) {
+        // A revocation can commit while authorize waits for the team lock.
+        // Under repeatable read a plain second SELECT would still see the
+        // old role. A locking read rejects a concurrently replaced row.
+        tx.query_opt(
+            "SELECT id FROM os_members WHERE team=$1 AND id=$2 AND active AND role='admin' FOR SHARE",
+            &[&team,&user.id],
+        ).await.map_err(|e| if e.code()==Some(&tokio_postgres::error::SqlState::T_R_SERIALIZATION_FAILURE){
+            StatusCode::FORBIDDEN
+        } else {DB})?.ok_or(StatusCode::FORBIDDEN)?;
     }
     let reply = match op {
         Action::Alerts { filter, before } => {
@@ -341,6 +359,13 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
             crate::schedule::capacity(&tx, team, user.id, limit).await?;
             Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
         }
+        Action::NodeImpact {
+            room,
+            node,
+            revision,
+        } => Reply::NodeImpact(
+            crate::schedule::maintenance::inspect(&tx, team, room, node, revision).await?,
+        ),
         Action::SetNodeDrain {
             room,
             node,

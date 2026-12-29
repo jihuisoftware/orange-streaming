@@ -80,6 +80,10 @@ The [retention controls](rolling-retention.md) in the Windows studio and room co
 
 [Choose a palette](transition-rehearsal.md#try-the-color-transitions) for a fade, diagonal band or diamond and check it on both canvases. The live worker and the static rehearsal share the painter. Per-step colors travel with format 4 playlists. Loading the [five-step sample](../assets/templates/ColorTour.orange-playlist) requires the two original scenes. The built-in demo can also use two local scenes.
 
+## Team maintenance planning
+
+Use the [node impact report](node-maintenance.md) before draining a team node. Checks use the frozen primary and its actual process requirements. An unbound node that can only take the silent backup is excluded from planned primary moves. The report leaves the recovery path and live leases unchanged.
+
 ## 0.2.167 Team output retry
 
 [Retry one team destination](team-retry.md) from a scene without a host or while a standby scene is on air. Only the selected output timer changes. Restoring the main scene and acknowledging a delivery alert remain separate decisions.

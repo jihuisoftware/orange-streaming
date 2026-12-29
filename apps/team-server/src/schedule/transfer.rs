@@ -52,12 +52,7 @@ async fn eligible(tx: &Transaction<'_>, row: &Row) -> Api<Vec<preflight::Candida
         .await
         .map_err(|_| DB)?
         .into_iter()
-        .filter(|c| {
-            c.transfer_ready
-                && c.worker.node != owner
-                && c.runner.is_some()
-                && c.worker.obstacles.is_empty()
-        })
+        .filter(|c| c.transfer_target(owner))
         .collect())
 }
 
