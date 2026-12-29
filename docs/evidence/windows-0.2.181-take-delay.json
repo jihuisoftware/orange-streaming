@@ -1,0 +1,684 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.181",
+  "build": "Live countdown controls development preview",
+  "revision": "b9733545efe64f3053ac9672c3d3127815585110",
+  "system": "Windows x64",
+  "portable": "target/portable-0.2.181-take-delay",
+  "sha256": {
+    "orange-media-worker.exe": "b025f5eaa84e6c2d3a3d3875bae175186f26d720f12ed63ea50fc7a6d4fb656b",
+    "orange-avatar-worker.exe": "25db26d2a75f53c3586f64da589d9ee3e6c3844327ab141dc9fb56bcbc51d18d",
+    "orange-streaming.exe": "a401450eb8e184bdb35189702a1adebb8f36587c7ed8a40529cbddcb7afedb1c",
+    "orange-team-server.exe": "8f2b04cbd1eb1c76821958bf7eaba659672c5b9fd2317fbf5b0051f9ce92a9ae",
+    "portable.json": "1233334a15d412e72e0f5c67d9a6bf5ff897f4bbb27d80b2ab967f7f411d9526",
+    "studio.md": "4f48740dd1a1ef63eea38cb5810434e889620f1a74e54158096a69c8202df134"
+  },
+  "database_schema": 26,
+  "scope": "Synthetic scenes, isolated local workers, two RTMP loopback receivers and MP4. No physical device, platform account or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1101,
+      "failed": 0,
+      "ignored": 366,
+      "threads": 2
+    },
+    "node": 5,
+    "format_checked": true,
+    "links": 338,
+    "additional": 6,
+    "groups": {
+      "delayPair": {
+        "passed": 1,
+        "filters": [
+          "frozen_delay_survives_detach_and_resumes_on_both_canvases"
+        ]
+      },
+      "delayRoom": {
+        "passed": 1,
+        "filters": [
+          "room_delay_edits_survive_reopen_and_require_a_current_revision"
+        ]
+      },
+      "fixed": {
+        "passed": 2,
+        "filters": [
+          "fixed_local_time_switch_runs_detached_and_matches_received_frames",
+          "windows_room_clock_take_respects_cover_cancel_and_manual_advance"
+        ]
+      },
+      "operator": {
+        "passed": 2,
+        "filters": [
+          "control_release_cover_and_dormant_presenter",
+          "windows_room_switch_cancel_cover_and_countdown"
+        ]
+      }
+    },
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for orange-streaming, orange-media-worker, orange-program and orange-sessions"
+    ]
+  },
+  "method": {
+    "studio": "Arm a three-second take, pause, reject an outdated early take and detach longer than the original delay. Reopen a different preview, extend the frozen delay, restore three seconds and resume. Check the first green frame against the transition sample on both receivers and the local movie. Check connection identities, the recording run and exported command history.",
+    "room": "Reopen a local Windows room with another preview. Check extension, stale release rejection, reset, resume, a second pause and an immediate take of the original scene. Verify the recording and the event export.",
+    "outputs": [
+      "landscape receiver",
+      "portrait receiver",
+      "MP4"
+    ]
+  },
+  "studio": [
+    {
+      "background": true,
+      "events": [
+        {
+          "armed_48k": 74880,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 74880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 74880,
+          "delay_change": {
+            "action": "pause",
+            "paused": true,
+            "remaining_48k": 130560
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 2,
+          "sample_48k": 88320,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 74880,
+          "delay_change": {
+            "action": "extend",
+            "paused": true,
+            "remaining_48k": 610560
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 3,
+          "sample_48k": 261120,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 74880,
+          "delay_change": {
+            "action": "restart",
+            "paused": true,
+            "remaining_48k": 144000
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 4,
+          "sample_48k": 264960,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 74880,
+          "delay_change": {
+            "action": "resume",
+            "paused": false,
+            "remaining_48k": 144000
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 5,
+          "sample_48k": 266880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 74880,
+          "early": false,
+          "origin_version": 0,
+          "phase": "triggered",
+          "revision": 5,
+          "sample_48k": 410880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": 410880
+        },
+        {
+          "armed_48k": 74880,
+          "early": false,
+          "origin_version": 0,
+          "phase": "applied",
+          "revision": 5,
+          "sample_48k": 410880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": 410880
+        }
+      ],
+      "fps": 25,
+      "outputs": [
+        {
+          "aac_packets": 490,
+          "after": 47,
+          "before": 214,
+          "frames": 261,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 490,
+          "after": 47,
+          "before": 214,
+          "frames": 261,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 490,
+          "after": 47,
+          "before": 214,
+          "frames": 261,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "same_connections": true
+    },
+    {
+      "background": true,
+      "events": [
+        {
+          "armed_48k": 76800,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 76800,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 76800,
+          "delay_change": {
+            "action": "pause",
+            "paused": true,
+            "remaining_48k": 129600
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 2,
+          "sample_48k": 91200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 76800,
+          "delay_change": {
+            "action": "extend",
+            "paused": true,
+            "remaining_48k": 609600
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 3,
+          "sample_48k": 260800,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 76800,
+          "delay_change": {
+            "action": "restart",
+            "paused": true,
+            "remaining_48k": 144000
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 4,
+          "sample_48k": 264000,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 76800,
+          "delay_change": {
+            "action": "resume",
+            "paused": false,
+            "remaining_48k": 144000
+          },
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 5,
+          "sample_48k": 267200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 76800,
+          "early": false,
+          "origin_version": 0,
+          "phase": "triggered",
+          "revision": 5,
+          "sample_48k": 411200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": 411200
+        },
+        {
+          "armed_48k": 76800,
+          "early": false,
+          "origin_version": 0,
+          "phase": "applied",
+          "revision": 5,
+          "sample_48k": 411200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 3
+          },
+          "triggered_48k": 411200
+        }
+      ],
+      "fps": 30,
+      "outputs": [
+        {
+          "aac_packets": 499,
+          "after": 62,
+          "before": 257,
+          "frames": 319,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 499,
+          "after": 62,
+          "before": 257,
+          "frames": 319,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 499,
+          "after": 62,
+          "before": 257,
+          "frames": 319,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "same_connections": true
+    }
+  ],
+  "room": {
+    "events": [
+      {
+        "armed_48k": 61440,
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 1,
+        "sample_48k": 61440,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 61440,
+        "delay_change": {
+          "action": "pause",
+          "paused": true,
+          "remaining_48k": 476160
+        },
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 2,
+        "sample_48k": 65280,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 61440,
+        "delay_change": {
+          "action": "extend",
+          "paused": true,
+          "remaining_48k": 956160
+        },
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 3,
+        "sample_48k": 71040,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 61440,
+        "delay_change": {
+          "action": "restart",
+          "paused": true,
+          "remaining_48k": 480000
+        },
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 4,
+        "sample_48k": 72960,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 61440,
+        "delay_change": {
+          "action": "resume",
+          "paused": false,
+          "remaining_48k": 480000
+        },
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 5,
+        "sample_48k": 76800,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 61440,
+        "delay_change": {
+          "action": "pause",
+          "paused": true,
+          "remaining_48k": 478080
+        },
+        "early": false,
+        "origin_version": 0,
+        "phase": "armed",
+        "revision": 6,
+        "sample_48k": 78720,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": null
+      },
+      {
+        "armed_48k": 61440,
+        "early": true,
+        "origin_version": 0,
+        "phase": "triggered",
+        "revision": 6,
+        "sample_48k": 84480,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": 84480
+      },
+      {
+        "armed_48k": 61440,
+        "early": true,
+        "origin_version": 0,
+        "phase": "applied",
+        "revision": 6,
+        "sample_48k": 84480,
+        "target": 2,
+        "transition": {
+          "duration_ms": 0,
+          "effect": "cut"
+        },
+        "trigger": {
+          "kind": "after",
+          "seconds": 10
+        },
+        "triggered_48k": 84480
+      }
+    ],
+    "recording_sealed": true,
+    "reopened": true,
+    "stale_rejected": true
+  },
+  "fixed_clock_regression": [
+    {
+      "fps": 25,
+      "trigger_delay_ms": 15,
+      "same_connections": true
+    },
+    {
+      "fps": 30,
+      "trigger_delay_ms": 29,
+      "same_connections": true
+    }
+  ],
+  "trial": {
+    "mean_fps": 25.07169220432678,
+    "fps_samples": [
+      25.360150717326498,
+      24.905750891146926,
+      25.280445215865345,
+      24.92352790620318,
+      24.86300484331334,
+      24.968609176444037,
+      25.29802287194248,
+      24.70087975641376,
+      25.344838460285462
+    ],
+    "sample_count": 9,
+    "recording_ms": 10112,
+    "capture_wall_ms": 10115,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 1,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 234,
+      "over_budget": 0,
+      "peak_us": 21919,
+      "inputs_us": 65712,
+      "composition_us": 147116,
+      "publish_us": 1212469
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 3553,
+      "composition_us": 3194,
+      "publish_us": 15171
+    }
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52617505794"
+}

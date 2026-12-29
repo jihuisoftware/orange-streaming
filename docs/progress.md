@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Adjusting a live scene countdown (0.2.181 development preview)
+
+[Source b973354](https://github.com/jihuisoftware/orange-streaming/commit/b9733545efe64f3053ac9672c3d3127815585110) · [Operator guide](take-delay.md) · [Windows evidence and hashes](evidence/windows-0.2.181-take-delay.json)
+
+- Operators in the independent studio and Windows rooms can pause a confirmed relative delay, add ten seconds, restore the approved duration or resume from the remaining sample count. The prepared scene stays locked. Each change advances the revision, rejects outdated commands and records the edit in session history.
+- The studio ran past its original deadline with the desk detached. On reconnection the countdown was still paused. After a reset and resume the worker waited exactly 144,000 samples. Each receiver and the MP4 showed 214 frames before the cut at 25 fps and 257 frames at 30 fps. The room test reopened a different preview, rejected a stale release and took the original target immediately from pause.
+- Windows passed 1,101 default Rust tests, six packaged tests, five report tests, formatting and strict Clippy. The packaged synthetic 720p25 check measured 25.07 fps and nine AV pairs with zero missing. Both Mac targets passed cross-target Clippy for the affected crates. Native runners, real devices and platform accounts have separate acceptance gates.
+- The runnable preview is `target/portable-0.2.181-take-delay/orange-streaming.exe`. Keep the folder together. Existing installers remain unchanged.
+
 ## 2026-12-30 · Native playlist checks (0.2.181)
 
 [Source c00b883](https://github.com/jihuisoftware/orange-streaming/commit/c00b88346b0a527707e139f650ffd2946792fcf3) · [Reproduction](native-playlists.md) · [Windows measurements](evidence/windows-0.2.181-native-playlists.json) · [Native run 167](https://github.com/jihuisoftware/orange-streaming/actions/runs/52614992240)
