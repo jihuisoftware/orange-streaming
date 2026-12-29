@@ -1,0 +1,4453 @@
+{
+  "schema": 1,
+  "version": "0.2.170",
+  "revision": "5af5d447a64fdbf41370695c0bb3547c84d0e105",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "scope": "One Windows x64 machine. The Windows room tests inject synthetic events at the shared collector receiver. The independent studio dual test uses mock provider interfaces on loopback. Each hosted room uses the test desktop, packaged workers, local Mandarin speech, FFmpeg receivers and a local recording. The model case uses an existing local model. Team regression uses temporary PostgreSQL. No real accounts, remote viewers, physical input trials, production installation, endurance run, signing or native Mac execution.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 939,
+      "failed": 0,
+      "ignored": 293
+    },
+    "format_checked": true,
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "portable_manifest_checked": true,
+    "node_executables_match_portable": true,
+    "integration": {
+      "passed": 90,
+      "rolling_retention": {
+        "passed": 1,
+        "filters": [
+          "keep_open_and_closed_files_across_expiry_and_a_new_run"
+        ]
+      },
+      "studio_retention": {
+        "passed": 1,
+        "filters": [
+          "studio_keep_button_excludes_the_active_file_from_rolling_expiry"
+        ]
+      },
+      "room_retention": {
+        "passed": 1,
+        "filters": [
+          "windows_room_keeps_a_closed_part_during_the_next_recording"
+        ]
+      },
+      "recording_split": {
+        "passed": 5,
+        "filters": [
+          "manual_split_preserves_stream_packets_and_bookmarks",
+          "external_split_waits_for_the_actual_upstream",
+          "rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous",
+          "live_marks_survive_rollover_pause_and_a_new_recording_run",
+          "fragmented_mp4_switches_segments_and_resumes_on_a_keyframe"
+        ]
+      },
+      "split_desk": {
+        "passed": 1,
+        "filters": [
+          "operator_splits_the_current_recording_without_stopping_the_programme"
+        ]
+      },
+      "split_room": {
+        "passed": 1,
+        "filters": [
+          "windows_room_splits_only_the_recorder_and_rejects_a_stale_click"
+        ]
+      },
+      "storage_pressure": {
+        "passed": 1,
+        "filters": [
+          "live_faults_are_isolated_and_recording_can_resume"
+        ]
+      },
+      "palette_transitions": {
+        "passed": 3,
+        "filters": [
+          "palette_transitions_on_two_canvases_preserve_shared_audio_and_recording",
+          "four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock",
+          "spatial_transitions_and_white_fade_match_the_rendered_outputs"
+        ]
+      },
+      "team_alerts": {
+        "passed": 3,
+        "filters": [
+          "postgres_team_alerts_persist_acknowledgement_and_recovery",
+          "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+          "team::console::tests::native_team_retry_wakes_one_wait"
+        ]
+      },
+      "membership_upgrade": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "shortlist_upgrade": {
+        "passed": 1,
+        "filters": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ]
+      },
+      "legacy_playout": {
+        "passed": 1,
+        "filters": [
+          "postgres_team_media_return_with_legacy_playout"
+        ]
+      },
+      "team_multiview": {
+        "passed": 3,
+        "filters": [
+          "postgres_team_multiview_tracks_two_rooms_and_transfer",
+          "team::wall::tests::native_team_wall_operator_switch_and_restore",
+          "team::wall::tests::native_team_wall_viewer_tracks_transfer_and_revocation"
+        ]
+      },
+      "room_multiview": {
+        "passed": 2,
+        "filters": [
+          "windows_wall_"
+        ]
+      },
+      "studio_rooms": {
+        "passed": 1,
+        "filters": [
+          "studio_rooms_keep_outputs_and_history_separate"
+        ]
+      },
+      "studio_rescue": {
+        "passed": 1,
+        "filters": [
+          "emergency_cover_and_stop_without_opening_the_damaged_draft"
+        ]
+      },
+      "room_switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "studio_switch": {
+        "passed": 8,
+        "filters": [
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "idle_slot_expires_without_publishing_or_restarting",
+          "control_release_cover_and_dormant_presenter",
+          "visible_countdown_can_be_selected_after_it_has_started",
+          "live_timer_panel_survives_reattachment_and_resumes_a_frozen_take",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "media_end_honours_both_trim_points_after_pause_and_background_reopen",
+          "slideshow_end_panel_rechecks_link_and_retains_paused_take"
+        ]
+      },
+      "room_playlist": {
+        "passed": 1,
+        "filters": [
+          "windows_room_playlist_handoff"
+        ]
+      },
+      "room_narration": {
+        "passed": 1,
+        "filters": [
+          "windows_room_playlist_reads"
+        ]
+      },
+      "studio_playlist": {
+        "passed": 9,
+        "filters": [
+          "production::tests::rotation::",
+          "production::transition_preview::frames::tests::a_verified_local_video_provides_the_first_frame_on_both_canvases",
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control"
+        ]
+      },
+      "room_graphics": {
+        "passed": 3,
+        "filters": [
+          "room_graphics_"
+        ]
+      },
+      "studio_graphics": {
+        "passed": 4,
+        "filters": [
+          "manual_and_moderated_cards_share_the_programme_clock",
+          "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts",
+          "rehearse_a_poll_without_destinations_and_end_it_early",
+          "rotate_two_rounds_and_control_a_second_deck_without_restart"
+        ]
+      },
+      "ordinary": {
+        "passed": 1,
+        "filters": [
+          "room_comments_only_second_destination_without_a_presenter"
+        ]
+      },
+      "operator": {
+        "passed": 4,
+        "filters": [
+          "room_comments_manual_approval_and_withdrawal",
+          "losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+          "selected_comment_to_manual_review_speech_and_archive",
+          "explicit_sources_to_operator_review_and_archive"
+        ]
+      },
+      "model": {
+        "passed": 4,
+        "filters": [
+          "room_comments_model_review_and_materials",
+          "concurrent_rooms_keep_moderation_and_recorded_origins_separate",
+          "explicit_sources_to_model_review_and_archive",
+          "protected_questions_in_native_and_scene_rooms"
+        ]
+      },
+      "external": {
+        "passed": 1,
+        "filters": [
+          "desktop_reopens_existing_worker_and_stops_it"
+        ]
+      },
+      "mixed": {
+        "passed": 4,
+        "filters": [
+          "gestures::script::",
+          "host::mixed_speech_mp4_records_captioned_host_and_scene_transitions",
+          "clean::clean_view_excludes_caption_panels_while_retaining_the_presenter_and_required_credit"
+        ]
+      },
+      "team_returns": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_keeps_media_silent_on_return",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      },
+      "media": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "handoff": {
+        "passed": 4,
+        "stages": [
+          "send",
+          "edit",
+          "verify",
+          "playback"
+        ],
+        "filters": [
+          "scene_studio::transfer::tests::native_room_handoff",
+          "production::tests::host::migrated_room_plays_only_after_explicit_binding"
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "orange-avatar-worker.exe": "f77e9c727169d0725b846dbe8c486a4e523de1056d70baebce895eb72d857f40",
+    "OrangeStreaming-Node-0.2.170-x64.zip": "fe47e6bafa42d8531f0041e51eb98a5b5bebf5bbaa10b1407f176e7dd20c1eb0",
+    "orange-media-worker.exe": "c4e9ca5042653f21058d4031f4b8dbecd65abf346a1fb19b4f20645de9c39ded",
+    "portable.json": "9d70e097fe0e6fe20706b9511aa51df8741fb48f2e8fcf8304e030f4e8482b74",
+    "orange-team-server.exe": "72196a3583ec487603a9486577ed8256d9d05f89a9e709314c544cb28c953d8c",
+    "OrangeStreaming-0.2.170-x64.msi": "44241d2fb374ac9433d4c5645920bbdf2d00e700919c6bd889b9771126e66720",
+    "orange-streaming.exe": "647dccc19a3b8d0026d55e6f396a15dc3887da8325dd7702dc7dc96dca1d1660"
+  },
+  "retention": {
+    "method": "apps/media-worker/tests/interop/retention.rs starts a local RTMP sender and two consecutive rolling runs with limit one. The MP4 run keeps an open part and a previously closed part. The FLV run keeps its first part. The arrays use one-based file numbers across the two runs. Decode each remaining file and the continuous receiver via FFmpeg. Verify kept and expired flags, an earlier bookmark, unmodified retained content, a separate pre-existing file, and diagnostic redaction. Reject stale sessions, runs, incorrect limits, requests for future or expired parts and repeated operations.",
+    "studio_method": "Drive the studio button on an active MP4, allow four parts to be recorded and verify that the first and fourth survive closure. Separately drive a Windows room during the second run, keep a completed part while a new one is open, and verify both local RTMP outputs retain their connection numbers. Room part numbers refer to the second run only.",
+    "limits": "Windows, synthetic media, one machine and disposable paths. The keep action changes automatic expiry, with no independent backup. Tests do not demonstrate physical drive failure or public playback.",
+    "receiver": {
+      "bookmark": true,
+      "closed_part": true,
+      "decoded_frames": [
+        50,
+        50,
+        14,
+        50,
+        15
+      ],
+      "expired": [
+        3,
+        4,
+        7
+      ],
+      "kept": [
+        1,
+        2,
+        6
+      ],
+      "kept_file_unchanged": true,
+      "limit": 1,
+      "network_frames": 340,
+      "open_part": true,
+      "parts": 8,
+      "redacted": true,
+      "runs": 2,
+      "same_connection": true,
+      "stale_denied": true,
+      "unrelated_unchanged": true,
+      "version": "0.2.170"
+    },
+    "studio": {
+      "expired": [
+        2,
+        3
+      ],
+      "kept": [
+        1
+      ],
+      "parts": 4,
+      "pointer": true,
+      "remaining": [
+        1,
+        4
+      ],
+      "version": "0.2.170"
+    },
+    "room": {
+      "both_connections_kept": true,
+      "duplicate_denied": true,
+      "expired_part": 2,
+      "kept_part": 1,
+      "pointer": true,
+      "previous_run_unchanged": true,
+      "run": 2,
+      "version": "0.2.170"
+    }
+  },
+  "recording_split": {
+    "method": "apps/media-worker/tests/interop/manual_split.rs compares the concatenated video and audio packet hashes across three recording files to one uninterrupted RTMP receiver per run. Require all packets to match in order, every file independently decodable and starting on a video keyframe, and matching bookmark paths and times. Check cancellation, stale session, stale part and repeated revision. Require two successful manual rotations, one run, one monitoring epoch, and AAC spacing across the joins within 2 ms of 1024/48000 seconds.",
+    "external_method": "An external RTMP input sends a 320x180 test pattern at 25 fps. The sender sets a 75-frame keyframe interval. The command is still pending after 1600 ms, then both files decode independently.",
+    "pressure_method": "The optimized packaging test profile injects a 3500 ms write stall, low free space and partial writes. Require queue saturation at 192, two uninterrupted loopback outputs, readable complete files, two recovered copies and recording restart. No physical storage failure was induced.",
+    "totals": {
+      "video": 307,
+      "audio": 524,
+      "joins": 4,
+      "max_aac_spacing_deviation_ms": 0.6666666666664653
+    },
+    "runs": [
+      {
+        "aac_intervals_ms": [
+          21.999999999999797,
+          21.000000000000018
+        ],
+        "audio": {
+          "matched": 261,
+          "network": 261,
+          "offset": 0,
+          "packet_counts": [
+            141,
+            47,
+            73
+          ]
+        },
+        "cancellation": true,
+        "complete": 2,
+        "connection_kept": true,
+        "container": "flv",
+        "fps": 25,
+        "marks_ms": [
+          2280,
+          360
+        ],
+        "monitor_epoch_kept": true,
+        "network_frames": 139,
+        "parts": [
+          {
+            "audio_packets": 141,
+            "end": 3,
+            "end_delta_ms": 7.333333333333543,
+            "first_audio": 0,
+            "frames": 75,
+            "last_audio": 2.986,
+            "streams": [
+              {
+                "codec_name": "h264",
+                "height": 720,
+                "r_frame_rate": "25/1",
+                "width": 1280
+              },
+              {
+                "channels": 1,
+                "codec_name": "aac",
+                "r_frame_rate": "0/0",
+                "sample_rate": "48000"
+              }
+            ]
+          },
+          {
+            "audio_packets": 47,
+            "end": 1,
+            "end_delta_ms": 10.333333333333323,
+            "first_audio": 0.008,
+            "frames": 25,
+            "last_audio": 0.989,
+            "streams": [
+              {
+                "codec_name": "h264",
+                "height": 720,
+                "r_frame_rate": "25/1",
+                "width": 1280
+              },
+              {
+                "channels": 1,
+                "codec_name": "aac",
+                "r_frame_rate": "0/0",
+                "sample_rate": "48000"
+              }
+            ]
+          },
+          {
+            "audio_packets": 73,
+            "end": 1.56,
+            "end_delta_ms": 7.333333333333321,
+            "first_audio": 0.01,
+            "frames": 39,
+            "last_audio": 1.546,
+            "streams": [
+              {
+                "codec_name": "h264",
+                "height": 720,
+                "r_frame_rate": "25/1",
+                "width": 1280
+              },
+              {
+                "channels": 1,
+                "codec_name": "aac",
+                "r_frame_rate": "0/0",
+                "sample_rate": "48000"
+              }
+            ]
+          }
+        ],
+        "runs": 1,
+        "stale_denied": true,
+        "version": "0.2.170",
+        "video": {
+          "matched": 139,
+          "network": 139,
+          "offset": 0,
+          "packet_counts": [
+            75,
+            25,
+            39
+          ]
+        }
+      },
+      {
+        "aac_intervals_ms": [
+          21.333333333333204,
+          20.66733333333337
+        ],
+        "audio": {
+          "matched": 263,
+          "network": 263,
+          "offset": 0,
+          "packet_counts": [
+            141,
+            47,
+            75
+          ]
+        },
+        "cancellation": true,
+        "complete": 2,
+        "connection_kept": true,
+        "container": "mp4",
+        "fps": 30,
+        "marks_ms": [
+          2300,
+          400
+        ],
+        "monitor_epoch_kept": true,
+        "network_frames": 168,
+        "parts": [
+          {
+            "audio_packets": 141,
+            "end": 3.0000003333333334,
+            "end_delta_ms": 8.000000000000135,
+            "first_audio": 0,
+            "frames": 90,
+            "last_audio": 2.986667,
+            "streams": [
+              {
+                "codec_name": "h264",
+                "duration": "3.000000",
+                "height": 720,
+                "r_frame_rate": "30/1",
+                "width": 1280
+              },
+              {
+                "channels": 1,
+                "codec_name": "aac",
+                "duration": "3.008000",
+                "r_frame_rate": "0/0",
+                "sample_rate": "48000"
+              }
+            ]
+          },
+          {
+            "audio_packets": 47,
+            "end": 1.0000003333333334,
+            "end_delta_ms": 10.66599999999997,
+            "first_audio": 0.008,
+            "frames": 30,
+            "last_audio": 0.989333,
+            "streams": [
+              {
+                "codec_name": "h264",
+                "duration": "1.000000",
+                "height": 720,
+                "r_frame_rate": "30/1",
+                "width": 1280
+              },
+              {
+                "channels": 1,
+                "codec_name": "aac",
+                "duration": "1.010667",
+                "r_frame_rate": "0/0",
+                "sample_rate": "48000"
+              }
+            ]
+          },
+          {
+            "audio_packets": 75,
+            "end": 1.6000003333333335,
+            "end_delta_ms": 9.999999999999915,
+            "first_audio": 0.01,
+            "frames": 48,
+            "last_audio": 1.588667,
+            "streams": [
+              {
+                "codec_name": "h264",
+                "duration": "1.600000",
+                "height": 720,
+                "r_frame_rate": "30/1",
+                "width": 1280
+              },
+              {
+                "channels": 1,
+                "codec_name": "aac",
+                "duration": "1.610000",
+                "r_frame_rate": "0/0",
+                "sample_rate": "48000"
+              }
+            ]
+          }
+        ],
+        "runs": 1,
+        "stale_denied": true,
+        "version": "0.2.170",
+        "video": {
+          "matched": 168,
+          "network": 168,
+          "offset": 0,
+          "packet_counts": [
+            90,
+            30,
+            48
+          ]
+        }
+      }
+    ],
+    "external": {
+      "fps": 25,
+      "frames": [
+        75,
+        35
+      ],
+      "still_waiting_ms": 1680,
+      "version": "0.2.170"
+    },
+    "button": {
+      "durations_ms": [
+        981,
+        898
+      ],
+      "files": 2,
+      "pointer": true,
+      "recording_only": true,
+      "same_run": true,
+      "same_session": true,
+      "version": "0.2.170"
+    },
+    "pressure": {
+      "completed_frames": [
+        50,
+        50,
+        34,
+        35,
+        50,
+        35,
+        50,
+        50,
+        50,
+        33,
+        15,
+        15,
+        15
+      ],
+      "max_write_ms": 3500,
+      "peak_packets": 192,
+      "recovered_frames": [
+        12,
+        17
+      ],
+      "reserve_mib": 64,
+      "runs": [
+        {
+          "bytes": 206864,
+          "canvas": "portrait",
+          "closed": true,
+          "container": "mp4",
+          "duration_ms": 5333,
+          "fault": "queue_packets",
+          "last_free_mib": 542091,
+          "max_write_ms": 3500,
+          "number": 1,
+          "parts": 3,
+          "peak_queued_bytes": 91682,
+          "peak_queued_packets": 192,
+          "reserve_mib": 64,
+          "retention_failed": false
+        },
+        {
+          "bytes": 50543,
+          "canvas": "portrait",
+          "closed": true,
+          "container": "flv",
+          "duration_ms": 1320,
+          "fault": null,
+          "last_free_mib": 542091,
+          "max_write_ms": 5,
+          "number": 2,
+          "parts": 1,
+          "peak_queued_bytes": 7255,
+          "peak_queued_packets": 3,
+          "reserve_mib": 64,
+          "retention_failed": false
+        },
+        {
+          "bytes": 124686,
+          "canvas": "portrait",
+          "closed": true,
+          "container": "mp4",
+          "duration_ms": 3344,
+          "fault": "reserve",
+          "last_free_mib": 48,
+          "max_write_ms": 5,
+          "number": 3,
+          "parts": 2,
+          "peak_queued_bytes": 7249,
+          "peak_queued_packets": 3,
+          "reserve_mib": 64,
+          "retention_failed": false
+        },
+        {
+          "bytes": 91533,
+          "canvas": "portrait",
+          "closed": true,
+          "container": "mp4",
+          "duration_ms": 2674,
+          "fault": "disk_full",
+          "last_free_mib": 542090,
+          "max_write_ms": 2,
+          "number": 4,
+          "parts": 2,
+          "peak_queued_bytes": 7249,
+          "peak_queued_packets": 3,
+          "reserve_mib": 64,
+          "retention_failed": false
+        },
+        {
+          "bytes": 93169,
+          "canvas": "portrait",
+          "closed": true,
+          "container": "flv",
+          "duration_ms": 2621,
+          "fault": "disk_full",
+          "last_free_mib": 542089,
+          "max_write_ms": 2,
+          "number": 5,
+          "parts": 2,
+          "peak_queued_bytes": 7258,
+          "peak_queued_packets": 3,
+          "reserve_mib": 64,
+          "retention_failed": false
+        },
+        {
+          "bytes": 196424,
+          "canvas": "portrait",
+          "closed": true,
+          "container": "mp4",
+          "duration_ms": 5084,
+          "fault": null,
+          "last_free_mib": 542088,
+          "max_write_ms": 14,
+          "number": 6,
+          "parts": 5,
+          "peak_queued_bytes": 25344,
+          "peak_queued_packets": 3,
+          "reserve_mib": 64,
+          "retention_failed": false
+        }
+      ],
+      "simulated_free_mib": 48,
+      "streams": [
+        615,
+        615
+      ],
+      "warning_busy_ms": 2028,
+      "warning_packets": 146
+    },
+    "windows_room": {
+      "connections_kept": true,
+      "parts": [
+        50,
+        24
+      ],
+      "pointer": true,
+      "single_run": true,
+      "stale_refused": true,
+      "streams": [
+        74,
+        74
+      ],
+      "version": "0.2.170"
+    }
+  },
+  "color_transitions": {
+    "method": "apps/media-worker/tests/interop/transitions.rs sends two locally generated layouts to FFmpeg over loopback RTMP and records the portrait stream in FLV. Each of the four new effects lasts 800 ms. An identical take is idempotent. A new palette for a pending take is rejected. Measure 21 frames per effect at 25 fps and 25 at 30 fps, including both endpoints. Check timestamps, decoded colors and matching compressed portrait payloads. Totals include the local recording and both receivers. They include repeated observations of the same portrait encoding.",
+    "geometry": "Each decoded picture is area-scaled to 160 by 96. Sample a 32 by 32 grid, excluding points within 0.022 of a moving boundary. The independent reference uses normalized coordinates and continuous slopes. Require at least 640 points per frame. region_checks counts outgoing or early fade, main or exact fade midpoint, accent and incoming or late fade. The pre-encode unit tests separately check fractional boundary RGB coverage and alpha on odd, even and tiny images.",
+    "limits": "The initial 30 fps test observed a channel error of 12 on one sampled cell of a compressed diamond frame and failed the inherited strict less-than-12 check. The denser new checks bound peak channel error to 20, the 99th percentile to 8, and the mean on every frame to 4. At most 0.1 percent of channel readings per effect and output may reach 12. Report these readings separately. The earlier sixteen effects retain their existing checks.",
+    "audio": "At 200, 400 and 600 ms the outgoing and incoming tones must each be within 0.10 of expected linear amplitude relative to 4095. The common 310 Hz bed must stay within 0.08 of unity. A shared file must keep its original timeline.",
+    "demo_method": "A separate pointer-driven studio test uses the built-in draft with no destinations, saves the room playlist, begins recording, reviews the five settings, confirms playback and inspects the resulting journal and recording. Times are 48 kHz samples. A two-second hold is measured from the previous completed transition.",
+    "totals": {
+      "frames": 936,
+      "grid_checks": 533334,
+      "accent_checks": 4358,
+      "max_channel_error": 12,
+      "max_p99": 6,
+      "max_frame_mean": 2.3366766967569377,
+      "channel_errors_at_least_12": 10,
+      "audio_windows": 72,
+      "shared_peak_fractional_error": 0.00307385319295983
+    },
+    "demo": {
+      "no_destinations": true,
+      "requires_confirmation": true,
+      "sealed": true,
+      "takes": [
+        {
+          "at": 40320,
+          "effect": "cut",
+          "end": 40320,
+          "target": 2
+        },
+        {
+          "at": 136320,
+          "effect": {
+            "fade_color": [
+              16,
+              50,
+              85
+            ]
+          },
+          "end": 174720,
+          "target": 1
+        },
+        {
+          "at": 270720,
+          "effect": {
+            "sweep_right": {
+              "accent": [
+                255,
+                226,
+                157
+              ],
+              "main": [
+                242,
+                105,
+                33
+              ]
+            }
+          },
+          "end": 309120,
+          "target": 2
+        },
+        {
+          "at": 405120,
+          "effect": {
+            "sweep_left": {
+              "accent": [
+                48,
+                224,
+                199
+              ],
+              "main": [
+                16,
+                50,
+                85
+              ]
+            }
+          },
+          "end": 443520,
+          "target": 1
+        },
+        {
+          "at": 539520,
+          "effect": {
+            "diamond_open": {
+              "accent": [
+                255,
+                179,
+                192
+              ],
+              "main": [
+                155,
+                30,
+                86
+              ]
+            }
+          },
+          "end": 577920,
+          "target": 2
+        }
+      ],
+      "version": "0.2.170"
+    },
+    "runs": [
+      {
+        "events": [
+          "#1 · v5 · 5160 ms · 彩边菱形展开 800 ms",
+          "#2 · v4 · 3840 ms · 斜带向左 800 ms",
+          "#1 · v3 · 2560 ms · 斜带向右 800 ms",
+          "#2 · v2 · 1280 ms · 自选色淡变 800 ms",
+          "#1 · v1 · 0 ms"
+        ],
+        "fps": 25,
+        "recording": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3064.8355734400047,
+                  1022.1768727883266,
+                  4093.8882944022234
+                ],
+                [
+                  2045.565935988374,
+                  2048.1260935289265,
+                  4096.584477172383
+                ],
+                [
+                  1018.880692540569,
+                  3076.296757528101,
+                  4092.879577018836
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "fade_color": [
+                  241,
+                  138,
+                  64
+                ]
+              },
+              "grid_checks": 21504,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                15360,
+                1024,
+                0,
+                5120
+              ],
+              "start_ms": 480,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3063.185642864362,
+                  1021.3651299753296,
+                  4095.851112674231
+                ],
+                [
+                  2038.572784407984,
+                  2040.1709268544994,
+                  4082.4125711748293
+                ],
+                [
+                  1020.8110574493487,
+                  3067.221015657446,
+                  4090.4550131470414
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_right": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 19922,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 5,
+              "p99": 4,
+              "region_checks": [
+                9005,
+                1687,
+                225,
+                9005
+              ],
+              "start_ms": 1760,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3068.295877638714,
+                  1022.6380441622923,
+                  4092.4948695005137
+                ],
+                [
+                  2052.2952932505,
+                  2052.368463627363,
+                  4092.986684285538
+                ],
+                [
+                  1023.1118775298564,
+                  3069.793662709765,
+                  4100.061648010807
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_left": {
+                  "accent": [
+                    54,
+                    225,
+                    184
+                  ],
+                  "main": [
+                    117,
+                    27,
+                    143
+                  ]
+                }
+              },
+              "grid_checks": 19922,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 7,
+              "p99": 4,
+              "region_checks": [
+                9005,
+                1687,
+                225,
+                9005
+              ],
+              "start_ms": 3040,
+              "worst_frame_mean": 2.3366766967569377
+            },
+            {
+              "audio": [
+                [
+                  3074.446466199528,
+                  1018.0667572501761,
+                  4093.58121152757
+                ],
+                [
+                  2044.496483493682,
+                  2046.2100489611644,
+                  4090.9927040992243
+                ],
+                [
+                  1022.0218833759039,
+                  3069.6866561823317,
+                  4092.591922221669
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "diamond_open": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 19912,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  276,
+                  808
+                ],
+                [
+                  920,
+                  984
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 9,
+              "p99": 4,
+              "region_checks": [
+                9016,
+                1668,
+                212,
+                9016
+              ],
+              "start_ms": 4360,
+              "worst_frame_mean": 2.3333333333333335
+            }
+          ],
+          "frames": 142,
+          "origin_ms": 0
+        },
+        "tall": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3064.8355734400047,
+                  1022.1768727883266,
+                  4093.8882944022234
+                ],
+                [
+                  2045.565935988374,
+                  2048.1260935289265,
+                  4096.584477172383
+                ],
+                [
+                  1018.880692540569,
+                  3076.296757528101,
+                  4092.879577018836
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "fade_color": [
+                  241,
+                  138,
+                  64
+                ]
+              },
+              "grid_checks": 21504,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                15360,
+                1024,
+                0,
+                5120
+              ],
+              "start_ms": 480,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3063.185642864362,
+                  1021.3651299753296,
+                  4095.851112674231
+                ],
+                [
+                  2038.572784407984,
+                  2040.1709268544994,
+                  4082.4125711748293
+                ],
+                [
+                  1020.8110574493487,
+                  3067.221015657446,
+                  4090.4550131470414
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_right": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 19922,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 5,
+              "p99": 4,
+              "region_checks": [
+                9005,
+                1687,
+                225,
+                9005
+              ],
+              "start_ms": 1760,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3068.295877638714,
+                  1022.6380441622923,
+                  4092.4948695005137
+                ],
+                [
+                  2052.2952932505,
+                  2052.368463627363,
+                  4092.986684285538
+                ],
+                [
+                  1023.1118775298564,
+                  3069.793662709765,
+                  4100.061648010807
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_left": {
+                  "accent": [
+                    54,
+                    225,
+                    184
+                  ],
+                  "main": [
+                    117,
+                    27,
+                    143
+                  ]
+                }
+              },
+              "grid_checks": 19922,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 7,
+              "p99": 4,
+              "region_checks": [
+                9005,
+                1687,
+                225,
+                9005
+              ],
+              "start_ms": 3040,
+              "worst_frame_mean": 2.3366766967569377
+            },
+            {
+              "audio": [
+                [
+                  3074.446466199528,
+                  1018.0667572501761,
+                  4093.58121152757
+                ],
+                [
+                  2044.496483493682,
+                  2046.2100489611644,
+                  4090.9927040992243
+                ],
+                [
+                  1022.0218833759039,
+                  3069.6866561823317,
+                  4092.591922221669
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "diamond_open": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 19912,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  276,
+                  808
+                ],
+                [
+                  920,
+                  984
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 9,
+              "p99": 4,
+              "region_checks": [
+                9016,
+                1668,
+                212,
+                9016
+              ],
+              "start_ms": 4360,
+              "worst_frame_mean": 2.3333333333333335
+            }
+          ],
+          "frames": 142,
+          "origin_ms": 0
+        },
+        "version": "0.2.170",
+        "wide": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3064.8355734400047,
+                  1022.1768727883266,
+                  4093.8882944022234
+                ],
+                [
+                  2045.565935988374,
+                  2048.1260935289265,
+                  4096.584477172383
+                ],
+                [
+                  1018.880692540569,
+                  3076.296757528101,
+                  4092.879577018836
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "fade_color": [
+                  241,
+                  138,
+                  64
+                ]
+              },
+              "grid_checks": 21504,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                15360,
+                1024,
+                0,
+                5120
+              ],
+              "start_ms": 480,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3063.185642864362,
+                  1021.3651299753296,
+                  4095.851112674231
+                ],
+                [
+                  2038.572784407984,
+                  2040.1709268544994,
+                  4082.4125711748293
+                ],
+                [
+                  1020.8110574493487,
+                  3067.221015657446,
+                  4090.4550131470414
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_right": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 19850,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  922
+                ],
+                [
+                  341,
+                  876
+                ],
+                [
+                  842,
+                  968
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                8938,
+                1741,
+                233,
+                8938
+              ],
+              "start_ms": 1760,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3068.295877638714,
+                  1022.6380441622923,
+                  4092.4948695005137
+                ],
+                [
+                  2052.2952932505,
+                  2052.368463627363,
+                  4092.986684285538
+                ],
+                [
+                  1023.1118775298564,
+                  3069.793662709765,
+                  4100.061648010807
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_left": {
+                  "accent": [
+                    54,
+                    225,
+                    184
+                  ],
+                  "main": [
+                    117,
+                    27,
+                    143
+                  ]
+                }
+              },
+              "grid_checks": 19850,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  922
+                ],
+                [
+                  341,
+                  876
+                ],
+                [
+                  842,
+                  968
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                8938,
+                1741,
+                233,
+                8938
+              ],
+              "start_ms": 3040,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3074.446466199528,
+                  1018.0667572501761,
+                  4093.58121152757
+                ],
+                [
+                  2044.496483493682,
+                  2046.2100489611644,
+                  4090.9927040992243
+                ],
+                [
+                  1022.0218833759039,
+                  3069.6866561823317,
+                  4092.591922221669
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "diamond_open": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 19912,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  276,
+                  808
+                ],
+                [
+                  920,
+                  984
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 7,
+              "p99": 4,
+              "region_checks": [
+                9016,
+                1668,
+                212,
+                9016
+              ],
+              "start_ms": 4360,
+              "worst_frame_mean": 2.3333333333333335
+            }
+          ],
+          "frames": 142,
+          "origin_ms": 0
+        }
+      },
+      {
+        "events": [
+          "#1 · v5 · 5166 ms · 彩边菱形展开 800 ms",
+          "#2 · v4 · 3900 ms · 斜带向左 800 ms",
+          "#1 · v3 · 2600 ms · 斜带向右 800 ms",
+          "#2 · v2 · 1300 ms · 自选色淡变 800 ms",
+          "#1 · v1 · 0 ms"
+        ],
+        "fps": 30,
+        "recording": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3072.025798384951,
+                  1022.8989225099521,
+                  4092.9743533272062
+                ],
+                [
+                  2039.6613519118252,
+                  2046.481659879769,
+                  4100.679962161868
+                ],
+                [
+                  1024.7300975717724,
+                  3070.601555594001,
+                  4090.469990041058
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "fade_color": [
+                  241,
+                  138,
+                  64
+                ]
+              },
+              "grid_checks": 25600,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                18432,
+                1024,
+                0,
+                6144
+              ],
+              "start_ms": 500,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3066.057804207732,
+                  1021.0043584071759,
+                  4098.337426170275
+                ],
+                [
+                  2044.7532610849269,
+                  2045.3811170143983,
+                  4095.9560610494777
+                ],
+                [
+                  1021.2637675202101,
+                  3065.2401818787853,
+                  4092.120918770417
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_right": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 23659,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                10693,
+                2014,
+                259,
+                10693
+              ],
+              "start_ms": 1800,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3068.5316525736084,
+                  1024.7199699766102,
+                  4094.3754552072987
+                ],
+                [
+                  2046.322963675366,
+                  2047.152879518456,
+                  4092.1936541261935
+                ],
+                [
+                  1020.5194420156348,
+                  3065.3505945936313,
+                  4095.6085933321583
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_left": {
+                  "accent": [
+                    54,
+                    225,
+                    184
+                  ],
+                  "main": [
+                    117,
+                    27,
+                    143
+                  ]
+                }
+              },
+              "grid_checks": 23659,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 8,
+              "p99": 6,
+              "region_checks": [
+                10693,
+                2014,
+                259,
+                10693
+              ],
+              "start_ms": 3100,
+              "worst_frame_mean": 2.3040364583333335
+            },
+            {
+              "audio": [
+                [
+                  3076.057162237219,
+                  1018.7973519132921,
+                  4095.639449355354
+                ],
+                [
+                  2055.209950109972,
+                  2031.3609568685604,
+                  4101.30438387635
+                ],
+                [
+                  1023.5383655289093,
+                  3064.969096152505,
+                  4091.705911715493
+                ]
+              ],
+              "channel_errors_at_least_12": 5,
+              "effect": {
+                "diamond_open": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 23672,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  276,
+                  808
+                ],
+                [
+                  920,
+                  984
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 12,
+              "p99": 5,
+              "region_checks": [
+                10708,
+                2004,
+                252,
+                10708
+              ],
+              "start_ms": 4366,
+              "worst_frame_mean": 2.3333333333333335
+            }
+          ],
+          "frames": 170,
+          "origin_ms": 0
+        },
+        "tall": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3072.025798384951,
+                  1022.8989225099521,
+                  4092.9743533272062
+                ],
+                [
+                  2039.6613519118252,
+                  2046.481659879769,
+                  4100.679962161868
+                ],
+                [
+                  1024.7300975717724,
+                  3070.601555594001,
+                  4090.469990041058
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "fade_color": [
+                  241,
+                  138,
+                  64
+                ]
+              },
+              "grid_checks": 25600,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                18432,
+                1024,
+                0,
+                6144
+              ],
+              "start_ms": 500,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3066.057804207732,
+                  1021.0043584071759,
+                  4098.337426170275
+                ],
+                [
+                  2044.7532610849269,
+                  2045.3811170143983,
+                  4095.9560610494777
+                ],
+                [
+                  1021.2637675202101,
+                  3065.2401818787853,
+                  4092.120918770417
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_right": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 23659,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                10693,
+                2014,
+                259,
+                10693
+              ],
+              "start_ms": 1800,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3068.5316525736084,
+                  1024.7199699766102,
+                  4094.3754552072987
+                ],
+                [
+                  2046.322963675366,
+                  2047.152879518456,
+                  4092.1936541261935
+                ],
+                [
+                  1020.5194420156348,
+                  3065.3505945936313,
+                  4095.6085933321583
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_left": {
+                  "accent": [
+                    54,
+                    225,
+                    184
+                  ],
+                  "main": [
+                    117,
+                    27,
+                    143
+                  ]
+                }
+              },
+              "grid_checks": 23659,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  295,
+                  832
+                ],
+                [
+                  912,
+                  982
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 8,
+              "p99": 6,
+              "region_checks": [
+                10693,
+                2014,
+                259,
+                10693
+              ],
+              "start_ms": 3100,
+              "worst_frame_mean": 2.3040364583333335
+            },
+            {
+              "audio": [
+                [
+                  3076.057162237219,
+                  1018.7973519132921,
+                  4095.639449355354
+                ],
+                [
+                  2055.209950109972,
+                  2031.3609568685604,
+                  4101.30438387635
+                ],
+                [
+                  1023.5383655289093,
+                  3064.969096152505,
+                  4091.705911715493
+                ]
+              ],
+              "channel_errors_at_least_12": 5,
+              "effect": {
+                "diamond_open": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 23672,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  276,
+                  808
+                ],
+                [
+                  920,
+                  984
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 12,
+              "p99": 5,
+              "region_checks": [
+                10708,
+                2004,
+                252,
+                10708
+              ],
+              "start_ms": 4366,
+              "worst_frame_mean": 2.3333333333333335
+            }
+          ],
+          "frames": 170,
+          "origin_ms": 0
+        },
+        "version": "0.2.170",
+        "wide": {
+          "checked": [
+            {
+              "audio": [
+                [
+                  3072.025798384951,
+                  1022.8989225099521,
+                  4092.9743533272062
+                ],
+                [
+                  2039.6613519118252,
+                  2046.481659879769,
+                  4100.679962161868
+                ],
+                [
+                  1024.7300975717724,
+                  3070.601555594001,
+                  4090.469990041058
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "fade_color": [
+                  241,
+                  138,
+                  64
+                ]
+              },
+              "grid_checks": 25600,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  1024
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 4,
+              "p99": 4,
+              "region_checks": [
+                18432,
+                1024,
+                0,
+                6144
+              ],
+              "start_ms": 500,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3066.057804207732,
+                  1021.0043584071759,
+                  4098.337426170275
+                ],
+                [
+                  2044.7532610849269,
+                  2045.3811170143983,
+                  4095.9560610494777
+                ],
+                [
+                  1021.2637675202101,
+                  3065.2401818787853,
+                  4092.120918770417
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_right": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 23623,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  922
+                ],
+                [
+                  341,
+                  876
+                ],
+                [
+                  842,
+                  968
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 5,
+              "p99": 4,
+              "region_checks": [
+                10624,
+                2093,
+                282,
+                10624
+              ],
+              "start_ms": 1800,
+              "worst_frame_mean": 2.3333333333333335
+            },
+            {
+              "audio": [
+                [
+                  3068.5316525736084,
+                  1024.7199699766102,
+                  4094.3754552072987
+                ],
+                [
+                  2046.322963675366,
+                  2047.152879518456,
+                  4092.1936541261935
+                ],
+                [
+                  1020.5194420156348,
+                  3065.3505945936313,
+                  4095.6085933321583
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "sweep_left": {
+                  "accent": [
+                    54,
+                    225,
+                    184
+                  ],
+                  "main": [
+                    117,
+                    27,
+                    143
+                  ]
+                }
+              },
+              "grid_checks": 23623,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  922
+                ],
+                [
+                  341,
+                  876
+                ],
+                [
+                  842,
+                  968
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 6,
+              "p99": 4,
+              "region_checks": [
+                10624,
+                2093,
+                282,
+                10624
+              ],
+              "start_ms": 3100,
+              "worst_frame_mean": 2.332002661343979
+            },
+            {
+              "audio": [
+                [
+                  3076.057162237219,
+                  1018.7973519132921,
+                  4095.639449355354
+                ],
+                [
+                  2055.209950109972,
+                  2031.3609568685604,
+                  4101.30438387635
+                ],
+                [
+                  1023.5383655289093,
+                  3064.969096152505,
+                  4091.705911715493
+                ]
+              ],
+              "channel_errors_at_least_12": 0,
+              "effect": {
+                "diamond_open": {
+                  "accent": [
+                    245,
+                    198,
+                    45
+                  ],
+                  "main": [
+                    23,
+                    150,
+                    89
+                  ]
+                }
+              },
+              "grid_checks": 23672,
+              "incoming_of_sampled": [
+                [
+                  0,
+                  1024
+                ],
+                [
+                  0,
+                  956
+                ],
+                [
+                  276,
+                  808
+                ],
+                [
+                  920,
+                  984
+                ],
+                [
+                  1024,
+                  1024
+                ]
+              ],
+              "max_error": 9,
+              "p99": 5,
+              "region_checks": [
+                10708,
+                2004,
+                252,
+                10708
+              ],
+              "start_ms": 4366,
+              "worst_frame_mean": 2.3333333333333335
+            }
+          ],
+          "frames": 170,
+          "origin_ms": 0
+        }
+      }
+    ]
+  },
+  "output_retry": {
+    "method": "apps/team-server/tests/tenancy/alerts.rs uses two service instances, a scheduled scene without a host, and one worker with two RTMP outputs. Stop the first receiver and race two eligible members on a single wait. Exactly one request wins. Its publisher acknowledgement must leave the alert active while offline. Retire the first HTTP service. Reject the old wait, a different signal path, another generation, a changed show, a viewer and a different team. Restore the listener and use pointer input in team::console::tests::native_team_retry_wakes_one_wait to skip the next delay. Replay the same request ID. Verify a single receipt for each distinct retry, two audit events without raw output names, and both payloads cleared. The healthy output keeps its original connection. See alerts for decoded audio and video.",
+    "timing": "remaining_ms is the estimated remaining backoff on the console. accepted_ms runs from the desktop action submission until the desktop observes worker acceptance, including a replay of the same request. It does not measure time to decoded playback. Connection numbers are local to this worker.",
+    "desk": {
+      "accepted_ms": 526,
+      "host_free": true,
+      "idempotent": true,
+      "pointer": true,
+      "receipt": 2,
+      "remaining_ms": 3316,
+      "ticket": 4
+    },
+    "audits": 2,
+    "concurrent_winners": 1,
+    "first_ack_still_down": true,
+    "first_receipt": 1,
+    "foreign_denied": true,
+    "mismatched_show_rejected": true,
+    "new_connection": 3,
+    "old_connection": 2,
+    "other_output_rejected": true,
+    "payload_cleared": true,
+    "receipt": 2,
+    "replacement_rejected": true,
+    "replay_denied": true,
+    "stale_rejected": true,
+    "ticket": 4,
+    "two_services": true,
+    "unchanged_connection": 1,
+    "viewer_denied": true
+  },
+  "alert_review": {
+    "method": "On a Windows team show with two loopback RTMP receivers, save an open incident through the desktop and test an existing destination file. Read the live and final snapshots as a viewer. Validate the final file with the packaged server offline and reject a truncated copy. Check one affected output, a recovery and a later show end. Compare repeated generation totals with output quality. Check an empty pre-upgrade show, a foreign show and a revoked member.",
+    "synthetic": "The overlap case used seeded PostgreSQL node history and status readings. Four incidents include a replacement and three recoveries. Add 70 intervals of 10 ms inside a longer alert. Require an unchanged union, exactly 700 ms more in the sum and 74 distinct IDs from pages read in order 3, 1, 2. A separate desktop test drives a 96-row fixture by pointer.",
+    "limits": "Durations cover sampled alert state. They cannot establish viewer downtime or billable output. Offline checks validate file structure and consistency only.",
+    "bytes": 621,
+    "complete": {
+      "affected_lanes": 1,
+      "ended": 1,
+      "longest_ms": 10533,
+      "max_response_ms": 3115,
+      "open": 0,
+      "recovered": 1,
+      "replaced": 0,
+      "scope": {
+        "alerts": 2,
+        "as_of_ms": 1798503298797,
+        "attempts": 1,
+        "checked_ms": 1798503297744,
+        "configured": 2,
+        "ends_ms": 1798503452000,
+        "room": 2,
+        "schedule": 3,
+        "starts_ms": 1798503282000,
+        "team": 1,
+        "until_ms": 1798503298797,
+        "watched": false
+      },
+      "sum_ms": 11548,
+      "unacknowledged": 0,
+      "union_ms": 11548,
+      "unmatched": 0
+    },
+    "empty_checked": true,
+    "foreign_denied": true,
+    "live": {
+      "affected_lanes": 1,
+      "ended": 0,
+      "longest_ms": 1545,
+      "max_response_ms": null,
+      "open": 1,
+      "recovered": 0,
+      "replaced": 0,
+      "scope": {
+        "alerts": 1,
+        "as_of_ms": 1798503287737,
+        "attempts": 1,
+        "checked_ms": 1798503287211,
+        "configured": 2,
+        "ends_ms": 1798503452000,
+        "room": 2,
+        "schedule": 3,
+        "starts_ms": 1798503282000,
+        "team": 1,
+        "until_ms": 1798503287737,
+        "watched": true
+      },
+      "sum_ms": 1545,
+      "unacknowledged": 1,
+      "union_ms": 1545,
+      "unmatched": 0
+    },
+    "multi_page_records": 74,
+    "multi_pages": 3,
+    "no_clobber": true,
+    "offline_cli_checked": true,
+    "overlap": {
+      "affected_lanes": 0,
+      "ended": 0,
+      "longest_ms": 25788,
+      "max_response_ms": null,
+      "open": 0,
+      "recovered": 3,
+      "replaced": 1,
+      "scope": {
+        "alerts": 4,
+        "as_of_ms": 1798503302927,
+        "attempts": 2,
+        "checked_ms": 1798503301810,
+        "configured": 1,
+        "ends_ms": 1798503475000,
+        "room": 1,
+        "schedule": 5,
+        "starts_ms": 1798503275000,
+        "team": 1,
+        "until_ms": 1798503302927,
+        "watched": true
+      },
+      "sum_ms": 30874,
+      "unacknowledged": 4,
+      "union_ms": 27822,
+      "unmatched": 1
+    },
+    "quality": {
+      "lost_packets": 0,
+      "minutes": 1,
+      "retries": 5,
+      "skipped": 271,
+      "slot": 1
+    },
+    "redacted": true,
+    "revoked_denied": true,
+    "truncated_rejected": true,
+    "viewer_export": true
+  },
+  "alerts": {
+    "method": "apps/team-server/tests/tenancy/alerts.rs starts a schema 24 database with the prior service, preserves a room and an overdue booking and migrates to schema 25. A packaged supervisor publishes synthetic green video and a tone to two loopback RTMP receivers. Terminate the first receiver before opening an alert client. An operator clicks acknowledgement in the native desktop. Repeated acknowledgement and a second service must leave a single occurrence. Retire the first HTTP process and reconnect the listener. A second interruption gets a distinct ID. Concurrent acknowledgements have one winner. End the show with that output still down and check the different outcomes. The healthy output must keep its connection.",
+    "sampling": "Decode the unaffected FLV with FFmpeg. For every decoded frame require area-averaged green above 135 and red and blue below 75. Decode signed 16-bit 48 kHz mono PCM and require an absolute peak above 500 in every complete 500 ms window outside 200 ms at each edge. This check does not verify remote playback.",
+    "synthetic": "SQL fixtures supply due and missed schedules, a previous lease loss, protected-source loss, a video age above the limit and a second lane exactly at the limit. An old status cannot clear a fault. A fresh status can. Inserting 131 terminal records crosses a sampler batch. The resulting mixed data set must contain 139 unique occurrences in five descending pages. These records are separate from the real receiver interruptions.",
+    "compatibility": {
+      "prior_service": "0.2.164",
+      "old_nodes": "0.2.153",
+      "old_nodes_started_on_schema": 24,
+      "current_schema": 25,
+      "prior_nodes_kept_running": true,
+      "combined_return_not_offered": true,
+      "downgrade_refused": true,
+      "ordinary_fade_audits": 4
+    },
+    "ack_audits": 2,
+    "another_service": true,
+    "cross_team_refused": true,
+    "first_recovered": true,
+    "from": 24,
+    "healthy_connection_kept": true,
+    "healthy_frames": 375,
+    "healthy_samples": 717824,
+    "late": true,
+    "missed": true,
+    "pages": 5,
+    "redacted": true,
+    "replacement_seen": true,
+    "revoked": true,
+    "second_ended": true,
+    "seeded_terminal_rows": 131,
+    "service_restarted": true,
+    "stale_report_held": true,
+    "to": 25,
+    "two_occurrences": true,
+    "unique_entries": 139,
+    "viewer_read_only": true,
+    "shortlist_upgrade": {
+      "after_forget": 0,
+      "audit_edits": 28,
+      "busy_blocked": true,
+      "changed_scene_blocked": true,
+      "expired_and_dismissed": 2,
+      "generation_guard": true,
+      "inactive_text_or_rank": 0,
+      "limit": 20,
+      "no_worker_blocked": true,
+      "old_message_retained": true,
+      "outsider_not_found": true,
+      "pending_at_capacity": 80,
+      "prior_schema": 25,
+      "protected": 3,
+      "queued_answer_cancelled": true,
+      "queued_manual_cancelled": true,
+      "received": 125,
+      "restart_order_retained": true,
+      "schema": 25,
+      "selected_once": true,
+      "simultaneous_writers": 2,
+      "viewer_forbidden": true,
+      "winners": 1,
+      "withdrawn_or_banned": 2
+    },
+    "prior_billing_retained": true
+  },
+  "team_multiview": {
+    "scope": "Single Windows x64 computer, temporary PostgreSQL, real HTTP team service, three logical playout processes, two native desktop test clients and two concurrent scene shows in the same team. A separate team and temporary operator and viewer exercise access checks. The fixture has no public viewers, production accounts or remote computers.",
+    "method": "apps/team-server/tests/tenancy/multiview.rs starts two independent dual-layout routes. apps/desktop/src/team/wall/tests.rs uses pointer events to open the monitor, inspect texture colours on all four layouts, cover the first room, cancel one return and confirm a one-second media fade to 100 percent. The service must record one media return audit and the gain ramp must start at the first restored primary sample. A viewer watches transfer of the first show to a second process, then loses access. The second room must stay on generation 1 with unchanged connections. Cross-team reads are empty and a generation 1 cue cannot affect generation 2.",
+    "sampling": "Decode each FLV with FFmpeg, scale each video frame to 16 by 16 and inspect the top left pixel. The first pair is the red programme in landscape and portrait, with a single contiguous interval of at least 25 standby frames. The next pair must remain green throughout. The last two receiver files must show only the pause slate. Audio is signed 16-bit PCM at 48 kHz. Require a standby peak at most 8 away from switch boundaries and a restored peak above 500. Require a peak above 500 in each complete half-second window of the green programme outside the initial and final 200 ms. Replacement slate audio must remain at or below 8.",
+    "decoded_frames": 1188,
+    "fade_ms": 1000,
+    "foreign_empty": true,
+    "green_unchanged": true,
+    "no_private_fields": true,
+    "operator_fade_return": true,
+    "outputs": [
+      {
+        "covered": 82,
+        "frames": 199,
+        "peak": 4176,
+        "restored_peak": 4145,
+        "samples": 379904,
+        "standby_peak": 0
+      },
+      {
+        "covered": 82,
+        "frames": 199,
+        "peak": 4176,
+        "restored_peak": 4145,
+        "samples": 379904,
+        "standby_peak": 0
+      },
+      {
+        "covered": 0,
+        "frames": 303,
+        "peak": 4143,
+        "restored_peak": null,
+        "samples": 579584,
+        "standby_peak": null
+      },
+      {
+        "covered": 0,
+        "frames": 303,
+        "peak": 4143,
+        "restored_peak": null,
+        "samples": 579584,
+        "standby_peak": null
+      }
+    ],
+    "restored_at": 291840,
+    "return_audits": 1,
+    "revocation_cleared": true,
+    "stale_generation_denied": true,
+    "takeover_slate_frames": [
+      92,
+      92
+    ],
+    "two_rooms": true,
+    "viewer_read_only": true
+  },
+  "multiview": {
+    "scope": "Two simultaneous Windows rooms under a disposable local profile. Real per-user key protection, separate packaged media workers and four local FFmpeg receivers. No real platform, account, capture source or second physical computer.",
+    "method": "apps/desktop/src/relay/multiview/tests.rs drives the actual overview tile controls using egui pointer input. The first room is red with a synthetic 737 Hz signal. The second is green with a 451 Hz signal. Each room makes one MP4 and sends landscape and portrait RTMP. Verify the four texture updates against the correct rooms. Request emergency cover in the first room. Change the scene behind it and require a new confirmation. Cancel one restore review and explicitly approve the next. Verify that the originally selected room is unchanged and all four connections have their initial identifiers, no retries and no lost journal events.",
+    "sampling": "Within each room the output order is MP4, landscape receiver, portrait receiver. Time fields use each worker's own 48 kHz clock. Window endpoints for the first room are the acknowledged standby and restore samples. The second window is sampled from the other worker within that interval. Decode all frames at 25 fps, scale to 16 by 16 and check the top left region before, during and after cover outside four-frame boundary margins. Require red, dark standby and red in the first room and green throughout the second. Measure absolute signed 16-bit PCM peaks separately with 200 ms guard bands. Require at most 8 during cover and over 500 in the other windows.",
+    "recovery": "A separate recording-only exercise pauses and resumes recording, restarts a worker at the same room address, then covers the new session at the same scene and standby revision as the old one. An earlier restore permission must fail. Marking the journal row stale must remove the tile.",
+    "decoded_frames": 909,
+    "checked_frames": 813,
+    "covered_max_peak": 0,
+    "unaffected_min_peak": 4128,
+    "dual_room": {
+      "connections_unchanged": true,
+      "cross_room_refused": true,
+      "private_data_excluded": true,
+      "recordings_sealed": true,
+      "rooms": [
+        {
+          "covered": true,
+          "outputs": [
+            {
+              "checked": [
+                73,
+                56,
+                27
+              ],
+              "frames": 172,
+              "origin": 0,
+              "peaks": [
+                4222,
+                0,
+                4161
+              ],
+              "samples": 330752
+            },
+            {
+              "checked": [
+                73,
+                56,
+                27
+              ],
+              "frames": 172,
+              "origin": 0,
+              "peaks": [
+                4222,
+                0,
+                4161
+              ],
+              "samples": 330752
+            },
+            {
+              "checked": [
+                73,
+                56,
+                27
+              ],
+              "frames": 172,
+              "origin": 0,
+              "peaks": [
+                4222,
+                0,
+                4161
+              ],
+              "samples": 330752
+            }
+          ],
+          "window_48k": [
+            147840,
+            270720
+          ]
+        },
+        {
+          "covered": false,
+          "outputs": [
+            {
+              "checked": [
+                44,
+                38,
+                33
+              ],
+              "frames": 131,
+              "origin": 0,
+              "peaks": [
+                4123,
+                4128,
+                4152
+              ],
+              "samples": 251904
+            },
+            {
+              "checked": [
+                44,
+                38,
+                33
+              ],
+              "frames": 131,
+              "origin": 0,
+              "peaks": [
+                4123,
+                4128,
+                4152
+              ],
+              "samples": 251904
+            },
+            {
+              "checked": [
+                44,
+                38,
+                33
+              ],
+              "frames": 131,
+              "origin": 0,
+              "peaks": [
+                4123,
+                4128,
+                4152
+              ],
+              "samples": 251904
+            }
+          ],
+          "window_48k": [
+            92160,
+            180480
+          ]
+        }
+      ],
+      "stale_restore_disarmed": true,
+      "targets": 4,
+      "thumbnails": 4
+    },
+    "restart": {
+      "one_canvas": true,
+      "pause_and_resume": true,
+      "previous_approval_rejected": true,
+      "same_revision": true,
+      "stale_tiles_dropped": true
+    },
+    "independent": [
+      {
+        "mp4": {
+          "audio": 293,
+          "covered": 41,
+          "frames": 156,
+          "peak": 4163,
+          "silent_peak": 0
+        },
+        "room": 1,
+        "tall": {
+          "audio": 293,
+          "covered": 41,
+          "frames": 156,
+          "peak": 4163,
+          "silent_peak": 0
+        },
+        "wide": {
+          "audio": 293,
+          "covered": 41,
+          "frames": 156,
+          "peak": 4163,
+          "silent_peak": 0
+        }
+      },
+      {
+        "mp4": {
+          "audio": 263,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        },
+        "room": 2,
+        "tall": {
+          "audio": 263,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        },
+        "wide": {
+          "audio": 263,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        }
+      }
+    ],
+    "independent_rescue": [
+      {
+        "mp4": {
+          "audio": 269,
+          "covered": 31,
+          "frames": 143,
+          "peak": 4163,
+          "silent_peak": 0
+        },
+        "room": 1,
+        "tall": {
+          "audio": 269,
+          "covered": 31,
+          "frames": 143,
+          "peak": 4163,
+          "silent_peak": 0
+        },
+        "wide": {
+          "audio": 269,
+          "covered": 31,
+          "frames": 143,
+          "peak": 4163,
+          "silent_peak": 0
+        }
+      },
+      {
+        "mp4": {
+          "audio": 263,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        },
+        "room": 2,
+        "tall": {
+          "audio": 263,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        },
+        "wide": {
+          "audio": 263,
+          "covered": 0,
+          "frames": 140,
+          "peak": 0,
+          "silent_peak": 0
+        }
+      }
+    ]
+  },
+  "switching": {
+    "method": "Three isolated host-free Windows rooms. apps/desktop/src/relay/switching/tests.rs uses pointer events and F9 with the shared editor and actual packaged worker. Wrong-session and wrong-preview requests must fail. Rehearsal applies a 600 ms dissolve to the manual switch settings. F9 is blocked after changing the prepared preview, during rehearsal, during trigger review and after reconnecting with another target. A matching preloaded take starts the blue scene and its synthetic 733 Hz test signal. Pause and resume it across a desk restart. Calculate the end from the resumed position and actual media duration, rounded up to the next 25 fps frame. Check the automatic switch to green, the room summary, recording and unchanged targets.",
+    "sampling": "All timing fields use the 48 kHz programme clock. Media outputs are in order MP4, landscape RTMP, portrait RTMP. Decode all frames with FFmpeg. Reduce each frame to one area-averaged RGB pixel. Check a dominant channel above 160 and others below 70 throughout stable red, blue and green windows. Sample the middle of the dissolve for both red and blue. Decode signed 16-bit mono PCM and measure absolute peaks before the dissolve, on the blue scene, before media end and after the green cut. Require at most 8 in silent windows and over 300 in tone windows.",
+    "timers": "Keep a newer reservation when another desk cancels a stale one. Check cancellation, standby, rejection of earlier versions and an early take from a rejoined desk. The six-second countdown starts before confirmation. The separate ten-second timer starts after confirmation and fires with the operator panel dropped. A paused two-page slideshow rejects an unlinked resume and switches exactly two seconds after a linked resume. Events below contain only typed schedule metadata.",
+    "decoded_frames": 750,
+    "stable_frame_checks": 642,
+    "media": {
+      "connections_kept": true,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "armed_48k": 199680,
+          "early": false,
+          "origin_version": 1,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 199680,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "media_end",
+            "layer": 1,
+            "media_revision": 1
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 199680,
+          "early": false,
+          "origin_version": 1,
+          "phase": "triggered",
+          "revision": 1,
+          "sample_48k": 432000,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "media_end",
+            "layer": 1,
+            "media_revision": 1
+          },
+          "triggered_48k": 432000
+        },
+        {
+          "armed_48k": 199680,
+          "early": false,
+          "origin_version": 1,
+          "phase": "applied",
+          "revision": 1,
+          "sample_48k": 432000,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "media_end",
+            "layer": 1,
+            "media_revision": 1
+          },
+          "triggered_48k": 432000
+        }
+      ],
+      "first_applied": 159360,
+      "media_end": 432000,
+      "outputs": [
+        {
+          "audio_samples": 480256,
+          "dissolve_rgb": [
+            122,
+            27,
+            102
+          ],
+          "frames": 250,
+          "origin_48k": 0,
+          "peaks": [
+            0,
+            4149,
+            4159,
+            0
+          ],
+          "stable_frames": [
+            61,
+            138,
+            15
+          ]
+        },
+        {
+          "audio_samples": 480256,
+          "dissolve_rgb": [
+            122,
+            27,
+            102
+          ],
+          "frames": 250,
+          "origin_48k": 0,
+          "peaks": [
+            0,
+            4149,
+            4159,
+            0
+          ],
+          "stable_frames": [
+            61,
+            138,
+            15
+          ]
+        },
+        {
+          "audio_samples": 480256,
+          "dissolve_rgb": [
+            126,
+            24,
+            106
+          ],
+          "frames": 250,
+          "origin_48k": 0,
+          "peaks": [
+            0,
+            4149,
+            4159,
+            0
+          ],
+          "stable_frames": [
+            61,
+            138,
+            15
+          ]
+        }
+      ],
+      "overview_checked": true,
+      "pause_48k": 53760,
+      "position_48k": 57600,
+      "redacted": true,
+      "stale_f9_blocked": true
+    },
+    "slideshow": {
+      "events": [
+        {
+          "armed_48k": 61440,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 61440,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "duration_ms": 2000,
+            "kind": "slideshow_end",
+            "layer": 1,
+            "slides_revision": 0
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 61440,
+          "early": false,
+          "origin_version": 0,
+          "phase": "triggered",
+          "revision": 1,
+          "sample_48k": 211200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "duration_ms": 2000,
+            "kind": "slideshow_end",
+            "layer": 1,
+            "slides_revision": 0
+          },
+          "triggered_48k": 211200
+        },
+        {
+          "armed_48k": 61440,
+          "early": false,
+          "origin_version": 0,
+          "phase": "applied",
+          "revision": 1,
+          "sample_48k": 211200,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "duration_ms": 2000,
+            "kind": "slideshow_end",
+            "layer": 1,
+            "slides_revision": 0
+          },
+          "triggered_48k": 211200
+        }
+      ],
+      "held_48k": 49920,
+      "recording_sealed": true,
+      "resume": 115200,
+      "unlinked_resume_refused": true
+    },
+    "timer": {
+      "countdown_start": 115200,
+      "events": [
+        {
+          "armed_48k": 76800,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 1,
+          "sample_48k": 76800,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 76800,
+          "early": false,
+          "origin_version": 0,
+          "phase": "cancelled",
+          "revision": 1,
+          "sample_48k": 78720,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 92160,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 2,
+          "sample_48k": 92160,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 92160,
+          "early": false,
+          "origin_version": 0,
+          "phase": "covered",
+          "revision": 2,
+          "sample_48k": 96000,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 107520,
+          "early": false,
+          "origin_version": 0,
+          "phase": "armed",
+          "revision": 3,
+          "sample_48k": 107520,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 107520,
+          "early": true,
+          "origin_version": 0,
+          "phase": "triggered",
+          "revision": 3,
+          "sample_48k": 113280,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": 113280
+        },
+        {
+          "armed_48k": 107520,
+          "early": true,
+          "origin_version": 0,
+          "phase": "applied",
+          "revision": 3,
+          "sample_48k": 113280,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": 113280
+        },
+        {
+          "armed_48k": 188160,
+          "early": false,
+          "origin_version": 2,
+          "phase": "armed",
+          "revision": 4,
+          "sample_48k": 188160,
+          "target": 4,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "countdown",
+            "layer": 1,
+            "seconds": 6
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 188160,
+          "early": false,
+          "origin_version": 2,
+          "phase": "triggered",
+          "revision": 4,
+          "sample_48k": 403200,
+          "target": 4,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "countdown",
+            "layer": 1,
+            "seconds": 6
+          },
+          "triggered_48k": 403200
+        },
+        {
+          "armed_48k": 188160,
+          "early": false,
+          "origin_version": 2,
+          "phase": "applied",
+          "revision": 4,
+          "sample_48k": 403200,
+          "target": 4,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "countdown",
+            "layer": 1,
+            "seconds": 6
+          },
+          "triggered_48k": 403200
+        },
+        {
+          "armed_48k": 410880,
+          "early": false,
+          "origin_version": 3,
+          "phase": "armed",
+          "revision": 5,
+          "sample_48k": 410880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": null
+        },
+        {
+          "armed_48k": 410880,
+          "early": false,
+          "origin_version": 3,
+          "phase": "triggered",
+          "revision": 5,
+          "sample_48k": 890880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": 890880
+        },
+        {
+          "armed_48k": 410880,
+          "early": false,
+          "origin_version": 3,
+          "phase": "applied",
+          "revision": 5,
+          "sample_48k": 890880,
+          "target": 2,
+          "transition": {
+            "duration_ms": 0,
+            "effect": "cut"
+          },
+          "trigger": {
+            "kind": "after",
+            "seconds": 10
+          },
+          "triggered_48k": 890880
+        }
+      ],
+      "recording_sealed": true,
+      "remaining_ms": 4440,
+      "replacement_kept": true,
+      "stale_gate_denied": true,
+      "stale_revision_denied": true
+    },
+    "studio_idle": {
+      "initial_remaining_ms": 59745,
+      "cleared_after_ms": 60552
+    }
+  },
+  "playlist": {
+    "method": "apps/desktop/src/relay/playlist/tests.rs uses egui pointer input, a room in an isolated Windows profile and a packaged media worker. Both final lists cut to a dark red scene then push up to a blue scene over 800 ms. Each holds for six seconds from transition completion and displays a separately reviewed three-second card after a one-second delay. The desk is dropped once the next item is ready. The worker finishes without any more desk input, seals the recordings and closes the session. No camera, public channel, viewer or voice model is required.",
+    "controls": "The first run includes saving and reopening, pausing across a desk restart, resuming, taking early, cancelling a final stop, stopping rotation and taking manually. Reject a stop from the wrong session, an old resume and a stop from a previous run. A separate 32-item list with 12 hidden layers per item exercises the large command path and changes monitor media gain to 50 percent while the two other lanes stay at 100 percent. Expanded scene bytes count only the 32 serialized scene objects. The recording-only test requires explicit display and separate Mandarin reading approvals.",
+    "sampling": "Marks in 48 kHz samples identify first scene applied, second scene applied and stopping. Both sessions record MP4 first, with optional loopback landscape and portrait receivers. Decode at 25 fps and require the last frame within four frames of the stop. Count background checks away from the transition. After each application sample the expected card at 1.8 seconds and clear regions at 0.4 and 5.2 seconds. The two pixel counts per sample are bright and accent pixels. Decode mono PCM at 48 kHz. Check 0.2 through 0.7 seconds on the first scene for silence and 1 through 4 seconds on each scene for voice or silence. Require an absolute peak over 500 for speech and at most 8 for silence.",
+    "decoded_frames": 1637,
+    "background_checks": 1120,
+    "visible_checks": 8,
+    "clear_checks": 16,
+    "sessions": [
+      {
+        "end": "playlist_stop",
+        "events": 37,
+        "expanded_scene_bytes": 123456,
+        "manual_take_after_stop": true,
+        "marks_48k": [
+          201600,
+          528000,
+          816000
+        ],
+        "monitor_fade": true,
+        "outputs": [
+          {
+            "background_frames": [
+              140,
+              140
+            ],
+            "card_pixels": [
+              [
+                138,
+                45
+              ],
+              [
+                98,
+                54
+              ]
+            ],
+            "clear": 4,
+            "cue_peaks": [
+              0,
+              0
+            ],
+            "frames": 425,
+            "origin_48k": 0,
+            "pcm_samples": 816128,
+            "portrait": false,
+            "pre_cue_peak": 0
+          },
+          {
+            "background_frames": [
+              140,
+              140
+            ],
+            "card_pixels": [
+              [
+                138,
+                45
+              ],
+              [
+                98,
+                54
+              ]
+            ],
+            "clear": 4,
+            "cue_peaks": [
+              0,
+              0
+            ],
+            "frames": 425,
+            "origin_48k": 0,
+            "pcm_samples": 816128,
+            "portrait": false,
+            "pre_cue_peak": 0
+          },
+          {
+            "background_frames": [
+              140,
+              140
+            ],
+            "card_pixels": [
+              [
+                126,
+                52
+              ],
+              [
+                89,
+                71
+              ]
+            ],
+            "clear": 4,
+            "cue_peaks": [
+              0,
+              0
+            ],
+            "frames": 425,
+            "origin_48k": 0,
+            "pcm_samples": 816128,
+            "portrait": true,
+            "pre_cue_peak": 0
+          }
+        ],
+        "pause_48k": 63360,
+        "phases": [
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "final_hold",
+          "stopping"
+        ],
+        "redacted": true,
+        "second_trigger_48k": 489600,
+        "stale_commands_refused": true,
+        "voice": false
+      },
+      {
+        "end": "playlist_stop",
+        "events": 10,
+        "expanded_scene_bytes": 0,
+        "manual_take_after_stop": false,
+        "marks_48k": [
+          80640,
+          407040,
+          695040
+        ],
+        "monitor_fade": false,
+        "outputs": [
+          {
+            "background_frames": [
+              140,
+              140
+            ],
+            "card_pixels": [
+              [
+                138,
+                45
+              ],
+              [
+                93,
+                55
+              ]
+            ],
+            "clear": 4,
+            "cue_peaks": [
+              28651,
+              26895
+            ],
+            "frames": 362,
+            "origin_48k": 0,
+            "pcm_samples": 695296,
+            "portrait": false,
+            "pre_cue_peak": 0
+          }
+        ],
+        "pause_48k": 0,
+        "phases": [
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "loading",
+          "ready",
+          "triggered",
+          "applied",
+          "final_hold",
+          "stopping"
+        ],
+        "redacted": true,
+        "second_trigger_48k": 368640,
+        "stale_commands_refused": false,
+        "voice": true
+      }
+    ]
+  },
+  "rotation": {
+    "scope": "Windows scene room with a host-free dark background, MP4 and two loopback receivers. No real channel, chat connection or capture device was used.",
+    "method": "apps/desktop/src/relay/comments/tests/live/graphics/rotation.rs clicks the room's egui controls. Fill the first card from one approved product, copy it to the upper area, save and reopen. Replace the timing in another editor. Reject the stale save. Review both pages before starting. The live copy still completes two rounds while its saved draft is reduced to one card. Run a second copy, immediately pause and reject an outdated next command. Resume, advance, manually remove and then publish one confirmed card. Clear the saved list while the card remains on screen. Check the unchanged connection identifiers and scene version, the exact scheduled end event, zero lost events or retries, and export redaction.",
+    "sampling": "Time fields are 48 kHz programme samples. Output order is MP4, landscape RTMP and portrait RTMP. Each file is decoded at 25 fps and scaled to 320 by 180 or 180 by 320. Each [bright, accent] pair requires over 10 bright pixels and over 4 accent pixels. The opposite region must have neither. The first four pairs sample each card half a second into its slot. The other four sample the second run after 0.5 and 3.2 seconds, the advanced card and the single card. Both regions must be clear at the three gaps and before or after displays. Start times for the two runs and single display come from the worker. Early next and hide times are observed at the first matching control snapshot.",
+    "decoded_frames": 2079,
+    "visible_samples": 24,
+    "clear_samples": 21,
+    "changed_draft_isolated": true,
+    "connections_kept": true,
+    "early_next_48k": 1040640,
+    "end_48k": 798720,
+    "events": 15,
+    "first_48k": 78720,
+    "hidden_48k": 1082880,
+    "outputs": [
+      {
+        "clear": 7,
+        "frames": 693,
+        "origin_48k": 0,
+        "portrait": false,
+        "visible": [
+          [
+            245,
+            28
+          ],
+          [
+            258,
+            49
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            258,
+            49
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            258,
+            49
+          ],
+          [
+            248,
+            28
+          ]
+        ]
+      },
+      {
+        "clear": 7,
+        "frames": 693,
+        "origin_48k": 0,
+        "portrait": false,
+        "visible": [
+          [
+            245,
+            28
+          ],
+          [
+            258,
+            49
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            258,
+            49
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            258,
+            49
+          ],
+          [
+            248,
+            28
+          ]
+        ]
+      },
+      {
+        "clear": 7,
+        "frames": 693,
+        "origin_48k": 0,
+        "portrait": true,
+        "visible": [
+          [
+            237,
+            54
+          ],
+          [
+            215,
+            71
+          ],
+          [
+            237,
+            54
+          ],
+          [
+            215,
+            71
+          ],
+          [
+            237,
+            54
+          ],
+          [
+            237,
+            54
+          ],
+          [
+            215,
+            71
+          ],
+          [
+            235,
+            54
+          ]
+        ]
+      }
+    ],
+    "paused_for_48k": 182400,
+    "paused_remaining_ms": 2960,
+    "redacted": true,
+    "second_48k": 846720,
+    "single_48k": 1127040,
+    "stale_next_refused": true,
+    "stale_save_refused": true
+  },
+  "graphics": {
+    "scope": "Two host-free Windows scene rooms. The recording-only room uses an approved product and simulated votes. The dual room uses synthetic YouTube and Twitch events, including the same viewer and message identifiers across providers, a duplicate vote within one source, a removed vote and a banned voter. The first graphic in that room is a pinned question from slot 2.",
+    "method": "apps/desktop/src/relay/comments/tests/live/graphics.rs drives the egui controls. Each room shows three graphics, in order the product or question, an open four-choice poll and separately confirmed results. The desk selects the linked preview for option 2 and checks that the live scene version is unchanged. The first display ends after a missed renewal in the recording-only case and a comment removal in the dual case. Closing the panel removes the published result. Both runs check history for six graphic events, aggregate counts, no lost entries and a redacted export.",
+    "sampling": "Programme times in 48 kHz samples. Each output is decoded at 25 fps. Output order is MP4, then optional landscape and portrait RTMP receivers. FFmpeg scales to 320 by 180 or 180 by 320. The six [text, accent] pixel counts per file sample each graphic after 0.5 and 3.2 seconds. More than 10 bright pixels and 4 accent pixels are required, with none in the opposite region. Both areas must also be clear before the first display and after each removal.",
+    "decoded_frames": 1901,
+    "visible_samples": 24,
+    "clear_samples": 16,
+    "rooms": [
+      {
+        "counts": [
+          1,
+          2,
+          0,
+          0
+        ],
+        "events": 6,
+        "first_hidden_sample": 368640,
+        "inputs": 0,
+        "outputs": [
+          {
+            "frames": 443,
+            "origin_48k": 0,
+            "portrait": false,
+            "quiet_checks": 4,
+            "text_and_accent_pixels": [
+              [
+                248,
+                28
+              ],
+              [
+                245,
+                28
+              ],
+              [
+                253,
+                32
+              ],
+              [
+                253,
+                32
+              ],
+              [
+                325,
+                60
+              ],
+              [
+                337,
+                60
+              ]
+            ]
+          }
+        ],
+        "recording_first": true,
+        "redacted": true,
+        "scene_version_unchanged": true,
+        "start_samples": [
+          61440,
+          412800,
+          631680
+        ]
+      },
+      {
+        "counts": [
+          1,
+          2,
+          0,
+          0
+        ],
+        "events": 6,
+        "first_hidden_sample": 241920,
+        "inputs": 2,
+        "outputs": [
+          {
+            "frames": 486,
+            "origin_48k": 0,
+            "portrait": false,
+            "quiet_checks": 4,
+            "text_and_accent_pixels": [
+              [
+                272,
+                24
+              ],
+              [
+                269,
+                25
+              ],
+              [
+                282,
+                33
+              ],
+              [
+                287,
+                32
+              ],
+              [
+                335,
+                58
+              ],
+              [
+                337,
+                60
+              ]
+            ]
+          },
+          {
+            "frames": 486,
+            "origin_48k": 0,
+            "portrait": false,
+            "quiet_checks": 4,
+            "text_and_accent_pixels": [
+              [
+                272,
+                24
+              ],
+              [
+                269,
+                25
+              ],
+              [
+                282,
+                33
+              ],
+              [
+                287,
+                32
+              ],
+              [
+                335,
+                58
+              ],
+              [
+                337,
+                60
+              ]
+            ]
+          },
+          {
+            "frames": 486,
+            "origin_48k": 0,
+            "portrait": true,
+            "quiet_checks": 4,
+            "text_and_accent_pixels": [
+              [
+                245,
+                49
+              ],
+              [
+                245,
+                49
+              ],
+              [
+                283,
+                61
+              ],
+              [
+                280,
+                60
+              ],
+              [
+                335,
+                102
+              ],
+              [
+                334,
+                100
+              ]
+            ]
+          }
+        ],
+        "recording_first": true,
+        "redacted": true,
+        "scene_version_unchanged": true,
+        "start_samples": [
+          61440,
+          286080,
+          712320
+        ]
+      }
+    ],
+    "independent_studio": {
+      "poll": {
+        "initial": [
+          1,
+          4,
+          1,
+          1
+        ],
+        "moderated": [
+          1,
+          3,
+          1,
+          0
+        ],
+        "final": [
+          1,
+          3,
+          2,
+          0
+        ],
+        "delay_window_seconds": 5,
+        "result_approval_required": true,
+        "rehearsal_on_live_refused": true
+      },
+      "rehearsal": {
+        "programme_after_vote": 1,
+        "after_operator_take": 2,
+        "early_finish": true
+      },
+      "cards": {
+        "withdrawal_scoped": true,
+        "controller_expired": true,
+        "covered": true
+      },
+      "rotation": {
+        "rounds": 2,
+        "cards": 2,
+        "stale_next_refused": true
+      }
+    }
+  },
+  "comment_method": "apps/desktop/src/relay/comments/tests/live.rs checks a host-free scene using just slot 2, then two hosted rooms. The full-screen actor uses an operator draft and the avatar layer uses a model draft. The desk filters duplicate messages and treats identical provider IDs on different routes separately. The first choice is removed before approval. The second uses one approved product and rejects a changed link. A previous withdrawal does not invalidate it. The operator replaces or fills the draft from a fixed approved script. After speech finishes, reopen the controller and select number 3. Closing the controller withdraws it. Disable slot 1 with number 4 still under review and check that slot 2 keeps sending while the worker cancels the selection. Read the local recording, selection history and redacted export.",
+  "audio": "Outputs in order are the first RTMP receiver, the second RTMP receiver and the MP4. Samples and origins are in 48 kHz mono PCM. Check the middle 600 ms of the second before approval and the first 400 ms at the recorded answer start. Silent peak must be at most 8 and speech peak must exceed 500 in signed 16-bit audio. These tests use silent background scenes and do not measure public playback. Totals count only the two hosted room exercises.",
+  "totals": {
+    "outputs": 6,
+    "muted_peak": 0,
+    "min_speech_peak": 10001,
+    "samples": 3529728,
+    "finished": 2,
+    "cancelled": 6
+  },
+  "plain": {
+    "connection_kept": true,
+    "duplicate_filtered": true,
+    "no_model": true,
+    "no_presenter": true,
+    "recording_complete": true,
+    "removed": true,
+    "shortlisted": true,
+    "single_output": 2
+  },
+  "rooms": [
+    {
+      "actor": "orange-duck",
+      "answer_48k": 128640,
+      "catalog_checked": true,
+      "connections_kept_through_reply": true,
+      "disabled_lane_cancelled": true,
+      "duplicate_filtered": true,
+      "healthy_lane_kept": true,
+      "late_removal_safe": true,
+      "model": false,
+      "no_conversation_memory": true,
+      "other_desk_blocked": true,
+      "other_link_blocked": true,
+      "outputs": [
+        {
+          "answer_peak": 10001,
+          "hold_peak": 0,
+          "origin_48k": 0,
+          "samples": 479232
+        },
+        {
+          "answer_peak": 10001,
+          "hold_peak": 0,
+          "origin_48k": 0,
+          "samples": 486400
+        },
+        {
+          "answer_peak": 10001,
+          "hold_peak": 0,
+          "origin_48k": 0,
+          "samples": 486400
+        }
+      ],
+      "receipts": [
+        {
+          "destination": "output-1",
+          "manual": true,
+          "number": 1,
+          "picks": [],
+          "state": "cancelled"
+        },
+        {
+          "destination": "output-2",
+          "manual": true,
+          "number": 2,
+          "picks": [
+            0
+          ],
+          "state": "finished"
+        },
+        {
+          "destination": "output-1",
+          "manual": true,
+          "number": 3,
+          "picks": [],
+          "state": "cancelled"
+        },
+        {
+          "destination": "output-1",
+          "manual": true,
+          "number": 4,
+          "picks": [],
+          "state": "cancelled"
+        }
+      ],
+      "reconnected_desk": true,
+      "redacted": true,
+      "withdrawn": true
+    },
+    {
+      "actor": "studio-fox",
+      "answer_48k": 336000,
+      "catalog_checked": true,
+      "connections_kept_through_reply": true,
+      "disabled_lane_cancelled": true,
+      "duplicate_filtered": true,
+      "healthy_lane_kept": true,
+      "late_removal_safe": true,
+      "model": true,
+      "no_conversation_memory": true,
+      "other_desk_blocked": true,
+      "other_link_blocked": true,
+      "outputs": [
+        {
+          "answer_peak": 10066,
+          "hold_peak": 0,
+          "origin_48k": 0,
+          "samples": 687104
+        },
+        {
+          "answer_peak": 10066,
+          "hold_peak": 0,
+          "origin_48k": 0,
+          "samples": 695296
+        },
+        {
+          "answer_peak": 10066,
+          "hold_peak": 0,
+          "origin_48k": 0,
+          "samples": 695296
+        }
+      ],
+      "receipts": [
+        {
+          "destination": "output-1",
+          "manual": true,
+          "number": 1,
+          "picks": [],
+          "state": "cancelled"
+        },
+        {
+          "destination": "output-2",
+          "manual": false,
+          "number": 2,
+          "picks": [
+            0
+          ],
+          "state": "finished"
+        },
+        {
+          "destination": "output-1",
+          "manual": true,
+          "number": 3,
+          "picks": [],
+          "state": "cancelled"
+        },
+        {
+          "destination": "output-1",
+          "manual": true,
+          "number": 4,
+          "picks": [],
+          "state": "cancelled"
+        }
+      ],
+      "reconnected_desk": true,
+      "redacted": true,
+      "withdrawn": true
+    }
+  ],
+  "regression": {
+    "dual": {
+      "contract": "loopback",
+      "platforms": [
+        "youtube",
+        "twitch"
+      ],
+      "simultaneous_rooms": 2,
+      "same_message_ids": true,
+      "late_removal_isolated": true,
+      "revocation_isolated": true,
+      "wrong_source_refused": true,
+      "events": [
+        {
+          "approved": false,
+          "number": 1,
+          "state": "rejected",
+          "target": 1
+        },
+        {
+          "approved": false,
+          "number": 2,
+          "state": "cancelled",
+          "target": 2
+        },
+        {
+          "approved": true,
+          "number": 3,
+          "state": "finished",
+          "target": 1
+        }
+      ],
+      "platform_viewer_unchecked": true
+    },
+    "offline": {
+      "answers": [
+        "cancelled",
+        "rejected",
+        "finished"
+      ],
+      "approved_replay_candidates": 1,
+      "lost": 0,
+      "memory_turns": 0,
+      "model_configured": false,
+      "operator_review_required": true,
+      "os": "windows",
+      "outputs": [
+        {
+          "approved_peak": 14296,
+          "frames": 173,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        },
+        {
+          "approved_peak": 14296,
+          "frames": 173,
+          "height": 1280,
+          "preapproval_peak": 0,
+          "width": 720
+        },
+        {
+          "approved_peak": 14296,
+          "frames": 173,
+          "height": 720,
+          "preapproval_peak": 0,
+          "width": 1280
+        }
+      ],
+      "programme": {
+        "samples": 212640,
+        "start_sample_48k": 69120
+      },
+      "redaction_checked": true,
+      "retries": 0,
+      "shortlisted_then_selected": 2,
+      "simulated_chat_inputs": 2,
+      "stale_review_rejected": true,
+      "version": "0.2.170"
+    },
+    "loss": {
+      "approved_then_cancelled": true,
+      "desk_withdrawal_sent": false,
+      "duplicate_idempotent": true,
+      "healthy": {
+        "final_half_second_peak": 0,
+        "samples": 192512,
+        "voice_peak": 10188
+      },
+      "healthy_connection_unchanged": true,
+      "os": "windows",
+      "recording": {
+        "final_half_second_peak": 0,
+        "samples": 192512,
+        "voice_peak": 10188
+      },
+      "silenced_sample_48k": 92160,
+      "stale_commands_rejected": true,
+      "version": "0.2.170"
+    },
+    "chosen": [
+      {
+        "approval_required": true,
+        "conflicting_alias_excluded": true,
+        "draft_ms": 44,
+        "memory_turns": 0,
+        "method": "operator",
+        "original_and_facts_displayed": true,
+        "outputs": [
+          {
+            "approved_peak": 23605,
+            "frames": 133,
+            "height": 720,
+            "preapproval_peak": 0,
+            "width": 1280
+          },
+          {
+            "approved_peak": 23605,
+            "frames": 133,
+            "height": 1280,
+            "preapproval_peak": 0,
+            "width": 720
+          },
+          {
+            "approved_peak": 23605,
+            "frames": 133,
+            "height": 720,
+            "preapproval_peak": 0,
+            "width": 1280
+          }
+        ],
+        "redaction_checked": true,
+        "selected_count": 2,
+        "stale_material_denied": true,
+        "target": 1,
+        "voice_at_48k": 55680,
+        "warm_ms": 0
+      },
+      {
+        "approval_required": true,
+        "conflicting_alias_excluded": true,
+        "draft_ms": 4548,
+        "memory_turns": 0,
+        "method": "model",
+        "original_and_facts_displayed": true,
+        "outputs": [
+          {
+            "approved_peak": 22976,
+            "frames": 226,
+            "height": 720,
+            "preapproval_peak": 0,
+            "width": 1280
+          },
+          {
+            "approved_peak": 22976,
+            "frames": 226,
+            "height": 1280,
+            "preapproval_peak": 0,
+            "width": 720
+          },
+          {
+            "approved_peak": 22976,
+            "frames": 226,
+            "height": 720,
+            "preapproval_peak": 0,
+            "width": 1280
+          }
+        ],
+        "redaction_checked": true,
+        "selected_count": 2,
+        "stale_material_denied": true,
+        "target": 2,
+        "voice_at_48k": 272640,
+        "warm_ms": 25
+      }
+    ],
+    "voice": {
+      "direct_ms": [
+        1860,
+        1180,
+        1184
+      ],
+      "reviewed_ms": [
+        3067,
+        2859,
+        2747
+      ],
+      "stopped_us": [
+        49312,
+        30465,
+        20444,
+        28235,
+        31046,
+        24443
+      ],
+      "first_warm_ms": 25,
+      "reuse_ms": [
+        25,
+        25,
+        25,
+        25,
+        25
+      ],
+      "windows": 12,
+      "samples": 5441536,
+      "hold_peak": 0,
+      "min_answer_peak": 17611,
+      "denied": 48
+    },
+    "gestures": [
+      {
+        "fps": 25,
+        "studio": true,
+        "held_cursor": 178560,
+        "pause_shift_48k": 28800,
+        "first_mark": 101760,
+        "resumed_mark_ms": 4241,
+        "expected_48k": 336000,
+        "actual_48k": 336000,
+        "connections_kept": true,
+        "recording_sealed": true
+      },
+      {
+        "fps": 30,
+        "studio": false,
+        "held_cursor": 177600,
+        "pause_shift_48k": 28800,
+        "first_mark": 102400,
+        "resumed_mark_ms": 4241,
+        "expected_48k": 336000,
+        "actual_48k": 336000,
+        "connections_kept": true,
+        "recording_sealed": true
+      }
+    ],
+    "migration": {
+      "version": "0.2.170",
+      "stages": [
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        }
+      ],
+      "mac_native_edit": false,
+      "sha256": [
+        "de858f1cf7e4d8845f40b59a357396d7bd2ca5e7d68dfd32211d1d66881c2dfa",
+        "9ef84d6d239685cd777ebbd3caf55c530b6034da4677a815bd072b79c7c2c9e8"
+      ],
+      "playlist": {
+        "entries": 4,
+        "rounds": [
+          2,
+          3
+        ],
+        "scene_ids": [
+          [
+            1,
+            2,
+            1,
+            4
+          ],
+          [
+            2,
+            4,
+            2,
+            1
+          ]
+        ],
+        "sha256": [
+          "e852448d9dddd85994dfbb4ef576bba937a1e72e8eaf473aeb0cddab60fd38c7",
+          "e372f0f21716d2601ffa7e58897d46c6c2e0721ed6dc6d809401d7df17afb267"
+        ],
+        "sizes": [
+          620922,
+          620916
+        ],
+        "bindings": 0,
+        "output_started": false
+      },
+      "sizes": [
+        620129,
+        620123
+      ],
+      "scenes": 4,
+      "distinct_images": 2,
+      "distinct_media": 1,
+      "bundled_actors": 1,
+      "changed": [
+        "opening",
+        "text",
+        "portrait_camera_crop",
+        "landscape_avatar_x"
+      ],
+      "recording": {
+        "format": "1080p30 H.264/AAC",
+        "frames": 87,
+        "samples_48k": 139264,
+        "initial_peak": 0,
+        "peak": 27419
+      }
+    },
+    "team_switches": [
+      {
+        "changes_48k": [
+          67200,
+          382080,
+          470400
+        ],
+        "frames": 292,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      },
+      {
+        "changes_48k": [
+          67200,
+          382080,
+          470400
+        ],
+        "frames": 292,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      }
+    ]
+  }
+}

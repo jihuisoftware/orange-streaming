@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.170 Keep selected files during rolling recording
+
+[Source 5af5d44](https://github.com/jihuisoftware/orange-streaming/commit/5af5d447a64fdbf41370695c0bb3547c84d0e105) · [Operator guide and test commands](rolling-retention.md) · [Windows measurements and hashes](evidence/windows-0.2.170-rolling-retention.json)
+
+- The Windows studio and room console can exclude the active file or an earlier segment from rolling cleanup. A keep request and automatic expiry compete under the same lock. The writer deletes an expired file through its original Windows handle. The protected files consume additional space. A separate SQLite association identifies them in recording history and bookmarks.
+- Two consecutive recording runs shared a loopback RTMP connection. With a one-file rolling limit, the MP4 run retained two operator selections plus the final segment. The FLV run retained one selection plus its final segment. FFmpeg decoded all 5 remaining files and 340 frames from the uninterrupted receiver. The first protected file remained byte-identical and an unrelated file stayed intact.
+- The test rejected stale, duplicate, expired, future and mismatched requests. Diagnostic exports showed the three keep flags without filenames or addresses. Unit tests exercised both orders of the expiry race, unavailable history and a sequence of 500 eligible files.
+- Pointer input in the independent studio kept the first of four files. Files one and four remained after shutdown. In a separate Windows room, the operator kept the first completed file of a second run. The previous recording stayed intact and both RTMP outputs kept their connections.
+- Windows x64 passed 939 default Rust tests (293 ignored), 4 Node tests and 90 additional integration test executions. The recording pressure test reached the 192-packet limit and checked two playable recovery copies. Formatting, strict Windows and macOS cross-target Clippy, package verification and node executable checks passed.
+- Automatic deletion remains Windows-only. The tests used temporary local profiles and synthetic sources. Physical drives, live accounts, cross-machine operation, long-duration recovery, signed deployment and native macOS trials remain pending.
+
 ## 2026-12-29 · 0.2.169 Split a recording without stopping the programme
 
 [Source 3ee239f](https://github.com/jihuisoftware/orange-streaming/commit/3ee239f3b66c078a320cf220863bd6c229fd038b) · [Recording controls and checks](manual-recording-split.md) · [Windows measurements and hashes](evidence/windows-0.2.169-manual-split.json)
