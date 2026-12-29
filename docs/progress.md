@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.180 beta
+
+[Source 36bb645](https://github.com/jihuisoftware/orange-streaming/commit/36bb645247d69e8941ced24f58b3e4c503164dd3) · [Build, verify and run](windows-beta.md) · [Package hashes and regression results](evidence/windows-0.2.180.json)
+
+- One packaging command produced the unsigned per-user MSI, portable workspace, team node ZIP, checksums and a release receipt. The MSI matched all 11 portable payload files and the embedded guard. The ZIP matched the three shared executables. The MSI shares its upgrade family with 0.2.179 and has a different product ID. No installation or upgrade was performed.
+- The extracted desktop recorded landscape 720p25 and portrait 1080p30 at 25.03 and 30.02 fps. FFmpeg decoded 252 and 302 video frames and found nine audio and picture pairs per file. The report-only case retained no movie. The existing profile was untouched and a missing worker was rejected.
+- The regression included scheduled routes and playlists, simultaneous landscape and portrait delivery, clean recording, image changes, monitoring, recovery, 2D, GLB and VRM overlays and isolated team playout. The packaged service used schema 26 and passed the database migration checks. 1058 default Rust tests, 46 additional local cases and five Node tests passed. Formatting and strict Windows and macOS target checks passed. Actual platform, device, physical node, longevity, signing, installation and macOS runtime acceptance remain open.
+
 ## 2026-12-30 · Independent publishing windows (0.2.179 development preview)
 
 [Source 4561061](https://github.com/jihuisoftware/orange-streaming/commit/456106177c6ac92e73510be64d5227efa882c248) · [Operator guide](publishing-windows.md) · [Windows measurements and hashes](evidence/windows-0.2.179-route-windows.json)
