@@ -36,7 +36,7 @@
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
 ```
 
@@ -54,7 +54,7 @@ cargo test --locked -p orange-media-worker --test interop recording::avc_ingest:
 先在仓库根目录准备免安装包、包含 ffmpeg 和 ffprobe 的目录及未使用的临时目录。以下命令使用测试图、合成测试音和本机回环接收端。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/timer-095).FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked -p orange-streaming --bin orange-streaming -- --include-ignored --test-threads=1 --nocapture production::tests::timed:: relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
@@ -124,7 +124,7 @@ node tools/test-support/end-timer.mjs $env:ORANGE_OUTPUT_TEST_HOME
 使用本地合成节目和三个独立媒体进程分别接收横屏、竖屏和转推。下列命令在已准备好 FFmpeg 的 Windows 项目目录运行，不使用真实平台。第一组实际重建工作台，验证未确认时没有连接、重接后继续录像、选路、停止、恢复和过期操作拒绝。第二组核对先停录后推流、再开录时保持原连接。最后用独立解码器检查第一组五份文件。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/deferred-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --locked -p orange-streaming --bin orange-streaming -- production::tests::deferred:: --include-ignored --test-threads=1 --nocapture
@@ -155,13 +155,22 @@ node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
 - 预览调整不会自动改动在播的场景和声音。「应用调音台参数」只调整原有音轨。更换麦克风或系统声音时，在调音台选择预览设备，再展开[切换播出音频设备](sound-desk.md#播出中切换输入)确认接入。停止预览不等于停止播出，使用「断开播出音频输入」可解除本次输出的设备输入。
 - 点「结束本场并退出」会停止此独立窗口的全部输出。尚未授权后台继续时，若工作台异常退出，媒体进程发现控制管道关闭会尝试停止并完成本地文件。原 Windows 直播房间的后台运行方式保持不变。
 
+### 滚动录像保留指定分段
+
+在 Windows 启用「本次录制只保留最近的完整分段」后，控制区可为重要片段单独保留原文件。比如只滚动保留最近 2 段，再额外保留 1 段，最终可以留下 3 个文件，另计尚在写入的文件。请为这些额外文件预留空间。
+
+1. 在独立工作台或 Windows 房间「直播中控」中点「保留本段」，当前文件会继续录制。要结束这一段，请另点「新建录像分段」。
+2. 要留下以前的内容，核对编号、时长和状态，点「保留第 … 段」。较早的文件在「其他可保留分段」中。已经进入清理的文件无法撤回，跨次录制的旧操作也会被拒绝。
+3. 核对「额外保留」数量。此操作不可撤销。文件仍在原目录，没有生成副本。点击保留不会自动标记高光，标记高光也不会自动保留文件。
+4. 在场次历史或高光列表中查看「已保留」。若提示历史标记未确认，文件仍会跳过滚动清理，请另行核对录像目录。保留不能防止磁盘故障或手动删除。
+
 ### 手动新建录像分段
 
 开始录像后，在工作台的录像状态栏或 Windows 房间「直播中控」中点「新建录像分段」。适合在节目换场或下一件商品开始前拆分文件。原文件继续写入，下一关键帧成为新文件的第一帧。推流、节目时钟和录像监听保持原状态。
 
 - 看到「等待下一个关键帧分段」时可以点「取消分段」。外部 RTMP 输入由上游决定关键帧间隔。若长时间没有关键帧，请核对上游编码器。
 - 显示「正在切换录像文件并保存上一段」时，关键帧已进入写入队列。请等到「已保存第 … 段」后再取用上一文件。若看到录像失败，请先检查磁盘和录像记录。
-- 开启滚动保留时，请先核对保留段数再点「确认滚动分段」。手动增加文件可能提前永久删除最早的完整分段。需要保留全场时请在开始录像前关闭滚动保留。
+- 开启滚动保留时，请先核对保留段数再点「确认滚动分段」。手动增加文件可能提前永久删除未额外保留的较早完整分段。需要保留全场时请在开始录像前关闭滚动保留。
 - 标记仍指向当时的录像文件。手动分段不切换场景，不重启即时回放缓存。暂停、停止录制或来源断开会取消尚未收到关键帧的请求。
 
 [分段规则与复验步骤](manual-recording-split.md)
@@ -264,7 +273,7 @@ cargo test -p orange-streaming production::tests::preload:: -- --ignored --nocap
 以下用例使用内置角色、色块场景、合成短音和本机收流端。Windows 窗口用例只采集测试程序自己创建的色块窗口。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/rotation-097).FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
@@ -300,7 +309,7 @@ Windows 房间在 0.2.162 或更新的媒体进程中支持预载和单次自动
 在仓库根目录运行下面的命令，使用未占用的测试目录。操作测试覆盖手动提前、备用取消、旧指令失效和 2D 主持人。双路测试还需要 FFmpeg 和 ffprobe。Windows 的最后一项只采集专门创建的测试色块窗口。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/automatic-096).FullName
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
@@ -362,7 +371,7 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 
 - 仅录像排练不计暂存的发送目标。本机明确的回环地址及 `localhost` 计入推流份数，扣除后显示预计网络上行。检查期间不解析域名，局域网目标或其他主机别名保守地计入网络。网络上行包括可能只经过局域网的流量。
 - 外部节目没有本机目标码率。可填上游编码器的音视频合计码率，留 0 时不估算。普通场景使用本场视频和音频目标码率，静音仍保留音轨。
-- 录像使用检查时扣除磁盘预留后的可用空间。保留所有分段时按整场算，滚动保留时按计划时长和「保留段数加正在写入的一段」对应时长中的较短值算。关键帧延迟或旧段清理失败可能使实际占用更大。提示不足时可调整输出或更换目录后再检查。
+- 录像使用检查时扣除磁盘预留后的可用空间。保留所有分段时按整场算，滚动保留时按计划时长和「保留段数加正在写入的一段」对应时长中的较短值算。单独保留的文件、关键帧延迟或旧段清理失败都可能使实际占用更大。提示不足时可调整输出或更换目录后再检查。
 - 直播时，输出详情汇总每条线路最近一次报告的媒体速率。停用的目标不计入分母。正在重连、超过 3 秒没有新发送进度或尚未报告速率的目标不会沿用旧值。只收到部分读数时显示「推流小计」和已计入的路数。此处不包含网络协议开销，不能用于推断剩余带宽。
 
 ## 选择推流平台
@@ -415,7 +424,7 @@ Windows 独立工作台默认不保存推流目标。在「录制与推流」里
 在 Windows 免安装版中可用以下命令复验停流与恢复。测试启动三个隔离的本机媒体进程，保持转推连接，暂时停止送入数据，检查新的受控接收端观察被拒绝、恢复后可以登记、平台仍待核验。无需账号或采集设备。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 cargo test --locked -p orange-media-worker --test interop recording::silent_link::stale_media_cannot_confirm_a_viewer_until_the_same_connection_resumes -- --ignored --exact --nocapture
 ```
 
@@ -498,7 +507,7 @@ node tools/test-support/recording-review.mjs "$env:ORANGE_OUTPUT_TEST_HOME/revie
 复验会操作工作台中的逐帧按钮、起音查找和复制报告，再以 FFmpeg 对照实际闪帧和音频采样。另可用以下命令生成 25、30 fps 各一份已知时差的录像，先保持同步，再分别将测试音和画面延迟 200 ms。每个标记都与独立解码的闪光时间和起音对比，同时检查定位区间内每一帧的显示时间。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/marks-$([guid]::NewGuid())").FullName
 cargo test --locked -p orange-media-worker --test interop calibration::mp4_reference_measures_both_directions_and_live_adjustment -- --ignored --exact --nocapture
 ```
@@ -593,7 +602,7 @@ node tools/test-support/studio-dictation-report.mjs $env:ORANGE_OUTPUT_TEST_HOME
 Windows 复验需安装中文语音合成组件，并设置下文的 FFmpeg 与媒体进程路径。命令只连接本机回环，不使用物理麦克风。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path "target/interop/interrupt-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop routing::interrupt:: -- --ignored --test-threads=1 --nocapture
 ```

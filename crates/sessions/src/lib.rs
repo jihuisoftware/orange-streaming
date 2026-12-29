@@ -5,6 +5,7 @@ pub mod clips;
 pub mod connections;
 pub mod marks;
 mod resources;
+mod retention;
 mod scene_plan;
 mod video_input;
 pub use video_input::CaptureSummary;
@@ -204,6 +205,7 @@ fn db(dir: &Path) -> Result<Connection> {
     db.execute_batch(answers::SCHEMA)?;
     db.execute_batch(replay::SCHEMA)?;
     db.execute_batch(marks::SCHEMA)?;
+    db.execute_batch(retention::SCHEMA)?;
     db.execute_batch(clips::SCHEMA)?;
     Ok(db)
 }
@@ -780,6 +782,11 @@ enum Work {
     Entry(Entry),
     Resources(orange_program::resources::Minute),
     Recording(RecordingFile),
+    Kept(
+        orange_program::recording::retention::Keep,
+        String,
+        mpsc::SyncSender<bool>,
+    ),
     Bookmark(marks::Mark, mpsc::SyncSender<bool>),
     Replay(clips::Clip, mpsc::SyncSender<bool>),
     RecordingRun(RecordingRun),
@@ -1063,6 +1070,7 @@ pub struct Stats {
     pub retries: u64,
 }
 pub struct RecordingFile {
+    pub kept: bool,
     pub expired: bool,
     pub path: String,
     pub canvas: String,
@@ -1293,8 +1301,8 @@ pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<
         record.recording_runs.push(run);
         Ok(())
     })?;
-    record.recordings=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?
-        .query_map([id],|row| Ok(RecordingFile{path:row.get(0)?,canvas:row.get(1)?,bytes:row.get(2)?,duration_ms:row.get(3)?,complete:row.get(4)?,expired:row.get(5)?}))?
+    record.recordings=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path),EXISTS(SELECT 1 FROM kept_recordings k WHERE k.session=r.session AND k.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?
+        .query_map([id],|row| Ok(RecordingFile{path:row.get(0)?,canvas:row.get(1)?,bytes:row.get(2)?,duration_ms:row.get(3)?,complete:row.get(4)?,expired:row.get(5)?,kept:row.get(6)?}))?
         .collect::<rusqlite::Result<_>>()?;
     record.copies=tx.prepare("SELECT original,path,bytes,frames FROM recording_copies WHERE session=?1 ORDER BY rowid")?
         .query_map([id],|row| Ok(Recovered{original:row.get(0)?,path:row.get(1)?,bytes:row.get(2)?,frames:row.get(3)?}))?
@@ -1401,7 +1409,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         )?;
         Ok(())
     })?;
-    let mut files=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?;
+    let mut files=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path),EXISTS(SELECT 1 FROM kept_recordings k WHERE k.session=r.session AND k.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?;
     let mut rows = files.query([id])?;
     while let Some(f) = rows.next()? {
         let path = f.get::<_, String>(0)?;
@@ -1413,7 +1421,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         writeln!(
             out,
             "{}",
-            serde_json::json!({"type":"recording","container":container,"canvas":f.get::<_,String>(1)?,"bytes":f.get::<_,u64>(2)?,"duration_ms":f.get::<_,u64>(3)?,"complete":f.get::<_,bool>(4)?,"expired":f.get::<_,bool>(5)?})
+            serde_json::json!({"type":"recording","container":container,"canvas":f.get::<_,String>(1)?,"bytes":f.get::<_,u64>(2)?,"duration_ms":f.get::<_,u64>(3)?,"complete":f.get::<_,bool>(4)?,"expired":f.get::<_,bool>(5)?,"kept":f.get::<_,bool>(6)?})
         )?;
     }
     let mut checks = tx.prepare(&format!("{CHECKS} ORDER BY seq"))?;
@@ -1666,6 +1674,8 @@ fn write_events(
                     params![id, file.path],
                 )?;
             }
+        } else if let Some(Work::Kept(edit, path, reply)) = work {
+            confirmation = Some((reply, retention::save(&tx, id, edit, &path)?));
         } else if let Some(Work::Bookmark(mark, reply)) = work {
             confirmation = Some((reply, marks::save(&tx, id, mark)?));
         } else if let Some(Work::Replay(clip, reply)) = work {

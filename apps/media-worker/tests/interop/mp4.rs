@@ -6,6 +6,9 @@ use orange_program::recording::recovery;
 mod highlight;
 #[path = "manual_split.rs"]
 mod manual_split;
+#[cfg(windows)]
+#[path = "retention.rs"]
+mod retention;
 
 fn exe() -> PathBuf {
     std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")

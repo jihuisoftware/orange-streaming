@@ -2,6 +2,7 @@
 //! than dropping individual dependent frames or blocking the RTMP senders.
 mod marks;
 mod replay;
+mod retention;
 mod split;
 #[cfg(test)]
 mod tests;
@@ -85,6 +86,7 @@ impl Issue {
 }
 #[derive(Default)]
 struct Progress {
+    retention: retention::State,
     split: orange_program::recording::split::Status,
     has_audio: bool,
     // A pause stops admission immediately, but only the writer can
@@ -240,7 +242,7 @@ impl Job {
     }
 
     fn status(&self) -> Value {
-        let p = self.shared.progress.lock().unwrap();
+        let mut p = self.shared.progress.lock().unwrap();
         let state = if p.failure.is_some() {
             "failed"
         } else if self.thread.is_finished() {
@@ -275,7 +277,11 @@ impl Job {
                     .min(u128::from(u64::MAX)) as u64,
             )
         });
-        json!({"state":state, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
+        let protection = self.spec.keep_recent.map(|_| {
+            p.retention
+                .status(!finished && self.tx.is_some() && state != "failed")
+        });
+        json!({"state":state,"protection":protection, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
              "split":p.split_status(state=="recording"),
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},

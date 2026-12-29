@@ -563,6 +563,9 @@ impl History {
                     }
                     ui.push_id(index, |ui| {
                         ui.horizontal_wrapped(|ui| {
+                            if part.kept {
+                                ui.strong("已保留");
+                            }
                             ui.label(format!(
                                 "第 {} 段 · {} · {} · {:.1} 秒 · {:.2} MiB · {}",
                                 index + 1,
@@ -894,6 +897,7 @@ fn label(value: &str) -> &str {
         "recording_resumed" => "恢复录制",
         "recording_stopped" => "录制结束",
         "recording_failed" => "录制失败",
+        "recording_kept" => "分段已排除在滚动清理之外",
         "recording_expired" => "旧录像分段已清理",
         "retention_failed" => "旧录像分段清理失败",
         "external" => "外部输入",

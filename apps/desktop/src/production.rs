@@ -20,6 +20,7 @@ pub(crate) mod monitor;
 pub(crate) mod playlist;
 pub(crate) mod preload;
 mod publication;
+pub(crate) mod record_keep;
 mod record_live;
 pub(crate) mod record_split;
 mod rehearsal;
@@ -228,7 +229,7 @@ fn recording_limits(ui: &mut egui::Ui, rec: &mut Recording) {
     if let Some(keep) = rec.keep_recent {
         ui.colored_label(
             ui.visuals().warn_fg_color,
-            format!("本次录制只保留最近 {keep} 个完整分段。更早的完整分段将永久删除，不进回收站。"),
+            format!("除额外保留的文件外，本次录制保留最近 {keep} 个完整分段。更早的完整分段将永久删除，不进回收站。"),
         );
     }
 }
@@ -1253,6 +1254,14 @@ impl Panel {
                 }
                 if let Some(e)=rec["error"].as_str(){ui.colored_label(ui.visuals().error_fg_color,e);}
             });
+            if let Some(edit) = record_keep::show(
+                ui,
+                s["session_id"].as_str(),
+                rec,
+                !self.ending && !run.stopping(),
+            ) {
+                run.send(json!({"command":"keep_recording_part","edit":edit}));
+            }
             if let Some(edit) = record_split::show(
                 ui,
                 s["session_id"].as_str(),

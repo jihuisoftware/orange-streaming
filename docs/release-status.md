@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.169 交付状态
+# Orange Streaming · 0.2.170 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.170 lets Windows operators [keep individual recording files](rolling-retention.md) during rolling retention. A protected file remains in its original directory in addition to the normal retention allowance. The local history marks the file without exposing its path in diagnostic exports.
 
 Version 0.2.169 adds [manual recording splits](manual-recording-split.md) in the studio and Windows rooms. The next usable video keyframe starts a new recording file. The stream keeps its connection. Rolling retention requires confirmation because the earliest file may expire sooner.
 

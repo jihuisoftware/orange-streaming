@@ -62,7 +62,7 @@ pub(crate) fn show(
             {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
-                    format!("只保留最近 {limit} 个完整分段。现在分段可能提前永久删除最早的录像。"),
+                    format!("除额外保留的文件外，只保留最近 {limit} 个完整分段。现在分段可能提前永久删除较早的录像。"),
                 );
                 let send = ui
                     .add_enabled(ready, egui::Button::new("确认滚动分段"))

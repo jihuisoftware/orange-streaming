@@ -11,7 +11,7 @@ To save footage across ordinary segment boundaries, enable [instant replay](inst
 3. Press **F5** with the application focused, or click **标记高光**. While typing, use the button. The shortcut ignores modifiers and held-key repeats. Wait for the numbered **已保存** confirmation. A pending request shows **正在保存**. Check the last acknowledgement before retrying a delayed request.
 4. Continue recording. The writer can change files during automatic segmentation, pause and resume, or start a separate run after recording stops. Each bookmark includes its own run, part and time relative to the beginning of that file.
 
-A bookmark records a position. It creates no video file and never protects media from rolling deletion. Disable rolling retention before starting if you need every segment. A saved mark can outlive a deleted file or a recording that failed to finalize.
+A bookmark records a position. It creates no video file and never protects media from rolling deletion. On Windows you can [keep a specific file](rolling-retention.md) from the recording controls. Disable rolling retention before starting if you need every segment. A saved mark can outlive a deleted file or a recording that failed to finalize.
 
 ## Find and export
 
@@ -39,7 +39,7 @@ cargo test --locked --workspace --lib -- marks::
 cargo test --locked --workspace --bin orange-media-worker -- recording::marks:: recording::tests::bookmarks_
 cargo test --locked --workspace --bin orange-streaming -- history::marks::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_TEST_BOOKMARK_DIR = (New-Item -ItemType Directory -Path "target/bookmarks-$([guid]::NewGuid())").FullName
 cargo test --locked --workspace --test interop -- recording::bookmarks:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets recording::mp4::rolling_mp4_expires_only_its_own_segments_and_keeps_stream_continuous --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- history::review::highlight::tests::archive_marks_open_the_correct_recording_and_build_a_muted_selection --ignored --exact --test-threads=1 --nocapture

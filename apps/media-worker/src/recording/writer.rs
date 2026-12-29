@@ -24,6 +24,7 @@ fn tag(out: &mut Vec<u8>, kind: u8, ts: u32, data: &[u8]) {
 }
 
 struct Part {
+    number: u32,
     has_audio: bool,
     mux: Option<Mux>,
     config: Headers,
@@ -92,6 +93,7 @@ impl Part {
         }
         let (file, path) = available.ok_or(Fault::Directory)?;
         Ok(Self {
+            number: part,
             has_audio: false,
             mux,
             config: headers.clone(),
@@ -108,6 +110,7 @@ impl Part {
     fn report(&self, shared: &Shared, spec: &Recording, complete: bool, expired: bool) {
         if let Some(history) = &shared.history {
             history.recording(RecordingFile {
+                kept: false,
                 expired,
                 path: self.path.to_string_lossy().into_owned(),
                 canvas: spec.canvas.map_or("source", |c| c.key()).into(),
@@ -169,15 +172,32 @@ impl Part {
         let complete = result.is_ok() && (healthy || self.has_audio);
         self.journal(shared, spec, complete);
         result.map_err(|e| Issue::io(e, Fault::Sync))?;
-        if let Some(limit) = spec.keep_recent
-            && self.has_audio
-            && self.duration > 0
-            && healthy
-        {
+        if let Some(limit) = spec.keep_recent {
+            let (closed, victim) = {
+                let mut progress = shared.progress.lock().unwrap();
+                // A producer can report queue overflow during the disk flush.
+                // Recheck under the same lock used to choose the victim.
+                if progress.failure.is_some() {
+                    return Ok(());
+                }
+                progress
+                    .retention
+                    .seal(self.number, self.has_audio && self.duration > 0, limit)
+            };
             retained.push_back(self);
-            while retained.len() > usize::from(limit) {
-                let old = retained.pop_front().unwrap();
-                if expire(&old.file).is_ok() {
+            // Drop handles to protected files without deleting them. A pin
+            // arriving after this snapshot takes effect at the next rotation.
+            retained.retain(|file| {
+                Some(file.number) == victim || closed.binary_search(&file.number).is_ok()
+            });
+            if let Some(victim) = victim {
+                // Fail closed on any disagreement between the two lists.
+                let removed = retained
+                    .iter()
+                    .position(|file| file.number == victim)
+                    .and_then(|i| retained.remove(i))
+                    .filter(|old| expire(&old.file).is_ok());
+                if let Some(old) = removed {
                     old.report(shared, spec, true, true);
                     shared.progress.lock().unwrap().expired += 1;
                     shared.event("recording_expired");
@@ -411,6 +431,9 @@ fn write_packets(
             first && !manual && matches!(p.split.phase, Phase::Waiting | Phase::Queued);
         if first {
             p.path = Some(current.path.clone());
+            if spec.keep_recent.is_some() {
+                p.retention.open(current.number, current.path.clone());
+            }
             p.new_part(sequence, manual);
             p.parts = sequence;
             p.latest_video_ms = None;
@@ -432,6 +455,9 @@ fn write_packets(
                 p.latest_video_ms = time;
                 p.latest_video_at = Some(std::time::Instant::now());
             }
+        }
+        if spec.keep_recent.is_some() {
+            p.retention.update(current.number, current.duration);
         }
         p.bytes += buf.len() as u64;
         p.duration_ms += u64::from(current.duration - previous);

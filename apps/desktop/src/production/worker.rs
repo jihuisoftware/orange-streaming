@@ -180,6 +180,12 @@ impl Connection {
                 Some("replay busy") => "正在另存上一段回放，请稍后再试",
                 Some("replay not ready") => "还没有可保存的回放，请等待新的画面和声音",
                 Some("replay writer unavailable") => "无法启动回放写入，请稍后重试",
+                Some("recording part unavailable" | "invalid recording part") => {
+                    "该分段已保留或已进入清理，请刷新录像列表"
+                }
+                Some("recording split changed" | "recording split unavailable") => {
+                    "分段状态已变化，请核对当前录像文件"
+                }
                 Some("recording mark expired") => "录像画面时间已变化，请刷新后重新标记",
                 Some("invalid answer sources") => "指定资料与本场审核版本不符，请重新核对",
                 Some("audio input already active") => "该音频设备已经接入本场",

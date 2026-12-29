@@ -170,7 +170,7 @@ impl Panel {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
                 format!(
-                    "超过 {} 段时自动永久删除本次录制最早的完整分段，不进入回收站。",
+                    "除额外保留的文件外，超过 {} 段时自动永久删除本次录制最早的完整分段，不进入回收站。",
                     self.keep
                 ),
             );
@@ -256,6 +256,16 @@ impl Panel {
                 } else {
                     ui.weak("可在下方重新选择目录并开始录制，新录像将从关键帧开始。");
                 }
+            }
+            if let Some(edit) = crate::production::record_keep::show(
+                ui,
+                s.session_id.as_deref(),
+                r,
+                !busy
+                    && action.is_none()
+                    && s.received.elapsed() < std::time::Duration::from_secs(3),
+            ) {
+                action = Some(Action::KeepRecordingPart(edit));
             }
             if let Some(edit) = crate::production::record_split::show(
                 ui,
@@ -585,6 +595,94 @@ mod tests {
             "Room split evidence {}",
             serde_json::json!({"version":env!("CARGO_PKG_VERSION"),
             "parts":parts,"streams":streams,"connections_kept":true,"stale_refused":true,"single_run":true,"pointer":true})
+        );
+    }
+
+    #[test]
+    #[ignore = "Windows rolling retention and two local RTMP receivers"]
+    fn windows_room_keeps_a_closed_part_during_the_next_recording() {
+        use crate::{
+            production::tests::{finish, path},
+            relay::{
+                Scene,
+                live_tests::{click, local_scene, manager},
+            },
+        };
+        let dir = path("ORANGE_OUTPUT_TEST_HOME").join("keep-closed");
+        std::fs::create_dir(&dir).unwrap();
+        let manager = manager();
+        let mut scene = Scene::new(1, "Keep closed".into());
+        scene.add(orange_program::scene::Input::Pattern).unwrap();
+        scene.tone = true;
+        let (mut run, mut sinks, before) = local_scene(&manager, &dir, 1, 1, scene, true);
+        run.send(Action::StopRecording(Some(1))).unwrap();
+        run.wait(|s| s.recording["can_restart"] == true);
+        let spec:Recording=serde_json::from_value(serde_json::json!({"directory":dir,"canvas":"landscape","container":"mp4","segment_seconds":2,"keep_recent":1})).unwrap();
+        run.send(Action::StartRecording(spec, Some(1))).unwrap();
+        let s = run.wait(|s| {
+            s.recording["parts"] == 2
+                && s.recording["segment_video_ms"]
+                    .as_u64()
+                    .is_some_and(|ms| ms >= 320)
+        });
+        let ctx = egui::Context::default();
+        let mut panel = Panel::default();
+        let Some(Action::KeepRecordingPart(edit)) = click("保留第 1 段", |events| {
+            let mut out = None;
+            let frame = ctx.run(
+                egui::RawInput {
+                    focused: true,
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        out = panel.controls(ui, &s, true, false);
+                    });
+                },
+            );
+            (frame, out)
+        }) else {
+            panic!("missing closed part action")
+        };
+        assert_eq!((edit.run, edit.part, edit.limit), (2, 1, 1));
+        run.send(Action::KeepRecordingPart(edit)).unwrap();
+        assert!(run.send(Action::KeepRecordingPart(edit)).is_err());
+        let after = run.wait(|s| {
+            s.recording["parts"] == 3
+                && s.recording["segment_video_ms"]
+                    .as_u64()
+                    .is_some_and(|ms| ms >= 400)
+        });
+        assert_eq!(after.recording["protection"]["count"], 1);
+        assert_eq!(after.recording["protection"]["pending"], 0);
+        assert_eq!(after.recording["protection"]["unconfirmed"], 0);
+        assert_eq!(after.recording["expired"], 0);
+        for target in &before.destinations {
+            assert!(
+                after
+                    .destinations
+                    .iter()
+                    .any(|v| v.destination == target.destination
+                        && v.current(0) == Some(target.connection))
+            );
+        }
+        run.send(Action::Stop).unwrap();
+        for sink in &mut sinks {
+            finish(sink);
+        }
+        let h = orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
+        run.1.clear();
+        assert_eq!(h.recordings.len(), 4);
+        for (i, file) in h.recordings.iter().enumerate() {
+            assert_eq!(file.kept, i == 1);
+            assert_eq!(file.expired, i == 2);
+            assert_ne!(std::path::Path::new(&file.path).exists(), file.expired);
+        }
+        eprintln!(
+            "Room retention evidence {}",
+            serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"run":2,"kept_part":1,
+            "expired_part":2,"previous_run_unchanged":true,"pointer":true,"both_connections_kept":true,"duplicate_denied":true})
         );
     }
 

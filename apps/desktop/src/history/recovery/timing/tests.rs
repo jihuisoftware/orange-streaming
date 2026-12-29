@@ -35,6 +35,7 @@ fn originals_keep_their_indices_and_failed_files_never_leak_paths() {
     }
     std::fs::write(&source, &bytes).unwrap();
     let part = |path: &Path, expired, complete| RecordingFile {
+        kept: false,
         path: path.to_string_lossy().into_owned(),
         expired,
         complete,
@@ -74,6 +75,7 @@ fn originals_keep_their_indices_and_failed_files_never_leak_paths() {
 fn cancellation_discards_queued_outcomes_and_does_not_reuse_a_session() {
     let parts = (0..64)
         .map(|_| RecordingFile {
+            kept: false,
             expired: true,
             path: "private".into(),
             complete: true,

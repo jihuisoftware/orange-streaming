@@ -307,6 +307,9 @@ impl Archive {
                                     .extension()
                                     .is_some_and(|x| x.eq_ignore_ascii_case("mp4"))
                             };
+                            if file.kept {
+                                ui.strong("已保留");
+                            }
                             if file.expired {
                                 ui.weak("原分段已滚动清理");
                             } else if !file.complete {

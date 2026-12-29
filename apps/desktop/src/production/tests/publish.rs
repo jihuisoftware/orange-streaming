@@ -33,6 +33,59 @@ fn signed_addresses_preserve_private_bytes_and_reject_ambiguous_keys() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+#[ignore = "Windows rolling retention and packaged studio worker"]
+fn studio_keep_button_excludes_the_active_file_from_rolling_expiry() {
+    let (dir, mut editor, mut panel) = prepare("keep-current");
+    panel.open = true;
+    let recording = panel.recording.as_mut().unwrap();
+    recording.keep_recent = Some(1);
+    recording.segment_seconds = 2;
+    begin(&mut panel, &editor);
+    let before = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["parts"] == 1
+            && s["recording"]["duration_ms"]
+                .as_u64()
+                .is_some_and(|v| v >= 380)
+    });
+    let first = std::path::PathBuf::from(before["recording"]["path"].as_str().unwrap());
+    click(
+        &egui::Context::default(),
+        &mut panel,
+        &mut editor,
+        "保留本段 · 第 1 段",
+    );
+    let s = wait(panel.active.as_ref().unwrap(), |s| {
+        let r = &s["recording"];
+        assert_ne!(r["state"], "failed");
+        r["parts"] == 4 && r["segment_video_ms"].as_u64().is_some_and(|ms| ms >= 470)
+    });
+    assert_eq!(s["recording"]["expired"], 1);
+    let kept = &s["recording"]["protection"];
+    assert_eq!(kept["count"], 1);
+    assert_eq!(kept["pending"], 0);
+    assert_eq!(kept["unconfirmed"], 0);
+    assert_eq!(kept["last"], 1);
+    stop(&mut panel);
+    assert_eq!(movies(&dir).len(), 2);
+    assert!(first.is_file());
+    let h = orange_sessions::record(
+        &background::root(),
+        1,
+        before["session_id"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(h.recordings.len(), 4);
+    assert_eq!(h.recordings[0].path, first.to_string_lossy());
+    assert!(h.recordings[0].kept && h.recordings[0].complete && !h.recordings[0].expired);
+    assert!(h.recordings[1].expired && h.recordings[2].expired && !h.recordings[3].expired);
+    println!(
+        "Studio retention evidence {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"pointer":true,"parts":4,"kept":[1],"expired":[2,3],"remaining":[1,4]})
+    );
+}
+
 #[test]
 #[ignore = "packaged worker and disposable recording-only studio"]
 fn operator_splits_the_current_recording_without_stopping_the_programme() {

@@ -316,6 +316,8 @@
 
 **0.2.169** · [Manual recording splits](manual-recording-split.md) use the recorder's existing keyframe and delayed audio handling. The operator can cancel a pending request until the next usable keyframe enters the queue. A rollover already underway takes precedence.
 
+**0.2.170** · [Windows rolling retention](rolling-retention.md) can keep selected files, including the current one and previously completed segments. The output writer arbitrates requests against expiry using the original file handles. Extra files consume additional disk space.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

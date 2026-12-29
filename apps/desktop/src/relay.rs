@@ -79,6 +79,7 @@ enum Action {
     SetLevels(u64, Levels),
     StartRecording(Recording, Option<u64>),
     PauseRecording(bool, Option<u64>),
+    KeepRecordingPart(orange_program::recording::retention::Keep),
     SplitRecording(orange_program::recording::split::Request),
     StopRecording(Option<u64>),
     MarkRecording(orange_sessions::marks::Request),
@@ -302,6 +303,12 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "replay not ready" => "还没有可保存的回放，请等待新的画面和声音",
             "replay writer unavailable" => "无法启动回放写入，请稍后重试",
             "recording mark expired" => "录像画面时间已变化，请刷新后重新标记",
+            "recording part unavailable" | "invalid recording part" => {
+                "该分段已保留或已进入清理，请刷新录像列表"
+            }
+            "recording split changed" | "recording split unavailable" => {
+                "分段状态已变化，请核对当前录像文件"
+            }
             "recording inactive" => "录像状态已改变，请重新核对",
             "recording segment changed" | "recording mark changed" => {
                 "录像分段或标记已变化，请核对后重试"
@@ -566,6 +573,7 @@ impl Manager {
                 json!({"command":"pause_recording","paused":paused})
             }
             Action::StopRecording(_) => json!({"command":"stop_recording"}),
+            Action::KeepRecordingPart(edit) => json!({"command":"keep_recording_part","edit":edit}),
             Action::SplitRecording(edit) => json!({"command":"split_recording","edit":edit}),
             Action::MarkRecording(mark) => json!({"command":"mark_recording","mark":mark}),
             Action::InstantReplay(edit) => json!({"command":"instant_replay","edit":edit}),

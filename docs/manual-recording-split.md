@@ -5,7 +5,7 @@ Orange Streaming 0.2.169 adds **新建录像分段** in the independent studio a
 ## Make a split
 
 1. Start an FLV or MP4 recording. Wait until the recorder has written both audio and video and has recent video progress.
-2. Choose **新建录像分段**. With rolling retention, review the number of retained files and choose **确认滚动分段**. Each additional file can bring the oldest complete file closer to permanent deletion. Choose **返回** to leave the policy and recording unchanged.
+2. Choose **新建录像分段**. With rolling retention, review the number of retained files and choose **确认滚动分段**. Each additional file can bring the oldest complete file closer to permanent deletion. You can [keep individual files](rolling-retention.md) before splitting on Windows. Choose **返回** to leave the policy and recording unchanged.
 3. While **等待下一个关键帧分段** is visible, the current file continues to receive media. Choose **取消分段** to withdraw the request. A pause, stop or source disconnect also clears a request still waiting for a keyframe.
 4. The first suitable keyframe admitted after the request starts the next file. During **正在切换录像文件并保存上一段**, the recorder has committed to the boundary. It can still be writing delayed audio into the preceding file. Wait for **已保存第 … 段** or check the completed file in session history before copying it. If the recorder reports a fault, follow [the recovery procedure](studio-output.md#推流中更换录像目录).
 
@@ -26,7 +26,7 @@ Use a dedicated PowerShell session in the workspace root, the current portable b
 ```powershell
 cargo test --locked --workspace --bins -- recording::tests::split:: production::record_split::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.169/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

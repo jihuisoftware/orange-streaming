@@ -395,6 +395,7 @@ fn frozen_session_reserves_room_and_target_and_counts_attempts_once() {
     assert!(end_reason(dir, &a.id).unwrap().is_none());
     let reporter = live.reporter();
     reporter.recording(RecordingFile {
+        kept: false,
         path: "private-dir/hidden.mp4".into(),
         canvas: "portrait".into(),
         complete: true,
