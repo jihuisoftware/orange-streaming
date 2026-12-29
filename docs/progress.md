@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · On-air layer placement (0.2.181 development preview)
+
+[Source 3a325e9](https://github.com/jihuisoftware/orange-streaming/commit/3a325e9dd83a6e2c4612f8d639647b72d4d01feb) · [Operator guide](live-placement.md) · [Windows measurements and hashes](evidence/windows-0.2.181-live-placement.json)
+
+- The independent studio and Windows rooms can move and resize several unlocked pictures during a scene. Drag handles, corner presets and numeric fields stage a change. Review both canvases and confirm once. Operators can interrupt a move, undo a group or return to the current keyframe position. A new visit starts from the saved layout.
+- At 25 and 30 fps, the two RTMP receivers and a clean MP4 covered 615 decoded frames and 17,633 interior colour checks. Maximum RGB channel error was 3 out of 255. A moving source mask, excluded overlay, locked patch, uninterrupted audio and scene re-entry were checked independently. Reattaching to the same studio session retained the committed position and its reversal.
+- The 2D, GLB and VRM presenters changed sides on portrait RTMP and a clean landscape recording without a new renderer or connection. The opposite half contained no foreground in the sampled placement intervals. The VRM credit was visible on 42 checked RTMP frames and 42 checked recording frames.
+- 1,095 default Rust tests, 42 additional local cases and five Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.181-live-placement`. The beta installer remains unchanged. Physical devices, real accounts, long runs and native macOS checks remain open.
+
 ## 2026-12-30 · Team node maintenance checks (0.2.181 development preview)
 
 [Source b0a16a8](https://github.com/jihuisoftware/orange-streaming/commit/b0a16a82dd01c9bd0c991aacf4e17294702c89fa) · [Operator guide](node-maintenance.md) · [Windows measurements and hashes](evidence/windows-0.2.181-node-maintenance.json)
