@@ -1,7 +1,9 @@
 //! Keep the approved copy separate from manual takes. It can wait for a
 //! transport indefinitely without ever advancing the incoming media.
 use super::{Prepared, State, Switcher, Value, json};
-use orange_program::scene::automation::{Event, Phase, Request, Trigger};
+use orange_program::scene::automation::{
+    DelayAction, DelayChange, EXTEND_SECONDS, Event, MAX_DELAY_SAMPLES, Phase, Request, Trigger,
+};
 use std::sync::Arc;
 pub(super) mod clock;
 
@@ -59,6 +61,12 @@ impl Automation {
                     .map(clock::Deadline::remaining)
                     .or_else(|| plan.due.map(|n| n.saturating_sub(self.clock).div_ceil(48)))
             );
+            if matches!(event.trigger, Trigger::After { .. }) {
+                value["delay_controls"] = true.into();
+                if let Some(change) = event.delay_change.filter(|c| c.paused) {
+                    value["remaining_ms"] = change.remaining_48k.div_ceil(48).into();
+                }
+            }
             value["immediate"] = plan.immediate.into();
         }
         value
@@ -193,6 +201,9 @@ impl Switcher {
     fn log_auto(&self, state: &mut State, phase: Phase, sample: u64) {
         let e = state.automation.last.as_mut().expect("scheduled take");
         e.phase = phase;
+        if phase != Phase::Armed {
+            e.delay_change = None;
+        }
         e.sample_48k = sample;
         if phase == Phase::Triggered {
             e.triggered_48k = Some(sample);
@@ -246,6 +257,7 @@ impl Switcher {
             sample_48k: clock,
             triggered_48k: None,
             triggered_unix_ms: None,
+            delay_change: None,
             early: false,
             phase: Phase::Armed,
         });
@@ -295,6 +307,64 @@ impl Switcher {
             drop(state);
             drop(unused);
         }
+    }
+
+    // Apply between programme blocks under the same lock as advance_auto.
+    // Each edit invalidates previous commands, including "take now".
+    pub fn adjust_delay(
+        &self,
+        revision: u64,
+        gate: u64,
+        action: DelayAction,
+    ) -> Result<u64, &'static str> {
+        let mut state = self.state.lock().unwrap();
+        let automation = &mut state.automation;
+        let clock = automation.clock;
+        let event = automation.last.as_mut().ok_or(CHANGED)?;
+        let plan = automation.plan.as_mut().ok_or(CHANGED)?;
+        let Trigger::After { seconds } = event.trigger else {
+            return Err(CHANGED);
+        };
+        if event.revision != revision
+            || plan.gate != gate
+            || plan.immediate
+            || event.phase != Phase::Armed
+        {
+            return Err(CHANGED);
+        }
+        let next = revision.checked_add(1).ok_or(CHANGED)?;
+        let held = event.delay_change.filter(|c| c.paused);
+        let mut paused = held.is_some();
+        let mut left = held
+            .map(|c| c.remaining_48k)
+            .or_else(|| plan.due?.checked_sub(clock))
+            .filter(|&n| n > 0)
+            .ok_or(CHANGED)?;
+        match action {
+            DelayAction::Pause if !paused => paused = true,
+            DelayAction::Resume if paused => paused = false,
+            DelayAction::Extend => {
+                left = left
+                    .checked_add(u64::from(EXTEND_SECONDS) * 48_000)
+                    .filter(|&n| n <= MAX_DELAY_SAMPLES)
+                    .ok_or(CHANGED)?;
+            }
+            DelayAction::Restart => left = u64::from(seconds) * 48_000,
+            _ => return Err(CHANGED),
+        }
+        plan.due = if paused {
+            None
+        } else {
+            Some(clock.checked_add(left).ok_or(CHANGED)?)
+        };
+        event.revision = next;
+        event.delay_change = Some(DelayChange {
+            action,
+            paused,
+            remaining_48k: left,
+        });
+        self.log_auto(&mut state, Phase::Armed, clock);
+        Ok(next)
     }
 
     pub fn control_auto(
@@ -596,6 +666,8 @@ mod tests {
             seconds: 3,
         };
         arm(&s, trigger, 0);
+        assert!(s.adjust_delay(1, 2, DelayAction::Pause).is_err());
+        assert!(s.status()["automatic"]["delay_controls"].is_null());
         assert_eq!(s.status()["automatic"]["remaining_ms"], 1000);
         s.advance_auto(191999, Some(2), 0);
         assert!(s.begin_frame(191999).is_none());
@@ -653,6 +725,80 @@ mod tests {
         s.advance_auto(48000 * 122, None, 0);
         assert_eq!(phase(&s), Phase::Covered);
     }
+    #[test]
+    fn paused_relative_take_preserves_fractional_time_and_rejects_old_commands() {
+        use DelayAction::*;
+        let s = active();
+        arm(&s, Trigger::After { seconds: 2 }, 0);
+        s.advance_auto(25_920, Some(2), 0);
+        assert!(s.adjust_delay(1, 2, Resume).is_err());
+        assert!(s.adjust_delay(1, 3, Pause).is_err());
+        assert_eq!(s.adjust_delay(1, 2, Pause), Ok(2));
+        assert!(s.adjust_delay(1, 2, Restart).is_err());
+        assert!(s.adjust_delay(2, 2, Pause).is_err());
+        assert!(s.control_auto(1, true, Some(2)).is_err());
+        assert!(s.control_auto(1, false, None).is_err());
+        s.advance_auto(480_000, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Armed);
+        assert_eq!(s.status()["automatic"]["remaining_ms"], 1500);
+        assert_eq!(s.adjust_delay(2, 2, Extend), Ok(3));
+        let mut event: Event =
+            serde_json::from_value(s.status()["automatic"]["event"].clone()).unwrap();
+        assert!(event.valid() && event.description().contains("仍暂停"));
+        assert_eq!(event.delay_change.unwrap().remaining_48k, 552_000);
+        event.delay_change.as_mut().unwrap().remaining_48k = 0;
+        assert!(!event.valid());
+        s.advance_auto(960_000, Some(2), 0);
+        assert!(s.begin_frame(960_000).is_none());
+        assert_eq!(s.adjust_delay(3, 2, Resume), Ok(4));
+        s.advance_auto(1_511_999, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Armed);
+        s.advance_auto(1_512_000, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Triggered);
+        assert!(s.adjust_delay(4, 2, Restart).is_err());
+        assert_eq!(s.begin_frame(1_512_000).unwrap().scene.id, 2);
+    }
+
+    #[test]
+    fn restart_keeps_pause_and_standby_cancels_the_frozen_take() {
+        use DelayAction::*;
+        let s = active();
+        arm(&s, Trigger::After { seconds: 1 }, 0);
+        s.advance_auto(25_920, Some(2), 0);
+        assert_eq!(s.adjust_delay(1, 2, Restart), Ok(2));
+        assert_eq!(s.status()["automatic"]["remaining_ms"], 1000);
+        assert_eq!(s.adjust_delay(2, 2, Pause), Ok(3));
+        assert_eq!(s.adjust_delay(3, 2, Extend), Ok(4));
+        assert_eq!(s.adjust_delay(4, 2, Restart), Ok(5));
+        s.advance_auto(480_000, Some(2), 0);
+        assert_eq!(s.status()["automatic"]["remaining_ms"], 1000);
+        assert_eq!(phase(&s), Phase::Armed);
+        s.advance_auto(481_920, None, 0);
+        assert_eq!(phase(&s), Phase::Covered);
+        assert!(s.adjust_delay(5, 2, Resume).is_err());
+        assert!(s.begin_frame(483_840).is_none());
+    }
+
+    #[test]
+    fn relative_edits_respect_limits_and_cannot_overrule_an_immediate_take() {
+        use DelayAction::*;
+        let s = active();
+        arm(
+            &s,
+            Trigger::After {
+                seconds: orange_program::end_timer::MAX_SECONDS,
+            },
+            0,
+        );
+        assert!(s.adjust_delay(1, 2, Extend).is_err());
+        assert_eq!(s.adjust_delay(1, 2, Pause), Ok(2));
+        s.control_auto(2, true, Some(2)).unwrap();
+        assert!(s.adjust_delay(2, 2, Restart).is_err());
+        s.advance_auto(3840, Some(2), 0);
+        assert_eq!(phase(&s), Phase::Triggered);
+        assert_eq!(s.begin_frame(3840).unwrap().scene.id, 2);
+    }
+
     #[test]
     fn programmed_takes_use_the_clock_keep_their_frozen_target_and_only_fire_once() {
         let s = active();

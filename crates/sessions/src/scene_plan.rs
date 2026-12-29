@@ -16,7 +16,7 @@ pub(super) fn summary(kind: &str, detail: &str) -> Option<String> {
             }
             Some(format!(
                 "{} · 场景 #{} · {}",
-                event.phase.label(),
+                event.action_label(),
                 event.target,
                 event.trigger.label()
             ))

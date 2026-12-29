@@ -120,6 +120,7 @@ mod tests {
             triggered_48k: Some(48000),
             triggered_unix_ms: Some(ms + 35),
             early: false,
+            delay_change: None,
         };
         assert!(event.valid() && event.description().contains("+35 ms"));
         assert!(

@@ -212,6 +212,10 @@ enum Command {
         #[serde(default, deserialize_with = "config::read_bindings")]
         captures: orange_program::scene::capture::Bindings,
     },
+    AdjustAutomaticDelay {
+        revision: u64,
+        action: orange_program::scene::automation::DelayAction,
+    },
     AutomaticScene {
         revision: u64,
         take_now: bool,
@@ -651,6 +655,7 @@ fn control(
             | Command::MediaCue { .. }
             | Command::Slideshow { .. }
             | Command::SceneTimer { .. }
+            | Command::AdjustAutomaticDelay { .. }
     ) {
         match room.standby.permit() {
             Ok(guard) => Some(guard),
@@ -1019,6 +1024,19 @@ fn control(
             Ok(()) => serde_json::json!({"stopping_recording":true}),
             Err(error) => serde_json::json!({"error":error}),
         },
+        Command::AdjustAutomaticDelay { revision, action } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.supports_scene_controls() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("automatic take unavailable")
+                .and_then(|(s, permit)| s.adjust_delay(revision, permit.revision(), action));
+            match result {
+                Ok(next) => serde_json::json!({"schedule_revision":next}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
         Command::AutomaticScene { revision, take_now } => {
             let permit = room.standby.permit().ok();
             let outcome = room

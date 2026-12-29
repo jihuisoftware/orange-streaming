@@ -334,6 +334,8 @@ cargo test --locked -p orange-media-worker --test interop capture::playlist_stop
 
 ### 安排下一次自动切场
 
+[Adjust a confirmed delay](take-delay.md) to give a presenter more time. Pausing the handoff keeps the current scene live. An operator can extend the wait, restore the original delay or take the prepared scene immediately.
+
 选择[指定时刻](clock-takes.md)可在未来 24 小时内按本地时间切场。请核对日期、时区偏移和设备。确认后即使关闭工作台，后台也会按已选时刻开始转场。错过超过两秒会取消。
 
 图片轮播选择「停在末张」或「播完隐藏」后，可以[在最后一张播完时切换](../packaging/windows/studio.md#图片播完后切场)。联动操作会随当前场景和本次确认一起失效。

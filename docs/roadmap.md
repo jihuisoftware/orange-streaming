@@ -390,6 +390,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Native playlist checks](native-playlists.md) exercise the packaged media worker in two stages. Local controls run without a decoder installation. A separate loopback stage checks timed starts, operator releases and the last encoded packets on both canvases and the recording.
 
+[Live countdown adjustments](take-delay.md) let operators pause, resume, extend or reset a confirmed relative scene delay without releasing the prepared scene. The worker retains the timing across desk reconnection and records each edit in the session history.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

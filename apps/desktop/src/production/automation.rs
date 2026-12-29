@@ -4,7 +4,7 @@ use super::preload::Control;
 use eframe::egui;
 use orange_program::scene::{
     Scene,
-    automation::{Event, Phase, Request, Trigger},
+    automation::{DelayAction, EXTEND_SECONDS, Event, Phase, Request, Trigger},
     transition::Transition,
 };
 use serde_json::{Value, json};
@@ -60,6 +60,11 @@ pub(crate) fn summary(snapshot: &Value) -> Option<String> {
     let state = &snapshot["scene"]["automatic"];
     let when = if state["immediate"] == true {
         "即将切入".to_owned()
+    } else if let Some(change) = e.delay_change.filter(|c| c.paused) {
+        format!(
+            "切场倒计时已暂停 · 剩余 {:.2} 秒",
+            change.remaining_48k as f64 / 48_000.
+        )
     } else if let Trigger::AtTime { .. } = e.trigger {
         let label = clock::label(e.trigger);
         if let Some(ms) = state["remaining_ms"].as_u64() {
@@ -122,6 +127,32 @@ impl Panel {
                 label,
                 e.transition.effect.description()
             ));
+            if let Trigger::After { seconds } = e.trigger
+                && state["delay_controls"] == true
+                && state["immediate"] == false
+            {
+                let paused = e.delay_change.is_some_and(|change| change.paused);
+                let left = state["remaining_ms"].as_u64().unwrap_or(0);
+                let available = enabled && left > 0 && s["standby"]["active"] == false
+                    && s["standby"]["pending"] == false;
+                ui.horizontal_wrapped(|ui| {
+                    let mut edit = |action: DelayAction, label: String, allowed: bool| {
+                        if ui.add_enabled(available && allowed, egui::Button::new(label)).clicked() {
+                            run.send(json!({"command":"adjust_automatic_delay", "revision":e.revision, "action":action}));
+                        }
+                    };
+                    if paused {
+                        edit(DelayAction::Resume, "继续切场倒计时".into(), true);
+                    } else {
+                        edit(DelayAction::Pause, "暂停切场倒计时".into(), true);
+                    }
+                    edit(DelayAction::Extend, format!("延长 {EXTEND_SECONDS} 秒"), left <= u64::from(orange_program::end_timer::MAX_SECONDS - EXTEND_SECONDS)*1000);
+                    edit(DelayAction::Restart, format!("重置为 {seconds} 秒"), true);
+                });
+                if paused {
+                    ui.weak("当前节目继续播出。延长或重置不会恢复倒计时，立即切入仍会切场。");
+                }
+            }
             if let Trigger::SlideshowEnd { layer, .. } = e.trigger {
                 ui.weak(format!(
                     "等待图片轮播 #{layer} 播完。暂停会延后切场，翻页或重播会重新计算剩余时间。"

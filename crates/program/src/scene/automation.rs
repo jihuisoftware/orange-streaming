@@ -142,6 +142,60 @@ impl Trigger {
     }
 }
 
+/// Edits apply only to the relative delay of an already approved take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DelayAction {
+    Pause,
+    Resume,
+    Extend,
+    Restart,
+}
+
+pub const EXTEND_SECONDS: u32 = 10;
+pub const MAX_DELAY_SAMPLES: u64 = crate::end_timer::MAX_SECONDS as u64 * 48_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DelayChange {
+    pub action: DelayAction,
+    pub paused: bool,
+    pub remaining_48k: u64,
+}
+
+impl DelayChange {
+    fn valid(self, trigger: Trigger) -> bool {
+        let Trigger::After { seconds } = trigger else {
+            return false;
+        };
+        (1..=MAX_DELAY_SAMPLES).contains(&self.remaining_48k)
+            && match self.action {
+                DelayAction::Pause => self.paused,
+                DelayAction::Resume => !self.paused,
+                DelayAction::Extend => self.remaining_48k > u64::from(EXTEND_SECONDS) * 48_000,
+                DelayAction::Restart => self.remaining_48k == u64::from(seconds) * 48_000,
+            }
+    }
+
+    fn label(self) -> String {
+        let action = match self.action {
+            DelayAction::Pause => "已暂停切场倒计时".to_owned(),
+            DelayAction::Resume => "已继续切场倒计时".to_owned(),
+            DelayAction::Extend => format!("切场倒计时增加 {EXTEND_SECONDS} 秒"),
+            DelayAction::Restart => "已重置切场倒计时".to_owned(),
+        };
+        let held = if self.paused && self.action != DelayAction::Pause {
+            " · 仍暂停"
+        } else {
+            ""
+        };
+        format!(
+            "{action} · 剩余 {:.3} 秒{held}",
+            self.remaining_48k as f64 / 48_000.
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -197,6 +251,8 @@ pub struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triggered_unix_ms: Option<u64>,
     pub early: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_change: Option<DelayChange>,
 }
 impl Event {
     pub fn valid(self) -> bool {
@@ -204,6 +260,12 @@ impl Event {
             && self.target != 0
             && self.trigger.valid()
             && self.clock_valid()
+            && self.delay_change.is_none_or(|change| {
+                self.phase == Phase::Armed
+                    && self.revision > 1
+                    && !self.early
+                    && change.valid(self.trigger)
+            })
             && self.transition.validate().is_ok()
             && self.sample_48k >= self.armed_48k
             && (self.phase == Phase::Ended
@@ -229,10 +291,15 @@ impl Event {
             _ => false,
         }
     }
+    pub fn action_label(self) -> String {
+        self.delay_change
+            .map(DelayChange::label)
+            .unwrap_or_else(|| self.phase.label().to_owned())
+    }
     pub fn description(self) -> String {
         format!(
             "{} · 场景 #{} · {} · {} · 节目 {:.3} 秒{}{}",
-            self.phase.label(),
+            self.action_label(),
             self.target,
             self.trigger.label(),
             self.transition.effect.label(),

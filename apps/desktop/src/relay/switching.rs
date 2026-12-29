@@ -28,7 +28,7 @@ fn accepted(kind: &str, reply: &Value, slot: Option<&str>) -> bool {
         "preload_scene" => slot.is_some() && reply["preloaded"].as_str() == slot,
         "release_preload" => reply["released"] == true,
         "arm_scene" => reply["armed"].is_u64(),
-        "automatic_scene" => reply["schedule_revision"].is_u64(),
+        "automatic_scene" | "adjust_automatic_delay" => reply["schedule_revision"].is_u64(),
         "take_scene" => reply["accepted"].is_u64(),
         _ => false,
     }
