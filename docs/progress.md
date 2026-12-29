@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Scheduled scene playlists (0.2.179 development preview)
+
+[Source e22586f](https://github.com/jihuisoftware/orange-streaming/commit/e22586ff36b4c4cf904ddbf3dadf6aa713e95c17) · [Operator guide](timed-playlist.md) · [Windows evidence and hashes](evidence/windows-0.2.179-timed-playlist.json)
+
+- A running studio or Windows room can hold its current picture until a confirmed playlist start. Only the first visit uses the selected instant. Stop, standby and a missed start revoke the run and its final shutdown action. Presets keep no launch time.
+- The detached Windows studio triggered 18 ms after the scheduled instant at 25 fps and 1 ms after it at 30 fps. In both short trials, four cuts were exactly 48,000 samples apart across two rounds. Two loopback receivers and a recording matched the journal across 2103 decoded frames. Trigger measurements exclude platform playback.
+- The room test cancelled a scheduled run before its first cut, rejected a stale command and started another run early. The worker completed four visits and sealed the recording after the desk closed. 1048 default Rust tests, 37 additional local cases and five Node tests passed, as did formatting, strict Windows and macOS target checks and portable verification. The preview is in `target/portable-0.2.179-timed-playlist`. The installer is unchanged. Real devices, public channels, long sessions and macOS execution remain pending.
+
 ## 2026-12-29 · One-time local scene changes (0.2.179 development preview)
 
 [Source 1234f02](https://github.com/jihuisoftware/orange-streaming/commit/1234f02c4f7162d553dce5ff96b386059d6e0a31) · [Scheduling guide](clock-takes.md) · [Windows measurements and hashes](evidence/windows-0.2.179-clock-take.json)

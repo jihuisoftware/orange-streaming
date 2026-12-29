@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "build": "scheduled scene playlists development preview",
+  "revision": "e22586ff36b4c4cf904ddbf3dadf6aa713e95c17",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.179-timed-playlist",
+  "sha256": {
+    "orange-media-worker.exe": "01198a34d120ed8d834b92a6265ce7d5acde119964da28594c3b39f5b93a0ace",
+    "orange-avatar-worker.exe": "153ea4eadcb0f17b3a46b26aa6cb3e8842f9d11ca8545c35a9ac2f7fcfefb4f6",
+    "orange-streaming.exe": "7efb7b31fc7ef8773f67434d483a61d37bdbc0f7da3daf0589233f01bcb7cefe",
+    "portable.json": "a421926a06da903ad5bc6e359509d77d49b12ed49ac03bf6ec5c17fe16c33cc1",
+    "orange-team-server.exe": "18ab1ebd6f9b2726877db3bd6b57a4de74a4d03df7be84e295681c63c79d72c6"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 packaged media worker and isolated test desks. Synthetic local media and loopback receivers. No real account, physical device, soak, installer change or macOS runtime acceptance. Unrelated work in progress excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1048,
+      "failed": 0,
+      "ignored": 339,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 867,
+    "additional": 37,
+    "groups": {
+      "timed": {
+        "passed": 2,
+        "filters": [
+          "scheduled_playlist_runs_two_rounds_after_studio_detaches",
+          "timed_room_list_can_cancel_start_early_and_finish_on_its_own"
+        ]
+      },
+      "roomlist": {
+        "passed": 1,
+        "filters": [
+          "windows_room_playlist_handoff_and_autonomous_finish"
+        ]
+      },
+      "rotation": {
+        "passed": 5,
+        "filters": [
+          "operator_can_hold_advance_and_abort_without_leaking_a_late_load",
+          "rotation::finish::",
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control"
+        ]
+      },
+      "graphics": {
+        "passed": 1,
+        "filters": [
+          "shipped_pet_street_room_times_four_cards_after_confirmed_takes"
+        ]
+      },
+      "clock": {
+        "passed": 2,
+        "filters": [
+          "fixed_local_time_switch_runs_detached_and_matches_received_frames",
+          "windows_room_clock_take_respects_cover_cancel_and_manual_advance"
+        ]
+      },
+      "parallel": {
+        "passed": 1,
+        "filters": [
+          "parallel_encoding_keeps_both_canvases_and_private_frames_in_step"
+        ]
+      },
+      "picture": {
+        "passed": 2,
+        "filters": [
+          "picture_alerts_distinguish_both_canvases_and_the_clean_recorder",
+          "room_picture_watch_resets_on_pause_and_emergency_cover"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "studio": "Select a start time in egui, delay confirmation by 1150 ms and detach before the scheduled first visit. Reject pause during the wait. Compare journal cut samples across two rounds of two one-second scenes with every decoded frame from landscape and portrait RTMP and a landscape MP4, in that order. Spans are the frame counts for the intro and four visits. Packet errors are video then AAC.",
+    "room": "Cancel the first scheduled run before it takes a scene. Reject stale controls and check room overview. Start a second approved sequence early, close the controller, verify automatic shutdown and check the sealed recording and unchanged preset.",
+    "timing": "Trigger delays use the worker's local UTC timestamp and exclude transport latency. Missed deadlines are simulated without changing the host clock.",
+    "decoded_frames": 2103
+  },
+  "studio": [
+    {
+      "background": true,
+      "cuts_48k": [
+        337920,
+        385920,
+        433920,
+        481920
+      ],
+      "fps": 25,
+      "outputs": [
+        {
+          "aac_packets": 593,
+          "frames": 316,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            176,
+            25,
+            25,
+            25,
+            65
+          ],
+          "tall": false
+        },
+        {
+          "aac_packets": 593,
+          "frames": 316,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            176,
+            25,
+            25,
+            25,
+            65
+          ],
+          "tall": true
+        },
+        {
+          "aac_packets": 593,
+          "frames": 316,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "spans": [
+            176,
+            25,
+            25,
+            25,
+            65
+          ],
+          "tall": false
+        }
+      ],
+      "pause_denied": true,
+      "remaining_ms_at_arm": 3949,
+      "same_connections": true,
+      "start": {
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798560391
+        },
+        "early": false,
+        "fired_unix_ms": 1798560391018
+      },
+      "trigger_delay_ms": 18
+    },
+    {
+      "background": true,
+      "cuts_48k": [
+        348800,
+        396800,
+        444800,
+        492800
+      ],
+      "fps": 30,
+      "outputs": [
+        {
+          "aac_packets": 602,
+          "frames": 385,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            218,
+            30,
+            30,
+            30,
+            77
+          ],
+          "tall": false
+        },
+        {
+          "aac_packets": 602,
+          "frames": 385,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "spans": [
+            218,
+            30,
+            30,
+            30,
+            77
+          ],
+          "tall": true
+        },
+        {
+          "aac_packets": 602,
+          "frames": 385,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "spans": [
+            218,
+            30,
+            30,
+            30,
+            77
+          ],
+          "tall": false
+        }
+      ],
+      "pause_denied": true,
+      "remaining_ms_at_arm": 4175,
+      "same_connections": true,
+      "start": {
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798560406
+        },
+        "early": false,
+        "fired_unix_ms": 1798560406001
+      },
+      "trigger_delay_ms": 1
+    }
+  ],
+  "room": {
+    "cancelled_before_first": true,
+    "end_reason": "playlist_stop",
+    "manual_lead_ms": 4049,
+    "overview": true,
+    "sealed": true,
+    "stale_denied": true,
+    "steps": 4,
+    "unchanged_preset": true
+  },
+  "single": {
+    "mean_fps": 25.007935698291405,
+    "fps_samples": [
+      25.227192701501473,
+      24.971815464430627,
+      24.93174436345617,
+      25.21889026795265,
+      24.68789074759081,
+      25.02040606579327,
+      25.01417630337809,
+      25.328451566545247,
+      24.67085380397428
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10075,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 232,
+      "over_budget": 0,
+      "peak_us": 12542,
+      "inputs_us": 61706,
+      "composition_us": 140456,
+      "publish_us": 941159
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2237,
+      "composition_us": 1626,
+      "publish_us": 8678
+    }
+  }
+}
