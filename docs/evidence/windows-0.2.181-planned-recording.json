@@ -1,0 +1,383 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.181",
+  "build": "Planned recording directory development preview",
+  "revision": "fda59f18f066d45016bc5098ffd192816b0dbffe",
+  "system": "Windows x64",
+  "portable": "target/portable-0.2.181-planned-recording",
+  "sha256": {
+    "orange-media-worker.exe": "5bd8040524664df89ca765798fae1e4008fa6b75585714661a91ab4c0a96d7e0",
+    "orange-avatar-worker.exe": "48463b5e98f4935c469b2feda9268b4d0319a230db5c87dc6cf0722609860be5",
+    "orange-streaming.exe": "15ed35938754775c1665a4152f45db8a147f4366cea1616513b0db99010975f3",
+    "orange-team-server.exe": "e95b101ecd282529664004aef81b704af5c5528452e558e4976e835262454731",
+    "portable.json": "67d232206d85632f82d2a5f781bd2c2b3963d55dce27c11dcbdae46d81bae2fb",
+    "studio.md": "9636d66dd3beb25dc402995dfed25ebad3bc2b1553e1dc78fbeb2673d60bc0d1"
+  },
+  "database_schema": 26,
+  "scope": "Isolated local profiles and disposable directories, generated programme and loopback RTMP. Capacity transitions use synthetic free-space readings. The host filesystem was not filled. Physical drive failure, platform accounts and native Mac acceptance remain open.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1111,
+      "failed": 0,
+      "ignored": 374,
+      "threads": 2
+    },
+    "node": 14,
+    "format_checked": true,
+    "documentation_paths": 350,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for the affected crates"
+    ],
+    "groups": {
+      "station": {
+        "passed": 2,
+        "filters": [
+          "studio_arms_and_cancels_low_space_then_moves_while_detached",
+          "windows_room_plans_one_timed_recording_move"
+        ]
+      },
+      "packets": {
+        "passed": 2,
+        "filters": [
+          "timed_move_preserves_stream_packets_and_bookmarks"
+        ],
+        "external_case": "Delayed recording move on the external encoder's next keyframe"
+      },
+      "classic": {
+        "passed": 4,
+        "filters": [
+          "studio_changes_directory_during_recording_only",
+          "operator_splits_the_current_recording_without_stopping_the_programme",
+          "windows_room_changes_directory_while_both_outputs_continue",
+          "windows_room_splits_only_the_recorder_and_rejects_a_stale_click"
+        ]
+      },
+      "joins": {
+        "passed": 3,
+        "filters": [
+          "directory_change_preserves_stream_packets_and_bookmarks",
+          "instant_replay_tracks_a_directory_change_without_resetting_the_buffer"
+        ],
+        "external_case": "Immediate recording move on the external encoder's next keyframe"
+      },
+      "cutoffs": {
+        "passed": 2,
+        "filters": [
+          "change_a_live_cutoff_without_reconnecting_or_moving_another_window",
+          "relay_cutoff_can_shorten_but_not_extend_after_upstream_loss"
+        ]
+      }
+    },
+    "additional": 13
+  },
+  "method": {
+    "studio": "Apply a free-space plan with 1024 MiB headroom, confirm its threshold, cancel it and submit a five-second recording interval. Close the controller, wait for a new file, reopen and verify earlier periodic rotation, the same recording run, complete parts and history with no destination path in the export.",
+    "room": "Drive the shared controls in a local Windows room, wait for the five-second trigger, reject a repeated request and decode both network outputs and both recording files.",
+    "media": "Compare ordered AVC and AAC payloads for the live stream and the three recorded parts including a timed folder move followed by a manual split. Inspect both bookmark positions and both AAC joins. Exercise a three-second external GOP.",
+    "capacity": "Use a test-only writer reading of 48 MiB with a 32 MiB reserve and 64 MiB extra. Check the destination, previously delayed AAC and uninterrupted monitoring. Separately reject missing, low or threshold-equal destination readings, stale canonical paths, invalid parameters and stale part cancellations."
+  },
+  "studio": {
+    "complete": 3,
+    "detached": true,
+    "export_clean": true,
+    "first_part": 1,
+    "limit_mib": 1152,
+    "low_cancelled": true,
+    "observed_after_ms": 6580,
+    "one_run": true,
+    "switched_from": 2,
+    "time_armed_ms": 720
+  },
+  "room": {
+    "connections_kept": true,
+    "parts": [
+      175,
+      23
+    ],
+    "pointer": true,
+    "single_run": true,
+    "stale_refused": true,
+    "streams": [
+      198,
+      198
+    ],
+    "version": "0.2.181"
+  },
+  "external": {
+    "fps": 25,
+    "frames": [
+      75,
+      35
+    ],
+    "still_waiting_ms": 1640,
+    "version": "0.2.181"
+  },
+  "media": [
+    {
+      "aac_intervals_ms": [
+        20.999999999999908,
+        22.00000000000002
+      ],
+      "audio": {
+        "matched": 355,
+        "network": 355,
+        "offset": 0,
+        "packet_counts": [
+          235,
+          47,
+          73
+        ]
+      },
+      "cancellation": true,
+      "complete": 2,
+      "connection_kept": true,
+      "container": "flv",
+      "directory_changed": true,
+      "fps": 25,
+      "marks_ms": [
+        2320,
+        360
+      ],
+      "monitor_epoch_kept": true,
+      "network_frames": 189,
+      "parts": [
+        {
+          "audio_packets": 235,
+          "end": 5,
+          "end_delta_ms": 13.333333333333325,
+          "first_audio": 0,
+          "frames": 125,
+          "last_audio": 4.992,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "height": 720,
+              "r_frame_rate": "25/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        },
+        {
+          "audio_packets": 47,
+          "end": 1,
+          "end_delta_ms": 15.333333333333327,
+          "first_audio": 0.013,
+          "frames": 25,
+          "last_audio": 0.994,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "height": 720,
+              "r_frame_rate": "25/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        },
+        {
+          "audio_packets": 73,
+          "end": 1.56,
+          "end_delta_ms": 13.333333333333325,
+          "first_audio": 0.016,
+          "frames": 39,
+          "last_audio": 1.552,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "height": 720,
+              "r_frame_rate": "25/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        }
+      ],
+      "runs": 1,
+      "stale_denied": true,
+      "version": "0.2.181",
+      "video": {
+        "matched": 189,
+        "network": 189,
+        "offset": 0,
+        "packet_counts": [
+          125,
+          25,
+          39
+        ]
+      }
+    },
+    {
+      "aac_intervals_ms": [
+        21.000333333333288,
+        21.66733333333337
+      ],
+      "audio": {
+        "matched": 357,
+        "network": 357,
+        "offset": 0,
+        "packet_counts": [
+          235,
+          47,
+          75
+        ]
+      },
+      "cancellation": true,
+      "complete": 2,
+      "connection_kept": true,
+      "container": "mp4",
+      "directory_changed": true,
+      "fps": 30,
+      "marks_ms": [
+        2267,
+        367
+      ],
+      "monitor_epoch_kept": true,
+      "network_frames": 228,
+      "parts": [
+        {
+          "audio_packets": 235,
+          "end": 5.000000333333333,
+          "end_delta_ms": 13.332999999999945,
+          "first_audio": 0,
+          "frames": 150,
+          "last_audio": 4.992,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "duration": "5.000000",
+              "height": 720,
+              "r_frame_rate": "30/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "duration": "5.013333",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        },
+        {
+          "audio_packets": 47,
+          "end": 1.0000003333333334,
+          "end_delta_ms": 15.665999999999976,
+          "first_audio": 0.013,
+          "frames": 30,
+          "last_audio": 0.994333,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "duration": "1.000000",
+              "height": 720,
+              "r_frame_rate": "30/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "duration": "1.015667",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        },
+        {
+          "audio_packets": 75,
+          "end": 1.6000003333333335,
+          "end_delta_ms": 15.99999999999992,
+          "first_audio": 0.016,
+          "frames": 48,
+          "last_audio": 1.594667,
+          "streams": [
+            {
+              "codec_name": "h264",
+              "duration": "1.600000",
+              "height": 720,
+              "r_frame_rate": "30/1",
+              "width": 1280
+            },
+            {
+              "channels": 1,
+              "codec_name": "aac",
+              "duration": "1.616000",
+              "r_frame_rate": "0/0",
+              "sample_rate": "48000"
+            }
+          ]
+        }
+      ],
+      "runs": 1,
+      "stale_denied": true,
+      "version": "0.2.181",
+      "video": {
+        "matched": 228,
+        "network": 228,
+        "offset": 0,
+        "packet_counts": [
+          150,
+          30,
+          48
+        ]
+      }
+    }
+  ],
+  "trial": {
+    "mean_fps": 25.009701139577842,
+    "fps_samples": [
+      25.08897176612562,
+      24.91703585408124,
+      25.058750722969055,
+      24.98979743462429,
+      25.255392730584894,
+      24.782110726074208,
+      25.0369897449453,
+      24.927719201898803,
+      25.030542074897156
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10081,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 234,
+      "over_budget": 0,
+      "peak_us": 12915,
+      "inputs_us": 58309,
+      "composition_us": 127325,
+      "publish_us": 942409
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2314,
+      "composition_us": 1652,
+      "publish_us": 8948
+    }
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52628357309"
+}

@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Planned recording directory changes (0.2.181 development preview)
+
+[Source fda59f1](https://github.com/jihuisoftware/orange-streaming/commit/fda59f18f066d45016bc5098ffd192816b0dbffe) · [Operator guide](recording-relocation.md#plan-a-one-time-move) · [Windows measurements](evidence/windows-0.2.181-planned-recording.json)
+
+- Operators can schedule a single folder change after another interval of recording or when available space approaches the reserve. The writer rechecks the resolved destination and capacity before moving. Ordinary periodic boundaries preserve the plan. Pause, input loss and stop cancel an unclaimed request.
+- The studio cancelled a 1,152 MiB threshold, then armed a five-second interval. The controller detached and the recording crossed a normal segment boundary before switching directories. Three files closed in one run. A Windows room kept both network connections. The external relay switched on its upstream keyframe.
+- The FLV and MP4 trials matched all 189 and 228 received video packets and all 355 and 357 audio packets against the ordered local files. Worker tests used simulated free-space readings to check the threshold, unavailable space, a changed destination and late audio. These checks did not fill or disconnect a physical disk.
+- Windows passed formatting, strict Clippy, 1,111 default Rust tests, 13 packaged cases and 14 Node tests. The 720p25 check measured 25.01 fps and matched all nine AV pairs. Both Apple targets passed cross-target Clippy for the affected crates. [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52628357309) were queued. Native Mac, hardware and platform acceptance remain open.
+- The verified Windows preview is `target/portable-0.2.181-planned-recording/orange-streaming.exe`. Keep the entire folder together. Existing installers are unchanged.
+
 ## 2026-12-30 · Change a publishing cutoff (0.2.181 development preview)
 
 [Source e76bf00](https://github.com/jihuisoftware/orange-streaming/commit/e76bf00f08319ec24867985668f3a98a085fad4c) · [Operator guide](publishing-windows.md#change-the-cutoff-without-interrupting-an-output) · [Windows measurements and hashes](evidence/windows-0.2.181-publishing-cutoffs.json)
