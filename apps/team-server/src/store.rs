@@ -15,7 +15,9 @@ pub type Api<T> = Result<T, StatusCode>;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 
-pub async fn open(dsn: &str) -> Result<Pool, Failure> {
+pub mod database;
+
+fn pool(dsn: &str) -> Result<Pool, Failure> {
     let mut cfg: Config = dsn.parse().map_err(|_| "invalid ORANGE_DATABASE_URL")?;
     let local = !cfg.get_hosts().is_empty()
         && cfg.get_hosts().iter().all(|host| match host {
@@ -34,67 +36,44 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
     cfg.connect_timeout(Duration::from_secs(5));
     cfg.options("-c statement_timeout=8000 -c lock_timeout=4000 -c idle_in_transaction_session_timeout=10000");
     let tls = MakeTlsConnector::new(native_tls::TlsConnector::new()?);
-    let pool = Pool::builder(Manager::new(cfg, tls)).max_size(12).build()?;
-    let mut conn = pool.get().await?;
-    let tx = conn.transaction().await?;
-    tx.query_one("SELECT pg_advisory_xact_lock(1925018395)", &[])
-        .await?;
-    let exists: bool = tx
-        .query_one("SELECT to_regclass('os_schema') IS NOT NULL", &[])
-        .await?
-        .get(0);
-    let migrations: [&str; orange_program::team::DATABASE_SCHEMA] = [
-        include_str!("schema.sql"),
-        include_str!("schedules.sql"),
-        include_str!("usage.sql"),
-        include_str!("audience.sql"),
-        include_str!("viewing.sql"),
-        include_str!("assets.sql"),
-        include_str!("nodes.sql"),
-        include_str!("presenters.sql"),
-        include_str!("preview.sql"),
-        include_str!("scenes.sql"),
-        include_str!("scene_switch.sql"),
-        include_str!("capture.sql"),
-        include_str!("publishing_lease.sql"),
-        include_str!("usage_integrity.sql"),
-        include_str!("process_minutes.sql"),
-        include_str!("output_minutes.sql"),
-        include_str!("model_checks.sql"),
-        include_str!("model_dispatch.sql"),
-        include_str!("node_transfers.sql"),
-        include_str!("recovery.sql"),
-        include_str!("shortlist.sql"),
-        include_str!("replies.sql"),
-        include_str!("answers.sql"),
-        include_str!("answer_silence.sql"),
-        include_str!("alerts.sql"),
-        include_str!("schedule_time.sql"),
-    ];
-    let installed = if exists {
-        let rows = tx
-            .query("SELECT version FROM os_schema ORDER BY version", &[])
-            .await?;
-        if rows.is_empty()
-            || rows.len() > migrations.len()
-            || rows
-                .iter()
-                .enumerate()
-                .any(|(i, r)| r.get::<_, i32>(0) != i as i32 + 1)
-        {
-            return Err("unsupported team schema".into());
-        }
-        rows.len()
-    } else {
-        0
-    };
-    for sql in &migrations[installed..] {
-        tx.batch_execute(sql).await?;
-    }
-    tx.commit().await?;
+    Ok(Pool::builder(Manager::new(cfg, tls)).max_size(12).build()?)
+}
+
+const MIGRATIONS: [&str; orange_program::team::DATABASE_SCHEMA] = [
+    include_str!("schema.sql"),
+    include_str!("schedules.sql"),
+    include_str!("usage.sql"),
+    include_str!("audience.sql"),
+    include_str!("viewing.sql"),
+    include_str!("assets.sql"),
+    include_str!("nodes.sql"),
+    include_str!("presenters.sql"),
+    include_str!("preview.sql"),
+    include_str!("scenes.sql"),
+    include_str!("scene_switch.sql"),
+    include_str!("capture.sql"),
+    include_str!("publishing_lease.sql"),
+    include_str!("usage_integrity.sql"),
+    include_str!("process_minutes.sql"),
+    include_str!("output_minutes.sql"),
+    include_str!("model_checks.sql"),
+    include_str!("model_dispatch.sql"),
+    include_str!("node_transfers.sql"),
+    include_str!("recovery.sql"),
+    include_str!("shortlist.sql"),
+    include_str!("replies.sql"),
+    include_str!("answers.sql"),
+    include_str!("answer_silence.sql"),
+    include_str!("alerts.sql"),
+    include_str!("schedule_time.sql"),
+];
+
+pub async fn open(dsn: &str) -> Result<Pool, Failure> {
+    let pool = pool(dsn)?;
+    database::upgrade(&pool, None).await?;
     Ok(pool)
 }
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.chars().count() <= 120 && !name.chars().any(char::is_control)
 }
 async fn issue(tx: &Transaction<'_>, team: i64, name: &str, role: Role) -> Api<Issued> {

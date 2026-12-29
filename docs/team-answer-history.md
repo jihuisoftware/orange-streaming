@@ -48,7 +48,7 @@ Run the workspace regressions and build the portable package. Supply the 0.2.177
 cargo test --workspace --locked
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.178/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.179/orange-team-server.exe).Path
 $env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.177/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json

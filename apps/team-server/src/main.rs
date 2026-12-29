@@ -140,7 +140,7 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    const USAGE: &str = "orange-team-server verify-alerts FILE.csv | verify-quality FILE.csv | verify-usage FILE.csv | create-team TEAM ADMIN | serve | playout PROFILE.json [--bind-scene DIGEST] | youtube-authorize NEW_FILE | youtube-chat TEAM SHOW VIDEO_ID";
+    const USAGE: &str = "orange-team-server --version | check-database | migrate-database --from SCHEMA | [--require-current] (serve | create-team TEAM ADMIN | playout PROFILE.json [--bind-scene DIGEST] | youtube-chat TEAM SHOW VIDEO_ID) | verify-alerts FILE.csv | verify-quality FILE.csv | verify-usage FILE.csv | youtube-authorize NEW_FILE";
     if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
         println!("{USAGE}");
         return Ok(());
@@ -171,22 +171,87 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         println!("{}", serde_json::to_string(&report)?);
         return Ok(());
     }
-    let url = std::env::var("ORANGE_DATABASE_URL")
-        .map_err(|_| "set ORANGE_DATABASE_URL to a dedicated PostgreSQL database")?;
-    let pool = store::open(&url).await?;
-    match args.as_slice() {
-        [op, team, show, video] if op == "youtube-chat" => {
-            youtube::run(&pool, team.parse()?, show.parse()?, video).await?
+    if matches!(args.as_slice(),[op] if op=="--version") {
+        println!(
+            "{}",
+            serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"database_schema":orange_program::team::DATABASE_SCHEMA})
+        );
+        return Ok(());
+    }
+    let (strict, command) = match args.as_slice() {
+        [flag, rest @ ..] if flag == "--require-current" => (true, rest),
+        rest => (false, rest),
+    };
+    let url = || {
+        std::env::var("ORANGE_DATABASE_URL")
+            .map_err(|_| "set ORANGE_DATABASE_URL to a dedicated PostgreSQL database")
+    };
+    // Open lazily. Invalid commands, invalid local configuration and failed
+    // listener binds must not trigger the first automatic schema migration.
+    let connect = || async {
+        let dsn = url()?;
+        if strict {
+            store::database::current(&dsn).await
+        } else {
+            store::open(&dsn).await
         }
-        [op, profile] if op == "playout" => playout::run(&pool, profile, None).await?,
-        [op, profile, flag, digest] if op == "playout" && flag == "--bind-scene" => {
-            playout::run(&pool, profile, Some(digest)).await?
+    };
+    match command {
+        [op] if op == "check-database" => {
+            use store::database::Status;
+            let report = store::database::check(&url()?).await?;
+            println!("{}", serde_json::to_string(&report)?);
+            match report.status {
+                Status::Current => {}
+                Status::Empty | Status::UpgradeRequired if !strict => {}
+                _ => {
+                    return Err("database is not compatible with the requested startup mode".into());
+                }
+            }
+        }
+        [op, flag, n] if !strict && op == "migrate-database" && flag == "--from" => {
+            let from = n.parse::<usize>().map_err(|_| "invalid source schema")?;
+            let applied = store::database::migrate(&url()?, from).await?;
+            println!(
+                "{}",
+                serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"from":from,"installed_schema":orange_program::team::DATABASE_SCHEMA,"applied":applied})
+            );
+        }
+        [op, team, show, video] if op == "youtube-chat" => {
+            let team = team.parse::<i64>()?;
+            let show = show.parse::<i64>()?;
+            if team <= 0 || show <= 0 || !orange_youtube::valid_video(video) {
+                return Err(USAGE.into());
+            }
+            youtube::run(&connect().await?, team, show, video).await?
+        }
+        [op, profile, rest @ ..] if op == "playout" => {
+            let digest = match rest {
+                [] => None,
+                [flag, key] if flag == "--bind-scene" => Some(key.as_str()),
+                _ => return Err(USAGE.into()),
+            };
+            let out = playout::prepare(profile, digest).await?;
+            playout::run(&connect().await?, out, digest).await?
         }
         [op, team, admin] if op == "create-team" => {
-            let issued = store::create_team(&pool, team, admin).await?;
+            if !store::valid_name(team) || !store::valid_name(admin) {
+                return Err("invalid team or administrator name".into());
+            }
+            let issued = store::create_team(&connect().await?, team, admin).await?;
             println!("{}", serde_json::to_string(&issued)?);
         }
         [op] if op == "serve" => {
+            let address: SocketAddr = std::env::var("ORANGE_TEAM_LISTEN")
+                .unwrap_or_else(|_| "127.0.0.1:7843".into())
+                .parse()?;
+            if !address.ip().is_loopback() {
+                return Err(
+                    "bind to loopback and use an HTTPS reverse proxy for remote clients".into(),
+                );
+            }
+            let listener = TcpListener::bind(address).await?;
+            let pool = connect().await?;
             let leases = pool.clone();
             tokio::spawn(async move {
                 loop {
@@ -217,15 +282,6 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                     tokio::time::sleep(Duration::from_secs(30)).await;
                 }
             });
-            let address: SocketAddr = std::env::var("ORANGE_TEAM_LISTEN")
-                .unwrap_or_else(|_| "127.0.0.1:7843".into())
-                .parse()?;
-            if !address.ip().is_loopback() {
-                return Err(
-                    "bind to loopback and use an HTTPS reverse proxy for remote clients".into(),
-                );
-            }
-            let listener = TcpListener::bind(address).await?;
             println!(
                 "{}",
                 serde_json::json!({"listening":listener.local_addr()?.to_string()})

@@ -26,7 +26,7 @@ Use an isolated Windows PowerShell session with a Mandarin system voice, FFmpeg 
 ```powershell
 cargo test --locked -p orange-media-worker --bin orange-media-worker -- handoff:: playout::
 cargo test --locked -p orange-streaming --bin orange-streaming -- handoff:: programme::handback::
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.178-host-return/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.179/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

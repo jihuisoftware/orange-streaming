@@ -189,7 +189,15 @@ async fn postgres_series_starts_and_ends_only_the_uncancelled_occurrences() {
     isolated_database(Exercise::SeriesPlayout).await;
 }
 
+#[path = "tenancy/database.rs"]
+mod database;
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "requires PostgreSQL tools and the previous team package, starts only disposable local services"]
+async fn postgres_database_preflight_and_controlled_upgrade() {
+    isolated_database(Exercise::Database).await;
+}
 enum Exercise {
+    Database,
     SeriesPlayout,
     Series,
     RoomUsage,
@@ -282,6 +290,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Database) {
+        database::verify(&dsn).await;
+        return;
+    }
     if matches!(exercise, Exercise::SeriesPlayout) {
         let tools = PathBuf::from(
             std::env::var_os("ORANGE_TEST_SERIES_TOOLS").expect("set ORANGE_TEST_SERIES_TOOLS"),

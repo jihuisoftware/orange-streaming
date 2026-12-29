@@ -18,7 +18,7 @@ The [service](../apps/team-server/src/schedule/series.rs) receives explicit inst
 
 The [protocol](../crates/program/src/team/series.rs) adds two operator actions. The inspection action `check_series` does not reserve anything. The submission action `book_series` takes a 32-hex-digit request ID. The service scopes it to the team and creator and assigns one unique ordinal key per show. Reusing that ID with a different count, start, duration, route, room revision or preferred model fails. A matching retry after a service restart returns the original IDs, even if the current draft has changed. The retry button is local to the unchanged desktop request. A replayed receipt returns IDs without recalculating past budget reminders.
 
-Deploy the matching team service, desktop and nodes together. The [rescheduling preview](rescheduling.md) upgrades team databases to schema 26. To change the start time of one unclaimed occurrence, edit it in place. The remaining dates retain their original times. There is no background rule that creates additional shows.
+Deploy the matching team service, desktop and nodes together. Version 0.2.179 uses schema 26 for [rescheduling](rescheduling.md). [Check the database](team-upgrades.md) before deployment. To change the start time of one unclaimed occurrence, edit it in place. The remaining dates retain their original times. There is no background rule that creates additional shows.
 
 ## Local checks
 
@@ -26,7 +26,7 @@ Use a disposable test profile with PostgreSQL tools, FFmpeg, the matching portab
 
 ```powershell
 cargo test --locked --workspace -- team::series:: team::calendar::
-$bundle = (Resolve-Path target/portable-0.2.178-retime).Path
+$bundle = (Resolve-Path target/portable-0.2.179).Path
 $env:ORANGE_TEST_TEAM_SERVER = Join-Path $bundle 'orange-team-server.exe'
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_SERIES_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

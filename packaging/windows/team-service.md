@@ -2,9 +2,33 @@
 
 单人桌面模式可以直接排练和直播。团队工作台使用独立 PostgreSQL 数据库，共享房间名称、开场词、节目单与其中的商品和知识资料。从 0.1.10 起，运营人员可在桌面预约或立即启动团队直播。受信任的播出工作站运行媒体进程并提供平台凭据，服务保存预约、冻结的节目版本、执行代次和接管记录。
 
-## 团队告警与处理记录
+## 升级前只读检查
 
-**排期改期预览版首次连接时会自动将团队数据库升级到版本 26。** 即使程序同为 0.2.178，也应先检查节点清单中的 `database_schema`。升级前先备份 PostgreSQL 和线路配置，安排停播窗口，同步更新服务、桌面和播出节点。旧程序不能在升级后的数据库上启动。回退时请同时恢复升级前的备份和对应版本的程序。本机单人房间不使用此数据库。
+**0.2.179 使用团队数据库版本 26。** 先核对目标数据库，在停播窗口备份 PostgreSQL 和线路配置，再更新团队服务、桌面和节点。旧程序无法连接更高版本的数据库。回退时需恢复匹配的数据库备份和程序。本机单人直播无需此步骤。
+
+在专用终端中通过部署环境提供 `ORANGE_DATABASE_URL`，不要把连接串写进命令行或检查报告。前两条命令不会修改数据库。
+
+```powershell
+.\orange-team-server.exe --version
+.\orange-team-server.exe check-database
+```
+
+- `current` 表示版本匹配，无需升级。`empty` 表示尚未初始化，请先确认连接的是目标空库。`upgrade_required` 表示有待执行的迁移。已安装版本见 `installed_schema`。
+- `newer`、`invalid_history` 或 `unrecognized` 时停止操作，检查连接目标和备份。不要手工修改版本号。
+- `activity` 显示活跃场次、已到开播时间的排期、15 分钟内即将开始的排期，以及 15 秒内报告过的执行进程数。检查是一次快照。升级前请停止旧服务和节点，确认没有执行中或即将开播的节目。
+
+仅当检查结果为版本 25 且维护窗口已就绪时，才执行下面的升级示例。其他旧版本要按实际检查结果填写。全新专用空库可用 `--from 0` 初始化。遇到错误请重新检查，确认结果后再继续。
+
+```powershell
+.\orange-team-server.exe migrate-database --from 25
+if ($LASTEXITCODE -ne 0) { throw 'Database upgrade failed' }
+.\orange-team-server.exe --require-current check-database
+if ($LASTEXITCODE -ne 0) { throw 'Database is not current' }
+```
+
+如需禁止正常启动时自动升级，请在服务和每个节点的命令前加入 `--require-current`，例如 `orange-team-server --require-current serve`。此开关只限制升级，正常运行仍会写入业务数据。未加开关的正常启动保留自动迁移行为。操作细节见[团队升级说明](../../docs/team-upgrades.md)。
+
+## 团队告警与处理记录
 
 连接团队服务后，展开「团队告警」。服务会持续检查本团队各房间的排期，即使没有人打开监看。每条记录标明房间、场次、执行代次、受影响的目标和 UTC 时间。
 

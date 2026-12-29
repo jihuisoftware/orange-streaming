@@ -45,7 +45,8 @@ fn manifest(dir: &Path) -> Result<Vec<u8>> {
         return Err("portable component index or attributions do not match".into());
     }
     Ok(serde_json::to_vec_pretty(&json!({
-        "format":"orange-portable/1","version":VERSION,"architecture":"windows-x64","files":sums
+        "format":"orange-portable/1","version":VERSION,"architecture":"windows-x64",
+        "database_schema":orange_program::team::DATABASE_SCHEMA,"files":sums
     }))?)
 }
 

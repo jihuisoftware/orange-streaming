@@ -1,6 +1,6 @@
 # Compare monthly usage by room
 
-The Windows room usage preview adds a per-room comparison to **团队工作台 → 用量与账单**. Use the matching preview desktop and team server. The comparison uses existing billing lines and has no new migration, price or admission rule. The node archive now reports database schema 25 in its manifest. The original 0.2.178 node archive listed 14 even though the service used 25.
+Use **团队工作台 → 用量与账单** to compare rooms. The comparison uses the existing billing lines and booking rules. The original 0.2.178 node archive listed schema 14 even though its service used 25. Version 0.2.179 reports schema 26 in the portable and node manifests. [Check the database](team-upgrades.md) before deploying.
 
 ## Find an outlier
 
@@ -27,7 +27,7 @@ Use a dedicated Windows PowerShell session and a local PostgreSQL tool directory
 ```powershell
 cargo test --locked -p orange-streaming --bin orange-streaming -- team::billing::rooms::
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.178-room-usage/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.179/orange-team-server.exe).Path
 cargo test --locked -p orange-team-server --test tenancy -- postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams --ignored --test-threads=1 --nocapture
 ```
 

@@ -136,6 +136,23 @@ fn build_release() -> Result<Release, Box<dyn Error>> {
     if !build.wait()?.success() {
         return Err("release build failed".into());
     }
+    // Check the actual service binary before publishing any of the three
+    // Windows packages. A version label alone missed a prior schema mismatch.
+    let probe = Command::new(
+        paths
+            .get("orange-team-server")
+            .ok_or("missing team service")?,
+    )
+    .arg("--version")
+    .env_remove("ORANGE_DATABASE_URL")
+    .output()?;
+    let team: Value = serde_json::from_slice(&probe.stdout)?;
+    if !probe.status.success()
+        || team["version"] != env!("CARGO_PKG_VERSION")
+        || team["database_schema"] != orange_program::team::DATABASE_SCHEMA
+    {
+        return Err("team service version or schema mismatch".into());
+    }
     Ok(Release {
         root,
         target,

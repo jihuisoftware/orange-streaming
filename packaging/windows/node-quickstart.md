@@ -2,19 +2,19 @@
 
 节点依赖及角色署名见同目录的 `THIRD-PARTY-NOTICES.txt` 和 `components.json`。两份文件均在 `manifest.json` 的 SHA-256 清单内，随节点版本一起更新。
 
-**排期改期预览包的数据库版本为 26。** 启动团队服务或节点前，请先备份数据库和线路配置并安排停播窗口。检查 `manifest.json` 中的 `database_schema`，同时更新服务、桌面和节点。旧版 0.2.178 程序与本预览版的数据库版本可能不同。升级后旧程序不能连接，回退需要恢复旧备份。详见同目录 `team-service.md`。
+**0.2.179 节点需要团队数据库版本 26。** 先运行 `orange-team-server --version`，核对输出与 `manifest.json` 中的版本和 `database_schema`。升级数据库前请备份并安排停播窗口。详见同目录 `team-service.md`。
 
 本包用于部署团队服务或受信任的播出工作站。需要独立 PostgreSQL 数据库、Windows 媒体组件和中文字体。使用角色语音时还需在运行账号下安装对应音色。纯场景播出可以不配置角色、语音或模型。
 
 1. 默认内测包未签名。收到签名版时，先在可信的同版本源码中用 `cargo xtask verify-windows-signed 发行目录` 验证整个发行目录。校验失败请停止部署。再核对 ZIP 旁的 SHA-256，将 ZIP 解压到专用空目录，核对 `manifest.json` 中的文件校验值，三个程序保留在同一目录。
-2. 按 `team-service.md` 准备数据库。已有数据库先备份，再统一升级服务与节点。版本 0.2.178 使用数据库版本 25，旧库首次启动时会迁移。降级需使用升级前的数据库备份和匹配版本的程序。
+2. 按 `team-service.md` 准备数据库。首次连接前设置好环境中的数据库地址，运行 `orange-team-server check-database` 只读检查。请统一更新服务与节点。回退需要旧数据库备份和匹配版本的程序。
 3. 通过部署环境为进程提供 `ORANGE_DATABASE_URL`，为每台节点设置稳定且唯一的 `ORANGE_NODE_ID`，并按实际容量设置 `ORANGE_NODE_SLOTS`。数据库口令和平台密钥不得保存到配置示例或归档中。
 4. 复制 `route.example.json` 到独立的私有配置目录，换成实际团队、房间编号和已授权的推流服务器地址。由部署环境提供 `ORANGE_OUTPUT_PRIMARY`。只在已取得目标授权后使用真实平台。示例域名不会连接实际平台。
 5. 运行以下命令验证媒体进程版本并注册节点。将第二行的配置路径替换成实际文件路径。
 
 ```powershell
 .\orange-media-worker.exe --scene-protocol
-.\orange-team-server.exe playout 'C:\OrangeConfig\route.json'
+.\orange-team-server.exe --require-current playout 'C:\OrangeConfig\route.json'
 ```
 
 工作台刷新排期，确认节点在线。该示例没有默认角色，需选择主场景或已发布的团队角色。测试优先使用受控接收器。修改文件或凭据前先在工作台排空节点并等待当前任务结束，再停止和更新进程。该 ZIP 不包含用户场景、房间数据、账号、数据库或平台凭据。
@@ -26,7 +26,7 @@
 普通素材不需要这个步骤。主场景包含可见摄像头、窗口或显示器时，先发布场景，复制「团队场景库」里该版本的 64 位摘要。用新版本程序在受信任的播出节点前台终端运行以下命令，替换线路文件及摘要。
 
 ```powershell
-.\orange-team-server.exe playout 'C:\OrangeConfig\route.json' --bind-scene '替换为场景完整摘要'
+.\orange-team-server.exe --require-current playout 'C:\OrangeConfig\route.json' --bind-scene '替换为场景完整摘要'
 ```
 
 1. 核对团队、房间、线路、场景及摘要。逐层选择本机来源编号。显示器会包含通知及其他窗口。确认所有内容均可公开后，在终端输入 `BIND`。不要在共享的终端记录中保留私人窗口标题。重定向输入或错误输出时程序会拒绝绑定。

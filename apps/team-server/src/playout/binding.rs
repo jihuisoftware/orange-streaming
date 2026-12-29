@@ -14,19 +14,23 @@ pub(super) struct Local {
     pub digest: String,
     bindings: Bindings,
 }
+fn validate_digest(digest: &str) -> Result<()> {
+    if digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err("invalid scene digest".into());
+    }
+    Ok(())
+}
 impl Local {
     fn select(
         digest: &str,
         scene: &Scene,
         mut choose: impl FnMut(u32, Kind) -> Result<Target>,
     ) -> Result<Self> {
-        if digest.len() != 64
-            || !digest
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        {
-            return Err("invalid scene digest".into());
-        }
+        validate_digest(digest)?;
         let mut bindings = Bindings::new();
         for layer in scene.layers.iter().filter(|l| l.needs_capture()) {
             if let Input::Capture { source, .. } = &layer.input {
@@ -76,17 +80,23 @@ fn answer() -> Result<String> {
     Ok(line.trim().to_owned())
 }
 
-pub(super) async fn authorize(
-    pool: &deadpool_postgres::Pool,
-    out: &Output,
-    digest: &str,
-) -> Result<Local> {
+pub(super) fn validate_request(out: &Output, digest: &str) -> Result<()> {
+    validate_digest(digest)?;
     if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
         return Err("绑定采集来源需要在节点本机前台终端交互确认".into());
     }
     if out.scene_protocol < 2 {
         return Err("请更新同目录的媒体程序".into());
     }
+    Ok(())
+}
+
+pub(super) async fn authorize(
+    pool: &deadpool_postgres::Pool,
+    out: &Output,
+    digest: &str,
+) -> Result<Local> {
+    validate_request(out, digest)?;
     let team = out.profile.team;
     let pack = crate::scenes::install(
         pool,

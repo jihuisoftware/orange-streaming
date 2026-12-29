@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.178 交付状态
+# Orange Streaming · 0.2.179 交付状态
 
 2026-12-29 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.179 adds a [read-only database check and controlled upgrade](team-upgrades.md). The Windows packager checks the actual service version and schema before publishing the portable folder, MSI or node archive. Team deployments require schema 26. This build includes [daily and weekly bookings](booking-series.md), [calendar lookup and rescheduling](rescheduling.md), [monthly room usage](room-usage.md), [excerpt rehearsal](media-trim.md), [live replay review](instant-replay.md) and [return to a prepared segment](host-return.md).
 
 Version 0.2.178 adds an optional [platform status watch](platform-watch.md) for each connected local YouTube or Twitch target. Changes appear outside the collapsed inbox. A status lookup never controls publishing or registers a viewing observation.
 

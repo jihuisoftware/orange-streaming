@@ -350,6 +350,8 @@
 
 **Team calendar** · [Browse earlier bookings and reschedule an unclaimed show](rescheduling.md). The service preserves frozen content and rates while moving the reservation and alert watch together. A change of start time invalidates older edits.
 
+**0.2.179** · [Inspect team databases before deployment](team-upgrades.md). Operators can start without automatic migration or apply a checked upgrade during a maintenance window. The portable and node manifests both report the database version used by the packaged service.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

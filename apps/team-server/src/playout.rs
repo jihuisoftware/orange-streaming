@@ -45,7 +45,7 @@ struct Target {
     #[serde(default)]
     canvas: Canvas,
 }
-struct Output {
+pub(super) struct Output {
     short_lease: bool,
     local: Option<binding::Local>,
     actor_digest: Option<String>,
@@ -650,9 +650,15 @@ async fn play(
     let _ = timeout(Duration::from_secs(2), reader).await;
     Ok((outcome, observed.borrow().clone()))
 }
-pub async fn run(pool: &Pool, file: &str, digest: Option<&str>) -> Result<()> {
+pub(super) async fn prepare(file: &str, digest: Option<&str>) -> Result<Output> {
     let mut out = Output::load(file)?;
     (out.scene_protocol, out.short_lease) = source::protocol().await;
+    if let Some(key) = digest {
+        binding::validate_request(&out, key)?;
+    }
+    Ok(out)
+}
+pub(super) async fn run(pool: &Pool, mut out: Output, digest: Option<&str>) -> Result<()> {
     if let Some(key) = digest {
         out.local = Some(binding::authorize(pool, &out, key).await?);
     }
