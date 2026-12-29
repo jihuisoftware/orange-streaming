@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Session mixer memories (0.2.181 development preview)
+
+[Source daba549](https://github.com/jihuisoftware/orange-streaming/commit/daba549031801b4bb3a2c66d925427dae25fabb3) · [Operator guide](mix-memories.md) · [Windows measurements](evidence/windows-0.2.181-mix-memories.json)
+
+- The local studio and Windows rooms can store the applied mix in A or B. Operators review sends, faders and processing before recall. The worker preserves master mute and input locks, rejects stale edits and invalidates stored levels on audio capture turnover.
+- At both 25 and 30 fps the studio detached and reopened before recalling A and then B. In three half-second measurement windows both receivers measured RMS 0, 2,890 and 0. The MP4 measured 1,446, 2,890 and 1,446. The software monitor measured 0, 2,896 and 0. Both connections and the recording run stayed unchanged. The Windows room verified cancellation, overwrite, master mute, stale recall rejection and standby protection.
+- Windows passed 1,103 default Rust tests, seven packaged cases, five Node tests, formatting and strict Clippy. The 720p25 synthetic trial measured 24.98 fps with nine AV pairs and zero missing. Apple silicon and Intel Mac cross-target Clippy passed for the affected crates.
+- The Windows preview is `target/portable-0.2.181-mix-memories/orange-streaming.exe`. Keep the directory together. The [current native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52620366197) was queued when checked. On the earlier [c00b883 Apple silicon job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52614992240/job/162817199304), the fixture edit passed but the app build and media step, playlist receiver checks and full-volume recording isolation failed. The public log endpoint returned HTTP 403. Causes and native acceptance remain open.
+
 ## 2026-12-30 · Adjusting a live scene countdown (0.2.181 development preview)
 
 [Source b973354](https://github.com/jihuisoftware/orange-streaming/commit/b9733545efe64f3053ac9672c3d3127815585110) · [Operator guide](take-delay.md) · [Windows evidence and hashes](evidence/windows-0.2.181-take-delay.json)

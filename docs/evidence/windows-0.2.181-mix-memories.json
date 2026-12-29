@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.181",
+  "build": "Live mixer memories development preview",
+  "revision": "daba549031801b4bb3a2c66d925427dae25fabb3",
+  "system": "Windows x64",
+  "portable": "target/portable-0.2.181-mix-memories",
+  "sha256": {
+    "orange-media-worker.exe": "c4951cb0304debf46c8a9040dead116744616469b7b5b360a24e97e1764f3619",
+    "orange-avatar-worker.exe": "b58f21a96d43a746adde72b4a69cab5058053d80e2cb8a5d93831473cb87b52c",
+    "orange-streaming.exe": "8532293bf8ec57634774f87560019e49216511b7a6984f13f6f106fd0f3252a2",
+    "orange-team-server.exe": "34521a02f9c50433cceb4d157ed93205e46336246618dd835c77108eb5b8a8d8",
+    "portable.json": "8c8077d808d717bfdc9057a812235dc20e4391d6a5b5e167bda1cab4118895b8",
+    "studio.md": "3d759b25f5f836a1c034e5e404af592a3276575993cff1f18447d1ca4f80bcb0"
+  },
+  "database_schema": 26,
+  "scope": "Synthetic programme audio, two loopback outputs, a software listener and MP4. No platform, physical audio device or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1103,
+      "failed": 0,
+      "ignored": 368,
+      "threads": 2
+    },
+    "node": 5,
+    "format_checked": true,
+    "documentation_paths": 259,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for the affected crates"
+    ],
+    "groups": {
+      "room": {
+        "passed": 1,
+        "filters": [
+          "room_memories_keep_master_mute_and_reject_stale_recalls"
+        ]
+      },
+      "pair": {
+        "passed": 1,
+        "filters": [
+          "session_mix_memories_restore_three_buses_after_handoff"
+        ]
+      },
+      "compat": {
+        "passed": 2,
+        "filters": [
+          "input_mute_buttons_and_shortcut_preserve_media_and_reattach",
+          "media_fade_is_independent_per_bus_and_survives_reattachment"
+        ]
+      },
+      "watch": {
+        "passed": 1,
+        "filters": [
+          "room_silence_watch_ignores_a_paused_recorder_and_suspends_during_cover"
+        ]
+      },
+      "recent": {
+        "passed": 2,
+        "filters": [
+          "frozen_delay_survives_detach_and_resumes_on_both_canvases",
+          "room_delay_edits_survive_reopen_and_require_a_current_revision"
+        ]
+      }
+    },
+    "additional": 7
+  },
+  "method": {
+    "studio": "Store the initial mix in slot A. In B set programme gain to 50 percent, remove stream and monitor sends, and retain recording. Start a review and lock the inputs. Reject a stale recall. After detaching and reopening, recall A, then B. Clear A, check both input locks, connection identities, recording run and all exported receipts. Measure 500 ms of signed 16-bit PCM at 48 kHz starting 250 ms after each applied change.",
+    "room": "Store A in a local room, apply a muted mix, abandon a review, then recall A while preserving master mute. Reject a stale recall. Confirm overwrite and reject a clear across standby. Check the sealed recording and session receipts.",
+    "outputs": [
+      "landscape receiver",
+      "portrait receiver",
+      "MP4",
+      "software monitor"
+    ],
+    "rms_windows": [
+      "B settings before store",
+      "recall A",
+      "recall B"
+    ]
+  },
+  "studio": [
+    {
+      "connections_kept": true,
+      "fps": 25,
+      "locks_preserved": true,
+      "marks": [
+        53760,
+        168960,
+        264960
+      ],
+      "outputs": [
+        {
+          "aac_packets": 362,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 370688
+        },
+        {
+          "aac_packets": 362,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 370688
+        },
+        {
+          "aac_packets": 362,
+          "max_time_error_us": 0,
+          "rms": [
+            1446,
+            2890,
+            1446
+          ],
+          "samples": 370688
+        },
+        {
+          "rms": [
+            0,
+            2896,
+            0
+          ],
+          "samples": 316800
+        }
+      ],
+      "reattached": true,
+      "records": [
+        {
+          "action": "store",
+          "mix": 0,
+          "revision": 1,
+          "slot": "A",
+          "through_48k": 51840
+        },
+        {
+          "action": "store",
+          "mix": 1,
+          "revision": 2,
+          "slot": "B",
+          "through_48k": 67200
+        },
+        {
+          "action": "recall",
+          "mix": 2,
+          "revision": 3,
+          "slot": "A",
+          "through_48k": 168960
+        },
+        {
+          "action": "recall",
+          "mix": 3,
+          "revision": 4,
+          "slot": "B",
+          "through_48k": 264960
+        },
+        {
+          "action": "clear",
+          "mix": 3,
+          "revision": 5,
+          "slot": "A",
+          "through_48k": 280320
+        }
+      ],
+      "stale_edit_denied": true
+    },
+    {
+      "connections_kept": true,
+      "fps": 30,
+      "locks_preserved": true,
+      "marks": [
+        54400,
+        169600,
+        264000
+      ],
+      "outputs": [
+        {
+          "aac_packets": 361,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 369664
+        },
+        {
+          "aac_packets": 361,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 369664
+        },
+        {
+          "aac_packets": 361,
+          "max_time_error_us": 0,
+          "rms": [
+            1446,
+            2890,
+            1446
+          ],
+          "samples": 369664
+        },
+        {
+          "rms": [
+            0,
+            2896,
+            0
+          ],
+          "samples": 320640
+        }
+      ],
+      "reattached": true,
+      "records": [
+        {
+          "action": "store",
+          "mix": 0,
+          "revision": 1,
+          "slot": "A",
+          "through_48k": 51200
+        },
+        {
+          "action": "store",
+          "mix": 1,
+          "revision": 2,
+          "slot": "B",
+          "through_48k": 67200
+        },
+        {
+          "action": "recall",
+          "mix": 2,
+          "revision": 3,
+          "slot": "A",
+          "through_48k": 169600
+        },
+        {
+          "action": "recall",
+          "mix": 3,
+          "revision": 4,
+          "slot": "B",
+          "through_48k": 264000
+        },
+        {
+          "action": "clear",
+          "mix": 3,
+          "revision": 5,
+          "slot": "A",
+          "through_48k": 280000
+        }
+      ],
+      "stale_edit_denied": true
+    }
+  ],
+  "room": {
+    "cancel_kept_mix": true,
+    "master_mute_kept": true,
+    "overwrite_gain": 27,
+    "receipts": 3,
+    "rejected_stale": true,
+    "rejected_standby": true,
+    "sealed": true
+  },
+  "trial": {
+    "mean_fps": 24.981946661254383,
+    "fps_samples": [
+      24.930004027691453,
+      25.068922664012707,
+      24.897475070445488,
+      25.349906712343294,
+      24.670164830252492,
+      25.284450063211125,
+      24.766454807807857,
+      25.14742435727294,
+      24.72271741825211
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10099,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 231,
+      "over_budget": 0,
+      "peak_us": 17628,
+      "inputs_us": 68364,
+      "composition_us": 150884,
+      "publish_us": 1270142
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2936,
+      "composition_us": 2300,
+      "publish_us": 12391
+    }
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52620366197"
+}
