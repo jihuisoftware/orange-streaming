@@ -214,7 +214,11 @@ fn external_relay_recognizes_emergency_shutdown() {
 }
 
 fn rounds(emergency: bool) {
-    let (dir, mut editor, mut panel) = prepare("passthrough");
+    let (dir, mut editor, mut panel) = prepare(if emergency {
+        "passthrough-emergency"
+    } else {
+        "passthrough"
+    });
     panel.external = true;
     editor.demo_audio();
     let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
