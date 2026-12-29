@@ -95,10 +95,14 @@ pub(super) fn show(ui: &mut egui::Ui, o: &Stats) {
     ui.collapsing("按分钟查看发送质量与断线",|ui|{
         ui.weak("时间从本场开始计。恢复以本机重新发出媒体数据为准，平台观看状态请另行核验。");
         if !o.interruptions.is_empty(){
-            ui.strong(format!("最近 {} 次连接故障 · 其中播出中断 {interrupted} 次 · 已发送或恢复 {recovered} 次",o.interruptions.len()));
+            ui.strong(format!("最近 {} 次连接中断或重建 · 其中播出中断 {interrupted} 次 · 已发送或恢复 {recovered} 次",o.interruptions.len()));
             egui::ScrollArea::vertical().id_salt("incidents").max_height(135.).show(ui,|ui|{
                 for g in &o.interruptions{
-                    let start=if g.was_sending{"发送中断"}else{"初次连接失败"};
+                    let start=match g.operator_connection {
+                        Some(id)=>format!("手动重连 · 原连接 {id}"),
+                        None if g.was_sending=>"发送中断".to_owned(),
+                        None=>"初次连接失败".to_owned(),
+                    };
                     let label=match g.outcome {
                         Outcome::Resumed=>"已开始发送",
                         Outcome::Disabled=>"已停用目标",

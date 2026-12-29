@@ -21,6 +21,7 @@ pub struct Room {
     pub cards: Option<crate::cards::Controller>,
     pub end_timer: Option<crate::end_timer::Timer>,
     pub local_handoff: bool,
+    pub local_reconnect: bool,
     pub local_standby: bool,
     pub standby: crate::standby::Standby,
     pub handoff: crate::handoff::Handoff,

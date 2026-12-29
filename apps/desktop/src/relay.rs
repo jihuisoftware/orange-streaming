@@ -108,6 +108,7 @@ enum Action {
     ),
     Toggle(String, bool),
     RetryOutput(String, u64),
+    ReconnectOutput(String, i64),
     Speak(String, String),
     Interrupt,
     Stop,
@@ -134,6 +135,8 @@ struct Output {
     media_runs: Option<orange_program::viewing::MediaRuns>,
     #[serde(default)]
     retry_ticket: Option<u64>,
+    #[serde(default)]
+    reconnect_for: Option<i64>,
     #[serde(default)]
     retry_in_ms: Option<u64>,
     #[serde(default)]
@@ -315,6 +318,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "programme changed" => "节目播放位置已改变，请查看当前段后重试",
             "stale session" => "当前场次已更换，请刷新中控后重试",
             "retry changed" => "这次重试等待已结束，请核对当前连接",
+            "reconnect changed" => "本路连接已变化，请刷新后重新确认",
             "scene changed" => "其他操作已切换场景，请核对播出画面后重试",
             "scene change pending" => "上一场景正在切换，请稍候",
             "recording changed" => "本场已经开始新一次录制，旧指令未执行，请核对录制状态",
@@ -647,6 +651,9 @@ impl Manager {
             Action::Toggle(id, enabled) => {
                 json!({"command":"set_enabled","id":id,"enabled":enabled})
             }
+            Action::ReconnectOutput(id, connection) => {
+                json!({"command":"reconnect_output","id":id,"connection":connection})
+            }
             Action::RetryOutput(id, expected) => {
                 json!({"command":"retry_output","id":id,"expected":expected})
             }
@@ -718,6 +725,7 @@ pub struct Relay {
     end: Option<standby::End>,
     closing: bool,
     handoff: handoff::Panel,
+    reconnect: crate::production::dashboard::reconnect::Panel,
     auto_host: bool,
     mixer: mixer::Panel,
     recording: recording::Panel,
@@ -843,6 +851,7 @@ impl Relay {
             end: None,
             closing: false,
             handoff: handoff::Panel::new(manager.address, manager.token.clone()),
+            reconnect: Default::default(),
             auto_host: false,
             recording: Default::default(),
             mixer: Default::default(),
@@ -1941,6 +1950,24 @@ impl Relay {
                         action = Some(Action::RetryOutput(target.destination.clone(), expected));
                     }
                 });
+                let current = target.reconnect_for.filter(|n| {
+                    *n == target.connection && target.enabled && target.state == "sending"
+                });
+                if let Some(number) = self.reconnect.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &target.destination,
+                    i + 1,
+                    current,
+                    elapsed < 3000
+                        && !self.busy
+                        && !self.closing
+                        && self.end.is_none()
+                        && action.is_none()
+                        && snapshot.source == "publishing",
+                ) {
+                    action = Some(Action::ReconnectOutput(target.destination.clone(), number));
+                }
                 if target.enabled && (target.state != "sending" || connection.is_some()) {
                     crate::production::dashboard::link(
                         ui,

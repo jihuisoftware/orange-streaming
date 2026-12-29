@@ -1,5 +1,6 @@
 //! Shared resources for isolated Windows room integration tests.
 use super::{Action, Canvas, Manager, Snapshot};
+mod reconnect;
 use crate::production::tests::path;
 use eframe::egui::{self, Event, PointerButton};
 use serde_json::{Value, json};

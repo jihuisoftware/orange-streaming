@@ -238,6 +238,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
         cards: None,
         end_timer: None,
         local_standby: true,
+        local_reconnect: true,
         local_handoff: false,
         standby: Default::default(),
         handoff: Default::default(),

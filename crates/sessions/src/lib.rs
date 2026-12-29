@@ -500,6 +500,11 @@ impl Entry {
                     "修正视频标签 {corrected} 次，跳过 {discarded} 包，其中格式异常 {malformed} 包"
                 ),
             ))
+        } else if let Some(number) = v["manual_reconnect"].as_i64() {
+            if number <= 0 || target.is_none() || state.as_deref() != Some("connecting") {
+                return None;
+            }
+            Some(("manual_reconnect".into(), number.to_string()))
         } else if let Some(state) = v["track_event"].as_str() {
             let link = v["link_number"].as_i64().filter(|n| *n > 0)?;
             let label = match state {
@@ -1464,7 +1469,14 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         let detail = r.get::<_, String>(4)?;
         let mut row = serde_json::json!({"type":"event","sequence":r.get::<_,i64>(0)?,"at_ms":r.get::<_,i64>(1)?,
             "destination":aliases.get(&r.get::<_,String>(2)?),"kind":kind});
-        if kind == "playlist" {
+        if kind == "manual_reconnect" {
+            if let Ok(connection) = detail.parse::<i64>()
+                && connection > 0
+            {
+                row["connection"] = connection.into();
+                row["detail"] = format!("手动重连 · 原连接 {connection}").into();
+            }
+        } else if kind == "playlist" {
             if let Ok(item) =
                 serde_json::from_str::<orange_program::scene::playlist::Event>(&detail)
                 && item.valid()

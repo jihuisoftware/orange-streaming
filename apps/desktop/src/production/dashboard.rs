@@ -1,4 +1,5 @@
 //! Live independent output data. Local transmission is not playback confirmation.
+pub(crate) mod reconnect;
 pub(crate) mod silence;
 use eframe::egui;
 use serde_json::Value;

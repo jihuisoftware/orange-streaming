@@ -882,6 +882,7 @@ fn label(value: &str) -> &str {
         "ingest_end" => "上游接流结束",
         "ingest_integrity" => "上游视频检查",
         "track_progress" => "音视频发送",
+        "manual_reconnect" => "手动重连 · 原连接",
         "publish_end" => "推流收尾",
         "native" => "角色节目",
         "test_pattern" => "测试信号",

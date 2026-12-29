@@ -12,11 +12,13 @@ use tokio::sync::{oneshot, watch};
 pub struct Switch {
     enabled: watch::Sender<bool>,
     delay: Delay,
+    reconnect: super::reconnect::Slot,
 }
 
 pub struct Control {
     pub(super) enabled: watch::Receiver<bool>,
     pub(super) delay: Delay,
+    pub(super) reconnect: super::reconnect::Slot,
 }
 
 impl Default for Switch {
@@ -24,6 +26,7 @@ impl Default for Switch {
         Self {
             enabled: watch::channel(true).0,
             delay: Delay::default(),
+            reconnect: Default::default(),
         }
     }
 }
@@ -37,6 +40,7 @@ impl Switch {
         Control {
             enabled: self.enabled.subscribe(),
             delay: self.delay.clone(),
+            reconnect: self.reconnect.clone(),
         }
     }
 
@@ -48,7 +52,19 @@ impl Switch {
         });
         if !enabled {
             self.delay.0.lock().unwrap().take();
+            self.reconnect.clear();
         }
+    }
+
+    pub fn reconnect_for(&self) -> Option<i64> {
+        if !*self.enabled.borrow() {
+            return None;
+        }
+        self.reconnect.current()
+    }
+    pub fn reconnect(&self, expected: i64) -> bool {
+        let enabled = self.enabled.borrow();
+        *enabled && expected > 0 && self.reconnect.request(expected)
     }
 
     pub fn pending(&self) -> Option<(u64, u64)> {

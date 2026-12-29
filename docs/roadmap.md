@@ -354,6 +354,8 @@
 
 **Local audio monitoring** · [Warn on sustained silence](silence-watch.md) separately for the public and recording mixes. Programme samples drive both timers. Session history distinguishes acknowledgement, recovery and interrupted observation.
 
+**Local connection recovery** · [Restart one active output](manual-reconnect.md) without changing its destination settings, the other senders or the recording run. Each request is bound to the current connection. The sender history distinguishes operator restarts from automatic retries.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

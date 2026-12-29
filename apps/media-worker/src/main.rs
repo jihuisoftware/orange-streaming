@@ -308,6 +308,10 @@ enum Command {
         id: String,
         enabled: bool,
     },
+    ReconnectOutput {
+        id: String,
+        connection: i64,
+    },
     RetryOutput {
         id: String,
         expected: u64,
@@ -389,6 +393,19 @@ fn snapshot(
     }
     if let Some(outputs) = s["destinations"].as_array_mut() {
         for output in outputs {
+            if room.local_reconnect
+                && output["state"] == "sending"
+                && output["enabled"] == true
+                && let Some(index) = room
+                    .config
+                    .destinations
+                    .iter()
+                    .position(|d| output["destination"] == d.id)
+                && let Some(connection) = room.switches[index].reconnect_for()
+                && output["connection"] == connection
+            {
+                output["reconnect_for"] = connection.into();
+            }
             if output["state"] == "retrying"
                 && output["enabled"] == true
                 && let Some(index) = room
@@ -1296,6 +1313,17 @@ fn control(
             stop.send_replace(true);
             serde_json::json!({"stopping":true})
         }
+        Command::ReconnectOutput { id, connection } => {
+            if room.local_reconnect
+                && !*stop.borrow()
+                && let Some(index) = room.config.destinations.iter().position(|d| d.id == id)
+                && room.switches[index].reconnect(connection)
+            {
+                serde_json::json!({"reconnecting":connection})
+            } else {
+                serde_json::json!({"error":"reconnect changed"})
+            }
+        }
         Command::RetryOutput { id, expected } => {
             if let Some(index) = room.config.destinations.iter().position(|d| d.id == id)
                 && room.switches[index].retry(expected)
@@ -2092,6 +2120,10 @@ async fn worker() -> io::Result<()> {
             .as_ref()
             .filter(|_| !supervised && !config.preview_only() && config.control_token.is_some())
             .map(|journal| end_timer::Timer::new(journal.reporter(), config.end_after_secs)),
+        local_reconnect: !supervised
+            && config.session.is_some()
+            && config.control_token.is_some()
+            && !config.preview_only(),
         local_standby: !supervised
             && config.session.is_some()
             && config.generated()

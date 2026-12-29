@@ -2,6 +2,7 @@
 //! Listeners stay passive until the corresponding operator confirmation.
 //! No external address, capture device or third-party player is required.
 use super::*;
+mod reconnect;
 
 fn click(p: &mut Panel, editor: &mut Editor, label: &str) {
     preload::click_in(

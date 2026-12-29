@@ -1,4 +1,5 @@
 mod feedback;
+mod reconnect;
 mod retry;
 use crate::config::Destination;
 use crate::rtmp::{Feed, Headers, Message, Result, Socket, handshake};
@@ -100,7 +101,11 @@ async fn run(
     control: retry::Control,
     mut finish: watch::Receiver<bool>,
 ) {
-    let retry::Control { mut enabled, delay } = control;
+    let retry::Control {
+        mut enabled,
+        delay,
+        reconnect,
+    } = control;
     let mut quality = Quality::default();
     let secure = dest.url().is_ok_and(|url| url.scheme() == "rtmps");
     crate::monitor::report(
@@ -119,7 +124,15 @@ async fn run(
             continue;
         }
         status(&dest.id, "connecting", 0);
-        let result = attempt(&dest, &feed, &mut quality, &mut enabled, &mut finish).await;
+        let result = attempt(
+            &dest,
+            &feed,
+            &mut quality,
+            &mut enabled,
+            &mut finish,
+            &reconnect,
+        )
+        .await;
         if let Err(error) = result
             && !*finish.borrow()
             && *enabled.borrow()
@@ -329,6 +342,7 @@ async fn attempt(
     quality: &mut Quality,
     enabled: &mut watch::Receiver<bool>,
     finish: &mut watch::Receiver<bool>,
+    reconnect: &reconnect::Slot,
 ) -> Result<()> {
     let started = Instant::now();
     let mut publisher = tokio::select! {
@@ -337,10 +351,24 @@ async fn attempt(
         _=enabled.changed()=>return Ok(()),
         result=timeout(Duration::from_secs(12),Publisher::connect(dest))=>result??,
     };
-    tokio::select! {
+    let (mut link, interrupt) = reconnect.begin();
+    let restart = tokio::select! {
         biased;
-        _=enabled.changed()=>{},
-        result=forward(dest,feed,quality,&mut publisher,started,finish)=>result?,
+        _=enabled.changed()=>false,
+        Ok(())=interrupt=>true,
+        result=forward(dest,feed,quality,&mut publisher,started,finish,&mut link)=>{result?;false},
+    };
+    let number = link.id;
+    drop(link);
+    if restart {
+        // End this transport before the same sender loop opens the next
+        // one. Do not append an unpublish command to a possible partial write.
+        drop(publisher);
+        crate::monitor::report(
+            serde_json::json!({"destination":dest.id,"state":"connecting",
+            "manual_reconnect":number,"media_bytes":0}),
+        );
+        return Ok(());
     }
     // Either the producer completed or this route was stopped. A peer may
     // have disconnected already. Do not turn a failed close into a retry.
@@ -360,8 +388,8 @@ async fn forward(
     publisher: &mut Publisher,
     started: Instant,
     finish: &mut watch::Receiver<bool>,
+    link: &mut reconnect::Attempt,
 ) -> Result<()> {
-    static CONNECTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
     let connected = Instant::now();
     let mut probes = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(1),
@@ -369,7 +397,7 @@ async fn forward(
     );
     probes.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut key_wait_ms = 0;
-    let connection = CONNECTION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let connection = link.id;
     let (mut headers, mut rx) = feed.subscribe();
     let mut base = None;
     let origin_clock = crate::monitor::origin();
@@ -468,6 +496,7 @@ async fn forward(
                         gap=issue;
                     }
                     if first {
+                        link.published();
                         quality.backoff.reset();
                     }
                     let skipped_before=quality.skipped_frames;

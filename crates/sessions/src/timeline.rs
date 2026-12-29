@@ -42,6 +42,8 @@ pub enum Outcome {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Interruption {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator_connection: Option<i64>,
     #[serde(default)]
     pub cause: Option<orange_program::viewing::LinkFault>,
     #[serde(default)]
@@ -149,16 +151,19 @@ impl Timeline {
                 params![session, id, m.minute, serde_json::to_string(m)?],
             )?;
         }
+        let manual = e
+            .note
+            .as_ref()
+            .filter(|(kind, _)| kind == "manual_reconnect")
+            .and_then(|(_, n)| n.parse::<i64>().ok())
+            .filter(|n| *n > 0);
         match e.state.as_deref() {
-            Some("retrying") => {
+            Some(state) if state == "retrying" || manual.is_some() => {
                 if self.outage.is_none() {
                     self.episode += 1;
                     self.outage = Some(Interruption {
-                        cause: e
-                            .note
-                            .as_ref()
-                            .filter(|(kind, _)| kind == "output_error")
-                            .map(|(_, code)| orange_program::viewing::LinkFault::from_code(code)),
+                        operator_connection: manual,
+                        cause: None,
                         connect_ms: None,
                         keyframe_wait_ms: None,
                         start_ms: e.elapsed,
@@ -168,7 +173,16 @@ impl Timeline {
                         outcome: Outcome::Unconfirmed,
                     });
                 }
-                self.outage.as_mut().unwrap().retries += 1;
+                if state == "retrying" {
+                    let gap = self.outage.as_mut().unwrap();
+                    gap.retries += 1;
+                    if gap.cause.is_none()
+                        && let Some((kind, code)) = &e.note
+                        && kind == "output_error"
+                    {
+                        gap.cause = Some(orange_program::viewing::LinkFault::from_code(code));
+                    }
+                }
                 self.persist(tx, session, id)?;
             }
             Some("sending") if e.bytes.is_some_and(|b| b > 0) => {
@@ -321,10 +335,57 @@ mod tests {
         assert_eq!(minutes[1].media_bytes, 50);
     }
     #[test]
+    fn planned_reconnect_records_a_gap_and_counts_only_real_failures_as_retries() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE broadcast_targets(session TEXT,id TEXT,PRIMARY KEY(session,id));
+            INSERT INTO broadcast_targets VALUES('room','private');",
+        )
+        .unwrap();
+        db.execute_batch(SCHEMA).unwrap();
+        let tx = db.transaction().unwrap();
+        let mut log = Timeline::default();
+        let mut send = |at, state, bytes, number| {
+            let entry=Entry::from_signal(&json!({"state":state,"destination":"private","media_bytes":bytes,"manual_reconnect":number}),at).unwrap();
+            log.observe(&tx, "room", "private", &entry, bytes).unwrap();
+        };
+        send(1, "sending", 20, None::<i64>);
+        send(120, "connecting", 0, Some(4));
+        send(140, "connecting", 0, None);
+        send(145, "waiting_keyframe", 0, None);
+        send(200, "sending", 16, None);
+        send(300, "connecting", 0, Some(8));
+        send(500, "retrying", 0, None);
+        send(1000, "sending", 22, None);
+        let mut gaps = vec![];
+        each::<Interruption>(&tx, GAPS, "room", "private", |g| {
+            gaps.push(g);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(gaps.len(), 2);
+        for (gap, (number, start, end, retries)) in
+            gaps.iter().zip([(4, 120, 200, 0), (8, 300, 1000, 1)])
+        {
+            assert_eq!(
+                (
+                    gap.operator_connection,
+                    gap.start_ms,
+                    gap.end_ms,
+                    gap.retries
+                ),
+                (Some(number), start, Some(end), retries)
+            );
+            assert!(gap.was_sending && gap.outcome == Outcome::Resumed);
+        }
+    }
+
+    #[test]
     fn historical_reports_without_peer_metrics_remain_loadable() {
         let previous:Interruption=serde_json::from_value(json!({"start_ms":400,"end_ms":null,"retries":2,"was_sending":true,"outcome":"unconfirmed"})).unwrap();
         assert!(
-            previous.cause.is_none()
+            previous.operator_connection.is_none()
+                && previous.cause.is_none()
                 && previous.connect_ms.is_none()
                 && previous.keyframe_wait_ms.is_none()
         );

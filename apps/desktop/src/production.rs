@@ -139,6 +139,7 @@ pub(crate) struct Panel {
     parked: Vec<Destination>,
     defer_publish: bool,
     publication: publication::Desk,
+    reconnect: dashboard::reconnect::Panel,
     #[cfg(windows)]
     saved_targets: saved_targets::Local,
     review: Option<Review>,
@@ -301,6 +302,7 @@ impl Panel {
             parked: vec![],
             defer_publish: false,
             publication: Default::default(),
+            reconnect: Default::default(),
             #[cfg(windows)]
             saved_targets: Default::default(),
             active: None,
@@ -1386,6 +1388,19 @@ impl Panel {
                             );
                         }
                     });
+                    let current = d["reconnect_for"]
+                        .as_i64()
+                        .filter(|n| d["connection"] == *n && d["enabled"] == true && d["state"] == "sending");
+                    if let Some(connection) = self.reconnect.show(
+                        ui,
+                        s["session_id"].as_str(),
+                        row.id,
+                        number,
+                        current,
+                        fresh && !self.ending && !run.stopping() && s["source"] == "publishing",
+                    ) {
+                        run.send(json!({"command":"reconnect_output","id":row.id,"connection":connection}));
+                    }
                     #[cfg(any(windows, target_os = "macos"))]
                     if let Some(session) = s["session_id"].as_str()
                         && let Some(check) = self.observations.show(
