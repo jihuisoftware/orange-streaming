@@ -46,11 +46,13 @@ async fn inspect(c: &Client, url: &str, key: &str, op: &Value) -> Report {
 }
 
 pub(super) async fn verify(dsn: &str) {
-    let owner = admin(dsn, "Series A");
-    let other = admin(dsn, "Series B");
+    let previous = std::env::var_os("ORANGE_TEST_PRIOR_SERIES");
+    let initial = || previous.as_ref().map(Command::new).unwrap_or_else(server);
+    let owner = bootstrap(dsn, "Series A", initial());
+    let other = bootstrap(dsn, "Series B", initial());
     let admin = owner["token"].as_str().unwrap();
     let outsider = other["token"].as_str().unwrap();
-    let (_service, url) = start(dsn);
+    let (_service, url) = start_with(dsn, initial());
     let url = url.as_str();
     let c = &Client::builder().no_proxy().build().unwrap();
     let team = ok(c, url, admin, json!({"operation":"workspace"})).await["id"]
@@ -224,9 +226,23 @@ pub(super) async fn verify(dsn: &str) {
         "draft":{"title":"New version","opening":"changed","rundown":{}}}}),
     )
     .await;
+    let schema = || async {
+        db.query_one("SELECT max(version) FROM os_schema", &[])
+            .await
+            .unwrap()
+            .get::<_, i32>(0)
+    };
+    let prior = schema().await;
+    if previous.is_some() {
+        assert_eq!(prior, 25);
+    }
     drop(_service);
     let (_restarted, endpoint) = start(dsn);
     let url = endpoint.as_str();
+    assert_eq!(
+        schema().await as usize,
+        orange_program::team::DATABASE_SCHEMA
+    );
     let replay = ok(c, url, key, book.clone()).await;
     assert_eq!(replay["ids"], receipt["ids"]);
     assert_eq!(replay["replayed"], true);
@@ -278,6 +294,158 @@ pub(super) async fn verify(dsn: &str) {
         "queued_after_cancel":3,"monthly_prior_fen":[0,10,0,10],"warning_count":2,
         "rolled_back":["budget","last_target_conflict"],"viewer_denied":true,"cross_team_hidden":true,
         "capacity_detected":true,"restarted":true,"frozen":frozen,"max_batch":many.len(),"max_batch_ms":elapsed,"final_rows":35})
+    );
+    let page = |kind: &str, id: &Value| json!({"operation":"browse_calendar","room":room,"page":{"kind":kind,"id":id}});
+    let change = |n: usize, expected: i64, start: i64| json!({"operation":"reschedule","id":ids[n],"expected":expected,"start":start});
+    let original = times[0];
+    let proposed = original + 900;
+    let first = change(0, 0, proposed);
+    assert_eq!(
+        call(c, url, viewer, first.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(c, url, outsider, first.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(c, url, outsider, page("exact", &ids[0])).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(c, url, outsider, page("series", &ids[0])).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(c, url, key, change(1, 0, proposed)).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(c, url, key, change(0, 0, times[2])).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(c, url, key, change(0, 0, 0)).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let target = boundary + 4 * 86400;
+    ok(c, url, admin, policy(3, true)).await;
+    assert_eq!(
+        call(c, url, key, change(0, 0, target)).await.0,
+        StatusCode::PAYMENT_REQUIRED
+    );
+    let inspect_time = || async {
+        let row=db.query_one("SELECT s.starts,s.ends,s.requested_start,s.time_revision,w.starts,r.programme_fen_hour
+            FROM os_schedules s JOIN os_alert_watch w ON w.schedule=s.id JOIN os_show_rates r ON r.schedule=s.id WHERE s.id=$1",
+            &[&ids[0].as_i64().unwrap()]).await.unwrap();
+        [
+            row.get::<_, i64>(0),
+            row.get(1),
+            row.get(2),
+            row.get(3),
+            row.get(4),
+            row.get(5),
+        ]
+    };
+    assert_eq!(
+        inspect_time().await,
+        [original, original + 3600, original, 0, original, 8]
+    );
+    // Two edits to the same revision compete. The new window overlaps its
+    // own original reservation, with team capacity restricted to one.
+    let (a, b) = tokio::join!(
+        call(c, url, key, first.clone()),
+        call(c, url, admin, change(0, 0, original + 1800))
+    );
+    assert!(matches!(
+        (a.0, b.0),
+        (StatusCode::OK, StatusCode::CONFLICT) | (StatusCode::CONFLICT, StatusCode::OK)
+    ));
+    let (winner, retry) = if a.0 == StatusCode::OK {
+        (proposed, first.clone())
+    } else {
+        (original + 1800, change(0, 0, original + 1800))
+    };
+    assert_eq!(ok(c, url, key, retry).await["time_revision"], 1);
+    assert_eq!(
+        inspect_time().await,
+        [winner, winner + 3600, original, 1, winner, 8]
+    );
+    ok(c, url, key, change(0, 1, original)).await;
+    assert_eq!(call(c, url, key, first).await.0, StatusCode::CONFLICT);
+    ok(c, url, admin, policy(4, false)).await;
+    let moved = ok(c, url, key, change(0, 2, target)).await;
+    assert_eq!(moved["time_revision"], 3);
+    assert_eq!(moved["series_number"], 1);
+    assert_eq!(moved["revision"], 1);
+    assert_eq!(moved["preferred_model"], "demo:3b");
+    assert!(moved["budget_warning"].is_string());
+    assert_eq!(
+        inspect_time().await,
+        [target, target + 3600, original, 3, target, 8]
+    );
+    for request in [
+        json!({"operation":"stop_booking","id":ids[0]}),
+        json!({"operation":"stop_booking","id":ids[0],"expected":0}),
+    ] {
+        assert_eq!(call(c, url, key, request).await.0, StatusCode::CONFLICT);
+    }
+    assert_eq!(ok(c, url, key, book).await["ids"], receipt["ids"]);
+    let related = ok(c, url, viewer, page("series", &ids[1])).await;
+    assert!(!related.to_string().contains("series-ffff"));
+    let siblings = related["shows"].as_array().unwrap();
+    assert_eq!(
+        siblings.iter().map(|s| s["id"].clone()).collect::<Vec<_>>(),
+        *ids
+    );
+    assert_eq!(siblings[0]["starts"], target);
+    assert_eq!(siblings[1]["state"], "cancelled");
+    assert_eq!(siblings[2]["starts"], times[2]);
+    let moves: i64 = db
+        .query_one(
+            "SELECT count(*) FROM os_events WHERE team=$1 AND action='show_rescheduled'",
+            &[&team],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(moves, 3);
+    assert_eq!(counts(&db, team).await, [35; 3]);
+    ok(
+        c,
+        url,
+        key,
+        json!({"operation":"stop_booking","id":ids[0],"expected":3}),
+    )
+    .await;
+    db.execute("INSERT INTO os_schedules(team,room,route,creator,request_id,requested_start,starts,ends,revision,draft,state)
+        SELECT team,id,$2,created_by,'old-'||n,1,1,2,revision,jsonb_build_object('title',title),'cancelled'
+        FROM os_rooms CROSS JOIN generate_series(1,205)n WHERE id=$1",&[&room,&route]).await.unwrap();
+    let home = ok(c, url, viewer, json!({"operation":"calendar","room":room})).await;
+    assert_eq!(home["shows"].as_array().unwrap().len(), 200);
+    let mut before = Value::Null;
+    let mut seen = vec![];
+    let mut pages = vec![];
+    loop {
+        let result=ok(c,url,viewer,json!({"operation":"browse_calendar","room":room,"page":{"kind":"recent","before":before}})).await;
+        let list = result["shows"].as_array().unwrap();
+        pages.push(list.len());
+        seen.extend(list.iter().map(|s| s["id"].as_i64().unwrap()));
+        if result["more"] == false {
+            break;
+        }
+        before = list.last().unwrap()["id"].clone();
+    }
+    assert_eq!(pages, [50, 50, 50, 50, 40]);
+    assert!(seen.windows(2).all(|w| w[0] > w[1]));
+    let exact = ok(c, url, viewer, page("exact", &json!(seen[202]))).await;
+    assert_eq!(exact["shows"].as_array().unwrap().len(), 1);
+    assert_eq!(exact["shows"][0]["id"], seen[202]);
+    eprintln!(
+        "Retime evidence {}",
+        json!({"prior":prior,"schema":schema().await,"pages":pages,"total":seen.len(),
+        "moves":moves,"same_id":true,"frozen_rate":8,"preserved_request":true,"conflict_rollback":true,
+        "budget_rollback":true,"watch_aligned":true,"stale_cancel_rejected":true,"concurrent_winners":1,"related":siblings.len()})
     );
     drop(db);
     poll.await.unwrap().unwrap();

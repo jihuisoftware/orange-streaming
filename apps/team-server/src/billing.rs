@@ -81,6 +81,26 @@ pub async fn reserve(
     let (p, _) = policy(tx, team).await?;
     tx.execute("INSERT INTO os_show_rates(schedule,programme_fen_hour,output_fen_hour,model_fen_call,calls_per_show,output_count)
         VALUES($1,$2,$3,$4,$5,$6)",&[&show,&p.programme_fen_hour,&p.output_fen_hour,&p.model_fen_call,&p.calls_per_show,&(outputs as i32)]).await.map_err(|_|DB)?;
+    check_budget(tx, team, show, &p).await
+}
+
+/// Recheck the new start month against current team limits. The reservation
+/// itself still uses the rate snapshot taken at the original booking.
+pub(super) async fn moved_budget(
+    tx: &Transaction<'_>,
+    team: i64,
+    show: i64,
+) -> Api<Option<String>> {
+    let (p, _) = policy(tx, team).await?;
+    check_budget(tx, team, show, &p).await
+}
+
+async fn check_budget(
+    tx: &Transaction<'_>,
+    team: i64,
+    show: i64,
+    p: &Policy,
+) -> Api<Option<String>> {
     if p.budget_fen > 0 {
         let committed: i64 = tx
             .query_one(

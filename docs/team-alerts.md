@@ -4,7 +4,7 @@ Orange Streaming 0.2.165 adds persistent operational alerts to the team workspac
 
 ## Deployment
 
-**Back up PostgreSQL and the private route configuration before upgrading.** The first new team service or supervisor process that connects applies [migration 25](../apps/team-server/src/alerts.sql). Schedule an off-air window, stop the older services and workers and deploy matching binaries. A binary supporting only schema 24 cannot start on a database already upgraded to schema 25. To roll back, restore the pre-upgrade backup and its matching software. Local Windows rooms and the independent studio use separate storage.
+The current [rescheduling preview](rescheduling.md) applies migration 26 after the [alert migration](../apps/team-server/src/alerts.sql). Back up PostgreSQL and route files before connecting the new service or nodes. Schedule an off-air window, stop older processes and deploy matching binaries. Rollback requires restoring the earlier backup and matching software. Independent broadcasts and Windows rooms use separate local storage.
 
 The migration enrolls existing live and future schedules. It does not reconstruct past alerts for shows that finished before the upgrade. New schedules enter the watch list in the booking transaction. A running HTTP service is needed for ongoing observation. Starting a worker alone does not start the sampler.
 

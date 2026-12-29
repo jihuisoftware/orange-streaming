@@ -79,6 +79,15 @@ pub(crate) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         "draft":{"title":"New silent room","opening":"","rundown":{}}}}),
     )
     .await;
+    let moved = ok(
+        c,
+        &url,
+        &f.token,
+        json!({"operation":"reschedule","id":ids[2],"expected":0,"start":when+24}),
+    )
+    .await;
+    assert_eq!(moved["id"], ids[2]);
+    assert_eq!(moved["ends"], when + 34);
     drop(api);
     let (_restored, url) = start(dsn);
     assert_eq!(ok(c, &url, &f.token, op).await["ids"], batch["ids"]);
@@ -89,7 +98,20 @@ pub(crate) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
         let live = wait_state(c, &url, &f, &ids[i], "sending").await;
         assert_eq!(live["revision"], 1);
         assert_eq!(live["title"], "冻结节目1");
-        assert_eq!(live["starts"], when + 10 * i as i64);
+        assert_eq!(live["starts"], if i == 0 { when } else { when + 24 });
+        assert!(now() >= live["starts"].as_i64().unwrap());
+        assert_eq!(call(c,&url,&f.token,json!({"operation":"reschedule","id":ids[i],"expected":live["time_revision"],"start":when+180})).await.0,StatusCode::CONFLICT);
+        assert_eq!(
+            call(
+                c,
+                &url,
+                &f.token,
+                json!({"operation":"stop_booking","id":ids[i],"expected":live["time_revision"]})
+            )
+            .await
+            .0,
+            StatusCode::CONFLICT
+        );
         wait_outputs(c, &url, &f, &ids[i], None).await;
         let finished = wait_state(c, &url, &f, &ids[i], "ended").await;
         assert_eq!(finished["attempts"], 1);
@@ -111,6 +133,6 @@ pub(crate) async fn verify(dsn: &str, tools: &Path, dir: &Path) {
     eprintln!(
         "Series playout evidence {}",
         json!({"workers":2,"physical_hosts":1,"duration_secs":10,
-        "restarted":true,"cancelled_attempts":cancelled["attempts"],"aired":results})
+        "restarted":true,"shifted_seconds":4,"stale_live_cancel_rejected":true,"cancelled_attempts":cancelled["attempts"],"aired":results})
     );
 }

@@ -132,7 +132,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             .get::<_, i32>(0)
     };
     let prior = version().await;
-    assert!((24..=25).contains(&prior));
+    assert!((24..=orange_program::team::DATABASE_SCHEMA as i32).contains(&prior));
     let route: i64 = db
         .query_one(
             "INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
@@ -156,7 +156,10 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     let past = seed("past", now() - 200, now() - 80, "failed").await;
     let late = seed("late", now() - 20, now() + 165, "queued").await;
     let (_service, api) = start(dsn);
-    assert_eq!(version().await, 25);
+    assert_eq!(
+        version().await as usize,
+        orange_program::team::DATABASE_SCHEMA
+    );
     let url = api.as_str();
     assert_eq!(
         ok(c, url, token, json!({"operation":"workspace"})).await["rooms"][0]["id"],
@@ -732,7 +735,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     );
     eprintln!(
         "Team alert evidence {}",
-        json!({"from":prior,"to":25,"healthy_frames":images.len(),"healthy_samples":samples.len(),
+        json!({"from":prior,"to":orange_program::team::DATABASE_SCHEMA,"healthy_frames":images.len(),"healthy_samples":samples.len(),
         "healthy_connection_kept":true,"two_occurrences":true,"ack_audits":audits,"first_recovered":true,"second_ended":true,
         "missed":true,"late":true,"service_restarted":true,"another_service":true,"redacted":true,
         "cross_team_refused":true,"viewer_read_only":true,"revoked":true,"pages":pages,"unique_entries":seen.len(),"stale_report_held":true,"seeded_terminal_rows":131,"replacement_seen":true})

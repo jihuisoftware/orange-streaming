@@ -180,6 +180,17 @@ async fn call_with(client: &Client, url: &Url, token: &str, op: Action) -> Resul
             {
                 "请核对团队服务版本、场次间隔、已保存的节目内容和模型设置。每场须在未来 366 天内开始"
             }
+            StatusCode::CONFLICT
+                if matches!(op, Action::Reschedule { .. } | Action::StopBooking { .. }) =>
+            {
+                "场次已变化或新时段冲突，请刷新排期后核对房间、线路和并发上限"
+            }
+            StatusCode::UNPROCESSABLE_ENTITY if matches!(op, Action::Reschedule { .. }) => {
+                "新时间必须是未来 366 天内的有效时间"
+            }
+            StatusCode::NOT_FOUND if matches!(op, Action::BrowseCalendar { .. }) => {
+                "本房间没有这个场次或对应批次，仍显示原列表"
+            }
             StatusCode::CONFLICT if matches!(op, Action::CheckBooking { .. }) => {
                 "房间版本已变化，请刷新房间后重新检查"
             }
@@ -585,12 +596,18 @@ impl Panel {
             }
             Ok(Reply::Booking(show)) => {
                 self.schedule.ack();
-                self.status = format!("场次 #{} · {}", show.id, calendar::state(&show.state));
+                self.status = format!(
+                    "场次 #{} · {} · {}",
+                    show.id,
+                    calendar::state(&show.state),
+                    calendar::local_time(show.starts)
+                );
                 if let Some(warning) = show.budget_warning {
                     self.status.push_str(" · ");
                     self.status.push_str(&warning);
                 }
-                self.send(ctx, Action::Calendar { room: show.room });
+                let refresh = self.schedule.refresh(show.room);
+                self.send(ctx, refresh);
             }
         }
     }

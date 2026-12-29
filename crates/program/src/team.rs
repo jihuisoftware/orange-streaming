@@ -20,7 +20,7 @@ pub const PUBLISH_LEASE_MS: u64 = 6000;
 
 /// Also sizes the server's migration array, so a new migration requires
 /// the node package to declare the same database revision.
-pub const DATABASE_SCHEMA: usize = 25;
+pub const DATABASE_SCHEMA: usize = 26;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -287,6 +287,15 @@ pub enum Action {
         revision: i64,
         drain: bool,
     },
+    BrowseCalendar {
+        room: i64,
+        page: SchedulePage,
+    },
+    Reschedule {
+        id: i64,
+        expected: i64,
+        start: i64,
+    },
     CheckSeries {
         plan: series::Plan,
     },
@@ -299,6 +308,8 @@ pub enum Action {
     },
     StopBooking {
         id: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<i64>,
     },
     Workspace,
     Room {
@@ -338,6 +349,7 @@ impl Action {
             | Self::Room { .. }
             | Self::Events { .. }
             | Self::Calendar { .. }
+            | Self::BrowseCalendar { .. }
             | Self::AnswerHistory { .. }
             | Self::Runs { .. } => Role::Viewer,
             Self::CreateRoom { .. }
@@ -355,6 +367,7 @@ impl Action {
             | Self::Audience { .. }
             | Self::UpdateRoom { .. }
             | Self::Book { .. }
+            | Self::Reschedule { .. }
             | Self::StopBooking { .. } => Role::Operator,
             Self::SetUsagePolicy { .. }
             | Self::TransferOptions { .. }
@@ -383,6 +396,7 @@ impl Action {
                 | Self::ChangeMember { .. }
                 | Self::Book { .. }
                 | Self::BookSeries { .. }
+                | Self::Reschedule { .. }
                 | Self::StopBooking { .. }
                 | Self::SetCapacity { .. }
                 | Self::SetNodeDrain { .. }
@@ -705,6 +719,10 @@ pub struct Preview {
 pub const PREVIEW_FRESH_MS: u64 = 3000;
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Show {
+    #[serde(default)]
+    pub time_revision: Option<i64>,
+    #[serde(default)]
+    pub series_number: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<transfer::Receipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -741,8 +759,22 @@ pub struct Show {
     pub attempts: i32,
     pub sent: bool,
 }
+/// Stable ID ordering keeps paging independent of rescheduling and clock changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SchedulePage {
+    Home,
+    Recent { before: Option<i64> },
+    Exact { id: i64 },
+    Series { id: i64 },
+}
+
 #[derive(Deserialize, Serialize)]
 pub struct Calendar {
+    #[serde(default)]
+    pub page: Option<SchedulePage>,
+    #[serde(default)]
+    pub more: bool,
     pub room: i64,
     #[serde(default)]
     pub nodes: Vec<NodeRoute>,

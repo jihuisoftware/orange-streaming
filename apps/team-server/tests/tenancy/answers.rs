@@ -254,7 +254,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     }
     eprintln!(
         "Model archive evidence {}",
-        json!({"schema":25,"model_calls":usage,"turns":turns,"withdrawal_blocked":true,"approved":1,"auto_cancelled":1,"outputs":outputs,
+        json!({"schema":orange_program::team::DATABASE_SCHEMA,"model_calls":usage,"turns":turns,"withdrawal_blocked":true,"approved":1,"auto_cancelled":1,"outputs":outputs,
         "after_cleanup":true,"connections_kept":true,"progress":[rows[1]["progress"],rows[0]["progress"]],"redacted":true})
     );
     drop(db);

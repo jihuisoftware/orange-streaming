@@ -382,3 +382,123 @@ fn calendar_checks_every_start_and_retries_the_same_confirmed_series() {
             .any(|t| t == "重复排期" || t == "检查全部场次")
     );
 }
+
+#[test]
+fn calendar_finds_old_shows_and_fences_retime_and_cancel_buttons() {
+    let room: Room = serde_json::from_value(
+        json!({"id":7,"revision":9,"draft":{"title":"Latest","opening":"","rundown":{}}}),
+    )
+    .unwrap();
+    let date = Local::now()
+        .date_naive()
+        .succ_opt()
+        .unwrap()
+        .and_hms_opt(12, 30, 0)
+        .unwrap();
+    let start = Local
+        .from_local_datetime(&date)
+        .single()
+        .unwrap()
+        .timestamp();
+    let shown = |revision: i64, attempts: i32| {
+        serde_json::from_value::<Calendar>(json!({
+            "room":7,"page":{"kind":"recent","before":140},"more":true,"capacity":2,"routes":[],
+            "shows":[{"id":91,"room":7,"route":11,"runner":"","revision":3,"title":"Frozen",
+                "starts":start,"ends":start+3600,"starts_utc":"","ends_utc":"","state":"queued",
+                "attempts":attempts,"sent":false,"time_revision":revision,"series_number":2}]
+        }))
+        .unwrap()
+    };
+    let mut e = Editor::default();
+    e.apply(shown(2, 0));
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let label = "调整开播时间…";
+    let visible = |e: &mut Editor, role: Role, target: &str| {
+        frame(&ctx, e, &room, role, vec![])
+            .0
+            .iter()
+            .any(|(s, _)| s == target)
+    };
+    assert!(!visible(&mut e, Role::Viewer, label));
+    assert!(matches!(
+        act_as(&ctx, &mut e, &room, Role::Viewer, "查看同批次"),
+        Some(Action::BrowseCalendar {
+            room: 7,
+            page: SchedulePage::Series { id: 91 }
+        })
+    ));
+    assert!(matches!(
+        click(&ctx, &mut e, &room, "更早 50 场"),
+        Action::BrowseCalendar {
+            page: SchedulePage::Recent { before: Some(91) },
+            ..
+        }
+    ));
+    assert!(act(&ctx, &mut e, &room, "场次编号").is_none());
+    frame(
+        &ctx,
+        &mut e,
+        &room,
+        Role::Operator,
+        vec![egui::Event::Text("91".into())],
+    );
+    assert!(matches!(
+        click(&ctx, &mut e, &room, "查找场次"),
+        Action::BrowseCalendar {
+            page: SchedulePage::Exact { id: 91 },
+            ..
+        }
+    ));
+    assert!(act(&ctx, &mut e, &room, label).is_none());
+    assert!(!visible(&mut e, Role::Operator, "确认本场改期"));
+    let original = date.format("%Y-%m-%d %H:%M:%S").to_string();
+    assert!(act(&ctx, &mut e, &room, &original).is_none());
+    let selected = date + chrono::Duration::minutes(10);
+    let text = selected.format("%Y-%m-%d %H:%M:%S").to_string();
+    frame(
+        &ctx,
+        &mut e,
+        &room,
+        Role::Operator,
+        vec![
+            egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            },
+            egui::Event::Paste(text),
+        ],
+    );
+    let Action::Reschedule {
+        id,
+        expected,
+        start: new,
+    } = click(&ctx, &mut e, &room, "确认本场改期")
+    else {
+        panic!()
+    };
+    assert_eq!((id, expected, new), (91, 2, start + 600));
+    e.apply(shown(3, 0));
+    assert!(!visible(&mut e, Role::Operator, "确认本场改期"));
+    assert!(act(&ctx, &mut e, &room, "取消排期").is_none());
+    assert!(matches!(
+        click(&ctx, &mut e, &room, "确认取消排期或停止播出"),
+        Action::StopBooking {
+            id: 91,
+            expected: Some(3)
+        }
+    ));
+    e.apply(shown(3, 1));
+    assert!(!visible(&mut e, Role::Operator, label));
+    assert!(!visible(&mut e, Role::Operator, "确认取消排期或停止播出"));
+    assert!(matches!(
+        e.refresh(7),
+        Action::BrowseCalendar {
+            page: SchedulePage::Recent { before: Some(140) },
+            ..
+        }
+    ));
+}

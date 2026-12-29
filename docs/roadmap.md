@@ -348,6 +348,8 @@
 
 **Team scheduling** · [Reserve daily or weekly shows](booking-series.md) in one transaction. The operator can inspect conflicts and monthly totals across all dates. Nodes receive independent, frozen shows that can be cancelled separately.
 
+**Team calendar** · [Browse earlier bookings and reschedule an unclaimed show](rescheduling.md). The service preserves frozen content and rates while moving the reservation and alert watch together. A change of start time invalidates older edits.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

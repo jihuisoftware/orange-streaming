@@ -132,18 +132,30 @@ pub(super) async fn check_window(
     start: i64,
     end: i64,
 ) -> Api<Window> {
+    occupancy(tx, team, source.room.id, &source.targets, start, end, None).await
+}
+
+pub(super) async fn occupancy(
+    tx: &Transaction<'_>,
+    team: i64,
+    room: i64,
+    targets: &[String],
+    start: i64,
+    end: i64,
+    except: Option<i64>,
+) -> Api<Window> {
     // A shared destination can be occupied in another team. Expose only
     // the conflict flag, never the other team, booking or target identifier.
     let overlap=tx.query_one("SELECT coalesce(bool_or(s.room=$1),false),coalesce(bool_or(r.targets && $4),false)
         FROM os_schedules s JOIN os_routes r ON r.id=s.route
-        WHERE s.state IN ('queued','starting','sending','stopping') AND s.starts<$2 AND s.ends>$3 AND (s.room=$1 OR r.targets && $4)",
-        &[&source.room.id,&end,&start,&source.targets]).await.map_err(|_|DB)?;
+        WHERE s.state IN ('queued','starting','sending','stopping') AND s.id IS DISTINCT FROM $5 AND s.starts<$2 AND s.ends>$3 AND (s.room=$1 OR r.targets && $4)",
+        &[&room,&end,&start,&targets,&except]).await.map_err(|_|DB)?;
     let capacity: i32 = tx
         .query_one("SELECT parallel_limit FROM os_teams WHERE id=$1", &[&team])
         .await
         .map_err(|_| DB)?
         .get(0);
-    let peak = peak(tx, team, start, end).await?;
+    let peak = peak(tx, team, start, end, except).await?;
     let mut issues = Vec::new();
     if overlap.get::<_, bool>(0) {
         issues.push(Issue::RoomConflict);

@@ -50,6 +50,21 @@ pub(crate) async fn inspect(tx: &Transaction<'_>, team: i64, plan: Plan) -> Api<
     Ok(Report { plan, first, later })
 }
 
+pub(super) fn keys(key: &str) -> Vec<String> {
+    (1..=LIMIT)
+        .map(|n| format!("series-{key}-{n:02}"))
+        .collect()
+}
+
+pub(super) fn member(request: &str) -> Option<(&str, u8)> {
+    let (key, ordinal) = request.strip_prefix("series-")?.split_once('-')?;
+    if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) || ordinal.len() != 2 {
+        return None;
+    }
+    let n = ordinal.parse::<u8>().ok()?;
+    (n > 0 && usize::from(n) <= LIMIT).then_some((key, n))
+}
+
 pub(crate) async fn book(
     tx: &Transaction<'_>,
     team: i64,
@@ -62,9 +77,7 @@ pub(crate) async fn book(
     }
     // Single-show keys are exactly 32 hex digits. Look up every possible
     // ordinal, including the tail of a longer, previously committed batch.
-    let keys: Vec<_> = (1..=LIMIT)
-        .map(|n| format!("series-{key}-{n:02}"))
-        .collect();
+    let keys = keys(key);
     let saved = tx
         .query(
             "SELECT id,room,route,revision,requested_start,ends-starts,preferred_model,request_id

@@ -1,5 +1,7 @@
 pub(crate) mod dispatch;
 pub(crate) mod preflight;
+pub(crate) mod retime;
+use orange_program::team::SchedulePage;
 pub(crate) mod series;
 pub(crate) mod transfer;
 pub(crate) mod versions;
@@ -101,9 +103,11 @@ const SELECT_SHOW:&str="SELECT id,room,route,revision,draft->>'title',starts,end
            CASE WHEN preferred_model IS NOT NULL AND state IN ('starting','sending') THEN
              os_model_state(route,node,runner,preferred_model,floor(extract(epoch FROM clock_timestamp()))::bigint) END,
            (SELECT h.receipt::text FROM os_transfer_receipts h WHERE h.team=os_schedules.team AND h.schedule=os_schedules.id ORDER BY h.id DESC LIMIT 1)
-           FROM os_schedules";
+           ,time_revision,request_id FROM os_schedules";
 fn show(row: Row) -> Api<Show> {
     Ok(Show {
+        time_revision: Some(row.get(23)),
+        series_number: series::member(row.get(24)).map(|(_, number)| number),
         transfer: row
             .get::<_, Option<&str>>(22)
             .map(serde_json::from_str)
@@ -145,6 +149,15 @@ pub(crate) async fn one(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Show> {
         .ok_or(StatusCode::NOT_FOUND)
 }
 pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calendar> {
+    browse(tx, team, room, SchedulePage::Home).await
+}
+
+pub async fn browse(
+    tx: &Transaction<'_>,
+    team: i64,
+    room: i64,
+    page: SchedulePage,
+) -> Api<Calendar> {
     let row=tx.query_opt("SELECT t.parallel_limit FROM os_rooms r JOIN os_teams t ON t.id=r.team WHERE r.team=$1 AND r.id=$2",&[&team,&room]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
     let routes = tx
         .query(
@@ -165,17 +178,39 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
             actor_digest: r.get(3),
         }))
         .collect::<Api<_>>()?;
-    let sql=format!("{SELECT_SHOW} WHERE team=$1 AND room=$2 ORDER BY
+    let sql = format!("{SELECT_SHOW} WHERE team=$1 AND room=$2");
+    let mut rows=match page{
+        SchedulePage::Home=>tx.query(&format!("{sql} ORDER BY
         (state IN ('queued','starting','sending','stopping') AND ends>floor(extract(epoch from clock_timestamp()))) DESC,
-        CASE WHEN ends>floor(extract(epoch from clock_timestamp())) THEN starts END ASC, starts DESC,id DESC LIMIT 200");
-    let shows = tx
-        .query(&sql, &[&team, &room])
-        .await
-        .map_err(|_| DB)?
-        .into_iter()
-        .map(show)
-        .collect::<Api<Vec<_>>>()?;
+        CASE WHEN ends>floor(extract(epoch from clock_timestamp())) THEN starts END ASC, starts DESC,id DESC LIMIT 200"),&[&team,&room]).await,
+        SchedulePage::Recent{before}=>{
+            if before.is_some_and(|v|v<=0){return Err(BAD);}
+            tx.query(&format!("{sql} AND ($3::bigint IS NULL OR id<$3) ORDER BY id DESC LIMIT 51"),&[&team,&room,&before]).await
+        }
+        SchedulePage::Exact{id}=>tx.query(&format!("{sql} AND id=$3"),&[&team,&room,&id]).await,
+        SchedulePage::Series{id}=>{
+            let target=tx.query_opt("SELECT creator,request_id FROM os_schedules WHERE team=$1 AND room=$2 AND id=$3",&[&team,&room,&id]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
+            let (key,_)=series::member(target.get(1)).ok_or(StatusCode::NOT_FOUND)?;
+            let creator:i64=target.get(0);
+            tx.query(&format!("{sql} AND creator=$3 AND request_id=ANY($4) ORDER BY request_id"),&[&team,&room,&creator,&series::keys(key)]).await
+        }
+    }.map_err(|_|DB)?;
+    if rows.is_empty()
+        && matches!(
+            page,
+            SchedulePage::Exact { .. } | SchedulePage::Series { .. }
+        )
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let more = matches!(page, SchedulePage::Recent { .. }) && rows.len() > 50;
+    if more {
+        rows.truncate(50);
+    }
+    let shows = rows.into_iter().map(show).collect::<Api<Vec<_>>>()?;
     Ok(Calendar {
+        page: Some(page),
+        more,
         room,
         nodes: crate::nodes::list(tx, team, room).await?,
         capacity: row.get(0),
@@ -185,13 +220,13 @@ pub async fn calendar(tx: &Transaction<'_>, team: i64, room: i64) -> Api<Calenda
 }
 // Count simultaneous bookings, including tickets that started before the requested window.
 // Group boundary deltas first so ending a show releases its slot at the same second.
-async fn peak(tx: &Transaction<'_>, team: i64, lo: i64, hi: i64) -> Api<i64> {
+async fn peak(tx: &Transaction<'_>, team: i64, lo: i64, hi: i64, except: Option<i64>) -> Api<i64> {
     let row=tx.query_one("WITH slots AS (
         SELECT GREATEST(starts,$2) AS a,LEAST(ends,$3) AS b FROM os_schedules
-        WHERE team=$1 AND ends>$2 AND starts<$3 AND state IN ('queued','starting','sending','stopping')),
+        WHERE team=$1 AND id IS DISTINCT FROM $4 AND ends>$2 AND starts<$3 AND state IN ('queued','starting','sending','stopping')),
         points AS (SELECT a AS t,1 AS d FROM slots UNION ALL SELECT b,-1 FROM slots),
         counts AS (SELECT sum(sum(d)) OVER(ORDER BY t) AS n FROM points GROUP BY t)
-        SELECT coalesce(max(n),0)::bigint FROM counts",&[&team,&lo,&hi]).await.map_err(|_|DB)?;
+        SELECT coalesce(max(n),0)::bigint FROM counts",&[&team,&lo,&hi,&except]).await.map_err(|_|DB)?;
     Ok(row.get(0))
 }
 async fn clock(tx: &Transaction<'_>) -> Api<i64> {
@@ -208,7 +243,7 @@ pub async fn capacity(tx: &Transaction<'_>, team: i64, user: i64, limit: i32) ->
     if !(1..=128).contains(&limit) {
         return Err(BAD);
     }
-    if peak(tx, team, clock(tx).await?, i64::MAX).await? > i64::from(limit) {
+    if peak(tx, team, clock(tx).await?, i64::MAX, None).await? > i64::from(limit) {
         return Err(CONFLICT);
     }
     tx.execute(
@@ -265,11 +300,15 @@ async fn lock_source(
     if prefer_model && source.room.asset.is_none() && source.default_digest.is_none() {
         return Err(BAD);
     }
+    lock_targets(tx, &source.targets).await
+}
+
+async fn lock_targets(tx: &Transaction<'_>, targets: &[String]) -> Api<()> {
     // Only an actual reservation takes destination locks. Re-evaluate
     // conflicts after acquiring every lock, regardless of earlier checks.
     // Series and single bookings can share several destinations across teams.
     // Always acquire those locks in the same order.
-    let mut keys: Vec<_> = source.targets.iter().collect();
+    let mut keys: Vec<_> = targets.iter().collect();
     keys.sort_unstable();
     for key in keys {
         tx.query_one(
@@ -311,7 +350,29 @@ async fn reserve_window(
     audit(tx, team, user, "show_booked", id, &b.revision.to_string()).await?;
     Ok((id, warning))
 }
-pub async fn stop(tx: &Transaction<'_>, team: i64, user: i64, id: i64) -> Api<Show> {
+pub async fn stop(
+    tx: &Transaction<'_>,
+    team: i64,
+    user: i64,
+    id: i64,
+    expected: Option<i64>,
+) -> Api<Show> {
+    // A queued cancellation must never turn into a stop of an active show.
+    // Legacy clients can still stop live shows and cancel unmodified bookings.
+    let state = tx
+        .query_opt(
+            "SELECT state,attempts,time_revision FROM os_schedules
+        WHERE team=$1 AND id=$2 FOR UPDATE",
+            &[&team, &id],
+        )
+        .await
+        .map_err(|_| DB)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let queued = state.get::<_, &str>(0) == "queued" && state.get::<_, i32>(1) == 0;
+    let revision: i64 = state.get(2);
+    if (queued && expected.unwrap_or(0) != revision) || (!queued && expected.is_some()) {
+        return Err(CONFLICT);
+    }
     let affected = tx
         .execute(
             "UPDATE os_schedules SET state=CASE

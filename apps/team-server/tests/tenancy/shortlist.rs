@@ -65,9 +65,9 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap()
         .get(0);
     if previous.is_some() {
-        assert!(matches!(prior, 20..=25));
+        assert!((20..=orange_program::team::DATABASE_SCHEMA as i32).contains(&prior));
     } else {
-        assert_eq!(prior, 25);
+        assert_eq!(prior as usize, orange_program::team::DATABASE_SCHEMA);
     }
     let show:i64=db.query_one("WITH route AS (
         INSERT INTO os_routes(team,room,name,fingerprint,targets,seen_at)
@@ -106,7 +106,7 @@ pub(super) async fn verify(dsn: &str) {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(version, 25);
+    assert_eq!(version as usize, orange_program::team::DATABASE_SCHEMA);
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
     let producer = ok(&c, &url, owner, invite("producer", "operator")).await;
     let op = producer["token"].as_str().unwrap();

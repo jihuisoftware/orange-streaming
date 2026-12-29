@@ -69,6 +69,7 @@ pub async fn open(dsn: &str) -> Result<Pool, Failure> {
         include_str!("answers.sql"),
         include_str!("answer_silence.sql"),
         include_str!("alerts.sql"),
+        include_str!("schedule_time.sql"),
     ];
     let installed = if exists {
         let rows = tx
@@ -370,6 +371,16 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
             crate::nodes::drain(&tx, team, user.id, room, node, revision, drain).await?;
             Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
         }
+        Action::BrowseCalendar { room, page } => {
+            Reply::Calendar(crate::schedule::browse(&tx, team, room, page).await?)
+        }
+        Action::Reschedule {
+            id,
+            expected,
+            start,
+        } => Reply::Booking(
+            crate::schedule::retime::apply(&tx, team, user.id, id, expected, start).await?,
+        ),
         Action::Calendar { room } => {
             Reply::Calendar(crate::schedule::calendar(&tx, team, room).await?)
         }
@@ -398,8 +409,8 @@ pub async fn execute(pool: &Pool, token: &str, op: Action) -> Api<Reply> {
         Action::Book { booking } => {
             Reply::Booking(crate::schedule::book(&tx, team, user.id, booking).await?)
         }
-        Action::StopBooking { id } => {
-            Reply::Booking(crate::schedule::stop(&tx, team, user.id, id).await?)
+        Action::StopBooking { id, expected } => {
+            Reply::Booking(crate::schedule::stop(&tx, team, user.id, id, expected).await?)
         }
         Action::Workspace => {
             let rooms = tx

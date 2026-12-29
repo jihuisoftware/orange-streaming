@@ -3,6 +3,7 @@ mod relocate;
 mod repeat;
 #[cfg(test)]
 mod tests;
+mod timing;
 use chrono::{Local, NaiveDateTime, TimeZone};
 use eframe::egui;
 use orange_program::team::*;
@@ -49,7 +50,8 @@ pub struct Editor {
     edited: bool,
     relocate: relocate::Panel,
     request: Option<Booking>,
-    stop: Option<i64>,
+    stop: Option<(i64, Option<i64>)>,
+    timing: timing::Panel,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -76,6 +78,7 @@ impl Default for Editor {
             relocate: Default::default(),
             request: None,
             stop: None,
+            timing: Default::default(),
         }
     }
 }
@@ -128,7 +131,19 @@ impl Editor {
     pub fn receive_check(&mut self, r: preflight::Report) -> bool {
         self.check.receive(r)
     }
+    pub(super) fn refresh(&self, room: i64) -> Action {
+        match self
+            .calendar
+            .as_ref()
+            .filter(|c| c.room == room)
+            .and_then(|c| c.page)
+        {
+            None | Some(SchedulePage::Home) => Action::Calendar { room },
+            Some(page) => Action::BrowseCalendar { room, page },
+        }
+    }
     pub fn ack(&mut self) {
+        self.timing.close();
         self.check.clear();
         self.repeat = Default::default();
         self.request = None;
@@ -140,8 +155,11 @@ impl Editor {
             self.answers = Default::default();
             self.observations.clear();
             self.last_series = None;
+            self.timing = Default::default();
             self.repeat = Default::default();
         }
+        self.stop = None;
+        self.timing.reconcile(&data);
         self.preview.reconcile(&data.shows);
         self.relocate.reconcile(&data.shows);
         if self
@@ -174,11 +192,14 @@ impl Editor {
         let mut action = None;
         ui.separator();
         if ui.button("查看或刷新开停播排期").clicked() {
-            action = Some(Action::Calendar { room: room.id });
+            action = Some(self.refresh(room.id));
         }
         let Some(cal) = self.calendar.as_ref().filter(|c| c.room == room.id) else {
             return action;
         };
+        if let Some(op) = self.timing.browse(ui, cal, status) {
+            action = Some(op);
+        }
         ui.label(format!("团队并发上限 {} 场", cal.capacity));
         if let Some(receipt) = self.last_series.as_ref().filter(|r| r.room == room.id) {
             repeat::receipt(ui, receipt, cal);
@@ -549,15 +570,25 @@ impl Editor {
                     local_time(s.starts),
                     local_time(s.ends)
                 ));
+                if let Some(op) = self.timing.row(ui, s, role) {
+                    action = Some(op);
+                }
                 if let Some(op) = self.relocate.show(ui, s, role, status) {
                     action = Some(op);
                 }
                 if role != Role::Viewer
                     && matches!(s.state.as_str(), "queued" | "starting" | "sending")
                 {
-                    if self.stop == Some(s.id) {
+                    let expected = if s.state == "queued" && s.attempts == 0 {
+                        s.time_revision
+                    } else {
+                        None
+                    };
+                    if self.timing.editing(s.id) {
+                        self.stop = None;
+                    } else if self.stop == Some((s.id, expected)) {
                         if ui.button("确认取消排期或停止播出").clicked() {
-                            action = Some(Action::StopBooking { id: s.id });
+                            action = Some(Action::StopBooking { id: s.id, expected });
                         }
                         if ui.button("返回").clicked() {
                             self.stop = None;
@@ -570,7 +601,8 @@ impl Editor {
                         })
                         .clicked()
                     {
-                        self.stop = Some(s.id);
+                        self.timing.close();
+                        self.stop = Some((s.id, expected));
                     }
                 }
             });
