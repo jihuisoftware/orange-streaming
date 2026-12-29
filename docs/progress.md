@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.182 unsigned beta
+
+[Source 3a4789b](https://github.com/jihuisoftware/orange-streaming/commit/3a4789b82b212187d075b95ba36de3f20258c428) · [Package and operator guide](windows-beta.md) · [Checks and hashes](evidence/windows-0.2.182.json)
+
+- The per-user MSI adds **Orange Streaming 独立工作台** alongside the rooms and profile manager entries. It starts scene production with output controls visible. The portable build and team ZIP use matching executables. Team schema 26 and existing scene and playlist compatibility requirements remain unchanged.
+- Verified 11 portable files, 11 MSI payload hashes, the embedded installer guard, nine node files and three matching node executables. Compared family and product codes with 0.2.181. Checked all three shortcut records and ran the extracted executable with isolated application data. The previous version's backup restored and a damaged copy was rejected. Installation, registration and upgrade on a Windows account remain separate trials.
+- Independent decoding found 252 frames at 1280 × 720 and 303 frames at 1080 × 1920. Each trial matched nine AV pairs. A timed microphone trial reported two timestamp discontinuities and three skipped frames during concurrent testing. A serial rerun passed at 713 frames per output. Performance under concurrent load remains open.
+- Windows passed 1,116 default Rust tests, 32 additional package and feature cases, 14 Node tests, strict Clippy and formatting. The schema upgrade and maintenance checks used temporary PostgreSQL. Two logical workers on one host played the first and third scheduled shows once each and skipped the cancelled show. Both Mac targets passed cross-target Clippy. [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52633020636) were pending when inspected.
+- Use `target/portable-0.2.182/` or the 0.2.182 files in `target/installer/`. The packages are local unsigned test builds. Public signing, physical devices, real platforms and native Mac delivery remain open.
+
 ## 2026-12-30 · Audience poll runoffs and repeats (0.2.181 development preview)
 
 [Source 9ff7620](https://github.com/jihuisoftware/orange-streaming/commit/9ff7620758ebdc3b0802155211b61dc6fea9b7eb) · [Operator guide](audience-polls.md#break-a-tie-or-repeat-a-question) · [Windows measurements and hashes](evidence/windows-0.2.181-poll-runoffs.json)
