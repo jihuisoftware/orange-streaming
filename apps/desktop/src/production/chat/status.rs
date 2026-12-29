@@ -1,5 +1,6 @@
 //! A read-only channel snapshot is independent of the local send indicator,
 //! manual viewing observations and moderation queue.
+mod watch;
 use eframe::egui;
 use orange_youtube::broadcast::State;
 use std::time::{Duration, Instant};
@@ -56,6 +57,7 @@ impl Queries {
 }
 
 pub(super) struct Check {
+    watch: watch::Watch,
     request: mpsc::Sender<Reply>,
     pending: Option<oneshot::Receiver<(Instant, Report)>>,
     link: Option<i64>,
@@ -66,6 +68,7 @@ pub(super) fn channel() -> (Check, Queries) {
     let (request, rx) = mpsc::channel(1);
     (
         Check {
+            watch: Default::default(),
             request,
             pending: None,
             link: None,
@@ -87,7 +90,10 @@ impl Check {
             .unwrap_or_default()
     }
     pub(super) fn ask(&mut self, link: i64) -> bool {
-        if self.pending.is_some() || self.wait() > 0 {
+        self.ask_at(link, Instant::now())
+    }
+    fn ask_at(&mut self, link: i64, now: Instant) -> bool {
+        if self.pending.is_some() || self.next.is_some_and(|at| at > now) {
             return false;
         }
         let (reply, rx) = oneshot::channel();
@@ -95,14 +101,31 @@ impl Check {
             return false;
         }
         self.link = Some(link);
-        self.next = Some(Instant::now() + COOLDOWN);
+        self.next = Some(now + COOLDOWN);
         self.pending = Some(rx);
         self.last = None;
         true
     }
     pub(super) fn tick(&mut self, link: Option<i64>) {
+        self.tick_at(link, Instant::now());
+    }
+    fn rate_limit(&mut self, at: Instant, seconds: u64) {
+        let until = at + Duration::from_secs(seconds.clamp(30, 365 * 86400));
+        self.next = Some(self.next.map_or(until, |v| v.max(until)));
+    }
+    fn discard_pending(&mut self) {
+        // Do not throw away an already delivered Retry-After when the
+        // operator stops watching or the output connection changes.
+        if let Some(mut pending) = self.pending.take()
+            && let Ok((at, Report::Limited(seconds))) = pending.try_recv()
+        {
+            self.rate_limit(at, seconds);
+        }
+    }
+    fn tick_at(&mut self, link: Option<i64>, now: Instant) {
         if self.link != link {
-            self.pending = None;
+            self.watch.disconnected();
+            self.discard_pending();
             self.last = None;
             self.link = link;
         }
@@ -110,13 +133,21 @@ impl Check {
             let (at, value) = match pending.try_recv() {
                 Ok(answer) => answer,
                 Err(oneshot::error::TryRecvError::Empty) => return,
-                Err(oneshot::error::TryRecvError::Closed) => (Instant::now(), Report::Unavailable),
+                Err(oneshot::error::TryRecvError::Closed) => (now, Report::Unavailable),
             };
             self.pending = None;
             if let Report::Limited(seconds) = value {
-                self.next = Some(at + Duration::from_secs(seconds.clamp(30, 365 * 86400)));
+                self.rate_limit(at, seconds);
             }
             self.last = Some((at, value));
+            self.watch.observed(at, value);
+        }
+        if let Some(link) = link
+            && self.watch.due(now)
+            && self.next.is_none_or(|at| now >= at)
+            && !self.ask_at(link, now)
+        {
+            self.watch.observed(now, Report::Unavailable);
         }
     }
     pub(super) fn current(&self) -> Option<Report> {
@@ -160,7 +191,8 @@ impl Check {
         ui.weak(
             "只查询上方视频或频道。平台开播状态无法确认本机推流对应关系，音画仍需在播放器核验。",
         );
-        if self.wait() > 0 || self.current().is_some() {
+        self.watch_controls(ui, link);
+        if self.watching() || self.wait() > 0 || self.current().is_some() {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
     }

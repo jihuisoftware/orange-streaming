@@ -40,7 +40,7 @@ Run from the workspace root in PowerShell with a local PostgreSQL toolchain and 
 cargo test --locked --workspace -q -- team_media_return team_media_fade team::console::
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.177/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.178/orange-team-server.exe).Path
 $env:ORANGE_TEST_MEDIA_FADE_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 $desk = $artifacts | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {

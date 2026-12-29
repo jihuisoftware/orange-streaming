@@ -82,6 +82,7 @@ struct Source {
     target: usize,
     feed: Option<Feed>,
     waiting_for_chat: bool,
+    watch_stopped: bool,
     inbox: Inbox,
     withdrawals: u64,
     status: &'static str,
@@ -104,6 +105,7 @@ impl Default for Source {
             target: 0,
             feed: None,
             waiting_for_chat: false,
+            watch_stopped: false,
             inbox: Inbox::default(),
             withdrawals: 0,
             status: "未连接",
@@ -138,6 +140,7 @@ impl Source {
     }
 
     fn connect(&mut self, feed: Feed) {
+        self.watch_stopped = false;
         let room = self.room();
         if self.inbox.room != room {
             self.inbox.room = room;
@@ -151,6 +154,7 @@ impl Source {
     }
 
     fn stop(&mut self, message: &'static str) {
+        self.watch_stopped = self.feed.as_ref().is_some_and(|f| f.check.has_summary());
         self.reading = false;
         self.feed = None;
         self.waiting_for_chat = false;
@@ -167,6 +171,11 @@ impl Source {
             Update::Retry(..) | Update::Twitch(Notice::Gap(_)) => {
                 self.reading = false;
                 self.poll_epoch += 1;
+                if !self.waiting_for_chat
+                    && let Some(feed) = &mut self.feed
+                {
+                    feed.check.tick(None);
+                }
             }
             _ => {}
         }
@@ -228,10 +237,14 @@ impl Source {
             Update::Stop(reason) => self.stop(reason),
         }
     }
-    fn tick(&mut self, s: &Value, stopping: bool) {
-        if let Some(feed) = &mut self.feed {
-            feed.check.tick(connection(s, self.target));
+    fn status_link(&self, s: &Value) -> Option<i64> {
+        if s["source"] != "publishing" || !(self.reading || self.waiting_for_chat) {
+            return None;
         }
+        connection(s, self.target)
+    }
+
+    fn tick(&mut self, s: &Value, stopping: bool) {
         if self.feed.is_some()
             && (stopping || destination(s, self.target).is_none_or(|d| d["enabled"] == false))
         {
@@ -253,6 +266,12 @@ impl Source {
                     break;
                 }
             }
+        }
+        // Process pending withdrawals and revocations before scheduling
+        // another read. An invalidated link cannot start a new lookup.
+        let link = self.status_link(s);
+        if let Some(feed) = &mut self.feed {
+            feed.check.tick(link);
         }
     }
 }
@@ -334,6 +353,7 @@ impl Desk {
         self.picking = None;
         for source in self.sources.values_mut() {
             source.stop("已断开");
+            source.watch_stopped = false;
         }
         self.only_shortlist = false;
         self.filter.clear();
@@ -375,6 +395,14 @@ impl Desk {
 
     pub(super) fn tick(&mut self, s: &Value, run: &Run) {
         self.poll(s, run.stopping(), |cmd| run.try_command(cmd));
+    }
+
+    pub(super) fn suspend_checks(&mut self) {
+        for source in self.sources.values_mut() {
+            if let Some(feed) = &mut source.feed {
+                feed.check.tick(None);
+            }
+        }
     }
 
     #[cfg(windows)]

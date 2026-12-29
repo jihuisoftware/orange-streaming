@@ -336,6 +336,8 @@
 
 **0.2.177** · [Speech compression](speech-compression.md) controls microphone and presenter dynamics independently on the 48 kHz programme clock. Each stream, recording and monitor mix uses only its own routed signal to compute gain reduction.
 
+**0.2.178** · [Watch platform status](platform-watch.md) at a one, three or five minute interval for a connected YouTube video or Twitch channel. The desk tracks status changes per destination and stops polling after an output connection change, revoked access or an ended broadcast.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

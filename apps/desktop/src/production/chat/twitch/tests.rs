@@ -25,7 +25,8 @@ pub(in crate::production::chat) struct Signals {
     polls: AtomicUsize,
     validated: AtomicUsize,
     subscriptions: AtomicUsize,
-    lookups: AtomicUsize,
+    pub lookups: AtomicUsize,
+    pub offline: AtomicBool,
     refreshed_lookup: AtomicBool,
     resumed: AtomicBool,
     restart: bool,
@@ -96,6 +97,9 @@ async fn streams(
     assert!(matches!(key, "Bearer test-access" | "Bearer rotated"));
     if key == "Bearer rotated" {
         s.refreshed_lookup.store(true, SeqCst);
+    }
+    if s.offline.load(SeqCst) {
+        return Json(json!({"data":[]}));
     }
     Json(
         json!({"data":[{"id":"private-transmission","user_id":"777","user_login":"owner","type":"live"}]}),

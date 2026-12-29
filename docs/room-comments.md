@@ -7,7 +7,7 @@ Orange Streaming 0.2.158 brings the YouTube Live and Twitch inbox to local Windo
 1. Choose the platform for each destination before starting. Once the target is sending, open **观众评论**. Follow the [channel authorization steps](../packaging/windows/platforms.md). Use only a channel you are authorized to manage. A streaming key does not provide chat access.
 2. Select a target and verify its YouTube video ID or Twitch channel. A room supports two destination slots. If only the second one is configured it keeps its original number. The desk merges messages without merging provider identities.
 3. Filter by target, name or text. Use **加入候选** to keep questions near the top and **只看候选** to focus on them. The desk holds up to 80 pending comments per source and [20 shortlisted questions](comment-shortlists.md) in total. A question expires after ten minutes. The optional pace filter limits repeated messages from the same account.
-4. Check each channel's status separately. Disconnecting one collector leaves the other collector and the video outputs running. Platform status and connection progress cannot establish what viewers heard or saw.
+4. Check each channel's status separately. You can [watch the selected platform](platform-watch.md) while the comment panel is collapsed. Disconnecting one collector leaves the other collector and the video outputs running. Platform status and connection progress cannot establish what viewers heard or saw.
 
 Reading and sorting a comment does not request a response. From 0.2.159 a [Windows scene room](room-graphics.md) also supports moderated on-screen questions and polls.
 
@@ -37,7 +37,7 @@ Run in the Windows workspace with the packaged workers, FFmpeg and FFprobe. The 
 cargo test --locked --workspace -q -- room_comments production::chat::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.177/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.178/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $prior = $env:LOCALAPPDATA
 try {

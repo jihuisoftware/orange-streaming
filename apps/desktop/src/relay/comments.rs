@@ -273,6 +273,7 @@ impl Panel {
         else {
             return;
         };
+        session.desk.status_summary(ui);
         if let Some(error) = session.control.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }

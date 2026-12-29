@@ -26,6 +26,7 @@ pub(super) struct Flags {
     pub pages: AtomicUsize,
     pub lookups: AtomicUsize,
     pub waiting: AtomicBool,
+    pub ended: AtomicBool,
     limited: AtomicBool,
     pub faults: bool,
 }
@@ -41,6 +42,10 @@ async fn videos(
     if q.contains_key("fields") {
         f.lookups.fetch_add(1, SeqCst);
         assert!(q["fields"].contains("liveBroadcastContent"));
+        if f.ended.load(SeqCst) {
+            return Json(json!({"items":[{"id":VIDEO,"snippet":{"channelId":"ours","liveBroadcastContent":"none"},
+                "liveStreamingDetails":{"actualEndTime":timestamp()}}]})).into_response();
+        }
         if f.limited.load(SeqCst) {
             while f.pages.load(SeqCst) < 2 {
                 tokio::time::sleep(Duration::from_millis(15)).await;

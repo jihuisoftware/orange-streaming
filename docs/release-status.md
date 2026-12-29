@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.177 交付状态
+# Orange Streaming · 0.2.178 交付状态
 
 2026-12-29 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.178 adds an optional [platform status watch](platform-watch.md) for each connected local YouTube or Twitch target. Changes appear outside the collapsed inbox. A status lookup never controls publishing or registers a viewing observation.
 
 Version 0.2.177 adds optional [speech compression](speech-compression.md) for microphone and presenter signals. Rehearsal and live controls offer independent thresholds, ratios and timing. Each mix reports the gain reduction applied to its own signals.
 

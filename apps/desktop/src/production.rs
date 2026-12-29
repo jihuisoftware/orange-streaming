@@ -745,7 +745,11 @@ impl Panel {
             }
         }
         if let (Some(run), Some(status)) = (&self.active, &state) {
+            if status.stale() {
+                self.chat.suspend_checks();
+            }
             self.chat.tick(&status.snapshot, run);
+            self.chat.status_summary(ui);
         }
         editor.live_output(self.busy());
         if !self.busy() && !self.external && self.host.visible {

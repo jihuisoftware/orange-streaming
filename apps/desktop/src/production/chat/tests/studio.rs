@@ -1,4 +1,6 @@
 use super::{contract::Service, *};
+#[path = "studio/watch.rs"]
+mod watch;
 use crate::production::{
     Panel,
     tests::{begin, destination, finish, listen, movies, path, prepare, stop, wait},

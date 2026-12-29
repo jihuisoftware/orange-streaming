@@ -54,18 +54,18 @@ The following Windows commands use synthetic chat messages, isolated profiles an
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.177/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.178/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- selected_comment_to_manual_review_speech_and_archive manual_and_moderated_cards_share_the_programme_clock --ignored --test-threads=1 --nocapture
 ```
 
-The [team exercise](../apps/team-server/tests/tenancy/shortlist.rs) starts a private, password-protected PostgreSQL cluster on loopback and seeds a pending row using the previous service. It starts the upgraded service and drives real HTTP requests. A [fixture](../apps/team-server/src/audience/shortlist_fixture.rs) feeds synthetic provider events to the collector's normal commit path. Supply the previous 0.2.176 build separately for the upgrade check. Omit the old server variable for a fresh schema 25 run.
+The [team exercise](../apps/team-server/tests/tenancy/shortlist.rs) starts a private, password-protected PostgreSQL cluster on loopback and seeds a pending row using the previous service. It starts the upgraded service and drives real HTTP requests. A [fixture](../apps/team-server/src/audience/shortlist_fixture.rs) feeds synthetic provider events to the collector's normal commit path. Supply the previous 0.2.177 build separately for the upgrade check. Omit the old server variable for a fresh schema 25 run.
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.176/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.177/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.177/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.178/orange-team-server.exe).Path
 $artifacts = cargo test --locked --workspace --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }
 $env:ORANGE_TEST_SHORTLIST_COLLECTOR = $helper.executable

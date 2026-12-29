@@ -10,6 +10,31 @@ pub(crate) struct Presenter<'a> {
 }
 
 impl Desk {
+    /// Keep watched destinations visible even with the inbox collapsed.
+    pub(crate) fn status_summary(&mut self, ui: &mut egui::Ui) {
+        for source in self.sources.values_mut() {
+            if source.feed.is_none() && !source.watch_stopped {
+                continue;
+            }
+            ui.push_id(("platform-watch", source.target), |ui| {
+                let title = format!("目标 {} · {}", source.target, source.platform.name());
+                if let Some(feed) = &mut source.feed {
+                    feed.check.summary(ui, &title);
+                } else if source.watch_stopped {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            format!("{title} · 巡检已停止 · {}", source.status),
+                        );
+                        if ui.small_button("知道了").clicked() {
+                            source.watch_stopped = false;
+                        }
+                    });
+                }
+            });
+        }
+    }
+
     pub(in crate::production) fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -175,9 +200,10 @@ impl Desk {
                 ));
             }
             source.source(ui, s, &other_rooms);
+            let link = source.status_link(s);
             if let Some(feed) = &mut source.feed {
                 if source.last.is_some() || source.waiting_for_chat {
-                    feed.check.show(ui, connection(s, source.target));
+                    feed.check.show(ui, link);
                 }
                 ui.checkbox(
                     &mut source.inbox.pace.enabled,
@@ -458,6 +484,7 @@ impl Source {
                 ui.label(format!("{name} · {label}"));
                 if ui.button("断开并清空评论").clicked() {
                     self.stop("已断开");
+                    self.watch_stopped = false;
                 }
                 return;
             }
