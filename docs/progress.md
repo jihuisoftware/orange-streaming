@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Replace images across a room (0.2.179 development preview)
+
+[Source ba8f044](https://github.com/jihuisoftware/orange-streaming/commit/ba8f0441f361363269a95cadc0d1c3d3efdc202d) · [Operator instructions](image-replacement.md) · [Windows measurements and hashes](evidence/windows-0.2.179-image-swap.json)
+
+- Replace a subset of still layers and individual slideshow pages from one draft. The operator can check both canvas orientations, cancel without importing the candidate or undo the confirmed change in one step. A change to shared mask coverage blocks the entire edit.
+- The Windows receiver test replaced four occurrences in two scenes. A locked third scene supplied the new image. The first take was blocked during review. Both RTMP connections stayed open. Across 807 decoded frames at 25 and 30 fps, both receivers and the clean recording kept the old colour until the requested cut and the new colour afterwards. No red marker escaped the centre mask.
+- 1026 default Rust tests, 33 additional local cases and four Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The Windows preview is in `target/portable-0.2.179-image-swap`. The installer is unchanged. Real devices, public channels, long runs and macOS runtime acceptance remain open.
+
 ## 2026-12-29 · Reconnect one live publisher (0.2.179 development preview)
 
 [Source f62c071](https://github.com/jihuisoftware/orange-streaming/commit/f62c07122b62c74fb34959ab2317a551cbcdb733) · [Operator instructions](manual-reconnect.md) · [Windows measurements and hashes](evidence/windows-0.2.179-reconnect.json)

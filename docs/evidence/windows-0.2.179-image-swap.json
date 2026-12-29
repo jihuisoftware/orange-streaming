@@ -1,0 +1,260 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "build": "room image replacement development preview",
+  "revision": "ba8f0441f361363269a95cadc0d1c3d3efdc202d",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.179-image-swap",
+  "sha256": {
+    "orange-media-worker.exe": "42c9eff23ab920b197298df69aed2b4f91ecfc09bec75db887602f68defcd80b",
+    "orange-avatar-worker.exe": "8e4e492e209ecfd8e364e7a68ed2961e3b9bd57a5a4351ea8822e4996f15e394",
+    "orange-streaming.exe": "b9c731091103558c9d00382c12bd4fddfb39d683ae0d3b9bf18db4a40b007bfd",
+    "portable.json": "57261860ad5153fb434ca67b940339dc7d4dc9e381ab2e4c9742ad2470ed6826",
+    "orange-team-server.exe": "daa42e012986645e191ed0c00a4836e1a5144d383af355c05bea2ebd063595dc"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64, archived source plus reviewed changes. Unrelated work in progress excluded. Generated local media, isolated test profiles and loopback receivers. MSI unchanged. No device, external account, long-session, installer or macOS runtime acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1026,
+      "failed": 0,
+      "ignored": 329,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 824,
+    "additional": 33,
+    "groups": {
+      "swap": {
+        "passed": 1,
+        "filters": [
+          "reviewed_room_image_swap_waits_for_take_and_keeps_masks"
+        ]
+      },
+      "reuse": {
+        "passed": 5,
+        "filters": [
+          "layer_reuse_keeps_masks_and_audio_when_a_source_appears_twice",
+          "arranging_three_layers_stays_in_preview_until_taken",
+          "live_scene_overview_changes_only_the_preview_until_an_explicit_take",
+          "studio_recall_stays_in_preview_until_explicit_return",
+          "canvas_placement_stays_private_until_a_preloaded_take"
+        ]
+      },
+      "relink": {
+        "passed": 2,
+        "filters": [
+          "restart_one_live_publisher_without_restarting_the_studio_or_relay",
+          "room_reconnect_recovers_decodable_video_after_the_listener_returns"
+        ]
+      },
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "source": "One green image in a visible layer and a hidden mask donor. Two repeated pages in a separate scene. A locked third scene supplies a blue image. Both files have red centre markers under a mask.",
+    "action": "Operate the editor through egui. Attempt F9 during review, confirm one edit, export and import the slideshow, preload it and take it on the 48 kHz programme clock.",
+    "outputs": "First two entries per rate are landscape and portrait RTMP receivers. Last is the independent clean MP4. Sizes are decoded sample dimensions. Packet timing uses video then audio. Check every decoded frame for green before the take, blue afterwards, black centre and no red marker.",
+    "frames": 807
+  },
+  "studio": [
+    {
+      "cut_48k": 119040,
+      "durations_ms": [
+        600,
+        800
+      ],
+      "early_take_blocked": true,
+      "fps": 25,
+      "locked_donor_unchanged": true,
+      "outputs": [
+        {
+          "aac_packets": 229,
+          "after": 60,
+          "before": 62,
+          "canvas": "landscape",
+          "frames": 122,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "red_pixels": 0,
+          "size": [
+            320,
+            180
+          ]
+        },
+        {
+          "aac_packets": 229,
+          "after": 60,
+          "before": 62,
+          "canvas": "portrait",
+          "frames": 122,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "red_pixels": 0,
+          "size": [
+            180,
+            320
+          ]
+        },
+        {
+          "aac_packets": 229,
+          "after": 60,
+          "before": 62,
+          "canvas": "landscape",
+          "frames": 122,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "red_pixels": 0,
+          "size": [
+            320,
+            180
+          ]
+        }
+      ],
+      "references": 4,
+      "replacement_saves": 1,
+      "round_trip": true,
+      "same_connections": true
+    },
+    {
+      "cut_48k": 120000,
+      "durations_ms": [
+        600,
+        800
+      ],
+      "early_take_blocked": true,
+      "fps": 30,
+      "locked_donor_unchanged": true,
+      "outputs": [
+        {
+          "aac_packets": 230,
+          "after": 72,
+          "before": 75,
+          "canvas": "landscape",
+          "frames": 147,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "red_pixels": 0,
+          "size": [
+            320,
+            180
+          ]
+        },
+        {
+          "aac_packets": 230,
+          "after": 72,
+          "before": 75,
+          "canvas": "portrait",
+          "frames": 147,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "red_pixels": 0,
+          "size": [
+            180,
+            320
+          ]
+        },
+        {
+          "aac_packets": 230,
+          "after": 72,
+          "before": 75,
+          "canvas": "portrait",
+          "frames": 147,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "red_pixels": 0,
+          "size": [
+            180,
+            320
+          ]
+        }
+      ],
+      "references": 4,
+      "replacement_saves": 1,
+      "round_trip": true,
+      "same_connections": true
+    }
+  ]
+}
