@@ -490,6 +490,115 @@ mod tests {
         assert_eq!(relay.inputs[0].key, "private");
         assert!(store.saved_destinations().unwrap().is_none());
     }
+    #[test]
+    #[ignore = "local Windows room, packaged worker, native playback and two FFmpeg receivers"]
+    fn windows_room_reviews_a_saved_clip_while_recording_is_paused() {
+        use crate::{
+            production::tests::{finish, path},
+            relay::{
+                Scene,
+                live_tests::{click, local_scene, manager},
+            },
+        };
+        use std::time::{Duration, Instant};
+        let dir = path("ORANGE_OUTPUT_TEST_HOME").join("room-replay");
+        std::fs::create_dir(&dir).unwrap();
+        let manager = manager();
+        let mut scene = Scene::new(1, "Private replay".into());
+        scene.add(orange_program::scene::Input::Pattern).unwrap();
+        scene.tone = true;
+        let (mut run, mut sinks, before) = local_scene(&manager, &dir, 1, 1, scene, true);
+        let ctx = egui::Context::default();
+        let mut panel = Panel::default();
+        let press = |panel: &mut Panel, s: &Snapshot, label: &str| {
+            click(label, |events| {
+                let mut action = None;
+                let out = ctx.run(
+                    egui::RawInput {
+                        focused: true,
+                        events,
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1250., 1050.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            action = panel.controls(ui, s, true, false);
+                        });
+                    },
+                );
+                (out, action)
+            })
+        };
+        run.send(press(&mut panel, &before, "开启缓存").unwrap())
+            .unwrap();
+        let ready =
+            run.wait(|s| s.recording["replay"]["available_ms"].as_u64().unwrap_or(0) >= 2100);
+        run.send(press(&mut panel, &ready, "保存回放  F4").unwrap())
+            .unwrap();
+        let saved = run.wait(|s| s.recording["replay"]["last"]["clip"]["number"] == 1);
+        run.send(press(&mut panel, &saved, "暂停录制").unwrap())
+            .unwrap();
+        let paused = run.wait(|s| s.recording["state"] == "paused");
+        assert_eq!(paused.recording["replay"]["available_ms"], 0);
+        assert!(press(&mut panel, &paused, "静音查看回放").is_none());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let observed = loop {
+            let s = panel.instant.observation().unwrap();
+            if s["rgb"].is_array() && s["sample"].as_u64().unwrap_or_default() > 8000 {
+                break s;
+            }
+            assert!(Instant::now() < deadline, "preview {s}");
+            std::thread::sleep(Duration::from_millis(15));
+        };
+        let during = run.snapshot();
+        assert_eq!(during.recording["state"], "paused");
+        assert_eq!(
+            during.recording["duration_ms"],
+            paused.recording["duration_ms"]
+        );
+        assert_eq!(
+            during.recording["replay"]["revision"],
+            paused.recording["replay"]["revision"]
+        );
+        assert!(press(&mut panel, &during, "关闭回放预览").is_none());
+        assert!(panel.instant.observation().is_none());
+        run.send(press(&mut panel, &during, "恢复录制").unwrap())
+            .unwrap();
+        let resumed = run.wait(|s| {
+            s.recording["state"] == "recording"
+                && s.recording["segment_video_ms"].as_u64().unwrap_or(0) > 500
+        });
+        assert_eq!(resumed.recording["run"], before.recording["run"]);
+        assert_eq!(resumed.destinations.len(), 2);
+        for lane in &before.destinations {
+            let current = resumed
+                .destinations
+                .iter()
+                .find(|d| d.destination == lane.destination)
+                .unwrap();
+            assert_eq!(current.current(0), Some(lane.connection));
+            assert!(current.media_bytes > lane.media_bytes);
+        }
+        run.send(Action::Stop).unwrap();
+        for sink in &mut sinks {
+            finish(sink);
+        }
+        let record =
+            orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
+        run.1.clear();
+        assert_eq!(record.saved_clips.len(), 1);
+        assert!(record.recordings.iter().all(|r| r.complete));
+        assert_eq!(record.recordings.len(), 2);
+        eprintln!(
+            "Room replay evidence {}",
+            serde_json::json!({"observed":observed,"paused_ms":paused.recording["duration_ms"],
+            "replay_frames":record.saved_clips[0].frames,"sealed_parts":record.recordings.len(),"connections_kept":true})
+        );
+    }
+
     /// Drive the room-specific action adapter as well as the shared widget.
     /// Both publishers and the local file must survive a stale second click.
     #[test]

@@ -28,7 +28,7 @@ pub enum Operation {
     Save,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clip {
     pub number: u32,
     pub run: u64,

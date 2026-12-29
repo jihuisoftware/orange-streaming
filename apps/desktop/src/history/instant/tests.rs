@@ -173,3 +173,86 @@ fn shortcut_requires_ready_current_recording_and_rejects_modifiers_and_held_keys
         .is_none()
     );
 }
+
+fn saved_status(number: u32) -> Value {
+    let path = std::env::temp_dir().join(format!("Orange-Replay-0-0-{number:04}-00.mp4"));
+    let mut s = status(30, u64::from(number) + 1);
+    s["replay"]["count"] = json!(number);
+    s["replay"]["last"] = json!({"registered":true,"clip":{
+        "run":4,"number":number,"path":path,"duration_ms":1210,"bytes":8000,
+        "frames":30,"requested_seconds":30
+    }});
+    s
+}
+
+#[test]
+fn only_completed_replays_from_the_current_run_are_offered() {
+    let sample = saved_status(1);
+    let cache = &sample["replay"];
+    assert!(saved(cache, 4).is_some());
+    assert!(saved(cache, 5).is_none());
+    for (field, value) in [
+        ("number", json!(0)),
+        ("number", json!(2)),
+        ("run", Value::Null),
+        ("frames", json!(0)),
+        ("bytes", json!(0)),
+        ("requested_seconds", json!(7)),
+        ("duration_ms", json!(30501)),
+        ("path", json!("Orange-Replay-1.mp4")),
+        ("path", json!(std::env::temp_dir().join("active.mp4"))),
+        (
+            "path",
+            json!(std::env::temp_dir().join("Orange-Replay-0.tmp")),
+        ),
+    ] {
+        let mut bad = cache.clone();
+        bad["last"]["clip"][field] = value;
+        assert!(saved(&bad, 4).is_none(), "{field}");
+    }
+    let mut active = cache.clone();
+    active["saving"] = json!(true);
+    assert!(saved(&active, 4).is_none());
+    let mut failed = cache.clone();
+    failed["last"]["error"] = json!("failed");
+    assert!(saved(&failed, 4).is_none());
+}
+
+#[test]
+fn preview_is_local_pinned_and_closed_on_scope_changes() {
+    let ctx = Context::default();
+    let mut panel = Live::default();
+    let one = saved_status(1);
+    let two = saved_status(2);
+    let current = |p: &Live| p.preview.as_ref().map(|v| v.clip.number);
+    assert!(click(&ctx, &mut panel, &one, "静音查看回放").is_none());
+    assert_eq!(current(&panel), Some(1));
+    assert!(panel.submitted.is_none());
+    let mut paused = two.clone();
+    paused["state"] = json!("paused");
+    assert!(draw(&ctx, &mut panel, &paused, vec![], false).1.is_none());
+    assert_eq!(current(&panel), Some(1));
+    assert!(click(&ctx, &mut panel, &two, "查看最新回放").is_none());
+    assert_eq!(current(&panel), Some(2));
+    assert!(click(&ctx, &mut panel, &two, "关闭回放预览").is_none());
+    assert_eq!(current(&panel), None);
+    for (field, value) in [
+        ("run", json!(5)),
+        ("state", json!("stopped")),
+        ("replay", Value::Null),
+    ] {
+        assert!(click(&ctx, &mut panel, &one, "静音查看回放").is_none());
+        assert_eq!(current(&panel), Some(1));
+        let mut next = one.clone();
+        next[field] = value;
+        draw(&ctx, &mut panel, &next, vec![], true);
+        assert_eq!(current(&panel), None);
+    }
+    assert!(click(&ctx, &mut panel, &one, "静音查看回放").is_none());
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            assert!(panel.show(ui, Some("new session"), &one, true).is_none());
+        });
+    });
+    assert_eq!(current(&panel), None);
+}

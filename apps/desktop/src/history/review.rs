@@ -2,6 +2,8 @@
 //! Keep native codecs and the optional playback device on one dedicated thread.
 mod alignment;
 mod highlight;
+mod live;
+pub(super) use live::Replay;
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::listening::device::Sink;
@@ -69,6 +71,7 @@ struct Screen {
 struct Job {
     path: PathBuf,
     expected_bytes: Option<u64>,
+    replay: Option<live::Guard>,
     ctx: egui::Context,
     state: Arc<Mutex<Screen>>,
     gain: Arc<AtomicU8>,
@@ -84,7 +87,7 @@ impl Job {
         }
     }
 
-    fn run(self) {
+    fn run(mut self) {
         while let Ok(mut request) = self.commands.recv() {
             // Coalesce scrubs that arrived while opening a native reader.
             while let Ok(new) = self.commands.try_recv() {
@@ -108,7 +111,10 @@ impl Job {
         self.state.lock().unwrap().generation == request.generation
     }
 
-    fn play(&self, request: Request) -> Result<()> {
+    fn play(&mut self, request: Request) -> Result<()> {
+        if let Some(guard) = &mut self.replay {
+            guard.check(&self.path, request.sound)?;
+        }
         if let Some(bytes) = self.expected_bytes
             && std::fs::metadata(&self.path).map(|m| m.len()).ok() != Some(bytes)
         {
@@ -117,6 +123,9 @@ impl Job {
         if request.inspect {
             // No audio device or programme connection is needed for frame review.
             let clip = SyncWindow::open(&self.path, request.at, || self.current(request))?;
+            if let Some(guard) = &mut self.replay {
+                guard.check(&self.path, request.sound)?;
+            }
             self.publish(&Screen {
                 at: request.at,
                 duration: clip.duration,
@@ -127,6 +136,9 @@ impl Job {
             return Ok(());
         }
         let mut source = Review::open(&self.path, request.at)?;
+        if let Some(guard) = &mut self.replay {
+            guard.check(&self.path, request.sound)?;
+        }
         let mut frame = Screen {
             at: request.at,
             duration: source.duration_samples(),
@@ -251,6 +263,12 @@ impl Job {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Archive { allow_sound: bool },
+    LiveReplay,
+}
+
 struct Player {
     path: PathBuf,
     commands: mpsc::Sender<Request>,
@@ -270,19 +288,21 @@ impl Drop for Player {
 }
 impl Player {
     fn new(path: PathBuf, ctx: egui::Context, inspect_at: Option<u64>) -> Result<Self> {
-        Self::start(path, ctx, inspect_at, None)
+        Self::start(path, ctx, inspect_at, None, None)
     }
     fn start(
         path: PathBuf,
         ctx: egui::Context,
         inspect_at: Option<u64>,
         focus: Option<super::marks::Focus>,
+        replay: Option<live::Guard>,
     ) -> Result<Self> {
         let (tx, rx) = mpsc::channel();
         let state = Arc::<Mutex<Screen>>::default();
         let gain = Arc::new(AtomicU8::new(35));
         let job = Job {
             expected_bytes: focus.map(|f| f.bytes),
+            replay,
             ctx,
             path: path.clone(),
             commands: rx,
@@ -349,6 +369,13 @@ impl Player {
         }
     }
     fn show(&mut self, ui: &mut egui::Ui, allow_sound: bool) {
+        self.controls(ui, View::Archive { allow_sound });
+    }
+
+    // Live replay shares the decoder and waveform inspector, but exposes
+    // neither a speaker toggle nor an export job during recording.
+    fn controls(&mut self, ui: &mut egui::Ui, view: View) {
+        let allow_sound = matches!(view, View::Archive { allow_sound: true });
         let frame = self.state.lock().unwrap().clone();
         if !allow_sound && self.request.sound {
             self.change(frame.at.min(frame.duration.saturating_sub(1)), true, false);
@@ -419,9 +446,10 @@ impl Player {
             change = Some((position, paused));
         }
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(allow_sound, egui::Checkbox::new(&mut sound, "播放声音"))
-                .changed()
+            if view != View::LiveReplay
+                && ui
+                    .add_enabled(allow_sound, egui::Checkbox::new(&mut sound, "播放声音"))
+                    .changed()
             {
                 change = Some((frame.at.min(last), paused));
             }
@@ -455,7 +483,9 @@ impl Player {
             self.change(at, paused, sound);
             return;
         }
-        if let Some(at) = self.highlight.show(ui, &self.path, &frame) {
+        if view != View::LiveReplay
+            && let Some(at) = self.highlight.show(ui, &self.path, &frame)
+        {
             self.change(at.min(last), !self.highlight.previewing(), false);
             return;
         }
@@ -543,7 +573,7 @@ impl Panel {
         focus: super::marks::Focus,
     ) {
         *self = Self::default();
-        match Player::start(path.into(), ctx.clone(), None, Some(focus)) {
+        match Player::start(path.into(), ctx.clone(), None, Some(focus), None) {
             Ok(p) => self.player = Some(p),
             Err(e) => self.error = Some(e),
         }

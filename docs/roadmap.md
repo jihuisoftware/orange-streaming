@@ -342,6 +342,8 @@
 
 **Media preparation** · [Loop a proposed excerpt](media-trim.md#loop-before-applying) on the draft canvas before saving its boundaries. The editor holds manual takes during rehearsal. A paused frame remains usable as an edit point when the next decoder block is late.
 
+**Live recording review** · [Check a saved replay while broadcasting](instant-replay.md#review-a-saved-replay-during-the-show). The studio and Windows room console share a muted player with waveform inspection. Saving another clip leaves the current review in place.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

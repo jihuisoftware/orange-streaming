@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(any(windows, target_os = "macos"))]
+mod replay;
 use orange_program::scene::{Input, Scene};
 
 #[test]

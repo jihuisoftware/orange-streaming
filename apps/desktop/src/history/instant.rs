@@ -17,9 +17,38 @@ pub(crate) struct Live {
     run: u64,
     seconds: u32,
     submitted: Option<(u64, Instant)>,
+    preview: Option<review::Replay>,
+}
+
+// The replay snapshot can outlive its recording run. Only offer a completed
+// file from this run and never infer a path from the active recording segment.
+fn saved(cache: &Value, run: u64) -> Option<Clip> {
+    if cache["saving"] != false || !cache["last"]["error"].is_null() {
+        return None;
+    }
+    let clip: Clip = serde_json::from_value(cache["last"]["clip"].clone()).ok()?;
+    let path = Path::new(&clip.path);
+    let name = path.file_name()?.to_str()?;
+    (clip.run == run
+        && run > 0
+        && (1..=LIMIT).contains(&clip.number)
+        && cache["count"] == clip.number
+        && clip.bytes >= 64
+        && clip.frames > 0
+        && WINDOWS.contains(&clip.requested_seconds)
+        && (1..=u64::from(clip.requested_seconds) * 1000 + 500).contains(&clip.duration_ms)
+        && path.is_absolute()
+        && name.starts_with("Orange-Replay-")
+        && name.ends_with(".mp4"))
+    .then_some(clip)
 }
 
 impl Live {
+    #[cfg(all(test, any(windows, target_os = "macos")))]
+    pub(crate) fn observation(&self) -> Option<Value> {
+        self.preview.as_ref().map(|p| p.observation())
+    }
+
     pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -27,18 +56,24 @@ impl Live {
         rec: &Value,
         enabled: bool,
     ) -> Option<Request> {
-        let session = session?;
-        let run = rec["run"].as_u64()?;
         let cache = &rec["replay"];
-        let revision = cache["revision"].as_u64()?;
-        let seen_ms = cache["seen_ms"].as_u64()?;
-        let seconds = cache["seconds"].as_u64()?;
+        let (Some(session), Some(run), Some(revision), Some(seen_ms), Some(seconds)) = (
+            session.filter(|s| !s.is_empty()),
+            rec["run"].as_u64(),
+            cache["revision"].as_u64(),
+            cache["seen_ms"].as_u64(),
+            cache["seconds"].as_u64(),
+        ) else {
+            *self = Self::default();
+            return None;
+        };
         if self.session != session || self.run != run {
             *self = Self {
                 session: session.into(),
                 run,
                 seconds: 30,
                 submitted: None,
+                preview: None,
             };
         }
         if self
@@ -130,6 +165,13 @@ impl Live {
         if full {
             ui.weak("本场回放保存次数已达上限。");
         }
+        let viewing = matches!(
+            rec["state"].as_str(),
+            Some("recording" | "pausing" | "paused" | "waiting_keyframe")
+        );
+        if !viewing {
+            self.preview = None;
+        }
         let last = &cache["last"];
         if saving {
             ui.horizontal(|ui| {
@@ -150,6 +192,17 @@ impl Live {
                     clip["duration_ms"].as_u64().unwrap_or_default() as f64 / 1000.
                 ))
                 .on_hover_text(path);
+                if viewing && let Some(target) = saved(cache,run)
+                    && self.preview.as_ref().is_none_or(|p| p.clip.number != target.number) {
+                    let label = if self.preview.is_some() {"查看最新回放"} else {"静音查看回放"};
+                    let open = ui.push_id((session,run,target.number), |ui| {
+                        ui.small_button(label)
+                            .on_hover_text("仅本机查看已保存的录像，不切入节目。共享屏幕时请避开预览窗口。").clicked()
+                    }).inner;
+                    if open {
+                        self.preview = Some(review::Replay::open(ui.ctx(),target));
+                    }
+                }
                 if ui.small_button("复制回放路径").clicked() {
                     ui.ctx().copy_text(path.into());
                 }
@@ -159,6 +212,17 @@ impl Live {
                     ui.visuals().warn_fg_color,
                     "未确认场次登记，请复制回放路径。",
                 );
+            }
+        }
+        if let Some(preview) = &mut self.preview {
+            let close = ui
+                .horizontal_wrapped(|ui| {
+                    ui.strong(format!("静音预览 #{}", preview.clip.number));
+                    ui.small_button("关闭回放预览").clicked()
+                })
+                .inner;
+            if close || !preview.window(ui, session) {
+                self.preview = None;
             }
         }
         let operation = op?;
