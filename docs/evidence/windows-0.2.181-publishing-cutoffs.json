@@ -1,0 +1,566 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.181",
+  "build": "Live publishing cutoff development preview",
+  "revision": "e76bf00f08319ec24867985668f3a98a085fad4c",
+  "system": "Windows x64",
+  "portable": "target/portable-0.2.181-publishing-cutoffs",
+  "sha256": {
+    "orange-media-worker.exe": "58d153050adc4ebf2879e2e538f013e15330efd42ddaa188524d651e5f41235d",
+    "orange-avatar-worker.exe": "43d2997876922dc06de801a4cd5bd3e575085fa5c9d0b52a45f8006342b14c27",
+    "orange-streaming.exe": "aadb79b40dec19a32d752f4f4e2024a8fd354116dceafb182c47dc590f920226",
+    "orange-team-server.exe": "3ed17ae0220ccb1f3ac061451c653e4902897653d2741cdeea16792356126552",
+    "portable.json": "b2c4f46a0c81325209c2e73eac60ee7adc565e5e9db862211940090f1e0b5597",
+    "studio.md": "c949cd58cc8dbcc8eee9e90571a7fec7fc7c134be4b47bc1a8d17dd73237acfc"
+  },
+  "database_schema": 26,
+  "scope": "Isolated local profiles, synthetic scene, MP4 and loopback RTMP. No device, platform account or native Mac acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1106,
+      "failed": 0,
+      "ignored": 370,
+      "threads": 2
+    },
+    "node": 14,
+    "format_checked": true,
+    "documentation_paths": 340,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for the affected crates"
+    ],
+    "groups": {
+      "changeWindow": {
+        "passed": 1,
+        "filters": [
+          "change_a_live_cutoff_without_reconnecting_or_moving_another_window"
+        ]
+      },
+      "lostRelay": {
+        "passed": 1,
+        "filters": [
+          "relay_cutoff_can_shorten_but_not_extend_after_upstream_loss"
+        ]
+      },
+      "priorWindows": {
+        "passed": 2,
+        "filters": [
+          "staggered_route_windows_continue_from_a_single_recording_while_detached",
+          "running_window_only_ends_early_with_an_explicit_stop"
+        ]
+      },
+      "timedRoutes": {
+        "passed": 2,
+        "filters": [
+          "scheduled_publication_rechecks_approval_then_stops_one_route_in_background",
+          "timed_relay_requires_the_original_ingest_and_a_new_confirmation_after_reconnect"
+        ]
+      },
+      "defer": {
+        "passed": 2,
+        "filters": [
+          "record_then_select_routes_without_restarting_the_programme",
+          "late_publication_outlives_independent_recording_changes"
+        ]
+      },
+      "mixed": {
+        "passed": 2,
+        "filters": [
+          "session_mix_memories_restore_three_buses_after_handoff",
+          "frozen_delay_survives_detach_and_resumes_on_both_canvases"
+        ]
+      }
+    },
+    "additional": 10
+  },
+  "method": {
+    "studio": "Schedule two independent outputs in a single recording. Shorten the first cutoff before launch. Reject expired target revisions, missing approval and changed recording context. Abandon one review. Confirm an extension of the first active window. Shorten the second from the desk and detach. Verify that the first receiver still records after its earlier cutoff. Inspect both actual stop times, the exported history, sealed files and uninterrupted receiver connections.",
+    "external": "Send the local scene to a separate recording relay and publish a paired window onward. Disconnect the upstream, reject extension with the earlier approval and bring the supervised stop forward using the desk while the source is unavailable. Decode the three files and match the stop with the accepted cutoff."
+  },
+  "studio": {
+    "changed_context_denied": true,
+    "connections": [
+      1,
+      1
+    ],
+    "continued_past_previous_cutoff": true,
+    "denied_missing_permission": true,
+    "denied_stale": true,
+    "detached": true,
+    "events": [
+      {
+        "action": "enable",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582541
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582601
+        },
+        "phase": "armed",
+        "revision": 1
+      },
+      {
+        "action": "enable",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582541
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582553
+        },
+        "phase": {
+          "retimed": {
+            "changed_unix_ms": 1798582536247,
+            "previous": {
+              "kind": "at_time",
+              "offset_minutes": 0,
+              "unix_seconds": 1798582601
+            }
+          }
+        },
+        "revision": 1
+      },
+      {
+        "action": "enable",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582542
+        },
+        "numbers": [
+          2
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582586
+        },
+        "phase": "armed",
+        "revision": 3
+      },
+      {
+        "action": "enable",
+        "applied_unix_ms": 1798582541033,
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582541
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582553
+        },
+        "phase": "applied",
+        "revision": 1
+      },
+      {
+        "action": "stop",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582553
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582541
+        },
+        "phase": "armed",
+        "revision": 1
+      },
+      {
+        "action": "enable",
+        "applied_unix_ms": 1798582542029,
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582542
+        },
+        "numbers": [
+          2
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582586
+        },
+        "phase": "applied",
+        "revision": 3
+      },
+      {
+        "action": "stop",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582586
+        },
+        "numbers": [
+          2
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582542
+        },
+        "phase": "armed",
+        "revision": 3
+      },
+      {
+        "action": "stop",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798582563
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582541
+        },
+        "phase": {
+          "retimed": {
+            "changed_unix_ms": 1798582542278,
+            "previous": {
+              "kind": "at_time",
+              "offset_minutes": 0,
+              "unix_seconds": 1798582553
+            }
+          }
+        },
+        "revision": 1
+      },
+      {
+        "action": "stop",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798582548
+        },
+        "numbers": [
+          2
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582542
+        },
+        "phase": {
+          "retimed": {
+            "changed_unix_ms": 1798582542394,
+            "previous": {
+              "kind": "at_time",
+              "offset_minutes": 0,
+              "unix_seconds": 1798582586
+            }
+          }
+        },
+        "revision": 3
+      },
+      {
+        "action": "stop",
+        "applied_unix_ms": 1798582548026,
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798582548
+        },
+        "numbers": [
+          2
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582542
+        },
+        "phase": "applied",
+        "revision": 3
+      },
+      {
+        "action": "stop",
+        "applied_unix_ms": 1798582563025,
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798582563
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582541
+        },
+        "phase": "applied",
+        "revision": 1
+      }
+    ],
+    "local": [
+      {
+        "audio": 1349,
+        "frames": 719,
+        "image_blocks": 720,
+        "indexed": true,
+        "peak": 4163
+      }
+    ],
+    "retries": 0,
+    "tall": [
+      {
+        "audio": 279,
+        "frames": 150,
+        "image_blocks": 150,
+        "indexed": true,
+        "peak": 4161
+      }
+    ],
+    "wide": [
+      {
+        "audio": 1029,
+        "frames": 550,
+        "image_blocks": 550,
+        "indexed": true,
+        "peak": 4161
+      }
+    ]
+  },
+  "relay": {
+    "connections_in": 1,
+    "connections_out": 1,
+    "events": [
+      {
+        "action": "enable",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582583
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582673
+        },
+        "phase": "armed",
+        "revision": 1
+      },
+      {
+        "action": "enable",
+        "applied_unix_ms": 1798582583057,
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582583
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582673
+        },
+        "phase": "applied",
+        "revision": 1
+      },
+      {
+        "action": "stop",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582673
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582583
+        },
+        "phase": "armed",
+        "revision": 1
+      },
+      {
+        "action": "stop",
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798582592
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582583
+        },
+        "phase": {
+          "retimed": {
+            "changed_unix_ms": 1798582586192,
+            "previous": {
+              "kind": "at_time",
+              "offset_minutes": 0,
+              "unix_seconds": 1798582673
+            }
+          }
+        },
+        "revision": 1
+      },
+      {
+        "action": "stop",
+        "applied_unix_ms": 1798582592051,
+        "at": {
+          "kind": "at_time",
+          "offset_minutes": 480,
+          "unix_seconds": 1798582592
+        },
+        "numbers": [
+          1
+        ],
+        "paired_at": {
+          "kind": "at_time",
+          "offset_minutes": 0,
+          "unix_seconds": 1798582583
+        },
+        "phase": "applied",
+        "revision": 1
+      }
+    ],
+    "extension_denied": true,
+    "local": [
+      {
+        "audio": 764,
+        "frames": 407,
+        "image_blocks": 408,
+        "indexed": true,
+        "peak": 4163
+      }
+    ],
+    "receiver": [
+      {
+        "audio": 110,
+        "frames": 60,
+        "image_blocks": 60,
+        "indexed": true,
+        "peak": 4148
+      }
+    ],
+    "relay": [
+      {
+        "audio": 391,
+        "frames": 210,
+        "image_blocks": 210,
+        "indexed": true,
+        "peak": 4163
+      }
+    ],
+    "stop_without_source": true
+  },
+  "trial": {
+    "mean_fps": 25.024577318110577,
+    "fps_samples": [
+      25.449855562281275,
+      24.664914799984807,
+      25.396934550927497,
+      24.76054326216592,
+      24.978840040312008,
+      25.22796620966206,
+      24.919952129768753,
+      24.95949601785641,
+      24.862693290036447
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10076,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 597,
+    "peak_queued_bytes": 22221,
+    "frame_work": {
+      "frames": 231,
+      "over_budget": 0,
+      "peak_us": 12951,
+      "inputs_us": 55699,
+      "composition_us": 133906,
+      "publish_us": 854115
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2177,
+      "composition_us": 1560,
+      "publish_us": 9214
+    }
+  },
+  "quiet_trial": {
+    "mean_fps": 24.9993792835768,
+    "fps_samples": [
+      25.13381338916907,
+      24.977064330350498,
+      24.985962213729348,
+      25.03944193632701,
+      25.030317972644365,
+      24.865475387243915,
+      24.96108566744445,
+      25.26140452826222,
+      24.73984812702032
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10085,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 4,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 12365,
+      "inputs_us": 67258,
+      "composition_us": 148091,
+      "publish_us": 931359
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2228,
+      "composition_us": 1578,
+      "publish_us": 8557
+    }
+  },
+  "trial_scope": "The first synthetic trial ran with other local receiver trials active. The second ran after those trials finished. A 597 ms peak write in the concurrent run did not cause a missed pair. The independent run peaked at 4 ms. These short runs do not establish sustained storage performance.",
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52625516854"
+}

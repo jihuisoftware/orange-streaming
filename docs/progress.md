@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Change a publishing cutoff (0.2.181 development preview)
+
+[Source e76bf00](https://github.com/jihuisoftware/orange-streaming/commit/e76bf00f08319ec24867985668f3a98a085fad4c) · [Operator guide](publishing-windows.md#change-the-cutoff-without-interrupting-an-output) · [Windows measurements and hashes](evidence/windows-0.2.181-publishing-cutoffs.json)
+
+- A deferred publication window can now end earlier or later without reconnecting. A later cutoff requires another review and a current worker permit. The worker keeps the original monotonic clock reference, rejects expired or replaced deadlines and records the previous and new cutoff. Input mute changes now invalidate a stale programme review.
+- In a local two-receiver trial, the operator shortened a future window, extended the running landscape window by ten seconds and brought the portrait stop forward. Both stops ran after desk detachment, 25 and 26 ms after the approved times. Each destination connected once. The local recording stayed in one indexed file. After upstream loss, an external relay rejected an extension and accepted an earlier end.
+- Windows passed formatting, strict Clippy, 1,106 default Rust tests, ten packaged cases and 14 Node tests. The affected crates passed cross-target Clippy for both Mac architectures. [Native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52625516854) were queued. Native Mac packaging and physical hardware and platform acceptance remain open.
+- Both 720p25 trials matched nine AV pairs with zero missing. The peak write measured 597 ms during concurrent local trials and 4 ms when repeated alone. The short runs leave sustained disk performance unverified.
+- Run `target/portable-0.2.181-publishing-cutoffs/orange-streaming.exe` with the rest of its directory. The original Windows beta installer is unchanged.
+
 ## 2026-12-30 · Native failure diagnostics and output evidence (0.2.181)
 
 [Source 99ab4a8](https://github.com/jihuisoftware/orange-streaming/commit/99ab4a8f91a4f719b427334b1978d819e26700bd) · [Reproduction](native-playlists.md#investigate-a-native-check) · [Local results](evidence/windows-0.2.181-native-checks.json) · [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52622963055)
