@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.177 Microphone and presenter compression
+
+[Source fb6e1cb](https://github.com/jihuisoftware/orange-streaming/commit/fb6e1cbd44062613504266e1088568a94bd132eb) · [Controls and verification](speech-compression.md) · [Windows measurements and hashes](evidence/windows-0.2.177-speech-compression.json)
+
+- Both speech inputs have optional threshold, ratio, attack and release controls. Each output bus measures and processes only the speech sent to that bus. The controls default to bypass. The full-screen presenter retains its programme fader and send switches. Unit tests covered sample timing, the soft knee, muting, device resets, the final limiter, the rehearsal recorder and desktop controls.
+- With a shared synthetic input, the stream received microphone audio and the MP4 received system audio. Across bypass, compression and bypass, the two loopback receivers both measured peaks of 10966, 2902, 10806. System peaks were 11267, 11239, 11261. The compressed microphone meter indicated 11.5 dB of gain reduction.
+- A continuous presenter test tone at 25 and 30 fps passed through five live settings per run. FFmpeg checked 660 frames and 1128 audio packets. The largest amplitude errors were 9 in 30 encoded windows and 1 in 10 monitor windows, relative to a dry amplitude of 6,000. The isolated recording measured 0 at the tone frequency while the stream and monitor remained audible.
+- An early assertion treated an identical retry as a conflicting edit when returning to bypass. The final test checks both cases. An identical retry retains the applied revision. Changing the mute flag on a stale revision is rejected.
+- Windows x64 passed 987 default Rust tests (314 ignored), four Node tests and 41 additional integration executions. Formatting, strict Windows and macOS cross-target Clippy, 11 portable files and nine node files passed verification. The separate Pet Street application was excluded.
+- The Windows portable directory, MSI and node ZIP are ready for local testing. Tests used synthetic speech signals and a local capture relay. Physical microphone performance, subjective listening, real accounts, extended operation, installation and native macOS execution remain pending.
+
 ## 2026-12-29 · 0.2.176 Change recording folders during a show
 
 [Source 7554c03](https://github.com/jihuisoftware/orange-streaming/commit/7554c038d265bb4cb2aace1299d1e17cfa4782e1) · [Operator guide and regression steps](recording-relocation.md) · [Windows measurements and hashes](evidence/windows-0.2.176-recording-relocation.json)
