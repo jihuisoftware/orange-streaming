@@ -386,6 +386,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Live placement](live-placement.md) lets local operators move and resize several on-air layers in one reviewed change. Each canvas has independent targets. Masks, authored opacity, running audio and the clean recording rules remain in force.
 
+[Guided presenter answers](guided-answers.md) cover one-off product and knowledge questions without a provider feed. The local operator chooses launch materials and reviews a manual or model draft. This path leaves ongoing conversation memory and platform answer counts unchanged.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

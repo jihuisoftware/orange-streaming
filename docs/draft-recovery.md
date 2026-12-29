@@ -2,6 +2,8 @@
 
 This workflow applies to the independent studio and local Windows presenter rooms. It covers questions selected from a live YouTube or Twitch feed, including [explicit material choices](answer-sources.md). It does not change personal questions, team approvals or normal presenter-free streaming.
 
+[Guided presenter answers](guided-answers.md) also support model failure recovery and manual takeover for a direct operator question with explicit materials.
+
 ## During a show
 
 1. Select a comment for model review. A selected question leaves the queue and receives a local number.

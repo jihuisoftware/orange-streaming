@@ -1,6 +1,7 @@
 //! Synthetic provider events enter the same feed receiver used by both
 //! platform adapters. No account or public channel is involved.
 mod graphics;
+mod guided;
 use super::super::{Panel, Snapshot};
 use crate::{
     production::tests::{finish, listen, movies, path},

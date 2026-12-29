@@ -396,6 +396,7 @@ fn check_private(diag: &str) {
     }
 }
 mod dual;
+mod guided;
 mod manual;
 mod narration;
 mod rehearsal;

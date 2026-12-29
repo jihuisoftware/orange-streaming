@@ -19,6 +19,8 @@ Try approving just **豆豆的红球** and use its script for a recording-only p
 
 Use [catalogue updates](catalogue-updates.md) to check a revised product list and reconcile approved scripts before launch.
 
+For a one-off operator question, [choose approved sources before drafting](guided-answers.md). Neither a provider connection nor a model is required for a manual answer.
+
 ## Answer a selected comment
 
 If a model fails or takes too long, [take over the draft](draft-recovery.md) while the original selection is still valid. The question and any selected cards stay together until approval, dismissal or expiry.
@@ -55,7 +57,7 @@ Each source limits ordinary questions from the same account to three in a rollin
 
 ## Data and history
 
-Only approved entries from the room at launch are available as shortcuts. A desk reattached to an existing broadcast has no trusted copy of the launch notebook. It can still write a reply manually. The [desk](../apps/desktop/src/production/chat/answers.rs) drops the selected question when the review ends or its source becomes invalid. Manual responses do not enter the private conversation history.
+Only approved entries from the room at launch are available as shortcuts. After reattachment, the saved approved catalogue must match the running worker before the desk offers shortcuts. Operators can still write a manual comment reply without these shortcuts. The [desk](../apps/desktop/src/production/chat/answers.rs) drops the selected question when the review ends or its source becomes invalid. Manual responses do not enter the private conversation history.
 
 The [voice worker](../apps/media-worker/src/live_voice.rs) reserves a turn without sending an operator draft for inference. The [answer journal](../crates/sessions/src/answers.rs) records the method, output, connection, approval and outcome. The JSONL field `studio_answer.method` is `operator` or `model`. Existing selections made before this feature retain their model classification. The archive omits identities, question text and reply text from answer receipts. A completed, approved selection supports [replay review](answer-replay.md). Direct announcements are separate from viewer selections.
 

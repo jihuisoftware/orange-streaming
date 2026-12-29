@@ -581,6 +581,23 @@ impl Entry {
                     stop["sample_48k"].as_u64()?
                 ),
             ))
+        } else if v["cue"]["guide"].is_object()
+            && (v["cue"]["state"] == "thinking"
+                || v["cue"]["manual"] == true && v["cue"]["state"] == "awaiting_review")
+        {
+            let count = v["cue"]["picked_slots"].as_array()?.len();
+            let method = if v["cue"]["manual"] == true {
+                "人工拟答"
+            } else {
+                "模型拟答"
+            };
+            Some((
+                "material_question".into(),
+                format!(
+                    "资料问答 #{} · {method} · 指定 {count} 条资料",
+                    v["cue"]["generation"].as_u64()?
+                ),
+            ))
         } else if v["cue"]["comment"].is_object()
             && (v["cue"]["state"] == "thinking"
                 || (v["cue"]["state"] == "awaiting_review" && v["cue"]["manual"] == true))

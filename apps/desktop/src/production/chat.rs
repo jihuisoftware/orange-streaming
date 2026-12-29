@@ -5,6 +5,7 @@ pub(crate) mod cards;
 mod collector;
 #[cfg(test)]
 pub(crate) mod draft_fixture;
+pub(crate) mod guided;
 mod inbox;
 mod moderation;
 mod panel;
@@ -36,7 +37,8 @@ fn now() -> i64 {
 /// The presenter has only one voice, even with several active chat rooms.
 #[derive(Default)]
 pub(crate) struct Desk {
-    // Snapshot approved material once. Reattaching has no trusted local notebook.
+    // Reattach only when the saved approved catalogue matches the worker.
+    catalogue_digest: String,
     library: orange_program::materials::Catalog,
     answer: Option<answers::Selection>,
     picking: Option<sources::Picker>,

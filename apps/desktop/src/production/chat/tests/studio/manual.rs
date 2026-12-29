@@ -142,7 +142,11 @@ fn losing_the_selected_output_stops_the_voice_even_without_a_desk_poll() {
     println!("Source loss {report}");
 }
 
-fn draw(ctx: &egui::Context, p: &mut Panel, events: Vec<egui::Event>) -> egui::FullOutput {
+pub(super) fn draw(
+    ctx: &egui::Context,
+    p: &mut Panel,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
     ctx.run(
         egui::RawInput {
             focused: true,

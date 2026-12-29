@@ -113,6 +113,9 @@ impl Panel {
         self.token = token;
         #[cfg(any(windows, unix))]
         editor.use_capture_scope(&orange_capture::Scope::new(&self.token, self.exe.clone()));
+        let catalog = run.state().snapshot["material_qa"]["catalog"]
+            .as_str()
+            .map(str::to_owned);
         self.active = Some(run);
         // An attached programme has its own immutable routes. Never restore
         // a different draft's keys after bringing this controller back.
@@ -132,6 +135,18 @@ impl Panel {
         self.timer = Default::default();
         self.playlist.clear_review();
         self.chat = chat::Desk::new(&self.destinations, number);
+        if host
+            && !external
+            && let Some(expected) = catalog
+        {
+            let approved = orange_program::materials::Catalog {
+                cards: self.host.studio_materials().to_vec(),
+            }
+            .published();
+            if !approved.cards.is_empty() && approved.broadcast_digest() == expected {
+                self.chat.bind_materials(&approved.cards);
+            }
+        }
         self.speaker.new_session();
         self.ending = false;
         self.resume = None;

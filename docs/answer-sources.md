@@ -4,6 +4,8 @@ Orange Streaming 0.2.130 lets the operator choose one to three approved products
 
 To revise prices or product descriptions before the next show, [compare a catalogue update](catalogue-updates.md). An answer in an existing session continues to use the catalogue frozen at launch.
 
+For a question typed by the operator without a chat account, open [guided presenter answers](guided-answers.md). Source binding and human approval also apply there.
+
 ## At the desk
 
 1. Before launching the show, review and save products and knowledge in **商品与知识**. Put verifiable information in the facts field. A script can provide suggested wording for a human editor. Enable a virtual presenter and bring the character on air.
@@ -17,7 +19,7 @@ To revise prices or product descriptions before the next show, [compare a catalo
 | **按指定资料人工拟答** | The editor starts empty. Write the reply or fill facts or scripts from the chosen entries. The original comment and edits stay on the desk until approval. The media worker receives the approved wording for speech. No model runs for this turn. |
 | **按指定资料生成待审回答** | Set an installed local Ollama model in the chat panel. It receives the original question, presenter instructions and the selected titles and facts. The catalogue lookup does not add keyword matches, aliases, codes or script fields. It receives no earlier conversation. The completed draft waits for review. |
 
-The standard [manual and automatic matching paths](operator-replies.md) remain available. The picker requires approved entries from the launch notebook and a compatible worker. A desk reattached to a running programme cannot verify its local notebook and can still write manual replies. See the [Windows guide](../packaging/windows/studio.md#为单条评论指定资料).
+The standard [manual and automatic matching paths](operator-replies.md) remain available. The picker requires approved entries from the launch notebook and a compatible worker. A reattached desk offers material shortcuts only when the approved notebook matches the worker's launch digest. A different local catalogue cannot replace that snapshot. See the [Windows guide](../packaging/windows/studio.md#为单条评论指定资料).
 
 ## Selection and isolation
 

@@ -268,6 +268,10 @@ A text layer can [scroll an announcement](scrolling-text.md) over any source. Re
 
 The presenter notebook supports [exporting a revision table and reviewing changes](catalogue-updates.md). Operators can update selected facts and exact script copies together. Only approved cards are available as references at launch. Scene cards, graphics, opening lines and historical sessions retain their original content.
 
+## Guided presenter answers
+
+[Ask about chosen materials](guided-answers.md) with a local presenter. Review is tied to the same live scene visit, renderer, standby generation, presenter handoff and exact ordered source selection. A new scene visit or a different notebook cannot silently replace those materials. This workflow does not change scene serialization.
+
 ## 0.2.130 Per-comment answer sources
 
 The independent studio can [choose approved facts for one question](answer-sources.md) while a presenter is visible. A scene cut, renderer change, handoff or source withdrawal invalidates an open picker. The operator reviews the original question and the selected facts before authorizing public speech.

@@ -45,6 +45,7 @@ impl Slot {
 
 fn replacement(id: u64, pcm: Vec<i16>, deadline: Instant) -> Turn {
     Turn {
+        guide: None,
         team_receipt: None,
         comment: None,
         review_required: false,

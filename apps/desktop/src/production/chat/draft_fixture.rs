@@ -18,6 +18,12 @@ pub(crate) struct Server {
 }
 impl Server {
     pub fn start(slow: bool) -> Self {
+        Self::listen(slow, false)
+    }
+    pub(crate) fn guided() -> Self {
+        Self::listen(false, true)
+    }
+    fn listen(slow: bool, guided: bool) -> Self {
         assert_eq!(
             std::env::var("ORANGE_TEST_LOCAL_DRAFT_FIXTURE").as_deref(),
             Ok("1")
@@ -41,7 +47,18 @@ impl Server {
                     async move {
                         if body["model"]!=MODEL {return (StatusCode::NOT_FOUND, Json(json!({})));}
                         requests.fetch_add(1,Ordering::Release);
-                        if slow {
+                        if guided {
+                            let messages=body["messages"].as_array().unwrap();
+                            let data=body["messages"].to_string();
+                            let isolated=messages.iter().filter(|m|m["role"]=="user").count()==1
+                                && !messages.iter().any(|m|m["role"]=="assistant")
+                                && messages.last().unwrap()["content"]=="这个多少钱？"
+                                && body["stream"]==false
+                                && ["试播杯","试播杯售价 39 元","自提服务"].iter().all(|s|data.contains(s))
+                                && ["private-","未审草稿","错误商品","青色外套","三十九元","CUP-17","SHIP-24"].iter().all(|s|!data.contains(s));
+                            if !isolated{return (StatusCode::BAD_REQUEST,Json(json!({})));}
+                            (StatusCode::OK,Json(json!({"done":true,"message":{"role":"assistant","content":"待审核样稿，试播杯售价 39 元。"}})))
+                        } else if slow {
                             tokio::time::sleep(Duration::from_secs(8)).await;
                             (StatusCode::OK,Json(json!({"done":true,"message":{"role":"assistant","content":"late-fixture-answer"}})))
                         } else {

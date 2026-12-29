@@ -99,6 +99,7 @@ enum Action {
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, Value),
+    Material(Value),
     Inspect(Canvas, bool, Option<Tap>),
     Start(
         Vec<(String, Target)>,
@@ -237,6 +238,8 @@ struct Snapshot {
     manual_answer_version: Option<u64>,
     #[serde(default)]
     answer_sources_version: Option<u64>,
+    #[serde(default)]
+    material_qa: Value,
     source_error: Option<String>,
     destinations: Vec<Output>,
 }
@@ -316,6 +319,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "human in control" => "当前由真人接管，角色播报已停用",
             "handoff changed" => "主持状态已改变，请核对本场最新状态",
             "handoff pending" => "主持交接尚未生效，请稍候",
+            "material question changed" | "invalid answer sources" => {
+                "资料问答或主持状态已变化，请核对已审资料和当前节目。"
+            }
             "no live presenter" => "本场没有可交接的角色",
             "programme changed" => "节目播放位置已改变，请查看当前段后重试",
             "stale session" => "当前场次已更换，请刷新中控后重试",
@@ -581,6 +587,7 @@ impl Manager {
             Action::Gesture(..)
                 | Action::Speak(..)
                 | Action::Ask(..)
+                | Action::Material(_)
                 | Action::Interrupt
                 | Action::Review(..)
                 | Action::Script(..)
@@ -648,6 +655,7 @@ impl Manager {
                     Some(*check),
                 );
             }
+            Action::Material(cmd) => cmd,
             Action::Ask(id, mut cmd) => {
                 cmd["command"] = "ask".into();
                 cmd["request_id"] = id.into();
@@ -1764,6 +1772,7 @@ impl Relay {
                     ui.label(text);
                 }
                 if snapshot.cue["state"] == "awaiting_review"
+                    && snapshot.cue["guide"].is_null()
                     && let Some(id) = snapshot.cue["generation"].as_u64()
                 {
                     if self.review_id != Some(id) {
@@ -1798,61 +1807,81 @@ impl Relay {
                     ui.colored_label(ui.visuals().error_fg_color, err);
                 }
                 ui.separator();
-                ui.strong("直播问答");
-                self.model.show(ui);
-                let ask_model = if self.model.can_ask() {
-                    self.model.name()
-                } else {
-                    ""
-                };
-                let automatic = if action.is_none()
-                    && !reviewing_graphics
-                    && self.end.is_none()
-                    && !self.closing
-                    && (!self.busy || self.inspecting)
-                {
-                    self.mic.show(ui, snapshot, ask_model, &mut self.question)
-                } else {
-                    if self.end.is_some() || self.closing || !ui.input(|i| i.focused) {
-                        self.mic.cancel();
-                    } else {
-                        self.mic.drop_capture();
-                    }
-                    None
-                };
-                self.listening.question(self.mic.listening(), settings);
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.question)
-                        .desired_rows(2)
-                        .char_limit(800)
-                        .hint_text("向正在直播的角色提问"),
+                let (guided, cmd) = self.comments.materials(
+                    ui,
+                    snapshot,
+                    self.model.name(),
+                    !self.busy
+                        && action.is_none()
+                        && self.end.is_none()
+                        && !self.closing
+                        && !self.mic.listening(),
                 );
-                let typed = ui
-                    .add_enabled(
-                        !self.busy
-                            && action.is_none()
-                            && !self.question.trim().is_empty()
-                            && !ask_model.is_empty()
-                            && snapshot.cue["state"] != "awaiting_review",
-                        egui::Button::new(if snapshot.voice_input["review"] == true {
-                            "生成待审回答"
-                        } else {
-                            "回答并播出"
-                        }),
-                    )
-                    .clicked();
-                let ask = if typed {
-                    Some(json!({"command":"ask","model":ask_model,"question":self.question.trim()}))
-                } else if self.question.is_empty() {
-                    automatic
+                if guided {
+                    self.mic.cancel();
+                    self.listening.question(false, settings);
+                    if let Some(op) = cmd {
+                        action = Some(op);
+                    }
                 } else {
-                    None
-                };
-                if let Some(cmd) = ask {
-                    self.mic.drop_capture();
-                    match crate::secrets::token() {
-                        Ok(id) => action = Some(Action::Ask(id, cmd)),
-                        Err(e) => self.error = e.to_string(),
+                    ui.strong("直播问答");
+                    self.model.show(ui);
+                    let ask_model = if self.model.can_ask() {
+                        self.model.name()
+                    } else {
+                        ""
+                    };
+                    let automatic = if action.is_none()
+                        && !reviewing_graphics
+                        && self.end.is_none()
+                        && !self.closing
+                        && (!self.busy || self.inspecting)
+                    {
+                        self.mic.show(ui, snapshot, ask_model, &mut self.question)
+                    } else {
+                        if self.end.is_some() || self.closing || !ui.input(|i| i.focused) {
+                            self.mic.cancel();
+                        } else {
+                            self.mic.drop_capture();
+                        }
+                        None
+                    };
+                    self.listening.question(self.mic.listening(), settings);
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.question)
+                            .desired_rows(2)
+                            .char_limit(800)
+                            .hint_text("向正在直播的角色提问"),
+                    );
+                    let typed = ui
+                        .add_enabled(
+                            !self.busy
+                                && action.is_none()
+                                && !self.question.trim().is_empty()
+                                && !ask_model.is_empty()
+                                && snapshot.cue["state"] != "awaiting_review",
+                            egui::Button::new(if snapshot.voice_input["review"] == true {
+                                "生成待审回答"
+                            } else {
+                                "回答并播出"
+                            }),
+                        )
+                        .clicked();
+                    let ask = if typed {
+                        Some(
+                            json!({"command":"ask","model":ask_model,"question":self.question.trim()}),
+                        )
+                    } else if self.question.is_empty() {
+                        automatic
+                    } else {
+                        None
+                    };
+                    if let Some(cmd) = ask {
+                        self.mic.drop_capture();
+                        match crate::secrets::token() {
+                            Ok(id) => action = Some(Action::Ask(id, cmd)),
+                            Err(e) => self.error = e.to_string(),
+                        }
                     }
                 }
             } else {

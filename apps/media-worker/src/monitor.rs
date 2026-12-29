@@ -294,6 +294,8 @@ fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
         cue.remove("utterance");
         cue.remove("material_refs");
         cue.remove("picked_slots");
+        cue.remove("guide");
+        cue.remove("guide_id");
         cue.remove("draft");
     }
     let _ = monitor.events.try_send(event);

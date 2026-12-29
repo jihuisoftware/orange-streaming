@@ -21,6 +21,7 @@ struct Session {
     desk: Desk,
     control: Control,
     catalog_changed: bool,
+    guided: crate::production::chat::guided::Panel,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -165,7 +166,8 @@ impl Snapshot {
         json!({
             "session_id":self.session_id,"source":if age<3000{self.source.as_str()}else{"stale"},"mode":self.mode,
             "card":self.card,
-            "room_comments":self.room_comments,
+            "room_comments":self.room_comments,"material_qa":self.material_qa,
+            "dialogue_memory":self.dialogue_memory,"mix":{"question_input":self.mix["question_input"]},
             "manual_answer_version":self.manual_answer_version,"answer_sources_version":self.answer_sources_version,
             "scene":{"version":self.scene["version"],"renderer_pid":self.scene["renderer_pid"],
                 "pending":self.scene["pending"],"host_present":self.scene["host_present"]},
@@ -226,7 +228,7 @@ impl Panel {
                 })
                 .collect::<Vec<_>>();
             let graphics = s.mode == "scene" && s.card["room_lease"] == true;
-            if targets.is_empty() && !graphics {
+            if targets.is_empty() && !graphics && s.material_qa["version"] != 1 {
                 return;
             }
             let mut desk =
@@ -248,6 +250,7 @@ impl Panel {
                 desk,
                 control: Control::new(self.address, self.token.clone(), id.into(), graphics),
                 catalog_changed,
+                guided: Default::default(),
             });
         }
         let session = self.active.as_mut().unwrap();
@@ -293,6 +296,26 @@ impl Panel {
             .show_with(ui, &s.comment_state(), speaker, |cmd| {
                 session.control.send(cmd)
             });
+    }
+    pub fn materials(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Snapshot,
+        model: &str,
+        enabled: bool,
+    ) -> (bool, Option<Action>) {
+        let Some(session) = self
+            .active
+            .as_mut()
+            .filter(|v| Some(&v.id) == s.session_id.as_ref())
+        else {
+            return (false, None);
+        };
+        let (active, cmd) =
+            session
+                .guided
+                .show(ui, &session.desk, &s.comment_state(), model, enabled);
+        (active, cmd.map(Action::Material))
     }
     pub fn editing_card(&self) -> bool {
         self.active.as_ref().is_some_and(|v| v.desk.editing_card())
@@ -360,7 +383,7 @@ impl Panel {
     fn answer_editor(&self, ui: &mut egui::Ui, s: &Snapshot, text: &mut String) -> bool {
         let origin = &s.cue["comment"];
         if origin.is_null() {
-            return true;
+            return s.cue["guide"].is_null();
         }
         let Some(session) = self
             .active

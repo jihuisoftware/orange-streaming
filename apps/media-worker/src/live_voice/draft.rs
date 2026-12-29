@@ -5,9 +5,10 @@ use super::*;
 use std::time::Instant;
 
 impl Turn {
-    fn redirect(&mut self, id: u64, tag: Selection) -> Result<(), &'static str> {
+    fn redirect(&mut self, id: u64, tag: Option<Selection>) -> Result<(), &'static str> {
         if self.id != id
-            || self.comment != Some(tag)
+            || self.comment != tag
+            || (tag.is_none() != self.guide.is_some())
             || self.team_receipt.is_some()
             || !self.review_required
             || self.draft_ready
@@ -30,20 +31,31 @@ fn announce(id: u64, reason: &str) {
 }
 
 impl Voice {
+    pub fn take_material_draft(&self, id: u64, guide: &Binding) -> Result<(), &'static str> {
+        let mut state = self.state.lock().expect("live voice");
+        let turn = state
+            .turn
+            .as_mut()
+            .filter(|t| t.guide.as_ref() == Some(guide))
+            .ok_or("material question changed")?;
+        turn.redirect(id, None)?;
+        announce(id, "operator");
+        Ok(())
+    }
     pub fn take_draft(&self, id: u64, tag: Selection) -> Result<(), &'static str> {
         let mut s = self.state.lock().expect("live voice");
         let turn = s.turn.as_mut().ok_or("stale answer")?;
-        turn.redirect(id, tag)?;
+        turn.redirect(id, Some(tag))?;
         announce(id, "operator");
         Ok(())
     }
 }
 
-/// Called only for a local, moderated audience selection. Keep the response
+/// Called for a local comment or an isolated operator question. Keep the response
 /// out of the monitor until the same lock has checked for a manual takeover.
 pub(super) fn wait(
     id: u64,
-    tag: Selection,
+    tag: Option<Selection>,
     state: &Mutex<State>,
     dialogue: &mut Dialogue,
     cancelled: &impl Fn() -> bool,
@@ -58,7 +70,7 @@ pub(super) fn wait(
             let Some(t) = s
                 .turn
                 .as_mut()
-                .filter(|t| t.id == id && t.comment == Some(tag))
+                .filter(|t| t.id == id && t.comment == tag && tag.is_none() == t.guide.is_some())
             else {
                 return Ok(None);
             };
@@ -109,6 +121,7 @@ mod tests {
         };
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut t = Turn {
+            guide: None,
             id: 22,
             deadline,
             comment: Some(tag),
@@ -125,7 +138,7 @@ mod tests {
             first_audible: None,
             end_sample: 0,
         };
-        assert!(t.redirect(21, tag).is_err());
+        assert!(t.redirect(21, Some(tag)).is_err());
         for other in [
             Selection { target: 1, ..tag },
             Selection {
@@ -138,17 +151,17 @@ mod tests {
                 ..tag
             },
         ] {
-            assert!(t.redirect(22, other).is_err());
+            assert!(t.redirect(22, Some(other)).is_err());
         }
         t.team_receipt = Some(42);
-        assert!(t.redirect(22, tag).is_err());
+        assert!(t.redirect(22, Some(tag)).is_err());
         t.team_receipt = None;
         t.deadline = Instant::now();
-        assert!(t.redirect(22, tag).is_err());
+        assert!(t.redirect(22, Some(tag)).is_err());
         t.deadline = deadline;
-        t.redirect(22, tag).unwrap();
+        t.redirect(22, Some(tag)).unwrap();
         assert!((t.id, t.deadline, t.comment) == (22, deadline, Some(tag)));
         assert!(t.draft_ready && t.approved.is_none() && t.ready.is_empty());
-        assert!(t.redirect(22, tag).is_err());
+        assert!(t.redirect(22, Some(tag)).is_err());
     }
 }

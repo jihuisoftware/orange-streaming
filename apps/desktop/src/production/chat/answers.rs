@@ -57,7 +57,7 @@ impl Selection {
     }
 }
 
-fn choices(
+pub(super) fn choices(
     ui: &mut egui::Ui,
     text: &mut String,
     library: &Catalog,
@@ -152,6 +152,7 @@ impl Desk {
         self.library = Catalog {
             cards: cards.iter().filter(|c| c.approved).cloned().collect(),
         };
+        self.catalogue_digest = self.library.broadcast_digest();
     }
     pub(in crate::production) fn quick_lines(&self, ui: &mut egui::Ui, text: &mut String) {
         if self.library.cards.is_empty() {
@@ -181,7 +182,7 @@ impl Desk {
         }
         let tag = &cue["comment"];
         if tag.is_null() {
-            return true;
+            return cue["guide"].is_null();
         }
         if !tag["target"]
             .as_u64()

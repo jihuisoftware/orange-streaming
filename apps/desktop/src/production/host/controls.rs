@@ -24,6 +24,7 @@ pub(crate) struct Live {
     model: model::Model,
     question: String,
     independent_question: bool,
+    guided: crate::production::chat::guided::Panel,
     clear_memory: Option<(u64, u64)>,
     voice: dictation::Voice,
     voice_allowed: bool,
@@ -287,6 +288,7 @@ impl Live {
             && self.waiting.is_none()
             && present(s)
             && cue["state"] == "awaiting_review"
+            && cue["guide"].is_null()
         {
             if !matches!(&self.review,Some((r,g,_)) if *r==rev && *g==generation) {
                 self.review = Some((rev, generation, draft.into()));
@@ -304,7 +306,7 @@ impl Live {
         }
         if matches!(
             command["command"].as_str(),
-            Some("ask" | "speak" | "review")
+            Some("ask" | "speak" | "review" | "material_question" | "take_material_draft")
         ) && !present(s)
         {
             return;
@@ -443,6 +445,9 @@ impl Live {
         if let Some(e) = self.error {
             ui.colored_label(ui.visuals().warn_fg_color, e);
         }
+        if waiting || self.waiting.is_some() || gate(s).is_none() || !present(s) {
+            self.guided = Default::default();
+        }
         if human || waiting || self.waiting.is_some() {
             ui.label(super::microphone(&s["mix"]));
             if let Some(ms) = s["rundown"]["position_ms"].as_u64() {
@@ -561,6 +566,20 @@ impl Live {
                         .join("、")
                 ));
             }
+        }
+        let (guided, cmd) = self.guided.show(
+            ui,
+            chat,
+            s,
+            self.model.name(),
+            !self.voice.monitoring_pause(),
+        );
+        if guided {
+            self.voice.close();
+            if let Some(cmd) = cmd {
+                self.dispatch(run, s, cmd);
+            }
+            return;
         }
         if let Some((_, generation, text)) = &mut self.review {
             ui.strong(if cue["draft_recovery"] == "model_error" {

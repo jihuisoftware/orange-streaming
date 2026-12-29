@@ -194,6 +194,7 @@ impl Connection {
                     "分段状态已变化，请核对当前录像文件"
                 }
                 Some("recording mark expired") => "录像画面时间已变化，请刷新后重新标记",
+                Some("material question changed") => "资料问答、主持或场景已变化，请重新核对",
                 Some("invalid answer sources") => "指定资料与本场审核版本不符，请重新核对",
                 Some("audio input already active") => "该音频设备已经接入本场",
                 Some("monitor active") => "请先关闭节目监听再切换系统声音",

@@ -2,11 +2,15 @@
 use crate::apple_speech as orange_voice;
 pub(crate) mod backup;
 mod draft;
+pub(crate) mod guided;
 mod release;
 mod timing;
 use crate::monitor;
 use orange_dialogue::{Dialogue, Exchange, Reply};
-use orange_program::materials::{Catalog, Picks};
+use orange_program::materials::{
+    Catalog, Picks,
+    guided::{Binding, Draft},
+};
 use orange_program::presenter::Dictation;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -42,6 +46,7 @@ impl Selection {
 pub enum Origin {
     Operator,
     Studio(Selection),
+    Guided,
     Audience,
 }
 impl Origin {
@@ -50,7 +55,7 @@ impl Origin {
         // selection as independent, including for catalogue follow-ups.
         match self {
             Self::Operator => state.history.clone(),
-            Self::Studio(_) | Self::Audience => Vec::new(),
+            Self::Studio(_) | Self::Audience | Self::Guided => Vec::new(),
         }
     }
 }
@@ -60,6 +65,10 @@ pub enum Prompt {
     // Reserved for a specific audience selection. The actual question and
     // all edits stay on the desk until the final wording is approved.
     Manual(Selection, Option<Picks>),
+    Guided {
+        guide: Binding,
+        draft: Draft,
+    },
     Say(String),
     // Only an approved line and the local command receipt cross the
     // supervisor boundary. No question or viewer identity is required.
@@ -88,6 +97,7 @@ impl Prompt {
     }
     fn sources(&self) -> Option<&Picks> {
         match self {
+            Self::Guided { guide, .. } => Some(&guide.sources),
             Self::Manual(_, sources) | Self::Ask { sources, .. } => sources.as_ref(),
             Self::Say(_) | Self::TeamReply { .. } => None,
         }
@@ -97,6 +107,7 @@ impl Prompt {
             && (!matches!(
                 self,
                 Self::Manual(..)
+                    | Self::Guided { .. }
                     | Self::Ask {
                         origin: Origin::Studio(_),
                         ..
@@ -113,6 +124,7 @@ impl Prompt {
     }
     fn valid(&self) -> bool {
         match self {
+            Self::Guided { guide, draft } => guide.renderer > 0 && draft.valid(),
             Self::Manual(tag, _) => tag.number > 0 && tag.target <= 16 && tag.connection > 0,
             Self::TeamReply { receipt, text } => {
                 *receipt > 0 && orange_program::team::replies::valid(text)
@@ -134,6 +146,7 @@ struct Clip {
     pcm: Vec<i16>,
 }
 struct Turn {
+    guide: Option<Binding>,
     team_receipt: Option<i64>,
     comment: Option<Selection>,
     review_required: bool,
@@ -330,6 +343,7 @@ impl Voice {
         let origin = match &prompt {
             Prompt::Ask { origin, .. } => *origin,
             Prompt::Manual(tag, _) => Origin::Studio(*tag),
+            Prompt::Guided { .. } => Origin::Guided,
             Prompt::Say(_) | Prompt::TeamReply { .. } => Origin::Operator,
         };
         let audience = origin != Origin::Operator;
@@ -356,6 +370,11 @@ impl Voice {
             && (s.turn.is_some() || s.pending_stop.is_some())
         {
             return Err("voice busy");
+        }
+        if let Prompt::Guided { guide, .. } = &prompt
+            && (opening || s.pending_stop.is_some() || monitor::cue_generation() != guide.prior)
+        {
+            return Err("material question changed");
         }
         if audience && s.turn.is_some() {
             return Err("voice busy");
@@ -392,14 +411,36 @@ impl Voice {
         } else {
             None
         };
+        let guide_id = (origin == Origin::Guided).then(|| key.clone());
         s.accepted.push_back((key, id, fingerprint));
-        let manual = matches!(prompt, Prompt::Manual(..));
+        let manual = matches!(
+            prompt,
+            Prompt::Manual(..)
+                | Prompt::Guided {
+                    draft: Draft::Manual {},
+                    ..
+                }
+        );
         let (question, status) = match &prompt {
             Prompt::Manual(..) => (None, "awaiting_review"),
+            Prompt::Guided { .. } => (
+                None,
+                if manual {
+                    "awaiting_review"
+                } else {
+                    "thinking"
+                },
+            ),
             Prompt::Ask { question, .. } => ((!audience).then(|| question.clone()), "thinking"),
             Prompt::Say(_) | Prompt::TeamReply { .. } => (None, "synthesizing"),
         };
+        let guide = if let Prompt::Guided { guide, .. } = &prompt {
+            Some(guide.clone())
+        } else {
+            None
+        };
         s.turn = Some(Turn {
+            guide: guide.clone(),
             team_receipt: match &prompt {
                 Prompt::TeamReply { receipt, .. } => Some(*receipt),
                 _ => team_question,
@@ -426,6 +467,18 @@ impl Voice {
         if let Prompt::TeamReply { receipt, .. } = &prompt {
             cue["team_reply"] = (*receipt).into();
         }
+        if let Some(guide) = guide {
+            cue["guide"] = json!(guide);
+            cue["guide_id"] = json!(guide_id);
+            cue["material_refs"] = json!(
+                self.materials
+                    .resolve(&guide.sources)
+                    .expect("validated launch catalogue")
+                    .iter()
+                    .map(|card| &card.code)
+                    .collect::<Vec<_>>()
+            );
+        }
         if let Some(picks) = prompt.sources() {
             cue["picked_slots"] = json!(picks.slots);
         }
@@ -438,7 +491,12 @@ impl Voice {
         self.jobs.send_replace(Some((id, prompt, operator)));
         Ok(id)
     }
-    pub fn review(&self, id: u64, approved: Option<String>) -> Result<(), &'static str> {
+    pub fn review(
+        &self,
+        id: u64,
+        approved: Option<String>,
+        guide: Option<&Binding>,
+    ) -> Result<(), &'static str> {
         let mut s = self.state.lock().expect("live voice");
         let t = s
             .turn
@@ -452,6 +510,9 @@ impl Voice {
             return Err("answer not awaiting review");
         }
         if let Some(text) = approved {
+            if t.guide.as_ref() != guide {
+                return Err("material question changed");
+            }
             if t.comment.is_some_and(|tag| !self.valid_comment(tag)) {
                 return Err("comment destination changed");
             }
@@ -598,7 +659,14 @@ fn prepare(
     if cancelled() {
         return Ok(());
     }
-    let generated = matches!(&prompt, Prompt::Ask { .. });
+    let generated = matches!(
+        &prompt,
+        Prompt::Ask { .. }
+            | Prompt::Guided {
+                draft: Draft::Model { .. },
+                ..
+            }
+    );
     let mut first = true;
     let mut synthesize = |text: String| -> Result<(), String> {
         if cancelled() {
@@ -653,8 +721,35 @@ fn prepare(
         Ok(())
     };
     let full = match prompt {
-        Prompt::Manual(..) => {
+        Prompt::Manual(..)
+        | Prompt::Guided {
+            draft: Draft::Manual {},
+            ..
+        } => {
             let Some(text) = approved_text(id, state, cancelled) else {
+                return Ok(());
+            };
+            synthesize(text.clone())?;
+            text
+        }
+        Prompt::Guided {
+            guide,
+            draft: Draft::Model { model, question },
+        } => {
+            let presenter = orange_dialogue::Host {
+                name: &host.character,
+                profile: &host.profile,
+            };
+            dialogue
+                .ask_selected(
+                    &model,
+                    presenter,
+                    &question,
+                    &host.materials,
+                    &guide.sources,
+                )
+                .ok_or("invalid answer sources")?;
+            let Some(text) = draft::wait(id, None, state, dialogue, cancelled)? else {
                 return Ok(());
             };
             synthesize(text.clone())?;
@@ -700,7 +795,7 @@ fn prepare(
                 json!({"cue":{"generation":id,"material_refs":references,"draft_control":local}}),
             );
             if let Origin::Studio(tag) = origin {
-                let Some(text) = draft::wait(id, tag, state, dialogue, cancelled)? else {
+                let Some(text) = draft::wait(id, Some(tag), state, dialogue, cancelled)? else {
                     return Ok(());
                 };
                 synthesize(text.clone())?;
@@ -1085,6 +1180,7 @@ mod tests {
     fn interrupted_history_only_contains_clauses_that_reached_the_encoder() {
         let mut state = State {
             turn: Some(Turn {
+                guide: None,
                 team_receipt: None,
                 comment: None,
                 review_required: false,

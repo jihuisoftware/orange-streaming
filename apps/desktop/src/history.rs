@@ -966,6 +966,7 @@ fn label(value: &str) -> &str {
         "preparing" => "准备中",
         "comment_selected" => "观众选答",
         "practice_question" => "模拟提问",
+        "material_question" => "资料问答",
         "voice_stop" => "角色停声",
         "cue" => "播报",
         "script" => "节目单",

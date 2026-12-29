@@ -249,8 +249,19 @@ enum Command {
         generation: u64,
         comment: live_voice::Selection,
     },
+    MaterialQuestion {
+        request_id: String,
+        guide: orange_program::materials::guided::Binding,
+        draft: orange_program::materials::guided::Draft,
+    },
+    TakeMaterialDraft {
+        generation: u64,
+        guide: orange_program::materials::guided::Binding,
+    },
     Review {
         generation: u64,
+        #[serde(default)]
+        guide: Option<orange_program::materials::guided::Binding>,
         text: Option<String>,
     },
     Script {
@@ -464,6 +475,7 @@ fn snapshot(
             if room.local_handoff {
                 s["manual_answer_version"] = 1.into();
                 s["answer_sources_version"] = 1.into();
+                s["material_qa"] = serde_json::json!({"version":1,"catalog":voice.catalog_digest});
             }
             s["dictation_timing"] = voice.dictation_timing();
             if room.local_handoff
@@ -618,7 +630,9 @@ fn control(
 ) -> serde_json::Value {
     let standby_permit = if matches!(
         cmd,
-        Command::TakeDraft { .. }
+        Command::MaterialQuestion { .. }
+            | Command::TakeMaterialDraft { .. }
+            | Command::TakeDraft { .. }
             | Command::PrepareAnswer { .. }
             | Command::Ask { .. }
             | Command::Speak { .. }
@@ -647,7 +661,9 @@ fn control(
     };
     let _permit = if matches!(
         cmd,
-        Command::TakeDraft { .. }
+        Command::MaterialQuestion { .. }
+            | Command::TakeMaterialDraft { .. }
+            | Command::TakeDraft { .. }
             | Command::PrepareAnswer { .. }
             | Command::Ask { .. }
             | Command::Speak { .. }
@@ -668,7 +684,9 @@ fn control(
     };
     if matches!(
         cmd,
-        Command::Speak { .. }
+        Command::MaterialQuestion { .. }
+            | Command::TakeMaterialDraft { .. }
+            | Command::Speak { .. }
             | Command::Ask { .. }
             | Command::PrepareAnswer { .. }
             | Command::TakeDraft { .. }
@@ -1108,15 +1126,87 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
-        Command::Review { generation, text } => match room
-            .voice
-            .as_ref()
-            .ok_or("not a character programme")
-            .and_then(|v| v.review(generation, text))
-        {
-            Ok(()) => serde_json::json!({"reviewed":generation}),
-            Err(e) => serde_json::json!({"error":e}),
-        },
+        Command::MaterialQuestion {
+            request_id,
+            guide,
+            draft,
+        } => {
+            if *stop.borrow()
+                || request_id.len() != 32
+                || !request_id.bytes().all(|c| c.is_ascii_hexdigit())
+                || room.mixer.snapshot()["question_input"]["ticket"]
+                    .as_u64()
+                    .is_some_and(|id| id != 0)
+            {
+                return serde_json::json!({"error":"material question changed"});
+            }
+            let result = live_voice::guided::with_presenter(
+                room,
+                &guide,
+                standby_permit.as_ref().map(|p| p.revision()),
+                host_revision,
+                |v| {
+                    let id = v.submit(
+                        request_id,
+                        live_voice::Prompt::Guided {
+                            guide: guide.clone(),
+                            draft,
+                        },
+                        false,
+                    )?;
+                    if v.waiting_for_approval(id)
+                        && let Some(p) = &room.script
+                    {
+                        p.release_input_hold();
+                    }
+                    Ok(id)
+                },
+            );
+            match result {
+                Ok(id) => serde_json::json!({"generation":id}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::TakeMaterialDraft { generation, guide } => {
+            let result = live_voice::guided::with_presenter(
+                room,
+                &guide,
+                standby_permit.as_ref().map(|p| p.revision()),
+                host_revision,
+                |v| v.take_material_draft(generation, &guide),
+            );
+            match result {
+                Ok(()) => serde_json::json!({"draft_taken":generation}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::Review {
+            generation,
+            text,
+            guide,
+        } => {
+            let result = if let Some(guide) = &guide {
+                if *stop.borrow() {
+                    return serde_json::json!({"error":"material question changed"});
+                }
+                live_voice::guided::with_presenter(
+                    room,
+                    guide,
+                    standby_permit.as_ref().map(|p| p.revision()),
+                    host_revision,
+                    |v| v.review(generation, text, Some(guide)),
+                )
+            } else {
+                room.voice
+                    .as_ref()
+                    .ok_or("not a character programme")
+                    .and_then(|v| v.review(generation, text, None))
+            };
+            match result {
+                Ok(()) => serde_json::json!({"reviewed":generation}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
         Command::TeamMediaFade { .. }
         | Command::TeamReturnMedia { .. }
         | Command::TeamReply { .. }
