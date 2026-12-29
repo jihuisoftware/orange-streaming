@@ -1,0 +1,1033 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.182",
+  "revision": "092b8aec190c46b1e5899140006181faff626091",
+  "build": "Native encoder timing preview",
+  "system": "Windows x64",
+  "portable": "target/portable-0.2.182-encoder-timing",
+  "sha256": {
+    "orange-media-worker.exe": "d29ed441881f4a688a6dd848b02032269ebcd69ede00d8c77c44eadd685f06e2",
+    "orange-avatar-worker.exe": "1284acac6033d6df1b4290402710beb4e13bcd4fb1adc688c059adb0fc240722",
+    "orange-streaming.exe": "a5634deba5cce89478c594541e8b7b1269427a84d20b4ce0c6098b888dacd511",
+    "orange-team-server.exe": "dc9ae9fec09c56221ca8dc6d0ba3f1e81994ad375748420d4f93b4aaa6ad06e0",
+    "portable.json": "64c9d15314b47bf8389cfc6b61576ebb84bde93b76a21fc9842a012e248d9db2",
+    "studio.md": "e7d012423af837c5c75905c2b1271fd4d227e008e0fad874dfafc3180349c424"
+  },
+  "scope": "Local CPU timings, synthetic programme and capture, loopback receivers and isolated recordings. The original beta stress event could not identify individual stage times. The comparisons use different runs and cannot isolate a single cause or prove long-term performance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1122,
+      "failed": 0,
+      "ignored": 379,
+      "threads": 2
+    },
+    "node": 14,
+    "format_checked": true,
+    "documentation_paths": 249,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "additional": 12,
+    "groups": {
+      "concurrent": {
+        "binary": "orange_media_worker",
+        "filters": [
+          "timed_microphone_cuts_both_streams_then_only_the_recording"
+        ],
+        "passed": 1
+      },
+      "runoff": {
+        "binary": "orange_streaming",
+        "filters": [
+          "room_runoff_recounts_both_chats_and_matches_both_canvases"
+        ],
+        "passed": 1
+      },
+      "primary": {
+        "binary": "orange_media_worker",
+        "filters": [
+          "primary_codec_loss_resumes_shared_recording_without_interrupting_portrait"
+        ],
+        "passed": 1
+      },
+      "clean": {
+        "binary": "orange_media_worker",
+        "filters": [
+          "late_clean_and_portrait_encoders_do_not_stop_the_other_feeds"
+        ],
+        "passed": 1
+      },
+      "layout": {
+        "binary": "interop",
+        "filters": [
+          "live_placement_batch_matches_masked_frames_and_clean_audio",
+          "moves_presenter_between_sides_on_both_canvases_without_a_restart"
+        ],
+        "passed": 2
+      },
+      "avatars": {
+        "binary": "interop",
+        "filters": [
+          "layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "renderer_loss_only_removes_the_actor_while_video_and_music_continue"
+        ],
+        "passed": 2
+      },
+      "studio": {
+        "binary": "orange_streaming",
+        "filters": [
+          "session_mix_memories_restore_three_buses_after_handoff",
+          "frozen_delay_survives_detach_and_resumes_on_both_canvases"
+        ],
+        "passed": 2
+      },
+      "relay": {
+        "binary": "interop",
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording"
+        ],
+        "passed": 2
+      }
+    },
+    "under_build_load": 1
+  },
+  "baseline": {
+    "source": "7115eb5efc99d0626b3743b91c306489a9b3c1de",
+    "diagnostic": "Two timeouts on the landscape encoder. The test rejected discontinuities at video boundaries 433 and 434.",
+    "frame": 703,
+    "video": {
+      "bitrate_kbps": 2500,
+      "encoder": null,
+      "rate": "fps25",
+      "resolution": "p720"
+    },
+    "frame_work": {
+      "composition_us": 381834,
+      "frames": 704,
+      "inputs_us": 750514,
+      "over_budget": 63,
+      "peak_us": 89786,
+      "publish_us": 17787626
+    },
+    "peak_frame": {
+      "composition_us": 835,
+      "frame": 433,
+      "inputs_us": 1804,
+      "publish_us": 87147
+    },
+    "encoders": [
+      {
+        "canvas": "landscape",
+        "cause": "timeout",
+        "closed": false,
+        "duration_ms": 66,
+        "gaps": 2,
+        "recovering": false,
+        "role": "programme",
+        "skipped": 3
+      },
+      {
+        "canvas": "portrait",
+        "cause": "",
+        "closed": false,
+        "duration_ms": 0,
+        "gaps": 0,
+        "recovering": false,
+        "role": "programme",
+        "skipped": 0
+      }
+    ]
+  },
+  "comparison": {
+    "method": "Compiled the checked-in conversion tests with rustc --test -O via a standalone module harness. Same input and output sizes, alternating order for 41 conversions per method. Checked all output bytes before and after, using the former scalar equations. These are conversion costs, excluding the actual codec and network.",
+    "results": [
+      {
+        "width": 960,
+        "height": 540,
+        "avx2": true,
+        "legacy_median_ns": 778600,
+        "legacy_p95_ns": 845300,
+        "current_median_ns": 113800,
+        "current_p95_ns": 148900,
+        "matched_bytes": 777600
+      },
+      {
+        "width": 540,
+        "height": 960,
+        "avx2": true,
+        "legacy_median_ns": 760800,
+        "legacy_p95_ns": 1091000,
+        "current_median_ns": 113200,
+        "current_p95_ns": 221100,
+        "matched_bytes": 777600
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "avx2": true,
+        "legacy_median_ns": 1341100,
+        "legacy_p95_ns": 1520400,
+        "current_median_ns": 163400,
+        "current_p95_ns": 218300,
+        "matched_bytes": 1382400
+      },
+      {
+        "width": 720,
+        "height": 1280,
+        "avx2": true,
+        "legacy_median_ns": 1393100,
+        "legacy_p95_ns": 1688800,
+        "current_median_ns": 174100,
+        "current_p95_ns": 205900,
+        "matched_bytes": 1382400
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "avx2": true,
+        "legacy_median_ns": 3156000,
+        "legacy_p95_ns": 4008900,
+        "current_median_ns": 469800,
+        "current_p95_ns": 937000,
+        "matched_bytes": 3110400
+      },
+      {
+        "width": 1080,
+        "height": 1920,
+        "avx2": true,
+        "legacy_median_ns": 3127000,
+        "legacy_p95_ns": 3362700,
+        "current_median_ns": 468800,
+        "current_p95_ns": 627400,
+        "matched_bytes": 3110400
+      }
+    ],
+    "repeat": [
+      {
+        "width": 960,
+        "height": 540,
+        "avx2": true,
+        "legacy_median_ns": 779100,
+        "legacy_p95_ns": 819700,
+        "current_median_ns": 102400,
+        "current_p95_ns": 119700,
+        "matched_bytes": 777600
+      },
+      {
+        "width": 540,
+        "height": 960,
+        "avx2": true,
+        "legacy_median_ns": 783700,
+        "legacy_p95_ns": 802500,
+        "current_median_ns": 105300,
+        "current_p95_ns": 118500,
+        "matched_bytes": 777600
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "avx2": true,
+        "legacy_median_ns": 1344800,
+        "legacy_p95_ns": 2189900,
+        "current_median_ns": 167500,
+        "current_p95_ns": 329900,
+        "matched_bytes": 1382400
+      },
+      {
+        "width": 720,
+        "height": 1280,
+        "avx2": true,
+        "legacy_median_ns": 1406800,
+        "legacy_p95_ns": 1913200,
+        "current_median_ns": 171100,
+        "current_p95_ns": 225900,
+        "matched_bytes": 1382400
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "avx2": true,
+        "legacy_median_ns": 3114200,
+        "legacy_p95_ns": 3837800,
+        "current_median_ns": 423600,
+        "current_p95_ns": 587800,
+        "matched_bytes": 3110400
+      },
+      {
+        "width": 1080,
+        "height": 1920,
+        "avx2": true,
+        "legacy_median_ns": 3156800,
+        "legacy_p95_ns": 3845200,
+        "current_median_ns": 444100,
+        "current_p95_ns": 579500,
+        "matched_bytes": 3110400
+      }
+    ],
+    "host": "Windows x64 AVX2, rustc 1.100.1",
+    "note": "Programme test processes now use the optimized orange-program crate for pixel preparation. Older debug test builds performed conversion in the worker binary. No end-to-end percentage is derived from this comparison."
+  },
+  "under_build_load": {
+    "method": "Ran the timed microphone test with the same source revision's debug capture worker while Rust builds were active.",
+    "frame": 698,
+    "video": {
+      "bitrate_kbps": 2500,
+      "encoder": null,
+      "rate": "fps25",
+      "resolution": "p720"
+    },
+    "frame_work": {
+      "composition_us": 482820,
+      "frames": 699,
+      "inputs_us": 1159229,
+      "over_budget": 0,
+      "peak_us": 25481,
+      "publish_us": 2489182
+    },
+    "peak_frame": {
+      "composition_us": 2175,
+      "frame": 0,
+      "inputs_us": 5070,
+      "publish_us": 18235
+    },
+    "encoders": [
+      {
+        "canvas": "landscape",
+        "cause": "",
+        "closed": false,
+        "duration_ms": 0,
+        "gaps": 0,
+        "recovering": false,
+        "role": "programme",
+        "skipped": 0,
+        "timing": {
+          "last_late": null,
+          "late": 0,
+          "peak": {
+            "dispatch_us": 52,
+            "encode_us": 17999,
+            "sample_48k": 0
+          },
+          "replies": 699
+        }
+      },
+      {
+        "canvas": "portrait",
+        "cause": "",
+        "closed": false,
+        "duration_ms": 0,
+        "gaps": 0,
+        "recovering": false,
+        "role": "programme",
+        "skipped": 0,
+        "timing": {
+          "last_late": null,
+          "late": 0,
+          "peak": {
+            "dispatch_us": 25,
+            "encode_us": 17979,
+            "sample_48k": 0
+          },
+          "replies": 699
+        }
+      }
+    ],
+    "mic": {
+      "events": [
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "muted",
+          "revision": 7,
+          "sample_48k": 883200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": false
+          },
+          "outcome": {
+            "timed": {
+              "seconds": 5
+            }
+          },
+          "revision": 8,
+          "sample_48k": 931200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "relocked",
+          "revision": 9,
+          "sample_48k": 1171200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": false
+          },
+          "outcome": {
+            "timed": {
+              "seconds": 15
+            }
+          },
+          "revision": 10,
+          "sample_48k": 1267200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "relocked",
+          "revision": 11,
+          "sample_48k": 1315200
+        }
+      ],
+      "export_matches": true,
+      "frames": [
+        710,
+        710,
+        710
+      ],
+      "lost": 0,
+      "ms_on_recording": 1000,
+      "ms_on_stream": 5000,
+      "recording_peaks": [
+        11240,
+        11243,
+        10368,
+        0,
+        9573,
+        0
+      ],
+      "retries": 0,
+      "stale_denied": true,
+      "stream_peaks": [
+        [
+          0,
+          10927,
+          0,
+          10518,
+          10939,
+          12120
+        ],
+        [
+          0,
+          10927,
+          0,
+          10518,
+          10939,
+          12120
+        ]
+      ]
+    }
+  },
+  "concurrent": {
+    "method": "Ran the timed microphone test at the same time as the Windows scene-room runoff. Each used two independent local receivers and MP4. Only the second programme used the packaged scene worker for video. The microphone test hosts its encoder directly in the Rust test process and uses the portable worker for synthetic capture.",
+    "test_process_overlap_ms": 29852,
+    "frame": 697,
+    "video": {
+      "bitrate_kbps": 2500,
+      "encoder": null,
+      "rate": "fps25",
+      "resolution": "p720"
+    },
+    "frame_work": {
+      "composition_us": 467707,
+      "frames": 698,
+      "inputs_us": 951958,
+      "over_budget": 0,
+      "peak_us": 15000,
+      "publish_us": 2069119
+    },
+    "peak_frame": {
+      "composition_us": 1499,
+      "frame": 0,
+      "inputs_us": 3172,
+      "publish_us": 10328
+    },
+    "encoders": [
+      {
+        "canvas": "landscape",
+        "cause": "",
+        "closed": false,
+        "duration_ms": 0,
+        "gaps": 0,
+        "recovering": false,
+        "role": "programme",
+        "skipped": 0,
+        "timing": {
+          "last_late": null,
+          "late": 0,
+          "peak": {
+            "dispatch_us": 41,
+            "encode_us": 9348,
+            "sample_48k": 0
+          },
+          "replies": 698
+        }
+      },
+      {
+        "canvas": "portrait",
+        "cause": "",
+        "closed": false,
+        "duration_ms": 0,
+        "gaps": 0,
+        "recovering": false,
+        "role": "programme",
+        "skipped": 0,
+        "timing": {
+          "last_late": null,
+          "late": 0,
+          "peak": {
+            "dispatch_us": 31,
+            "encode_us": 10214,
+            "sample_48k": 0
+          },
+          "replies": 698
+        }
+      }
+    ],
+    "mic": {
+      "events": [
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "muted",
+          "revision": 7,
+          "sample_48k": 883200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": false
+          },
+          "outcome": {
+            "timed": {
+              "seconds": 5
+            }
+          },
+          "revision": 8,
+          "sample_48k": 931200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "relocked",
+          "revision": 9,
+          "sample_48k": 1171200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": false
+          },
+          "outcome": {
+            "timed": {
+              "seconds": 15
+            }
+          },
+          "revision": 10,
+          "sample_48k": 1267200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "relocked",
+          "revision": 11,
+          "sample_48k": 1315200
+        }
+      ],
+      "export_matches": true,
+      "frames": [
+        710,
+        710,
+        710
+      ],
+      "lost": 0,
+      "ms_on_recording": 1000,
+      "ms_on_stream": 5000,
+      "recording_peaks": [
+        11234,
+        11239,
+        10823,
+        0,
+        10883,
+        0
+      ],
+      "retries": 0,
+      "stale_denied": true,
+      "stream_peaks": [
+        [
+          0,
+          10925,
+          0,
+          11034,
+          10582,
+          12389
+        ],
+        [
+          0,
+          10925,
+          0,
+          11034,
+          10582,
+          12389
+        ]
+      ]
+    },
+    "room": {
+      "counts": [
+        1,
+        2
+      ],
+      "events": 8,
+      "first_hidden_sample": 241920,
+      "inputs": 2,
+      "outputs": [
+        {
+          "frames": 715,
+          "origin_48k": 0,
+          "portrait": false,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              272,
+              24
+            ],
+            [
+              269,
+              25
+            ],
+            [
+              203,
+              32
+            ],
+            [
+              201,
+              32
+            ],
+            [
+              196,
+              60
+            ],
+            [
+              206,
+              60
+            ]
+          ]
+        },
+        {
+          "frames": 715,
+          "origin_48k": 0,
+          "portrait": false,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              272,
+              24
+            ],
+            [
+              269,
+              25
+            ],
+            [
+              203,
+              32
+            ],
+            [
+              201,
+              32
+            ],
+            [
+              196,
+              60
+            ],
+            [
+              206,
+              60
+            ]
+          ]
+        },
+        {
+          "frames": 715,
+          "origin_48k": 0,
+          "portrait": true,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              245,
+              49
+            ],
+            [
+              245,
+              49
+            ],
+            [
+              168,
+              60
+            ],
+            [
+              168,
+              60
+            ],
+            [
+              196,
+              81
+            ],
+            [
+              195,
+              80
+            ]
+          ]
+        }
+      ],
+      "poll": {
+        "choices": 2,
+        "continuation": {
+          "kind": "runoff",
+          "originals": [
+            2,
+            4
+          ],
+          "round": 2
+        },
+        "counts": [
+          1,
+          2
+        ],
+        "inputs": 2
+      },
+      "recording_first": true,
+      "redacted": true,
+      "scene_version_unchanged": true,
+      "start_samples": [
+        61440,
+        731520,
+        1155840
+      ]
+    }
+  },
+  "primary": {
+    "fps": 30,
+    "resolution": "p540",
+    "retries": 0,
+    "shared_part_frames": [
+      56,
+      45,
+      45
+    ],
+    "stall_ms": 630,
+    "tall_audio_packets": 269,
+    "tall_frames": 172,
+    "tall_max_write_gap_ms": [
+      96,
+      96
+    ],
+    "wide": {
+      "canvas": "landscape",
+      "cause": "encoder_error",
+      "closed": false,
+      "duration_ms": 235,
+      "gaps": 2,
+      "recovering": false,
+      "role": "programme",
+      "skipped": 26,
+      "timing": {
+        "last_late": {
+          "dispatch_us": 64,
+          "encode_us": 631705,
+          "sample_48k": 89600
+        },
+        "late": 1,
+        "peak": {
+          "dispatch_us": 64,
+          "encode_us": 631705,
+          "sample_48k": 89600
+        },
+        "replies": 130
+      }
+    },
+    "wide_frames": 146,
+    "wide_resume_frames": [
+      56,
+      101
+    ]
+  },
+  "clean": {
+    "clean": {
+      "canvas": "landscape",
+      "cause": "encoder_error",
+      "closed": false,
+      "duration_ms": 236,
+      "gaps": 2,
+      "recovering": false,
+      "role": "clean",
+      "skipped": 22,
+      "timing": {
+        "last_late": {
+          "dispatch_us": 172,
+          "encode_us": 632114,
+          "sample_48k": 90240
+        },
+        "late": 1,
+        "peak": {
+          "dispatch_us": 172,
+          "encode_us": 632114,
+          "sample_48k": 90240
+        },
+        "replies": 80
+      }
+    },
+    "clean_part_frames": [
+      47,
+      30,
+      172
+    ],
+    "cover_on_first_recovery": true,
+    "first_clean_recovery": {
+      "canvas": "landscape",
+      "cause": "timeout",
+      "closed": false,
+      "duration_ms": 578,
+      "gaps": 1,
+      "recovering": false,
+      "role": "clean",
+      "skipped": 16,
+      "timing": {
+        "last_late": {
+          "dispatch_us": 172,
+          "encode_us": 632114,
+          "sample_48k": 90240
+        },
+        "late": 1,
+        "peak": {
+          "dispatch_us": 172,
+          "encode_us": 632114,
+          "sample_48k": 90240
+        },
+        "replies": 49
+      }
+    },
+    "fps": 25,
+    "history_pairs": 5,
+    "portrait": {
+      "canvas": "portrait",
+      "cause": "timeout",
+      "closed": false,
+      "duration_ms": 575,
+      "gaps": 3,
+      "recovering": false,
+      "role": "programme",
+      "skipped": 38,
+      "timing": {
+        "last_late": {
+          "dispatch_us": 25,
+          "encode_us": 631564,
+          "sample_48k": 433920
+        },
+        "late": 2,
+        "peak": {
+          "dispatch_us": 31,
+          "encode_us": 632327,
+          "sample_48k": 241920
+        },
+        "replies": 208
+      }
+    },
+    "private_marker_frames": 0,
+    "resolution": "p540",
+    "retries": 0,
+    "stall_ms": 630,
+    "tall_frames": 233,
+    "tall_resume_frames": [
+      126,
+      175,
+      204
+    ],
+    "wide_audio_packets": 509,
+    "wide_frames": 271,
+    "wide_marker_frames": 236,
+    "wide_max_write_gap_ms": [
+      67,
+      68
+    ]
+  },
+  "actors": [
+    {
+      "asset": "orange-duck",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 62,
+        "portrait": true,
+        "visible_min_pixels": 436,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 62,
+        "portrait": false,
+        "visible_min_pixels": 716,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        90240
+      ]
+    },
+    {
+      "asset": "studio-fox",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          11,
+          10,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": true,
+        "visible_min_pixels": 362,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          11,
+          10,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": false,
+        "visible_min_pixels": 570,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        63360,
+        92160
+      ]
+    },
+    {
+      "asset": "seed-san",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          11,
+          10,
+          10
+        ],
+        "credit_frames": 43,
+        "frames": 63,
+        "portrait": true,
+        "visible_min_pixels": 759,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          11,
+          10,
+          10
+        ],
+        "credit_frames": 43,
+        "frames": 63,
+        "portrait": false,
+        "visible_min_pixels": 1175,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        63360,
+        92160
+      ]
+    }
+  ],
+  "trial": {
+    "mean_fps": 25.01043772070585,
+    "fps_samples": [
+      24.995025989828022,
+      24.991070498271963,
+      24.997197429595875,
+      25.0174568927568,
+      24.964849971333635,
+      24.9736408023954,
+      25.06920547010063,
+      24.843964993462063,
+      25.241527438608237
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10085,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 7,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 10929,
+      "inputs_us": 65020,
+      "composition_us": 150866,
+      "publish_us": 589327
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2230,
+      "composition_us": 1595,
+      "publish_us": 7103
+    }
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52636469794"
+}

@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Native frame conversion and encoder timing (0.2.182 development preview)
+
+[Source 092b8ae](https://github.com/jihuisoftware/orange-streaming/commit/092b8aec190c46b1e5899140006181faff626091) · [Operator guide](recording-encoder-recovery.md#scope-and-timing) · [Conversion and concurrent trial evidence](evidence/windows-0.2.182-encoder-timing.json)
+
+- The earlier concurrent microphone test recorded two landscape encoder timeouts and three skipped frames. The portrait encoder stayed healthy. The old counters did not separate thread dispatch from encoding. The timing panel now reports both stages for the same slowest returned picture and for the last discarded late reply on each concurrent software encoder.
+- Windows uses an AVX2 path where available and a portable fallback for RGBA to NV12. Both retained the original integer rounding. In two optimized local comparisons at 1280 × 720 the median conversion fell from 1.34 ms to 0.16–0.17 ms. All six landscape and portrait sizes matched the reference bytes. These measurements cover conversion alone.
+- The synthetic microphone and scene-room poll trials overlapped for 29.85 seconds. The two receivers and recording decoded 710 frames each in the first trial and 715 each in the second. Neither microphone output reported an encoder gap. A separate microphone test also passed during a build. These checks cannot establish the sole cause of the prior incident or rule out future drops.
+- Injected 630 ms stalls still discarded late pictures under the original 55 ms wait limit. The affected primary encoder reported 631.7 ms in the codec stage. The healthy portrait feed remained continuous. Clean recording isolation, standby recovery, 2D, GLB, VRM and direct relay regressions passed.
+- Windows passed 1,122 default Rust tests, 12 additional media cases, 14 Node checks, formatting and strict Clippy. Both Apple targets passed cross-target Clippy. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52636469794) was pending. Physical hardware, sustained load and native Mac acceptance remain open.
+- Run `target/portable-0.2.182-encoder-timing/orange-streaming.exe` with its whole folder. The original beta installer is unchanged.
+
 ## 2026-12-30 · Windows 0.2.182 unsigned beta
 
 [Source 3a4789b](https://github.com/jihuisoftware/orange-streaming/commit/3a4789b82b212187d075b95ba36de3f20258c428) · [Package and operator guide](windows-beta.md) · [Checks and hashes](evidence/windows-0.2.182.json)
