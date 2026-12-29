@@ -3,6 +3,7 @@
 pub(super) mod arrange;
 pub(crate) mod crop;
 mod geometry;
+pub(crate) mod live;
 mod overlay;
 #[cfg(test)]
 pub(crate) mod tests;

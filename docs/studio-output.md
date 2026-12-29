@@ -83,7 +83,7 @@ node tools/test-support/end-timer.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 独立工作台的「播出素材」可以控制文件的播放、音量和声音去向，也能[先准备位置再跳转](../packaging/windows/studio.md#定位播出中的素材)。
 
-录像开始后可以[调整现场图层](../packaging/windows/studio.md#现场图层)。隐藏画面不会静音，切回同一场景会恢复原有效果。
+录像开始后可以[调整现场图层](../packaging/windows/studio.md#现场图层)，也可在[现场布局](live-placement.md)中分别移动、缩放横屏和竖屏画面。隐藏画面不会静音，切回同一场景会恢复原有效果。
 
 若要让观众看到信息卡和字幕，同时保存便于剪辑的版本，可在场景上标记要排除的图层，再为本场单独开启[净版录像](../packaging/windows/studio.md#净版录像)。声音仍由录像混音决定。
 

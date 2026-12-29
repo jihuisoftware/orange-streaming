@@ -7,12 +7,14 @@ use orange_program::scene::live_layers::{
 };
 use std::collections::BTreeMap;
 
+mod placement;
 #[cfg(test)]
 mod tests;
 const CHANGED: &str = "layer mix changed";
 
 #[derive(Default)]
 pub(super) struct Bank {
+    placement: placement::Bank,
     revision: u64,
     queued: Option<Edit>,
     levels: BTreeMap<(u32, Canvas), Fade>,
@@ -21,7 +23,7 @@ pub(super) struct Bank {
 }
 impl Bank {
     pub(super) fn pending(&self) -> bool {
-        self.queued.is_some()
+        self.queued.is_some() || self.placement.queued.is_some()
     }
     fn fade(&self, id: u32, canvas: Canvas) -> Fade {
         self.levels.get(&(id, canvas)).copied().unwrap_or_default()
@@ -77,9 +79,9 @@ impl Switcher {
         }
     }
 
-    fn can_mix(s: &State, edit: &Edit, gate: Option<u64>) -> bool {
-        Some(edit.gate) == gate
-            && s.version == edit.version
+    fn can_adjust(s: &State, version: u64, expected: u64, gate: Option<u64>) -> bool {
+        Some(expected) == gate
+            && s.version == version
             && s.active.is_some()
             && s.pending.is_none()
             && s.applying.is_none()
@@ -90,7 +92,7 @@ impl Switcher {
             return Err("invalid layer mix");
         }
         let mut s = self.state.lock().unwrap();
-        if !Self::can_mix(&s, &edit, Some(gate))
+        if !Self::can_adjust(&s, edit.version, edit.gate, Some(gate))
             || s.levels.pending()
             || edit.revision != s.levels.revision
         {
@@ -121,10 +123,18 @@ impl Switcher {
 
     pub(crate) fn commit_layers(&self, current: &mut Prepared, sample: u64, gate: Option<u64>) {
         let mut s = self.state.lock().unwrap();
+        if let Some(edit) = s.levels.placement.queued.take() {
+            let event = Self::apply_placement(&mut s, current, sample, gate, edit);
+            drop(s);
+            if let Some(history) = &self.reporter {
+                history.observe(&serde_json::json!({"placement_event":event}));
+            }
+            return;
+        }
         let Some(edit) = s.levels.queued.take() else {
             return;
         };
-        let applied = Self::can_mix(&s, &edit, gate);
+        let applied = Self::can_adjust(&s, edit.version, edit.gate, gate);
         if applied {
             let elapsed = sample.saturating_sub(s.scene_start);
             let bank = &mut s.levels;

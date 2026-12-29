@@ -3,6 +3,7 @@
 use super::{Canvas, Input, Layer, MAX_LAYERS, capture::Kind};
 use serde::{Deserialize, Serialize};
 
+pub mod placement;
 #[cfg(test)]
 mod tests;
 pub const MAX_MS: u16 = 5000;

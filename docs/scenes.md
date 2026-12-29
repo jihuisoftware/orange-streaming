@@ -228,6 +228,10 @@ A compatible live presenter can speak an [operator-written answer](team-replies.
 
 [Prepare a jump during a show](live-media-cues.md) and review the layer and original time before playing or holding it. The worker stages one decoder independently of draft navigation and scene preloading. Applied jumps preserve per-file gain, repeat and routing and update media-end automation. The cross-platform scene file is unchanged.
 
+## Live placement on both canvases
+
+[Move and resize on-air layers](live-placement.md) without reloading the active scene. Each scene visit keeps its own targets, previous targets and revision. The compositor remaps source masks when bounds change. Restoring a layout samples the original keyframes on the running clock. The scene file and bound device are unchanged.
+
 ## 0.2.139 Live layer controls
 
 [Adjust live layers together](live-layers.md) without changing the shared scene format. Each picture keeps its own target on each active canvas. A group starts on one programme sample and respects masks, motion, media fades and clean recording exclusions. Reopening the live desk preserves changes until the next visit.

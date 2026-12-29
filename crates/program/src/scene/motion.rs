@@ -136,38 +136,48 @@ impl Track {
         let Some(next) = self.keys.get(end) else {
             return (from, u32::from(opacity) * 100);
         };
-        const ONE: u64 = 1_000_000;
         let until = u64::from(next.at_ms) * 48;
         if !from.valid() || !next.bounds.valid() || !(start..until).contains(&t) {
             return (base, 10_000);
         }
-        let span = until - start;
-        let progress = (t - start) * ONE / span;
-        let weight = match next.interpolation {
-            Interpolation::Hold => 0,
-            Interpolation::Linear => progress,
-            Interpolation::Smooth => progress * progress * (3 * ONE - 2 * progress) / (ONE * ONE),
-        };
-        let lerp = |a: u16, b: u16| {
-            ((u64::from(a) * (ONE - weight) + u64::from(b) * weight + ONE / 2) / ONE) as u16
-        };
-        let to = next.bounds;
-        // Interpolate opposite edges so two rounded values cannot place
-        // the rectangle one unit beyond the canvas.
-        let x = lerp(from.x, to.x);
-        let y = lerp(from.y, to.y);
-        let bounds = Rect {
-            x,
-            y,
-            w: lerp(from.x + from.w, to.x + to.w) - x,
-            h: lerp(from.y + from.h, to.y + to.h) - y,
-        };
-        (
-            bounds,
-            u32::from(lerp(
-                u16::from(opacity) * 100,
-                u16::from(next.opacity) * 100,
-            )),
-        )
+        interpolate(from, opacity, *next, t - start, until - start)
     }
+}
+
+/// Both authored keyframes and live changes round opposite edges together.
+pub(super) fn interpolate(
+    from: Rect,
+    opacity: u8,
+    next: Key,
+    elapsed: u64,
+    span: u64,
+) -> (Rect, u32) {
+    const ONE: u64 = 1_000_000;
+    let progress = elapsed * ONE / span;
+    let weight = match next.interpolation {
+        Interpolation::Hold => 0,
+        Interpolation::Linear => progress,
+        Interpolation::Smooth => progress * progress * (3 * ONE - 2 * progress) / (ONE * ONE),
+    };
+    let lerp = |a: u16, b: u16| {
+        ((u64::from(a) * (ONE - weight) + u64::from(b) * weight + ONE / 2) / ONE) as u16
+    };
+    let to = next.bounds;
+    // Interpolate opposite edges so two rounded values cannot place
+    // the rectangle one unit beyond the canvas.
+    let x = lerp(from.x, to.x);
+    let y = lerp(from.y, to.y);
+    let bounds = Rect {
+        x,
+        y,
+        w: lerp(from.x + from.w, to.x + to.w) - x,
+        h: lerp(from.y + from.h, to.y + to.h) - y,
+    };
+    (
+        bounds,
+        u32::from(lerp(
+            u16::from(opacity) * 100,
+            u16::from(next.opacity) * 100,
+        )),
+    )
 }

@@ -4,6 +4,8 @@ During a local scene broadcast, open **现场图层** in the independent studio 
 
 [Presenter gestures](presenter-gestures.md) follow the same layer visibility. An action can run while the presenter is faded out.
 
+To move or resize a picture independently on landscape and portrait outputs, use [live placement](live-placement.md). An opacity adjustment and a placement have separate reviews.
+
 ## Fade two layers together
 
 For example, a landscape presentation has a large title. A portrait feed uses the same title in a smaller region. To clear the landscape title, dim the portrait title and bring in an inset on both outputs, follow these steps.

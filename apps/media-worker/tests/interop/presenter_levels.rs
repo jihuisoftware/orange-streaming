@@ -2,7 +2,14 @@
 //! active on the other canvas. Keep the credit region outside the actor.
 use super::*;
 
-fn inspect(file: &Path, portrait: bool, with_credit: bool, origin: u64, times: [u64; 3]) -> Value {
+fn inspect(
+    file: &Path,
+    portrait: bool,
+    with_credit: bool,
+    origin: u64,
+    times: [u64; 3],
+    moving: bool,
+) -> Value {
     let (video, raw) = raw_video(file);
     // At 540p the name plate is only a few rows high in the scaled
     // comparison picture. Check its glyphs at native resolution.
@@ -48,32 +55,38 @@ fn inspect(file: &Path, portrait: bool, with_credit: bool, origin: u64, times: [
             continue;
         }
         checked[phase] += 1;
-        let count = frame[20 * 480..78 * 480]
+        let mut halves = [0_usize; 2];
+        for (i, pixel) in frame[20 * 480..78 * 480]
             .as_chunks::<3>()
             .0
             .iter()
-            .filter(|p| {
-                p.iter()
-                    .zip(BLUE)
-                    .map(|(&a, b)| u32::from(a.abs_diff(b)))
-                    .sum::<u32>()
-                    > 75
-            })
-            .count();
-        if phase == if portrait { 2 } else { 1 } {
+            .enumerate()
+        {
+            if pixel
+                .iter()
+                .zip(BLUE)
+                .map(|(&a, b)| u32::from(a.abs_diff(b)))
+                .sum::<u32>()
+                > 75
+            {
+                halves[(i % 160) / 80] += 1;
+            }
+        }
+        let count = halves[0] + halves[1];
+        if moving && (phase == 1 || phase == 2) {
+            let expected = usize::from((phase == 1) == portrait);
+            assert!(
+                halves[expected] > 80 && halves[1 - expected] == 0,
+                "wrong side at {at}, portrait={portrait}, phase={phase}, counts={halves:?}"
+            );
+            minimum = minimum.min(halves[expected]);
+            maximum = maximum.max(halves[1 - expected]);
+        } else if !moving && phase == if portrait { 2 } else { 1 } {
             maximum = maximum.max(count);
             assert_eq!(
                 count, 0,
                 "unexpected foreground at {at}, portrait={portrait}"
             );
-            if let Some(strip) = &credit {
-                let bright = strip[index * 51840..(index + 1) * 51840]
-                    .iter()
-                    .filter(|&&v| v > 150)
-                    .count();
-                assert!(bright > 20, "missing credit at {at}, {bright} pixels");
-                credits += 1;
-            }
         } else {
             minimum = minimum.min(count);
             assert!(
@@ -81,14 +94,63 @@ fn inspect(file: &Path, portrait: bool, with_credit: bool, origin: u64, times: [
                 "missing foreground at {at}, portrait={portrait}, count={count}"
             );
         }
+        if let Some(strip) = &credit
+            && (moving || phase == if portrait { 2 } else { 1 })
+        {
+            let bright = strip[index * 51840..(index + 1) * 51840]
+                .iter()
+                .filter(|&&v| v > 150)
+                .count();
+            assert!(bright > 20, "missing credit at {at}, {bright} pixels");
+            credits += 1;
+        }
     }
     assert!(checked.iter().all(|n| *n >= 4), "{checked:?}");
+    if moving {
+        return json!({"portrait":portrait,"frames":video.len(),"checked":checked,
+            "visible_min_pixels":minimum,"wrong_half_max_pixels":maximum,"credit_frames":credits});
+    }
     json!({"portrait":portrait,"frames":video.len(),"checked":checked,"visible_min_pixels":minimum,"hidden_max_pixels":maximum,"hidden_credit_frames":credits})
 }
 
 #[test]
 #[ignore = "packaged media and avatar workers, local receiver and clean recording"]
 fn hides_one_presenter_view_while_the_other_keeps_running() {
+    exercise(false);
+}
+
+#[test]
+#[ignore = "packaged media and avatar workers, local receiver and clean recording"]
+fn moves_presenter_between_sides_on_both_canvases_without_a_restart() {
+    exercise(true);
+}
+
+fn move_actor(addr: &str, revision: u64) -> u64 {
+    let changes = [Canvas::Landscape, Canvas::Portrait].map(|canvas| {
+        let right = (revision == 0) == (canvas == Canvas::Portrait);
+        let goal = if revision == 2 {
+            json!({"mode":"authored"})
+        } else {
+            json!({"mode":"fixed","bounds":{"x":if right{560}else{0},"y":200,"w":440,"h":560}})
+        };
+        json!({"layer":1,"canvas":canvas,"goal":goal})
+    });
+    let ack = admin(
+        addr,
+        json!({"command":"place_layers","session_id":ID,"edit":{
+            "version":0,"gate":0,"revision":revision,"mix_revision":0,"duration_ms":200,"changes":changes
+        }}),
+    );
+    assert_eq!(ack["placement_revision"], revision + 1, "{ack}");
+    let s = wait(addr, |s| {
+        s["scene"]["placement"]["last"]["revision"] == revision + 1
+    });
+    let event = &s["scene"]["placement"]["last"];
+    assert_eq!(event["applied"], true);
+    event["sample_48k"].as_u64().unwrap()
+}
+
+fn exercise(moving: bool) {
     for name in ["orange-duck", "studio-fox", "seed-san"] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -144,12 +206,15 @@ fn hides_one_presenter_view_while_the_other_keeps_running() {
         .into_iter()
         .enumerate()
         {
-            let event = send(&addr, i as u64, 200, json!([change]));
-            times[i] = event.sample_48k;
+            times[i] = if moving {
+                move_actor(&addr, i as u64)
+            } else {
+                send(&addr, i as u64, 200, json!([change])).sample_48k
+            };
             let state = wait(&addr, |s| {
                 s["scene"]["host_sample_48k"]
                     .as_u64()
-                    .is_some_and(|n| n >= event.sample_48k + 24000)
+                    .is_some_and(|n| n >= times[i] + 24000)
             });
             assert_eq!(
                 state["scene"]["renderer_pid"],
@@ -179,6 +244,7 @@ fn hides_one_presenter_view_while_the_other_keeps_running() {
             name == "seed-san",
             origin,
             times,
+            moving,
         );
         let recording = inspect(
             Path::new(&record.recordings[0].path),
@@ -186,9 +252,15 @@ fn hides_one_presenter_view_while_the_other_keeps_running() {
             name == "seed-san",
             0,
             times,
+            moving,
         );
         eprintln!(
-            "Layer presenter evidence {}",
+            "{} {}",
+            if moving {
+                "Placement actor evidence"
+            } else {
+                "Layer presenter evidence"
+            },
             json!({"asset":name,"same_renderer":true,"host_clock_advanced":true,"same_connection":true,"samples_48k":times,"public":public,"recording":recording})
         );
     }

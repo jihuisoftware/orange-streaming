@@ -789,6 +789,16 @@ impl History {
                         } else {
                             ui.weak("素材淡变记录不可读");
                         }
+                    } else if kind == "placement" {
+                        if let Ok(event) = serde_json::from_str::<
+                            orange_program::scene::live_layers::placement::Event,
+                        >(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("现场布局记录不可读");
+                        }
                     } else if kind == "layer_mix" {
                         if let Ok(event) = serde_json::from_str::<
                             orange_program::scene::live_layers::Event,
@@ -886,6 +896,7 @@ fn label(value: &str) -> &str {
         "gesture_cue" => "编排动作",
         "presenter_gesture" => "形象动作",
         "media_cue" => "素材定位",
+        "placement" => "现场布局",
         "layer_mix" => "现场图层",
         "picture_watch" => "画面提醒",
         "silence_watch" => "无声提醒",

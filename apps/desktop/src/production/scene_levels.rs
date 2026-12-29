@@ -1,5 +1,6 @@
 //! Stage multiple picture-only changes locally. Confirmation is bound to
 //! the live session, visit, standby generation and worker mix revision.
+pub(crate) mod placement;
 use eframe::egui;
 use orange_program::{
     canvas::Canvas,

@@ -140,3 +140,104 @@ fn layer_mix_checks_revision_standby_at_commit_and_resets_on_a_new_take() {
     assert_eq!(status(&s), Status::default());
     assert!(s.edit_layers(cmd, 3).is_err());
 }
+
+#[test]
+fn live_placement_is_atomic_scoped_and_reversible_per_canvas() {
+    use orange_program::scene::live_layers::placement::{self, Goal};
+    let (mut s, mut current) = setup();
+    let base = current.scene.clone();
+    let change = placement::Change {
+        layer: 1,
+        canvas: Canvas::Landscape,
+        goal: Goal::Fixed {
+            bounds: Rect {
+                x: 500,
+                y: 500,
+                w: 500,
+                h: 500,
+            },
+        },
+    };
+    let tall = placement::Change {
+        layer: 2,
+        canvas: Canvas::Portrait,
+        ..change
+    };
+    let mut edit = placement::Edit {
+        version: 0,
+        revision: 0,
+        gate: 3,
+        mix_revision: 0,
+        duration_ms: 400,
+        changes: vec![change, tall],
+    };
+    let read = |s: &Switcher| {
+        serde_json::from_value::<placement::Status>(s.status()["placement"].clone()).unwrap()
+    };
+    assert_eq!(read(&s).views.len(), 3);
+    assert!(s.snapshot(false)["placement"].is_null());
+    for id in [1, 3, 99] {
+        edit.changes[1].layer = id;
+        assert!(s.place_layers(edit.clone(), 3).is_err());
+        assert_eq!(read(&s).revision, 0);
+    }
+    edit.changes[1] = tall;
+    s.clean_only = Some(Canvas::Portrait);
+    s.state.lock().unwrap().active.as_mut().unwrap().0.layers[1].overlay = true;
+    assert!(s.place_layers(edit.clone(), 3).is_err());
+    s.state.lock().unwrap().active.as_mut().unwrap().0.layers[1].overlay = false;
+    s.clean_only = None;
+    assert!(s.place_layers(edit.clone(), 4).is_err());
+    assert_eq!(s.place_layers(edit.clone(), 3), Ok(1));
+    assert!(s.edit_layers(command(), 3).is_err());
+    assert!(
+        s.request(0, Scene::new(3, "Other".into()), Transition::default())
+            .is_err()
+    );
+    s.commit_layers(&mut current, 73920, None);
+    let cancelled = read(&s);
+    assert!(!cancelled.last.unwrap().applied && cancelled.previous.is_empty());
+    assert!(s.place_layers(edit.clone(), 3).is_err());
+    edit.revision = 1;
+    s.edit_layers(command(), 3).unwrap();
+    s.commit_layers(&mut current, 76000, Some(3));
+    assert!(s.place_layers(edit.clone(), 3).is_err());
+    edit.mix_revision = 1;
+    assert_eq!(s.place_layers(edit.clone(), 3), Ok(2));
+    s.commit_layers(&mut current, 96000, Some(3));
+    s.advance_auto(105600, Some(3), 0);
+    let half = read(&s);
+    assert_eq!(half.previous.len(), 2);
+    assert!(half.previous.iter().all(|c| c.goal == Goal::Authored {}));
+    let wide = half.views.iter().find(|v| v.layer == 1).unwrap();
+    assert_eq!(
+        wide.current,
+        Rect {
+            x: 250,
+            y: 250,
+            w: 750,
+            h: 750
+        }
+    );
+    assert_eq!(wide.remaining_ms, 200);
+    edit.revision = 2;
+    edit.changes = half.previous;
+    s.place_layers(edit.clone(), 3).unwrap();
+    s.commit_layers(&mut current, 105600, Some(3));
+    assert_eq!(
+        read(&s)
+            .views
+            .iter()
+            .find(|v| v.layer == 1)
+            .unwrap()
+            .current,
+        wide.current
+    );
+    assert_eq!(current.scene, base);
+    let other = Scene::new(3, "Other".into());
+    s.request(0, other.clone(), Transition::default()).unwrap();
+    assert!(s.begin_frame(107520).is_some());
+    s.published(&other, 107520);
+    assert_eq!(read(&s), placement::Status::default());
+    assert!(s.place_layers(edit, 3).is_err());
+}

@@ -24,6 +24,7 @@ mod media;
 mod motion;
 mod placement;
 use placement::arrange::{Group, Outcome};
+pub(crate) use placement::live::Diagram;
 mod recall;
 mod replace;
 mod reuse;

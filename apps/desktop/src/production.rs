@@ -147,6 +147,7 @@ pub(crate) struct Panel {
     timer: end_timer::Panel,
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
+    placement: scene_levels::placement::Panel,
     input_mute: input_mute::Panel,
     captions: crate::programme::captions::live::Panel,
     backup_voice: backup_voice::Panel,
@@ -311,6 +312,7 @@ impl Panel {
             timer: Default::default(),
             media_desk: Default::default(),
             layer_mix: Default::default(),
+            placement: Default::default(),
             input_mute: Default::default(),
             captions: Default::default(),
             backup_voice: Default::default(),
@@ -1620,6 +1622,15 @@ impl Panel {
             !self.ending && !run.stopping(),
         ) {
             run.send(json!({"command":"layer_mix","edit":edit}));
+        }
+        if let Some(edit) = self.placement.show(
+            ui,
+            s["session_id"].as_str(),
+            &s["scene"],
+            text_gate,
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(json!({"command":"place_layers","edit":edit}));
         }
         if let Some(edit) = self.scene_text.show(
             ui,

@@ -12,6 +12,8 @@ use orange_program::{
     video::{Profile, Rate, Resolution},
 };
 
+#[path = "layer_mix/placement.rs"]
+mod placement;
 #[path = "presenter_levels.rs"]
 mod presenter_levels;
 
@@ -168,7 +170,17 @@ fn check(path: &Path, origin: u64, rate: Rate, tall: bool, clean: bool, times: [
     json!({"portrait":tall,"clean":clean,"frames":video.len(),"phases":counts,"max_rgb_error":worst,"audio_packets":audio.len(),"min_audio_peak":minimum})
 }
 
-fn trial(rate: Rate, studio: bool) -> Value {
+struct Setup {
+    child: Process,
+    sinks: [Process; 2],
+    dir: tempfile::TempDir,
+    addr: String,
+    profile: PathBuf,
+    first: Scene,
+    next: Scene,
+    initial: Value,
+}
+fn setup(rate: Rate, studio: bool) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let mut profile = root.join(crate::WORKER_PROFILE);
@@ -181,14 +193,13 @@ fn trial(rate: Rate, studio: bool) -> Value {
         .each_ref()
         .map(|s| format!("rtmp://{}/live", s.local_addr().unwrap()));
     drop(ports);
-    let mut sinks =
-        [0, 1].map(|i| receiver(&format!("{}/test", servers[i]), root, &format!("out{i}")));
+    let sinks = [0, 1].map(|i| receiver(&format!("{}/test", servers[i]), root, &format!("out{i}")));
     let canvas = if studio {
         Canvas::Portrait
     } else {
         Canvas::Landscape
     };
-    let (mut child, addr) = start_local(
+    let (child, addr) = start_local(
         &worker(),
         root,
         json!([{"id":"wide","server":servers[0],"stream_key":"test","canvas":"landscape"},
@@ -212,6 +223,30 @@ fn trial(rate: Rate, studio: bool) -> Value {
         2
     );
     assert_eq!(initial["programme"]["video_encoders"], 3);
+    Setup {
+        child,
+        sinks,
+        dir,
+        addr,
+        profile,
+        first,
+        next,
+        initial,
+    }
+}
+
+fn trial(rate: Rate, studio: bool) -> Value {
+    let Setup {
+        mut child,
+        mut sinks,
+        dir,
+        addr,
+        profile,
+        first,
+        next,
+        initial,
+    } = setup(rate, studio);
+    let root = dir.path();
     let base = command(0, 0, json!([{"layer":1,"landscape":0}]));
     let mut bad = base.clone();
     bad["session_id"] = "previous".into();

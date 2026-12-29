@@ -127,6 +127,9 @@ enum Command {
     MediaFade {
         edit: orange_program::mix::media_fade::Edit,
     },
+    PlaceLayers {
+        edit: orange_program::scene::live_layers::placement::Edit,
+    },
     LayerMix {
         edit: orange_program::scene::live_layers::Edit,
     },
@@ -532,6 +535,7 @@ fn snapshot(
             s["preview"]["sample_48k"].as_u64(),
             s["scene"]["sample_48k"]
                 .as_u64()
+                .max(s["scene"]["placement"]["last"]["sample_48k"].as_u64())
                 .max(s["scene"]["layer_mix"]["last"]["sample_48k"].as_u64())
                 .max(s["scene"]["media_cue"]["last"]["sample_48k"].as_u64()),
         ) && pic < cut
@@ -628,6 +632,7 @@ fn control(
             | Command::ScriptReturn { .. }
             | Command::PresenterGesture { .. }
             | Command::MediaFade { .. }
+            | Command::PlaceLayers { .. }
             | Command::LayerMix { .. }
             | Command::MediaCue { .. }
             | Command::Slideshow { .. }
@@ -783,6 +788,19 @@ fn control(
                 .and_then(|permit| room.mixer.request_fade(edit, permit.revision()));
             match result {
                 Ok(revision) => serde_json::json!({"media_fade_revision":revision}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::PlaceLayers { edit } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.local_standby && room.config.session.is_some() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("placement unavailable")
+                .and_then(|(s, p)| s.place_layers(edit, p.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"placement_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

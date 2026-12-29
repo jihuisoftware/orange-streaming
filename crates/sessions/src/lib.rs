@@ -466,6 +466,13 @@ impl Entry {
                 return None;
             }
             Some(("media_fade".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("placement_event") {
+            let event: orange_program::scene::live_layers::placement::Event =
+                serde_json::from_value(value.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some(("placement".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(value) = v.get("layer_mix_event") {
             let event: orange_program::scene::live_layers::Event =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1610,6 +1617,17 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["media_fade"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "素材淡变记录不可读".into();
+            }
+        } else if kind == "placement" {
+            if let Ok(event) = serde_json::from_str::<
+                orange_program::scene::live_layers::placement::Event,
+            >(&detail)
+                && event.valid()
+            {
+                row["detail"] = event.description().into();
+                row["placement"] = serde_json::to_value(event)?;
+            } else {
+                row["detail"] = "现场布局记录不可读".into();
             }
         } else if kind == "layer_mix" {
             if let Ok(event) =

@@ -384,6 +384,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Node maintenance checks](node-maintenance.md) show current playout, transfers and the next 24 hours of bookings on the team's registered routes. The desk suggests distinct eligible spare nodes for sending shows. Only the existing transfer workflow can change a publisher.
 
+[Live placement](live-placement.md) lets local operators move and resize several on-air layers in one reviewed change. Each canvas has independent targets. Masks, authored opacity, running audio and the clean recording rules remain in force.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

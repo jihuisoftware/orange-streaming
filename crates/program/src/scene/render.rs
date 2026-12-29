@@ -5,6 +5,7 @@ mod text;
 mod timer;
 use super::capture::Frames;
 use super::effects::{Edge, Effects, Filter, Rotation};
+use super::live_layers::placement::Move;
 use super::motion::{Clock, Track};
 use super::{Canvas, Input, Layout, Pictures, SCALE, Scene, TestPattern};
 use image::RgbaImage;
@@ -40,6 +41,7 @@ struct Draw {
     live: Option<u32>,
     layout: Layout,
     placed: super::Rect,
+    placement: Option<Move>,
     motion: Option<Box<Track>>,
     fit: bool,
     left: usize,
@@ -265,6 +267,7 @@ impl Compositor {
                 live: dynamic.map(|_| layer.id),
                 layout,
                 placed: layout.bounds,
+                placement: None,
                 motion,
                 fit: dynamic.map_or(fit, |stretch| !stretch),
                 left,
@@ -344,6 +347,17 @@ impl Compositor {
         }
     }
 
+    /// Reuse the existing surface and mask. The original scanline groups
+    /// are no longer safe after a layer crosses their boundaries.
+    pub fn place_layer(&mut self, id: u32, movement: Move) {
+        if let Some(layer) = self.layers.iter_mut().find(|l| l.id == id) {
+            layer.placement = Some(movement);
+            if self.bands.len() != self.height + 1 {
+                self.bands = (0..=self.height).collect();
+            }
+        }
+    }
+
     /// Adjust only an existing draw. Authored hidden layouts have no draw.
     pub fn set_layer_fade(&mut self, id: u32, fade: super::live_layers::Fade) {
         if let Some(layer) = self.layers.iter_mut().find(|l| l.id == id) {
@@ -391,7 +405,11 @@ impl Compositor {
                 }
             }
             let level = layer.fade.at(elapsed);
-            if layer.motion.is_none() && layer.live.is_none() && layer.slides.is_none() {
+            if layer.motion.is_none()
+                && layer.live.is_none()
+                && layer.slides.is_none()
+                && layer.placement.is_none()
+            {
                 let opacity = (u32::from(layer.layout.opacity) * level + 50) / 100;
                 layer.dirty |= layer.opacity != opacity;
                 layer.opacity = opacity;
@@ -404,6 +422,7 @@ impl Compositor {
                 .map_or((layout.bounds, 10_000), |track| {
                     track.at(layout.bounds, clock)
                 });
+            let bounds = layer.placement.map_or(bounds, |p| p.at(elapsed, bounds));
             layout.bounds = bounds;
             let mut resize = bounds != layer.placed;
             let mut playhead = None;

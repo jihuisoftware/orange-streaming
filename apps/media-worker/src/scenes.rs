@@ -836,6 +836,7 @@ impl Switcher {
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()});
         if local {
             out["recent"] = json!(state.recent.visits());
+            out["placement"] = json!(self.placement_status(&state, active));
         }
         out
     }

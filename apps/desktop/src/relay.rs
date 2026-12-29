@@ -74,6 +74,7 @@ enum Action {
     LiveCaptions(orange_program::captions::live::Edit),
     EndTimer(orange_program::end_timer::Edit),
     LayerMix(orange_program::scene::live_layers::Edit),
+    PlaceLayers(orange_program::scene::live_layers::placement::Edit),
     SilenceWatch(orange_program::mix::silence::Edit),
     PictureWatch(orange_program::video::watch::Edit),
     InputMute(orange_program::mix::input_mute::Edit),
@@ -595,6 +596,7 @@ impl Manager {
             Action::LiveCaptions(edit) => json!({"command":"live_captions","edit":edit}),
             Action::Gesture(edit) => json!({"command":"presenter_gesture","edit":edit}),
             Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
+            Action::PlaceLayers(edit) => json!({"command":"place_layers","edit":edit}),
             Action::SilenceWatch(edit) => json!({"command":"silence_watch","edit":edit}),
             Action::PictureWatch(edit) => json!({"command":"picture_watch","edit":edit}),
             Action::InputMute(edit) => json!({"command":"input_mute","edit":edit}),
@@ -716,6 +718,7 @@ pub struct Relay {
     timer: crate::production::end_timer::Panel,
     media_desk: crate::production::media_desk::Panel,
     layer_mix: crate::production::scene_levels::Panel,
+    placement: crate::production::scene_levels::placement::Panel,
     media_fade: crate::production::media_fade::Panel,
     captions: crate::programme::captions::live::Panel,
     backup_voice: crate::production::backup_voice::Panel,
@@ -843,6 +846,7 @@ impl Relay {
             timer: Default::default(),
             media_desk: crate::production::media_desk::Panel::expanded(),
             layer_mix: Default::default(),
+            placement: Default::default(),
             media_fade: Default::default(),
             captions: Default::default(),
             backup_voice: Default::default(),
@@ -1381,6 +1385,15 @@ impl Relay {
                     !self.busy && !self.closing && self.end.is_none() && action.is_none(),
                 ) {
                     action = Some(Action::LayerMix(edit));
+                }
+                if let Some(edit) = self.placement.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &snapshot.scene,
+                    snapshot.standby.and_then(standby::Status::clock_gate),
+                    !self.busy && !self.closing && self.end.is_none() && action.is_none(),
+                ) {
+                    action = Some(Action::PlaceLayers(edit));
                 }
                 if let Some(edit) = self.scene_text.show(
                     ui,

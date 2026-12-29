@@ -1,4 +1,6 @@
 use super::*;
+#[path = "scene_levels/placement.rs"]
+mod layout;
 use orange_program::scene::live_layers::Event;
 
 #[test]
