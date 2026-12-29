@@ -90,6 +90,7 @@ struct Progress {
     split: orange_program::recording::split::Status,
     move_target: Option<std::path::PathBuf>,
     move_fault: Option<Fault>,
+    move_plan: Option<split::Armed>,
     draining_directory: Option<std::path::PathBuf>,
     has_audio: bool,
     // A pause stops admission immediately, but only the writer can
@@ -314,7 +315,7 @@ impl Job {
         json!({"state":state,"protection":protection, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
              "split":p.split_status(state=="recording"),
-             "relocation":{"version":1,"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
+             "relocation":{"version":1,"plans":true,"plan":p.planned_move(),"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),

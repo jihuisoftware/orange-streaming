@@ -604,16 +604,22 @@ mod tests {
     #[test]
     #[ignore = "packaged Windows worker and two local FFmpeg receivers"]
     fn windows_room_splits_only_the_recorder_and_rejects_a_stale_click() {
-        exercise_split(false);
+        exercise_split(false, false);
     }
 
     #[test]
     #[ignore = "packaged Windows worker, two local receivers and a disposable second directory"]
     fn windows_room_changes_directory_while_both_outputs_continue() {
-        exercise_split(true);
+        exercise_split(true, false);
     }
 
-    fn exercise_split(relocate: bool) {
+    #[test]
+    #[ignore = "packaged Windows room, two local receivers and a second folder"]
+    fn windows_room_plans_one_timed_recording_move() {
+        exercise_split(true, true);
+    }
+
+    fn exercise_split(relocate: bool, timed: bool) {
         use crate::{
             production::tests::{finish, path},
             relay::{
@@ -622,8 +628,13 @@ mod tests {
             },
         };
         use std::{fs, path::Path, process::Command};
-        let dir =
-            path("ORANGE_OUTPUT_TEST_HOME").join(if relocate { "room-move" } else { "room-split" });
+        let dir = path("ORANGE_OUTPUT_TEST_HOME").join(if timed {
+            "room-timed-move"
+        } else if relocate {
+            "room-move"
+        } else {
+            "room-split"
+        });
         fs::create_dir(&dir).unwrap();
         let manager = manager();
         let mut scene = Scene::new(1, "Local split check".into());
@@ -642,29 +653,40 @@ mod tests {
                 &before.recording,
                 target.clone(),
             );
-            "确认换目录续录"
+            if timed {
+                "确认自动换目录"
+            } else {
+                "确认换目录续录"
+            }
         } else {
             "新建录像分段"
         };
-        let Some(request) = click(label, |events| {
-            let mut choice = None;
-            let frame = ctx.run(
-                egui::RawInput {
-                    focused: true,
-                    events,
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1050., 820.),
-                    )),
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::CentralPanel::default()
-                        .show(ctx, |ui| choice = panel.controls(ui, &before, true, false));
-                },
-            );
-            (frame, choice)
-        }) else {
+        let mut press = |label: &str| {
+            click(label, |events| {
+                let mut choice = None;
+                let frame = ctx.run(
+                    egui::RawInput {
+                        focused: true,
+                        events,
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1050., 820.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default()
+                            .show(ctx, |ui| choice = panel.controls(ui, &before, true, false));
+                    },
+                );
+                (frame, choice)
+            })
+        };
+        if timed {
+            assert!(press("按已录时长").is_none());
+            assert!(press("5 秒后换目录").is_none());
+        }
+        let Some(request) = press(label) else {
             panic!("missing room split action")
         };
         let stale = match &request {
@@ -673,6 +695,14 @@ mod tests {
             _ => panic!("unexpected recording action"),
         };
         run.send(request).unwrap();
+        if timed {
+            let armed = run.wait(|s| s.recording["split"]["phase"] == "waiting");
+            assert_eq!(
+                armed.recording["relocation"]["plan"]["trigger"]["seconds"],
+                5
+            );
+            assert_eq!(armed.recording["path"], before.recording["path"]);
+        }
         let after = run.wait(|s| {
             assert_ne!(s.recording["state"], "failed");
             s.recording["split"]["phase"] == "complete"
@@ -749,7 +779,11 @@ mod tests {
         eprintln!(
             "{} {}",
             if relocate {
-                "Room move evidence"
+                if timed {
+                    "Timed room evidence"
+                } else {
+                    "Room move evidence"
+                }
             } else {
                 "Room split evidence"
             },

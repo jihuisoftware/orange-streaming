@@ -98,6 +98,119 @@ fn studio_changes_directory_during_recording_only() {
     exercise_split(true)
 }
 
+#[test]
+#[ignore = "packaged recording-only worker and two temporary directories"]
+fn studio_arms_and_cancels_low_space_then_moves_while_detached() {
+    let (dir, mut editor, mut panel) = prepare("move-background");
+    let _cleanup = background::Cleanup;
+    panel.open = true;
+    panel.recording.as_mut().unwrap().segment_seconds = 3;
+    begin(&mut panel, &editor);
+    let before = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["ready"] == true
+            && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 450
+    });
+    let session = before["session_id"].as_str().unwrap();
+    let target = dir.join("private-auto-target");
+    std::fs::create_dir(&target).unwrap();
+    assert_eq!(before["recording"]["relocation"]["plans"], true);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let choose = |panel: &mut Panel, editor: &mut Editor, state: &Value, steps: &[&str]| {
+        panel
+            .record_move
+            .select(Some(session), &state["recording"], target.clone());
+        for label in steps {
+            preload::click_in(&ctx, panel, editor, label, &[]);
+        }
+    };
+    choose(
+        &mut panel,
+        &mut editor,
+        &before,
+        &["按剩余空间", "确认自动换目录"],
+    );
+    let armed = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["phase"] == "waiting"
+    });
+    let limit = armed["recording"]["relocation"]["plan"]["threshold_bytes"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        limit,
+        (armed["recording"]["reserve_mib"].as_u64().unwrap() + 1024) * 1024 * 1024
+    );
+    assert_eq!(armed["recording"]["relocation"]["plan"]["due"], false);
+    preload::click_in(&ctx, &mut panel, &mut editor, "取消自动换目录", &[]);
+    let cancelled = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["phase"] == "cancelled" && s["recording"]["split"]["ready"] == true
+    });
+    assert!(movies(&target).is_empty());
+    choose(
+        &mut panel,
+        &mut editor,
+        &cancelled,
+        &["按已录时长", "5 秒后换目录", "确认自动换目录"],
+    );
+    let timed = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["relocation"]["plan"]["trigger"]["seconds"] == 5
+    });
+    let part = timed["recording"]["parts"].as_u64().unwrap();
+    let started = timed["recording"]["duration_ms"].as_u64().unwrap();
+    background::detach(&mut panel);
+    drop(panel);
+    let start = Instant::now();
+    while movies(&target).is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(18));
+        thread::sleep(Duration::from_millis(100));
+    }
+    let mut panel = background::reopen(&mut editor);
+    let done = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["phase"] == "complete"
+            && s["recording"]["segment_video_ms"].as_u64().unwrap_or(0) > 540
+    });
+    assert_eq!(done["session_id"], session);
+    let r = &done["recording"];
+    assert_eq!(r["run"], timed["recording"]["run"]);
+    assert_eq!(r["monitor_epoch"], timed["recording"]["monitor_epoch"]);
+    assert!(r["duration_ms"].as_u64().unwrap() > started + 4800);
+    assert!(r["split"]["from_part"].as_u64().unwrap() > part);
+    assert!(r["relocation"]["plan"].is_null());
+    assert_eq!(
+        std::path::Path::new(r["path"].as_str().unwrap()).parent(),
+        Some(target.as_path())
+    );
+    stop(&mut panel);
+    let log = orange_sessions::record(&background::root(), 1, session).unwrap();
+    assert_eq!(log.recording_runs.len(), 1);
+    assert!(log.recordings.iter().all(|r| r.complete));
+    let count = |event: &str| {
+        log.events
+            .iter()
+            .filter(|v| v.2 == "recording" && v.3 == event)
+            .count()
+    };
+    for event in [
+        "recording_move_space",
+        "recording_split_cancelled",
+        "recording_move_timed",
+        "recording_move_complete",
+    ] {
+        assert_eq!(count(event), 1, "{event}");
+    }
+    let mut bytes = vec![];
+    orange_sessions::export(&background::root(), 1, session, &mut bytes).unwrap();
+    assert!(
+        !String::from_utf8(bytes)
+            .unwrap()
+            .contains("private-auto-target")
+    );
+    eprintln!(
+        "Studio planned move evidence {}",
+        json!({"limit_mib":limit/1024/1024,"time_armed_ms":started,"observed_after_ms":r["duration_ms"],"first_part":part,"switched_from":r["split"]["from_part"],"complete":log.recordings.len(),"detached":true,"one_run":true,"low_cancelled":true,"export_clean":true})
+    );
+}
+
 fn exercise_split(relocate: bool) {
     let (dir, mut editor, mut panel) = prepare(if relocate {
         "move-recording"

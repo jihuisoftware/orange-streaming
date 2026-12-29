@@ -4,6 +4,7 @@ use orange_program::recording::split::Relocate;
 fn move_to(path: &std::path::Path) -> Relocate {
     Relocate {
         split: edit(0, false),
+        plan: None,
         directory: path.into(),
     }
 }

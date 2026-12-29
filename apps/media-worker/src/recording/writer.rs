@@ -282,14 +282,24 @@ use orange_sessions::storage::available;
 fn destination_space(
     current: &Recording,
     candidate: &Recording,
+    plan: Option<&orange_program::recording::split::Plan>,
     space: &mut impl FnMut(&std::path::Path) -> Option<u64>,
 ) -> Result<Option<u64>> {
     let canonical = |p: &std::path::Path| p.canonicalize().map_err(|_| Fault::Directory);
-    if canonical(&candidate.directory)? == canonical(&current.directory)? {
+    let destination = canonical(&candidate.directory)?;
+    if destination == canonical(&current.directory)?
+        || plan.is_some_and(|p| p.canonical != destination)
+    {
         return Err(Fault::Directory.into());
     }
     let free = space(&candidate.directory);
     candidate.check_space(free)?;
+    if let Some(limit) = plan.and_then(|p| p.trigger.threshold(candidate.reserve_mib)) {
+        let n = free.ok_or(Fault::SpaceUnknown)?;
+        if n <= limit {
+            return Err(Fault::Reserve.into());
+        }
+    }
     Ok(free)
 }
 
@@ -418,7 +428,10 @@ fn write_packets(
             since_check = 0;
         }
         buf.clear();
-        let mut manual = split == Some(sequence) && part.is_some();
+        let mut manual = part.is_some()
+            && split.is_some_and(|tag| {
+                tag == sequence || shared.progress.lock().unwrap().follows_rollover(tag)
+            });
         let mut moved = false;
         if let Some(h) = headers
             && h.audio.is_some()
@@ -434,17 +447,23 @@ fn write_packets(
                     old.finish_previous(spec, shared, retained)?;
                 }
                 let target = if manual {
-                    shared.progress.lock().unwrap().move_target.clone()
+                    let progress = shared.progress.lock().unwrap();
+                    progress.move_target.clone().map(|folder| {
+                        (
+                            folder,
+                            progress.move_plan.as_ref().map(|armed| armed.plan.clone()),
+                        )
+                    })
                 } else {
                     None
                 };
-                if let Some(directory) = target {
+                if let Some((directory, plan)) = target {
                     let candidate = Recording {
                         directory,
                         ..spec.clone()
                     };
-                    let prepared =
-                        destination_space(spec, &candidate, &mut space).and_then(|free| {
+                    let prepared = destination_space(spec, &candidate, plan.as_ref(), &mut space)
+                        .and_then(|free| {
                             Part::relocate(
                                 &candidate,
                                 shared,
@@ -534,8 +553,10 @@ fn write_packets(
             shared.event("recording_started");
         }
         let mut p = shared.progress.lock().unwrap();
-        let superseded =
-            first && !manual && matches!(p.split.phase, Phase::Waiting | Phase::Queued);
+        let superseded = first
+            && !manual
+            && p.move_plan.is_none()
+            && matches!(p.split.phase, Phase::Waiting | Phase::Queued);
         if first {
             p.path = Some(current.path.clone());
             if spec.keep_recent.is_some() {

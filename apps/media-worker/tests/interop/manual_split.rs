@@ -61,16 +61,28 @@ fn verify_join(files: &[PathBuf], network: &Path, track: &str) -> Value {
 #[test]
 #[ignore = "loopback RTMP input with a controlled three-second GOP and FFmpeg"]
 fn external_split_waits_for_the_actual_upstream_keyframe() {
-    external(false)
+    external(false, false)
 }
 
 #[test]
 #[ignore = "isolated RTMP source with a three-second GOP and FFmpeg"]
 fn external_directory_change_waits_for_the_next_upstream_keyframe() {
-    external(true)
+    external(true, false)
 }
 
-fn external(relocate: bool) {
+#[test]
+#[ignore = "local RTMP input, delayed directory switch and FFmpeg"]
+fn timed_external_move_uses_an_upstream_keyframe() {
+    external(true, true)
+}
+
+fn delayed(mut request: Value, target: &Path) -> Value {
+    request["edit"]["plan"] =
+        json!({"trigger":{"kind":"after","seconds":2},"canonical":target.canonicalize().unwrap()});
+    request
+}
+
+fn external(relocate: bool, timed: bool) {
     let dir = tempfile::tempdir().unwrap();
     let new_dir = dir.path().join("external-next");
     std::fs::create_dir(&new_dir).unwrap();
@@ -129,7 +141,12 @@ fn external(relocate: bool) {
             && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 400
     });
     let edit = if relocate {
-        move_request(1, 0, &new_dir)
+        let change = move_request(1, 0, &new_dir);
+        if timed {
+            delayed(change, &new_dir)
+        } else {
+            change
+        }
     } else {
         request(1, 0, false)
     };
@@ -169,7 +186,11 @@ fn external(relocate: bool) {
     eprintln!(
         "{} {}",
         if relocate {
-            "External move evidence"
+            if timed {
+                "Timed external evidence"
+            } else {
+                "External move evidence"
+            }
         } else {
             "External split evidence"
         },
@@ -180,16 +201,22 @@ fn external(relocate: bool) {
 #[test]
 #[ignore = "packaged worker with loopback RTMP and FFmpeg"]
 fn manual_split_preserves_stream_packets_and_bookmarks() {
-    exercise(false);
+    exercise(false, false);
 }
 
 #[test]
 #[ignore = "packaged worker, disposable recording directories, loopback RTMP and FFmpeg"]
 fn directory_change_preserves_stream_packets_and_bookmarks() {
-    exercise(true);
+    exercise(true, false);
 }
 
-fn exercise(relocate: bool) {
+#[test]
+#[ignore = "packaged worker with generated audio, recording, loopback RTMP and FFmpeg"]
+fn timed_move_preserves_stream_packets_and_bookmarks() {
+    exercise(true, true);
+}
+
+fn exercise(relocate: bool, timed: bool) {
     for (container, fps) in [("flv", 25), ("mp4", 30)] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -197,7 +224,12 @@ fn exercise(relocate: bool) {
         std::fs::create_dir(&target).unwrap();
         let boundary = |rev| {
             if relocate {
-                move_request(1, rev, &target)
+                let change = move_request(1, rev, &target);
+                if timed {
+                    delayed(change, &target)
+                } else {
+                    change
+                }
             } else {
                 request(1, rev, false)
             }
@@ -239,6 +271,23 @@ fn exercise(relocate: bool) {
             };
             assert_eq!(command(&addr, edit.clone())["split_revision"], rev + 1);
             assert!(admin(&addr, edit)["error"].is_string());
+            if timed && part == 1 {
+                let waiting = wait(&addr, |snapshot| {
+                    snapshot["recording"]["duration_ms"].as_u64().unwrap_or(0)
+                        > s["recording"]["duration_ms"].as_u64().unwrap() + 850
+                });
+                assert_eq!(waiting["recording"]["split"]["phase"], "waiting");
+                assert_eq!(
+                    waiting["recording"]["relocation"]["plan"]["trigger"]["seconds"],
+                    2
+                );
+                assert_eq!(waiting["recording"]["path"], s["recording"]["path"]);
+                assert!(
+                    !waiting["recording"]["relocation"]
+                        .to_string()
+                        .contains("private-next-folder")
+                );
+            }
             let next = ready(&addr, part + 1, 120);
             assert_eq!(next["recording"]["split"]["phase"], "complete");
             assert_eq!(next["recording"]["split"]["from_part"], part);
@@ -268,7 +317,14 @@ fn exercise(relocate: bool) {
                 .count()
         };
         if relocate {
-            assert_eq!(count("recording_move_requested"), 2);
+            assert_eq!(
+                count(if timed {
+                    "recording_move_timed"
+                } else {
+                    "recording_move_requested"
+                }),
+                2
+            );
             assert_eq!(count("recording_move_complete"), 1);
             let mut raw = Vec::new();
             orange_sessions::export(&root.join(crate::WORKER_PROFILE), 1, ID, &mut raw).unwrap();
@@ -330,7 +386,11 @@ fn exercise(relocate: bool) {
         eprintln!(
             "{} {}",
             if relocate {
-                "Directory change evidence"
+                if timed {
+                    "Timed directory evidence"
+                } else {
+                    "Directory change evidence"
+                }
             } else {
                 "Manual split evidence"
             },

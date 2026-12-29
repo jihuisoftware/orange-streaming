@@ -33,9 +33,22 @@ pub(crate) fn show(
         ui.horizontal_wrapped(|ui| {
             match status.phase {
                 Phase::Waiting => {
-                    ui.label(if moving {"等待关键帧换目录，当前文件仍在写入"}else{"等待下一个关键帧分段，当前文件仍在写入"});
+                    let plan = &rec["relocation"]["plan"];
+                    if plan.is_object() && plan["due"] != true {
+                        if let Some(ms)=plan["remaining_ms"].as_u64(){
+                            ui.label(format!("自动换目录 · 还需录制 {} 秒",ms.div_ceil(1000)));
+                        }else if let Some(bytes)=plan["threshold_bytes"].as_u64(){
+                            ui.label(format!("自动换目录 · 原盘剩余 {} MiB 时触发",bytes/orange_program::recording::MIB));
+                            if rec["free_bytes"].is_null() {ui.weak("原盘可用空间未知，暂不触发。");}
+                        }
+                    }else if moving {
+                        ui.label("等待关键帧换目录，当前文件仍在写入");
+                    }else{
+                        ui.label("等待下一个关键帧分段，当前文件仍在写入");
+                    }
+                    let label=if plan.is_object() {"取消自动换目录"} else {"取消分段"};
                     return ui
-                        .add_enabled(enabled, egui::Button::new("取消分段"))
+                        .add_enabled(enabled, egui::Button::new(label))
                         .clicked()
                         .then_some(edit);
                 }

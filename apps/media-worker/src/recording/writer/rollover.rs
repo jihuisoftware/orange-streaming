@@ -235,3 +235,32 @@ fn failed_open_does_not_expire_a_previous_recording() {
         assert_complete(&file, 1);
     }
 }
+
+#[test]
+fn low_space_destination_needs_more_than_the_trigger_level() {
+    use orange_program::recording::MIB;
+    use orange_program::recording::split::{Plan, Trigger};
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let spec = Recording {
+        clean: false,
+        reserve_mib: 64,
+        keep_recent: None,
+        container: Container::Mp4,
+        directory: a.path().into(),
+        canvas: None,
+        segment_seconds: 60,
+    };
+    let candidate = Recording {
+        directory: b.path().into(),
+        ..spec.clone()
+    };
+    let plan = Plan {
+        trigger: Trigger::LowSpace { headroom_mib: 64 },
+        canonical: b.path().canonicalize().unwrap(),
+    };
+    for free in [None, Some(128 * MIB), Some(128 * MIB + 1)] {
+        let result = destination_space(&spec, &candidate, Some(&plan), &mut |_| free);
+        assert_eq!(result.is_ok(), free == Some(128 * MIB + 1));
+    }
+}

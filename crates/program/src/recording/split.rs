@@ -13,6 +13,40 @@ pub struct Request {
     pub keep_recent: Option<u16>,
 }
 
+/// Optional one-shot policy. The desktop resolves the chosen folder during
+/// its write probe. The writer must see the same path when the trigger fires.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    pub trigger: Trigger,
+    pub canonical: std::path::PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Trigger {
+    After { seconds: u32 },
+    LowSpace { headroom_mib: u32 },
+}
+
+impl Trigger {
+    pub fn valid(self) -> bool {
+        match self {
+            Self::After { seconds } => (2..=86_400).contains(&seconds),
+            Self::LowSpace { headroom_mib } => (64..=65_536).contains(&headroom_mib),
+        }
+    }
+
+    pub fn threshold(self, reserve_mib: u32) -> Option<u64> {
+        match self {
+            Self::After { .. } => None,
+            Self::LowSpace { headroom_mib } => {
+                Some((u64::from(reserve_mib) + u64::from(headroom_mib)) * super::MIB)
+            }
+        }
+    }
+}
+
 /// A directory change is one split. The active recording supplies all
 /// format, view, timing, reserve and retention settings.
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
@@ -20,6 +54,8 @@ pub struct Request {
 pub struct Relocate {
     pub split: Request,
     pub directory: std::path::PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Plan>,
 }
 
 #[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]

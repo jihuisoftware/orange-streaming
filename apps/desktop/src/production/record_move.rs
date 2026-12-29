@@ -3,7 +3,7 @@
 use eframe::egui;
 use orange_program::recording::{
     MIB, Recording,
-    split::{Relocate, Request, Status},
+    split::{Plan, Relocate, Request, Status, Trigger},
 };
 use serde_json::Value;
 use std::{
@@ -75,11 +75,16 @@ impl Scope {
             p.canonicalize()
                 .map_err(|_| "无法核对录像目录，请重新选择。")
         };
-        if canonical(&candidate.directory)? == canonical(&self.source.directory)? {
+        let approved = canonical(&candidate.directory)?;
+        if approved == canonical(&self.source.directory)? {
             return Err("请选一个不同的录像目录。");
         }
         let free = orange_sessions::storage::check_directory(&candidate)?;
+        if canonical(&candidate.directory)? != approved {
+            return Err("检测期间目录已变化，请重新选择。");
+        }
         Ok(Checked {
+            canonical: approved,
             directory: candidate.directory,
             free,
             at: Instant::now(),
@@ -88,6 +93,7 @@ impl Scope {
 }
 
 struct Checked {
+    canonical: PathBuf,
     directory: PathBuf,
     free: Option<u64>,
     at: Instant,
@@ -99,8 +105,99 @@ impl Checked {
 }
 type Outcome = Option<Result<Checked, &'static str>>;
 
+fn conditions(
+    ui: &mut egui::Ui,
+    choice: &mut Option<Trigger>,
+    scope: &Scope,
+    checked: &Checked,
+    r: &Value,
+) -> bool {
+    if r["relocation"]["plans"] != true {
+        *choice = None;
+        return true;
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .selectable_label(choice.is_none(), "下个关键帧")
+            .clicked()
+        {
+            *choice = None;
+        }
+        if ui
+            .selectable_label(matches!(choice, Some(Trigger::After { .. })), "按已录时长")
+            .clicked()
+        {
+            *choice = Some(Trigger::After { seconds: 60 });
+        }
+        if ui
+            .selectable_label(
+                matches!(choice, Some(Trigger::LowSpace { .. })),
+                "按剩余空间",
+            )
+            .clicked()
+        {
+            *choice = Some(Trigger::LowSpace { headroom_mib: 1024 });
+        }
+    });
+    match choice {
+        None => return true,
+        Some(Trigger::After { seconds }) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("再录制");
+                ui.add(egui::DragValue::new(seconds).range(2..=86400).suffix(" 秒"));
+                if ui.button("5 秒后换目录").clicked() {
+                    *seconds = 5;
+                }
+            });
+            ui.weak("从媒体进程接受安排起，按已写入的录像进度计时。");
+        }
+        Some(Trigger::LowSpace { headroom_mib }) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("比预留多");
+                ui.add(
+                    egui::DragValue::new(headroom_mib)
+                        .range(64..=65536)
+                        .suffix(" MiB"),
+                );
+                ui.label("时换目录");
+            });
+            let threshold = (u64::from(scope.source.reserve_mib) + u64::from(*headroom_mib)) * MIB;
+            ui.label(format!(
+                "原目录可用空间降至 {} MiB 时触发，请选另一块磁盘。",
+                threshold / MIB
+            ));
+            if checked.free.is_none_or(|free| free <= threshold) {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "目标可用空间未知或未超过触发值，请更换目录或调整余量。",
+                );
+                return false;
+            }
+            match r["free_bytes"].as_u64() {
+                None => {
+                    ui.weak("正在等待原目录的空间读数。");
+                    return false;
+                }
+                Some(n) if n <= threshold => {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "原目录已达触发值，确认后将等待关键帧。",
+                    );
+                }
+                _ => {}
+            }
+            ui.weak("原盘突然写满仍可能停止录制。请留出足够空间，等待关键帧和上一段收尾。");
+        }
+    }
+    ui.weak(
+        "仅本次录制有效。后台也会执行。普通分段继续计时，暂停、停止或断源会取消尚未触发的安排。",
+    );
+    true
+}
+
 #[derive(Default)]
 pub(crate) struct Panel {
+    trigger: Option<Trigger>,
     scope: Option<Scope>,
     pending: Option<mpsc::Receiver<Outcome>>,
     checked: Outcome,
@@ -109,6 +206,7 @@ impl Panel {
     fn choose(&mut self, ctx: &egui::Context, scope: Scope) {
         let (tx, rx) = mpsc::channel();
         self.scope = Some(scope.clone());
+        self.trigger = None;
         self.pending = Some(rx);
         self.checked = None;
         let ctx = ctx.clone();
@@ -197,9 +295,11 @@ impl Panel {
                         if let Some(n)=scope.split.keep_recent {
                             ui.colored_label(ui.visuals().warn_fg_color,format!("新旧目录合计只保留最近 {n} 个完整分段。更早的未保护文件会被永久删除。"));
                         }
+                        let allowed = conditions(ui,&mut self.trigger,&scope,checked,r);
                         if !fresh {ui.weak("检查超过 30 秒，请重新选取并试写。");}
                         ui.horizontal_wrapped(|ui| {
-                            if ui.add_enabled(enabled && fresh,egui::Button::new("确认换目录续录")).clicked(){
+                            let label=if self.trigger.is_some() {"确认自动换目录"}else{"确认换目录续录"};
+                            if ui.add_enabled(enabled && fresh && allowed,egui::Button::new(label)).clicked(){
                                 Some(true)
                             } else if ui.button("取消换目录").clicked(){
                                 Some(false)
@@ -212,6 +312,10 @@ impl Panel {
                 let result = confirm.then(|| Relocate {
                     split: scope.split,
                     directory: checked.directory.clone(),
+                    plan: self.trigger.map(|trigger| Plan {
+                        trigger,
+                        canonical: checked.canonical.clone(),
+                    }),
                 });
                 *self = Self::default();
                 result

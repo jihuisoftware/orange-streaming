@@ -946,6 +946,8 @@ fn label(value: &str) -> &str {
         "recording_started" => "新建录像分段",
         "recording_split_requested" => "请求手动分段",
         "recording_move_requested" => "请求换目录续录",
+        "recording_move_timed" => "已安排按录像时长换目录",
+        "recording_move_space" => "已安排按剩余空间换目录",
         "recording_move_complete" => "已换目录续录",
         "recording_move_refused" => "换目录未成功，保留原目录",
         "recording_split_cancelled" => "取消手动分段",
