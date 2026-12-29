@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Monthly team usage by room (0.2.178 development preview)
+
+[Source badceb7](https://github.com/jihuisoftware/orange-streaming/commit/badceb711f1651aeb54571438c7a528ad50b813f) · [Usage controls and checks](room-usage.md) · [Windows measurements and hashes](evidence/windows-0.2.178-room-usage.json)
+
+- The team desk compares rooms across the entire selected UTC month. Operators can rank by costs including reservations, programme time or retries. The review filter identifies partial and unmetered observations or rejected checkpoints. Opening a room resets the individual show cursor. The comparison and CSV retain the original per-show rounding rules.
+- A temporary PostgreSQL service held two teams. The first team had 22 rooms and 122 synthetic shows. The room pages contained 20 and two entries, independently of the 100 and 22 individual shows on the detail pages. All room sums matched CSV show rows. Three rooms needed review. The fixture recorded 157 fen with another 137 reserved. Checks covered cross-team refusal, viewer revocation and missing GPU readings.
+- The original 0.2.178 node ZIP declared schema 14 even though the service used 25. The preview manifest and the migration array now share a constant. The extracted manifest and the temporary database both reported 25. The three node binaries matched the portable files. No migration was added.
+- Windows x64 passed 996 default Rust tests (316 ignored), four Node tests and 28 additional integration executions. Formatting and strict Windows and macOS cross-target Clippy passed. An early CSV test incorrectly parsed a blank unmetered amount as a number. The corrected test requires a blank and checks the separate count. A paused media trim test failed once in parallel and passed in isolation and with two test threads. Its cause remains unknown.
+- The desktop and server are in `target/portable-0.2.178-room-usage`. Use the matching ZIP in `target/installer/room-usage`. The existing MSI is unchanged. Production operations, installation, physical inputs, real platforms and native Mac execution remain pending.
+
 ## 2026-12-29 · 0.2.178 Optional platform status checks
 
 [Source 6ae8b54](https://github.com/jihuisoftware/orange-streaming/commit/6ae8b54a791e848bf46bae9fca8c4655d56b1a7d) · [Operator controls and regression steps](platform-watch.md) · [Windows measurements and hashes](evidence/windows-0.2.178-platform-watch.json)

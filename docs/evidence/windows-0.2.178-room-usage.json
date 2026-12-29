@@ -1,0 +1,288 @@
+{
+  "schema": 1,
+  "version": "0.2.178",
+  "build": "room usage preview",
+  "revision": "badceb711f1651aeb54571438c7a528ad50b813f",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.178-room-usage",
+  "node": "target/installer/room-usage/OrangeStreaming-Node-0.2.178-x64.zip",
+  "sha256": {
+    "OrangeStreaming-Node-0.2.178-x64.zip": "0c816ef2252879f60cb9b43633e15b1c167a9a2cc934b50fa40fff248fbc986d",
+    "orange-avatar-worker.exe": "fbe88b4073d8a0de37ff1cfb38ca572e71a7827006d56a3aa80834ccacadc48a",
+    "orange-media-worker.exe": "777066e21671641d0e12bed4035c5f42053b9f294f99c03c09205b3a6178d619",
+    "portable.json": "78cb88c98eddf3a7ee25bea50755577156a0ea74370764963f8b97f34bb211b6",
+    "orange-team-server.exe": "b0271b19fcc20d602598d7104d9ef29efe3a699ad9a5560bb6c6d670eb692816",
+    "orange-streaming.exe": "c7881e1e7bbeca820b798cd468af9d00a2d07cb006c18e489527f6905c0757fc"
+  },
+  "packaging": {
+    "original_node_manifest_schema": 14,
+    "preview_node_manifest_schema": 25,
+    "migration_count": 25,
+    "portable_files": 11,
+    "node_files": 9,
+    "node_executables_matching_portable": 3
+  },
+  "scope": "Windows x64, one machine, isolated build directory. A temporary export of the tracked code contained only the release changes over af767fa. Pet Street and unrelated work in progress were not included. The original installer and node package were left untouched. No installation, real account, physical device, production database, long session or native Mac run.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 996,
+      "failed": 0,
+      "ignored": 316,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "links": 603,
+    "additional": 28,
+    "groups": {
+      "rooms": {
+        "passed": 1,
+        "filters": [
+          "postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams"
+        ]
+      },
+      "auto": {
+        "passed": 1,
+        "filters": [
+          "automatic_broadcast_checks_stay_scoped_during_a_live_recording"
+        ]
+      },
+      "ordinaryChat": {
+        "passed": 1,
+        "filters": [
+          "room_comments_only_second_destination_without_a_presenter"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "backup": {
+        "passed": 1,
+        "filters": [
+          "approved_backup_survives_missing_voice_and_obeys_human_takeover"
+        ]
+      },
+      "upgrade": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "handoff": {
+        "passed": 4,
+        "filters": [
+          "scene_studio::transfer::tests::native_room_handoff",
+          "production::tests::host::migrated_room_plays_only_after_explicit_binding"
+        ],
+        "stages": [
+          "send",
+          "edit",
+          "verify",
+          "playback"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_keeps_media_silent_on_return",
+          "team::console::tests::native_operator_restores_the_team_media_gain"
+        ]
+      }
+    }
+  },
+  "method": "A temporary PostgreSQL cluster and packaged team service host two isolated teams. Seed synthetic schedules and checkpoints, then query through the normal HTTP endpoint as a viewer. The first team has 22 rooms and 122 shows in the fixture month. Each of 101 short shows in the largest room rounds separately from 0.6 to 1 fen. A second room has one show with two generations, the second unsealed. Other fixtures cover an unmetered show, a queued reservation, rejected readings, and measured zero versus unavailable GPU time. Check complete totals on a second show page and when the show cursor exceeds the last ID. Compare count, numeric cost and missing rows in every room with the unchanged CSV. Verify the outsider receives no access and revocation applies immediately. The desktop tests use pointer events with a separate in-memory report.",
+  "billing": {
+    "csv_rooms_checked": 22,
+    "empty_show_page_checked": true,
+    "flagged": 3,
+    "generation_cost_fen": 38,
+    "missing_gpu_distinct": true,
+    "other_team_refused": true,
+    "reserved_fen": 137,
+    "room_pages": [
+      20,
+      2
+    ],
+    "rooms": 22,
+    "schema": 25,
+    "show_pages": [
+      100,
+      22
+    ],
+    "shows": 122,
+    "spent_fen": 157,
+    "teams": 2,
+    "totals": {
+      "gpu_engine_ms": 1000,
+      "gpu_sample_ms": 2400,
+      "media_bytes": 15900,
+      "model_calls": 2,
+      "output_ms": 51600,
+      "programme_ms": 49600,
+      "rejected": 6,
+      "retries": 4
+    },
+    "unknown": 2,
+    "version": "0.2.178",
+    "viewer_revoked": true
+  },
+  "rechecks": [
+    "One earlier parallel workspace run failed the paused media trim test at the optional out point. It passed in isolation and in the final two-thread run without a code change to that test. The cause remains unconfirmed.",
+    "An early CSV test attempted to parse the empty cost cell on an unmetered show. The corrected test requires that cell to be blank, counts such rows separately and checks all monetary sums. The packaged server and media workers kept the same hashes through the desktop display refinement. Only passing reruns count toward totals."
+  ],
+  "regression": {
+    "platform_watch": {
+      "alerts_while_collapsed": true,
+      "chat_pages_after_first": 59,
+      "elapsed_ms": 60114,
+      "ended_stopped": true,
+      "frames": [
+        1568,
+        1568,
+        1568
+      ],
+      "inactive_kept": true,
+      "lookups": [
+        2,
+        2
+      ],
+      "manual_stop": true,
+      "redacted": true,
+      "same_connections": true,
+      "same_recording": true,
+      "version": "0.2.178",
+      "viewing_entries": 0
+    },
+    "room_handoff": {
+      "version": "0.2.178",
+      "stages": [
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64"
+        }
+      ],
+      "mac_native_edit": false,
+      "sha256": [
+        "de858f1cf7e4d8845f40b59a357396d7bd2ca5e7d68dfd32211d1d66881c2dfa",
+        "9ef84d6d239685cd777ebbd3caf55c530b6034da4677a815bd072b79c7c2c9e8"
+      ],
+      "playlist": {
+        "entries": 4,
+        "rounds": [
+          2,
+          3
+        ],
+        "scene_ids": [
+          [
+            1,
+            2,
+            1,
+            4
+          ],
+          [
+            2,
+            4,
+            2,
+            1
+          ]
+        ],
+        "sha256": [
+          "e852448d9dddd85994dfbb4ef576bba937a1e72e8eaf473aeb0cddab60fd38c7",
+          "e372f0f21716d2601ffa7e58897d46c6c2e0721ed6dc6d809401d7df17afb267"
+        ],
+        "sizes": [
+          620922,
+          620916
+        ],
+        "bindings": 0,
+        "output_started": false
+      },
+      "sizes": [
+        620129,
+        620123
+      ],
+      "scenes": 4,
+      "distinct_images": 2,
+      "distinct_media": 1,
+      "bundled_actors": 1,
+      "changed": [
+        "opening",
+        "text",
+        "portrait_camera_crop",
+        "landscape_avatar_x"
+      ],
+      "recording": {
+        "format": "1080p30 H.264/AAC",
+        "frames": 88,
+        "samples_48k": 141312,
+        "initial_peak": 0,
+        "peak": 27419
+      }
+    },
+    "team_media": [
+      {
+        "changes_48k": [
+          67200,
+          403200,
+          493440
+        ],
+        "frames": 304,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      },
+      {
+        "changes_48k": [
+          67200,
+          403200,
+          493440
+        ],
+        "frames": 304,
+        "initial_peak_100ms": 408,
+        "silent_peak_800ms": 0
+      }
+    ],
+    "prior_billing_retained": true
+  }
+}
