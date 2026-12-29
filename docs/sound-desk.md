@@ -16,6 +16,10 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 
 [Watch the stream and recording mixes](silence-watch.md) independently. The media worker checks final peaks on the programme clock. Thresholds apply only to this session and survive detaching the desk. They do not change sends, gain or listening devices.
 
+## Switch between two live mixes
+
+[Store mix A and mix B](mix-memories.md) after the worker applies the settings. Compare the output sends and channel processing before recalling one. Master mute and input locks are separate controls.
+
 ## Live input mutes
 
 [Session mute locks](input-mutes.md) apply to the stream, recording and monitor at the same programme block. Use the [Windows controls](../packaging/windows/studio.md#锁定麦克风和系统声) for independent release of the two inputs. The router retains the editable faders and sends. The lock does not disconnect the capture device.

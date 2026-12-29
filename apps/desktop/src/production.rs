@@ -17,6 +17,7 @@ pub(crate) mod input_mute;
 pub(crate) mod inputs;
 pub(crate) mod media_desk;
 pub(crate) mod media_fade;
+pub(crate) mod mix_memory;
 pub(crate) mod monitor;
 pub(crate) mod playlist;
 pub(crate) mod preload;
@@ -149,6 +150,7 @@ pub(crate) struct Panel {
     layer_mix: scene_levels::Panel,
     placement: scene_levels::placement::Panel,
     input_mute: input_mute::Panel,
+    mix_memory: mix_memory::Panel,
     captions: crate::programme::captions::live::Panel,
     backup_voice: backup_voice::Panel,
     media_fade: media_fade::Panel,
@@ -314,6 +316,7 @@ impl Panel {
             layer_mix: Default::default(),
             placement: Default::default(),
             input_mute: Default::default(),
+            mix_memory: Default::default(),
             captions: Default::default(),
             backup_voice: Default::default(),
             media_fade: Default::default(),
@@ -1522,6 +1525,17 @@ impl Panel {
             (gate["active"] == false && gate["pending"] == false && gate["fallback"] != true)
                 .then(|| gate["revision"].as_u64())
                 .flatten();
+        if let Some(session) = s["session_id"].as_str()
+            && let Some(edit) = self.mix_memory.show(
+                ui,
+                session,
+                &s["mix"],
+                mute_gate,
+                !self.ending && !run.stopping() && !status.stale() && s["source"] == "publishing",
+            )
+        {
+            run.send(json!({"command":"mix_memory","edit":edit}));
+        }
         if let Some(session) = s["session_id"].as_str()
             && let Some(edit) = self.input_mute.show(
                 ui,

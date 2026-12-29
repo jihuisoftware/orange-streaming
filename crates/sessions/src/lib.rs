@@ -452,6 +452,13 @@ impl Entry {
                 return None;
             }
             Some(("silence_watch".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("mix_memory_event") {
+            let event: orange_program::mix::memory::Receipt =
+                serde_json::from_value(value.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some(("mix_memory".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(value) = v.get("input_mute_event") {
             let event: orange_program::mix::input_mute::Event =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1614,6 +1621,15 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["silence_watch"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "无声提醒记录不可读".into();
+            }
+        } else if kind == "mix_memory" {
+            if let Ok(event) = serde_json::from_str::<orange_program::mix::memory::Receipt>(&detail)
+                && event.valid()
+            {
+                row["detail"] = event.description().into();
+                row["mix_memory"] = serde_json::to_value(event)?;
+            } else {
+                row["detail"] = "混音记忆记录不可读".into();
             }
         } else if kind == "input_mute" {
             if let Ok(event) =

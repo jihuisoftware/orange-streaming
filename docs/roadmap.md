@@ -392,6 +392,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Live countdown adjustments](take-delay.md) let operators pause, resume, extend or reset a confirmed relative scene delay without releasing the prepared scene. The worker retains the timing across desk reconnection and records each edit in the session history.
 
+[Session mixer memories](mix-memories.md) let a local operator store two live mixes, compare their sends, gains and processing, and recall one on a programme block. The worker keeps them across desk reconnection and discards them on audio capture turnover.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

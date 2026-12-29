@@ -2,6 +2,7 @@
 //! levels. Only a generated tone and loopback endpoints are used.
 use super::*;
 mod input_mute;
+mod memory;
 mod playlist;
 mod silence;
 use crate::relay::scenes::PlacementDesk;

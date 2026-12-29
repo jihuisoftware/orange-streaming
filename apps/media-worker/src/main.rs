@@ -121,6 +121,9 @@ enum Command {
     SilenceWatch {
         edit: orange_program::mix::silence::Edit,
     },
+    MixMemory {
+        edit: orange_program::mix::memory::Edit,
+    },
     InputMute {
         edit: orange_program::mix::input_mute::Edit,
     },
@@ -649,6 +652,7 @@ fn control(
             | Command::SetHandoff { .. }
             | Command::ScriptReturn { .. }
             | Command::PresenterGesture { .. }
+            | Command::MixMemory { .. }
             | Command::MediaFade { .. }
             | Command::PlaceLayers { .. }
             | Command::LayerMix { .. }
@@ -925,6 +929,23 @@ fn control(
             match room.mixer.edit_silence(edit) {
                 Ok(revision) => serde_json::json!({"silence_revision":revision}),
                 Err(reason) => serde_json::json!({"error":reason}),
+            }
+        }
+        Command::MixMemory { edit } => {
+            if !room.local_standby
+                || room.config.session.is_none()
+                || room.config.mix.is_none()
+                || *stop.borrow()
+            {
+                return serde_json::json!({"error":"local mixer unavailable"});
+            }
+            let result = standby_permit
+                .as_ref()
+                .ok_or("standby changed")
+                .and_then(|p| room.mixer.memory(edit, p.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"memory_revision":revision}),
+                Err(e) => serde_json::json!({"error":e}),
             }
         }
         Command::InputMute { edit } => {

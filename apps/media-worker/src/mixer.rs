@@ -1,6 +1,7 @@
 //! The output thread consumes every source once per 48 kHz programme block.
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
 mod clock;
+mod memory;
 mod mutes;
 mod silence;
 mod switching;
@@ -20,6 +21,7 @@ struct State {
     disconnect: bool,
     inputs: switching::Inputs,
     mutes: mutes::State,
+    memory: orange_program::mix::memory::Status,
     peaks: Meter,
     recording: Meter,
     monitor: Meter,
@@ -57,6 +59,7 @@ impl Mixer {
                 disconnect: false,
                 inputs: switching::Inputs::new(config),
                 mutes: Default::default(),
+                memory: Default::default(),
                 peaks: Meter::default(),
                 recording: Meter::default(),
                 monitor: Meter::default(),
@@ -161,6 +164,7 @@ impl Mixer {
             "microphone_timer":{"version":1,"remaining_ms":s.mutes.controller.remaining_ms(std::time::Instant::now())},"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "silence_watch":watch,
+            "memory":s.memory_status(),
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
 }
@@ -295,6 +299,7 @@ impl Sources<'_> {
         state.peaks = out.stream.meter;
         state.recording = out.recording.meter;
         state.monitor = out.monitor.meter;
+        state.check_memory_inputs(&mic_status, &system_status);
         state.mic = mic_status;
         state.system = system_status;
         let event = state.mutes.finish(sample.saturating_add(N as u64));

@@ -79,6 +79,7 @@ impl Picker {
 #[derive(Default)]
 pub(super) struct Panel {
     input_mute: crate::production::input_mute::Panel,
+    memory: crate::production::mix_memory::Panel,
     inputs: crate::production::inputs::Panel,
     mic: Picker,
     system: Picker,
@@ -186,6 +187,18 @@ impl Panel {
                     ui.colored_label(ui.visuals().warn_fg_color, "节目输出已静音");
                 }
             });
+            if let Some(edit) = self.memory.show(
+                ui,
+                id,
+                &s.mix,
+                s.standby.and_then(super::standby::Status::clock_gate),
+                !busy
+                    && *draft == levels
+                    && s.source == "publishing"
+                    && s.received.elapsed() < std::time::Duration::from_secs(3),
+            ) {
+                action = Some(Action::MixMemory(edit));
+            }
             if s.source == "publishing"
                 && let Some(edit) = self.input_mute.show(
                     ui,

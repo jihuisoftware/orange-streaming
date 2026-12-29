@@ -1,0 +1,103 @@
+//! Memories never leave the worker session as commands or stored profiles.
+//! Device turnover invalidates both slots before they can be reused.
+use super::{Mixer, State};
+use orange_program::mix::{
+    input_mute::Capture,
+    memory::{Action, Edit, Receipt, Status},
+};
+use serde_json::{Value, json};
+
+const CHANGED: &str = "mixer memory changed";
+
+impl State {
+    pub(super) fn memory_status(&self) -> Status {
+        let locks = self.mutes.controller.status();
+        let ready = self
+            .applied
+            .is_some_and(|(version, _)| version == self.version)
+            && !self.inputs.busy()
+            && !locks.pending
+            && locks.through_48k > 0
+            && self.mutes.question().ticket == 0
+            && self
+                .mutes
+                .controller
+                .remaining_ms(std::time::Instant::now())
+                .is_none()
+            && [&self.mic, &self.system]
+                .into_iter()
+                .all(|v| v.is_null() || Capture::current(v).is_some());
+        Status {
+            ready,
+            ..self.memory
+        }
+    }
+
+    pub(super) fn check_memory_inputs(&mut self, mic: &Value, system: &Value) {
+        if self.memory.slots.iter().all(Option::is_none) {
+            return;
+        }
+        if [(&self.mic, mic), (&self.system, system)]
+            .into_iter()
+            .any(|(old, new)| {
+                old.is_null() != new.is_null() || Capture::current(old) != Capture::current(new)
+            })
+        {
+            self.memory.slots = [None; 2];
+            self.memory.revision = self.memory.revision.saturating_add(1);
+        }
+    }
+}
+
+impl Mixer {
+    pub fn memory(&self, edit: Edit, gate: u64) -> Result<u64, &'static str> {
+        let mut s = self.state.lock().unwrap();
+        let locks = s.mutes.controller.status();
+        if edit.gate != gate
+            || edit.mix != s.version
+            || edit.revision != s.memory.revision
+            || edit.locks != locks.revision()
+            || !s.memory_status().ready
+        {
+            return Err(CHANGED);
+        }
+        let revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
+        let i = edit.slot.index();
+        match edit.action {
+            Action::Store => {
+                let mut levels = s.levels;
+                levels.mute_all = false;
+                s.memory.slots[i] = Some(levels);
+            }
+            Action::Recall => {
+                let levels = s
+                    .memory
+                    .stored(edit.slot, s.levels.mute_all)
+                    .ok_or(CHANGED)?;
+                if levels == s.levels {
+                    return Err(CHANGED);
+                }
+                s.version = s.version.checked_add(1).ok_or(CHANGED)?;
+                s.levels = levels;
+            }
+            Action::Clear => {
+                s.memory.slots[i].take().ok_or(CHANGED)?;
+            }
+        }
+        s.memory.revision = revision;
+        let receipt = Receipt {
+            action: edit.action,
+            slot: edit.slot,
+            revision,
+            mix: s.version,
+            through_48k: locks.through_48k,
+        };
+        if let Some(history) = &self.history {
+            history.observe(&json!({"mix_memory_event":receipt}));
+        }
+        Ok(revision)
+    }
+}
+
+#[cfg(test)]
+mod tests;

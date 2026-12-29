@@ -8,6 +8,7 @@ use compression::Envelope;
 mod ducking;
 pub mod input_mute;
 pub mod media_fade;
+pub mod memory;
 pub mod silence;
 use ducking::Duck;
 pub use ducking::{DuckTarget, DuckTrigger, Ducking};
