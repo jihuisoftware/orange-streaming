@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Reconnect one live publisher (0.2.179 development preview)
+
+[Source f62c071](https://github.com/jihuisoftware/orange-streaming/commit/f62c07122b62c74fb34959ab2317a551cbcdb733) · [Operator instructions](manual-reconnect.md) · [Windows measurements and hashes](evidence/windows-0.2.179-reconnect.json)
+
+- Confirm a reconnect for one active destination in the studio or Windows room. The worker retires that connection before opening its replacement. Old confirmations cannot affect another destination or a later connection. The new connection requires a fresh viewing check. A platform may end its event when the socket closes.
+- At 25 and 30 fps the portrait output and the downstream relay reconnected independently. The landscape connection and local recording continued. All 12 local files began on keyframes. FFprobe checked 1,623 frames. The local sender history recorded 49, 294, 56, 321 ms gaps across four restarts.
+- With the second receiver unavailable the Windows room entered retry. A replacement FFmpeg listener decoded the expected image 1,663 ms after launch. The other route stayed connected and the local MP4 closed successfully. This timing describes local loopback only.
+- Windows x64 passed 1,021 default Rust tests, 32 extra integration checks and four Node tests. Both relay regressions now use [independent fixture directories](https://github.com/jihuisoftware/orange-streaming/commit/e976915550651af876234ce7f02df86febcb22b2). Strict Clippy passed on Windows and both Mac targets. Use `target/portable-0.2.179-reconnect`. The installer and node archive are unchanged. Real platforms, long runs, physical failover and native Mac operation remain pending.
+
 ## 2026-12-29 · Warn on sustained silence (0.2.179 development preview)
 
 [Source 748ce1c](https://github.com/jihuisoftware/orange-streaming/commit/748ce1c1a336e86539674a13499161b1873898cf) · [Operator instructions](silence-watch.md) · [Windows measurements and hashes](evidence/windows-0.2.179-audio-watch.json)

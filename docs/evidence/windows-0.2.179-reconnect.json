@@ -1,0 +1,399 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "revision": "f62c07122b62c74fb34959ab2317a551cbcdb733",
+  "test_revision": "e976915550651af876234ce7f02df86febcb22b2",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "build": "manual reconnect development preview",
+  "portable": "target/portable-0.2.179-reconnect",
+  "sha256": {
+    "orange-media-worker.exe": "0b1421998e9cffb4b8ee982f4f0027f76306316f620575f82979b7b8a848dbc9",
+    "orange-avatar-worker.exe": "b7dddbdde021c36291855de16dd7cd3ba7bbb4ce21003e41ae59d082e7aea5fa",
+    "orange-streaming.exe": "fcb05cc058f7c4d7985225632f1c98a25b74510ca1fd39851a31793e314a46c2",
+    "portable.json": "0cd61001fa92de3537880d4b732adbd532f21ea16ac39c9ae27028114f519496",
+    "orange-team-server.exe": "31fe9cac5583b6d747c881f69dac106d762ade4ace7953f99a0cdc75c4360a6e"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 native studio, staged publishing, external RTMP relay and a local Windows room. The fixture uses local workers and controlled receivers on one host. No real platform, WAN, capture hardware, Mac device or endurance acceptance. Existing MSI and node ZIP unchanged. Unrelated Pet Street work excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1021,
+      "failed": 0,
+      "ignored": 328,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "links": 815,
+    "additional": 32,
+    "groups": {
+      "relink": {
+        "passed": 2,
+        "filters": [
+          "restart_one_live_publisher_without_restarting_the_studio_or_relay",
+          "room_reconnect_recovers_decodable_video_after_the_listener_returns"
+        ]
+      },
+      "retry": {
+        "passed": 3,
+        "filters": [
+          "button_skips_one_backoff_without_changing_recording",
+          "late_publication_outlives_independent_recording_changes",
+          "record_then_select_routes_without_restarting_the_programme"
+        ]
+      },
+      "upstream": {
+        "passed": 2,
+        "filters": [
+          "external_relay_reconnects_and_preserves_original_packets",
+          "external_relay_recognizes_emergency_shutdown"
+        ]
+      },
+      "tls": {
+        "passed": 1,
+        "filters": [
+          "signed_link_and_private_ca_work_end_to_end"
+        ]
+      },
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 13,
+        "filters": [
+          "manual_retry_is_one_shot_and_keeps_the_healthy_connection",
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "instructions": "docs/manual-reconnect.md#local-checks",
+    "studio": "Four isolated media workers. Publish two orientations after recording begins. Cancel then confirm a portrait reconnect. Reject a mismatched target and a stale request. Keep the landscape socket connected and separately replace its downstream relay. Check one uninterrupted local recording and landscape recording per rate, and two files for each restarted publisher. Each previous close precedes or equals the next first report in local history. The old viewing observation stays attached only to the retired connection.",
+    "clocks": "FFprobe presentation times per file against frame index / fps, from the first frame. Order is studio recording, landscape receiver, portrait receiver and onward relay. Each file begins with a keyframe and decodes with the native player. The audio check requires a peak above 1000.",
+    "time": "gap_ms is the local interruption history interval. tall_sent_ms and relay_sent_ms run from the desktop confirmation action to observing the new connection with media progress. They do not measure a remote player.",
+    "room": "After confirmation the original FFmpeg receiver closes. Wait for retry, reject the stale operation, launch another listener on the same socket address and time its first independently decoded 8 by 8 RGB frame. Every sample must have green above 150, red and blue below 70. first_decoded_ms includes starting the receiver. Check the other sender is still advancing on its original connection and the single local MP4 is complete.",
+    "regression": "The two existing external relay tests originally collided on the same fixture directory. Independent names now allow a combined run. The private RTMPS test used a temporary certificate authority outside the sandbox after Windows could not import its ephemeral identity in the sandbox. This is a separate certificate validation regression, not a platform trial."
+  },
+  "metrics": {
+    "combined_frames": 1623,
+    "max_frame_error_us": 0,
+    "manual_gap_ms": [
+      49,
+      294,
+      56,
+      321
+    ],
+    "media_files": 12
+  },
+  "studio": [
+    {
+      "clocks": [
+        [
+          {
+            "error_us": 0,
+            "frames": 236,
+            "keyframe_first": true
+          }
+        ],
+        [
+          {
+            "error_us": 0,
+            "frames": 198,
+            "keyframe_first": true
+          }
+        ],
+        [
+          {
+            "error_us": 0,
+            "frames": 110,
+            "keyframe_first": true
+          },
+          {
+            "error_us": 0,
+            "frames": 87,
+            "keyframe_first": true
+          }
+        ],
+        [
+          {
+            "error_us": 0,
+            "frames": 68,
+            "keyframe_first": true
+          },
+          {
+            "error_us": 0,
+            "frames": 73,
+            "keyframe_first": true
+          }
+        ]
+      ],
+      "fps": 25,
+      "healthy_connection": 1,
+      "healthy_continuous": true,
+      "local": [
+        {
+          "audio": 443,
+          "frames": 236,
+          "image_blocks": 237,
+          "indexed": true,
+          "peak": 4163
+        }
+      ],
+      "onward": [
+        {
+          "audio": 125,
+          "frames": 68,
+          "image_blocks": 68,
+          "indexed": true,
+          "peak": 4146
+        },
+        {
+          "audio": 137,
+          "frames": 73,
+          "image_blocks": 74,
+          "indexed": true,
+          "peak": 4148
+        }
+      ],
+      "portrait": [
+        {
+          "audio": 203,
+          "frames": 110,
+          "image_blocks": 110,
+          "indexed": true,
+          "peak": 4163
+        },
+        {
+          "audio": 163,
+          "frames": 87,
+          "image_blocks": 88,
+          "indexed": true,
+          "peak": 4148
+        }
+      ],
+      "relay": {
+        "from": 1,
+        "gap_ms": 294,
+        "handshake_ms": 1,
+        "keyframe_ms": 292,
+        "retries": 0,
+        "to": 2
+      },
+      "relay_sent_ms": 560,
+      "selection_preserved": true,
+      "stale_rejected": true,
+      "studio": {
+        "from": 2,
+        "gap_ms": 49,
+        "handshake_ms": 26,
+        "keyframe_ms": 22,
+        "retries": 0,
+        "to": 3
+      },
+      "tall_sent_ms": 314,
+      "verification_cleared": true,
+      "wide": [
+        {
+          "audio": 371,
+          "frames": 198,
+          "image_blocks": 199,
+          "indexed": true,
+          "peak": 4163
+        }
+      ]
+    },
+    {
+      "clocks": [
+        [
+          {
+            "error_us": 0,
+            "frames": 265,
+            "keyframe_first": true
+          }
+        ],
+        [
+          {
+            "error_us": 0,
+            "frames": 219,
+            "keyframe_first": true
+          }
+        ],
+        [
+          {
+            "error_us": 0,
+            "frames": 131,
+            "keyframe_first": true
+          },
+          {
+            "error_us": 0,
+            "frames": 87,
+            "keyframe_first": true
+          }
+        ],
+        [
+          {
+            "error_us": 0,
+            "frames": 80,
+            "keyframe_first": true
+          },
+          {
+            "error_us": 0,
+            "frames": 69,
+            "keyframe_first": true
+          }
+        ]
+      ],
+      "fps": 30,
+      "healthy_connection": 2,
+      "healthy_continuous": true,
+      "local": [
+        {
+          "audio": 415,
+          "frames": 265,
+          "image_blocks": 222,
+          "indexed": true,
+          "peak": 4163
+        }
+      ],
+      "onward": [
+        {
+          "audio": 122,
+          "frames": 80,
+          "image_blocks": 67,
+          "indexed": true,
+          "peak": 4146
+        },
+        {
+          "audio": 108,
+          "frames": 69,
+          "image_blocks": 58,
+          "indexed": true,
+          "peak": 4148
+        }
+      ],
+      "portrait": [
+        {
+          "audio": 202,
+          "frames": 131,
+          "image_blocks": 110,
+          "indexed": true,
+          "peak": 4163
+        },
+        {
+          "audio": 136,
+          "frames": 87,
+          "image_blocks": 74,
+          "indexed": true,
+          "peak": 4148
+        }
+      ],
+      "relay": {
+        "from": 1,
+        "gap_ms": 321,
+        "handshake_ms": 1,
+        "keyframe_ms": 319,
+        "retries": 0,
+        "to": 2
+      },
+      "relay_sent_ms": 558,
+      "selection_preserved": true,
+      "stale_rejected": true,
+      "studio": {
+        "from": 1,
+        "gap_ms": 56,
+        "handshake_ms": 1,
+        "keyframe_ms": 54,
+        "retries": 0,
+        "to": 3
+      },
+      "tall_sent_ms": 313,
+      "verification_cleared": true,
+      "wide": [
+        {
+          "audio": 343,
+          "frames": 219,
+          "image_blocks": 184,
+          "indexed": true,
+          "peak": 4163
+        }
+      ]
+    }
+  ],
+  "room": {
+    "failed_attempts": 1,
+    "first_decoded_ms": 1663,
+    "healthy_continuous": true,
+    "new": 3,
+    "old": 1,
+    "recording_sealed": true,
+    "recovered": true
+  },
+  "tls": {
+    "abs_p95_ms": 0,
+    "arch": "x86_64",
+    "audio": 360,
+    "canvas": "portrait",
+    "connections": 1,
+    "connections_before_confirm": 0,
+    "frames": 192,
+    "os": "windows",
+    "pairs": 7,
+    "redacted": true,
+    "retries": 1,
+    "saved_targets_reopened": true,
+    "scoped_ca_verified": true,
+    "signed_name_verified": true,
+    "untrusted_application_sessions": 0,
+    "version": "0.2.179"
+  }
+}
