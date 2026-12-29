@@ -1,0 +1,469 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "build": "picture alerts development preview",
+  "revision": "be60c19da0d0d1ab98ea8d775f9a3b93a7c3c8cd",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.179-picture-watch",
+  "sha256": {
+    "orange-media-worker.exe": "9742710c41340c0b9418aa0ca998479374644f72ebba6f156de3e41b2efb8fee",
+    "orange-avatar-worker.exe": "6c4052f121a5619793ba6fda50435e61bb40df86a73bfc0655c50de04b9df5b6",
+    "orange-streaming.exe": "bfb434ef634c6ded03195510d1ec6c4ad429d7037950401de3fb2fb0524c523b",
+    "portable.json": "7ba557f3365d1383c56a704fc74d67e8bcde27f61c7f7508e42f8da5553cc94f",
+    "orange-team-server.exe": "246cffc26de425bffe70eef32715dd1011795f2609cbdbae659f3076f164f628"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 with generated local media, isolated profiles, local receivers and packaged workers. Unrelated edits excluded. Original installer unchanged. No physical device, account, soak, installer or macOS runtime acceptance.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1030,
+      "failed": 0,
+      "ignored": 331,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 829,
+    "additional": 30,
+    "groups": {
+      "picture": {
+        "passed": 2,
+        "filters": [
+          "picture_alerts_distinguish_both_canvases_and_the_clean_recorder",
+          "room_picture_watch_resets_on_pause_and_emergency_cover"
+        ]
+      },
+      "swap": {
+        "passed": 1,
+        "filters": [
+          "reviewed_room_image_swap_waits_for_take_and_keeps_masks"
+        ]
+      },
+      "relink": {
+        "passed": 2,
+        "filters": [
+          "restart_one_live_publisher_without_restarting_the_studio_or_relay",
+          "room_reconnect_recovers_decodable_video_after_the_listener_returns"
+        ]
+      },
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "source": "A still green landscape overlay covers black. Portrait and clean landscape recording stay black. Cut to a blue scene on all three.",
+    "action": "Set independent three-second windows, reject stale edits, detach and reopen the studio, acknowledge landscape and take the next scene. Compare events exported from session history with programme time.",
+    "outputs": "Landscape and portrait RTMP receivers, then the clean MP4. Sample centre RGB in each decoded frame before and after the take. Sizes are decoded sample dimensions. Timing errors use video then audio.",
+    "frames": 1332,
+    "room": "A separate room test pauses the recorder, acknowledges landscape only, resumes recording and switches to standby. Check sender continuity, recording completion and event count."
+  },
+  "studio": [
+    {
+      "background": true,
+      "clean_recording": true,
+      "cut_48k": 272640,
+      "events": [
+        {
+          "at_48k": 226560,
+          "black": false,
+          "incident": 1,
+          "kind": "opened",
+          "output": "landscape",
+          "seconds": 3,
+          "since_48k": 82560
+        },
+        {
+          "at_48k": 228480,
+          "black": true,
+          "incident": 1,
+          "kind": "opened",
+          "output": "portrait",
+          "seconds": 3,
+          "since_48k": 84480
+        },
+        {
+          "at_48k": 228480,
+          "black": true,
+          "incident": 1,
+          "kind": "opened",
+          "output": "recording",
+          "seconds": 3,
+          "since_48k": 84480
+        },
+        {
+          "at_48k": 253440,
+          "black": false,
+          "incident": 1,
+          "kind": "acknowledged",
+          "output": "landscape",
+          "seconds": 3,
+          "since_48k": 82560
+        },
+        {
+          "at_48k": 272640,
+          "black": false,
+          "incident": 1,
+          "kind": "recovered",
+          "output": "landscape",
+          "seconds": 3,
+          "since_48k": 82560
+        },
+        {
+          "at_48k": 272640,
+          "black": true,
+          "incident": 1,
+          "kind": "recovered",
+          "output": "portrait",
+          "seconds": 3,
+          "since_48k": 84480
+        },
+        {
+          "at_48k": 272640,
+          "black": true,
+          "incident": 1,
+          "kind": "recovered",
+          "output": "recording",
+          "seconds": 3,
+          "since_48k": 84480
+        }
+      ],
+      "fps": 25,
+      "outputs": [
+        {
+          "aac_packets": 379,
+          "after": 60,
+          "before": 142,
+          "frames": 202,
+          "green": true,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "size": [
+            320,
+            180
+          ]
+        },
+        {
+          "aac_packets": 379,
+          "after": 60,
+          "before": 142,
+          "frames": 202,
+          "green": false,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "size": [
+            180,
+            320
+          ]
+        },
+        {
+          "aac_packets": 379,
+          "after": 60,
+          "before": 142,
+          "frames": 202,
+          "green": false,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "size": [
+            320,
+            180
+          ]
+        }
+      ],
+      "same_connections": true
+    },
+    {
+      "background": true,
+      "clean_recording": true,
+      "cut_48k": 270400,
+      "events": [
+        {
+          "at_48k": 225600,
+          "black": false,
+          "incident": 1,
+          "kind": "opened",
+          "output": "landscape",
+          "seconds": 3,
+          "since_48k": 81600
+        },
+        {
+          "at_48k": 228800,
+          "black": true,
+          "incident": 1,
+          "kind": "opened",
+          "output": "portrait",
+          "seconds": 3,
+          "since_48k": 84800
+        },
+        {
+          "at_48k": 228800,
+          "black": true,
+          "incident": 1,
+          "kind": "opened",
+          "output": "recording",
+          "seconds": 3,
+          "since_48k": 84800
+        },
+        {
+          "at_48k": 252800,
+          "black": false,
+          "incident": 1,
+          "kind": "acknowledged",
+          "output": "landscape",
+          "seconds": 3,
+          "since_48k": 81600
+        },
+        {
+          "at_48k": 270400,
+          "black": false,
+          "incident": 1,
+          "kind": "recovered",
+          "output": "landscape",
+          "seconds": 3,
+          "since_48k": 81600
+        },
+        {
+          "at_48k": 270400,
+          "black": true,
+          "incident": 1,
+          "kind": "recovered",
+          "output": "portrait",
+          "seconds": 3,
+          "since_48k": 84800
+        },
+        {
+          "at_48k": 270400,
+          "black": true,
+          "incident": 1,
+          "kind": "recovered",
+          "output": "recording",
+          "seconds": 3,
+          "since_48k": 84800
+        }
+      ],
+      "fps": 30,
+      "outputs": [
+        {
+          "aac_packets": 379,
+          "after": 73,
+          "before": 169,
+          "frames": 242,
+          "green": true,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "size": [
+            320,
+            180
+          ]
+        },
+        {
+          "aac_packets": 379,
+          "after": 73,
+          "before": 169,
+          "frames": 242,
+          "green": false,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "size": [
+            180,
+            320
+          ]
+        },
+        {
+          "aac_packets": 379,
+          "after": 73,
+          "before": 169,
+          "frames": 242,
+          "green": false,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "size": [
+            320,
+            180
+          ]
+        }
+      ],
+      "same_connections": true
+    }
+  ],
+  "room": {
+    "events": 5,
+    "held": {
+      "lanes": [
+        {
+          "black": false,
+          "elapsed_ms": 0,
+          "incidents": 1,
+          "mode": "black",
+          "output": "landscape",
+          "phase": "covered",
+          "seconds": 5
+        },
+        {
+          "black": false,
+          "elapsed_ms": 0,
+          "incidents": 0,
+          "mode": "off",
+          "output": "portrait",
+          "phase": "off",
+          "seconds": 5
+        },
+        {
+          "black": false,
+          "elapsed_ms": 0,
+          "incidents": 1,
+          "mode": "black",
+          "output": "recording",
+          "phase": "covered",
+          "seconds": 3
+        }
+      ],
+      "revision": 3
+    },
+    "parts": 2,
+    "paused": {
+      "lanes": [
+        {
+          "black": true,
+          "elapsed_ms": 5000,
+          "incidents": 1,
+          "mode": "black",
+          "output": "landscape",
+          "phase": "alert",
+          "seconds": 5
+        },
+        {
+          "black": false,
+          "elapsed_ms": 0,
+          "incidents": 0,
+          "mode": "off",
+          "output": "portrait",
+          "phase": "off",
+          "seconds": 5
+        },
+        {
+          "black": false,
+          "elapsed_ms": 0,
+          "incidents": 0,
+          "mode": "black",
+          "output": "recording",
+          "phase": "inactive",
+          "seconds": 3
+        }
+      ],
+      "revision": 2
+    },
+    "resumed": {
+      "lanes": [
+        {
+          "black": true,
+          "elapsed_ms": 8840,
+          "incidents": 1,
+          "mode": "black",
+          "output": "landscape",
+          "phase": "acknowledged",
+          "seconds": 5
+        },
+        {
+          "black": false,
+          "elapsed_ms": 0,
+          "incidents": 0,
+          "mode": "off",
+          "output": "portrait",
+          "phase": "off",
+          "seconds": 5
+        },
+        {
+          "black": true,
+          "elapsed_ms": 3000,
+          "incidents": 1,
+          "mode": "black",
+          "output": "recording",
+          "phase": "alert",
+          "seconds": 3
+        }
+      ],
+      "revision": 3
+    },
+    "same_connections": true
+  }
+}

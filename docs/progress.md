@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Detect black or still output pictures (0.2.179 development preview)
+
+[Source be60c19](https://github.com/jihuisoftware/orange-streaming/commit/be60c19da0d0d1ab98ea8d775f9a3b93a7c3c8cd) · [Operator instructions](picture-watch.md) · [Windows measurements and hashes](evidence/windows-0.2.179-picture-watch.json)
+
+- The local studio and room mixer can watch landscape publishing, portrait publishing and the recording independently. Each check starts disabled. The worker samples the final local picture before encoding. Acknowledgement affects just the current incident. A new picture, a pause or standby ends the interval.
+- At 25 and 30 fps, a still green overlay triggered a landscape still alert. Both portrait and the clean recording triggered black alerts. All six timers fired after exactly 144,000 samples (three seconds). The worker continued while detached. Exported recovery timestamps matched the cut to blue on all three outputs. The receivers and recording yielded 1332 decoded frames. Both connections stayed open. A separate room test verified the pause boundary, standby and two completed recording parts.
+- 1030 default Rust tests, 30 additional local cases and four Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The Windows preview is in `target/portable-0.2.179-picture-watch`. The installer is unchanged. Actual devices, public channels, long sessions and macOS runtime acceptance remain pending.
+
 ## 2026-12-29 · Replace images across a room (0.2.179 development preview)
 
 [Source ba8f044](https://github.com/jihuisoftware/orange-streaming/commit/ba8f0441f361363269a95cadc0d1c3d3efdc202d) · [Operator instructions](image-replacement.md) · [Windows measurements and hashes](evidence/windows-0.2.179-image-swap.json)
