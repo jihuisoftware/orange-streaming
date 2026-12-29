@@ -80,7 +80,7 @@ pub fn verify(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn copy_checked(from: &Path, to: &Path) -> Result<()> {
+pub(super) fn copy_checked(from: &Path, to: &Path) -> Result<()> {
     let size = regular(from)?;
     let digest = hash(from)?;
     if fs::copy(from, to)? != size || hash(to)? != digest {
@@ -98,6 +98,18 @@ fn publish(release: &Release, make_notices: impl FnOnce(&Path) -> Result<()>) ->
         .prefix("portable-staging-")
         .tempdir_in(&release.target)?;
     let dir = staging.path();
+    stage(release, dir, make_notices)?;
+    fs::rename(dir, &dest)?;
+    let _ = staging.keep();
+    println!("Portable workspace: {}", dest.display());
+    Ok(())
+}
+
+pub(super) fn stage(
+    release: &Release,
+    dir: &Path,
+    make_notices: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
     for (_, bin) in EXECUTABLES {
         let src = release.paths.get(bin).ok_or("missing Cargo executable")?;
         copy_checked(Path::new(src), &dir.join(format!("{bin}.exe")))?;
@@ -111,9 +123,6 @@ fn publish(release: &Release, make_notices: impl FnOnce(&Path) -> Result<()>) ->
     make_notices(dir)?;
     fs::write(dir.join(MANIFEST), manifest(dir)?)?;
     verify(dir)?;
-    fs::rename(dir, &dest)?;
-    let _ = staging.keep();
-    println!("Portable workspace: {}", dest.display());
     Ok(())
 }
 
@@ -123,9 +132,9 @@ pub fn package() -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    fn fixture(root: &Path) -> Release {
+    pub(in crate::package) fn fixture(root: &Path) -> Release {
         let target = root.join("target with spaces");
         let binaries = target.join("packaging");
         let dev = target.join("release");
@@ -152,7 +161,7 @@ mod tests {
             _lock: lock,
         }
     }
-    fn mock_notices(dir: &Path) -> Result<()> {
+    pub(in crate::package) fn mock_notices(dir: &Path) -> Result<()> {
         let path = dir.join("THIRD-PARTY-NOTICES.txt");
         fs::write(&path, "attributions")?;
         fs::write(

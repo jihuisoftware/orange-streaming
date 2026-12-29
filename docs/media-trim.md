@@ -34,7 +34,7 @@ In a dedicated Windows PowerShell session with the matching portable build and F
 cargo test --locked -p orange-capture --lib -- pausing_while_waiting_for_the_next_block
 cargo test --locked -p orange-streaming --bin orange-streaming -- applying_paused_in_and_out_points applying_a_trial_restarts trial_is_scoped
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.179/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
@@ -77,7 +77,7 @@ Run `cargo test --workspace --locked` for time parsing, range bounds, layer edit
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.179/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.180/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles:: --ignored --test-threads=1 --nocapture
 ```
 

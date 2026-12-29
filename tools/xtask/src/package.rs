@@ -8,6 +8,7 @@ use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub mod beta;
 pub mod portable;
 pub mod signing;
 
@@ -248,6 +249,14 @@ pub fn node() -> Result<(), Box<dyn Error>> {
 }
 
 fn build_node(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    node_archive(release, dir, None)
+}
+
+fn node_archive(
+    release: &Release,
+    dir: &Path,
+    portable: Option<&Path>,
+) -> Result<PathBuf, Box<dyn Error>> {
     let Release { root, paths, .. } = release;
     let version = env!("CARGO_PKG_VERSION");
     fs::create_dir_all(dir)?;
@@ -325,6 +334,15 @@ fn build_node(release: &Release, dir: &Path) -> Result<PathBuf, Box<dyn Error>> 
     for (file, expected) in &sums {
         if hash(check.path().join(file))? != *expected {
             return Err(format!("node archive hash mismatch for {file}").into());
+        }
+    }
+    if let Some(portable) = portable {
+        for name in EXECUTABLES[1..]
+            .iter()
+            .map(|(_, bin)| format!("{bin}.exe"))
+            .chain(["team-service.md".to_owned()])
+        {
+            beta::same_file(&check.path().join(&name), &portable.join(&name))?;
         }
     }
     fs::rename(zip, &path)?;

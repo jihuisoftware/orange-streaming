@@ -25,7 +25,7 @@ Use a dedicated test profile with a local Mandarin speech voice, FFmpeg and the 
 ```powershell
 cargo test --locked -p orange-sessions -p orange-streaming -p orange-media-worker -- draft_recovery redirect_preserves_identity only_the_live_owner
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.179/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_TEST_LOCAL_DRAFT_FIXTURE = '1'
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName

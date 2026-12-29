@@ -372,6 +372,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Independent publishing windows](publishing-windows.md) let a running studio recording use different start and stop times for separate platform destinations. Each approved stop stays bound to its own group.
 
+**0.2.180** · [Build and check one Windows beta set](windows-beta.md) containing the recent studio previews. The installer, portable workspace and node package use the same executable copies. The team database remains at schema 26.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

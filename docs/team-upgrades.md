@@ -1,6 +1,6 @@
 # Check and upgrade a team database
 
-Orange Streaming 0.2.179 uses PostgreSQL schema 26. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
+Orange Streaming 0.2.180 uses PostgreSQL schema 26. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
 
 ## Inspect without applying migrations
 
@@ -65,6 +65,6 @@ Use a fresh temporary PostgreSQL cluster and the previous schema 25 build. The [
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178-series/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.179/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.180/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_database_preflight_and_controlled_upgrade --ignored --test-threads=1 --nocapture
 ```

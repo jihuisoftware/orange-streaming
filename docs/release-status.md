@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.179 交付状态
+# Orange Streaming · 0.2.180 交付状态
 
-2026-12-29 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+2026-12-30 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+[Windows 0.2.180](windows-beta.md) combines [independent publishing windows](publishing-windows.md), [timed playlists](timed-playlist.md), [encoder recovery](recording-encoder-recovery.md) and local picture and sound alerts. The unsigned beta packages now share executable copies and a versioned release receipt.
 
 Version 0.2.179 adds a [read-only database check and controlled upgrade](team-upgrades.md). The Windows packager checks the actual service version and schema before publishing the portable folder, MSI or node archive. Team deployments require schema 26. This build includes [daily and weekly bookings](booking-series.md), [calendar lookup and rescheduling](rescheduling.md), [monthly room usage](room-usage.md), [excerpt rehearsal](media-trim.md), [live replay review](instant-replay.md) and [return to a prepared segment](host-return.md).
 

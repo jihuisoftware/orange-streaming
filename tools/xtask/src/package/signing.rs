@@ -143,7 +143,7 @@ if ($report.Status -ne 'Valid' -or $report.HashAlgorithm -ne 'SHA256' -or $repor
     Ok(())
 }
 
-fn packages() -> [String; 2] {
+pub(super) fn packages() -> [String; 2] {
     [
         format!("OrangeStreaming-{VERSION}-x64.msi"),
         format!("OrangeStreaming-Node-{VERSION}-x64.zip"),
@@ -183,7 +183,7 @@ pub fn verify(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn check_embedded(release: &Release, msi: &Path) -> Result<()> {
+pub(super) fn check_embedded(release: &Release, msi: &Path, portable: Option<&Path>) -> Result<()> {
     let work = tempfile::tempdir_in(msi.parent().ok_or("missing MSI directory")?)?;
     if !Command::new(wix_path(&release.root, &release.target))
         .current_dir(work.path())
@@ -207,6 +207,19 @@ fn check_embedded(release: &Release, msi: &Path) -> Result<()> {
     let extracted = work.path().join("cab/File");
     if fs::read_dir(&extracted)?.count() != 9 + crate::notices::FILES.len() {
         return Err("unexpected cabinet contents".into());
+    }
+    if let Some(portable) = portable {
+        for (id, name) in [
+            ("StudioGuide", "studio.md"),
+            ("TeamGuide", "team-service.md"),
+            ("CharacterGuide", "character-formats.md"),
+            ("BlenderGuide", "blender-authoring.md"),
+            ("PlatformGuide", "platforms.md"),
+            ("NoticeText", "THIRD-PARTY-NOTICES.txt"),
+            ("ComponentIndex", "components.json"),
+        ] {
+            super::beta::same_file(&extracted.join(id), &portable.join(name))?;
+        }
     }
     let expected = work.path().join("expected");
     crate::notices::generate("windows", &expected)?;
@@ -269,7 +282,7 @@ fn assemble(
     // Keep WiX symbols outside the directory that will be published.
     let msi = build_msi(&release, work.path())?;
     sign(&msi)?;
-    check_embedded(&release, &msi)?;
+    check_embedded(&release, &msi, None)?;
     let installer = files.join(&packages()[0]);
     fs::rename(msi, &installer)?;
     checksum(&installer)?;

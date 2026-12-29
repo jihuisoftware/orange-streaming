@@ -53,10 +53,10 @@ jobs:
             }
           }
           $before = @(Get-DevelopmentBinaries) -join ','
-          foreach ($command in 'package-windows','package-node','package-portable') {
-            cargo xtask $command
-            if ($LASTEXITCODE) { throw "Failed $command" }
-          }
+          cargo xtask package-beta
+          if ($LASTEXITCODE) { throw 'Windows beta packaging failed' }
+          cargo xtask verify-beta target
+          if ($LASTEXITCODE) { throw 'Windows beta package mismatch' }
           if ((@(Get-DevelopmentBinaries) -join ',') -cne $before) { throw 'Packaging changed development binaries' }
           $portable = @(Get-ChildItem -LiteralPath target -Directory -Filter 'portable-*')
           if ($portable.Count -ne 1) { throw 'Expected a single portable package' }

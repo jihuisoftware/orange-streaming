@@ -1,4 +1,6 @@
-# Orange Streaming · Windows 0.2.179 内测操作指南
+# Orange Streaming · Windows 0.2.180 内测操作指南
+
+本版整合了分平台推流时段、定时轮播、批量换图、无声和画面提醒，以及多路编码故障恢复。先用「仅录不推」试录。确认定时开推后，即使工作台转入后台，也会发送届时的实时画面和声音。
 
 Windows 直播间总览、独立工作台和资料管理默认使用 Direct3D 12。显卡或驱动不兼容时，可从程序目录分别运行 `orange-streaming.exe --opengl`、`orange-streaming.exe --scene-studio --opengl` 或 `orange-streaming.exe --profile-manager --opengl`。OpenGL 模式可能无法通过系统窗口采集看到本软件自身的内容。
 

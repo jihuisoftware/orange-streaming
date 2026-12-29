@@ -1,6 +1,6 @@
 # Find and reschedule a team broadcast
 
-**Version 0.2.179 requires team schema 26.** Use the [read-only check and controlled upgrade procedure](team-upgrades.md) to avoid migrating on first startup. Back up PostgreSQL and route files before deploying. Stop worker processes during the upgrade and deploy the matching desktop, service and nodes together. Check `database_schema` in the node manifest even if the package version matches an older preview. Older team binaries refuse the upgraded database. Rollback requires the pre-upgrade backup and matching older binaries. Independent local broadcasts do not use this database.
+**Version 0.2.180 requires team schema 26.** Use the [read-only check and controlled upgrade procedure](team-upgrades.md) to avoid migrating on first startup. Back up PostgreSQL and route files before deploying. Stop worker processes during the upgrade and deploy the matching desktop, service and nodes together. Check `database_schema` in the node manifest even if the package version matches an older preview. Older team binaries refuse the upgraded database. Rollback requires the pre-upgrade backup and matching older binaries. Independent local broadcasts do not use this database.
 
 ## Find a show after reopening a room
 
@@ -27,7 +27,7 @@ Use the matching portable folder and separate, disposable PostgreSQL clusters. S
 
 ```powershell
 cargo test --locked --workspace -- team::calendar:: team::series::
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.179/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.180/orange-team-server.exe).Path
 $env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178-series/orange-team-server.exe).Path
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_SERIES_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
