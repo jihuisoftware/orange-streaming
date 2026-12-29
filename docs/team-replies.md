@@ -70,13 +70,13 @@ Use isolated PostgreSQL binaries, the Windows Mandarin voice, FFmpeg and the pac
 cargo test --workspace --locked -- team_reply
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.170/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.171/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $artifacts = cargo test --workspace --locked --bin orange-team-server --no-run --message-format=json
 $helper = $artifacts | ConvertFrom-Json | Where-Object { $_.target.name -eq 'orange-team-server' -and $_.profile.test -and $_.executable }
 $env:ORANGE_TEST_SHORTLIST_COLLECTOR = $helper.executable
 cargo test --workspace --locked --test tenancy -- postgres_team_reply_approval_without_model_calls --ignored --exact --test-threads=1 --nocapture
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.169/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.170/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_shortlist_upgrade_concurrency_and_moderation --ignored --exact --test-threads=1 --nocapture
 ```
 

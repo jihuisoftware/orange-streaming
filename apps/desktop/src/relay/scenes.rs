@@ -12,8 +12,12 @@ mod capture;
 pub(crate) use capture::on_air_health;
 #[cfg(windows)]
 pub(super) use capture::timing_status;
+mod board;
+#[cfg(test)]
+pub(crate) use board::tests::press as choose_in_editor;
 mod effects;
 mod host;
+pub(crate) mod layout;
 mod layouts;
 mod masks;
 mod media;
@@ -39,6 +43,7 @@ struct Preview {
 }
 
 pub(crate) struct Editor {
+    board: board::Board,
     deck: Deck,
     saved: Deck,
     undo: Vec<Deck>,
@@ -74,6 +79,7 @@ impl Editor {
         let layer = deck.current().layers.last().map(|l| l.id);
         let motion = motion::Timeline::for_scene(deck.current());
         Self {
+            board: Default::default(),
             saved: deck.clone(),
             deck,
             undo: vec![],
@@ -168,6 +174,7 @@ impl Editor {
 
     #[cfg(windows)]
     pub fn stop_preview(&mut self) {
+        self.board.close();
         self.masks = Default::default();
         self.placement.cancel();
         self.crop = Default::default();
@@ -273,6 +280,9 @@ impl Editor {
         self.host.independent = true;
         self.media.independent = true;
         self
+    }
+    pub(crate) fn browsing(&self, ctx: &egui::Context) -> bool {
+        self.board.active(ctx)
     }
     pub fn pending(&self) -> bool {
         self.saved != self.deck
@@ -387,12 +397,31 @@ impl Editor {
         }
         ui.horizontal_wrapped(|ui| {
             ui.strong("场景草稿");
+            if ui
+                .button("场景速览…")
+                .on_hover_text("并排查看已保存场景的横竖屏布局。选择只更新预览。")
+                .clicked()
+            {
+                self.board.open(&self.saved);
+            }
             for scene in &self.deck.scenes {
                 ui.push_id(scene.id, |ui| {
                     ui.selectable_value(&mut self.deck.selected, scene.id, &scene.name);
                 });
             }
         });
+        let can_select =
+            ui.is_enabled() && !self.pending() && !self.media.busy() && self.error.is_empty();
+        if let Some(scene) =
+            self.board
+                .show(ui.ctx(), &self.saved, self.media.image_store(), can_select)
+        {
+            match self.preview_saved(&scene) {
+                Ok(()) => self.board.close(),
+                Err(e) => self.board.note = Some(e),
+            }
+            ui.ctx().request_repaint();
+        }
         ui.horizontal_wrapped(|ui| {
             let i = self.deck.selected_index();
             ui.add(

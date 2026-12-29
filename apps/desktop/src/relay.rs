@@ -1089,6 +1089,7 @@ impl Relay {
                     &mut self.playlist.list,
                     editable,
                 );
+                previewing |= editor.browsing(ui.ctx());
                 if self.snapshot.is_none() {
                     self.playlist.show(
                         ui,

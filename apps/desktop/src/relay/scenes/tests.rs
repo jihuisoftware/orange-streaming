@@ -103,6 +103,36 @@ impl Ui {
 }
 
 #[test]
+fn room_scene_overview_preserves_versions_until_the_operator_selects_a_layout() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    let deck = ui.store.scenes().unwrap();
+    let version = ui.room.revision;
+    ui.click("场景速览…");
+    ui.click("含形象");
+    let frame = ui.draw(vec![]);
+    assert!(frame.shapes.iter().any(|item|matches!(&item.shape,egui::Shape::Text(t) if t.galley.job.text.contains("没有匹配的场景"))));
+    ui.click("定位当前预览");
+    let deadline = Instant::now() + Duration::from_secs(7);
+    while !ui.editor.board.loaded(2) {
+        ui.draw(vec![]);
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    assert_eq!(ui.room.revision, version);
+    assert_eq!(ui.store.scenes().unwrap(), deck);
+    ui.click("选为预览 #2");
+    assert_eq!(ui.room.revision, version + 1);
+    let updated = ui.store.scenes().unwrap();
+    assert_eq!(updated.selected, 2);
+    assert_eq!(updated.scenes, deck.scenes);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), deck);
+    ui.click("重做");
+    assert_eq!(ui.store.scenes().unwrap(), updated);
+}
+
+#[test]
 fn layer_reuse_legacy_room_saves_with_one_revision() {
     let mut ui = Ui::new();
     ui.click("画中画");

@@ -35,8 +35,7 @@ impl Pair {
         resolution: Resolution,
         posters: bool,
     ) -> Load<Self> {
-        let mut placeholders = false;
-        let mut has_video = false;
+        let mut preview = crate::relay::scenes::layout::Layout::default();
         let mut layout = |i: usize| -> Load<Scene> {
             let mut scene = match ids[i] {
                 Source::Full => Deck::default().scenes.remove(0),
@@ -48,45 +47,14 @@ impl Pair {
                     .ok_or("场景已删除，请重新选择")?
                     .clone(),
             };
-            scene.tone = false;
-            scene
-                .layers
-                .retain(|l| !matches!(&l.input,Input::Media{clip} if !clip.file.format.video()));
-            for layer in &mut scene.layers {
-                let rgb = match layer.input {
-                    Input::Capture { .. } => [40, 91, 150],
-                    Input::Avatar { .. } => [182, 89, 31],
-                    Input::Media { ref mut clip } => {
-                        if [layer.landscape, layer.portrait]
-                            .iter()
-                            .any(|l| l.visible && l.opacity > 0)
-                        {
-                            has_video = true;
-                            if posters {
-                                continue;
-                            }
-                        } else if posters && !layer.masks.is_empty() {
-                            // A hidden view can still supply exclusions to a
-                            // visible copy. Keep its identity, not its decoder.
-                            clip.subtitles = None;
-                            continue;
-                        }
-                        [21, 122, 111]
-                    }
-                    _ => continue,
-                };
-                layer.input = Input::Solid { rgb };
-                layer.masks.clear();
-                layer.video_delay_ms = 0;
-                placeholders = true;
-            }
+            preview.prepare(&mut scene, posters);
             Ok(scene)
         };
         Ok(Self {
             scenes: [layout(0)?, layout(1)?],
             resolution,
-            placeholders,
-            has_video,
+            placeholders: preview.placeholders,
+            has_video: preview.has_video,
         })
     }
 

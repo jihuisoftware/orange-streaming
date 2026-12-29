@@ -2,6 +2,8 @@
 
 From 0.2.162, open **直播中控 → 场景制作**. A local scene recording is enough to try the switcher. It works with no presenter, model, external encoder or public destination. The full-screen actor and standalone test sources keep their original controls. An external RTMP relay leaves scene changes to the upstream encoder.
 
+Find a saved layout in the [scene overview](scene-overview.md). Selecting a layout opens it for preview before any manual take.
+
 ## Rehearse the transition
 
 1. Save two scenes. Choose **转场预演…** and select the outgoing and incoming layouts. Inspect the landscape and portrait compositions, play through the effect or move one frame at a time. The preview uses static layouts and placeholders for live inputs and avatars. First frames of local video are optional.
@@ -39,7 +41,7 @@ Use PowerShell on Windows with FFmpeg installed at the example path or change it
 cargo test --locked --workspace -q -- scene_plan:: room_switch_ scenes::preload:: scenes::automation:: production::automation::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.171/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

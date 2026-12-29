@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.170 交付状态
+# Orange Streaming · 0.2.171 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.171 adds a [searchable scene overview](scene-overview.md) to the studio and Windows room editor. Browse both canvas layouts, filter by source and choose a preview with a click or a number shortcut. A separate take still controls the live programme.
 
 Version 0.2.170 lets Windows operators [keep individual recording files](rolling-retention.md) during rolling retention. A protected file remains in its original directory in addition to the normal retention allowance. The local history marks the file without exposing its path in diagnostic exports.
 

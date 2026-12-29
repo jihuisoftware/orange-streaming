@@ -318,6 +318,8 @@
 
 **0.2.170** · [Windows rolling retention](rolling-retention.md) can keep selected files, including the current one and previously completed segments. The output writer arbitrates requests against expiry using the original file handles. Extra files consume additional disk space.
 
+**0.2.171** · [Scene overview](scene-overview.md) gives each editor a six-scene page of paired thumbnails. It uses verified local pictures and replaces live sources and videos with placeholders before rendering. Selection uses the normal preview and save path.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

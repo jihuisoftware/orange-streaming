@@ -1642,6 +1642,7 @@ impl Panel {
                             true,
                             "切到预览",
                             allow_take
+                                && !editor.browsing(ui.ctx())
                                 && !previewing
                                 && !self.chat.editing_card()
                                 && !self.card_deck.reviewing(),

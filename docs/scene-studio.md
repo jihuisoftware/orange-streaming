@@ -1,5 +1,7 @@
 # 独立场景制作与跨电脑移交
 
+在「场景草稿」旁打开[场景速览](scene-overview.md)，按名称、编号或来源类型查找已保存的横竖屏布局。选择场景只会更新预览，核对后再单独切入节目。
+
 ## 本机资料管理
 
 在顶栏点击「资料管理」，独立的管理窗口可以在关闭工作台后继续运行。仅校验备份时可保持工作台打开。新建备份和还原时，请先保存草稿、结束所有输出并关闭其他窗口。在 Windows 上也可从开始菜单打开「Orange Streaming 资料管理」。在 Mac 开发版上，如果应用安装在“应用程序”目录，可在终端运行以下命令。
@@ -213,7 +215,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.170/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.171/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

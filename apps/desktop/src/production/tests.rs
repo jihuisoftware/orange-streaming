@@ -5,6 +5,7 @@ use super::*;
 mod audience_poll;
 mod automatic;
 mod background;
+mod board;
 mod clean;
 mod cropping;
 mod deferred;

@@ -46,7 +46,7 @@ Run `cargo test --workspace --locked` for parser bounds, storage, timing, compos
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.170/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.171/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles::captions_follow_the_decoded_video_on_both_outputs_and_recording --ignored --exact --test-threads=1 --nocapture
 ```
 
