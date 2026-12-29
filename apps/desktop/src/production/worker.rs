@@ -812,6 +812,65 @@ struct ControlLoop {
     record_only: bool,
     root: Option<(PathBuf, i64)>,
 }
+// A scene request runs on its own socket. The snapshot can already show
+// its effect when the command acknowledgement is still on the way back.
+// Never let a stale busy flag reject an already completed request.
+type Preparation = (bool, Option<&'static str>);
+
+fn collect_preparation(
+    state: &Mutex<State>,
+    ready: &mpsc::Receiver<Preparation>,
+    taking: &mut bool,
+    grace: Duration,
+) -> Option<&'static str> {
+    if !*taking {
+        return None;
+    }
+    // Only an explicit request to leave the studio permits a bounded wait.
+    // Do not hold the shared state lock while waiting.
+    let (was_preload, note) = ready.recv_timeout(grace).ok()?;
+    *taking = false;
+    let mut view = state.lock().unwrap();
+    if was_preload {
+        view.loading_slot = None;
+    }
+    view.note = note;
+    note
+}
+
+#[cfg(test)]
+#[test]
+fn background_request_observes_the_ack_after_an_armed_snapshot() {
+    let (tx, rx) = mpsc::channel();
+    let state = Mutex::new(State {
+        loading_slot: Some("armed".into()),
+        ..Default::default()
+    });
+    let mut taking = true;
+    collect_preparation(&state, &rx, &mut taking, Duration::ZERO);
+    assert!(taking);
+    assert!(state.lock().unwrap().loading_slot.is_some());
+    // The snapshot was published between these polls. An unresolved
+    // preparation still blocks detachment.
+    collect_preparation(&state, &rx, &mut taking, Duration::from_millis(1));
+    assert!(taking);
+    tx.send((true, None)).unwrap();
+    assert_eq!(
+        collect_preparation(&state, &rx, &mut taking, Duration::from_millis(80)),
+        None
+    );
+    assert!(!taking);
+    assert!(state.lock().unwrap().loading_slot.is_none());
+    taking = true;
+    tx.send((false, Some("load failed"))).unwrap();
+    assert_eq!(
+        collect_preparation(&state, &rx, &mut taking, Duration::ZERO),
+        Some("load failed")
+    );
+    assert!(!taking);
+    assert_eq!(state.lock().unwrap().note, Some("load failed"));
+}
+
 impl ControlLoop {
     fn run(
         self,
@@ -857,14 +916,7 @@ impl ControlLoop {
                     Err(CLOSED)
                 };
             }
-            if let Ok((was_preload, note)) = ready.try_recv() {
-                let mut view = state.lock().unwrap();
-                if was_preload {
-                    view.loading_slot = None;
-                }
-                view.note = note;
-                taking = false;
-            }
+            collect_preparation(state, &ready, &mut taking, Duration::ZERO);
             let mute = {
                 let mut shared = state.lock().unwrap();
                 let next = shared.mute_input.take();
@@ -972,7 +1024,13 @@ impl ControlLoop {
             let fast = awaiting.is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(1));
             match commands.recv_timeout(Duration::from_millis(if fast { 25 } else { 260 })) {
                 Ok(Request::Background(host)) => {
-                    if !taking
+                    let failed =
+                        collect_preparation(state, &ready, &mut taking, Duration::from_millis(80));
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    if failed.is_none()
+                        && !taking
                         && connection
                             .call(json!({"command":"keep_studio","host_enabled":host}))
                             .is_ok_and(|r| {
@@ -990,11 +1048,11 @@ impl ControlLoop {
                     }
                     let mut view = state.lock().unwrap();
                     view.handing_off = false;
-                    view.note = Some(if taking {
+                    view.note = failed.or(Some(if taking {
                         "正在切换场景，请稍后再试"
                     } else {
                         "未确认后台接管，请保留窗口并重试"
-                    });
+                    }));
                     ctx.request_repaint();
                 }
                 Ok(Request::WakeMute) => {}
