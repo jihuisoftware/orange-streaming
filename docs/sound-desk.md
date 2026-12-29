@@ -20,6 +20,8 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 
 [Session mute locks](input-mutes.md) apply to the stream, recording and monitor at the same programme block. Use the [Windows controls](../packaging/windows/studio.md#锁定麦克风和系统声) for independent release of the two inputs. The router retains the editable faders and sends. The lock does not disconnect the capture device.
 
+For a short contribution, [release the microphone for up to 5, 15, 30 or 60 seconds](timed-microphone.md). Only the previously selected microphone sends can carry the contribution.
+
 ## 播出中调整素材音量
 
 也可在独立工作台[按场景轮播编排素材音量](../packaging/windows/studio.md#随场素材淡变)。本次轮播中手动调整过的通路会保留现场设置。

@@ -157,7 +157,8 @@ impl Mixer {
     pub fn snapshot(&self) -> Value {
         let watch = self.watch.lock().unwrap().snapshot();
         let s = self.state.lock().unwrap();
-        json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
+        json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),
+            "microphone_timer":{"version":1,"remaining_ms":s.mutes.controller.remaining_ms(std::time::Instant::now())},"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "silence_watch":watch,
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
@@ -233,7 +234,7 @@ impl Sources<'_> {
             self.begin();
         }
         let (version, raw, disconnect) = self.frame.take().unwrap();
-        let levels = self.lock_inputs(sample, version, raw);
+        let (levels, timed) = self.lock_inputs::<N>(sample, version, raw);
         if disconnect {
             self.mic = None;
             self.system = None;
@@ -262,6 +263,9 @@ impl Sources<'_> {
         // Full-screen presenters use the original programme fader and sends.
         // Route their samples through the speech processor without changing
         // the saved matrix, input gates, reported meters or legacy ducking.
+        let levels = timed.map_or(levels, |expected| {
+            self.recheck_mic(sample, expected, levels)
+        });
         let mut effective = levels;
         if full_screen {
             effective.duck_background = false;

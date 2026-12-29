@@ -4,6 +4,8 @@ Orange Streaming 0.2.155 can keep a programme microphone or system feed silent w
 
 The independent studio (0.2.156) and Windows room broadcasts (0.2.157) also apply both locks when an operator [asks the presenter a voice question](voice-input.md). A temporary guard prevents either release during the gesture. When the guard ends, both inputs stay muted until individually released.
 
+For a short live contribution, use a [timed microphone release](timed-microphone.md). It restores the lock in the media worker even if the desk disconnects.
+
 ## Use the controls
 
 1. Start a local scene production. In the independent studio, press **F3** with the window focused, even with the output panel closed. This requests a mute for both inputs. Repeating the key never unlocks them. You can also use the buttons in the studio or the Windows room mixer. The individual buttons let you mute just the microphone or just the system feed.

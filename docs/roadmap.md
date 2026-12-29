@@ -380,6 +380,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.181** · [Operator holds](operator-holds.md) let a presenter finish a product demonstration or audience Q&A before advancing a scene playlist. The worker waits for a new confirmation on each visit, including after the desk reconnects.
 
+[Timed microphone releases](timed-microphone.md) let an operator make a short contribution using the existing microphone routes. The worker restores the lock on timeout, standby, a capture change or a new mix.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -960,9 +960,10 @@ impl ControlLoop {
             };
             if let Some(input) = mute {
                 // A queued release was confirmed before this mute.
-                if command.as_ref().is_some_and(|c| {
-                    c["command"] == "input_mute" && c["edit"]["action"] == "release"
-                }) {
+                if command
+                    .as_ref()
+                    .is_some_and(|c| c["command"] == "input_mute" && c["edit"]["action"] != "mute")
+                {
                     command = None;
                 }
                 let edit = orange_program::mix::input_mute::Edit::Mute { input };

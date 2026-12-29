@@ -2,6 +2,8 @@
 //! matrix. A release can remove one lock but never enable an input or a send.
 use super::Levels;
 use serde::{Deserialize, Serialize};
+mod timer;
+pub use timer::{Capture, DURATIONS, TimedMicrophone, routed};
 #[cfg(test)]
 mod tests;
 
@@ -68,6 +70,7 @@ impl Locks {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
+    TimedMicrophone(TimedMicrophone),
     Mute {
         input: Input,
     },
@@ -81,8 +84,10 @@ pub enum Edit {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Outcome {
+    Timed { seconds: u8 },
+    Relocked,
     Muted,
     Released,
     Cancelled,
@@ -101,6 +106,12 @@ impl Event {
     pub fn valid(self) -> bool {
         self.revision > 0
             && match self.outcome {
+                Outcome::Timed { seconds } => {
+                    self.input == Input::Microphone
+                        && !self.locks.microphone
+                        && DURATIONS.contains(&seconds)
+                }
+                Outcome::Relocked => self.input != Input::System && self.locks.holds(self.input),
                 Outcome::Muted => self.locks.holds(self.input),
                 Outcome::Released => self.input != Input::Both && !self.locks.holds(self.input),
                 Outcome::Cancelled => self.input != Input::Both && self.locks.holds(self.input),
@@ -108,6 +119,13 @@ impl Event {
     }
     pub fn description(self) -> String {
         let action = match self.outcome {
+            Outcome::Timed { seconds } => {
+                return format!(
+                    "节目 {:.3} 秒 · 麦克风限时解锁 · 最长 {seconds} 秒",
+                    self.sample_48k as f64 / 48000.
+                );
+            }
+            Outcome::Relocked => "已恢复静音锁，限时解锁结束",
             Outcome::Muted => "已锁定静音",
             Outcome::Released => "已解除静音锁，沿用混音设置",
             Outcome::Cancelled => "未解除，仍锁定静音",
@@ -173,6 +191,7 @@ pub struct Controller {
     published: Status,
     queued: Option<Edit>,
     applying: Option<Event>,
+    timer: Option<timer::Window>,
 }
 impl Controller {
     pub fn status(&self) -> Status {
@@ -182,6 +201,9 @@ impl Controller {
         }
     }
     fn matches(&self, edit: Edit, permit: Option<Permit>) -> bool {
+        if let Edit::TimedMicrophone(t) = edit {
+            return DURATIONS.contains(&t.seconds) && self.matches(t.release(), permit);
+        }
         let Edit::Release {
             input,
             revision,
@@ -215,7 +237,7 @@ impl Controller {
                 };
                 Edit::Mute { input: combined }
             }
-            Edit::Release { .. }
+            Edit::Release { .. } | Edit::TimedMicrophone(_)
                 if self.matches(edit, permit)
                     && self.applying.is_none()
                     && self.queued.is_none_or(|old| old == edit) =>
@@ -227,28 +249,13 @@ impl Controller {
         Ok(())
     }
     pub fn begin(&mut self, sample: u64, permit: Option<Permit>) -> Locks {
-        let mut locks = self.published.locks();
-        if let Some(edit) = self.queued.take() {
-            let (input, outcome) = match edit {
-                Edit::Mute { input } => {
-                    locks.set(input, true);
-                    (input, Outcome::Muted)
-                }
-                Edit::Release { input, .. } if self.matches(edit, permit) => {
-                    locks.set(input, false);
-                    (input, Outcome::Released)
-                }
-                Edit::Release { input, .. } => (input, Outcome::Cancelled),
-            };
-            self.applying = Some(Event {
-                input,
-                outcome,
-                locks,
-                sample_48k: sample,
-                revision: self.published.revision().saturating_add(1),
-            });
-        }
-        locks
+        self.begin_block(
+            sample..sample,
+            permit,
+            true,
+            None,
+            std::time::Instant::now(),
+        )
     }
     pub fn finish(&mut self, through_48k: u64) -> Option<Event> {
         self.published.through_48k = through_48k;

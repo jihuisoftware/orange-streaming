@@ -56,13 +56,60 @@ fn question_input_locks_both_before_recording_and_ignores_late_cleanup() {
     mixer.input_mute(unlock(2, 5760), Some(0)).unwrap();
 }
 #[test]
+fn timed_mic_requires_the_active_instance_and_cannot_bypass_a_voice_question() {
+    use orange_program::mix::input_mute::TimedMicrophone;
+    let mixer = Mixer::new(None);
+    let mut sources = mixer.open(None);
+    mixer
+        .input_mute(Edit::Mute { input: Input::Both }, None)
+        .unwrap();
+    sources.mix(0, &[0_i16; 1600]);
+    let edit = Edit::TimedMicrophone(TimedMicrophone {
+        seconds: 15,
+        revision: 1,
+        mix: 0,
+        gate: 0,
+        through_48k: 1600,
+        capture: Capture {
+            instance: 5,
+            reconnects: 2,
+        },
+    });
+    assert_eq!(mixer.input_mute(edit, Some(0)), Err("input mute changed"));
+    {
+        let mut s = mixer.state.lock().unwrap();
+        s.mic = serde_json::json!({"active":true,"instance":5,"reconnects":1});
+    }
+    assert!(mixer.input_mute(edit, Some(0)).is_err());
+    mixer.state.lock().unwrap().mic["reconnects"] = 2.into();
+    mixer.input_mute(edit, Some(0)).unwrap();
+    // The protected question preempts the uncommitted temporary release.
+    let (_, ticket) = mixer.protect_question(|| Some(9)).unwrap();
+    assert_eq!(mixer.input_mute(edit, Some(0)), Err("question input busy"));
+    sources.mix(1600, &[0_i16; 1600]);
+    let current = status(&mixer);
+    assert!(current.locks().holds(Input::Both));
+    assert!(
+        mixer
+            .state
+            .lock()
+            .unwrap()
+            .mutes
+            .question()
+            .confirmed(ticket, current)
+    );
+    assert!(mixer.finish_question(ticket));
+    assert!(mixer.snapshot()["microphone_timer"]["remaining_ms"].is_null());
+}
+
+#[test]
 fn question_input_does_not_confirm_an_already_in_flight_block() {
     let mixer = Mixer::new(None);
     let mut s = mixer.open(None);
     mixer
         .input_mute(Edit::Mute { input: Input::Both }, None)
         .unwrap();
-    s.lock_inputs(0, 0, Levels::default());
+    s.lock_inputs::<1600>(0, 0, Levels::default());
     let (_, ticket) = mixer.protect_question(|| Some(0)).unwrap();
     let mut state = mixer.state.lock().unwrap();
     state.mutes.finish(1600);

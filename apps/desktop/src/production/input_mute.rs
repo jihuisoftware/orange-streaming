@@ -9,6 +9,7 @@ use serde_json::Value;
 
 #[cfg(test)]
 mod tests;
+mod timer;
 pub(crate) fn status(mix: &Value) -> Option<Status> {
     if mix["switchable"] != true {
         return None;
@@ -32,6 +33,7 @@ pub(crate) fn shortcut(ui: &egui::Ui) -> bool {
 }
 pub(crate) fn summary(ui: &mut egui::Ui, mix: &Value) {
     let Some(s) = status(mix) else { return };
+    timer::countdown(ui, mix, s);
     let locks = s.locks();
     let label = match (locks.microphone, locks.system) {
         _ if s.pending => "输入静音切换中",
@@ -49,6 +51,7 @@ pub(crate) struct Panel {
 }
 #[derive(PartialEq, Eq)]
 struct Confirmation {
+    capture: Option<orange_program::mix::input_mute::Capture>,
     session: String,
     revision: u64,
     mix: u64,
@@ -72,8 +75,14 @@ impl Panel {
             self.cancel();
             return None;
         };
-        let version = mix["version"].as_u64()?;
-        let levels: Levels = serde_json::from_value(mix["levels"].clone()).ok()?;
+        let (Some(version), Ok(levels)) = (
+            mix["version"].as_u64(),
+            serde_json::from_value::<Levels>(mix["levels"].clone()),
+        ) else {
+            self.cancel();
+            return None;
+        };
+        let capture = timer::eligible(mix, &levels);
         let reserved = mix["question_input"]["ticket"]
             .as_u64()
             .is_some_and(|n| n > 0);
@@ -94,11 +103,13 @@ impl Panel {
                     || c.revision != s.revision()
                     || c.mix != version
                     || Some(c.gate) != gate
+                    || c.capture.is_some() && c.capture != capture
             })
         {
             self.cancel();
         }
         let locks = s.locks();
+        timer::countdown(ui, mix, s);
         let mut edit = None;
         ui.horizontal_wrapped(|ui| {
             let label = if studio {
@@ -126,6 +137,11 @@ impl Panel {
                         .clicked()
                     {
                         self.confirm = Some(Confirmation {
+                            capture: if input == Input::Microphone {
+                                capture
+                            } else {
+                                None
+                            },
                             session: session.to_owned(),
                             input,
                             gate: gate.unwrap(),
@@ -192,6 +208,10 @@ impl Panel {
                         fader.percent,
                         routes.join("、")
                     ));
+                }
+                if let Some(timed) = timer::buttons(ui, c, s) {
+                    edit = Some(timed);
+                    cancel = true;
                 }
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(format!("确认解除{name}静音锁")).clicked() {

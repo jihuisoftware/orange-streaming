@@ -1,4 +1,5 @@
 use super::*;
+mod timer;
 use serde_json::json;
 fn feed() -> Value {
     json!({"version":7,"applied_version":7,"levels":Levels::default(),"switchable":true,
@@ -8,6 +9,7 @@ fn feed() -> Value {
 #[test]
 fn input_mute_confirmation_cannot_survive_changed_snapshot_or_cover() {
     let c = || Confirmation {
+        capture: None,
         session: "fixture".into(),
         mix: 7,
         gate: 1,

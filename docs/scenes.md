@@ -156,6 +156,10 @@ The [room desk](voice-input.md#windows-rooms) supports questions while a present
 
 The [independent studio](voice-input.md) waits for a matching mixed block with both live inputs locked before capturing a question. The presenter must also finish stopping if the gesture interrupted speech. A scene change, emergency cover, handoff or expired permission cancels the gesture. After the question, the operator releases each input separately.
 
+## Timed microphone release
+
+For a [timed release](timed-microphone.md), the microphone lock is removed only on the reviewed mix, standby revision and capture connection. Each block is checked against a 48 kHz sample limit and a monotonic deadline. The worker disables microphone sends before routing the first disallowed block. This is runtime state and does not travel with a scene or a room.
+
 ## 0.2.155 Live input mutes
 
 [Lock the programme microphone or system audio](input-mutes.md) without covering the picture or interrupting the media bed. Locks are applied over the current faders and sends. The audio router drops pre-release samples on all buses. Standby can add a lock but cannot release one.

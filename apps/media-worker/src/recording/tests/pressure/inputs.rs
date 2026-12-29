@@ -1,6 +1,7 @@
 //! Exercise the real mixer, shared synthetic capture process, AAC encoder,
 //! local recorder and two independent RTMP receivers without device access.
 use super::*;
+mod timer;
 use crate::mixer::{Mixer, Port};
 use orange_program::mix::input_mute::{
     Edit as MuteEdit, Event as MuteEvent, Input, Status as MuteStatus,
@@ -107,22 +108,31 @@ fn peaks(file: &Path, origin: u64, marks: &[u64], expected: &[bool]) -> Vec<u16>
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "synthetic hot switching with real shared capture, native AAC, two local FFmpeg receivers"]
 async fn switch_live_inputs_without_crossing_buses() {
-    exercise(false, false).await;
+    exercise(Trial::Switch).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "synthetic inputs, two loopback receivers, AAC and MP4"]
 async fn question_input_locks_are_audible_only_after_separate_releases() {
-    exercise(true, false).await;
+    exercise(Trial::Question).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "synthetic shared mic and system sources, native AAC and two local receivers"]
 async fn live_microphone_compression_isolated_from_system_recording() {
-    exercise(false, true).await;
+    exercise(Trial::Compression).await;
 }
 
-async fn exercise(question: bool, compress: bool) {
+enum Trial {
+    Switch,
+    Question,
+    Compression,
+    Timer,
+}
+async fn exercise(trial: Trial) {
+    let question = matches!(trial, Trial::Question);
+    let compress = matches!(trial, Trial::Compression);
+    let timed = matches!(trial, Trial::Timer);
     let tmp = tempfile::tempdir().unwrap();
     let root =
         PathBuf::from(std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").unwrap()).join(format!(
@@ -294,6 +304,15 @@ async fn exercise(question: bool, compress: bool) {
             change_mute(&room, &stop, unlock(mixer, Input::Microphone, 11)).await,
         ));
     }
+    if timed {
+        let (audit, changed) = timer::contributions(&room, &stop, levels).await;
+        for (i, event) in audit.into_iter().enumerate() {
+            if i == 3 {
+                marks.push(changed);
+            }
+            marks.push(mark(event));
+        }
+    }
     let mut reductions = vec![];
     if compress {
         // Both inputs carry the same synthetic sample counter. The two
@@ -358,6 +377,12 @@ async fn exercise(question: bool, compress: bool) {
         recorded.extend([true; 3]);
         public.extend([true; 3]);
     }
+    if timed {
+        // First window sends only to the stream. Swap the routes while
+        // locked and check a second window only on the recording.
+        recorded.extend([true, true, true, false, true, false]);
+        public.extend([false, true, false, true, true, true]);
+    }
     assert_eq!(marks.len(), recorded.len());
     assert!(marks.windows(2).all(|p| p[1] >= p[0] + 48000), "{marks:?}");
     let mut stats = json!({"marks":marks,"file_frames":decode(local),"file_peaks":peaks(local,0,&marks,&recorded),
@@ -416,7 +441,27 @@ async fn exercise(question: bool, compress: bool) {
         serde_json::to_vec_pretty(&stats).unwrap(),
     )
     .unwrap();
-    if question {
+    if timed {
+        assert!(exported.iter().all(|e| {
+            !serde_json::to_value(e)
+                .unwrap()
+                .to_string()
+                .contains("instance")
+        }));
+        let from = marks.len() - 6;
+        eprintln!(
+            "Timed mic evidence {}",
+            json!({
+                "events":&events[events.len()-5..],
+                "ms_on_stream":(marks[from+2]-marks[from+1])/48,
+                "ms_on_recording":(marks[from+5]-marks[from+4])/48,
+                "stream_peaks":[&stats["wide"]["peaks"].as_array().unwrap()[from..],&stats["tall"]["peaks"].as_array().unwrap()[from..]],
+                "recording_peaks":&stats["file_peaks"].as_array().unwrap()[from..],
+                "frames":[stats["wide"]["frames"],stats["tall"]["frames"],stats["file_frames"]],
+                "retries":0,"export_matches":true,"stale_denied":true,"lost":report.lost
+            })
+        );
+    } else if question {
         stats["releases_blocked"] = true.into();
         stats["held_after_finish"] = true.into();
         eprintln!("Protected input evidence {stats}");

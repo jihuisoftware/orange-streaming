@@ -1,7 +1,9 @@
 //! Apply input protection after latching the mix and before consuming PCM.
 //! Muting never changes a device binding, the saved levels or route choices.
 use super::{Levels, Mixer, Sources};
-use orange_program::mix::input_mute::{Controller, Edit, Event, Input, Permit, Question};
+use orange_program::mix::input_mute::{
+    Capture, Controller, Edit, Event, Input, Permit, Question, routed,
+};
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
@@ -93,14 +95,19 @@ impl Mixer {
     }
     pub fn input_mute(&self, edit: Edit, gate: Option<u64>) -> Result<(), &'static str> {
         let mut s = self.state.lock().unwrap();
-        if matches!(edit, Edit::Release { .. }) && s.mutes.question().ticket != 0 {
+        if !matches!(edit, Edit::Mute { .. }) && s.mutes.question().ticket != 0 {
             return Err("question input busy");
+        }
+        if let Edit::TimedMicrophone(t) = edit
+            && (Capture::current(&s.mic) != Some(t.capture) || !routed(&s.levels) || s.disconnect)
+        {
+            return Err("input mute changed");
         }
         let permit = s.input_permit(gate);
         s.mutes.controller.request(edit, permit)?;
         match edit {
             Edit::Mute { .. } => s.mutes.release = None,
-            Edit::Release { .. } => {
+            Edit::Release { .. } | Edit::TimedMicrophone(_) => {
                 s.mutes.release.get_or_insert_with(Instant::now);
             }
         }
@@ -121,7 +128,21 @@ impl Sources<'_> {
                 .filter(|v| *v == frame.revision());
         }
     }
-    pub(super) fn lock_inputs(&mut self, sample: u64, version: u64, raw: Levels) -> Levels {
+    fn mic_capture(&self) -> Option<Capture> {
+        // Clearing buffered speech on release briefly resets the level
+        // meter. A reconnect, unlike that flush, changes this identity.
+        let h = self.mic.as_ref()?.as_ref().ok()?.health();
+        Some(Capture {
+            instance: h.instance?,
+            reconnects: h.reconnects,
+        })
+    }
+    pub(super) fn lock_inputs<const N: usize>(
+        &mut self,
+        sample: u64,
+        version: u64,
+        raw: Levels,
+    ) -> (Levels, Option<Capture>) {
         let mut s = self.mixer.state.lock().unwrap();
         let fresh = s
             .mutes
@@ -130,10 +151,37 @@ impl Sources<'_> {
             .is_some_and(|at| at.elapsed() < Duration::from_secs(3));
         let permit = s
             .input_permit(self.input_gate.take())
-            .filter(|p| fresh && p.mix == version);
+            .filter(|p| p.mix == version);
         if let Some(q) = &mut s.mutes.question {
             q.started = true;
         }
-        s.mutes.controller.begin(sample, permit).apply(raw)
+        let controller = &mut s.mutes.controller;
+        let capture = if controller.needs_capture() && routed(&raw) {
+            self.mic_capture()
+        } else {
+            None
+        };
+        let locks = controller.begin_block(
+            sample..sample.saturating_add(N as u64),
+            permit,
+            fresh,
+            capture,
+            Instant::now(),
+        );
+        (locks.apply(raw), controller.timed_capture())
+    }
+    pub(super) fn recheck_mic(&self, sample: u64, expected: Capture, levels: Levels) -> Levels {
+        let observed = self.mic_capture();
+        if observed == Some(expected) {
+            return levels;
+        }
+        self.mixer
+            .state
+            .lock()
+            .unwrap()
+            .mutes
+            .controller
+            .check_capture(sample, observed)
+            .map_or(levels, |locks| locks.apply(levels))
     }
 }
