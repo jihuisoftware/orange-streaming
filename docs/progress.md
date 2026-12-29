@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Parallel video encoding and slowest-frame timing (0.2.179 development preview)
+
+[Source d30c805](https://github.com/jihuisoftware/orange-streaming/commit/d30c805c6c4aa62fd69f88b25d0de4f61118be04) · [Operator guide and reproduction](parallel-encoding.md) · [Windows measurements and hashes](evidence/windows-0.2.179-parallel.json)
+
+- The secondary native encoder and private clean encoder process their own buffers while the primary picture is encoded. The programme thread retains delivery and audio control. Both desks and the native trial report now identify the input, composition and output times of the same slowest frame.
+- On this Windows host, the mean local publish interval fell at 25 fps from 10.56 to 5.04 ms and at 30 fps from 10.27 to 5.03 ms. These are two short runs per rate per build with two 720p loopback publishers and one clean file. Each run checked the markers, flashes and packet timing of all three outputs, including 2190 decoded frames on the new worker. Other machines and workloads may differ.
+- A separate single-output 720p25 trial averaged 24.99 fps with 9 complete sync pairs. The Intel Mac single-output performance gate remains open. 1034 default Rust tests, 31 additional local cases, five Node tests, formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.179-parallel`. The installer is unchanged. Device, account, longevity and Mac runtime testing remain pending.
+
 ## 2026-12-29 · Detect black or still output pictures (0.2.179 development preview)
 
 [Source be60c19](https://github.com/jihuisoftware/orange-streaming/commit/be60c19da0d0d1ab98ea8d775f9a3b93a7c3c8cd) · [Operator instructions](picture-watch.md) · [Windows measurements and hashes](evidence/windows-0.2.179-picture-watch.json)

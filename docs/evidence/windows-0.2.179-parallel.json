@@ -1,0 +1,680 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "build": "parallel encoding development preview",
+  "revision": "d30c805c6c4aa62fd69f88b25d0de4f61118be04",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.179-parallel",
+  "sha256": {
+    "orange-media-worker.exe": "511e9ddcbe8f1bd7dca1510dee80d2b46c8bd9e966b254d9726c0b916e170bba",
+    "orange-avatar-worker.exe": "08c9257cc59a758bb92fd3a5096b411386ec029d7153aa31fd32b31a6d530110",
+    "orange-streaming.exe": "da28738507171b8e8016d4230be2ead827a9a484dbda7509b740937f9023c09a",
+    "portable.json": "d216d3dc66d804d343492fe954ee02a132988fb113a3834bd176c9afce1e7659",
+    "orange-team-server.exe": "55c7b1b7b0327182ca0b1dd9a1e4fd3e4569c5326a44715a6a43db5d6075a774"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64. Generated programme, isolated local receivers, clean file and local sessions. Unrelated working changes excluded. No new MSI or native macOS run. Physical devices, public channels and soak tests remain open.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1034,
+      "failed": 0,
+      "ignored": 333,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 834,
+    "additional": 31,
+    "groups": {
+      "parallel": {
+        "passed": 1,
+        "filters": [
+          "parallel_encoding_keeps_both_canvases_and_private_frames_in_step"
+        ]
+      },
+      "picture": {
+        "passed": 2,
+        "filters": [
+          "picture_alerts_distinguish_both_canvases_and_the_clean_recorder",
+          "room_picture_watch_resets_on_pause_and_emergency_cover"
+        ]
+      },
+      "swap": {
+        "passed": 1,
+        "filters": [
+          "reviewed_room_image_swap_waits_for_take_and_keeps_masks"
+        ]
+      },
+      "relink": {
+        "passed": 2,
+        "filters": [
+          "restart_one_live_publisher_without_restarting_the_studio_or_relay",
+          "room_reconnect_recovers_decodable_video_after_the_listener_returns"
+        ]
+      },
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "baseline_revision": "4163b6c0f2092a453f1da49076eb3e521a92ba41",
+    "baseline_worker_sha256": "9742710c41340c0b9418aa0ca998479374644f72ebba6f156de3e41b2efb8fee",
+    "reference_test": "serial_encoding_reference_before_concurrent_dispatch",
+    "order": [
+      "previous",
+      "current",
+      "current",
+      "previous"
+    ],
+    "protocol": "Same test executable and 720p calibration programme. Each session sends a wide and a tall picture with different red overlays and also writes the wide picture without the overlay. Every decoded frame is checked for its marker and flash. Packet timing covers video and AAC. Each timing snapshot starts at frame 0. Statistics use cumulative publish time divided by measured frames across the two runs per rate. Output files also include the tail after the snapshot. Two short runs on this host cannot predict other machines or isolate every scheduler effect.",
+    "extra_repetitions": "The second current measurement and the two previous-worker reference sessions are separate from the additional test count. The CLI trial is single-output."
+  },
+  "compare": [
+    {
+      "fps": 25,
+      "prior": {
+        "frames": 311,
+        "over_budget": 0,
+        "publish_us_per_frame": 10564,
+        "work_us_per_frame": 11659,
+        "decoded_frames": 993
+      },
+      "current": {
+        "frames": 313,
+        "over_budget": 0,
+        "publish_us_per_frame": 5040,
+        "work_us_per_frame": 6220,
+        "decoded_frames": 996
+      },
+      "publish_reduction_percent": 52.3
+    },
+    {
+      "fps": 30,
+      "prior": {
+        "frames": 371,
+        "over_budget": 1,
+        "publish_us_per_frame": 10267,
+        "work_us_per_frame": 11295,
+        "decoded_frames": 1191
+      },
+      "current": {
+        "frames": 373,
+        "over_budget": 0,
+        "publish_us_per_frame": 5028,
+        "work_us_per_frame": 6142,
+        "decoded_frames": 1194
+      },
+      "publish_reduction_percent": 51
+    }
+  ],
+  "runs": [
+    [
+      {
+        "fps": 25,
+        "frame_work": {
+          "composition_us": 128022,
+          "frames": 156,
+          "inputs_us": 38735,
+          "over_budget": 0,
+          "peak_us": 30166,
+          "publish_us": 1632608
+        },
+        "outputs": [
+          {
+            "aac_packets": 312,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 312,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 312,
+            "clean": true,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": null,
+        "peak_frame": null,
+        "prior_worker": true,
+        "profile": "p720",
+        "publish_us_per_frame": 10465,
+        "same_connections": true
+      },
+      {
+        "fps": 30,
+        "frame_work": {
+          "composition_us": 150363,
+          "frames": 186,
+          "inputs_us": 41505,
+          "over_budget": 0,
+          "peak_us": 30484,
+          "publish_us": 1852405
+        },
+        "outputs": [
+          {
+            "aac_packets": 311,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 311,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 311,
+            "clean": true,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": null,
+        "peak_frame": null,
+        "prior_worker": true,
+        "profile": "p720",
+        "publish_us_per_frame": 9959,
+        "same_connections": true
+      }
+    ],
+    [
+      {
+        "fps": 25,
+        "frame_work": {
+          "composition_us": 140921,
+          "frames": 156,
+          "inputs_us": 43779,
+          "over_budget": 0,
+          "peak_us": 17626,
+          "publish_us": 790136
+        },
+        "outputs": [
+          {
+            "aac_packets": 312,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 312,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 312,
+            "clean": true,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": 2,
+        "peak_frame": {
+          "composition_us": 2037,
+          "frame": 0,
+          "inputs_us": 2294,
+          "publish_us": 13294
+        },
+        "prior_worker": false,
+        "profile": "p720",
+        "publish_us_per_frame": 5064,
+        "same_connections": true
+      },
+      {
+        "fps": 30,
+        "frame_work": {
+          "composition_us": 157141,
+          "frames": 186,
+          "inputs_us": 44625,
+          "over_budget": 0,
+          "peak_us": 17748,
+          "publish_us": 932287
+        },
+        "outputs": [
+          {
+            "aac_packets": 311,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 311,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 311,
+            "clean": true,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": 2,
+        "peak_frame": {
+          "composition_us": 1875,
+          "frame": 0,
+          "inputs_us": 2286,
+          "publish_us": 13586
+        },
+        "prior_worker": false,
+        "profile": "p720",
+        "publish_us_per_frame": 5012,
+        "same_connections": true
+      }
+    ],
+    [
+      {
+        "fps": 25,
+        "frame_work": {
+          "composition_us": 141518,
+          "frames": 157,
+          "inputs_us": 43333,
+          "over_budget": 0,
+          "peak_us": 17731,
+          "publish_us": 787301
+        },
+        "outputs": [
+          {
+            "aac_packets": 312,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 312,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 312,
+            "clean": true,
+            "flash_frames": 7,
+            "frames": 166,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": 2,
+        "peak_frame": {
+          "composition_us": 2008,
+          "frame": 0,
+          "inputs_us": 2340,
+          "publish_us": 13382
+        },
+        "prior_worker": false,
+        "profile": "p720",
+        "publish_us_per_frame": 5014,
+        "same_connections": true
+      },
+      {
+        "fps": 30,
+        "frame_work": {
+          "composition_us": 166793,
+          "frames": 187,
+          "inputs_us": 46916,
+          "over_budget": 0,
+          "peak_us": 17414,
+          "publish_us": 943244
+        },
+        "outputs": [
+          {
+            "aac_packets": 311,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 311,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 311,
+            "clean": true,
+            "flash_frames": 14,
+            "frames": 199,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": 2,
+        "peak_frame": {
+          "composition_us": 1884,
+          "frame": 0,
+          "inputs_us": 2272,
+          "publish_us": 13257
+        },
+        "prior_worker": false,
+        "profile": "p720",
+        "publish_us_per_frame": 5044,
+        "same_connections": true
+      }
+    ],
+    [
+      {
+        "fps": 25,
+        "frame_work": {
+          "composition_us": 133456,
+          "frames": 155,
+          "inputs_us": 40351,
+          "over_budget": 0,
+          "peak_us": 30742,
+          "publish_us": 1652892
+        },
+        "outputs": [
+          {
+            "aac_packets": 310,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 165,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 310,
+            "clean": false,
+            "flash_frames": 7,
+            "frames": 165,
+            "max_pts_error_us": [
+              0,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 310,
+            "clean": true,
+            "flash_frames": 7,
+            "frames": 165,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": null,
+        "peak_frame": null,
+        "prior_worker": true,
+        "profile": "p720",
+        "publish_us_per_frame": 10663,
+        "same_connections": true
+      },
+      {
+        "fps": 30,
+        "frame_work": {
+          "composition_us": 149443,
+          "frames": 185,
+          "inputs_us": 40273,
+          "over_budget": 1,
+          "peak_us": 34056,
+          "publish_us": 1956626
+        },
+        "outputs": [
+          {
+            "aac_packets": 310,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 198,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": false
+          },
+          {
+            "aac_packets": 310,
+            "clean": false,
+            "flash_frames": 14,
+            "frames": 198,
+            "max_pts_error_us": [
+              667,
+              667
+            ],
+            "origin_48k": 0,
+            "tall": true
+          },
+          {
+            "aac_packets": 310,
+            "clean": true,
+            "flash_frames": 14,
+            "frames": 198,
+            "max_pts_error_us": [
+              0,
+              0
+            ],
+            "origin_48k": 0,
+            "tall": false
+          }
+        ],
+        "parallel_encoders": null,
+        "peak_frame": null,
+        "prior_worker": true,
+        "profile": "p720",
+        "publish_us_per_frame": 10576,
+        "same_connections": true
+      }
+    ]
+  ],
+  "single": {
+    "mean_fps": 24.988069434149782,
+    "fps_samples": [
+      24.883735721588025,
+      24.988968811940804,
+      25.04982747894779,
+      24.920350725182207,
+      25.075668240036254,
+      25.24774593465165,
+      24.67675182482112,
+      25.37934804359391,
+      24.670228126586295
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10070,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 297,
+    "peak_queued_bytes": 12105,
+    "frame_work": {
+      "frames": 232,
+      "over_budget": 0,
+      "peak_us": 12873,
+      "inputs_us": 63192,
+      "composition_us": 144076,
+      "publish_us": 944368
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2302,
+      "composition_us": 1648,
+      "publish_us": 8922
+    }
+  }
+}
