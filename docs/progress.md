@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Scheduled publishing in a running studio session (0.2.179 development preview)
+
+[Source 95993a5](https://github.com/jihuisoftware/orange-streaming/commit/95993a564bf3de0f40a3b5fdc36640d295132dec) · [Operator instructions](timed-publishing.md) · [Windows measurements and hashes](evidence/windows-0.2.179-timed-publishing.json)
+
+- A deferred session can schedule an explicit enable or stop for a subset of its reserved routes. The worker checks the programme before enabling. A changed review, missed start or large time jump prevents activation. Scheduled stops remain independent of input health.
+- The studio enabled two local destinations while detached, later stopped one in the background and kept the other connection and one continuous recording. A mixer edit cancelled an earlier approval. The relay required fresh confirmation after an upstream reconnect and completed a scheduled stop after input loss. Seven local files were inspected and decoded.
+- Across these two short runs the worker acted 6–91 ms after the requested instants. These measurements exclude transport and player latency. 1053 default Rust tests, 36 additional local cases, five Node tests, formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.179-timed-publishing`. The installer is unchanged. Actual accounts, devices, long runs and macOS runtime acceptance remain open.
+
 ## 2026-12-30 · Scheduled scene playlists (0.2.179 development preview)
 
 [Source e22586f](https://github.com/jihuisoftware/orange-streaming/commit/e22586ff36b4c4cf904ddbf3dadf6aa713e95c17) · [Operator guide](timed-playlist.md) · [Windows evidence and hashes](evidence/windows-0.2.179-timed-playlist.json)
