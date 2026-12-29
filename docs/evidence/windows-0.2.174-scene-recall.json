@@ -1,0 +1,236 @@
+{
+  "schema": 1,
+  "version": "0.2.174",
+  "build": "scene-recall preview",
+  "revision": "71d3784c9d2280616328dca56870e00ce436b441",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0"
+  },
+  "portable": "target/portable-0.2.174-scene-recall",
+  "sha256": {
+    "orange-media-worker.exe": "58c7412e14c0085e7e6f9ced3794127922ed0cf5b06efe6fd6aeeecd4e56330f",
+    "orange-avatar-worker.exe": "40b8ffd9e673ce66432b5ab773c7ae4df5d323ac40e5d519648bcf641e750389",
+    "orange-streaming.exe": "beba5f48fe8fcca4fdff78b9c103de7c66acea1e4fecbd01b05420d077344d2a",
+    "portable.json": "8da754874da394ae06113740157a6dbc746db076f1fe10a2861914d7f611c926",
+    "orange-team-server.exe": "0e984e95f3fc851489fd254e734c55aba4a4f6b48ce4994d5ebd1dd9940ba928"
+  },
+  "scope": "Local Windows x64 development build with an isolated Cargo output directory. The separate Pet Street application and its workspace edits are excluded. No public platform accounts, physical inputs, installation, endurance test or native macOS execution.",
+  "tests": {
+    "workspace": {
+      "bins": 36,
+      "passed": 971,
+      "failed": 0,
+      "ignored": 305,
+      "excluded": [
+        "orange-pet-street"
+      ]
+    },
+    "format": [
+      "orange-streaming",
+      "orange-media-worker",
+      "orange-program"
+    ],
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "node": 4,
+    "portable_files": 11,
+    "additional": 44,
+    "groups": {
+      "recent": {
+        "passed": 2,
+        "filters": [
+          "studio_recall_stays_in_preview_until_explicit_return",
+          "windows_recall_after_reopen_uses_only_verified_saved_layouts"
+        ]
+      },
+      "boardStudio": {
+        "passed": 1,
+        "filters": [
+          "live_scene_overview_changes_only_the_preview_until_an_explicit_take"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "studioSwitch": {
+        "passed": 8,
+        "filters": [
+          "frozen_assets_start_on_take_and_never_leak_beforehand",
+          "idle_slot_expires_without_publishing_or_restarting",
+          "control_release_cover_and_dormant_presenter",
+          "visible_countdown_can_be_selected_after_it_has_started",
+          "live_timer_panel_survives_reattachment_and_resumes_a_frozen_take",
+          "dual_outputs_follow_the_programme_clock_and_real_media_end",
+          "media_end_honours_both_trim_points_after_pause_and_background_reopen",
+          "slideshow_end_panel_rechecks_link_and_retains_paused_take"
+        ]
+      },
+      "playlist": {
+        "passed": 1,
+        "filters": [
+          "windows_room_playlist_handoff"
+        ]
+      },
+      "palette": {
+        "passed": 3,
+        "filters": [
+          "palette_transitions_on_two_canvases_preserve_shared_audio_and_recording",
+          "four_effects_keep_shared_music_and_both_canvases_on_the_recording_clock",
+          "spatial_transitions_and_white_fade_match_the_rendered_outputs"
+        ]
+      },
+      "studioList": {
+        "passed": 9,
+        "filters": [
+          "production::tests::rotation::",
+          "production::transition_preview::frames::tests::a_verified_local_video_provides_the_first_frame_on_both_canvases",
+          "playlist_fades_start_on_the_first_frame_and_keep_manual_control"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "backup": {
+        "passed": 1,
+        "filters": [
+          "approved_backup_survives_missing_voice_and_obeys_human_takeover"
+        ]
+      },
+      "backupDesk": {
+        "passed": 2,
+        "filters": [
+          "windows_room_can_play_a_reviewed_recording_when_script_synthesis_fails",
+          "studio_backup_is_single_use_and_stays_private_until_triggered"
+        ]
+      },
+      "fixture": {
+        "passed": 2,
+        "filters": [
+          "failed_comment_model_keeps_question_for_manual_review",
+          "operator_takes_pending_"
+        ]
+      }
+    },
+    "filter_note": "The second comment fixture uses the unique test prefix. Full invocation in docs/draft-recovery.md."
+  },
+  "method": "Two desktop workflows use a packaged media worker at 25 fps. The tests select recent scenes with pointer events, save the preview, then take separately with F9. The Windows room opens a fresh switching panel connected to the ongoing session, checks a mismatched layout first and preloads the matching layout before taking it. FFmpeg decodes both loopback receivers and one MP4 per workflow. Every frame is reduced to its mean RGB. Programme sample positions are compared against the start of each interval using the individual output origin and 1920 samples per frame. The before, after and returned counts describe red, blue and red respectively. Tests on altered capture targets use synthetic window bindings.",
+  "studio": {
+    "back_48k": 230400,
+    "connections_kept": true,
+    "cut_48k": 113280,
+    "f9_held": true,
+    "pointer": true,
+    "recording": {
+      "after": 61,
+      "before": 59,
+      "origin_ms": 0,
+      "returned": 40
+    },
+    "same_recording": true,
+    "tall": {
+      "after": 61,
+      "before": 59,
+      "origin_ms": 0,
+      "returned": 40
+    },
+    "version": "0.2.174",
+    "wide": {
+      "after": 61,
+      "before": 59,
+      "origin_ms": 0,
+      "returned": 40
+    }
+  },
+  "room": {
+    "back_48k": 122880,
+    "changed_draft_blocked": true,
+    "connections_kept": true,
+    "cut_48k": 53760,
+    "f9_held": true,
+    "pointer": true,
+    "preloaded": true,
+    "recording": {
+      "after": 36,
+      "before": 28,
+      "origin_ms": 0,
+      "returned": 32
+    },
+    "reopened": true,
+    "same_recording": true,
+    "tall": {
+      "after": 36,
+      "before": 28,
+      "origin_ms": 0,
+      "returned": 32
+    },
+    "version": "0.2.174",
+    "wide": {
+      "after": 36,
+      "before": 28,
+      "origin_ms": 0,
+      "returned": 32
+    }
+  },
+  "totals": {
+    "frames": 768,
+    "first": 261,
+    "second": 291,
+    "returned": 216
+  },
+  "overview": {
+    "method": "apps/desktop/src/production/tests/board.rs uses an isolated independent studio with one local MP4 and two loopback RTMP outputs. The editor selects scene two through a tile. Reopen the overview and send F9, then require scene one without a pending change while recording advances. Close the overview and send F9 again. Require one take and unchanged connection and recording identifiers. Decode every frame of both receiver files and the MP4 with FFmpeg, area-scale to one RGB pixel and check red before and blue from the reported cut at 25 fps. For each source, origin_ms is the time of its first encoded frame relative to the programme. Frame offsets use 1920 samples at 48 kHz.",
+    "scope": "Synthetic scenes without capture, an avatar or an account. The Windows room editor test uses an in-memory database. Physical input permissions and native Mac shortcut handling remain unverified.",
+    "back_48k": null,
+    "connections_kept": true,
+    "cut_48k": 113280,
+    "f9_held": true,
+    "pointer": true,
+    "recording": {
+      "after": 40,
+      "before": 59,
+      "origin_ms": 0
+    },
+    "same_recording": true,
+    "tall": {
+      "after": 40,
+      "before": 59,
+      "origin_ms": 0
+    },
+    "version": "0.2.174",
+    "wide": {
+      "after": 40,
+      "before": 59,
+      "origin_ms": 0
+    }
+  },
+  "backup": {
+    "frames": 435,
+    "audio_packets": 816,
+    "min_active": 6005,
+    "max_inactive": 0,
+    "manual_ms_to_takeover": 600
+  }
+}

@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Recall recent scenes for preview (0.2.174 development preview)
+
+[Source 71d3784](https://github.com/jihuisoftware/orange-streaming/commit/71d3784c9d2280616328dca56870e00ce436b441) · [Scene recall and regression steps](scene-recall.md) · [Windows measurements and hashes](evidence/windows-0.2.174-scene-recall.json)
+
+- The local media worker keeps the six most recent distinct scenes that left the programme. The operator can select a matching saved layout for preview and take it separately. The list excludes the current scene and unfinished transitions. A changed layout or active device binding prevents recall. Opening the list suspends F9.
+- The studio switched from red to blue at 2360 ms and back to red at 4800 ms. The Windows room switched at 1120 ms and 2560 ms. A fresh room control panel rejected an edited draft with the same ID, then selected and preloaded the matching layout.
+- FFmpeg decoded 768 frames at 25 fps across four local receivers and two MP4 files. All 261 initial frames, 291 frames between takes and 216 return frames matched the expected colour and programme interval. Both tests kept the original connections and one continuous recording each.
+- Windows x64 passed 971 default Rust tests (305 ignored), four Node tests and 44 additional integration tests. Formatting of the three edited packages, strict Windows Clippy, Apple Silicon and Intel Mac cross-target Clippy and verification of the 11 portable files passed. The separately developed Pet Street application was excluded.
+- The development package is in `target/portable-0.2.174-scene-recall`. The 0.2.174 installer is unchanged. Device matching used synthetic window identifiers. Physical capture, platform accounts, long sessions, installation and native Mac execution remain pending.
+
 ## 2026-12-29 · Local comment drafting recovery (0.2.174 development preview)
 
 [Source 09e94dd](https://github.com/jihuisoftware/orange-streaming/commit/09e94dd90840690458897769157a5c3ad6d20600) · [Operator controls and tests](draft-recovery.md) · [Measurements and hashes](evidence/windows-0.2.174-draft-recovery.json)
