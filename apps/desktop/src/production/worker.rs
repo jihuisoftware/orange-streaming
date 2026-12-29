@@ -273,6 +273,9 @@ impl Connection {
                 Some("voice busy" | "selection is stale or voice busy") => {
                     "正在处理另一轮问答，请等待或先打断角色"
                 }
+                Some(
+                    "silence watch changed" | "silence watch unavailable" | "invalid silence watch",
+                ) => "无声提醒状态已变化，请核对最新电平后重试",
                 Some("input mute changed" | "input mute unavailable") => {
                     "设备、混音或备用状态已变化，请重新核对输入静音。"
                 }

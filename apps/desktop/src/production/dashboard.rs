@@ -1,4 +1,5 @@
 //! Live independent output data. Local transmission is not playback confirmation.
+pub(crate) mod silence;
 use eframe::egui;
 use serde_json::Value;
 
@@ -61,6 +62,10 @@ pub(super) fn headline(snapshot: &Value) -> (String, bool) {
             parts.push(label);
             warning |= problem;
         }
+    }
+    if let Some(label) = silence::summary(&snapshot["mix"]) {
+        parts.push(label);
+        warning = true;
     }
     (parts.join(" · "), warning)
 }

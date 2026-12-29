@@ -352,6 +352,8 @@
 
 **0.2.179** · [Inspect team databases before deployment](team-upgrades.md). Operators can start without automatic migration or apply a checked upgrade during a maintenance window. The portable and node manifests both report the database version used by the packaged service.
 
+**Local audio monitoring** · [Warn on sustained silence](silence-watch.md) separately for the public and recording mixes. Programme samples drive both timers. Session history distinguishes acknowledgement, recovery and interrupted observation.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

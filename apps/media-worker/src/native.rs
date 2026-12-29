@@ -626,7 +626,10 @@ async fn produce<const N: usize>(
             inputs.input_release_gate(&room.standby, standby);
         }
         let mixed = inputs.mix(pose.sample_48k, role_pcm);
-        let audible = mixed.role_audible(monitor::has_sending_target(), room.recorder.writing());
+        let sending = monitor::has_sending_target();
+        let writing = room.recorder.writing_epoch();
+        inputs.observe_sound(pose.sample_48k, &mixed, sending, writing);
+        let audible = mixed.role_audible(sending, writing.is_some());
         let sound = audio.frame(pose.sample_48k, &mixed, &room.recorder)?;
         let caption = scripted
             .as_ref()
@@ -952,7 +955,10 @@ async fn broadcast_scene<const N: usize>(
         } else {
             inputs.render(sample, &pcm, None)
         };
-        let audible = mixed.role_audible(monitor::has_sending_target(), room.recorder.writing());
+        let sending = monitor::has_sending_target();
+        let writing = room.recorder.writing_epoch();
+        inputs.observe_sound(sample, &mixed, sending, writing);
+        let audible = mixed.role_audible(sending, writing.is_some());
         let sound = audio.frame(sample, &mixed, &room.recorder)?;
         let caption = scripted
             .as_ref()

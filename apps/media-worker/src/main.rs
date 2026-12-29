@@ -114,6 +114,9 @@ enum Command {
     LiveCaptions {
         edit: captions::live::Edit,
     },
+    SilenceWatch {
+        edit: orange_program::mix::silence::Edit,
+    },
     InputMute {
         edit: orange_program::mix::input_mute::Edit,
     },
@@ -801,6 +804,19 @@ fn control(
             match result {
                 Ok(n) => serde_json::json!({"caption_revision":n}),
                 Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::SilenceWatch { edit } => {
+            if !room.local_standby
+                || room.config.session.is_none()
+                || room.config.mix.is_none()
+                || *stop.borrow()
+            {
+                return serde_json::json!({"error":"silence watch unavailable"});
+            }
+            match room.mixer.edit_silence(edit) {
+                Ok(revision) => serde_json::json!({"silence_revision":revision}),
+                Err(reason) => serde_json::json!({"error":reason}),
             }
         }
         Command::InputMute { edit } => {

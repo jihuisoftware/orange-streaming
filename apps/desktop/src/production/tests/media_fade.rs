@@ -3,6 +3,7 @@
 use super::*;
 mod input_mute;
 mod playlist;
+mod silence;
 use crate::relay::scenes::PlacementDesk;
 use orange_program::{
     mix::media_fade::{Event, FULL, Outcome},

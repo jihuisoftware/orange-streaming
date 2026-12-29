@@ -74,6 +74,7 @@ enum Action {
     LiveCaptions(orange_program::captions::live::Edit),
     EndTimer(orange_program::end_timer::Edit),
     LayerMix(orange_program::scene::live_layers::Edit),
+    SilenceWatch(orange_program::mix::silence::Edit),
     InputMute(orange_program::mix::input_mute::Edit),
     MediaFade(orange_program::mix::media_fade::Edit),
     Slideshow(orange_program::scene::slideshow::Edit),
@@ -369,6 +370,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
                 "形象或动作已改变，请核对当前播出状态"
             }
             "question input busy" => "正在保护语音提问，请等待转写完成。",
+            "silence watch changed" | "silence watch unavailable" | "invalid silence watch" => {
+                "无声提醒状态已变化，请核对最新电平后重试"
+            }
             "input mute changed" | "input mute unavailable" => {
                 "节目输入或静音状态已变化，请重新核对。"
             }
@@ -583,6 +587,7 @@ impl Manager {
             Action::LiveCaptions(edit) => json!({"command":"live_captions","edit":edit}),
             Action::Gesture(edit) => json!({"command":"presenter_gesture","edit":edit}),
             Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
+            Action::SilenceWatch(edit) => json!({"command":"silence_watch","edit":edit}),
             Action::InputMute(edit) => json!({"command":"input_mute","edit":edit}),
             Action::MediaFade(edit) => json!({"command":"media_fade","edit":edit}),
             Action::Slideshow(edit) => json!({"command":"slideshow","edit":edit}),

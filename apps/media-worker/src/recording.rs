@@ -589,9 +589,18 @@ impl Recorder {
             })
     }
     pub fn writing(&self) -> bool {
-        self.job.lock().unwrap().as_ref().is_some_and(|j| {
-            let p = j.shared.progress.lock().unwrap();
-            j.tx.is_some() && !j.paused && p.writing && p.failure.is_none()
+        self.writing_epoch().is_some()
+    }
+    /// A pause or restart breaks the interval observed by the audio desk.
+    pub(crate) fn writing_epoch(&self) -> Option<(u64, u64)> {
+        let guard = self.job.lock().unwrap();
+        let job = guard.as_ref()?;
+        let p = job.shared.progress.lock().unwrap();
+        (job.tx.is_some() && !job.paused && p.writing && p.failure.is_none()).then(|| {
+            (
+                job.shared.run.as_ref().map_or(0, |r| r.0),
+                job.monitor_epoch,
+            )
         })
     }
     pub fn status(&self) -> Value {

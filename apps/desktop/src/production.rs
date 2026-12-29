@@ -1254,6 +1254,15 @@ impl Panel {
         };
         let resources = serde_json::from_value(s["resources"].clone()).ok();
         crate::resources::live(ui, resources.as_ref());
+        if !self.external
+            && let Some(edit) = dashboard::silence::controls(
+                ui,
+                &s["mix"],
+                fresh && !self.ending && !run.stopping() && s["source"] == "publishing",
+            )
+        {
+            run.send(json!({"command":"silence_watch","edit":edit}));
+        }
         let rec = &s["recording"];
         if let Some(status) = rec["state"].as_str() {
             if rec["clean"] == true {

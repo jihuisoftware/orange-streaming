@@ -2,6 +2,7 @@
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
 mod clock;
 mod mutes;
+mod silence;
 mod switching;
 mod team;
 use orange_capture::audio::{Kind, Track};
@@ -28,6 +29,7 @@ struct State {
 pub struct Mixer {
     state: Mutex<State>,
     media_fade: Mutex<team::Fades>,
+    watch: Mutex<silence::Watch>,
     scope: Option<orange_capture::Scope>,
     history: Option<orange_sessions::Reporter>,
 }
@@ -47,6 +49,7 @@ impl Mixer {
     pub fn new(config: Option<&Mix>) -> Self {
         Self {
             media_fade: Default::default(),
+            watch: Default::default(),
             state: Mutex::new(State {
                 version: 0,
                 applied: None,
@@ -152,9 +155,11 @@ impl Mixer {
         s.version
     }
     pub fn snapshot(&self) -> Value {
+        let watch = self.watch.lock().unwrap().snapshot();
         let s = self.state.lock().unwrap();
         json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
+            "silence_watch":watch,
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
 }

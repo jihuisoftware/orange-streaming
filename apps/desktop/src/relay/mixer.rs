@@ -125,6 +125,15 @@ impl Panel {
     pub fn live(&mut self, ui: &mut egui::Ui, s: &Snapshot, busy: bool) -> Option<Action> {
         let version = s.mix["version"].as_u64()?;
         let id = s.session_id.as_ref()?;
+        if let Some(edit) = crate::production::dashboard::silence::controls(
+            ui,
+            &s.mix,
+            !busy
+                && s.source == "publishing"
+                && s.received.elapsed() < std::time::Duration::from_secs(3),
+        ) {
+            return Some(Action::SilenceWatch(edit));
+        }
         let levels: Levels = serde_json::from_value(s.mix["levels"].clone()).ok()?;
         let separate = s.mix["outputs"].is_object();
         let meter: Meter = serde_json::from_value(if separate && s.destinations.is_empty() {
@@ -431,6 +440,134 @@ fn health(ui: &mut egui::Ui, track: &Value) {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    #[ignore = "packaged Windows worker, isolated room and two local receivers"]
+    fn room_silence_watch_ignores_a_paused_recorder_and_suspends_during_cover() {
+        use crate::{
+            production::tests::{finish, path},
+            relay::{
+                Scene,
+                live_tests::{click, local_scene, manager},
+                request,
+            },
+        };
+        use orange_program::mix::silence::{Bus, Edit};
+        let folder = path("ORANGE_OUTPUT_TEST_HOME").join("room-silence");
+        std::fs::create_dir(&folder).unwrap();
+        let manager = manager();
+        let mut scene = Scene::new(1, "Silence".into());
+        scene.add(orange_program::scene::Input::Pattern).unwrap();
+        scene.tone = false;
+        let (mut run, mut sinks, before) = local_scene(&manager, &folder, 1, 1, scene, true);
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let mut panel = Panel::default();
+        let mut press = |s: &Snapshot, label: &str| {
+            click(label, |events| {
+                let mut op = None;
+                let frame = ctx.run(
+                    egui::RawInput {
+                        events,
+                        focused: true,
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            op = panel.live(ui, s, false);
+                        });
+                    },
+                );
+                (frame, op)
+            })
+        };
+        assert!(press(&before, "无声提醒").is_none());
+        let Some(Action::SilenceWatch(edit)) = press(&before, "3 秒") else {
+            panic!("missing watch edit")
+        };
+        assert_eq!(
+            edit,
+            Edit::Set {
+                bus: Bus::Stream,
+                seconds: 3,
+                expected: 0
+            }
+        );
+        run.send(Action::SilenceWatch(edit)).unwrap();
+        run.send(Action::SilenceWatch(Edit::Set {
+            bus: Bus::Recording,
+            seconds: 3,
+            expected: 1,
+        }))
+        .unwrap();
+        let partial = run.wait(|s| {
+            s.mix["silence_watch"]["recording"]["elapsed_ms"]
+                .as_u64()
+                .unwrap_or_default()
+                > 700
+        });
+        let number = partial.recording["run"].as_u64();
+        run.send(Action::PauseRecording(true, number)).unwrap();
+        let alert = run.wait(|s| {
+            s.recording["state"] == "paused" && s.mix["silence_watch"]["stream"]["phase"] == "alert"
+        });
+        assert_eq!(alert.mix["silence_watch"]["recording"]["phase"], "inactive");
+        assert_eq!(alert.mix["silence_watch"]["recording"]["incidents"], 0);
+        let Some(Action::SilenceWatch(ack)) = press(&alert, "知道了 · 推流") else {
+            panic!("missing acknowledgement")
+        };
+        run.send(Action::SilenceWatch(ack)).unwrap();
+        assert!(run.send(Action::SilenceWatch(ack)).is_err());
+        run.send(Action::PauseRecording(false, number)).unwrap();
+        let again = run.wait(|s| s.mix["silence_watch"]["recording"]["phase"] == "alert");
+        assert_eq!(
+            again.mix["silence_watch"]["stream"]["phase"],
+            "acknowledged"
+        );
+        assert_eq!(again.mix["silence_watch"]["recording"]["incidents"], 1);
+        let covered = request(
+            manager.address,
+            &manager.token,
+            json!({"command":"set_standby","session_id":run.1,
+            "expected":again.standby.unwrap().clock_gate().unwrap(),"active":true}),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(covered["revision"].is_u64());
+        let held = run.wait(|s| {
+            s.mix["silence_watch"]["recording"]["phase"] == "muted"
+                && s.mix["silence_watch"]["stream"]["phase"] == "muted"
+        });
+        assert_eq!(held.mix["version"], before.mix["version"]);
+        for lane in &before.destinations {
+            let after = held
+                .destinations
+                .iter()
+                .find(|d| d.destination == lane.destination)
+                .unwrap();
+            assert_eq!(after.current(0), Some(lane.connection));
+            assert!(after.media_bytes > lane.media_bytes);
+        }
+        run.send(Action::Stop).unwrap();
+        for sink in &mut sinks {
+            finish(sink);
+        }
+        let record =
+            orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
+        run.1.clear();
+        assert_eq!(record.recordings.len(), 2);
+        assert!(record.recordings.iter().all(|r| r.complete));
+        let events = record
+            .events
+            .iter()
+            .filter(|(_, _, k, _)| k == "silence_watch")
+            .count();
+        assert_eq!(events, 5);
+        eprintln!(
+            "Room silence evidence {}",
+            json!({"events":events,"held":held.mix["silence_watch"],"paused":alert.mix["silence_watch"],
+            "resumed":again.mix["silence_watch"],"same_connections":true,"parts":record.recordings.len()})
+        );
+    }
     #[test]
     fn processing_controls_set_apply_and_clear_without_touching_faders() {
         let mut panel = Panel::default();
