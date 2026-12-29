@@ -144,7 +144,17 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
 #[test]
 #[ignore = "packaged local worker, system text font and two local FFmpeg listeners"]
 fn manual_and_moderated_cards_share_the_programme_clock() {
-    let (dir, _, mut panel) = prepare("live-cards");
+    live_cards(false)
+}
+
+#[test]
+#[ignore = "packaged worker and two local FFmpeg receivers"]
+fn muting_a_viewer_retires_exactly_their_live_comment_card() {
+    live_cards(true)
+}
+
+fn live_cards(mute: bool) {
+    let (dir, _, mut panel) = prepare(if mute { "muted-cards" } else { "live-cards" });
     let mut deck = Deck::default();
     deck.scenes[0].layers.clear();
     deck.scenes[0].tone = false;
@@ -209,19 +219,33 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
     );
     assert!(!two.to_string().contains("Which colour"));
     run.send(json!({"command":"hide_card","id":first["edit"]["id"]}));
-    desk.sources.get_mut(&2).unwrap().inbox.apply(
-        vec![Event::Remove("fixture-id".into())],
-        0,
-        now(),
-    );
+    if mute {
+        desk.begin_mute(pin(2), &two);
+        desk.confirm_mute(&two).unwrap();
+    } else {
+        desk.sources.get_mut(&2).unwrap().inbox.apply(
+            vec![Event::Remove("fixture-id".into())],
+            0,
+            now(),
+        );
+    }
     pump_for(desk, run, 3650);
     assert_eq!(desk.shortlist(), [pin(1)]);
     assert_eq!(run.state().snapshot["card"]["id"], approved["edit"]["id"]);
-    desk.sources.get_mut(&1).unwrap().inbox.apply(
-        vec![Event::Remove("fixture-id".into())],
-        0,
-        now(),
-    );
+    if mute {
+        let state = run.state().snapshot;
+        desk.begin_mute(pin(1), &state);
+        desk.confirm_mute(&state).unwrap();
+        assert!(
+            desk.sources[&1].inbox.mutes().len() == 1 && desk.sources[&2].inbox.mutes().len() == 1
+        );
+    } else {
+        desk.sources.get_mut(&1).unwrap().inbox.apply(
+            vec![Event::Remove("fixture-id".into())],
+            0,
+            now(),
+        );
+    }
     desk.tick(&run.state().snapshot, run);
     wait(run, |s| s["card"]["last"] == "hidden");
     assert!(desk.shortlist().is_empty());
@@ -315,7 +339,7 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
     ] {
         assert!(!diag.contains(content));
     }
-    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"starts_48k":marks,"events":cards,"role":false,"model":false,
+    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"local_mute":mute,"starts_48k":marks,"events":cards,"role":false,"model":false,
         "retries":0,"lost":0,"withdrawal_scoped":true,"shortlist_scoped":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
         "recording":inspect(&video[0],false,0,marks),"wide":inspect(&dir.join("wide.flv"),false,origin(0),marks),"tall":inspect(&dir.join("tall.flv"),true,origin(1),marks)});
     fs::write(
@@ -323,5 +347,9 @@ fn manual_and_moderated_cards_share_the_programme_clock() {
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .unwrap();
-    println!("Live cards {report}");
+    if mute {
+        println!("Mute card evidence {report}");
+    } else {
+        println!("Live cards {report}");
+    }
 }

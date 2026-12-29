@@ -308,6 +308,40 @@ fn exercise_inner(model: Option<&str>, ordinary: bool, take: bool) -> Value {
                 .iter()
                 .any(|v| v.contains("private-question"))
         );
+        desk.click(&run, "只看候选");
+        stream(text("moderate"));
+        desk.click(&run, "屏蔽此观众…");
+        desk.click(&run, "取消屏蔽操作");
+        assert!(
+            labels(&mut desk)
+                .iter()
+                .any(|v| v.contains("private-question"))
+        );
+        desk.click(&run, "屏蔽此观众…");
+        desk.click(&run, "确认本地屏蔽");
+        stream(text("blocked"));
+        assert!(
+            !labels(&mut desk)
+                .iter()
+                .any(|v| v.contains("private-question"))
+        );
+        desk.click(&run, "本地屏蔽 · 1 个账号");
+        let blocked = labels(&mut desk);
+        assert!(blocked.iter().any(|v| v.contains("已拦截 1 条")));
+        assert!(!blocked.iter().any(|v| v.contains("private-user")));
+        desk.click(&run, "解除屏蔽 #2");
+        stream(text("blocked"));
+        assert!(
+            !labels(&mut desk)
+                .iter()
+                .any(|v| v.contains("private-question"))
+        );
+        stream(text("after-unmute"));
+        assert!(
+            labels(&mut desk)
+                .iter()
+                .any(|v| v.contains("private-question"))
+        );
         let after = run.wait(|s| s.recording["duration_ms"].as_u64().unwrap_or(0) > 2150);
         assert_eq!(after.destinations[0].connection, links[0]);
         run.send(Action::Stop).unwrap();
@@ -316,7 +350,7 @@ fn exercise_inner(model: Option<&str>, ordinary: bool, take: bool) -> Value {
         assert_eq!(movies(&dir).len(), 1);
         let log = orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &id).unwrap();
         assert!(log.answers.is_empty() && log.recordings[0].complete);
-        return json!({"single_output":2,"shortlisted":true,"duplicate_filtered":true,"removed":true,
+        return json!({"single_output":2,"local_mute":true,"replay_rejected":true,"new_question_after_unmute":true,"shortlisted":true,"duplicate_filtered":true,"removed":true,
             "no_presenter":true,"no_model":true,"recording_complete":true,"connection_kept":true});
     }
     let youtube = desk.feed(1, model);

@@ -121,6 +121,23 @@ fn no_nickname_or_unapproved_text_and_no_lease_for_a_stale_destination() {
 }
 
 #[test]
+fn local_mute_invalidates_an_unpublished_card_without_sending_its_text() {
+    use crate::production::Platform;
+    let mut desk = Desk::from_platforms([(1, Platform::Youtube)], 0);
+    let _tx = connect(&mut desk, 1);
+    let s = synthetic();
+    let id = RowId {
+        target: 1,
+        serial: 0,
+    };
+    desk.cards.select(&desk.sources, &s, id).unwrap();
+    desk.begin_mute(id, &s);
+    desk.confirm_mute(&s).unwrap();
+    desk.poll(&s, false, |_| panic!("no publication command expected"));
+    assert!(!desk.cards.editing() && desk.rows().is_empty());
+}
+
+#[test]
 fn deleted_message_cannot_be_approved_while_the_draft_is_open() {
     use crate::production::{Destination, Platform};
     let mut desk = Desk::new(

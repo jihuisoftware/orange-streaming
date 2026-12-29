@@ -117,6 +117,9 @@ impl Desk {
                     });
                 }
 
+                if self.moderate(ui, s) {
+                    return;
+                }
                 if self.picking.is_some() {
                     let revision = speaker.and_then(|v| v.revision);
                     self.picker_ui(ui, s, revision, send);
@@ -148,6 +151,7 @@ impl Desk {
                                 self.note = e.into();
                             }
                         }
+                        AudienceAction::Mute => self.begin_mute(id, s),
                         AudienceAction::Skip => self.skip(id),
                     }
                 }
@@ -200,6 +204,7 @@ impl Desk {
                 ));
             }
             source.source(ui, s, &other_rooms);
+            source.muted_viewers(ui);
             let link = source.status_link(s);
             if let Some(feed) = &mut source.feed {
                 if source.last.is_some() || source.waiting_for_chat {
@@ -433,6 +438,15 @@ impl Desk {
                                     .clicked()
                             {
                                 action = Some((id, AudienceAction::Card));
+                            }
+                            if ui
+                                .add_enabled(
+                                    source.feed.is_some() && connection(s, id.target).is_some(),
+                                    egui::Button::new("屏蔽此观众…"),
+                                )
+                                .clicked()
+                            {
+                                action = Some((id, AudienceAction::Mute));
                             }
                             if ui.button("略过").clicked() {
                                 action = Some((id, AudienceAction::Skip));

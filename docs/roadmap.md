@@ -374,6 +374,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 **0.2.180** · [Build and check one Windows beta set](windows-beta.md) containing the recent studio previews. The installer, portable workspace and node package use the same executable copies. The team database remains at schema 26.
 
+The independent studio and Windows room inbox now support [local viewer mutes](viewer-mutes.md). Operators can withdraw questions from one account on one source while keeping poll eligibility independent.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

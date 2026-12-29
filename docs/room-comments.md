@@ -11,6 +11,8 @@ Orange Streaming 0.2.158 brings the YouTube Live and Twitch inbox to local Windo
 
 Reading and sorting a comment does not request a response. From 0.2.159 a [Windows scene room](room-graphics.md) also supports moderated on-screen questions and polls.
 
+Use [屏蔽此观众…](viewer-mutes.md) to remove one account’s questions and request withdrawal of its current selection. This is local to the connected chat. A platform ban is separate.
+
 ## Answer with a presenter
 
 Bring the full-screen presenter or an avatar layer on air. Wait for the presenter to finish any current answer and for the selected stream connection to be healthy.

@@ -1,4 +1,5 @@
 //! Per-broadcast moderation queue. Raw provider IDs never leave this module.
+mod muting;
 mod pace;
 mod votes;
 use orange_youtube::Event;
@@ -29,6 +30,7 @@ pub(super) struct Row {
 pub(super) struct Inbox {
     votes: Option<votes::Ballots>,
     pub pace: pace::Pace,
+    muted: muting::Muted,
     pub room: String,
     pub pending: VecDeque<Row>,
     pub accepted: u64,
@@ -87,6 +89,9 @@ impl Inbox {
         if let Some(votes) = &mut self.votes {
             votes.remove(&check);
         }
+        self.remove_questions(check);
+    }
+    fn remove_questions(&mut self, check: impl Fn(Identity) -> bool) {
         let before = self.pending.len();
         self.pending.retain(|row| !check(row.key));
         self.discarded += (before - self.pending.len()) as u64;
@@ -145,6 +150,10 @@ impl Inbox {
                         .is_some_and(|v| v.receive(k, at_ms, &text))
                     {
                         self.accepted += 1;
+                    } else if self.muted.reject(k.author) {
+                        // A local mute filters ordinary questions. Keep the replay
+                        // marker, and keep valid votes independent of this choice.
+                        self.discarded += 1;
                     } else if !self.pace.admit(k.author, now) {
                         // The message is already in the replay index. Never
                         // re-admit a throttled item from a subsequent page.

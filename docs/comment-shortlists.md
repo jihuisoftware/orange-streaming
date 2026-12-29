@@ -11,6 +11,8 @@ An operator can save a place for a viewer's question before choosing how to answ
 
 Changing the order sends no reply, launches no inference, spends no call allowance and puts nothing on screen. An accepted selection consumes the pending row. A rejected local submission leaves it available. Platform withdrawal after selection follows the existing cancellation and review process. A removal cannot retract a recording or a platform cache.
 
+For repeated questions in the independent studio or a Windows room, [mute the viewer on that source](viewer-mutes.md). This removes matching shortlisted rows without changing the order of other viewers or sending a platform action.
+
 ## Retention and isolation
 
 | Property | Independent studio | Team console |

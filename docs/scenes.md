@@ -132,6 +132,10 @@ The [room desk](room-playlists.md) and independent studio share the scene playli
 
 A local [scene room](room-graphics.md) can display approved text and run a poll with or without a presenter. The same programme clock drives both layouts. Linking a choice to a saved scene enables an operator preview after voting closes. The programme stays on the current scene until a separate take or a scheduled transition.
 
+## Moderate a single account
+
+Use [local viewer mutes](viewer-mutes.md) on a queued question or a current selection. Check that the pinned comment disappears and an unrelated destination can still supply the next question.
+
 ## 0.2.158 Room comments
 
 The [Windows room desk](room-comments.md) can collect and sort comments without a presenter. The operator can request a manual or model-assisted reply when a presenter is available. The desk blocks approval if the selected comment is withdrawn or its connection changes.

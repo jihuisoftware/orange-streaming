@@ -281,7 +281,21 @@ mod picked;
 #[test]
 #[ignore = "packaged workers, local Mandarin synthesis and two loopback FFmpeg listeners"]
 fn selected_comment_to_manual_review_speech_and_archive() {
-    let (dir, editor, mut panel, asset) = setup_offline("manual-answers");
+    manual_flow(false)
+}
+
+#[test]
+#[ignore = "packaged workers, local Mandarin synthesis, YouTube and Twitch fixture messages"]
+fn local_mute_cancels_the_review_without_silencing_the_other_chat() {
+    manual_flow(true)
+}
+
+fn manual_flow(mute: bool) {
+    let (dir, editor, mut panel, asset) = setup_offline(if mute {
+        "mute-answers"
+    } else {
+        "manual-answers"
+    });
     let mut wide = add_target(
         &dir,
         &mut panel,
@@ -340,11 +354,21 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     assert_eq!(first["cue"]["comment"]["target"], 1);
     click(&ctx, &mut panel, "批准并播报"); // Empty answer is disabled.
     click(&ctx, &mut panel, "填入话术");
-    youtube
-        .try_send(Update::Page(page(vec![
-            json!({"id":"same","snippet":{"type":"tombstone","liveChatId":"fixture-chat"}}),
-        ])))
-        .unwrap();
+    if mute {
+        click(&ctx, &mut panel, "屏蔽选答 #1 的观众…");
+        click(&ctx, &mut panel, "取消屏蔽操作");
+        assert!(panel.chat.reviewable(&first["cue"]));
+        click(&ctx, &mut panel, "屏蔽选答 #1 的观众…");
+        click(&ctx, &mut panel, "确认本地屏蔽");
+        assert!(!panel.chat.reviewable(&first["cue"]));
+        assert!(panel.chat.answer.is_none());
+    } else {
+        youtube
+            .try_send(Update::Page(page(vec![
+                json!({"id":"same","snippet":{"type":"tombstone","liveChatId":"fixture-chat"}}),
+            ])))
+            .unwrap();
+    }
     pump(&mut panel, |d, s| {
         d.answer.is_none() && s["cue"]["state"] == "cancelled"
     });
@@ -360,6 +384,23 @@ fn selected_comment_to_manual_review_speech_and_archive() {
             .is_err()
     );
 
+    if mute {
+        youtube
+            .try_send(Update::Page(page(vec![text(
+                "filtered",
+                "author-private",
+                "private-hidden",
+            )])))
+            .unwrap();
+        pump(&mut panel, |d, _| {
+            d.sources[&1]
+                .inbox
+                .mutes()
+                .first()
+                .is_some_and(|entry| entry.filtered == 1)
+        });
+        assert!(panel.chat.rows().is_empty());
+    }
     youtube
         .try_send(Update::Page(page(vec![text(
             "next",
@@ -408,6 +449,19 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     assert_eq!(done["cue"]["utterance"], LINE);
     assert_eq!(done["dialogue_memory"]["turns"], 0);
     assert_eq!(done["dialogue_memory"]["revision"], 0);
+    if mute {
+        click(&ctx, &mut panel, "本地屏蔽 · 1 个账号");
+        click(&ctx, &mut panel, "解除屏蔽 #1");
+        assert!(panel.chat.sources[&1].inbox.mutes().is_empty());
+        youtube
+            .try_send(Update::Page(page(vec![
+                text("filtered", "author-private", "private-replay"),
+                text("fresh", "author-private", "private-return"),
+            ])))
+            .unwrap();
+        pump(&mut panel, |d, _| d.rows().len() == 1);
+        assert_eq!(panel.chat.rows()[0].1.text, "private-return");
+    }
     let at = done["cue"]["start_sample_48k"].as_u64().unwrap() as usize;
     for (i, link) in links.iter().enumerate() {
         assert_eq!(connection(&done, i + 1), Some(*link));
@@ -468,7 +522,7 @@ fn selected_comment_to_manual_review_speech_and_archive() {
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|v| v["method"] == "operator"));
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,
-        "model_configured":false,"simulated_chat_inputs":2,"operator_review_required":true,"shortlisted_then_selected":2,
+        "local_mute":mute,"model_configured":false,"simulated_chat_inputs":2,"operator_review_required":true,"shortlisted_then_selected":2,
         "answers":answers,"programme":span,"stale_review_rejected":true,"approved_replay_candidates":1,
         "memory_turns":0,"redaction_checked":true,"outputs":outputs,"lost":0,"retries":0});
     fs::write(
@@ -476,5 +530,9 @@ fn selected_comment_to_manual_review_speech_and_archive() {
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .unwrap();
-    println!("Manual replies {report}");
+    if mute {
+        println!("Mute answer evidence {report}");
+    } else {
+        println!("Manual replies {report}");
+    }
 }

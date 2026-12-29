@@ -6,6 +6,7 @@ mod collector;
 #[cfg(test)]
 pub(crate) mod draft_fixture;
 mod inbox;
+mod moderation;
 mod panel;
 #[cfg(windows)]
 pub(crate) use panel::Presenter;
@@ -46,6 +47,7 @@ pub(crate) struct Desk {
     only_focused: bool,
     only_shortlist: bool,
     filter: String,
+    mute_review: Option<moderation::Review>,
     number: u64,
     pending: Option<(usize, Instant)>,
     model: String,
@@ -69,6 +71,7 @@ enum AudienceAction {
     Manual,
     Answer,
     Skip,
+    Mute,
     Card,
 }
 struct Source {
@@ -143,6 +146,7 @@ impl Source {
         self.watch_stopped = false;
         let room = self.room();
         if self.inbox.room != room {
+            self.inbox.reset_mutes();
             self.inbox.room = room;
             self.cleared = 0;
         }
@@ -161,6 +165,7 @@ impl Source {
         self.code = None;
         self.status = message;
         self.inbox.clear();
+        self.inbox.reset_mutes();
         self.last = None;
         self.note.clear();
     }
@@ -349,6 +354,7 @@ impl Desk {
     }
 
     fn disconnect_all(&mut self) {
+        self.mute_review = None;
         self.answer = None;
         self.picking = None;
         for source in self.sources.values_mut() {
@@ -454,6 +460,7 @@ impl Desk {
             self.only_focused = false;
             self.only_shortlist = false;
         }
+        self.refresh_mute(s, stopping);
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&self.sources, s, &mut send);
         self.refresh_picker(s, stopping);

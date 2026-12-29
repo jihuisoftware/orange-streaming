@@ -19,6 +19,8 @@ The feature is available in local scene programmes from 0.2.105. It uses the exi
 
 Simulation is limited to a session with no destinations. Both graphics and the session history identify it as a rehearsal. A session with reserved streaming targets cannot accept simulated votes. The Pet Street room contains static art. The app, pets and chats do not control the camera.
 
+[Local viewer mutes](viewer-mutes.md) affect the question queue only. An eligible ballot still counts. A platform deletion or ban can remove the vote.
+
 ## Run a viewer poll
 
 Start a local scene show and connect the intended chats under **观众评论**. Check the destination numbers and channels. In **观众投票**, select the chats to count. All selected sources must be reading and their matching outputs must be sending. A newly connected chat cannot join an open round.

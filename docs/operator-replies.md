@@ -49,6 +49,8 @@ Each source limits ordinary questions from the same account to three in a rollin
 - Each source still has an 80-item queue. A burst in one chat does not consume another chat's capacity.
 - The worker checks the original output connection when accepting a question, approving a response and processing speech. Losing that connection cancels the turn. Other healthy outputs and the recorder can continue.
 
+[Mute an account locally](viewer-mutes.md) from a question or active selection. The desk disables approval immediately and requests withdrawal of that selection. Muting does not affect another destination.
+
 ## Data and history
 
 Only approved entries from the room at launch are available as shortcuts. A desk reattached to an existing broadcast has no trusted copy of the launch notebook. It can still write a reply manually. The [desk](../apps/desktop/src/production/chat/answers.rs) drops the selected question when the review ends or its source becomes invalid. Manual responses do not enter the private conversation history.
