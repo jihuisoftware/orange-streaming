@@ -214,6 +214,12 @@ impl Connection {
                 Some("scene text changed" | "scene text unavailable") => {
                     "播出文字或场景已变化，请核对节目监看后重试"
                 }
+                Some("backup changed" | "backup unavailable") => {
+                    "备用录音或播报状态已改变，请核对本场设置"
+                }
+                Some("invalid backup audio" | "backup approval required") => {
+                    "录音无效或未确认，请重新选择"
+                }
                 Some("caption layout changed" | "caption layout unavailable") => {
                     "本场字幕设置已变化或不可用，请刷新后核对"
                 }

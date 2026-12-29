@@ -726,6 +726,13 @@ impl Entry {
                 "交还角色"
             };
             Some(("handoff".into(), format!("{name} · {} ms", sample / 48)))
+        } else if let Some(n) = v["backup_voice_event"]["generation"].as_u64() {
+            let why = match v["backup_voice_event"]["reason"].as_str()? {
+                "operator" => "手动",
+                "synthesis" => "语音合成失败",
+                _ => return None,
+            };
+            Some(("backup_voice".into(), format!("第 {n} 轮 · {why}")))
         } else if let Some(revision) = v["caption_event"]["revision"].as_u64() {
             let at = v["caption_event"]["sample_48k"].as_u64()?;
             Some((

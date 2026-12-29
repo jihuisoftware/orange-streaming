@@ -6,6 +6,7 @@ pub(crate) mod backup;
 pub(crate) mod capacity;
 pub(crate) mod chat;
 pub(crate) use chat::cards::deck as card_deck;
+pub(crate) mod backup_voice;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
 pub(crate) mod end_timer;
@@ -146,6 +147,7 @@ pub(crate) struct Panel {
     layer_mix: scene_levels::Panel,
     input_mute: input_mute::Panel,
     captions: crate::programme::captions::live::Panel,
+    backup_voice: backup_voice::Panel,
     media_fade: media_fade::Panel,
     slides: slideshow::Panel,
     scene_text: scene_text::Panel,
@@ -306,6 +308,7 @@ impl Panel {
             layer_mix: Default::default(),
             input_mute: Default::default(),
             captions: Default::default(),
+            backup_voice: Default::default(),
             media_fade: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
@@ -1496,6 +1499,18 @@ impl Panel {
         let text_gate = (standby["active"] == false && standby["pending"] == false)
             .then(|| standby["revision"].as_u64())
             .flatten();
+        let role = text_gate
+            .zip(s["handoff"]["revision"].as_u64())
+            .filter(|_| s["handoff"]["pending"] == false && s["handoff"]["human"] == false);
+        if let Some(edit) = self.backup_voice.show(
+            ui,
+            s["session_id"].as_str(),
+            serde_json::from_value(s["backup_voice"].clone()).ok(),
+            role,
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(json!({"command":"backup_voice","edit":edit}));
+        }
         if let Some(edit) = self.captions.show(
             ui,
             s["session_id"].as_str(),

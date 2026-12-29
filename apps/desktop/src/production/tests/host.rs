@@ -1,5 +1,7 @@
 //! The independent desk controls a real local recorder with no device bindings.
 use super::*;
+#[cfg(windows)]
+mod backup_voice;
 mod captions;
 mod gestures;
 #[cfg(windows)]

@@ -102,6 +102,9 @@ enum Command {
     MediaCue {
         edit: orange_program::scene::media::cue::Edit,
     },
+    BackupVoice {
+        edit: orange_program::backup_voice::Edit,
+    },
     LiveCaptions {
         edit: captions::live::Edit,
     },
@@ -358,6 +361,13 @@ fn snapshot(
     let standby = room.local_standby.then(|| room.standby.snapshot());
     let handoff = room.local_handoff.then(|| room.handoff.snapshot());
     let mut s = monitor::snapshot(preview, canvas);
+    if let Some(v) = room
+        .voice
+        .as_ref()
+        .filter(|_| room.local_handoff && room.local_standby)
+    {
+        s["backup_voice"] = serde_json::json!(v.backup_status());
+    }
     if let Some(live) = &room.live_captions {
         s["live_captions"] = serde_json::json!(live.snapshot());
     }
@@ -733,6 +743,13 @@ fn control(
                 Err(error) => serde_json::json!({"error":error}),
             }
         }
+        Command::BackupVoice { edit } if !*stop.borrow() => {
+            match live_voice::backup::command(room, edit) {
+                Ok(revision) => serde_json::json!({"backup_revision":revision}),
+                Err(e) => serde_json::json!({"error":e}),
+            }
+        }
+        Command::BackupVoice { .. } => serde_json::json!({"error":"backup unavailable"}),
         Command::LiveCaptions { edit } => {
             let result = room
                 .live_captions
@@ -1255,10 +1272,16 @@ async fn management(
     if token.as_str().is_none() || token.as_str() != room.config.control_token.as_deref() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    if count > SCENE_COMMAND_LIMIT as usize
-        && (object.get("command").and_then(|v| v.as_str()) != Some("start_playlist")
-            || !room.supports_scene_controls())
-    {
+    let large = match object.get("command").and_then(|v| v.as_str()) {
+        Some("start_playlist") => room.supports_scene_controls(),
+        Some("backup_voice") => {
+            room.local_handoff
+                && room.local_standby
+                && count <= orange_program::backup_voice::MAX_COMMAND
+        }
+        _ => false,
+    };
+    if count > SCENE_COMMAND_LIMIT as usize && !large {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let expected = object.remove("session_id");
@@ -1311,6 +1334,7 @@ async fn management(
         && !matches!(
             cmd,
             Command::StartPlaylist { .. }
+                | Command::BackupVoice { .. }
                 | Command::TakeScene { .. }
                 | Command::PreloadScene { .. }
                 | Command::ArmScene { .. }

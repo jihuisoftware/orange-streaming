@@ -1,4 +1,5 @@
 //! Renderer-independent controls timed in audio samples since the start of a session.
+pub mod backup_voice;
 pub mod calibration;
 pub mod canvas;
 pub mod captions;

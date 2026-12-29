@@ -887,6 +887,7 @@ fn label(value: &str) -> &str {
         "audio_clock" => "音频时钟",
         "video_input" => "视频采集",
         "handoff" => "主持交接",
+        "backup_voice" => "备用录音",
         "caption_layout" => "本场字幕排版",
         "recording" => "本地录像",
         "recording_started" => "新建录像分段",

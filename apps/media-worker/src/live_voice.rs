@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 use crate::apple_speech as orange_voice;
+pub(crate) mod backup;
 mod release;
 mod timing;
 use crate::monitor;
@@ -73,6 +74,17 @@ pub enum Prompt {
     },
 }
 impl Prompt {
+    fn permits_backup(&self, opening: bool) -> bool {
+        !opening
+            && matches!(
+                self,
+                Self::Say(_)
+                    | Self::Ask {
+                        origin: Origin::Operator,
+                        ..
+                    }
+            )
+    }
     fn sources(&self) -> Option<&Picks> {
         match self {
             Self::Manual(_, sources) | Self::Ask { sources, .. } => sources.as_ref(),
@@ -141,6 +153,7 @@ struct Turn {
 }
 #[derive(Default)]
 struct State {
+    backup: backup::Slot,
     last_selection: u64,
     timings: timing::Timings,
     turn: Option<Turn>,
@@ -189,7 +202,7 @@ pub struct Voice {
     review_answers: bool,
     wait_limit: Duration,
     generation: Arc<AtomicU64>,
-    jobs: watch::Sender<Option<(u64, Prompt)>>,
+    jobs: watch::Sender<Option<(u64, Prompt, bool)>>,
     state: Arc<Mutex<State>>,
 }
 struct Host {
@@ -210,7 +223,7 @@ impl Voice {
         let active = Arc::clone(&generation);
         let state = Arc::new(Mutex::new(State::default()));
         let pipeline = Arc::clone(&state);
-        let (jobs, mut changes) = watch::channel::<Option<(u64, Prompt)>>(None);
+        let (jobs, mut changes) = watch::channel::<Option<(u64, Prompt, bool)>>(None);
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -226,15 +239,26 @@ impl Voice {
         };
         std::thread::spawn(move || {
             while rt.block_on(changes.changed()).is_ok() {
-                let Some((id, prompt)) = changes.borrow_and_update().clone() else {
+                let Some((id, prompt, operator)) = changes.borrow_and_update().clone() else {
                     continue;
                 };
                 let cancelled = || active.load(Ordering::Acquire) != id;
-                let result = prepare(id, prompt, &host, &pipeline, &mut dialogue, &cancelled);
+                let mut speech_failure = false;
+                let result = prepare(
+                    id,
+                    prompt,
+                    &host,
+                    &pipeline,
+                    &mut dialogue,
+                    &cancelled,
+                    &mut speech_failure,
+                );
                 dialogue.cancel();
                 if let Err(error) = result {
                     let mut state = pipeline.lock().expect("live voice");
-                    if state.turn.as_ref().is_some_and(|turn| turn.id == id) {
+                    if operator && speech_failure && !cancelled() && state.use_backup(id) {
+                        backup::announce(id, orange_program::backup_voice::Reason::Synthesis);
+                    } else if state.turn.as_ref().is_some_and(|turn| turn.id == id) {
                         state.abandon();
                         monitor::report(
                             json!({"cue":{"generation":id,"state":"failed","error":error}}),
@@ -402,7 +426,8 @@ impl Voice {
             cue["draft"] = "".into();
         }
         monitor::report(json!({"cue":cue}));
-        self.jobs.send_replace(Some((id, prompt)));
+        let operator = prompt.permits_backup(opening);
+        self.jobs.send_replace(Some((id, prompt, operator)));
         Ok(id)
     }
     pub fn review(&self, id: u64, approved: Option<String>) -> Result<(), &'static str> {
@@ -560,6 +585,7 @@ fn prepare(
     state: &Mutex<State>,
     dialogue: &mut Dialogue,
     cancelled: &impl Fn() -> bool,
+    speech_failure: &mut bool,
 ) -> Result<(), String> {
     if cancelled() {
         return Ok(());
@@ -592,10 +618,17 @@ fn prepare(
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let Some(mut pcm) = orange_voice::programme_pcm_with(&text, &host.profile.voice, cancelled)
-            .map_err(|e| e.to_string())?
-        else {
-            return Ok(());
+        let mut pcm = match orange_voice::programme_pcm_with(&text, &host.profile.voice, cancelled)
+        {
+            Ok(Some(v)) if !v.is_empty() => v,
+            Ok(None) => return Ok(()),
+            result => {
+                *speech_failure = true;
+                return Err(result
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "合成音频为空".into()));
+            }
         };
         let removed = if initial && generated {
             remove_lead_in(&mut pcm)
@@ -810,7 +843,7 @@ impl Track {
             let start = offset + ahead;
             ahead = 0;
             let n = (N - visual_count).min(clip.pcm.len() - start);
-            if captions && (visual_count == 0 || n >= N / 2) {
+            if captions && !clip.text.is_empty() && (visual_count == 0 || n >= N / 2) {
                 self.caption = Some(crate::captions::Cue::new(
                     &clip.text,
                     "",

@@ -324,6 +324,8 @@
 
 **0.2.173** · [Live captions](live-captions.md) support per-canvas speech and product heading visibility, restyling during a phrase and restoration of launch settings. A single session-scoped edit applies both views at the same programme time.
 
+**0.2.174** · [Backup voice](backup-voice.md) lets a local operator preload one approved recording, play it on demand or use it once if speech synthesis fails before a local answer or announcement begins. Human takeover interrupts playback.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -63,6 +63,9 @@ mod standby;
 mod timers;
 #[path = "interop/transitions.rs"]
 mod transitions;
+#[cfg(windows)]
+#[path = "interop/voice_backup.rs"]
+mod voice_backup;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs::File;

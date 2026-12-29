@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.173 交付状态
+# Orange Streaming · 0.2.174 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.174 adds [a one-shot backup recording](backup-voice.md) to the independent studio and Windows presenter rooms. Operators can play an approved WAV manually or opt into automatic playback if the first speech synthesis attempt fails during a local question or announcement.
 
 Version 0.2.173 adds [live presenter caption controls](live-captions.md) to the independent studio and Windows rooms. Operators can change speech and product headings independently on each canvas, preview layouts and apply both on one programme frame. Saved rundowns and clean recordings keep their existing behavior.
 

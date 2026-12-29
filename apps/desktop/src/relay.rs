@@ -12,6 +12,8 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 #[cfg(test)]
+mod backup_tests;
+#[cfg(test)]
 mod caption_tests;
 mod comments;
 mod handoff;
@@ -68,6 +70,7 @@ enum StartSource {
 
 enum Action {
     Gesture(orange_program::gesture::Edit),
+    BackupVoice(orange_program::backup_voice::Edit),
     LiveCaptions(orange_program::captions::live::Edit),
     EndTimer(orange_program::end_timer::Edit),
     LayerMix(orange_program::scene::live_layers::Edit),
@@ -160,6 +163,8 @@ impl Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    backup_voice: Option<orange_program::backup_voice::Status>,
     #[serde(default)]
     live_captions: Option<orange_program::captions::live::Status>,
     #[serde(default)]
@@ -255,7 +260,14 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     };
     let scene_request = matches!(
         value["command"].as_str(),
-        Some("take_scene" | "replace_backup" | "start_playlist" | "arm_scene" | "preload_scene")
+        Some(
+            "take_scene"
+                | "replace_backup"
+                | "start_playlist"
+                | "arm_scene"
+                | "preload_scene"
+                | "backup_voice"
+        )
     );
     socket.set_read_timeout(Some(Duration::from_secs(if scene_request {
         16
@@ -270,6 +282,8 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
         bytes.push(b'\n');
         let limit = if value["command"] == "start_playlist" {
             orange_program::scene::playlist::MAX_COMMAND
+        } else if value["command"] == "backup_voice" {
+            orange_program::backup_voice::MAX_COMMAND as u64
         } else {
             64 * 1024
         };
@@ -344,6 +358,8 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "scene timer changed" | "scene timer unavailable" => {
                 "画面计时器已变化或不可用，请核对后重试"
             }
+            "backup changed" | "backup unavailable" => "备用录音或播报状态已改变，请核对本场设置",
+            "invalid backup audio" | "backup approval required" => "录音无效或未确认，请重新选择",
             "caption layout changed" | "caption layout unavailable" => {
                 "本场字幕设置已变化或不可用，请刷新后核对"
             }
@@ -561,6 +577,7 @@ impl Manager {
             _ => None,
         };
         let mut message = match action {
+            Action::BackupVoice(edit) => json!({"command":"backup_voice","edit":edit}),
             Action::LiveCaptions(edit) => json!({"command":"live_captions","edit":edit}),
             Action::Gesture(edit) => json!({"command":"presenter_gesture","edit":edit}),
             Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
@@ -681,6 +698,7 @@ pub struct Relay {
     layer_mix: crate::production::scene_levels::Panel,
     media_fade: crate::production::media_fade::Panel,
     captions: crate::programme::captions::live::Panel,
+    backup_voice: crate::production::backup_voice::Panel,
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
     scene_timers: crate::production::scene_timers::Panel,
@@ -806,6 +824,7 @@ impl Relay {
             layer_mix: Default::default(),
             media_fade: Default::default(),
             captions: Default::default(),
+            backup_voice: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
@@ -1216,6 +1235,23 @@ impl Relay {
                             && action.is_none(),
                     )
                 });
+            let role = snapshot
+                .standby
+                .and_then(standby::Status::clock_gate)
+                .zip(snapshot.handoff.filter(|v| v.can_ask()).map(|v| v.revision));
+            if let Some(edit) = self.backup_voice.show(
+                ui,
+                snapshot.session_id.as_deref(),
+                snapshot.backup_voice,
+                role,
+                !self.busy
+                    && !self.closing
+                    && self.end.is_none()
+                    && action.is_none()
+                    && snapshot.received.elapsed() < Duration::from_secs(3),
+            ) {
+                action = Some(Action::BackupVoice(edit));
+            }
             if let Some(edit) = self.captions.show(
                 ui,
                 snapshot.session_id.as_deref(),
