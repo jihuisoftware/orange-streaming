@@ -1,0 +1,396 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "build": "encoder isolation and recovery development preview",
+  "revision": "f6ae0571355a3bc19bd8150edecd7974ecabaab2",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.179-encoder-recovery",
+  "sha256": {
+    "orange-media-worker.exe": "c9a7958865164399828f3dbe2d87220e3b99078ec3e85279401880f4f445720e",
+    "orange-avatar-worker.exe": "b55b11165a703c3a02ccf87437e8b099b4222cf474ea9c912473f05923788e29",
+    "orange-streaming.exe": "cc6cbe2e2e18565a7340648c3fb3427d60001d4832712ef4ea9a60763c1ae7e2",
+    "portable.json": "ce172990c1616360f5075c4c50e15dd6afc8b6ca04d7327f4db1b1a0659795bf",
+    "orange-team-server.exe": "f3b37b8248006109d40d6d6974c17b5fd528864ba7f41c4b1352c644150284c3"
+  },
+  "database_schema": 26,
+  "scope": "Generated Windows x64 programme, native software codecs and loopback FFmpeg receivers. Delay and failure injection are compiled only into the media worker test executable. The packaged binaries have no injection controls. Actual driver, device, platform, longevity and macOS runtime acceptance are separate. Unrelated work and installer changes excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1037,
+      "failed": 0,
+      "ignored": 335,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 839,
+    "additional": 34,
+    "groups": {
+      "isolated": {
+        "passed": 1,
+        "filters": [
+          "late_clean_and_portrait_encoders_do_not_stop_the_other_feeds"
+        ]
+      },
+      "primary": {
+        "passed": 1,
+        "filters": [
+          "primary_codec_loss_resumes_shared_recording_without_interrupting_portrait"
+        ]
+      },
+      "parallel": {
+        "passed": 1,
+        "filters": [
+          "parallel_encoding_keeps_both_canvases_and_private_frames_in_step"
+        ]
+      },
+      "picture": {
+        "passed": 2,
+        "filters": [
+          "picture_alerts_distinguish_both_canvases_and_the_clean_recorder",
+          "room_picture_watch_resets_on_pause_and_emergency_cover"
+        ]
+      },
+      "disk": {
+        "passed": 1,
+        "filters": [
+          "live_faults_are_isolated_and_recording_can_resume"
+        ]
+      },
+      "swap": {
+        "passed": 1,
+        "filters": [
+          "reviewed_room_image_swap_waits_for_take_and_keeps_masks"
+        ]
+      },
+      "relink": {
+        "passed": 2,
+        "filters": [
+          "restart_one_live_publisher_without_restarting_the_studio_or_relay",
+          "room_reconnect_recovers_decodable_video_after_the_listener_returns"
+        ]
+      },
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "method": {
+    "joint_wait_ms": 55,
+    "delay_ms": 630,
+    "private": "540p25. Stall and fail the private clean landscape encoder, then stall, fail and stall the portrait publisher. Activate emergency cover during its first delay. Require covered frames on return. Decode both receivers and all clean MP4 parts, scan every clean picture for a public red marker and compare session export events.",
+    "shared": "540p30. Stall then fail the landscape encoder serving both a public feed and local recording. Decode all MP4 parts and both receivers. Confirm fresh keyframes, a continuous portrait track and no transport retries.",
+    "gaps": "Maximum sender completion gaps are video then audio in milliseconds, measured locally at the sampled snapshot before stop. Each healthy branch must stay below half the injected delay. Packet cadence and keyframe boundaries are verified separately on the files.",
+    "packaged": "720p25 and 720p30 dual RTMP and clean recording with independent markers and timed flashes. Separate single-output desktop trial."
+  },
+  "privateRun": {
+    "clean": {
+      "canvas": "landscape",
+      "cause": "encoder_error",
+      "closed": false,
+      "duration_ms": 238,
+      "gaps": 2,
+      "recovering": false,
+      "role": "clean",
+      "skipped": 23
+    },
+    "clean_part_frames": [
+      47,
+      30,
+      175
+    ],
+    "cover_on_first_recovery": true,
+    "first_clean_recovery": {
+      "canvas": "landscape",
+      "cause": "timeout",
+      "closed": false,
+      "duration_ms": 630,
+      "gaps": 1,
+      "recovering": false,
+      "role": "clean",
+      "skipped": 17
+    },
+    "fps": 25,
+    "history_pairs": 5,
+    "portrait": {
+      "canvas": "portrait",
+      "cause": "timeout",
+      "closed": false,
+      "duration_ms": 629,
+      "gaps": 3,
+      "recovering": false,
+      "role": "programme",
+      "skipped": 40
+    },
+    "private_marker_frames": 0,
+    "resolution": "p540",
+    "retries": 0,
+    "stall_ms": 630,
+    "tall_frames": 235,
+    "tall_resume_frames": [
+      128,
+      177,
+      206
+    ],
+    "wide_audio_packets": 516,
+    "wide_frames": 275,
+    "wide_marker_frames": 240,
+    "wide_max_write_gap_ms": [
+      74,
+      75
+    ]
+  },
+  "shared": {
+    "fps": 30,
+    "resolution": "p540",
+    "retries": 0,
+    "shared_part_frames": [
+      57,
+      45,
+      46
+    ],
+    "stall_ms": 630,
+    "tall_audio_packets": 272,
+    "tall_frames": 174,
+    "tall_max_write_gap_ms": [
+      98,
+      98
+    ],
+    "wide": {
+      "canvas": "landscape",
+      "cause": "encoder_error",
+      "closed": false,
+      "duration_ms": 250,
+      "gaps": 2,
+      "recovering": false,
+      "role": "programme",
+      "skipped": 26
+    },
+    "wide_frames": 148,
+    "wide_resume_frames": [
+      57,
+      102
+    ]
+  },
+  "delivery": [
+    {
+      "fps": 25,
+      "frame_work": {
+        "composition_us": 148916,
+        "frames": 155,
+        "inputs_us": 44647,
+        "over_budget": 0,
+        "peak_us": 18371,
+        "publish_us": 940137
+      },
+      "outputs": [
+        {
+          "aac_packets": 312,
+          "clean": false,
+          "flash_frames": 7,
+          "frames": 166,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 312,
+          "clean": false,
+          "flash_frames": 7,
+          "frames": 166,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 312,
+          "clean": true,
+          "flash_frames": 7,
+          "frames": 166,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "parallel_encoders": 2,
+      "peak_frame": {
+        "composition_us": 1964,
+        "frame": 0,
+        "inputs_us": 2236,
+        "publish_us": 14170
+      },
+      "prior_worker": false,
+      "profile": "p720",
+      "publish_us_per_frame": 6065,
+      "same_connections": true
+    },
+    {
+      "fps": 30,
+      "frame_work": {
+        "composition_us": 175220,
+        "frames": 187,
+        "inputs_us": 46221,
+        "over_budget": 0,
+        "peak_us": 19277,
+        "publish_us": 1077298
+      },
+      "outputs": [
+        {
+          "aac_packets": 310,
+          "clean": false,
+          "flash_frames": 14,
+          "frames": 198,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 310,
+          "clean": false,
+          "flash_frames": 14,
+          "frames": 198,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 310,
+          "clean": true,
+          "flash_frames": 14,
+          "frames": 198,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "parallel_encoders": 2,
+      "peak_frame": {
+        "composition_us": 1939,
+        "frame": 0,
+        "inputs_us": 2273,
+        "publish_us": 15064
+      },
+      "prior_worker": false,
+      "profile": "p720",
+      "publish_us_per_frame": 5760,
+      "same_connections": true
+    }
+  ],
+  "single": {
+    "mean_fps": 25.019548482599344,
+    "fps_samples": [
+      25.211221553499957,
+      24.91234686572015,
+      25.2729871426594,
+      24.85497124279827,
+      24.922431328876502,
+      24.991193007464197,
+      24.869392645431905,
+      25.37738365616456,
+      24.764008900779135
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10079,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 234,
+      "over_budget": 0,
+      "peak_us": 13178,
+      "inputs_us": 62999,
+      "composition_us": 152688,
+      "publish_us": 1069706
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2356,
+      "composition_us": 1615,
+      "publish_us": 9206
+    }
+  }
+}

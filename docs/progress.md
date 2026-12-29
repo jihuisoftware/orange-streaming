@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Recover interrupted video encoders independently (0.2.179 development preview)
+
+[Source f6ae057](https://github.com/jihuisoftware/orange-streaming/commit/f6ae0571355a3bc19bd8150edecd7974ecabaab2) · [Recovery guide](recording-encoder-recovery.md) · [Windows evidence and hashes](evidence/windows-0.2.179-encoder-recovery.json)
+
+- Multi-picture sessions now use one 55 ms wait budget across video encoders. Each encoder can have one outstanding request. The worker discards late pictures, retries a returned codec failure on the same thread and waits for a keyframe at the current programme timestamp. A recording using the interrupted picture starts another part. The desk and history distinguish the public and clean pictures on the same canvas.
+- Windows test binaries used real local codecs with 630 ms delays and injected failures. In 540p25 the healthy landscape sender's largest sampled video write gap was 74 ms. The three recovered clean parts contained 252 decoded frames and no red public marker. Portrait recovery respected emergency cover. In 540p30 the primary landscape output and its recorder recovered twice. The healthy portrait sender's largest sampled video write gap was 98 ms. All six MP4 parts decoded and both sessions kept their connections.
+- The packaged worker passed separate 720p25 and 720p30 local receiver checks. 1037 default Rust tests, 34 additional local cases and five Node tests passed, along with formatting, strict Windows and macOS target checks and portable verification. The preview is in `target/portable-0.2.179-encoder-recovery`. The installer is unchanged. Driver faults, physical devices, public channels, long sessions and macOS runtime testing remain open.
+
 ## 2026-12-29 · Parallel video encoding and slowest-frame timing (0.2.179 development preview)
 
 [Source d30c805](https://github.com/jihuisoftware/orange-streaming/commit/d30c805c6c4aa62fd69f88b25d0de4f61118be04) · [Operator guide and reproduction](parallel-encoding.md) · [Windows measurements and hashes](evidence/windows-0.2.179-parallel.json)
