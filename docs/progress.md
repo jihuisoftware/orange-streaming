@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Independent publishing windows (0.2.179 development preview)
+
+[Source 4561061](https://github.com/jihuisoftware/orange-streaming/commit/456106177c6ac92e73510be64d5227efa882c248) · [Operator guide](publishing-windows.md) · [Windows measurements and hashes](evidence/windows-0.2.179-route-windows.json)
+
+- A running deferred studio session can reserve separate start and stop times for disjoint groups. The worker holds both deadlines from approval. An active window can end early without removing the cutoff from another group. A generic cancellation cannot leave a running window on air indefinitely.
+- The detached Windows studio sent a landscape route during seconds 0–10 and a portrait route during seconds 3–16. Both receivers connected once with zero retries. Local decisions were 4–10 ms after the selected instants. These are measurements from a short loopback run and exclude player latency. A second run verified stale and generic cancellation rejection and explicit early stop. Both source recordings and all three receiver recordings were decoded.
+- 1055 default Rust tests, 33 additional local cases and five Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.179-route-windows`. The installer is unchanged. Real platforms, physical devices, long runs and macOS runtime acceptance remain open.
+
 ## 2026-12-30 · Scheduled publishing in a running studio session (0.2.179 development preview)
 
 [Source 95993a5](https://github.com/jihuisoftware/orange-streaming/commit/95993a564bf3de0f40a3b5fdc36640d295132dec) · [Operator instructions](timed-publishing.md) · [Windows measurements and hashes](evidence/windows-0.2.179-timed-publishing.json)
