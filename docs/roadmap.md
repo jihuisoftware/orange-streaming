@@ -398,6 +398,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Planned recording moves](recording-relocation.md#plan-a-one-time-move) switch the next eligible keyframe to a reviewed directory after additional recorded time or a low-space reading. The recording worker preserves the plan across normal part rotation and checks the destination again before writing.
 
+[Poll runoffs and repeats](audience-polls.md#break-a-tie-or-repeat-a-question) support a second vote without re-entering choices or reconnecting chats. The independent studio and Windows scene rooms preserve original scene links through multiple rounds and require a fresh display confirmation.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

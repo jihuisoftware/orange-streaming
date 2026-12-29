@@ -47,6 +47,17 @@ The same person may use different accounts or channels. The total is a count of 
 - **取消投票并清空**, replacing or withdrawing the prompt, standby, handoff to the background, a selected chat retry or a changed streaming connection cancels the round. A connection problem on an excluded source leaves it intact. The prompt expires if the desk stops renewing its three-second lease. Recording and streaming have independent controls.
 - Votes and scene links stay in the current studio session. After counting, the desk drops the per-voter markers for this round. The ordinary inbox retains its own bounded replay protection. History records display actions and the published numbers in choice order. It omits question text, choice labels and viewer identifiers. Video and platform playback can show the approved words.
 
+### Break a tie or repeat a question
+
+After counting closes, choose **预览并列加赛** when at least two options share a positive high score. Only the tied leaders appear. To ask the current question again with every current choice, including after a round with no votes, choose **预览重新投票**.
+
+1. Check the new numbers against the first round, the linked scene previews, the two layouts and the selected chat targets. For example, if options 2 and 4 tie in Pet Street, the dog becomes 1 and the parrot becomes 2. A tie in the next round can lead to another runoff.
+2. Select **确认上屏并开始加赛** or **确认上屏并开始重投**. **返回** keeps the closed tally. Once the new question is visible, counting starts from zero. Previous voters can participate again with new messages. Late messages from the prior interval and replayed messages do not count. Ask viewers to use the numbers currently shown.
+3. Each follow-up keeps the question, duration and participating chat connections. A repeat after a runoff uses the reduced list. To change the choices or feeds, end the round and return to editing. The initial form and scene links stay available there.
+4. Publish results separately if desired. **预览领先场景** looks up the original linked scene even after renumbering. It never sends a scene to air. A missing or modified shot still requires manual intervention.
+
+A failed submission keeps the closed tally while its selected sources, session and standby revision remain valid. Once a new prompt is visible, the previous counts are discarded. Publish any results you want in the session history before starting the next round. The worker records round number, type and original option numbers with the aggregate. Questions, labels, scene references and viewer identities stay out of these records. A worker without follow-up support retains the original single-round controls.
+
 ## Implementation and verification
 
 The [poll board](../crates/program/src/scene/card/poll.rs) validates the prompt or aggregate and builds one timed card. [Inbox ballots](../apps/desktop/src/production/chat/inbox/votes.rs) use scoped identity hashes and follow the same deletion rules as moderated comments. The [studio](../apps/desktop/src/production/chat/cards/poll.rs) binds approval to the output session, scene, card revision and selected feed instances. The [worker](../apps/media-worker/src/cards.rs) checks the destination connections again, renders both orientations off the frame thread and reports aggregate events.
@@ -58,6 +69,7 @@ $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.1
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/polls-105).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::poll:: production::tests::audience_poll:: --include-ignored --test-threads=1 --nocapture
+cargo test --workspace --locked --bin orange-streaming -- room_runoff_recounts_both_chats_and_matches_both_canvases --ignored --test-threads=1 --nocapture
 ```
 
 - [Rehearsal](../apps/desktop/src/production/tests/audience_poll.rs) imports the Pet Street room and operates the desktop controls with no destinations. It checks early closing, simulated counts and a manual preview that leaves the programme unchanged. Only the subsequent operator take puts the winning shot on air. The test then approves the result separately. Inspect `poll-rehearsal/verified.json`.

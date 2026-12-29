@@ -73,15 +73,22 @@ enum Scenario {
     Recording,
     Practice,
     Chat,
+    Runoff,
     Rotation,
 }
 fn exercise_graphics(scenario: Scenario) {
-    let live = matches!(scenario, Scenario::Chat | Scenario::Rotation);
+    let runoff = matches!(scenario, Scenario::Runoff);
+    let live = matches!(
+        scenario,
+        Scenario::Chat | Scenario::Runoff | Scenario::Rotation
+    );
     let practice = matches!(scenario, Scenario::Practice);
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if rotation {
+    let dir = home.join(if runoff {
+        "graphics-runoff"
+    } else if rotation {
         "graphics-rotation"
     } else if practice {
         "graphics-practice"
@@ -111,6 +118,12 @@ fn exercise_graphics(scenario: Scenario) {
         }],
     };
     let mut deck = orange_program::scene::Deck::default();
+    if runoff {
+        deck.create(false).unwrap();
+        deck.create(false).unwrap();
+        deck.selected = 1;
+        deck.validate().unwrap();
+    }
     deck.scenes[0].layers.clear();
     deck.scenes[0].tone = false;
     deck.scenes[0].background = [5, 7, 9];
@@ -284,7 +297,30 @@ fn exercise_graphics(scenario: Scenario) {
     desk.click(&run, "预览投票");
     assert!(run.snapshot().card["id"].is_null());
     desk.click(&run, "确认上屏并开始投票");
-    let question = visible(&mut desk, &run);
+    let first_question = visible(&mut desk, &run);
+    let question = if runoff {
+        let (y, t) = feeds.as_ref().unwrap();
+        thread::sleep(Duration::from_millis(130));
+        y(vote("tie-first", "a", "2"));
+        t(vote("tie-other", "a", "4"));
+        hold(&mut desk, &run, &first_question);
+        desk.click(&run, "提前结束投票");
+        let closed = pump(&mut desk, &run, |s| s.card["id"].is_null());
+        pump(&mut desk, &run, |s| through(s) > through(&closed) + 260000);
+        desk.click(&run, "预览并列加赛");
+        assert!(run.snapshot().card["id"].is_null());
+        desk.click(&run, "确认上屏并开始加赛");
+        let next = visible(&mut desk, &run);
+        assert_ne!(first_question.card["id"], next.card["id"]);
+        assert_eq!(
+            next.card["poll"]["continuation"]["originals"],
+            json!([2, 4])
+        );
+        assert_eq!(next.card["poll"]["choices"], 2);
+        next
+    } else {
+        first_question
+    };
     let inputs = if live { 2 } else { 0 };
     assert_eq!(question.card["poll"]["inputs"], inputs);
     thread::sleep(Duration::from_millis(130));
@@ -319,7 +355,16 @@ fn exercise_graphics(scenario: Scenario) {
     assert!(run.snapshot().card["id"].is_null());
     desk.click(&run, "确认发布投票结果");
     let result = visible(&mut desk, &run);
-    assert_eq!(result.card["poll"]["counts"], json!([1, 2, 0, 0]));
+    let counts = if runoff {
+        json!([1, 2])
+    } else {
+        json!([1, 2, 0, 0])
+    };
+    assert_eq!(result.card["poll"]["counts"], counts);
+    if runoff {
+        assert_eq!(result.card["poll"]["continuation"]["round"], 2);
+        assert_eq!(result.card["poll"]["continuation"]["kind"], "runoff");
+    }
     let c = hold(&mut desk, &run, &result);
     let raw = request(
         manager.address,
@@ -385,8 +430,16 @@ fn exercise_graphics(scenario: Scenario) {
         .filter(|e| e.2 == "live_card")
         .map(|e| &e.3)
         .collect::<Vec<_>>();
-    assert_eq!(events.len(), 6);
-    assert!(events.iter().any(|e| e.contains("1 / 2 / 0 / 0")));
+    assert_eq!(events.len(), if runoff { 8 } else { 6 });
+    if runoff {
+        assert!(
+            events
+                .iter()
+                .any(|e| e.contains("原编号 2/4") && e.contains("票数 1 / 2"))
+        );
+    } else {
+        assert!(events.iter().any(|e| e.contains("1 / 2 / 0 / 0")));
+    }
     let mut bytes = Vec::new();
     orange_sessions::export(&db, 1, &id, &mut bytes).unwrap();
     let exported = String::from_utf8(bytes).unwrap();
@@ -401,8 +454,13 @@ fn exercise_graphics(scenario: Scenario) {
         assert!(!exported.contains(private));
     }
     eprintln!(
-        "Room graphics evidence {}",
-        json!({"inputs":inputs,"counts":[1,2,0,0],"recording_first":true,"start_samples":marks,"first_hidden_sample":through(&off),"events":events.len(),"outputs":outputs,"scene_version_unchanged":true,"redacted":true})
+        "{} {}",
+        if runoff {
+            "Room runoff evidence"
+        } else {
+            "Room graphics evidence"
+        },
+        json!({"inputs":inputs,"counts":counts,"poll":result.card["poll"],"recording_first":true,"start_samples":marks,"first_hidden_sample":through(&off),"events":events.len(),"outputs":outputs,"scene_version_unchanged":true,"redacted":true})
     );
 }
 
@@ -416,6 +474,11 @@ fn room_graphics_recording_only_product_lease_and_simulated_poll() {
 #[ignore = "isolated Windows recording, packaged room worker and FFmpeg"]
 fn room_rehearsal_withdraws_a_simulated_question_on_screen() {
     exercise_graphics(Scenario::Practice);
+}
+#[test]
+#[ignore = "two simulated chat sources, a packaged Windows room and two loopback receivers"]
+fn room_runoff_recounts_both_chats_and_matches_both_canvases() {
+    exercise_graphics(Scenario::Runoff);
 }
 #[test]
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]

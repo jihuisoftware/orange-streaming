@@ -5,7 +5,7 @@ use super::Run;
 use super::{Preview, Result, Sources, Stamp, connection, egui, json, nonce};
 use orange_program::scene::card::{
     Origin,
-    poll::{Board, MAX_VOTERS},
+    poll::{Board, MAX_VOTERS, Next},
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -75,6 +75,7 @@ impl Form {
             sources: selected,
             seconds: self.seconds,
             counts: None,
+            continuation: None,
         })
     }
 }
@@ -310,6 +311,8 @@ impl Round {
 pub(in crate::production::chat) struct Panel {
     form: Form,
     round: Option<Round>,
+    // Retain only the frozen previous totals until the new prompt is visible.
+    previous: Option<Round>,
     review: Option<Review>,
     hiding: Option<String>,
     note: String,
@@ -319,19 +322,36 @@ impl Panel {
     pub(in crate::production::chat) fn reviewing(&self) -> bool {
         self.review.is_some()
     }
-    fn board(&self, sources: &Sources, s: &Value) -> Result<Board> {
+    fn board(&self, sources: &Sources, s: &Value, next: Option<Next>) -> Result<Board> {
         if let Some(round) = &self.round {
             round.verify(sources, s)?;
+            if let Some(kind) = next {
+                if s["card"]["poll_continuations"] != true || round.phase != Phase::Closed {
+                    return Err(CHANGED);
+                }
+                return round.board.next(&round.totals, kind);
+            }
             round.result()
-        } else {
+        } else if next.is_none() {
             self.form.prepare(sources, s)
+        } else {
+            Err(CHANGED)
         }
     }
     fn preview(&mut self, ctx: &egui::Context, sources: &Sources, s: &Value) -> Result<()> {
+        self.prepare_review(ctx, sources, s, None)
+    }
+    fn prepare_review(
+        &mut self,
+        ctx: &egui::Context,
+        sources: &Sources,
+        s: &Value,
+        next: Option<Next>,
+    ) -> Result<()> {
         if s["card"]["poll_version"] != 1 {
             return Err("当前媒体进程不支持投票。");
         }
-        let board = self.board(sources, s)?;
+        let board = self.board(sources, s, next)?;
         self.review = Some(Review {
             preview: Preview::prepare(ctx, Stamp::read(s).ok_or(CHANGED)?, &board.graphic()?)?,
             epochs: epochs(&board, sources, s)?,
@@ -347,10 +367,16 @@ impl Panel {
         send: impl FnOnce(Value) -> bool,
     ) -> Result<()> {
         let review = self.review.take().ok_or("请先预览投票。")?;
+        let next = review
+            .board
+            .continuation
+            .as_ref()
+            .filter(|_| review.board.counts.is_none())
+            .map(|c| c.kind);
         let stamp = &review.preview.stamp;
         if Stamp::read(s).as_ref() != Some(stamp)
             || s["card"]["poll_version"] != 1
-            || self.board(sources, s)? != review.board
+            || self.board(sources, s, next)? != review.board
             || epochs(&review.board, sources, s)? != review.epochs
         {
             return Err(CHANGED);
@@ -363,7 +389,9 @@ impl Panel {
         ) {
             return Err("控制通路忙，请重新核对投票。");
         }
-        if let Some(round) = &mut self.round {
+        if next.is_some() {
+            self.previous = self.round.replace(Round::begin(review, id));
+        } else if let Some(round) = &mut self.round {
             round.id = id;
             round.phase = Phase::Posting(Instant::now());
         } else {
@@ -374,6 +402,7 @@ impl Panel {
     }
     fn cancel(&mut self, sources: &mut Sources, reason: &str) {
         self.review = None;
+        self.previous = None;
         if let Some(round) = self.round.take() {
             round.for_each(sources, |inbox| inbox.end_poll());
             self.hiding = Some(round.id);
@@ -392,7 +421,22 @@ impl Panel {
         } else if let Some(round) = &mut self.round
             && let Err(e) = round.tick(sources, s, &mut send, &mut self.note)
         {
+            // A refused or timed-out successor cannot erase a closed tally.
+            // Source replacement, standby and session loss still invalidate it.
+            let restore = self
+                .previous
+                .take()
+                .filter(|old| old.verify(sources, s).is_ok());
             self.cancel(sources, e);
+            if let Some(old) = restore {
+                self.round = Some(old);
+                self.note = "未确认新一轮上屏。上一轮票数已保留，请重新核对。".into();
+            }
+        } else if self.previous.is_some()
+            && self.round.as_ref().is_some_and(|r| r.phase == Phase::Open)
+        {
+            self.previous = None;
+            self.form.routes.reset_feedback();
         }
         if let Some(review) = &self.review
             && (Stamp::read(s).as_ref() != Some(&review.preview.stamp)

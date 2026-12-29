@@ -1,5 +1,6 @@
 //! Links live only in this editor. Nothing in a ballot or a poll command
 //! can select a scene or start a capture. Only the operator can request it.
+use super::Board;
 use crate::relay::scenes::Editor;
 use eframe::egui;
 use orange_program::scene::{Scene, card::poll::MAX_CHOICES};
@@ -71,22 +72,34 @@ impl Routes {
             }
         });
     }
-    pub(super) fn describe(&self, ui: &mut egui::Ui, choices: &[String]) {
-        for (label, slot) in choices.iter().zip(&self.slots) {
-            if let Some(scene) = slot {
+    pub(super) fn reset_feedback(&mut self) {
+        self.feedback.clear();
+    }
+    fn linked(&self, board: &Board, index: usize) -> Option<&Scene> {
+        self.slots.get(board.original_index(index)?)?.as_ref()
+    }
+    pub(super) fn describe(&self, ui: &mut egui::Ui, board: &Board) {
+        for (i, label) in board.choices.iter().enumerate() {
+            if let Some(scene) = self.linked(board, i) {
                 ui.weak(format!("{label} → {}（仅供手动预览）", name(scene)));
             }
         }
     }
-    pub(super) fn offer(&mut self, ui: &mut egui::Ui, counts: &[u32], editor: &mut Editor) {
+    pub(super) fn offer(
+        &mut self,
+        ui: &mut egui::Ui,
+        board: &Board,
+        counts: &[u32],
+        editor: &mut Editor,
+    ) {
         if !self.slots.iter().any(Option::is_some) {
             return;
         }
         let Some(i) = winner(counts) else {
-            ui.weak("无有效票或最高票并列，请自行选择预览场景。");
+            ui.weak("无有效票或最高票并列，暂不推荐预览场景。");
             return;
         };
-        let Some(scene) = &self.slots[i] else {
+        let Some(scene) = self.linked(board, i) else {
             ui.weak("领先选项未关联场景。");
             return;
         };

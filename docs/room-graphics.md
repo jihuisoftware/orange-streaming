@@ -26,6 +26,8 @@ Follow [Room comments](room-comments.md) to verify the video or channel for each
 
 Choose which connected feeds count toward a poll. Each account contributes its first valid single-digit vote per source. Deletions and bans can change the total before counting closes. The desk waits five seconds after voting ends for messages sent before the cutoff. Losing an included feed cancels the open round. Question and result graphics appear on all programme destinations, including destinations excluded from counting. No chat message is sent back.
 
+After a tie use [a runoff](audience-polls.md#break-a-tie-or-repeat-a-question) to present just the leaders. A repeat restarts all current choices. Both require a new two-layout review and retain the same chat sources. Check the new numbers and ask viewers to vote again.
+
 ## Recovery and privacy
 
 - The [room controller](../apps/desktop/src/relay/comments/graphics.rs) sends session-bound display actions on an ordered queue separate from answer approval. The [media worker](../apps/media-worker/src/cards.rs) checks the scene, standby state, card revision and freshness of the preview. A room resolves slot 2 to `output-2`. The independent studio uses `target-2`. A moderated display requires the original live connection.

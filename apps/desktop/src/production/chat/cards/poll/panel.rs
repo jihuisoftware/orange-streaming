@@ -97,6 +97,21 @@ impl Review {
         ui.strong(&self.preview.spec.title);
         ui.label(&self.preview.spec.text);
         ui.label(format!("显示 {} 秒", self.board.seconds));
+        if let Some(c) = &self.board.continuation {
+            ui.strong(format!(
+                "第 {} 轮{} · 核对选项编号",
+                c.round,
+                c.kind.label()
+            ));
+            for (i, (old, label)) in c.originals.iter().zip(&self.board.choices).enumerate() {
+                ui.label(format!("本轮 {} · {label}（首轮 {old}）", i + 1));
+            }
+            if self.board.counts.is_none() {
+                ui.weak(
+                    "沿用上一轮的评论来源和时长。新问题上屏后从零计票，请观众按本轮编号重新投票。",
+                );
+            }
+        }
         if self.board.sources.is_empty() {
             ui.weak("本次为模拟投票，不接收真实评论。");
         } else {
@@ -147,6 +162,9 @@ impl Round {
     }
 
     fn summary(&mut self, ui: &mut egui::Ui) {
+        if let Some(c) = &self.board.continuation {
+            ui.strong(format!("第 {} 轮{}", c.round, c.kind.label()));
+        }
         ui.strong(&self.board.question);
         let total = self.totals.iter().sum::<u32>();
         let top = self.totals.iter().copied().max().unwrap_or(0);
@@ -217,11 +235,12 @@ impl Panel {
             .show(ui, |ui| {
                 if let Some(review) = &self.review {
                     review.show(ui, s);
-                    self.form.routes.describe(ui, &review.board.choices);
-                    let label = if review.board.counts.is_none() {
-                        "确认上屏并开始投票"
-                    } else {
-                        "确认发布投票结果"
+                    self.form.routes.describe(ui, &review.board);
+                    let label = match (&review.board.counts, &review.board.continuation) {
+                        (Some(_), _) => "确认发布投票结果",
+                        (None, Some(c)) if c.kind == Next::Runoff => "确认上屏并开始加赛",
+                        (None, Some(_)) => "确认上屏并开始重投",
+                        (None, None) => "确认上屏并开始投票",
                     };
                     ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
@@ -234,11 +253,35 @@ impl Panel {
                     });
                 } else {
                     let mut preview = Some("预览投票");
+                    let mut next = None;
                     if let Some(round) = &mut self.round {
                         round.summary(ui);
                         preview = None;
                         if round.phase == Phase::Closed {
-                            self.form.routes.offer(ui, &round.totals, editor);
+                            self.form
+                                .routes
+                                .offer(ui, &round.board, &round.totals, editor);
+                            if s["card"]["poll_continuations"] == true {
+                                let enabled = ready && self.hiding.is_none();
+                                let top = round.totals.iter().copied().max().unwrap_or(0);
+                                let tied = top > 0
+                                    && round.totals.iter().filter(|&&n| n == top).count() > 1;
+                                ui.horizontal_wrapped(|ui| {
+                                    if tied
+                                        && ui
+                                            .add_enabled(enabled, egui::Button::new("预览并列加赛"))
+                                            .clicked()
+                                    {
+                                        next = Some(Next::Runoff);
+                                    }
+                                    if ui
+                                        .add_enabled(enabled, egui::Button::new("预览重新投票"))
+                                        .clicked()
+                                    {
+                                        next = Some(Next::Repeat);
+                                    }
+                                });
+                            }
                             if s["card"]["id"] == round.id {
                                 ui.weak("结果正在显示。如需停止显示，请在直播信息卡中撤下。");
                             } else {
@@ -261,7 +304,11 @@ impl Panel {
                     } else {
                         self.form.show(ui, sources, s, editor);
                     }
-                    if let Some(text) = preview
+                    if let Some(kind) = next {
+                        if let Err(e) = self.prepare_review(ui.ctx(), sources, s, Some(kind)) {
+                            self.note = e.into();
+                        }
+                    } else if let Some(text) = preview
                         && ui
                             .add_enabled(ready && self.hiding.is_none(), egui::Button::new(text))
                             .clicked()

@@ -195,6 +195,7 @@ impl Controller {
         value["room_lease"] = self.room_outputs.into();
         value["deck_version"] = json!(1);
         value["poll_version"] = json!(1);
+        value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
             value["origin"] = json!(c.origin);
