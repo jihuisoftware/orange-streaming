@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Team node maintenance checks (0.2.181 development preview)
+
+[Source b0a16a8](https://github.com/jihuisoftware/orange-streaming/commit/b0a16a82dd01c9bd0c991aacf4e17294702c89fa) · [Operator guide](node-maintenance.md) · [Windows measurements and hashes](evidence/windows-0.2.181-node-maintenance.json)
+
+- An administrator can inspect current shows, pending transfers and the next 24 hours of bookings across team rooms before draining a node. The report proposes distinct logical nodes for planned moves and hides stale recommendations. It cannot move a show or reserve a slot.
+- The desktop and PostgreSQL checks covered two teams sharing a host. The two live shows initially had distinct alternate nodes. Removing transfer support reduced coverage to one show. Removing the required voice left none. The service withheld the other team's room data, rejected the request when the reader lost administrator access and returned 128 of 129 queued entries with the full count. Assignment coverage matched exhaustive search on all 512 three-by-three graphs.
+- With two local playout supervisors, the recommended node took over both loopback outputs. Both receivers decoded the first replacement picture 1,468 ms after the request. With a simulated loss after acknowledgement, the receivers decoded fallback pictures after 4,077 and 4,076 ms. Both replacements started on the frozen silent backup. The original end time was preserved, three generations were accounted for and no claims remained after stop.
+- 1086 default Rust tests, 31 additional local cases and five Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.181-node-maintenance`. Database schema 26 and the beta installer are unchanged. Physical hosts, device bindings, real platforms, sustained runs and native macOS acceptance remain unverified.
+
 ## 2026-12-30 · Timed programme microphone (0.2.181 development preview)
 
 [Source 55c13a6](https://github.com/jihuisoftware/orange-streaming/commit/55c13a612d64ef097da9442e9aec5568f35608f0) · [Operator guide](timed-microphone.md) · [Windows measurements and hashes](evidence/windows-0.2.181-timed-microphone.json)
