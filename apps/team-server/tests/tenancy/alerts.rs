@@ -153,7 +153,22 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             &[&route,&name,&start,&end,&state]).await.unwrap().get::<_,i64>(0)
         }
     };
+    // A v24 database has no watch queue. In v25 and later every inserted
+    // show is already watched, even when the API is offline at failure.
     let past = seed("past", now() - 200, now() - 80, "failed").await;
+    let watched = prior >= 25;
+    if watched {
+        let queued: bool = db
+            .query_one(
+                "SELECT EXISTS(SELECT 1 FROM os_alert_watch WHERE schedule=$1)",
+                &[&past],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert!(queued);
+    }
+    let normal = seed("normal-end", now() - 240, now() - 130, "ended").await;
     let late = seed("late", now() - 20, now() + 165, "queued").await;
     let (_service, api) = start(dsn);
     assert_eq!(
@@ -171,17 +186,25 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             .any(|e| e["show"] == late && e["kind"] == "late_start")
     })
     .await;
-    assert!(entries(&data).iter().all(|e| e["show"] != past));
+    assert!(entries(&data).iter().all(|e| e["show"] != normal));
+    let failures = entries(&data)
+        .iter()
+        .filter(|e| e["show"] == past)
+        .collect::<Vec<_>>();
+    assert_eq!(failures.len(), usize::from(watched));
+    if watched {
+        assert_eq!(failures[0]["kind"], "failed");
+        assert_eq!(failures[0]["resolution"], "ended");
+        ok(c, url, token, ack(failures[0]["id"].as_i64().unwrap())).await;
+    }
     ok(c, url, token, json!({"operation":"stop_booking","id":late})).await;
     let closed = wait(c, url, token, |p| p["active"] == 0).await;
-    assert_eq!(entries(&closed)[0]["resolution"], "ended");
-    ok(
-        c,
-        url,
-        token,
-        ack(entries(&closed)[0]["id"].as_i64().unwrap()),
-    )
-    .await;
+    let closed_late = entries(&closed)
+        .iter()
+        .find(|e| e["show"] == late && e["kind"] == "late_start")
+        .unwrap();
+    assert_eq!(closed_late["resolution"], "ended");
+    ok(c, url, token, ack(closed_late["id"].as_i64().unwrap())).await;
     let other = admin(dsn, "Other");
     let foreign = other["token"].as_str().unwrap();
     let invite = |name, role| json!({"operation":"invite","invite":{"name":name,"role":role}});
@@ -218,7 +241,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     })
     .await;
     let first = output(&live, id).unwrap();
-    let empty = download(c, url, read, past, StatusCode::OK).await;
+    let empty = download(c, url, read, normal, StatusCode::OK).await;
     let empty = scan(empty.as_slice()).unwrap();
     assert_eq!((empty.summary.scope.alerts, empty.pages()), (0, 0));
     assert!(
@@ -679,7 +702,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         .await;
     }
     assert_eq!(pages, 5);
-    assert_eq!(seen.len(), 139);
+    assert_eq!(seen.len(), 139 + usize::from(watched));
     // Within one show, verify seeking across file offsets as well as list
     // pagination. All the seeded intervals lie inside the prior node loss.
     db.execute(
@@ -735,7 +758,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     );
     eprintln!(
         "Team alert evidence {}",
-        json!({"from":prior,"to":orange_program::team::DATABASE_SCHEMA,"healthy_frames":images.len(),"healthy_samples":samples.len(),
+        json!({"from":prior,"to":orange_program::team::DATABASE_SCHEMA,"pending_failure_preserved":watched,"normal_end_quiet":true,"healthy_frames":images.len(),"healthy_samples":samples.len(),
         "healthy_connection_kept":true,"two_occurrences":true,"ack_audits":audits,"first_recovered":true,"second_ended":true,
         "missed":true,"late":true,"service_restarted":true,"another_service":true,"redacted":true,
         "cross_team_refused":true,"viewer_read_only":true,"revoked":true,"pages":pages,"unique_entries":seen.len(),"stale_report_held":true,"seeded_terminal_rows":131,"replacement_seen":true})
