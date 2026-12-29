@@ -8,7 +8,7 @@ The Windows room usage preview adds a per-room comparison to **团队工作台 �
 2. Sort by **含预留费用** to see which rooms account for the largest share of recorded costs and outstanding reservations. **节目时长** ranks programme time and **重试次数** ranks output retries. Equal values are ordered by room ID. Each group contains at most 20 rooms.
 3. Select **只看待核对** to see rooms with partial observations, unmetered shows or rejected checkpoints. Each row still includes the whole month for that room. Live coverage is displayed separately. A missing GPU reading remains unavailable, distinct from a measured zero.
 4. Choose **查看 #… 场次** to read the room's first page of individual shows. Expand a show to review generations and destinations. **返回全部房间** restores the full scope and first page.
-5. Use the existing CSV export for reconciliation. It covers the selected month and scope, independently of the comparison filter and either page position. Sum only the show rows. The recorded cost excludes outstanding reservations. A download is a new snapshot, so compare stable periods or check for further playout activity.
+5. Use the existing CSV export for reconciliation. It covers the selected month and scope, independently of the comparison filter and either page position. Sum the numeric costs on show rows and count unmetered rows separately. Their cost cells are blank. A room with only unmetered history shows no amount in the comparison. Recorded costs exclude outstanding reservations. A download is a new snapshot, so compare stable periods or check for further playout activity.
 
 ## Service behavior
 

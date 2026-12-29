@@ -26,6 +26,13 @@ fn row(ui: &mut egui::Ui, workspace: &Workspace, r: &RoomUsage) -> bool {
                 }
                 inspect = ui.button(format!("查看 #{} 场次", r.room)).clicked();
             });
+            if r.shows > 0 && r.unmetered == r.shows {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "待核对 · 全部场次均为历史未计量，费用和用量不可用。",
+                );
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.strong(format!(
                     "含预留 ¥{}",
@@ -174,6 +181,30 @@ mod tests {
             request["comparison"] = invalid;
             assert!(serde_json::from_value::<Action>(request).is_err());
         }
+    }
+
+    #[test]
+    fn an_entirely_unmetered_room_has_no_numeric_cost_or_usage_label() {
+        let mut r = report();
+        r["by_room"]["items"][0]["unmetered"] = 14.into();
+        let page: RoomPage = serde_json::from_value(r["by_room"].clone()).unwrap();
+        let workspace: Workspace = serde_json::from_value(json!({"id":1,"name":"fixture",
+            "member":{"id":3,"name":"reader","active":true,"role":"viewer"},"rooms":[]}))
+        .unwrap();
+        let ctx = egui::Context::default();
+        let frame = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                row(ui, &workspace, &page.items[0]);
+            });
+        });
+        let mut shown = String::new();
+        for item in frame.shapes {
+            if let egui::Shape::Text(t) = item.shape {
+                shown.push_str(&t.galley.job.text);
+            }
+        }
+        assert!(shown.contains("历史未计量") && shown.contains("查看 #23 场次"));
+        assert!(!shown.contains('¥') && !shown.contains("分钟") && !shown.contains("MiB"));
     }
 
     #[test]

@@ -174,18 +174,23 @@ pub(super) async fn verify(dsn: &str) {
     {
         let row = row.unwrap();
         if row["row_kind"] == "show" {
-            let (count, spent) = by_room
+            let (count, spent, unmetered) = by_room
                 .entry(row["room"].parse::<i64>().unwrap())
-                .or_insert((0_i64, 0_i64));
+                .or_insert((0_i64, 0_i64, 0_i64));
             *count += 1;
-            *spent += row["cost_fen"].parse::<i64>().unwrap();
+            if row["coverage"] == "unmetered" {
+                assert!(row["cost_fen"].is_empty());
+                *unmetered += 1;
+            } else {
+                *spent += row["cost_fen"].parse::<i64>().unwrap();
+            }
         } else {
             assert!(row["cost_fen"].is_empty());
         }
     }
     assert_eq!(by_room.len(), 22);
     for r in page.items.iter().chain(&tail.items) {
-        assert_eq!(by_room[&r.room], (r.shows, r.cost_fen));
+        assert_eq!(by_room[&r.room], (r.shows, r.cost_fen, r.unmetered));
     }
     let mut review = q.clone();
     review["comparison"] = json!({"review_only":true,"order":"retries"});
