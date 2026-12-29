@@ -42,7 +42,7 @@ The [studio](../apps/desktop/src/production/playlist/speech.rs) binds approval t
 The regular suite is `cargo test --workspace --locked`. For the playback fixtures, use a packaged worker, FFmpeg and a local Mandarin voice. Each import uses its own fresh scratch directory. The tests use local recording and loopback only.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.171/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.172/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $cases = @(
     'production::tests::scene_cards::shipped_pet_street',

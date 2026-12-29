@@ -23,6 +23,7 @@ mod masks;
 mod media;
 mod motion;
 mod placement;
+use placement::arrange::{Group, Outcome};
 mod reuse;
 #[cfg(test)]
 pub(crate) use placement::tests::Desk as PlacementDesk;
@@ -57,6 +58,7 @@ pub(crate) struct Editor {
     host: host::Host,
     render_error: Option<&'static str>,
     placement: placement::Tools,
+    arrange: Option<Group>,
     crop: placement::crop::Panel,
     reuse: Option<orange_program::scene::reuse::Selection>,
     motion: motion::Timeline,
@@ -93,6 +95,7 @@ impl Editor {
             host: Default::default(),
             render_error: None,
             placement: Default::default(),
+            arrange: None,
             crop: Default::default(),
             reuse: None,
             masks: Default::default(),
@@ -143,6 +146,7 @@ impl Editor {
         (self.error.is_empty()
             && !self.masks.active()
             && !self.placement.active()
+            && self.arrange.is_none()
             && !self.crop.active()
             && self.reuse.is_none()
             && (self.preview.is_some() || self.deck.current().mask_count() == 0)
@@ -174,6 +178,7 @@ impl Editor {
 
     #[cfg(windows)]
     pub fn stop_preview(&mut self) {
+        self.arrange = None;
         self.board.close();
         self.masks = Default::default();
         self.placement.cancel();
@@ -264,6 +269,7 @@ impl Editor {
     }
 
     fn select_top(&mut self) {
+        self.arrange = None;
         self.motion = motion::Timeline::for_scene(self.deck.current());
         self.masks = Default::default();
         self.layer = self.deck.current().layers.last().map(|l| l.id);
@@ -288,6 +294,7 @@ impl Editor {
         self.saved != self.deck
             || self.masks.active()
             || self.placement.active()
+            || self.arrange.is_some()
             || self.crop.active()
             || self.reuse.is_some()
             || self.media.transferring()
@@ -331,6 +338,39 @@ impl Editor {
             );
         }
         let canvas_before = self.canvas;
+        if let Some(group) = &mut self.arrange {
+            let outcome = if group.matches(self.deck.current(), self.canvas) {
+                group.toolbar(
+                    ui,
+                    &mut self.placement,
+                    self.preview.is_some() && self.render_error.is_none(),
+                )
+            } else {
+                Outcome::Cancel
+            };
+            match outcome {
+                Outcome::Apply | Outcome::Cancel => {
+                    if matches!(outcome, Outcome::Apply) {
+                        let index = self.deck.selected_index();
+                        self.deck.scenes[index] = group.view().clone();
+                    }
+                    self.arrange = None;
+                    self.preview = None;
+                    self.render_error = None;
+                    ui.ctx().request_repaint();
+                    self.save_draft(ui, &before, false, save);
+                    return;
+                }
+                Outcome::Changed => {
+                    self.preview = None;
+                    self.render_error = None;
+                    ui.ctx().request_repaint();
+                }
+                Outcome::Stay => {}
+            }
+            self.preview_scene(ui, &before, canvas_before);
+            return;
+        }
         let mut restoring = false;
         let ready = self.ready().is_some();
         // An offline template can travel without local devices or a matching actor.
@@ -444,6 +484,29 @@ impl Editor {
                     ..Default::default()
                 });
                 self.capture.cancel();
+                ui.ctx().request_repaint();
+            }
+            if ui
+                .add_enabled(
+                    !self.pending()
+                        && !self.media.busy()
+                        && self.error.is_empty()
+                        && self.deck.current().layers.len() >= 2,
+                    egui::Button::new("多选排版"),
+                )
+                .on_hover_text("在当前画幅上移动、缩放、对齐或等距排列多个图层。")
+                .clicked()
+            {
+                self.board.close();
+                self.capture.cancel();
+                self.arrange = Some(Group::new(
+                    self.deck.current(),
+                    self.canvas,
+                    self.motion.clock(),
+                    self.layer,
+                ));
+                self.preview = None;
+                self.render_error = None;
                 ui.ctx().request_repaint();
             }
             let can_add = self.deck.scenes.len() < MAX_SCENES;
@@ -699,9 +762,18 @@ impl Editor {
             ui.ctx().request_repaint();
         }
         self.capture.focus(self.deck.current(), self.layer);
-        let changed = before != self.deck;
+        self.save_draft(ui, &before, restoring, save);
+    }
+    fn save_draft(
+        &mut self,
+        ui: &mut egui::Ui,
+        before: &Deck,
+        restoring: bool,
+        save: impl FnOnce(&Deck) -> Result<(), Box<dyn std::error::Error>>,
+    ) {
+        let changed = before != &self.deck;
         if changed {
-            self.forget_revoked(&before);
+            self.forget_revoked(before);
         }
         let retry = !self.error.is_empty() && ui.button("重试保存场景").clicked();
         if self.deck != self.saved
@@ -919,6 +991,9 @@ impl Editor {
         let scene = &mut self.deck.scenes[i];
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.compare_clean, "对比净版录像");
+            if self.arrange.is_some() {
+                return;
+            }
             if !self.masks.active()
                 && !self.placement.active()
                 && self
@@ -946,10 +1021,13 @@ impl Editor {
                 ui.weak("含净版隐藏图层。普通录像仍显示这些图层。");
             }
         });
-        if !self.crop.active() {
+        if !self.crop.active() && self.arrange.is_none() {
             self.motion.transport(ui, scene);
         }
-        let motion_clock = self.motion.clock();
+        let motion_clock = self
+            .arrange
+            .as_ref()
+            .map_or_else(|| self.motion.clock(), Group::clock);
         let tick = self.start.elapsed().as_millis() as u64 / 40;
         let sample = tick * u64::from(SAMPLE_RATE) / 25;
         self.media
@@ -969,7 +1047,11 @@ impl Editor {
                 .staged(scene)
                 .or_else(|| self.placement.staged(scene, self.canvas, &self.motion));
             let mut mixer = match Compositor::with_pictures(
-                staged.as_ref().unwrap_or(scene),
+                self.arrange
+                    .as_ref()
+                    .map(Group::view)
+                    .or(staged.as_ref())
+                    .unwrap_or(scene),
                 self.canvas,
                 true,
                 self.media.pictures(),
@@ -1097,6 +1179,13 @@ impl Editor {
             ui.add(image)
         };
         let canvas = self.canvas;
+        if let Some(group) = &mut self.arrange {
+            if group.interact(ui, &res, &self.placement) {
+                self.preview = None;
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
         self.masks.retain(scene, canvas, self.layer, ui.ctx());
         if self.crop.active() {
             if self.crop.draw(ui, &res, scene, &p.mixer) {

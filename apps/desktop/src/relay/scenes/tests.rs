@@ -133,6 +133,51 @@ fn room_scene_overview_preserves_versions_until_the_operator_selects_a_layout() 
 }
 
 #[test]
+fn legacy_room_stages_multiple_layers_then_commits_one_revision() {
+    let mut ui = Ui::new();
+    let mut deck = Deck::default();
+    let mut s = Scene::new(2, "Panels".into());
+    for (x, y) in [(100, 110), (350, 270), (700, 540)] {
+        s.add(Input::Solid {
+            rgb: [35, 139, 195],
+        })
+        .unwrap();
+        s.layers.last_mut().unwrap().landscape.bounds = Rect {
+            x,
+            y,
+            w: 100,
+            h: 150,
+        };
+    }
+    deck.scenes[1] = s;
+    deck.selected = 2;
+    ui.store.save_scenes(&mut ui.room, &deck).unwrap();
+    ui.editor = Editor::new(ui.store.scenes().unwrap());
+    let version = ui.room.revision;
+    ui.click("多选排版");
+    ui.click("全选可排版图层");
+    ui.click("靠下");
+    ui.click("水平等距");
+    assert!(ui.editor.pending() && ui.editor.ready().is_none());
+    assert_eq!(ui.store.scenes().unwrap(), deck);
+    assert_eq!(ui.room.revision, version);
+    ui.click("应用排版");
+    assert_eq!(ui.room.revision, version + 1);
+    let saved = ui.store.scenes().unwrap();
+    let got = saved
+        .current()
+        .layers
+        .iter()
+        .map(|l| (l.landscape.bounds.x, l.landscape.bounds.y))
+        .collect::<Vec<_>>();
+    assert_eq!(got, [(100, 540), (400, 540), (700, 540)]);
+    ui.click("撤销");
+    assert_eq!(ui.store.scenes().unwrap(), deck);
+    ui.click("重做");
+    assert_eq!(ui.store.scenes().unwrap(), saved);
+}
+
+#[test]
 fn layer_reuse_legacy_room_saves_with_one_revision() {
     let mut ui = Ui::new();
     ui.click("画中画");

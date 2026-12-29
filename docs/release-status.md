@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.171 交付状态
+# Orange Streaming · 0.2.172 交付状态
 
 2026-12-28 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.172 adds [multi-layer arrangement](layer-arrangement.md) to the studio and Windows room editor. Move and resize a selection, align its members or distribute gaps. Apply the batch as one reversible edit on the chosen canvas. Existing scene formats remain unchanged.
 
 Version 0.2.171 adds a [searchable scene overview](scene-overview.md) to the studio and Windows room editor. Browse both canvas layouts, filter by source and choose a preview with a click or a number shortcut. A separate take still controls the live programme.
 

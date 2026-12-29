@@ -48,7 +48,7 @@ Run `cargo test --workspace --locked` for time parsing, range bounds, layer edit
 
 ```powershell
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.171/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.172/orange-media-worker.exe).Path
 cargo test --workspace --locked --test interop -- media::subtitles:: --ignored --test-threads=1 --nocapture
 ```
 

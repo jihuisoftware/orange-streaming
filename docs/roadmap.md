@@ -320,6 +320,8 @@
 
 **0.2.171** · [Scene overview](scene-overview.md) gives each editor a six-scene page of paired thumbnails. It uses verified local pictures and replaces live sources and videos with placeholders before rendering. Selection uses the normal preview and save path.
 
+**0.2.172** · [Multi-layer editing](layer-arrangement.md) can position a selection as a unit, line up individual layers and distribute gaps on both layouts. The editor stages each change in a temporary scene until the operator applies or cancels it.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

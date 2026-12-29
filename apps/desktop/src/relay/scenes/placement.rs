@@ -1,5 +1,6 @@
 //! Positioning is a preview operation. During a drag the compositor sees a
 //! temporary copy and a release commits at most one rectangle to the deck.
+pub(super) mod arrange;
 pub(crate) mod crop;
 mod geometry;
 mod overlay;
@@ -70,25 +71,7 @@ impl Tools {
         timeline: &Timeline,
     ) -> bool {
         let mut changed = false;
-        ui.checkbox(&mut self.snap, "吸附")
-            .on_hover_text("靠近画布、参考框、其他可见图层的边或中心时吸附。按住 Alt 暂时关闭。");
-        ui.menu_button(
-            if self.margin == 0 {
-                "参考框"
-            } else if self.margin == 50 {
-                "参考框 5%"
-            } else {
-                "参考框 10%"
-            },
-            |ui| {
-                ui.weak("仅在草稿画布显示，各边向内留白");
-                for (v, label) in [(0, "关闭参考框"), (50, "留白 5%"), (100, "留白 10%")] {
-                    if ui.selectable_value(&mut self.margin, v, label).clicked() {
-                        ui.close();
-                    }
-                }
-            },
-        );
+        self.guides_ui(ui);
         let bounds = layer
             .filter(|l| editable(l, canvas, timeline))
             .and_then(|l| timeline.bounds_mut(l, canvas));
@@ -135,13 +118,38 @@ impl Tools {
         changed
     }
 
+    fn guides_ui(&mut self, ui: &mut egui::Ui) {
+        ui.checkbox(&mut self.snap, "吸附")
+            .on_hover_text("靠近画布、参考框、其他可见图层的边或中心时吸附。按住 Alt 暂时关闭。");
+        ui.menu_button(
+            if self.margin == 0 {
+                "参考框"
+            } else if self.margin == 50 {
+                "参考框 5%"
+            } else {
+                "参考框 10%"
+            },
+            |ui| {
+                ui.weak("仅在草稿画布显示，各边向内留白");
+                for (v, label) in [(0, "关闭参考框"), (50, "留白 5%"), (100, "留白 10%")] {
+                    if ui.selectable_value(&mut self.margin, v, label).clicked() {
+                        ui.close();
+                    }
+                }
+            },
+        );
+    }
+
     fn targets(&self, scene: &Scene, id: u32, canvas: Canvas, clock: Clock) -> Vec<Rect> {
+        self.excluding(scene, &[id], canvas, clock)
+    }
+    fn excluding(&self, scene: &Scene, ids: &[u32], canvas: Canvas, clock: Clock) -> Vec<Rect> {
         let mut targets = vec![Rect::FULL];
         if self.margin > 0 {
             targets.push(geometry::frame(self.margin));
         }
         for l in &scene.layers {
-            if l.id == id || !visible(l, canvas) || l.layout(canvas).opacity == 0 {
+            if ids.contains(&l.id) || !visible(l, canvas) || l.layout(canvas).opacity == 0 {
                 continue;
             }
             if let Some(t) = l.motion.get(canvas) {

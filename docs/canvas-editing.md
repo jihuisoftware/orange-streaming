@@ -4,7 +4,7 @@ The studio and Windows room use the same draft editor. In 0.2.148 you can resize
 
 To change which part of a source appears within the layer, use [source cropping](source-cropping.md). Resizing the layer changes its placement on the canvas.
 
-[Copy layers between scenes](layer-reuse.md) to start from an existing arrangement. Each copy can then be positioned independently.
+[Copy layers between scenes](layer-reuse.md) to start from an existing arrangement. Each copy can then be positioned independently. To align several copies, [arrange multiple layers](layer-arrangement.md) and save them as one edit.
 
 ## Place a picture in a corner
 
@@ -37,7 +37,7 @@ Use the workspace root and a fresh disposable profile. The [pointer tests](../ap
 cargo test --locked --workspace
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.171/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.172/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --locked --workspace --bin orange-streaming -- canvas_placement_stays_private_until_a_preloaded_take --ignored --test-threads=1 --nocapture
 ```
