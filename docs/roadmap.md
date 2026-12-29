@@ -332,6 +332,8 @@
 
 **0.2.175** · [Slide transitions](slide-transitions.md) move either the incoming or outgoing scene in four directions. The same motion, shadow and programme clock apply in transition rehearsal, local scene controls and playlists on both canvases.
 
+**0.2.176** · [Switch recording folders at a keyframe](recording-relocation.md) during local recording and simultaneous streaming. The same run retains its audio, canvas, container, reserve and rolling policy. The writer can keep recording to the original directory if the new one fails its initial write.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

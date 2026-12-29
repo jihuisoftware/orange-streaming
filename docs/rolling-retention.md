@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.170 lets a Windows operator keep the current recording segment or an earlier segment still in the rolling window. It works in the independent studio and the Windows room console. A kept MP4 or FLV remains in its original directory, with the same picture and audio. The action never creates a second video file.
 
+After a [folder change](recording-relocation.md), the rolling limit still counts eligible files across the entire recording run, including those in earlier folders. Protect any needed segments before switching.
+
 ## Before recording
 
 Windows keeps all files by default. If you opt into rolling recording, choose the number of recent completed segments to retain. The limit applies to unprotected files. Keeping a file adds to the space required. With a limit of two and three kept segments, allow for five completed files, the active file and any file still being finalized. The preflight estimate cannot predict future keep requests.
@@ -32,7 +34,7 @@ Use a dedicated PowerShell session, local FFmpeg tools and the matching portable
 ```powershell
 cargo test --workspace --locked --lib --bins -- retention::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.175/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.176/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

@@ -34,7 +34,7 @@ Use a fresh Windows PowerShell session and the matching portable directory. The 
 cargo test --locked -p orange-program -- scene::transition
 cargo test --locked -p orange-streaming --bin orange-streaming -- slide_tour_is_versioned transition_rehearsal_preserves new_effects_survive_room
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.175/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.176/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

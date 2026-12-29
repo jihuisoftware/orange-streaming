@@ -290,7 +290,10 @@ impl Recorder {
         let cut = Cut {
             window: job.replay.window.clone(),
             tail: job.tail.clone(),
-            spec: job.spec.clone(),
+            spec: orange_program::recording::Recording {
+                directory: job.directory(),
+                ..job.spec.clone()
+            },
             run: request.run,
             number: saves.count + 1,
             seconds: job.replay.seconds,

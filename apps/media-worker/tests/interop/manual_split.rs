@@ -7,6 +7,11 @@ fn request(part: u32, revision: u64, cancel: bool) -> Value {
         "edit":{"run":1,"part":part,"revision":revision,"cancel":cancel,"keep_recent":null}})
 }
 
+fn move_request(part: u32, revision: u64, folder: &Path) -> Value {
+    json!({"command":"relocate_recording","session_id":ID,
+        "edit":{"split":request(part,revision,false)["edit"],"directory":folder}})
+}
+
 fn ready(addr: &str, part: u32, min_ms: u64) -> Value {
     wait(addr, |s| {
         let r = &s["recording"];
@@ -56,7 +61,19 @@ fn verify_join(files: &[PathBuf], network: &Path, track: &str) -> Value {
 #[test]
 #[ignore = "loopback RTMP input with a controlled three-second GOP and FFmpeg"]
 fn external_split_waits_for_the_actual_upstream_keyframe() {
+    external(false)
+}
+
+#[test]
+#[ignore = "isolated RTMP source with a three-second GOP and FFmpeg"]
+fn external_directory_change_waits_for_the_next_upstream_keyframe() {
+    external(true)
+}
+
+fn external(relocate: bool) {
     let dir = tempfile::tempdir().unwrap();
+    let new_dir = dir.path().join("external-next");
+    std::fs::create_dir(&new_dir).unwrap();
     let input = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -111,7 +128,12 @@ fn external_split_waits_for_the_actual_upstream_keyframe() {
         s["recording"]["split"]["ready"] == true
             && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 400
     });
-    assert_eq!(command(&addr, request(1, 0, false))["split_revision"], 1);
+    let edit = if relocate {
+        move_request(1, 0, &new_dir)
+    } else {
+        request(1, 0, false)
+    };
+    assert_eq!(command(&addr, edit)["split_revision"], 1);
     let waiting = wait(&addr, |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1600
     });
@@ -134,8 +156,23 @@ fn external_split_waits_for_the_actual_upstream_keyframe() {
         })
         .collect::<Vec<_>>();
     assert_eq!(frames, [75, 35]);
+    if relocate {
+        assert_eq!(
+            Path::new(&record.recordings[0].path).parent(),
+            Some(dir.path())
+        );
+        assert_eq!(
+            Path::new(&record.recordings[1].path).parent(),
+            Some(new_dir.as_path())
+        );
+    }
     eprintln!(
-        "External split evidence {}",
+        "{} {}",
+        if relocate {
+            "External move evidence"
+        } else {
+            "External split evidence"
+        },
         json!({"version":env!("CARGO_PKG_VERSION"),"frames":frames,"fps":25,"still_waiting_ms":waiting["recording"]["duration_ms"]})
     );
 }
@@ -143,9 +180,28 @@ fn external_split_waits_for_the_actual_upstream_keyframe() {
 #[test]
 #[ignore = "packaged worker with loopback RTMP and FFmpeg"]
 fn manual_split_preserves_stream_packets_and_bookmarks() {
+    exercise(false);
+}
+
+#[test]
+#[ignore = "packaged worker, disposable recording directories, loopback RTMP and FFmpeg"]
+fn directory_change_preserves_stream_packets_and_bookmarks() {
+    exercise(true);
+}
+
+fn exercise(relocate: bool) {
     for (container, fps) in [("flv", 25), ("mp4", 30)] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
+        let target = root.join("private-next-folder");
+        std::fs::create_dir(&target).unwrap();
+        let boundary = |rev| {
+            if relocate {
+                move_request(1, rev, &target)
+            } else {
+                request(1, rev, false)
+            }
+        };
         let server = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -163,12 +219,12 @@ fn manual_split_preserves_stream_packets_and_bookmarks() {
         let initial = ready(&addr, 1, 300);
         let conn = &initial["destinations"][0]["connection"];
         let epoch = &initial["recording"]["monitor_epoch"];
-        let mut stale = request(1, 0, false);
+        let mut stale = boundary(0);
         stale["session_id"] = "wrong".into();
         assert_eq!(admin(&addr, stale)["error"], "stale session");
-        assert_eq!(command(&addr, request(1, 0, false))["split_revision"], 1);
+        assert_eq!(command(&addr, boundary(0))["split_revision"], 1);
         assert_eq!(command(&addr, request(1, 1, true))["split_revision"], 2);
-        assert!(admin(&addr, request(1, 0, false))["error"].is_string());
+        assert!(admin(&addr, boundary(0))["error"].is_string());
         let mut marks = vec![];
         for part in 1..=2u32 {
             let s = ready(&addr, part, if part == 1 { 2250 } else { 340 });
@@ -176,11 +232,13 @@ fn manual_split_preserves_stream_packets_and_bookmarks() {
             let at = super::super::bookmarks::mark(&addr, part - 1, 1, part, "highlight");
             marks.push(at);
             let rev = u64::from(part) + 1;
-            assert_eq!(
-                command(&addr, request(part, rev, false))["split_revision"],
-                rev + 1
-            );
-            assert!(admin(&addr, request(part, rev, false))["error"].is_string());
+            let edit = if part == 1 {
+                boundary(rev)
+            } else {
+                request(part, rev, false)
+            };
+            assert_eq!(command(&addr, edit.clone())["split_revision"], rev + 1);
+            assert!(admin(&addr, edit)["error"].is_string());
             let next = ready(&addr, part + 1, 120);
             assert_eq!(next["recording"]["split"]["phase"], "complete");
             assert_eq!(next["recording"]["split"]["from_part"], part);
@@ -209,14 +267,39 @@ fn manual_split_preserves_stream_packets_and_bookmarks() {
                 .filter(|r| r.2 == "recording" && r.3 == event)
                 .count()
         };
-        assert_eq!(count("recording_split_requested"), 3);
+        if relocate {
+            assert_eq!(count("recording_move_requested"), 2);
+            assert_eq!(count("recording_move_complete"), 1);
+            let mut raw = Vec::new();
+            orange_sessions::export(&root.join(crate::WORKER_PROFILE), 1, ID, &mut raw).unwrap();
+            assert!(
+                !String::from_utf8(raw)
+                    .unwrap()
+                    .contains("private-next-folder")
+            );
+        }
+        assert_eq!(
+            count("recording_split_requested"),
+            if relocate { 1 } else { 3 }
+        );
         assert_eq!(count("recording_split_cancelled"), 1);
-        assert_eq!(count("recording_split_complete"), 2);
+        assert_eq!(
+            count("recording_split_complete"),
+            if relocate { 1 } else { 2 }
+        );
         let mut files = vec![];
         let mut summaries = vec![];
         for (i, r) in record.recordings.iter().enumerate() {
             assert!(r.complete && !r.expired);
             let path = PathBuf::from(&r.path);
+            assert_eq!(
+                path.parent(),
+                Some(if relocate && i > 0 {
+                    target.as_path()
+                } else {
+                    root
+                })
+            );
             if let Some(&expected) = marks.get(i) {
                 let mark = record
                     .recording_marks
@@ -245,10 +328,15 @@ fn manual_split_preserves_stream_packets_and_bookmarks() {
         let video = verify_join(&files, &network, "v");
         let audio = verify_join(&files, &network, "a");
         eprintln!(
-            "Manual split evidence {}",
+            "{} {}",
+            if relocate {
+                "Directory change evidence"
+            } else {
+                "Manual split evidence"
+            },
             json!({"version":env!("CARGO_PKG_VERSION"),"container":container,"fps":fps,"parts":summaries,
             "aac_intervals_ms":gaps,"network_frames":live["frames"],"video":video,"audio":audio,"marks_ms":marks,
-            "cancellation":true,"stale_denied":true,"connection_kept":true,"monitor_epoch_kept":true,"complete":2,"runs":1})
+            "directory_changed":relocate,"cancellation":true,"stale_denied":true,"connection_kept":true,"monitor_epoch_kept":true,"complete":2,"runs":1})
         );
     }
 }

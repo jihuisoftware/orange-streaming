@@ -13,6 +13,7 @@ enum Mode {
 
 pub(super) struct Panel {
     marks: crate::history::marks::Live,
+    record_move: crate::production::record_move::Panel,
     instant: crate::history::instant::Live,
     reserve_mib: u32,
     clean: bool,
@@ -28,6 +29,7 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             marks: Default::default(),
+            record_move: Default::default(),
             instant: Default::default(),
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
             clean: false,
@@ -277,6 +279,16 @@ impl Panel {
             ) {
                 action = Some(Action::SplitRecording(edit));
             }
+            if let Some(edit) = self.record_move.show(
+                ui,
+                s.session_id.as_deref(),
+                r,
+                !busy
+                    && action.is_none()
+                    && s.received.elapsed() < std::time::Duration::from_secs(3),
+            ) {
+                action = Some(Action::RelocateRecording(edit));
+            }
             if let Some(mark) = self.marks.show(
                 ui,
                 s.session_id.as_deref(),
@@ -483,6 +495,16 @@ mod tests {
     #[test]
     #[ignore = "packaged Windows worker and two local FFmpeg receivers"]
     fn windows_room_splits_only_the_recorder_and_rejects_a_stale_click() {
+        exercise_split(false);
+    }
+
+    #[test]
+    #[ignore = "packaged Windows worker, two local receivers and a disposable second directory"]
+    fn windows_room_changes_directory_while_both_outputs_continue() {
+        exercise_split(true);
+    }
+
+    fn exercise_split(relocate: bool) {
         use crate::{
             production::tests::{finish, path},
             relay::{
@@ -491,7 +513,8 @@ mod tests {
             },
         };
         use std::{fs, path::Path, process::Command};
-        let dir = path("ORANGE_OUTPUT_TEST_HOME").join("room-split");
+        let dir =
+            path("ORANGE_OUTPUT_TEST_HOME").join(if relocate { "room-move" } else { "room-split" });
         fs::create_dir(&dir).unwrap();
         let manager = manager();
         let mut scene = Scene::new(1, "Local split check".into());
@@ -502,7 +525,19 @@ mod tests {
         assert!(before.recording["split"]["ready"] == true);
         let ctx = egui::Context::default();
         let mut panel = Panel::default();
-        let Some(Action::SplitRecording(request)) = click("新建录像分段", |events| {
+        let target = dir.join("next-folder");
+        let label = if relocate {
+            fs::create_dir(&target).unwrap();
+            panel.record_move.select(
+                before.session_id.as_deref(),
+                &before.recording,
+                target.clone(),
+            );
+            "确认换目录续录"
+        } else {
+            "新建录像分段"
+        };
+        let Some(request) = click(label, |events| {
             let mut choice = None;
             let frame = ctx.run(
                 egui::RawInput {
@@ -523,7 +558,12 @@ mod tests {
         }) else {
             panic!("missing room split action")
         };
-        run.send(Action::SplitRecording(request)).unwrap();
+        let stale = match &request {
+            Action::SplitRecording(v) if !relocate => Action::SplitRecording(*v),
+            Action::RelocateRecording(v) if relocate => Action::RelocateRecording(v.clone()),
+            _ => panic!("unexpected recording action"),
+        };
+        run.send(request).unwrap();
         let after = run.wait(|s| {
             assert_ne!(s.recording["state"], "failed");
             s.recording["split"]["phase"] == "complete"
@@ -537,7 +577,13 @@ mod tests {
             before.recording["monitor_epoch"],
             after.recording["monitor_epoch"]
         );
-        assert!(run.send(Action::SplitRecording(request)).is_err());
+        assert!(run.send(stale).is_err());
+        if relocate {
+            assert_eq!(
+                Path::new(after.recording["path"].as_str().unwrap()).parent(),
+                Some(target.as_path())
+            );
+        }
         let final_view = run.snapshot();
         assert_eq!(final_view.destinations.len(), 2);
         for output in &before.destinations {
@@ -592,7 +638,12 @@ mod tests {
         assert!(parts.iter().all(|&n| n >= 20));
         assert!(streams.iter().all(|&n| n >= 40));
         eprintln!(
-            "Room split evidence {}",
+            "{} {}",
+            if relocate {
+                "Room move evidence"
+            } else {
+                "Room split evidence"
+            },
             serde_json::json!({"version":env!("CARGO_PKG_VERSION"),
             "parts":parts,"streams":streams,"connections_kept":true,"stale_refused":true,"single_run":true,"pointer":true})
         );

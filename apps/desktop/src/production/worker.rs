@@ -183,6 +183,9 @@ impl Connection {
                 Some("recording part unavailable" | "invalid recording part") => {
                     "该分段已保留或已进入清理，请刷新录像列表"
                 }
+                Some("recording directory unavailable") => {
+                    "续录目录不可用，请检查正在收尾的录像和新目录。"
+                }
                 Some("recording split changed" | "recording split unavailable") => {
                     "分段状态已变化，请核对当前录像文件"
                 }

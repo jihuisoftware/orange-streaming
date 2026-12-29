@@ -87,6 +87,7 @@ enum Action {
     PauseRecording(bool, Option<u64>),
     KeepRecordingPart(orange_program::recording::retention::Keep),
     SplitRecording(orange_program::recording::split::Request),
+    RelocateRecording(orange_program::recording::split::Relocate),
     StopRecording(Option<u64>),
     MarkRecording(orange_sessions::marks::Request),
     InstantReplay(orange_sessions::clips::Request),
@@ -325,6 +326,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "recording part unavailable" | "invalid recording part" => {
                 "该分段已保留或已进入清理，请刷新录像列表"
             }
+            "recording directory unavailable" => "续录目录不可用，请检查正在收尾的录像和新目录。",
             "recording split changed" | "recording split unavailable" => {
                 "分段状态已变化，请核对当前录像文件"
             }
@@ -601,6 +603,7 @@ impl Manager {
             Action::StopRecording(_) => json!({"command":"stop_recording"}),
             Action::KeepRecordingPart(edit) => json!({"command":"keep_recording_part","edit":edit}),
             Action::SplitRecording(edit) => json!({"command":"split_recording","edit":edit}),
+            Action::RelocateRecording(edit) => json!({"command":"relocate_recording","edit":edit}),
             Action::MarkRecording(mark) => json!({"command":"mark_recording","mark":mark}),
             Action::InstantReplay(edit) => json!({"command":"instant_replay","edit":edit}),
             Action::TakeScene(version, scene, transition) => {

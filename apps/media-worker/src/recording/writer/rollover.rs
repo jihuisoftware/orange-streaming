@@ -66,7 +66,7 @@ fn exercise(
     }
     drop(tx);
     assert_eq!(
-        run_with_space(&spec, &shared, &rx, || Some(128 * 1024 * 1024))
+        run_with_space(&spec, &shared, &rx, |_| Some(128 * 1024 * 1024))
             .unwrap_err()
             .code,
         expected
@@ -87,6 +87,85 @@ fn assert_complete(path: &std::path::Path, audio: u64) {
     let info = recovery::inspect(path).unwrap();
     assert!(info.indexed && info.discarded() == 0);
     assert_eq!((info.frames, info.audio_packets), (1, audio));
+}
+
+#[test]
+fn relocation_respects_new_reserve_and_rechecks_the_active_volume() {
+    for allow in [false, true] {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let spec = Recording {
+            clean: false,
+            reserve_mib: 64,
+            keep_recent: None,
+            container: Container::Mp4,
+            directory: a.path().into(),
+            canvas: None,
+            segment_seconds: 60,
+        };
+        let shared = Shared::default();
+        {
+            let mut p = shared.progress.lock().unwrap();
+            p.move_target = Some(b.path().into());
+            p.split.phase = Phase::Queued;
+            p.split.from_part = 1;
+        }
+        let mut boundary = frame(400);
+        let Item::Media(_, _, part) = &mut boundary else {
+            unreachable!()
+        };
+        *part = Some(1);
+        let (tx, rx) = std::sync::mpsc::channel();
+        for packet in [
+            frame(0),
+            audio(21),
+            boundary,
+            audio(421),
+            frame(1800),
+            audio(1821),
+        ] {
+            shared
+                .queued_bytes
+                .fetch_add(packet.size(), Ordering::Relaxed);
+            shared.queued_packets.fetch_add(1, Ordering::Relaxed);
+            tx.send(packet).unwrap();
+        }
+        drop(tx);
+        let mut checks = Vec::new();
+        run_with_space(&spec, &shared, &rx, |dir| {
+            checks.push(dir.to_owned());
+            Some(if dir == b.path() && !allow {
+                32 * 1024 * 1024
+            } else {
+                128 * 1024 * 1024
+            })
+        })
+        .unwrap();
+        assert_eq!(
+            checks,
+            [a.path(), b.path(), if allow { b.path() } else { a.path() }]
+        );
+        let p = shared.progress.lock().unwrap();
+        assert!(p.failure.is_none());
+        if allow {
+            assert_eq!(p.split.phase, Phase::Complete);
+            assert_eq!(p.parts, 2);
+        } else {
+            assert_eq!(p.split.phase, Phase::Refused);
+            assert_eq!(p.move_fault, Some(Fault::Reserve));
+            assert_eq!(p.parts, 1);
+            assert_eq!(std::fs::read_dir(b.path()).unwrap().count(), 0);
+        }
+        let mut frames = 0;
+        for dir in [&a, &b] {
+            for path in std::fs::read_dir(dir.path()).unwrap() {
+                let info = recovery::inspect(&path.unwrap().path()).unwrap();
+                assert!(info.indexed);
+                frames += info.frames;
+            }
+        }
+        assert_eq!(frames, 3);
+    }
 }
 
 #[test]

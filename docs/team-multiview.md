@@ -27,7 +27,7 @@ Use the repository root and a new PowerShell session. The test launches a dispos
 cargo test --locked --workspace -q -- multiview:: team::wall::
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.175/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.176/orange-team-server.exe).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $build = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Desktop test build failed' }

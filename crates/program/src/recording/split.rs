@@ -13,6 +13,15 @@ pub struct Request {
     pub keep_recent: Option<u16>,
 }
 
+/// A directory change is one split. The active recording supplies all
+/// format, view, timing, reserve and retention settings.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Relocate {
+    pub split: Request,
+    pub directory: std::path::PathBuf,
+}
+
 #[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
@@ -24,6 +33,7 @@ pub enum Phase {
     Complete,
     Cancelled,
     Superseded,
+    Refused,
     Failed,
 }
 

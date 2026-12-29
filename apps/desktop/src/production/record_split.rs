@@ -28,11 +28,12 @@ pub(crate) fn show(
         cancel: status.phase == Phase::Waiting,
         keep_recent,
     };
+    let moving = rec["relocation"]["requested"] == true;
     ui.push_id(("split", session, run, part, status.revision), |ui| {
         ui.horizontal_wrapped(|ui| {
             match status.phase {
                 Phase::Waiting => {
-                    ui.label("等待下一个关键帧分段，当前文件仍在写入");
+                    ui.label(if moving {"等待关键帧换目录，当前文件仍在写入"}else{"等待下一个关键帧分段，当前文件仍在写入"});
                     return ui
                         .add_enabled(enabled, egui::Button::new("取消分段"))
                         .clicked()
@@ -40,14 +41,20 @@ pub(crate) fn show(
                 }
                 Phase::Queued | Phase::Sealing => {
                     ui.spinner();
-                    ui.label("正在切换录像文件并保存上一段");
+                    ui.label(if moving {"正在更换目录并保存上一段"}else{"正在切换录像文件并保存上一段"});
                     return None;
                 }
                 Phase::Complete if status.from_part.checked_add(1) == Some(part) => {
+                    if moving {ui.strong("已换目录续录");}
                     ui.weak(format!("已保存第 {} 段", status.from_part));
                 }
                 Phase::Superseded => {
-                    ui.weak("录像已自动分段");
+                    ui.weak(if moving {"已自动分段，未更换目录，请重新选择。"}else{"录像已自动分段"});
+                }
+                Phase::Refused => {
+                    let reason=serde_json::from_value::<orange_program::recording::Fault>(rec["relocation"]["fault"].clone())
+                        .map(|fault|fault.label()).unwrap_or("请核对新目录的空间和权限");
+                    ui.colored_label(ui.visuals().warn_fg_color,format!("仍在原目录录制。新目录切换失败 · {reason}"));
                 }
                 Phase::Cancelled if status.from_part == part => {
                     ui.weak("已取消分段");

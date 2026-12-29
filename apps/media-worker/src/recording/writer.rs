@@ -120,19 +120,50 @@ impl Part {
             });
         }
     }
-    fn write(&mut self, buf: &[u8], spec: &Recording, shared: &Shared) -> Result<()> {
+    fn encode(&mut self, kind: u8, elapsed: u32, payload: &[u8], buf: &mut Vec<u8>) -> Result<()> {
+        if let Some(mux) = self.mux.as_mut() {
+            mux.packet(kind, elapsed, payload, buf)?;
+        } else {
+            tag(buf, kind, elapsed, payload);
+        }
+        Ok(())
+    }
+    fn store(&mut self, buf: &[u8], _shared: &Shared) -> Result<()> {
         #[cfg(test)]
-        let written = shared.injection.write(shared, &mut self.file, buf);
+        let written = _shared.injection.write(_shared, &mut self.file, buf);
         #[cfg(not(test))]
         let written = std::io::Write::write_all(&mut self.file, buf);
         if let Err(e) = written {
             let _ = self.file.set_len(self.bytes);
-            self.journal(shared, spec, false);
-            shared.progress.lock().unwrap().writing = false;
             return Err(Issue::io(e, Fault::Write));
         }
         self.bytes += buf.len() as u64;
         Ok(())
+    }
+    fn write(&mut self, buf: &[u8], spec: &Recording, shared: &Shared) -> Result<()> {
+        self.store(buf, shared).inspect_err(|_| {
+            self.journal(shared, spec, false);
+            shared.progress.lock().unwrap().writing = false;
+        })
+    }
+    /// Commit the candidate's headers and first keyframe before replacing
+    /// the old part. A failed destination must not consume that keyframe.
+    fn relocate(
+        spec: &Recording,
+        shared: &Shared,
+        ts: u32,
+        headers: &Headers,
+        sequence: u32,
+        payload: &[u8],
+        buf: &mut Vec<u8>,
+    ) -> Result<Self> {
+        let mut next = Self::open(spec, ts, headers, sequence, buf)?;
+        next.encode(9, 0, payload, buf)
+            .and_then(|_| next.store(buf, shared))
+            .inspect_err(|_| {
+                next.journal(shared, spec, false);
+            })?;
+        Ok(next)
     }
     fn finish_previous(
         self,
@@ -142,10 +173,16 @@ impl Part {
     ) -> Result<()> {
         self.finish(spec, shared, retained)?;
         let mut p = shared.progress.lock().unwrap();
+        p.draining_directory = None;
         if p.split.phase == Phase::Sealing {
             p.split.phase = Phase::Complete;
+            let moved = p.move_target.is_some();
             drop(p);
-            shared.event("recording_split_complete");
+            shared.event(if moved {
+                "recording_move_complete"
+            } else {
+                "recording_split_complete"
+            });
         }
         Ok(())
     }
@@ -240,8 +277,24 @@ fn expire(_: &File) -> io::Result<()> {
 
 use orange_sessions::storage::available;
 
+// Validate the destination at the actual boundary. A successful earlier
+// desktop probe cannot guarantee the folder or space is still available.
+fn destination_space(
+    current: &Recording,
+    candidate: &Recording,
+    space: &mut impl FnMut(&std::path::Path) -> Option<u64>,
+) -> Result<Option<u64>> {
+    let canonical = |p: &std::path::Path| p.canonicalize().map_err(|_| Fault::Directory);
+    if canonical(&candidate.directory)? == canonical(&current.directory)? {
+        return Err(Fault::Directory.into());
+    }
+    let free = space(&candidate.directory);
+    candidate.check_space(free)?;
+    Ok(free)
+}
+
 pub(super) fn run(spec: &Recording, shared: &Shared, rx: &Receiver<Item>) -> Result<()> {
-    run_with_space(spec, shared, rx, || available(&spec.directory))
+    run_with_space(spec, shared, rx, available)
 }
 
 #[derive(Default)]
@@ -257,13 +310,13 @@ fn run_with_space(
     spec: &Recording,
     shared: &Shared,
     rx: &Receiver<Item>,
-    space: impl FnMut() -> Option<u64>,
+    space: impl FnMut(&std::path::Path) -> Option<u64>,
 ) -> Result<()> {
     if !spec.directory.is_dir() {
         return Err(Fault::Directory.into());
     }
     let mut segments = Segments::default();
-    let mut result = write_packets(spec, shared, rx, space, &mut segments);
+    let mut result = write_packets(&mut spec.clone(), shared, rx, space, &mut segments);
     let _work = shared.begin_write();
     shared.progress.lock().unwrap().writing = false;
     // Disable expiration before closing any surviving segment. Preserve the
@@ -287,10 +340,10 @@ fn run_with_space(
 }
 
 fn write_packets(
-    spec: &Recording,
+    spec: &mut Recording,
     shared: &Shared,
     rx: &Receiver<Item>,
-    mut space: impl FnMut() -> Option<u64>,
+    mut space: impl FnMut(&std::path::Path) -> Option<u64>,
     segments: &mut Segments,
 ) -> Result<()> {
     let Segments {
@@ -356,7 +409,7 @@ fn write_packets(
             || since_check >= 4 * 1024 * 1024
         {
             checked_at = std::time::Instant::now();
-            let free = space();
+            let free = space(&spec.directory);
             #[cfg(test)]
             let free = shared.injection.free(shared, free);
             shared.progress.lock().unwrap().free_bytes = free;
@@ -365,23 +418,79 @@ fn write_packets(
             since_check = 0;
         }
         buf.clear();
-        let manual = split == Some(sequence) && part.is_some();
+        let mut manual = split == Some(sequence) && part.is_some();
+        let mut moved = false;
         if let Some(h) = headers
             && h.audio.is_some()
             && h.video.is_some()
-            && part.as_ref().is_none_or(|p| {
-                manual
-                    || ts.wrapping_sub(p.origin) >= spec.segment_seconds * 1000
+        {
+            let automatic = part.as_ref().is_none_or(|p| {
+                ts.wrapping_sub(p.origin) >= spec.segment_seconds * 1000
                     || p.config.video != h.video
                     || p.config.audio != h.audio
-            })
-        {
-            if let Some(old) = draining.take() {
-                old.finish_previous(spec, shared, retained)?;
+            });
+            if manual || automatic {
+                if let Some(old) = draining.take() {
+                    old.finish_previous(spec, shared, retained)?;
+                }
+                let target = if manual {
+                    shared.progress.lock().unwrap().move_target.clone()
+                } else {
+                    None
+                };
+                if let Some(directory) = target {
+                    let candidate = Recording {
+                        directory,
+                        ..spec.clone()
+                    };
+                    let prepared =
+                        destination_space(spec, &candidate, &mut space).and_then(|free| {
+                            Part::relocate(
+                                &candidate,
+                                shared,
+                                ts,
+                                &h,
+                                sequence + 1,
+                                &payload,
+                                &mut buf,
+                            )
+                            .map(|first| (first, free))
+                        });
+                    match prepared {
+                        Ok((next, free)) => {
+                            moved = true;
+                            let mut p = shared.progress.lock().unwrap();
+                            p.draining_directory = Some(spec.directory.clone());
+                            p.free_bytes = free;
+                            drop(p);
+                            *spec = candidate;
+                            *draining = part.replace(next);
+                            sequence += 1;
+                            last_check = Some(ts);
+                            checked_at = std::time::Instant::now();
+                            since_check = 0;
+                        }
+                        Err(issue) => {
+                            manual = false;
+                            buf.clear();
+                            let mut p = shared.progress.lock().unwrap();
+                            if p.split.phase == Phase::Queued {
+                                p.split.phase = Phase::Refused;
+                                p.move_fault = Some(issue.code);
+                                drop(p);
+                                shared.event("recording_move_refused");
+                            }
+                        }
+                    }
+                }
+                // A refused relocation still honours rotation due to the clock
+                // or codec configuration on the original volume.
+                if !moved && (manual || automatic) {
+                    sequence += 1;
+                    let next = Part::open(spec, ts, &h, sequence, &mut buf)?;
+                    *draining = part.replace(next);
+                }
             }
-            sequence += 1;
-            let next = Part::open(spec, ts, &h, sequence, &mut buf)?;
-            *draining = part.replace(next);
         }
         let Some(active) = part.as_ref() else {
             continue;
@@ -400,21 +509,19 @@ fn write_packets(
         if (elapsed as i32) < 0 {
             continue;
         }
-        if let Some(mux) = current.mux.as_mut() {
-            if let Err(e) = mux.packet(kind, elapsed, &payload, &mut buf) {
+        let first = moved || current.bytes == 0;
+        if !moved {
+            if let Err(e) = current.encode(kind, elapsed, &payload, &mut buf) {
                 current.journal(shared, spec, false);
                 // A failed mux or partial write must never be finalized as
                 // a complete recording, even if its sibling is recoverable.
                 slot.take();
-                return Err(e.into());
+                return Err(e);
             }
-        } else {
-            tag(&mut buf, kind, elapsed, &payload);
-        }
-        let first = current.bytes == 0;
-        if let Err(issue) = current.write(&buf, spec, shared) {
-            slot.take();
-            return Err(issue);
+            if let Err(issue) = current.write(&buf, spec, shared) {
+                slot.take();
+                return Err(issue);
+            }
         }
         current.has_audio |= kind == 8;
         since_check += buf.len();
@@ -520,7 +627,7 @@ mod tests {
         drop(tx);
         let mut checks = [100_000_000, 0].into_iter();
         assert_eq!(
-            run_with_space(&spec, &shared, &rx, || checks.next())
+            run_with_space(&spec, &shared, &rx, |_| checks.next())
                 .unwrap_err()
                 .code,
             Fault::Reserve

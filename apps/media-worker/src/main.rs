@@ -159,6 +159,9 @@ enum Command {
     KeepRecordingPart {
         edit: orange_program::recording::retention::Keep,
     },
+    RelocateRecording {
+        edit: orange_program::recording::split::Relocate,
+    },
     SplitRecording {
         edit: orange_program::recording::split::Request,
     },
@@ -848,6 +851,10 @@ fn control(
         Command::KeepRecordingPart { edit } => match room.recorder.keep(edit) {
             Ok(()) => serde_json::json!({"kept_part":edit.part}),
             Err(error) => serde_json::json!({"error":error}),
+        },
+        Command::RelocateRecording { edit } => match room.recorder.relocate(edit) {
+            Ok(revision) => serde_json::json!({"split_revision":revision}),
+            Err(e) => serde_json::json!({"error":e}),
         },
         Command::SplitRecording { edit } => match room.recorder.split(edit) {
             Ok(revision) => serde_json::json!({"split_revision":revision}),

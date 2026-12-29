@@ -28,6 +28,16 @@ fn complete(addr: &str, number: u64) -> Value {
 #[test]
 #[ignore = "Packaged workers, local RTMP receiver and FFmpeg. Uses a fresh temporary recording profile."]
 fn instant_replays_span_recording_splits_and_keep_recording_audio_private() {
+    exercise(false)
+}
+
+#[test]
+#[ignore = "packaged worker, isolated storage, encoded replay and local receiver"]
+fn instant_replay_tracks_a_directory_change_without_resetting_the_buffer() {
+    exercise(true)
+}
+
+fn exercise(relocate: bool) {
     let dir = tempfile::tempdir().unwrap();
     let root = std::env::var_os("ORANGE_TEST_REPLAY_DIR")
         .map(PathBuf::from)
@@ -87,6 +97,22 @@ fn instant_replays_span_recording_splits_and_keep_recording_audio_private() {
         assert_eq!(admin(&addr, bad)["error"], "stale session");
         apply(&addr, arm.clone());
         assert_eq!(admin(&addr, arm)["error"], "replay changed");
+        let new_dir = path.join("replay-destination");
+        if relocate {
+            std::fs::create_dir(&new_dir).unwrap();
+            let before = wait(&addr, |s| s["recording"]["split"]["ready"] == true);
+            let r = &before["recording"];
+            let change = json!({"command":"relocate_recording","session_id":ID,
+                "edit":{"directory":new_dir,"split":{"run":r["run"],"part":r["parts"],"revision":r["split"]["revision"],
+                "keep_recent":r["keep_recent"],"cancel":false}}});
+            assert_eq!(admin(&addr, change)["split_revision"], 1);
+            let moved = wait(&addr, |s| s["recording"]["split"]["phase"] == "complete");
+            assert_eq!(
+                moved["recording"]["replay"]["revision"],
+                r["replay"]["revision"]
+            );
+            assert_eq!(moved["recording"]["replay"]["seconds"], 10);
+        }
         let threshold = if fps == 25 { 11700 } else { 6900 };
         let ready = wait(&addr, |s| {
             s["recording"]["duration_ms"].as_u64().unwrap_or(0) > threshold
@@ -177,6 +203,9 @@ fn instant_replays_span_recording_splits_and_keep_recording_audio_private() {
         for c in history.saved_clips.iter().rev() {
             let file = Path::new(&c.path);
             assert!(file.starts_with(&path));
+            if relocate {
+                assert_eq!(file.parent(), Some(new_dir.as_path()));
+            }
             let info = recovery::inspect(file).unwrap();
             assert!(info.indexed && info.discarded() == 0);
             assert_eq!(info.file_bytes, c.bytes);
@@ -240,7 +269,12 @@ fn instant_replays_span_recording_splits_and_keep_recording_audio_private() {
         }
         assert!(public_windows > 25);
         eprintln!(
-            "Instant replay evidence {}",
+            "{} {}",
+            if relocate {
+                "Replay move evidence"
+            } else {
+                "Instant replay evidence"
+            },
             json!({"canvas":canvas,"fps":fps,"container":container,
             "stream_frames":sent.len(),"stream_bands":spectrum(&public,4800),"stream_audio_windows":public_windows,
             "same_connection":true,"expired_segments":expired,"buffered_ms":buffered,"buffered_bytes":segment["replay"]["bytes"],

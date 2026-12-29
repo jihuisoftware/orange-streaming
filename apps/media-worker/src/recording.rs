@@ -88,6 +88,9 @@ impl Issue {
 struct Progress {
     retention: retention::State,
     split: orange_program::recording::split::Status,
+    move_target: Option<std::path::PathBuf>,
+    move_fault: Option<Fault>,
+    draining_directory: Option<std::path::PathBuf>,
     has_audio: bool,
     // A pause stops admission immediately, but only the writer can
     // acknowledge that all earlier data and both parts have been sealed.
@@ -195,6 +198,33 @@ struct Job {
     paused: bool,
 }
 impl Job {
+    fn uses_directory(&self, dir: &std::path::Path) -> bool {
+        let p = self.shared.progress.lock().unwrap();
+        p.path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .unwrap_or(&self.spec.directory)
+            == dir
+            || p.draining_directory.as_deref() == Some(dir)
+            || (p.move_target.as_deref() == Some(dir)
+                && matches!(
+                    p.split.phase,
+                    orange_program::recording::split::Phase::Queued
+                        | orange_program::recording::split::Phase::Failed
+                ))
+    }
+    fn directory(&self) -> std::path::PathBuf {
+        self.shared
+            .progress
+            .lock()
+            .unwrap()
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .unwrap_or(&self.spec.directory)
+            .to_owned()
+    }
+
     fn boundary(&mut self) {
         self.cancel_wait();
         self.monitor_epoch = self.monitor_epoch.saturating_add(1);
@@ -284,6 +314,7 @@ impl Job {
         json!({"state":state,"protection":protection, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
              "split":p.split_status(state=="recording"),
+             "relocation":{"version":1,"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
@@ -344,7 +375,7 @@ impl Recorder {
         }
         if retiring
             .as_ref()
-            .is_some_and(|j| j.spec.directory == spec.directory)
+            .is_some_and(|j| j.uses_directory(&spec.directory))
         {
             return Err("recording busy");
         }
@@ -352,7 +383,7 @@ impl Recorder {
         if let Some(current) = job.as_ref()
             && redirect
             && (retiring.is_some()
-                || current.spec.directory == spec.directory
+                || current.uses_directory(&spec.directory)
                 || current.shared.progress.lock().unwrap().failure.is_none())
         {
             return Err("recording busy");
@@ -587,10 +618,10 @@ impl Recorder {
         let older = retiring.as_ref().filter(|j| !j.thread.is_finished());
         if let Some(old) = older {
             status["draining_run"] = json!(old.shared.run.as_ref().map(|r| r.0));
-            status["busy_directory"] = json!(old.spec.directory);
+            status["busy_directory"] = json!(old.directory());
         } else if status["state"] == "failed" && status["can_restart"] == false {
             status["can_redirect"] = true.into();
-            status["busy_directory"] = json!(active.spec.directory);
+            status["busy_directory"] = json!(active.directory());
         }
         if failed {
             status["can_restart"] = false.into();

@@ -89,7 +89,21 @@ fn studio_keep_button_excludes_the_active_file_from_rolling_expiry() {
 #[test]
 #[ignore = "packaged worker and disposable recording-only studio"]
 fn operator_splits_the_current_recording_without_stopping_the_programme() {
-    let (dir, mut editor, mut panel) = prepare("split-recording");
+    exercise_split(false)
+}
+
+#[test]
+#[ignore = "packaged worker, disposable recording-only studio and a second directory"]
+fn studio_changes_directory_during_recording_only() {
+    exercise_split(true)
+}
+
+fn exercise_split(relocate: bool) {
+    let (dir, mut editor, mut panel) = prepare(if relocate {
+        "move-recording"
+    } else {
+        "split-recording"
+    });
     panel.open = true;
     panel.recording.as_mut().unwrap().segment_seconds = 60;
     begin(&mut panel, &editor);
@@ -98,7 +112,18 @@ fn operator_splits_the_current_recording_without_stopping_the_programme() {
             && s["recording"]["segment_video_ms"].as_u64().unwrap_or(0) >= 400
     });
     let ctx = egui::Context::default();
-    click(&ctx, &mut panel, &mut editor, "新建录像分段");
+    let target = dir.join("new-location");
+    if relocate {
+        std::fs::create_dir(&target).unwrap();
+        panel.record_move.select(
+            before["session_id"].as_str(),
+            &before["recording"],
+            target.clone(),
+        );
+        preload::click_in(&ctx, &mut panel, &mut editor, "确认换目录续录", &[]);
+    } else {
+        click(&ctx, &mut panel, &mut editor, "新建录像分段");
+    }
     let after = wait(panel.active.as_ref().unwrap(), |s| {
         s["recording"]["split"]["phase"] == "complete"
             && s["recording"]["segment_video_ms"].as_u64().unwrap_or(0) > 500
@@ -114,7 +139,16 @@ fn operator_splits_the_current_recording_without_stopping_the_programme() {
     assert_ne!(after["recording"]["path"], before["recording"]["path"]);
     assert_eq!(after["scene"]["version"], before["scene"]["version"]);
     stop(&mut panel);
-    assert_eq!(movies(&dir).len(), 2);
+    if relocate {
+        assert_eq!(movies(&dir).len(), 1);
+        assert_eq!(movies(&target).len(), 1);
+        assert_eq!(
+            std::path::Path::new(after["recording"]["path"].as_str().unwrap()).parent(),
+            Some(target.as_path())
+        );
+    } else {
+        assert_eq!(movies(&dir).len(), 2);
+    }
     let log = orange_sessions::record(
         &background::root(),
         1,
@@ -123,7 +157,12 @@ fn operator_splits_the_current_recording_without_stopping_the_programme() {
     .unwrap();
     assert!(log.recordings.len() == 2 && log.recordings.iter().all(|r| r.complete));
     println!(
-        "Split button evidence {}",
+        "{} {}",
+        if relocate {
+            "Studio move evidence"
+        } else {
+            "Split button evidence"
+        },
         json!({"version":env!("CARGO_PKG_VERSION"),"recording_only":true,"pointer":true,
         "same_session":true,"same_run":true,"files":2,"durations_ms":log.recordings.iter().map(|r|r.duration_ms).collect::<Vec<_>>()})
     );

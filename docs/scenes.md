@@ -28,6 +28,10 @@ The [backup recording](backup-voice.md) uses the current presenter audio channel
 
 [Multi-layer arrangement](layer-arrangement.md) uses the current canvas and the selected start or keyframe. A temporary selection can span text, images, avatars, video and capture layers. Applying saves ordinary bounds and leaves layer order, masks, audio, timing and the other layout intact. A separate take is required to put the edit on air.
 
+## 0.2.176 Keep recording in another directory
+
+An operator can [change the recording directory](recording-relocation.md) without a scene change. The first accepted keyframe starts the new file. Earlier audio packets still finish the previous file. The view and audio routing remain fixed.
+
 ## 0.2.175 Slide one scene over another
 
 [Cover and reveal transitions](slide-transitions.md) move the top scene while the lower scene stays in place. A soft shadow falls only on the lower layer. Both scenes keep rendering throughout the transition. Version 5 playlists carry these effects between editors.
@@ -455,7 +459,7 @@ FLV 和分片 MP4 共用录制队列、关键帧分段、暂停恢复和低空�
 
 按[长期开发目标](roadmap.md)先交付 Windows，后续交付 macOS。场景包保存媒体源的逻辑标识、素材摘要、原始图片与音视频、角色版本标识和布局。设备标识与窗口句柄只存在于本机运行期间，授权状态和密钥不随场景传输。换电脑后先检查缺失项，在预览里重新绑定来源。
 
-0.2.175 的[独立场景制作](scene-studio.md)和 Windows 直播房间共用编辑器。导出只要求已保存的有效场景以及可核对的所有素材。设备未绑定、角色未匹配、当地缺少字体或解码器时可移交模板。开播仍需通过本机预览与媒体检查。Mac 端已接入文件解码、试听、本机采集和设备绑定代码，仍需原生验证。[采集与权限](native-capture.md) · [原生媒体接口与校准](native-media.md)
+0.2.176 的[独立场景制作](scene-studio.md)和 Windows 直播房间共用编辑器。导出只要求已保存的有效场景以及可核对的所有素材。设备未绑定、角色未匹配、当地缺少字体或解码器时可移交模板。开播仍需通过本机预览与媒体检查。Mac 端已接入文件解码、试听、本机采集和设备绑定代码，仍需原生验证。[采集与权限](native-capture.md) · [原生媒体接口与校准](native-media.md)
 
 独立房间的 `playlist.json` 和外部 `.orange-playlist` 共用轮播设置格式。普通列表使用版本 1，含随场信息卡的列表使用版本 2，含素材淡变的列表使用版本 3。列表绑定场景编号和可移交内容摘要，摘要不含本机设备绑定。带轮播且不带卡组的 `.orange-room` 标记为 `ORROOM02`，要求有一份合法且与场景匹配的列表。原格式 `ORROOM01` 不含轮播，仍可读写。单场景文件和场景草稿格式保持不变。[移交与兼容](scene-studio.md#房间移交)
 

@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.169 adds **新建录像分段** in the independent studio and Windows room controls. Use it to start a separate file for the next chapter of a recording. It works while recording alone or publishing at the same time. It keeps the recording run, selected canvas, existing mix, stream connections, monitor and instant replay buffer in place.
 
+For a different storage location use [换目录续录](recording-relocation.md). It starts a new segment in a checked folder and keeps later files there until the run ends or the location changes again.
+
 ## Make a split
 
 1. Start an FLV or MP4 recording. Wait until the recorder has written both audio and video and has recent video progress.
@@ -26,7 +28,7 @@ Use a dedicated PowerShell session in the workspace root, the current portable b
 ```powershell
 cargo test --locked --workspace --bins -- recording::tests::split:: production::record_split::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.175/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.176/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

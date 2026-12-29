@@ -1,6 +1,8 @@
-# Orange Streaming · 0.2.175 交付状态
+# Orange Streaming · 0.2.176 交付状态
 
 2026-12-29 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+
+Version 0.2.176 lets a local operator [switch recording folders](recording-relocation.md) at a keyframe without stopping the recording or reconnecting streams. The writer keeps the old file available until it has written the candidate file's first video packet. The existing recording fault and retention rules remain in force.
 
 Version 0.2.175 adds [eight directional slide transitions](slide-transitions.md) and a nine-step playlist example. It also includes [recent scene recall](scene-recall.md) and [manual drafting after a model failure](draft-recovery.md) from the development previews. A playlist using slides needs a 0.2.175 or newer reader.
 

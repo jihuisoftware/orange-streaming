@@ -23,6 +23,7 @@ pub(crate) mod preload;
 mod publication;
 pub(crate) mod record_keep;
 mod record_live;
+pub(crate) mod record_move;
 pub(crate) mod record_split;
 mod rehearsal;
 #[cfg(windows)]
@@ -154,6 +155,7 @@ pub(crate) struct Panel {
     scene_timers: scene_timers::Panel,
     ducking: crate::ducking::Live,
     marks: crate::history::marks::Live,
+    record_move: record_move::Panel,
     instant: crate::history::instant::Live,
     active: Option<worker::Run>,
     chat: chat::Desk,
@@ -315,6 +317,7 @@ impl Panel {
             scene_timers: Default::default(),
             ducking: Default::default(),
             marks: Default::default(),
+            record_move: Default::default(),
             instant: Default::default(),
             chat: Default::default(),
             card_deck: Default::default(),
@@ -1239,7 +1242,7 @@ impl Panel {
             || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
             || self.background.canvas == Some(c)
     }
-    fn outputs(&mut self, ui: &mut egui::Ui, s: &Value) {
+    fn outputs(&mut self, ui: &mut egui::Ui, s: &Value, fresh: bool) {
         let Some(run) = &self.active else {
             return;
         };
@@ -1274,6 +1277,14 @@ impl Panel {
                 !self.ending && !run.stopping(),
             ) {
                 run.send(json!({"command":"split_recording","edit":edit}));
+            }
+            if let Some(edit) = self.record_move.show(
+                ui,
+                s["session_id"].as_str(),
+                rec,
+                !self.ending && !run.stopping() && fresh,
+            ) {
+                run.send(json!({"command":"relocate_recording","edit":edit}));
             }
             if let Some(mark) = self.marks.show(
                 ui,
@@ -1400,7 +1411,7 @@ impl Panel {
             if s["source"] == "publishing" {
                 self.chat.show(ui, s, run, None);
             }
-            self.outputs(ui, s);
+            self.outputs(ui, s, !status.stale());
             return;
         }
         if s["source"] != "publishing" {
@@ -1732,7 +1743,7 @@ impl Panel {
         self.viewer.player.question(self.speaker.monitoring_pause());
         self.chat
             .show(ui, s, run, self.host.enabled.then_some(&self.speaker));
-        self.outputs(ui, s);
+        self.outputs(ui, s, !status.stale());
         ui.weak("预览修改需手动切入。预览解绑不会停止已播出的来源。更换音频设备请先在调音台预览，再确认接入本场。平台观看状态需另行核对。");
     }
 }
