@@ -1,8 +1,10 @@
-# Orange Streaming · 0.2.181 交付状态
+# Orange Streaming · 0.2.182 交付状态
 
 2026-12-30 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
-[Windows 0.2.181](windows-beta.md) adds [operator holds](operator-holds.md), [comment rehearsal](comment-rehearsal.md) and [viewer mutes](viewer-mutes.md). Later portable previews also include [timed microphones](timed-microphone.md), [node maintenance](node-maintenance.md), [live placement](live-placement.md) and [guided answers](guided-answers.md). These preview changes are outside the original beta installer.
+[Windows 0.2.182](windows-beta.md) bundles the independent studio, rooms and team tools. The Start menu now includes **Orange Streaming 独立工作台** for direct access to scene production and output controls. The beta also includes live placement, microphone timers, mixer memories, publishing and recording adjustments, guided replies, poll follow-ups and node maintenance checks. Public signing, real accounts, physical devices and native Mac delivery remain separate.
+
+Windows 0.2.181 introduced [operator holds](operator-holds.md), [comment rehearsal](comment-rehearsal.md) and [viewer mutes](viewer-mutes.md).
 
 [Windows 0.2.180](windows-beta.md) combines [independent publishing windows](publishing-windows.md), [timed playlists](timed-playlist.md), [encoder recovery](recording-encoder-recovery.md) and local picture and sound alerts. The unsigned beta packages now share executable copies and a versioned release receipt.
 

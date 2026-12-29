@@ -42,7 +42,7 @@ Use PowerShell on Windows x64 with FFmpeg installed at the example path or adjus
 cargo test --locked --workspace -q -- room_card_decks cards::rotation
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.181/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.182/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $root = Join-Path $env:TEMP ([guid]::NewGuid().ToString())

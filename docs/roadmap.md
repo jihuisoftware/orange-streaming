@@ -400,6 +400,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Poll runoffs and repeats](audience-polls.md#break-a-tie-or-repeat-a-question) support a second vote without re-entering choices or reconnecting chats. The independent studio and Windows scene rooms preserve original scene links through multiple rounds and require a fresh display confirmation.
 
+**0.2.182** · The [Windows beta](windows-beta.md) delivers these previews together. A dedicated Start menu shortcut opens the independent studio with its output controls. The rooms and profile manager entries remain available. The release keeps team schema 26 and the existing portable scene and playlist formats.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

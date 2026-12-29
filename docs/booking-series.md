@@ -26,7 +26,7 @@ Use a disposable test profile with PostgreSQL tools, FFmpeg, the matching portab
 
 ```powershell
 cargo test --locked --workspace -- team::series:: team::calendar::
-$bundle = (Resolve-Path target/portable-0.2.181).Path
+$bundle = (Resolve-Path target/portable-0.2.182).Path
 $env:ORANGE_TEST_TEAM_SERVER = Join-Path $bundle 'orange-team-server.exe'
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_SERIES_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

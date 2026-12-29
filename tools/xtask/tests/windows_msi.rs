@@ -22,6 +22,15 @@ use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const FAMILY: &str = "{725F3963-3872-46E4-8AC3-CD6EF62133C4}";
+const STUDIO_ARGS: &str = "--scene-studio --output";
+const STUDIO_LINK: &str = "Orange Streaming 独立工作台.lnk";
+fn has_shortcut(primary: &Path) -> bool {
+    primary.exists()
+        || primary.with_file_name(STUDIO_LINK).exists()
+        || primary
+            .with_file_name("Orange Streaming 资料管理.lnk")
+            .exists()
+}
 struct Msi(MSIHANDLE);
 impl Drop for Msi {
     fn drop(&mut self) {
@@ -111,33 +120,62 @@ impl Package {
                 .split('.')
                 .map(str::parse::<u32>)
                 .collect::<std::result::Result<Vec<_>, _>>()?;
+            let check_shortcut = |id: &str, column: &str, expected: &str| -> Result<()> {
+                let mut view = Msi(MSIHANDLE(0));
+                let mut row = Msi(MSIHANDLE(0));
+                let query = format!("SELECT `{column}` FROM `Shortcut` WHERE `Shortcut`='{id}'");
+                check(MsiDatabaseOpenViewW(
+                    db.0,
+                    &HSTRING::from(query),
+                    &mut view.0,
+                ))?;
+                check(MsiViewExecute(view.0, MSIHANDLE(0)))?;
+                check(MsiViewFetch(view.0, &mut row.0))?;
+                let mut buf = [0u16; 100];
+                let mut n = buf.len() as u32;
+                check(MsiRecordGetStringW(
+                    row.0,
+                    1,
+                    Some(PWSTR(buf.as_mut_ptr())),
+                    Some(&mut n),
+                ))?;
+                let raw = String::from_utf16(&buf[..n as usize])?;
+                let actual = if column == "Name" {
+                    raw.rsplit('|').next().unwrap_or_default()
+                } else {
+                    raw.as_str()
+                };
+                if actual != expected {
+                    return Err(format!("invalid {id} shortcut {column}").into());
+                }
+                Ok(())
+            };
             if parts.as_slice() >= [0, 2, 57].as_slice() {
-                for (column, expected) in [
-                    ("Target", "[#DesktopExe]"),
-                    ("Arguments", "--profile-manager"),
+                check_shortcut("ProfileShortcut", "Target", "[#DesktopExe]")?;
+                check_shortcut("ProfileShortcut", "Arguments", "--profile-manager")?;
+            }
+            if parts.as_slice() >= [0, 2, 182].as_slice() {
+                for (id, name, args) in [
+                    ("StartMenuShortcut", "Orange Streaming", ""),
+                    (
+                        "ProfileShortcut",
+                        "Orange Streaming 资料管理",
+                        "--profile-manager",
+                    ),
+                    (
+                        "StudioOutputShortcut",
+                        "Orange Streaming 独立工作台",
+                        STUDIO_ARGS,
+                    ),
                 ] {
-                    let mut view = Msi(MSIHANDLE(0));
-                    let mut row = Msi(MSIHANDLE(0));
-                    let query = format!(
-                        "SELECT `{column}` FROM `Shortcut` WHERE `Shortcut`='ProfileShortcut'"
-                    );
-                    check(MsiDatabaseOpenViewW(
-                        db.0,
-                        &HSTRING::from(query),
-                        &mut view.0,
-                    ))?;
-                    check(MsiViewExecute(view.0, MSIHANDLE(0)))?;
-                    check(MsiViewFetch(view.0, &mut row.0))?;
-                    let mut buf = [0u16; 100];
-                    let mut n = buf.len() as u32;
-                    check(MsiRecordGetStringW(
-                        row.0,
-                        1,
-                        Some(PWSTR(buf.as_mut_ptr())),
-                        Some(&mut n),
-                    ))?;
-                    if String::from_utf16_lossy(&buf[..n as usize]) != expected {
-                        return Err("invalid profile manager shortcut".into());
+                    for (column, expected) in [
+                        ("Target", "[#DesktopExe]"),
+                        ("Arguments", args),
+                        ("Name", name),
+                        ("Directory_", "ProgramMenuFolder"),
+                        ("WkDir", "INSTALLFOLDER"),
+                    ] {
+                        check_shortcut(id, column, expected)?;
                     }
                 }
             }
@@ -332,6 +370,7 @@ fn launch(exe: &Path, data: &Path, studio: bool) -> Result<()> {
 
 fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<()> {
     let phase = match arg {
+        Some(STUDIO_ARGS) => "studio-output-window",
         Some("--scene-studio") => "scene-window",
         Some("--profile-manager") => "manager-window",
         _ if manager => "restore-recovery-window",
@@ -341,7 +380,7 @@ fn window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<(
 }
 
 fn check_window(exe: &Path, data: &Path, arg: Option<&str>, manager: bool) -> Result<()> {
-    let studio = arg == Some("--scene-studio");
+    let studio = matches!(arg, Some("--scene-studio" | STUDIO_ARGS));
     let mut variables: Vec<_> = std::env::vars_os()
         .filter(|(key, _)| !key.eq_ignore_ascii_case("LOCALAPPDATA"))
         .collect();
@@ -521,6 +560,10 @@ fn verify_installed(package: &Package, trial: &Trial, shortcut: &Path, data: &Pa
         .split('.')
         .map(str::parse::<u32>)
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    if parts.as_slice() >= [0, 2, 182].as_slice() && !shortcut.with_file_name(STUDIO_LINK).is_file()
+    {
+        return Err("missing independent studio shortcut".into());
+    }
     if parts.as_slice() >= [0, 2, 57].as_slice() {
         if !shortcut
             .with_file_name("Orange Streaming 资料管理.lnk")
@@ -636,10 +679,7 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
     let roaming = PathBuf::from(std::env::var_os("APPDATA").ok_or("missing APPDATA")?);
     let shortcut = roaming.join("Microsoft/Windows/Start Menu/Programs/Orange Streaming.lnk");
     if !related()?.is_empty()
-        || shortcut.exists()
-        || shortcut
-            .with_file_name("Orange Streaming 资料管理.lnk")
-            .exists()
+        || has_shortcut(&shortcut)
         || local.join("Programs/Orange Streaming").exists()
     {
         return Err(
@@ -888,12 +928,7 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
             retained(&samples)?;
         }
         trial.cleanup()?;
-        if shortcut.exists()
-            || shortcut
-                .with_file_name("Orange Streaming 资料管理.lnk")
-                .exists()
-            || trial.folder.join("orange-streaming.exe").exists()
-        {
+        if has_shortcut(&shortcut) || trial.folder.join("orange-streaming.exe").exists() {
             return Err("uninstall left installed program or shortcut".into());
         }
         retained(&samples)?;
@@ -938,15 +973,48 @@ fn per_user_install_upgrade_and_reinstall() -> Result<()> {
     })();
     let cleanup = trial.cleanup();
     cleanup?;
-    if shortcut.exists()
-        || shortcut
-            .with_file_name("Orange Streaming 资料管理.lnk")
-            .exists()
-        || trial.folder.join("orange-streaming.exe").exists()
-    {
+    if has_shortcut(&shortcut) || trial.folder.join("orange-streaming.exe").exists() {
         return Err("test uninstall incomplete".into());
     }
     scenario
+}
+
+#[test]
+#[ignore = "compares two unsigned packages without installing either"]
+fn verify_staged_upgrade_without_installing() -> Result<()> {
+    let old = Package::read("ORANGE_TEST_MSI_PREVIOUS")?;
+    let new = Package::read("ORANGE_TEST_MSI_CURRENT")?;
+    let version = |text: &str| {
+        text.split('.')
+            .map(str::parse::<u32>)
+            .collect::<std::result::Result<Vec<_>, _>>()
+    };
+    assert_eq!(new.version, env!("CARGO_PKG_VERSION"));
+    assert!(version(&old.version)? < version(&new.version)?);
+    assert!(!old.code.eq_ignore_ascii_case(&new.code));
+    eprintln!(
+        "Checked upgrade family and product codes for {} to {}",
+        old.version, new.version
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "starts an extracted desktop under isolated application data"]
+fn extracted_studio_start_menu_arguments() -> Result<()> {
+    let exe = PathBuf::from(
+        std::env::var_os("ORANGE_TEST_PROFILE_EXE").ok_or("missing desktop executable")?,
+    );
+    let temp = tempfile::tempdir()?;
+    let data = temp.path().join("独立制作 测试");
+    fs::create_dir(&data)?;
+    window(&exe, &data, Some(STUDIO_ARGS), false)?;
+    let root = data.join("Orange Streaming");
+    assert!(root.join("SceneStudio/draft.lock").is_file());
+    assert!(!root.join("studio.sqlite3").exists());
+    launch(&exe, &data, false)?;
+    assert!(root.join("studio.sqlite3").is_file());
+    Ok(())
 }
 
 #[test]

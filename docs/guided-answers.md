@@ -27,7 +27,7 @@ Use packaged workers, FFmpeg, an installed Mandarin voice and an empty test prof
 ```powershell
 cargo test --locked --workspace -- guided:: live_voice:: chat::sources::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.181-guided-answers/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.182/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 $env:ORANGE_TEST_LOCAL_DRAFT_FIXTURE = '1'

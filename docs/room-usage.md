@@ -27,7 +27,7 @@ Use a dedicated Windows PowerShell session and a local PostgreSQL tool directory
 ```powershell
 cargo test --locked -p orange-streaming --bin orange-streaming -- team::billing::rooms::
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.181/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.182/orange-team-server.exe).Path
 cargo test --locked -p orange-team-server --test tenancy -- postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams --ignored --test-threads=1 --nocapture
 ```
 

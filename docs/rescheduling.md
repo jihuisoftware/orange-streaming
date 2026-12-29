@@ -27,7 +27,7 @@ Use the matching portable folder and separate, disposable PostgreSQL clusters. S
 
 ```powershell
 cargo test --locked --workspace -- team::calendar:: team::series::
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.181/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.182/orange-team-server.exe).Path
 $env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178-series/orange-team-server.exe).Path
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_SERIES_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
