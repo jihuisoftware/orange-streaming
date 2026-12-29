@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Daily and weekly team bookings (0.2.178 development preview)
+
+[Source 6302a4e](https://github.com/jihuisoftware/orange-streaming/commit/6302a4e70b2cd58ec75e276a1437dd371a9234c6) · [Operator instructions](booking-series.md) · [Windows measurements and hashes](evidence/windows-0.2.178-series.json)
+
+- Inspect and submit 2–31 dates from a saved room. The desktop resolves each local start separately, flags clock changes that produce missing or ambiguous times and presents the monthly commitments. The service checks the complete batch in one transaction. Each accepted show can be cancelled separately.
+- Two simultaneous requests returned the same four IDs. A hard budget denial and a destination conflict on the last date each left zero new bookings, rate reservations or audit entries. A separate 31-show submission took 382 ms in this local test. A retry created no additional shows.
+- The local playout test used two worker processes on one PC and three ten-second slots. After a room edit and a service restart, shows 1 and 3 each ran once with the frozen opening. The cancelled middle show had zero attempts. Both the landscape and portrait receivers decoded 240 frames from the first show and 245 from the third.
+- Windows x64 passed 1,011 default Rust tests, 25 additional integration checks and four Node tests. Strict Clippy passed on Windows and both Mac targets. Use the matching desktop and team service from `target/portable-0.2.178-series`. The existing installer and database schema are unchanged. Real platform, physical node, long-duration and native Mac checks remain pending.
+
 ## 2026-12-29 · Return to a prepared rundown segment (0.2.178 development preview)
 
 [Source 2192dda](https://github.com/jihuisoftware/orange-streaming/commit/2192ddada4cc2e79c1f36d5c96399916e118ba70) · [Operator instructions](host-return.md) · [Windows measurements and hashes](evidence/windows-0.2.178-host-return.json)
