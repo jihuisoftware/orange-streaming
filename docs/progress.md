@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.174 One-shot presenter backup recording
+
+[Source 3bddb19](https://github.com/jihuisoftware/orange-streaming/commit/3bddb19d615dca72db6d56c7e0db1837037b93ac) · [Backup voice and verification](backup-voice.md) · [Windows measurements and hashes](evidence/windows-0.2.174-backup-voice.json)
+
+- The studio and Windows presenter rooms accept one approved WAV for the current show. Manual playback is the default. An operator can opt in to automatic playback on the first synthesis failure for a local announcement or question. Opening, programme items, comments, team tasks, speech recognition and model failures leave the slot untouched.
+- The Windows worker requested a missing voice and played the approved one-second tone once. Repeating the request and starting a new one without reloading produced no second playback. Human takeover cut a manually triggered three-second clip after 640 ms. Handback did not resume it. The session recorded two activations, no failed line in the export and zero dialogue turns.
+- Two local receivers and a recording yielded 456 video frames and 855 audio packets with continuous timestamps. Across all three files the 770 Hz amplitude measured at least 6,000 during playback and rounded to zero in each of the three control windows. No speech panel appeared for the failed text.
+- Both desktop tests supplied a stereo WAV in place of the file chooser and exercised the controls with pointer input. The studio retained its renderer and recording. Its measured peaks before, during and after the clip were 0, 2952, 0. The Windows room played 76,800 samples manually after scripted speech failed and the source file had been removed.
+- On the first run one selected-material answer did not reach review in 55 seconds. The local model service logged HTTP 500 during that request. All four model tests passed on a fresh profile with identical assertions and deadlines. Totals count only the rerun. The cause of the first failure remains unconfirmed.
+- Windows x64 passed 965 default Rust tests (301 ignored), 4 Node tests and 100 additional integration test executions. Formatting, strict Windows and macOS cross-target Clippy, portable file verification and node package checks passed.
+- Measurements use synthetic audio. Listening quality, physical inputs, public accounts, extended multi-machine operation, installation and upgrades on real systems, and native macOS execution remain pending.
+
 ## 2026-12-29 · 0.2.173 Live presenter captions and product headings
 
 [Source 0644eb4](https://github.com/jihuisoftware/orange-streaming/commit/0644eb4368fdacdb7fcd03f06b3dc68f62919e2b) · [Live controls and checks](live-captions.md) · [Windows measurements and hashes](evidence/windows-0.2.173-live-captions.json)
