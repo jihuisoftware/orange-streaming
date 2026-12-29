@@ -207,6 +207,15 @@ impl Live {
         gate(s)
     }
     pub(crate) fn change(&mut self, run: &Run, s: &Value, human: bool) {
+        self.change_to(run, s, human, None);
+    }
+    fn change_to(
+        &mut self,
+        run: &Run,
+        s: &Value,
+        human: bool,
+        target: Option<crate::programme::handback::Target>,
+    ) {
         if self.waiting.is_some()
             || s["source"] != "publishing"
             || s["standby"]["active"] != false
@@ -222,7 +231,7 @@ impl Live {
         self.review = None;
         self.error = None;
         self.voice.cancel();
-        match run.handoff(revision, human) {
+        match run.handoff(revision, human, target) {
             Ok(ack) => {
                 self.waiting = Some(Waiting {
                     revision,
@@ -438,6 +447,23 @@ impl Live {
             ui.label(super::microphone(&s["mix"]));
             if let Some(ms) = s["rundown"]["position_ms"].as_u64() {
                 ui.weak(format!("节目单暂停于本段 {:.1} 秒", ms as f64 / 1000.));
+            }
+            if human
+                && !waiting
+                && self.waiting.is_none()
+                && !covered
+                && s["source"] == "publishing"
+                && present(s)
+                && let Some(expected) = state["revision"].as_u64()
+                && let Some(target) = crate::programme::handback::controls(ui, &s["rundown"])
+            {
+                if target.play {
+                    self.change_to(run, s, false, Some(target));
+                } else if !run.try_command(target.command(expected)) {
+                    self.error = Some("暂时无法预备段落，请检查播出连接。");
+                } else {
+                    self.error = None;
+                }
             }
             return;
         }

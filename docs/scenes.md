@@ -328,7 +328,9 @@ A saved [card deck](card-decks.md) lives in `card-deck.json`, independently of t
 
 在本机角色节目中点击「真人接管」或按 F7，后台取消当前问答、待审回答和临时插播，保留已送入编码器的节目单进度。角色仍在画面里待机。想让角色离开画面时，可切到不带角色的场景。角色渲染器重启、切场和重开中控均不会自动交还主持权。
 
-交接请求与播报指令绑定本场编号。每次交接都更新版本，旧版本的操作会被拒绝。媒体进程向全部画幅提交对应的首个节目块后才确认交接。交还后只有交接前正在播放的节目单会自动续播，原先的暂停和等待恢复状态继续保留。接管不打开设备、不更改混音或推流设置。
+交接请求与播报指令绑定本场编号。每次交接都更新版本，旧版本的操作会被拒绝。媒体进程向全部画幅提交对应的首个节目块后才确认交接。普通交还时只有交接前正在播放的节目单会自动续播，原先的暂停和等待恢复状态继续保留。接管不打开设备、不更改混音或推流设置。
+
+[Return to a selected segment](host-return.md) prepares a frozen rundown entry during takeover. Explicit confirmation starts a new visit with the selected audio, caption and gesture timeline. Preparation alone leaves the current segment parked.
 
 ## 0.2.7 音轨同步与处理
 

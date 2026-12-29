@@ -51,6 +51,34 @@ impl Handoff {
         apply();
         Ok(s.revision)
     }
+    /// Keep the audio clock out until the selected script cursor and the
+    /// presenter role agree. Failed preparation never releases the operator.
+    pub fn script_return(
+        &self,
+        expected: u64,
+        play: bool,
+        apply: impl FnOnce() -> Result<(), &'static str>,
+    ) -> Result<u64, &'static str> {
+        let mut s = self.0.lock().unwrap();
+        if s.revision != expected || !s.human {
+            return Err("handoff changed");
+        }
+        if s.requested.is_some() {
+            return Err("handoff pending");
+        }
+        let next = expected
+            .checked_add(u64::from(play))
+            .ok_or("handoff changed")?;
+        apply()?;
+        if play {
+            s.revision = next;
+            s.human = false;
+            s.applied = None;
+            s.requested = Some(Instant::now());
+        }
+        Ok(next)
+    }
+
     pub fn role_command(&self, revision: u64) -> Result<MutexGuard<'_, State>, &'static str> {
         let s = self.0.lock().unwrap();
         if s.human {
@@ -95,6 +123,27 @@ impl Handoff {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selected_return_waits_for_takeover_and_rejects_stale_or_failed_attempts() {
+        let gate = Handoff::default();
+        assert!(gate.script_return(0, true, || panic!()).is_err());
+        gate.change(0, true, || {}).unwrap();
+        assert!(gate.script_return(1, false, || panic!()).is_err());
+        gate.acknowledge(1, 1920).unwrap();
+        let held = gate.snapshot();
+        assert_eq!(gate.script_return(1, false, || Ok(())), Ok(1));
+        assert!(gate.script_return(1, true, || Err("not ready")).is_err());
+        assert_eq!(gate.snapshot(), held);
+        gate.invalidate();
+        assert!(gate.script_return(1, true, || panic!()).is_err());
+        assert_eq!(gate.script_return(2, true, || Ok(())), Ok(3));
+        assert!(gate.script_return(2, true, || panic!()).is_err());
+        assert!(gate.role_command(3).is_err());
+        assert!(gate.acknowledge(2, 3840).is_none());
+        assert!(gate.acknowledge(3, 5760).is_some());
+        assert!(gate.role_command(3).is_ok());
+    }
+
     #[test]
     fn only_a_newly_published_frame_can_confirm_handoff_and_old_commands_stay_fenced() {
         let gate = Handoff::default();

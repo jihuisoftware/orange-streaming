@@ -344,6 +344,8 @@
 
 **Live recording review** · [Check a saved replay while broadcasting](instant-replay.md#review-a-saved-replay-during-the-show). The studio and Windows room console share a muted player with waveform inspection. Saving another clip leaves the current review in place.
 
+**Presenter handoff** · [Prepare a chosen rundown segment](host-return.md) while a human is in control. A separate confirmation starts that segment from the beginning. Ordinary return preserves the existing cursor and pause state.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

@@ -99,6 +99,12 @@ enum Command {
         expected: u64,
         human: bool,
     },
+    ScriptReturn {
+        expected: u64,
+        revision: u64,
+        index: usize,
+        play: bool,
+    },
     MediaCue {
         edit: orange_program::scene::media::cue::Edit,
     },
@@ -562,6 +568,7 @@ fn control(
             | Command::BeginQuestion { .. }
             | Command::ProtectQuestion { .. }
             | Command::SetHandoff { .. }
+            | Command::ScriptReturn { .. }
             | Command::PresenterGesture { .. }
             | Command::MediaFade { .. }
             | Command::LayerMix { .. }
@@ -639,6 +646,28 @@ fn control(
                 Ok(())
             }) {
                 Ok(revision) => serde_json::json!({"revision":revision}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::ScriptReturn {
+            expected,
+            revision,
+            index,
+            play,
+        } => {
+            let Some(script) = room.script.as_ref().filter(|_| {
+                room.local_handoff
+                    && room.voice.is_some()
+                    && !*stop.borrow()
+                    && monitor::accepts_native_cues()
+                    && room.scenes.as_ref().is_none_or(|s| s.host_ready())
+            }) else {
+                return serde_json::json!({"error":"native programme is not ready"});
+            };
+            match room.handoff.script_return(expected, play, || {
+                script.script_return(revision, index, play)
+            }) {
+                Ok(revision) => serde_json::json!({"revision":revision,"human":!play}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

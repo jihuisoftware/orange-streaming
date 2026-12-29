@@ -45,6 +45,8 @@ struct Run {
     // cursor. Do not advertise a stable paused position before its receipt.
     in_flight: bool,
     human: bool,
+    // At most one additional clip, prepared while the operator has the floor.
+    return_index: Option<usize>,
     hold: bool,
     override_active: Option<u64>,
     quit: bool,
@@ -85,6 +87,7 @@ impl Run {
             paused: false,
             in_flight: false,
             human: false,
+            return_index: None,
             hold: false,
             override_active: None,
             quit: false,
@@ -104,7 +107,26 @@ impl Run {
         }
     }
     fn wants(&self, i: usize) -> bool {
-        self.index == Some(i) || self.next() == Some(i)
+        self.index == Some(i) || self.next() == Some(i) || self.return_index == Some(i)
+    }
+    fn reserve_return(&mut self, target: Option<usize>) {
+        self.return_index = target;
+        let keep = [self.index, self.next(), target];
+        self.cache.retain(|i, _| keep.contains(&Some(*i)));
+    }
+    fn return_plan(&self) -> Option<Value> {
+        if !self.human || self.awaiting_segment {
+            return None;
+        }
+        let state = match self.return_index {
+            None => "idle",
+            Some(i) => match self.cache.get(&i) {
+                Some(Prepared::Audio(_)) => "ready",
+                Some(Prepared::Failed(_)) => "failed",
+                None => "preparing",
+            },
+        };
+        Some(json!({"version":1,"index":self.return_index,"state":state}))
     }
     fn seek(&mut self, index: Option<usize>) {
         self.timing = None;
@@ -305,10 +327,52 @@ impl Player {
     pub fn handoff(&self, human: bool) {
         let mut s = self.shared.state.lock().expect("programme");
         s.human = human;
+        s.reserve_return(None);
         s.override_active = None;
         s.mouth = 0.;
         s.revision += 1;
     }
+    /// Called with the handoff gate closed. Synthesis is performed only by
+    /// the existing prefetch thread, never on the audio or command thread.
+    pub fn script_return(
+        &self,
+        expected: u64,
+        index: usize,
+        play: bool,
+    ) -> Result<(), &'static str> {
+        let mut s = self.shared.state.lock().expect("programme");
+        if !s.human
+            || s.quit
+            || s.awaiting_segment
+            || s.revision != expected
+            || index >= s.items.len()
+        {
+            return Err("programme changed");
+        }
+        if play {
+            if s.return_index != Some(index)
+                || !matches!(s.cache.get(&index), Some(Prepared::Audio(_)))
+            {
+                return Err("programme segment not ready");
+            }
+            s.return_index = None;
+            s.seek(Some(index));
+            s.paused = false;
+            s.hold = false;
+            s.override_active = None;
+            s.human = false;
+            s.note("return_selected");
+        } else {
+            s.reserve_return(Some(index));
+            if matches!(s.cache.get(&index), Some(Prepared::Failed(_))) {
+                s.cache.remove(&index);
+            }
+            s.revision += 1;
+        }
+        self.shared.changed.notify_one();
+        Ok(())
+    }
+
     pub fn hold(&self) {
         let mut s = self.shared.state.lock().expect("programme");
         s.hold = true;
@@ -378,6 +442,7 @@ impl Player {
         };
         json!({"state":s.status(),"index":s.index,"cycle":s.cycle,"revision":s.revision,"looping":s.looping,"after_insert":s.after,
             "cursor_samples":s.position,"sample_48k":s.cursor_clock,"position_ms":s.position as u64*1000/RATE as u64,"total_ms":total,"error":error,
+            "handback":s.return_plan(),
             "segments":s.items.iter().map(|i|json!({"title":i.title,"kind":i.kind,"gestures":i.gestures})).collect::<Vec<_>>()})
     }
     pub fn block<const N: usize>(
@@ -513,7 +578,7 @@ fn prefetch(shared: Arc<Shared>, voice: orange_program::presenter::Voice) {
                 if s.quit {
                     return;
                 }
-                if let Some(index) = [s.index, s.next()]
+                if let Some(index) = [s.return_index, s.index, s.next()]
                     .into_iter()
                     .flatten()
                     .find(|i| !s.cache.contains_key(i))
@@ -827,6 +892,104 @@ mod tests {
         assert_eq!(run.index, Some(1));
         assert!(!run.awaiting_segment);
     }
+    #[test]
+    fn prepared_return_is_silent_until_confirmed_and_starts_at_the_chosen_first_sample() {
+        for n in [1600, 1920] {
+            let mut run = Run::new("Opening", &sheet());
+            run.armed = true;
+            run.cache.insert(0, Prepared::Audio(vec![100; 12000]));
+            run.cache.insert(1, Prepared::Audio(vec![200; 12000]));
+            let p = isolated(run);
+            let first = p.block::<1600>(None, true, 0, false, 0).unwrap();
+            p.encoded(&first);
+            let late = p.block::<1600>(None, true, 1600, false, 0).unwrap();
+            p.handoff(true);
+            let revision = p.snapshot()["revision"].as_u64().unwrap();
+            assert!(p.script_return(revision, 3, false).is_err());
+            assert!(p.script_return(revision, 1, true).is_err());
+            p.script_return(revision, 2, false).unwrap();
+            let next = revision + 1;
+            assert_eq!(p.snapshot()["handback"]["state"], "preparing");
+            assert!(p.script_return(next, 2, true).is_err());
+            assert!(p.block::<1600>(None, true, 3200, true, 0).is_none());
+            assert_eq!(p.snapshot()["cursor_samples"], 1600);
+            {
+                let mut state = p.shared.state.lock().unwrap();
+                assert!(state.wants(2));
+                state
+                    .cache
+                    .insert(2, Prepared::Failed("unavailable".into()));
+            }
+            assert_eq!(p.snapshot()["handback"]["state"], "failed");
+            assert!(p.script_return(next, 2, true).is_err());
+            p.script_return(next, 2, false).unwrap();
+            {
+                let mut state = p.shared.state.lock().unwrap();
+                assert!(!state.cache.contains_key(&2));
+                state
+                    .cache
+                    .insert(2, Prepared::Audio((1..=12000).collect()));
+                state.paused = true;
+                state.hold = true;
+            }
+            assert_eq!(p.snapshot()["handback"]["state"], "ready");
+            assert!(p.script_return(next, 2, true).is_err());
+            assert!(p.script_return(next + 1, 1, true).is_err());
+            assert_eq!(p.snapshot()["state"], "human");
+            p.script_return(next + 1, 2, true).unwrap();
+            assert!(p.script_return(next + 1, 2, true).is_err());
+            p.encoded(&late);
+            let ready = p.snapshot();
+            assert!(ready["handback"].is_null());
+            assert_eq!(ready["index"], 2);
+            assert_eq!(ready["cursor_samples"], 0);
+            assert_eq!(ready["state"], "playing");
+            let start = |pcm: &[i16]| assert_eq!((pcm[0], pcm[1], pcm[n - 1]), (1, 2, n as i16));
+            if n == 1600 {
+                let b = p.block::<1600>(None, true, 4800, true, 0).unwrap();
+                start(&b.pcm);
+                p.encoded(&b);
+            } else {
+                let b = p.block::<1920>(None, true, 4800, true, 0).unwrap();
+                start(&b.pcm);
+                p.encoded(&b);
+            }
+            assert_eq!(p.snapshot()["cursor_samples"], n);
+        }
+    }
+
+    #[test]
+    fn changing_the_return_target_releases_unused_audio_and_ordinary_return_keeps_pause() {
+        let mut sheet = sheet();
+        sheet.items.extend_from_within(..);
+        let mut run = Run::new("", &sheet);
+        run.cache.insert(0, Prepared::Audio(vec![1; 8000]));
+        run.cache.insert(1, Prepared::Audio(vec![2; 8000]));
+        run.paused = true;
+        run.position = 720;
+        let p = isolated(run);
+        p.handoff(true);
+        let revision = p.snapshot()["revision"].as_u64().unwrap();
+        p.script_return(revision, 2, false).unwrap();
+        p.shared
+            .state
+            .lock()
+            .unwrap()
+            .cache
+            .insert(2, Prepared::Audio(vec![3; 8000]));
+        p.script_return(revision + 1, 3, false).unwrap();
+        {
+            let state = p.shared.state.lock().unwrap();
+            assert!(!state.wants(2) && state.wants(3));
+            assert_eq!(state.cache.len(), 2);
+        }
+        p.handoff(false);
+        assert!(p.script_return(revision + 2, 3, true).is_err());
+        assert_eq!(p.snapshot()["state"], "paused");
+        assert_eq!(p.snapshot()["cursor_samples"], 720);
+        assert!(!p.shared.state.lock().unwrap().wants(3));
+    }
+
     #[test]
     fn human_handoff_preserves_pause_hold_and_last_submitted_pcm() {
         for (paused, held) in [(false, false), (true, false), (false, true)] {

@@ -176,6 +176,10 @@ impl Connection {
         let reply: Value = serde_json::from_str(&line).map_err(|_| BROKEN)?;
         if let Some(error) = reply.get("error") {
             return Err(match error.as_str() {
+                Some("programme segment not ready") => "交还段落尚未就绪，请等待或重新预备",
+                Some("handoff changed" | "handoff pending" | "programme changed") => {
+                    "主持权或节目单已改变，请核对本场状态"
+                }
                 Some("replay changed") => "回放缓存已变化，请核对时长后重试",
                 Some("replay busy") => "正在另存上一段回放，请稍后再试",
                 Some("replay not ready") => "还没有可保存的回放，请等待新的画面和声音",
@@ -692,7 +696,12 @@ impl Run {
     }
     // A takeover never waits behind a scene load, a normal command or a
     // full queue. The same session token is bound inside Connection::call.
-    pub(super) fn handoff(&self, expected: u64, human: bool) -> Result<mpsc::Receiver<Result<()>>> {
+    pub(super) fn handoff(
+        &self,
+        expected: u64,
+        human: bool,
+        target: Option<crate::programme::handback::Target>,
+    ) -> Result<mpsc::Receiver<Result<()>>> {
         if self.stopping() {
             return Err(CLOSED);
         }
@@ -701,17 +710,18 @@ impl Run {
         thread::Builder::new()
             .name("studio-handoff".into())
             .spawn(move || {
-                let result = connection
-                    .call(json!({"command":"set_handoff","expected":expected,"human":human}))
-                    .and_then(|ack| {
-                        if ack["human"] == human
-                            && ack["revision"].as_u64() == expected.checked_add(1)
-                        {
-                            Ok(())
-                        } else {
-                            Err("主持权已改变，请核对节目状态")
-                        }
-                    });
+                let command = match target {
+                    Some(t) => t.command(expected),
+                    None => json!({"command":"set_handoff","expected":expected,"human":human}),
+                };
+                let result = connection.call(command).and_then(|ack| {
+                    if ack["human"] == human && ack["revision"].as_u64() == expected.checked_add(1)
+                    {
+                        Ok(())
+                    } else {
+                        Err("主持权已改变，请核对节目状态")
+                    }
+                });
                 let _ = tx.send(result);
             })
             .map_err(|_| "无法启动主持交接")?;

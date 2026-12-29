@@ -1,6 +1,7 @@
 //! A separate control connection keeps takeover available even when the normal
 //! manager is waiting for a slow scene to preload.
 use super::{Snapshot, request};
+use crate::programme::handback::{self, Target};
 use eframe::egui;
 use serde::Deserialize;
 #[cfg(test)]
@@ -38,15 +39,25 @@ fn set(
     session: &str,
     expected: u64,
     human: bool,
+    selection: Option<Target>,
 ) -> io::Result<Status> {
     let send =
         |cmd| request(address, token, cmd)?.ok_or_else(|| io::Error::other("暂时无法连接媒体进程"));
-    let ack = send(
-        json!({"command":"set_handoff","session_id":session,"expected":expected,"human":human}),
-    )?;
+    let mut command = match selection {
+        Some(target) => target.command(expected),
+        None => json!({"command":"set_handoff","expected":expected,"human":human}),
+    };
+    command["session_id"] = json!(session);
+    let ack = send(command)?;
     let target = ack["revision"]
         .as_u64()
         .ok_or_else(|| io::Error::other("未收到交接请求确认"))?;
+    if let Some(edit) = selection
+        && (ack["human"] != !edit.play
+            || Some(target) != expected.checked_add(u64::from(edit.play)))
+    {
+        return Err(io::Error::other("交还目标已变化，请重新核对节目单"));
+    }
     let until = Instant::now() + Duration::from_secs(2);
     loop {
         let snap = send(json!({"command":"snapshot"}))?;
@@ -81,7 +92,13 @@ impl Panel {
         self.confirmed = None;
         self.error = None;
     }
-    fn start(&mut self, ctx: egui::Context, session: String, status: Status) {
+    fn start(
+        &mut self,
+        ctx: egui::Context,
+        session: String,
+        status: Status,
+        selection: Option<Target>,
+    ) {
         let (tx, rx) = mpsc::channel();
         self.waiting = Some(rx);
         self.error = None;
@@ -94,6 +111,7 @@ impl Panel {
                 &session,
                 status.revision,
                 !status.human,
+                selection,
             ));
             ctx.request_repaint();
         });
@@ -139,7 +157,7 @@ impl Panel {
                 if ui.add_enabled(!waiting,egui::Button::new(label))
                     .on_hover_text("接管会取消当前问答和插播、暂停节目单，保留原混音设置。交还后按节目单原先状态继续。")
                     .clicked() || shortcut {
-                    self.start(ui.ctx().clone(),session.clone(),state);
+                    self.start(ui.ctx().clone(),session.clone(),state,None);
                 }
                 if waiting || self.waiting.is_some() {
                     ui.spinner();
@@ -161,6 +179,16 @@ impl Panel {
                 }
             }
         });
+        if state.human
+            && !waiting
+            && self.waiting.is_none()
+            && state.revision == reported.revision
+            && !reported.pending
+            && s.received.elapsed() < Duration::from_secs(3)
+            && let Some(target) = handback::controls(ui, &s.rundown)
+        {
+            self.start(ui.ctx().clone(), session.clone(), state, Some(target));
+        }
         // Never show a stale review draft after a rapid takeover and return.
         state.human
             || waiting
@@ -244,6 +272,130 @@ mod tests {
         panel.reset();
         assert!(!frame(&mut panel, false));
     }
+    #[test]
+    #[ignore = "Windows room, local Mandarin voice, packaged workers and temporary recording"]
+    fn windows_room_returns_to_a_prepared_segment_after_reopening_the_controls() {
+        use crate::{
+            production::tests::path,
+            relay::{
+                Action, Mix, NativeStart, Recording, StartSource,
+                live_tests::{Session, click, manager},
+            },
+        };
+        let home = path("ORANGE_OUTPUT_TEST_HOME");
+        assert_eq!(path("LOCALAPPDATA"), home);
+        let dir = home.join("room-script-return");
+        std::fs::create_dir(&dir).unwrap();
+        let manager = manager();
+        let id = crate::secrets::token().unwrap();
+        let actor = "orange-duck";
+        let source=StartSource::Actor(Box::new(NativeStart{
+            name:"小橘".into(),opening:"欢迎来到我们的直播间。现在我们开始介绍今天的节目。".repeat(4),
+            asset:orange_avatar::Asset::Builtin{id:actor.into()},
+            rundown:serde_json::from_value(json!({"items":[
+                {"title":"简介","text":"这个段落不会被选中。"},
+                {"title":"答疑","kind":"interaction","text":"接下来我们一起回答观众提出的问题。".repeat(4)}
+            ]})).unwrap(),
+        }));
+        let session = orange_sessions::Launch {
+            id: id.clone(),
+            room_id: 1,
+            revision: 1,
+            title: "Presenter return".into(),
+            actor_key: actor.into(),
+        };
+        let recording: Recording = serde_json::from_value(
+            json!({"directory":dir,"container":"mp4","segment_seconds":120,"canvas":"landscape"}),
+        )
+        .unwrap();
+        manager
+            .start(
+                vec![],
+                source,
+                Some(session),
+                Some(recording),
+                Some(Mix::default()),
+                None,
+            )
+            .unwrap()
+            .unwrap();
+        let mut run = Session(&manager, id);
+        let live = run.wait(|s| {
+            s.rundown["state"] == "playing"
+                && s.rundown["position_ms"].as_u64().unwrap_or_default() > 900
+        });
+        assert_eq!(live.rundown["index"], 0);
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let new_panel = || Panel::new(manager.address, manager.token.clone());
+        let mut desk = new_panel();
+        let press = |d: &mut Panel, s: &Snapshot, label: &str| {
+            let _: Option<()> = click(label, |events| {
+                let out = ctx.run(
+                    egui::RawInput {
+                        events,
+                        focused: true,
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            d.show(ui, s);
+                        });
+                    },
+                );
+                (out, None)
+            });
+        };
+        press(&mut desk, &live, "真人接管");
+        let held = run.wait(|s| s.handoff.is_some_and(|h| h.human && !h.pending));
+        press(&mut desk, &held, "选择交还段落");
+        press(&mut desk, &held, "预备第 3 段 · 答疑");
+        let ready = run.wait(|s| s.rundown["handback"]["state"] == "ready");
+        assert_eq!(
+            ready.rundown["cursor_samples"],
+            held.rundown["cursor_samples"]
+        );
+        assert_eq!(ready.rundown["index"], 0);
+        assert_eq!(ready.rundown["handback"]["index"], 2);
+        assert!(ready.handoff.unwrap().human);
+        drop(desk);
+        let mut desk = new_panel();
+        press(&mut desk, &ready, "交还并从本段开头播出");
+        let after = run.wait(|s| {
+            s.handoff.is_some_and(|h| !h.human && !h.pending)
+                && s.rundown["position_ms"].as_u64().unwrap_or_default() > 850
+        });
+        assert_eq!(after.rundown["index"], 2);
+        assert_eq!(after.recording["run"], live.recording["run"]);
+        assert!(after.rundown["handback"].is_null());
+        let returned = after.handoff.unwrap().sample_48k.unwrap();
+        let sample = after.rundown["sample_48k"].as_u64().unwrap();
+        assert_eq!(
+            sample + 1920 - after.rundown["cursor_samples"].as_u64().unwrap(),
+            returned
+        );
+        run.send(Action::Stop).unwrap();
+        let history =
+            orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
+        run.1.clear();
+        assert_eq!(history.recordings.len(), 1);
+        assert!(history.recordings[0].complete);
+        assert_eq!(
+            history
+                .events
+                .iter()
+                .filter(|(_, _, kind, detail)| kind == "script"
+                    && detail.starts_with("return_selected · 3 ·"))
+                .count(),
+            1
+        );
+        eprintln!(
+            "Room return evidence {}",
+            json!({"takeover":held.handoff.unwrap().sample_48k,"returned":returned,
+            "held_cursor":held.rundown["cursor_samples"],"segment":3,"reopened_controls":true,"sealed_recording":true})
+        );
+    }
+
     #[test]
     fn microphone_messages_distinguish_disconnected_and_muted_inputs() {
         let mut mix =
