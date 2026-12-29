@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Timed programme microphone (0.2.181 development preview)
+
+[Source 55c13a6](https://github.com/jihuisoftware/orange-streaming/commit/55c13a612d64ef097da9442e9aec5568f35608f0) · [Operator guide](timed-microphone.md) · [Windows measurements and hashes](evidence/windows-0.2.181-timed-microphone.json)
+
+- Local studios and Windows rooms can release a locked, active microphone for up to 5, 15, 30 or 60 seconds. The media worker restores the lock on its own. A changed mix, standby, a device change or a discontinuous programme clock can end the release early. The operator can mute at any time.
+- Using synthetic capture, a five-second release lasted 5000 ms. Both RTMP recordings measured a peak of 10,926 during release and zero before and after. After swapping the audio routes, the microphone went only to the MP4. An applied mix change ended the 15-second release after 1000 ms. Corresponding MP4 peaks were 0, 10931, 0. These values are absolute signed 16-bit PCM peaks in steady measurement windows.
+- 1082 default Rust tests, 38 additional local cases and five Node tests passed. The ordinary mute controls also passed with the previous beta worker. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.181-timed-microphone`. The beta installer is unchanged. Physical microphones, platform listening, native Mac operation and long-session behaviour remain unverified.
+
 ## 2026-12-30 · Windows 0.2.181 beta and operator holds
 
 [Source f7de255](https://github.com/jihuisoftware/orange-streaming/commit/f7de2556d31329a8d6e858a14f5b0b50ac9c6d0f) · [Operator guide](operator-holds.md) · [Beta packaging](windows-beta.md) · [Measurements and SHA-256 digests](evidence/windows-0.2.181.json)

@@ -1,0 +1,970 @@
+{
+  "schema": 1,
+  "version": "0.2.181",
+  "date": "2026-12-30",
+  "build": "Timed microphone development preview",
+  "revision": "55c13a612d64ef097da9442e9aec5568f35608f0",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.181-timed-microphone",
+  "sha256": {
+    "orange-media-worker.exe": "2b2f010035795d727effc3a008241d2c4385775a1124ff7021c5935cc8256d2f",
+    "orange-avatar-worker.exe": "b9dc4eb73fbcf13c5caf36291f75e0fca77bc8af625e6b1867025855f0a7483c",
+    "orange-streaming.exe": "74ab82e4ce2e2099b36745e13e8e1595beb700bec02e465a0d7875dc905639a6",
+    "portable.json": "476d3573d3e7b37f99663ae87776a592176edf01fa136c09ce0736c24e354594",
+    "orange-team-server.exe": "8ed9adb5df6331af9918ced1e6e17c72530cb2354ee90106081c3e0714622d6c"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 isolated profiles. Generated audio, shared capture helper, local Mandarin synthesis, loopback receivers, built-in presenters and disposable team database. No microphone access, provider login, public broadcast, physical nodes, platform soak, installer changes or native Mac runtime acceptance. Unrelated local edits excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1082,
+      "failed": 0,
+      "ignored": 352,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 996,
+    "additional": 38,
+    "groups": {
+      "microphone": {
+        "passed": 1,
+        "filters": [
+          "timed_microphone_cuts_both_streams_then_only_the_recording"
+        ]
+      },
+      "desk": {
+        "passed": 1,
+        "filters": [
+          "input_mute_buttons_and_shortcut_preserve_media_and_reattach"
+        ]
+      },
+      "operator": {
+        "passed": 2,
+        "filters": [
+          "operator_holds_survive_detachment_and_require_a_fresh_release_each_round",
+          "room_operator_hold_blocks_an_armed_ending_and_resumes_after_reattach"
+        ]
+      },
+      "practice": {
+        "passed": 4,
+        "filters": [
+          "local_rehearsal_withdraws_reviews_and_records_only_approved_speech",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause",
+          "deferred_publishing_refuses_rehearsal_before_connecting",
+          "room_rehearsal_withdraws_a_simulated_question_on_screen"
+        ]
+      },
+      "roomChat": {
+        "passed": 2,
+        "filters": [
+          "room_comments_only_second_destination_without_a_presenter",
+          "room_graphics_two_feeds_moderation_and_poll"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      },
+      "presenters": {
+        "passed": 2,
+        "filters": [
+          "layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "renderer_loss_only_removes_the_actor_while_video_and_music_continue"
+        ]
+      },
+      "private": {
+        "passed": 2,
+        "filters": [
+          "production::tests::clean::"
+        ]
+      },
+      "watch": {
+        "passed": 2,
+        "filters": [
+          "sustained_silence_is_scoped_to_each_bus",
+          "room_silence_watch_ignores_a_paused_recorder"
+        ]
+      },
+      "switchInputs": {
+        "passed": 1,
+        "filters": [
+          "switch_live_inputs_without_crossing_buses"
+        ]
+      },
+      "protected": {
+        "passed": 1,
+        "filters": [
+          "question_input_locks_are_audible_only_after_separate_releases"
+        ]
+      },
+      "compression": {
+        "passed": 1,
+        "filters": [
+          "live_microphone_compression_isolated_from_system_recording"
+        ]
+      },
+      "compatibility": {
+        "passed": 1,
+        "filters": [
+          "input_mute_buttons_and_shortcut_preserve_media_and_reattach"
+        ],
+        "worker_revision": "f7de2556d31329a8d6e858a14f5b0b50ac9c6d0f",
+        "worker_sha256": "6f203578e77765c84275a0e76802097c3c87cb9144f95bc22a0df9155df4c1a6"
+      }
+    }
+  },
+  "method": {
+    "timer": "Run the worker test binary with the packaged capture helper. Two subscribers share a generated source. Two RTMP receivers and a private recording are independently decoded. Measure 600 ms signed PCM peaks 200 ms after each edit. Each six-element array covers the initial lock, timed release, automatic relock, swapped routes, second release, and relock on a mix edit. The first three marks send microphone to both receivers and system audio to recording. The last three reverse those sends. Event times use 48 kHz programme samples. Peak windows do not measure downstream latency.",
+    "desk": "Drive both confirmation layouts with generated device status and check each duration. A separate 25/30 fps fixture checks ordinary releases, emergency mutes and reattachment with two receivers, a recording and software monitor. Repeat the latter with the previous beta worker.",
+    "coverage": "Core tests include whole-block sample limits, monotonic expiry, a clock gap, standby, mix changes, device replacement and reconnection during a read, simultaneous system edits and delayed PCM on three buses."
+  },
+  "timed": {
+    "events": [
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "muted",
+        "revision": 7,
+        "sample_48k": 910080
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": {
+          "timed": {
+            "seconds": 5
+          }
+        },
+        "revision": 8,
+        "sample_48k": 958080
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "relocked",
+        "revision": 9,
+        "sample_48k": 1198080
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": {
+          "timed": {
+            "seconds": 15
+          }
+        },
+        "revision": 10,
+        "sample_48k": 1294080
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "relocked",
+        "revision": 11,
+        "sample_48k": 1342080
+      }
+    ],
+    "export_matches": true,
+    "frames": [
+      724,
+      724,
+      724
+    ],
+    "lost": 0,
+    "ms_on_recording": 1000,
+    "ms_on_stream": 5000,
+    "recording_peaks": [
+      11237,
+      11298,
+      10941,
+      0,
+      10931,
+      0
+    ],
+    "retries": 0,
+    "stale_denied": true,
+    "stream_peaks": [
+      [
+        0,
+        10926,
+        0,
+        10855,
+        10594,
+        12110
+      ],
+      [
+        0,
+        10926,
+        0,
+        10855,
+        10594,
+        12110
+      ]
+    ]
+  },
+  "desk": [
+    {
+      "connections_kept": true,
+      "events": [
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 1,
+          "sample_48k": 74880
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": true
+          },
+          "outcome": "released",
+          "revision": 2,
+          "sample_48k": 170880
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 3,
+          "sample_48k": 186240
+        },
+        {
+          "input": "system",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "released",
+          "revision": 4,
+          "sample_48k": 201600
+        },
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 5,
+          "sample_48k": 216960
+        }
+      ],
+      "export_matches": true,
+      "fps": 25,
+      "levels_unchanged": true,
+      "outputs": [
+        {
+          "aac_packets": 387,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 396288
+        },
+        {
+          "aac_packets": 387,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 396288
+        },
+        {
+          "aac_packets": 387,
+          "max_time_error_us": 0,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 396288
+        },
+        {
+          "rms": [
+            2896,
+            2896,
+            2896,
+            2896,
+            2896
+          ],
+          "samples": 345600
+        }
+      ],
+      "reattached": true,
+      "stale_mix_rejected": true,
+      "standby_rejected": true
+    },
+    {
+      "connections_kept": true,
+      "events": [
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 1,
+          "sample_48k": 76800
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": true
+          },
+          "outcome": "released",
+          "revision": 2,
+          "sample_48k": 174400
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 3,
+          "sample_48k": 190400
+        },
+        {
+          "input": "system",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "released",
+          "revision": 4,
+          "sample_48k": 204800
+        },
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 5,
+          "sample_48k": 220800
+        }
+      ],
+      "export_matches": true,
+      "fps": 30,
+      "levels_unchanged": true,
+      "outputs": [
+        {
+          "aac_packets": 391,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 400384
+        },
+        {
+          "aac_packets": 391,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 400384
+        },
+        {
+          "aac_packets": 391,
+          "max_time_error_us": 0,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 400384
+        },
+        {
+          "rms": [
+            2896,
+            2896,
+            2896,
+            2896,
+            2896
+          ],
+          "samples": 349440
+        }
+      ],
+      "reattached": true,
+      "stale_mix_rejected": true,
+      "standby_rejected": true
+    }
+  ],
+  "compatibility": [
+    {
+      "connections_kept": true,
+      "events": [
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 1,
+          "sample_48k": 76800
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": true
+          },
+          "outcome": "released",
+          "revision": 2,
+          "sample_48k": 174720
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 3,
+          "sample_48k": 190080
+        },
+        {
+          "input": "system",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "released",
+          "revision": 4,
+          "sample_48k": 207360
+        },
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 5,
+          "sample_48k": 222720
+        }
+      ],
+      "export_matches": true,
+      "fps": 25,
+      "levels_unchanged": true,
+      "outputs": [
+        {
+          "aac_packets": 392,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 401408
+        },
+        {
+          "aac_packets": 392,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 401408
+        },
+        {
+          "aac_packets": 392,
+          "max_time_error_us": 0,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 401408
+        },
+        {
+          "rms": [
+            2896,
+            2896,
+            2896,
+            2896,
+            2896
+          ],
+          "samples": 347520
+        }
+      ],
+      "reattached": true,
+      "stale_mix_rejected": true,
+      "standby_rejected": true
+    },
+    {
+      "connections_kept": true,
+      "events": [
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 1,
+          "sample_48k": 75200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": false,
+            "system": true
+          },
+          "outcome": "released",
+          "revision": 2,
+          "sample_48k": 171200
+        },
+        {
+          "input": "microphone",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 3,
+          "sample_48k": 187200
+        },
+        {
+          "input": "system",
+          "locks": {
+            "microphone": true,
+            "system": false
+          },
+          "outcome": "released",
+          "revision": 4,
+          "sample_48k": 203200
+        },
+        {
+          "input": "both",
+          "locks": {
+            "microphone": true,
+            "system": true
+          },
+          "outcome": "muted",
+          "revision": 5,
+          "sample_48k": 219200
+        }
+      ],
+      "export_matches": true,
+      "fps": 30,
+      "levels_unchanged": true,
+      "outputs": [
+        {
+          "aac_packets": 390,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 399360
+        },
+        {
+          "aac_packets": 390,
+          "max_time_error_us": 667,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 399360
+        },
+        {
+          "aac_packets": 390,
+          "max_time_error_us": 0,
+          "rms": [
+            2890,
+            2890,
+            2890,
+            2890,
+            2890
+          ],
+          "samples": 399360
+        },
+        {
+          "rms": [
+            2896,
+            2896,
+            2896,
+            2896,
+            2896
+          ],
+          "samples": 345600
+        }
+      ],
+      "reattached": true,
+      "stale_mix_rejected": true,
+      "standby_rejected": true
+    }
+  ],
+  "voice_question": {
+    "devices_active": true,
+    "duplicate_release_rejected": true,
+    "events": [
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "muted",
+        "revision": 1,
+        "sample_48k": 443520
+      },
+      {
+        "input": "both",
+        "locks": {
+          "microphone": true,
+          "system": true
+        },
+        "outcome": "muted",
+        "revision": 2,
+        "sample_48k": 491520
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": true
+        },
+        "outcome": "released",
+        "revision": 3,
+        "sample_48k": 687360
+      },
+      {
+        "input": "both",
+        "locks": {
+          "microphone": true,
+          "system": true
+        },
+        "outcome": "muted",
+        "revision": 4,
+        "sample_48k": 735360
+      },
+      {
+        "input": "system",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "released",
+        "revision": 5,
+        "sample_48k": 783360
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": "released",
+        "revision": 6,
+        "sample_48k": 833280
+      },
+      {
+        "input": "both",
+        "locks": {
+          "microphone": true,
+          "system": true
+        },
+        "outcome": "muted",
+        "revision": 7,
+        "sample_48k": 881280
+      },
+      {
+        "input": "system",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "released",
+        "revision": 8,
+        "sample_48k": 977280
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": "released",
+        "revision": 9,
+        "sample_48k": 1025280
+      }
+    ],
+    "export_matches": true,
+    "file_frames": 559,
+    "file_peaks": [
+      0,
+      8775,
+      9904,
+      9906,
+      0,
+      0,
+      9960,
+      9929,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      11239,
+      11282,
+      0,
+      0,
+      11239,
+      11251
+    ],
+    "held_after_finish": true,
+    "marks": [
+      94080,
+      145920,
+      193920,
+      241920,
+      289920,
+      343680,
+      395520,
+      443520,
+      491520,
+      539520,
+      587520,
+      639360,
+      687360,
+      735360,
+      783360,
+      833280,
+      881280,
+      929280,
+      977280,
+      1025280
+    ],
+    "releases_blocked": true,
+    "stale_mix_rejected": true,
+    "tall": {
+      "audio": 1049,
+      "frames": 559,
+      "peaks": [
+        9955,
+        9868,
+        9961,
+        0,
+        0,
+        9947,
+        9851,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10921,
+        0,
+        0,
+        10941,
+        0,
+        0,
+        0,
+        10831
+      ]
+    },
+    "wide": {
+      "audio": 1049,
+      "frames": 559,
+      "peaks": [
+        9955,
+        9868,
+        9961,
+        0,
+        0,
+        9947,
+        9851,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10921,
+        0,
+        0,
+        10941,
+        0,
+        0,
+        0,
+        10831
+      ]
+    }
+  },
+  "compression": {
+    "mic_not_recorded": true,
+    "recorded_system_peaks": [
+      11233,
+      11317,
+      11176
+    ],
+    "shared_source": true,
+    "stages_48k": [
+      879360,
+      927360,
+      977280
+    ],
+    "stream_db10": [
+      0,
+      115,
+      0
+    ],
+    "stream_peaks": [
+      [
+        10954,
+        2920,
+        10927
+      ],
+      [
+        10954,
+        2920,
+        10927
+      ]
+    ],
+    "system_not_published": true,
+    "version": "0.2.181"
+  },
+  "trial": {
+    "mean_fps": 25.045036896796166,
+    "fps_samples": [
+      25.14004698288011,
+      25.314281675127805,
+      24.754323243537193,
+      24.91583478923264,
+      24.96492667849044,
+      25.26347128451828,
+      24.795231063782857,
+      25.00893347960353,
+      25.248282873992615
+    ],
+    "sample_count": 9,
+    "recording_ms": 10026,
+    "capture_wall_ms": 10058,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 12714,
+      "inputs_us": 57567,
+      "composition_us": 124331,
+      "publish_us": 878247
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2328,
+      "composition_us": 1623,
+      "publish_us": 8763
+    }
+  }
+}
