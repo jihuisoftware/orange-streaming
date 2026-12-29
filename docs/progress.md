@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Recording-only comment rehearsal (0.2.180 development preview)
+
+[Source c6c6513](https://github.com/jihuisoftware/orange-streaming/commit/c6c651327052675ae6a06ec1578a3f30cb034282) · [Operator guide](comment-rehearsal.md) · [Windows measurements and hashes](evidence/windows-0.2.180-comment-rehearsal.json)
+
+- The independent studio and Windows scene rooms can rehearse with three simulated viewers. An operator can shortlist or mute questions, preview and confirm a question card, withdraw questions, or approve a presenter reply. A recording with a reserved output refused both a synthetic card and an answer request before any connection.
+- The presenter recording had a peak of 0 before approval and 14256 after approval in signed 16-bit audio. Withdrawing the first question invalidated the old approval. The two rehearsal events produced zero platform answer records.
+- In the independent studio the upper region had 121 bright pixels and 50 accent pixels during display. Both counts returned to zero on resuming recording and the old edit was rejected. In a room, withdrawing a question cleared the lower region. The separate 720p25 synthetic check measured 25.05 fps and 0 ms absolute P95 across 9 audio/video pairs.
+- 1069 default Rust tests, 40 additional local cases and five Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.180-comment-rehearsal`. The installer is unchanged. Provider credentials, physical devices, native Mac execution, migration and long-session acceptance remain unverified.
+
 ## 2026-12-30 · Local viewer mutes (0.2.180 development preview)
 
 [Source 8740344](https://github.com/jihuisoftware/orange-streaming/commit/8740344e7b271aada948a3ee882e071ddd819fba) · [Operator guide](viewer-mutes.md) · [Windows measurements and hashes](evidence/windows-0.2.180-viewer-mutes.json)

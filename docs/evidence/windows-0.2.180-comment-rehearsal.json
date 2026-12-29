@@ -1,0 +1,534 @@
+{
+  "schema": 1,
+  "version": "0.2.180",
+  "build": "recording-only comment rehearsal development preview",
+  "revision": "c6c651327052675ae6a06ec1578a3f30cb034282",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12"
+  },
+  "portable": "target/portable-0.2.180-comment-rehearsal",
+  "sha256": {
+    "orange-media-worker.exe": "01ef1b8542d3f109d82b8741a7372c4af9c1b3f4deee4187508e3808dd2d546c",
+    "orange-avatar-worker.exe": "deae381c4bad4245986c8fcc793089eeee4702372808d7593072db4bfa2b7247",
+    "orange-streaming.exe": "aa8d1cbe4f68085f308c047626f42f256e2933a0c359e1d13263a02b25cde2a9",
+    "portable.json": "e2fe03838b26b5530cf973915c83ae31c6d9a4545dadc5bf5cc5668ef984cdf4",
+    "orange-team-server.exe": "b302cb75dc35ad11bf7a593fd878529b01c49aa377f9a988b2c013a38d7eec7d"
+  },
+  "database_schema": 26,
+  "scope": "Windows x64 isolated profiles, synthetic chat events, native local speech, built-in presenter, loopback receivers and packaged media workers. No provider login, public broadcast, model inference, physical devices, soak, installer changes or macOS runtime acceptance. Unrelated edits excluded.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1069,
+      "failed": 0,
+      "ignored": 349,
+      "threads": 2
+    },
+    "node": 5,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "aarch64-apple-darwin selected crates",
+      "x86_64-apple-darwin selected crates"
+    ],
+    "format_checked": true,
+    "links": 927,
+    "additional": 40,
+    "groups": {
+      "practice": {
+        "passed": 4,
+        "filters": [
+          "local_rehearsal_withdraws_reviews_and_records_only_approved_speech",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause",
+          "deferred_publishing_refuses_rehearsal_before_connecting",
+          "room_rehearsal_withdraws_a_simulated_question_on_screen"
+        ]
+      },
+      "viewers": {
+        "passed": 2,
+        "filters": [
+          "local_mute_cancels_the_review_without_silencing_the_other_chat",
+          "muting_a_viewer_retires_exactly_their_live_comment_card"
+        ]
+      },
+      "roomChat": {
+        "passed": 2,
+        "filters": [
+          "room_comments_only_second_destination_without_a_presenter",
+          "room_graphics_two_feeds_moderation_and_poll"
+        ]
+      },
+      "comments": {
+        "passed": 4,
+        "filters": [
+          "room_comments_manual_approval_and_withdrawal",
+          "selected_comment_to_manual_review_speech_and_archive",
+          "operator_takes_pending_",
+          "failed_comment_model_keeps_question_for_manual_review"
+        ]
+      },
+      "cards": {
+        "passed": 2,
+        "filters": [
+          "manual_and_moderated_cards_share_the_programme_clock",
+          "room_graphics_recording_only_product_lease_and_simulated_poll"
+        ]
+      },
+      "window": {
+        "passed": 2,
+        "filters": [
+          "staggered_route_windows_continue_from_a_single_recording_while_detached",
+          "running_window_only_ends_early_with_an_explicit_stop"
+        ]
+      },
+      "scheduled": {
+        "passed": 1,
+        "filters": [
+          "scheduled_publication_rechecks_approval_then_stops_one_route_in_background"
+        ]
+      },
+      "relayAt": {
+        "passed": 1,
+        "filters": [
+          "timed_relay_requires_the_original_ingest_and_a_new_confirmation_after_reconnect"
+        ]
+      },
+      "timed": {
+        "passed": 2,
+        "filters": [
+          "scheduled_playlist_runs_two_rounds_after_studio_detaches",
+          "timed_room_list_can_cancel_start_early_and_finish_on_its_own"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      },
+      "presenters": {
+        "passed": 2,
+        "filters": [
+          "layered_2d_glb_vrm_over_light_and_dark_scenes",
+          "renderer_loss_only_removes_the_actor_while_video_and_music_continue"
+        ]
+      }
+    }
+  },
+  "rehearsal": {
+    "speech": {
+      "approved_start_sample": 78720,
+      "destinations": 0,
+      "lost": 0,
+      "output": {
+        "approved_peak": 14256,
+        "frames": 178,
+        "preapproval_peak": 0
+      },
+      "platform_answers": 0,
+      "questions": 2,
+      "stale_review_rejected": true,
+      "withdrawn": 1
+    },
+    "display": {
+      "before": [
+        0,
+        0
+      ],
+      "frames": [
+        76,
+        37
+      ],
+      "resumed": [
+        0,
+        0
+      ],
+      "stale_edit_rejected": true,
+      "start_sample": 67200,
+      "visible": [
+        121,
+        50
+      ]
+    },
+    "reservation": {
+      "connections": 0,
+      "destinations": 1,
+      "forged_card_rejected": true,
+      "forged_selection_rejected": true
+    },
+    "localRoom": {
+      "destinations": 0,
+      "frames": 87,
+      "pixel_counts": [
+        [
+          0,
+          0
+        ],
+        [
+          138,
+          30
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "private_export_checked": true,
+      "start_sample": 63360,
+      "withdrawn_by_sample": 117120
+    }
+  },
+  "method": {
+    "speech": "Select a simulated question, withdraw it during manual review and try a stale approval. Approve an answer to a new question in a presenter scene. Measure the absolute peak of decoded signed 16-bit PCM before and after approval. Check exported history and separate practice events.",
+    "display": "Confirm an upper question on a dark 25 fps programme. Pause recording with no more desktop updates, resume and try an old edit against the new card revision. Decode MP4 parts at 320 by 180 and count bright and accent pixels in the relevant region. Sample offsets are at 48 kHz.",
+    "reservation": "Reserve one loopback destination for deferred publishing. Try a synthetic selection and graphic using the first possible recording reference. Confirm neither was accepted and no connection reached the listener.",
+    "localRoom": "Use the Windows room controls to select a dog question, approve a lower card and withdraw all questions. Decode the recording and count bright and accent pixels before, during and after display. Inspect exported diagnostics.",
+    "answer": "Use egui to cancel a mute review, mute a selected question and verify withdrawal. Reject stale approval. Submit a different account in the same chat, then approve speech in the other chat using the same simulated author ID. Unmute and check replay rejection and fresh arrival. Decode wide and tall receivers and the MP4.",
+    "card": "On a plain scene, hold a reviewed comment card. Mute the other source first and verify the card remains. Mute the actual source and check removal. Decode text, accents and clear intervals on both listeners and the recording.",
+    "room": "Operate the Windows room panel with only output two and no presenter. Check lookup, confirmation, filtered count, unmute and replay handling. A separate graphics case checks poll and card continuity. Unit tests verify that muted questions do not change valid ballot counts and platform bans still apply.",
+    "package": "The practice, viewer, room, comment and card tests ran the final desktop test binary with packaged media and avatar workers. Their SHA-256 digests matched the workers in the final portable build after the presenter label update. The synthetic programme check ran the final portable desktop executable."
+  },
+  "answer": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "local_mute": true,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14310,
+        "frames": 169,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14310,
+        "frames": 169,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14310,
+        "frames": 169,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 72960
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.180"
+  },
+  "card": {
+    "cleared_on_cover": true,
+    "controller_expired": true,
+    "events": 8,
+    "fps": 25,
+    "local_mute": true,
+    "lost": 0,
+    "model": false,
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 406,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          147,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "retries": 0,
+    "role": false,
+    "shortlist_scoped": true,
+    "starts_48k": [
+      78720,
+      234240,
+      453120,
+      564480
+    ],
+    "tall": {
+      "frames": 406,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          153,
+          46
+        ],
+        [
+          141,
+          65
+        ],
+        [
+          156,
+          45
+        ],
+        [
+          72,
+          67
+        ]
+      ]
+    },
+    "version": "0.2.180",
+    "wide": {
+      "frames": 406,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 5,
+      "renewed_after_three_seconds": true,
+      "text_and_accent_pixels": [
+        [
+          174,
+          25
+        ],
+        [
+          147,
+          47
+        ],
+        [
+          176,
+          24
+        ],
+        [
+          82,
+          48
+        ]
+      ]
+    },
+    "withdrawal_scoped": true
+  },
+  "room": {
+    "connection_kept": true,
+    "duplicate_filtered": true,
+    "local_mute": true,
+    "new_question_after_unmute": true,
+    "no_model": true,
+    "no_presenter": true,
+    "recording_complete": true,
+    "removed": true,
+    "replay_rejected": true,
+    "shortlisted": true,
+    "single_output": 2
+  },
+  "poll": {
+    "counts": [
+      1,
+      2,
+      0,
+      0
+    ],
+    "events": 6,
+    "first_hidden_sample": 240000,
+    "inputs": 2,
+    "outputs": [
+      {
+        "frames": 485,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            272,
+            24
+          ],
+          [
+            269,
+            25
+          ],
+          [
+            282,
+            33
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            327,
+            58
+          ],
+          [
+            337,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 485,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            272,
+            24
+          ],
+          [
+            269,
+            25
+          ],
+          [
+            282,
+            33
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            327,
+            58
+          ],
+          [
+            337,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 485,
+        "origin_48k": 0,
+        "portrait": true,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            245,
+            49
+          ],
+          [
+            245,
+            49
+          ],
+          [
+            283,
+            61
+          ],
+          [
+            280,
+            60
+          ],
+          [
+            334,
+            101
+          ],
+          [
+            334,
+            100
+          ]
+        ]
+      }
+    ],
+    "recording_first": true,
+    "redacted": true,
+    "scene_version_unchanged": true,
+    "start_samples": [
+      59520,
+      286080,
+      714240
+    ]
+  },
+  "single": {
+    "mean_fps": 25.04888678834175,
+    "fps_samples": [
+      25.112787808243773,
+      25.379362907709705,
+      24.607132367473863,
+      24.9961544377788,
+      25.274571768556083,
+      24.79951329467189,
+      24.974560912254773,
+      24.863209316282784,
+      25.43268828210407
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10073,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 232,
+      "over_budget": 0,
+      "peak_us": 12819,
+      "inputs_us": 52745,
+      "composition_us": 123422,
+      "publish_us": 835251
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2295,
+      "composition_us": 1666,
+      "publish_us": 8857
+    }
+  },
+  "date": "2026-12-30"
+}
