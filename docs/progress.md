@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Local viewer mutes (0.2.180 development preview)
+
+[Source 8740344](https://github.com/jihuisoftware/orange-streaming/commit/8740344e7b271aada948a3ee882e071ddd819fba) · [Operator guide](viewer-mutes.md) · [Windows measurements and hashes](evidence/windows-0.2.180-viewer-mutes.json)
+
+- Both local desks can confirm a mute from a pending question or an active selection. A mute removes that account's questions from the current chat and withdraws related selections and comment cards. The other destinations and valid poll ballots stay independent. Disconnecting releases local markers.
+- The studio rejected a stale approval after a mute, then voiced an approved answer from another source with the same simulated account ID. Both receivers and the MP4 had preapproval audio peaks of 0, 0, 0. A separate card exercise verified the matching graphic disappeared on all three outputs. The Windows room test used only destination two, with no presenter or model. Unmuting admitted a fresh comment while rejecting a replay.
+- 1065 default Rust tests, 40 additional local cases and five Node tests passed. Formatting, strict Windows and macOS target checks and portable verification passed. The preview is in `target/portable-0.2.180-viewer-mutes`. The 0.2.180 installer remains unchanged. Synthetic chat does not establish real channel authorization or platform behaviour. Native Mac, physical device and long-session acceptance remain pending.
+
 ## 2026-12-30 · Windows 0.2.180 beta
 
 [Source 36bb645](https://github.com/jihuisoftware/orange-streaming/commit/36bb645247d69e8941ced24f58b3e4c503164dd3) · [Build, verify and run](windows-beta.md) · [Package hashes and regression results](evidence/windows-0.2.180.json)
