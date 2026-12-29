@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · Windows 0.2.179 beta and team database checks
+
+[Source cd4345a](https://github.com/jihuisoftware/orange-streaming/commit/cd4345a797ab343bcfb7a1d0a62873b210094809) · [Upgrade instructions](team-upgrades.md) · [Test measurements and package hashes](evidence/windows-0.2.179.json)
+
+**Team deployments use schema 26.** Back up PostgreSQL and route files before upgrading. Use `check-database` for a read-only report. Start each service and worker with `--require-current` to prevent implicit migration. Normal startup without that flag still applies pending changes.
+
+- The isolated schema 25 fixture reported one active show, one due slot, one upcoming slot and one recent worker. A forced index creation failure rolled back the preceding table change. After the conflict was removed, only one of two concurrent explicit upgrades applied migration 26. All four schedules survived and strict service startup succeeded.
+- The Windows portable folder, MSI and node ZIP were built with matching service binaries. WiX extraction confirmed all 11 MSI files against the portable manifest and the guard against the compiled DLL. The 0.2.178 and 0.2.179 installers have the same upgrade family and different product IDs. The ZIP contains three matching executables. The packages are unsigned.
+- Windows x64 passed 1,013 default Rust tests, 32 additional integration checks and four Node tests. Strict Clippy passed on Windows and both Mac targets. Local checks included rescheduling across a service restart, alert upgrades from schemas 24 and 25, presenter handback, dual receivers and recording.
+- Outputs are in `target/portable-0.2.179` and `target/installer`. No installation, in-place upgrade, removal or changes to an existing team database were performed. Signing, native Mac, physical failover, real devices, accounts and long-duration trials remain pending.
+
 ## 2026-12-29 · Find and reschedule a team broadcast (0.2.178 development preview)
 
 [Source abdf057](https://github.com/jihuisoftware/orange-streaming/commit/abdf057f2061c077844b32bca72c6dfddc2f4288) · [Operator and upgrade instructions](rescheduling.md) · [Windows evidence and checksums](evidence/windows-0.2.178-retime.json)

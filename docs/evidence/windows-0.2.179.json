@@ -1,0 +1,357 @@
+{
+  "schema": 1,
+  "version": "0.2.179",
+  "revision": "cd4345a797ab343bcfb7a1d0a62873b210094809",
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135H",
+    "os": "10.0.26300.0",
+    "threads": 18,
+    "ffmpeg": "9.0.2-essentials_build-www.gyan.dev",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v24.19.0",
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "wix": "4.0.6"
+  },
+  "build": "Windows x64 unsigned beta",
+  "portable": "target/portable-0.2.179",
+  "sha256": {
+    "orange-media-worker.exe": "208a5bc009ebd8d9cbe22dfc37f948a9e8051dab1a56ec4f3468b7361e96d7d2",
+    "orange-avatar-worker.exe": "27992bf888c797cd4aece19bd07f0e2eaf842971103dffe7cb4d1cd7cc951ec0",
+    "orange-streaming.exe": "43df520cde1425c561e04b5fd9ebc94cb62c0818257fab81b7e82bc6865a9e70",
+    "portable.json": "4c4c2d47c8402d8f60008ca42ba3f9789657d8979bcfd318bec28ab39aec0cd4",
+    "orange-team-server.exe": "ad49d455377576cd519971a53d984c462ef9627dc7ded59653f9df0e86cae0be"
+  },
+  "node": {
+    "path": "target/installer/OrangeStreaming-Node-0.2.179-x64.zip",
+    "sha256": "90c3175b9a03b1850545f4ba5e4bf1cd6c619272021f0bc0324fb5a8b9b09ed2",
+    "bytes": 35843191,
+    "database_schema": 26,
+    "files": 9,
+    "matching_executables": 3
+  },
+  "installer": {
+    "path": "target/installer/OrangeStreaming-0.2.179-x64.msi",
+    "sha256": "0df99dad2757232d924c831beab63aae45bdec22c1ba831af842ad90ac5807ee",
+    "bytes": 53071872,
+    "matching_payload_files": 11,
+    "guard_matches_build": true,
+    "metadata": {
+      "from": "0.2.178",
+      "to": "0.2.179",
+      "scope": "perUser",
+      "family_matches": true,
+      "product_changed": true,
+      "downgrade_guard": true,
+      "previous_sha256": "b9036952d175de223a7e4a658f08e075f9187582a3b4f0dec271620ef2377680"
+    }
+  },
+  "scope": "Isolated local PostgreSQL databases, Windows executables, FFmpeg loopback, Mandarin voice and two logical node processes on one host. The packages exclude unrelated working tree changes. No existing team database or platform account was accessed. The MSI was unpacked without installation. Signing, actual install, upgrade, removal, physical node failover, native Mac and real platform trials remain pending.",
+  "method": {
+    "database": "docs/team-upgrades.md#local-regression",
+    "startup": "Test read-only inspection on an empty database and on schema 25 with the login defaulting to read-only transactions. Reject invalid commands and unexpected database contents. Refuse a changed baseline, active or due shows and recent route registrations. Force CREATE INDEX to fail after ALTER TABLE, then check rollback of both the column and migration number. Race two upgrades, verify four schedules and start the HTTP service with --require-current.",
+    "packaging": "Build with cargo xtask package-portable, package-node and package-windows. Check all portable and node manifest hashes and both archive checksum files. Run the service offline with --version. Compare all 11 MSI payload files with portable copies after WiX decompilation. Compare the installer guard with the build. Inspect the 0.2.178 and 0.2.179 upgrade family, product IDs and per-user scope. These are static MSI checks.",
+    "scheduling": "The test restarts the control service and uses three ten-second slots. Two local receivers decode the original frozen show and its rescheduled third occurrence. The second slot is cancelled."
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1013,
+      "failed": 0,
+      "ignored": 324,
+      "threads": 2
+    },
+    "node": 4,
+    "strict_clippy": [
+      "Windows x64",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "links": 1506,
+    "additional": 32,
+    "groups": {
+      "database": {
+        "passed": 1,
+        "filters": [
+          "postgres_database_preflight_and_controlled_upgrade"
+        ]
+      },
+      "book": {
+        "passed": 1,
+        "filters": [
+          "postgres_repeated_bookings_are_atomic_and_idempotent"
+        ]
+      },
+      "air": {
+        "passed": 1,
+        "filters": [
+          "postgres_series_starts_and_ends_only_the_uncancelled_occurrences"
+        ]
+      },
+      "upgrade": {
+        "passed": 1,
+        "filters": [
+          "postgres_membership_revocation_and_draft_isolation"
+        ]
+      },
+      "alarm25": {
+        "passed": 3,
+        "filters": [
+          "postgres_team_alerts_persist_acknowledgement_and_recovery",
+          "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+          "team::console::tests::native_team_retry_wakes_one_wait"
+        ]
+      },
+      "alarm24": {
+        "passed": 3,
+        "filters": [
+          "postgres_team_alerts_persist_acknowledgement_and_recovery",
+          "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+          "team::console::tests::native_team_retry_wakes_one_wait"
+        ]
+      },
+      "rooms": {
+        "passed": 1,
+        "filters": [
+          "postgres_room_usage_totals_ignore_show_pagination_and_isolate_teams"
+        ]
+      },
+      "host": {
+        "passed": 2,
+        "filters": [
+          "studio_prepares_and_returns_to_a_selected_product",
+          "windows_room_returns_to_a_prepared_segment"
+        ]
+      },
+      "switch": {
+        "passed": 3,
+        "filters": [
+          "windows_room_switch_"
+        ]
+      },
+      "broadcast": {
+        "passed": 12,
+        "filters": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+          "external_input_reconnect_starts_a_new_decodable_recording",
+          "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+          "live_audio_input_changes_preserve_recording_and_guard_monitor",
+          "routing::taps::",
+          "routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects",
+          "layer_mix::",
+          "transitions::motion::",
+          "effects::blackout::",
+          "clean::clean_view_isolates"
+        ]
+      },
+      "teamRelease": {
+        "passed": 4,
+        "filters": [
+          "postgres_team_media_fades_follow_the_leased_scene",
+          "team::console::tests::native_operator_fades_in_on_the_first_primary_frame",
+          "team::console::tests::native_operator_restores_the_team_media_gain",
+          "team::console::tests::native_operator_keeps_media_silent_on_return"
+        ]
+      }
+    }
+  },
+  "database": {
+    "applied": {
+      "applied": 1,
+      "from": 25,
+      "installed_schema": 26,
+      "version": "0.2.179"
+    },
+    "blocked_activity": [
+      "active",
+      "due",
+      "recent_worker"
+    ],
+    "concurrent_winners": 1,
+    "current": {
+      "activity": {
+        "active_shows": 0,
+        "due_now": 0,
+        "recent_workers": 0,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 26,
+      "pending_migrations": 0,
+      "required_schema": 26,
+      "status": "current",
+      "version": "0.2.179"
+    },
+    "ddl_rollback": true,
+    "initial": {
+      "activity": {
+        "active_shows": 1,
+        "due_now": 1,
+        "recent_workers": 1,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 25,
+      "pending_migrations": 1,
+      "required_schema": 26,
+      "status": "upgrade_required",
+      "version": "0.2.179"
+    },
+    "invalid_commands": 9,
+    "preserved_schedules": 4,
+    "read_only": true,
+    "refused": [
+      "unrecognized",
+      "wrong_baseline",
+      "newer",
+      "gap",
+      "missing_column"
+    ],
+    "strict_start": true
+  },
+  "series": {
+    "audit_entries": 4,
+    "capacity_detected": true,
+    "cross_team_hidden": true,
+    "final_rows": 35,
+    "frozen": 4,
+    "max_batch": 31,
+    "max_batch_ms": 156,
+    "monthly_prior_fen": [
+      0,
+      10,
+      0,
+      10
+    ],
+    "queued_after_cancel": 3,
+    "rate_rows": 4,
+    "restarted": true,
+    "retries": 2,
+    "rolled_back": [
+      "budget",
+      "last_target_conflict"
+    ],
+    "shows": 4,
+    "viewer_denied": true,
+    "warning_count": 2
+  },
+  "retime": {
+    "budget_rollback": true,
+    "concurrent_winners": 1,
+    "conflict_rollback": true,
+    "frozen_rate": 8,
+    "moves": 3,
+    "pages": [
+      50,
+      50,
+      50,
+      50,
+      40
+    ],
+    "preserved_request": true,
+    "prior": 25,
+    "related": 4,
+    "same_id": true,
+    "schema": 26,
+    "stale_cancel_rejected": true,
+    "total": 240,
+    "watch_aligned": true
+  },
+  "playout": {
+    "aired": [
+      {
+        "attempts": 1,
+        "occurrence": 1,
+        "outputs": [
+          {
+            "frames": 239,
+            "peak": 30271,
+            "portrait": false
+          },
+          {
+            "frames": 239,
+            "peak": 30271,
+            "portrait": true
+          }
+        ],
+        "state": "ended"
+      },
+      {
+        "attempts": 1,
+        "occurrence": 3,
+        "outputs": [
+          {
+            "frames": 245,
+            "peak": 30139,
+            "portrait": false
+          },
+          {
+            "frames": 245,
+            "peak": 30139,
+            "portrait": true
+          }
+        ],
+        "state": "ended"
+      }
+    ],
+    "cancelled_attempts": 0,
+    "duration_secs": 10,
+    "physical_hosts": 1,
+    "restarted": true,
+    "shifted_seconds": 4,
+    "stale_live_cancel_rejected": true,
+    "workers": 2
+  },
+  "alerts": [
+    {
+      "ack_audits": 2,
+      "another_service": true,
+      "cross_team_refused": true,
+      "first_recovered": true,
+      "from": 24,
+      "healthy_connection_kept": true,
+      "healthy_frames": 363,
+      "healthy_samples": 694272,
+      "late": true,
+      "missed": true,
+      "normal_end_quiet": true,
+      "pages": 5,
+      "pending_failure_preserved": false,
+      "redacted": true,
+      "replacement_seen": true,
+      "revoked": true,
+      "second_ended": true,
+      "seeded_terminal_rows": 131,
+      "service_restarted": true,
+      "stale_report_held": true,
+      "to": 26,
+      "two_occurrences": true,
+      "unique_entries": 139,
+      "viewer_read_only": true
+    },
+    {
+      "ack_audits": 2,
+      "another_service": true,
+      "cross_team_refused": true,
+      "first_recovered": true,
+      "from": 25,
+      "healthy_connection_kept": true,
+      "healthy_frames": 375,
+      "healthy_samples": 717824,
+      "late": true,
+      "missed": true,
+      "normal_end_quiet": true,
+      "pages": 5,
+      "pending_failure_preserved": true,
+      "redacted": true,
+      "replacement_seen": true,
+      "revoked": true,
+      "second_ended": true,
+      "seeded_terminal_rows": 131,
+      "service_restarted": true,
+      "stale_report_held": true,
+      "to": 26,
+      "two_occurrences": true,
+      "unique_entries": 140,
+      "viewer_read_only": true
+    }
+  ]
+}
