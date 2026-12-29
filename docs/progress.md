@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.173 Live presenter captions and product headings
+
+[Source 0644eb4](https://github.com/jihuisoftware/orange-streaming/commit/0644eb4368fdacdb7fcd03f06b3dc68f62919e2b) · [Live controls and checks](live-captions.md) · [Windows measurements and hashes](evidence/windows-0.2.173-live-captions.json)
+
+- A local show launched with presenter captions can change the two layouts together. Speech and product headings have independent visibility controls on each canvas. The operator can preview example text and card placement, apply to the current session or restore the launch settings. The renderer reflows the current phrase from its audio cursor.
+- Pointer tests covered the studio and a full-screen Windows room. The studio kept the same renderer, recording and notebook bytes through handoff and return. A second room session with captions disabled refused the command. The worker rejected invalid layouts and stale edits, and recorded revision and programme time without the spoken text.
+- Two synthetic Mandarin shows with the 2D duck at 25 fps and 3D fox at 30 fps changed both views four times. Each exercise used landscape and portrait RTMP receivers and a portrait MP4. The ordinary recording followed the portrait changes. The clean file contained no presenter caption panels or product headings in the checked intervals.
+- FFmpeg decoded 603 frames across the six files. The test checked 498 frames across five states and 1029 audio packets. The largest speech panel edge deviation was 0 pixels on the half-resolution analysis grid. The lowest audio peak during the all-hidden interval was 8389 on the signed 16-bit scale. Separate controls covered card avoidance and takeover for three built-in presenters.
+- A first regression run exposed a handoff race after scheduling a countdown. The studio now checks the outstanding preparation result again before background handoff and allows up to 80 ms for its reply. A targeted rerun and the full rerun each reattached to the paused five-second countdown and switched exactly 240,000 samples after resume.
+- Windows x64 passed 958 default Rust tests (298 ignored), 4 Node tests and 97 additional integration test executions. Formatting, strict Windows and macOS cross-target Clippy, portable file verification and node package checks passed.
+- Timing describes local programme rendering. Within a speech clip, page timing remains approximate. Physical inputs, public channels, prolonged cross-machine operation, signed deployment and native Mac execution remain pending.
+
 ## 2026-12-29 · 0.2.172 Arrange multiple layers as one edit
 
 [Source e986eb4](https://github.com/jihuisoftware/orange-streaming/commit/e986eb4ad9f3faae65a6e55b6d2abbed99e01722) · [Arrangement guide](layer-arrangement.md) · [Windows measurements and hashes](evidence/windows-0.2.172-multi-layer.json)
