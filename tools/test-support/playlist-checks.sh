@@ -5,6 +5,7 @@ set -eu
 mode=${1:-}
 home=${2:?expected a new directory for playlist checks}
 target=${3:-}
+echo 'Orange check > worker lookup' >&2
 : "${ORANGE_TEST_MEDIA_WORKER:?expected the packaged media worker}"
 test -x "$ORANGE_TEST_MEDIA_WORKER"
 prefix=production::tests::rotation::
@@ -24,6 +25,7 @@ case "$mode" in
     controls) cases=$controls ;;
     receivers)
         cases=$receivers
+        echo 'Orange check > decoder lookup' >&2
         : "${FFMPEG_BIN:?expected the directory with ffmpeg and ffprobe}"
         for tool in ffmpeg ffprobe; do
             "$FFMPEG_BIN/$tool" -version >/dev/null
@@ -46,6 +48,7 @@ run_tests() {
 export LC_ALL=C
 mkdir "$home"
 export ORANGE_OUTPUT_TEST_HOME="$home"
+echo 'Orange check > inventory' >&2
 run_tests --ignored --list "$prefix" >"$home/inventory.txt"
 actual=$(sed -n "s/^$prefix\\([^ ]*\\): test.*/\\1/p" "$home/inventory.txt" | sort)
 expected=$(printf '%s\n' "$controls" "$receivers" "$boundaries" | sort)
@@ -57,6 +60,7 @@ fi
 set --
 for name in $cases; do set -- "$@" "$prefix$name"; done
 log="$home/tests.log"
+echo 'Orange check > playlist execution' >&2
 if ! run_tests --ignored --exact --test-threads=1 --nocapture "$@" >"$log" 2>&1; then
     cat "$log" >&2
     exit 1
@@ -64,9 +68,11 @@ fi
 cat "$log"
 grep -Fq "test result: ok. $# passed; 0 failed;" "$log"
 if [ "$mode" = controls ]; then
+    echo 'Orange check > control reports' >&2
     test -s "$home/playlist-controls/verified.json"
     test -s "$home/playlist-full/verified.json"
 else
+    echo 'Orange check > receiver reports' >&2
     test "$(grep -c 'Playlist end evidence {' "$log")" -eq 3
     test "$(grep -c 'Timed list evidence {' "$log")" -eq 2
     test "$(grep -c 'Operator hold evidence {' "$log")" -eq 2

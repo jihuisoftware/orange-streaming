@@ -25,3 +25,24 @@ The default [Mac build](../packaging/macos/build.sh) runs controls. Set `ORANGE_
 [Native CI](../.github/workflows/native.yml) requires both groups on Windows x64, Apple silicon and Intel Mac. The receiver step runs separately so that a missing decoder can be distinguished from an app build failure. Pushes keep the current run and the newest waiting revision. Use a manual run to check a particular revision independently.
 
 Check each job's commit and conclusion before recording acceptance. Local Windows results leave native Mac, real-device and platform trials open.
+
+## Investigate a native check
+
+The [native check runner](../tools/test-support/native-check.mjs) annotates failed app, playlist and storage checks in GitHub Actions. Start with the run's commit, job and stage. A Rust failure can also link to the file and line that raised it. An annotation identifies where the check stopped. Use the full job log to establish the cause. Only fixed stage names, workspace source locations and selected measurements go into generated annotations. The normal log still contains the original tool output.
+
+The runner preserves failing process exits. It also rejects incomplete evidence after a successful exit.
+
+- **Playlist receivers** requires seven distinct receipts. Both frame rates need a scheduled start, an operator hold and a trimmed ending. The recording-only 30 fps case must keep the live tone silent. The success notice reports the largest scheduled trigger delay.
+- **Windows storage** requires both the reserve and locked rollover cases. Run it after compiling other targets. The reserve test starts with 12 MiB of headroom above its artificial threshold, then uses at most 32 MiB of temporary padding on a volume with at least 1 GiB free. Other writes during startup can use up that margin before the test applies pressure. Record that failure and rerun on a quiet volume.
+- **Mac storage** requires an actual ENOSPC result from the bounded disk image and a valid recording isolation report. The reserve may stop the writer before the padding reaches the end of the image. Leave the image checks intact. Never substitute a host directory.
+- Both storage jobs require a matching platform, architecture and version, zero retries, sealed parts and passing sync measurements for both receivers and the restarted recording. The success notices include the worst of the three P95 readings.
+
+Run from the checkout root after setting the worker and tool paths described above. Use new output directories for each run. For the Windows storage test, set `ORANGE_TEST_PROGRAM_WORKER` to the absolute path of the same packaged worker.
+
+```sh
+node --test tools/test-support/native-check.test.mjs
+node tools/test-support/native-check.mjs receivers sh tools/test-support/playlist-checks.sh receivers "$PWD/target/receiver-review"
+node tools/test-support/native-check.mjs windows-storage cargo test --locked -p orange-media-worker --test interop recording::storage_volume:: -- --ignored --nocapture --test-threads=1
+```
+
+The local Mac packaging command remains `sh packaging/macos/build.sh`. To reproduce the hosted app check with the same diagnostics, run `node tools/test-support/native-check.mjs app sh packaging/macos/build.sh` on a Mac.

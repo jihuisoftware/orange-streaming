@@ -105,6 +105,7 @@ fn exercise(
     let wide = tempfile::tempdir().unwrap();
     let tall = tempfile::tempdir().unwrap();
     let mut pad = tempfile::NamedTempFile::new_in(target).unwrap();
+    eprintln!("Orange check > initial recording");
     let (mut a, wide_addr, wide_url) = receive(&exe, wide.path());
     let (mut b, tall_addr, tall_url) = receive(&exe, tall.path());
     let (mut sender, control) = start_executable(
@@ -128,11 +129,13 @@ fn exercise(
     let original = links(&start);
     let prior = available(target).unwrap();
     assert!(prior >= reserve * MIB);
+    eprintln!("Orange check > storage pressure");
     let locked = pressure(pad.as_file_mut(), &start);
     let low = available(target).unwrap();
     if locked.is_none() {
         assert!(low < reserve * MIB, "reserve not crossed");
     }
+    eprintln!("Orange check > recording failure");
     let failed = wait(&control, |s| {
         s["recording"]["state"] == "failed" && s["recording"]["can_restart"] == true
     });
@@ -149,6 +152,7 @@ fn exercise(
         failed["recording"]["peak_queued_bytes"].as_u64().unwrap()
             <= failed["recording"]["byte_limit"].as_u64().unwrap()
     );
+    eprintln!("Orange check > recording restart");
     let mut next = settings(home.path(), "portrait", 120);
     next["container"] = "mp4".into();
     command(
@@ -158,6 +162,7 @@ fn exercise(
     let active = wait(&control, |s| writing(s, 2));
     assert_eq!(links(&active), original);
     assert_eq!(active["recording"]["canvas"], "portrait");
+    eprintln!("Orange check > sender shutdown");
     command(&control, json!({"command":"shutdown"}));
     wait_exit(&mut sender);
     for (child, addr) in [(&mut a, &wide_addr), (&mut b, &tall_addr)] {
@@ -167,6 +172,7 @@ fn exercise(
         wait_exit(child);
     }
     pad.close().unwrap();
+    eprintln!("Orange check > recording history");
     let log = orange_sessions::record(&home.path().join(crate::WORKER_PROFILE), 1, ID).unwrap();
     assert_eq!(log.lost, 0);
     assert_eq!(log.recording_runs.len(), 2);
@@ -190,6 +196,7 @@ fn exercise(
                 .all(|m| m.skipped_frames == 0 && m.lagged_packets == 0)
         );
     }
+    eprintln!("Orange check > part decoding");
     let mut complete = 0;
     let mut rollover = None;
     for part in &log.recordings {
@@ -230,6 +237,7 @@ fn exercise(
             rollover.unwrap()
         );
     }
+    eprintln!("Orange check > receiver sync");
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
         "reserve_mib":reserve,"free_before_mib":prior/MIB,"free_under_pressure_mib":low/MIB,"fault":fault,
         "complete_parts":complete,"parts":log.recordings.len(),"retries":0,
@@ -402,11 +410,13 @@ mod disk_image {
     #[test]
     #[ignore = "creates a 96 MiB disposable HFS+ image, real ENOSPC and two local RTMP receivers"]
     fn isolated_full_volume_preserves_both_destinations() {
+        eprintln!("Orange check > image creation");
         let mut mounted = Mounted::create();
         exercise(&mounted.volume, 32, |file, _| {
             mounted.fill(file);
             None
         });
+        eprintln!("Orange check > image detach");
         assert!(mounted.detach());
     }
 }

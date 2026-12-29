@@ -36,13 +36,16 @@ ORANGE_NATIVE_MEDIA_REPORT=$(mktemp -d "$CARGO_TARGET_DIR/media.XXXXXXXX")
 export ORANGE_TEST_SOUND_DESK="$ORANGE_NATIVE_MEDIA_REPORT/mixer"
 # Do not schedule the shared camera timing check beside the CPU-heavy
 # decoder tests. Preserve failures even when the ad-hoc build can continue.
+echo 'Orange check > workspace tests' >&2
 suite_ok=1
 if ! RUST_TEST_THREADS=1 cargo test --locked --no-fail-fast --target "$target" -p orange-program -p orange-avatar -p orange-capture -p orange-streaming -p orange-avatar-worker -p orange-media-worker -p orange-sessions; then
     suite_ok=0
     if [ "$distribute" = 1 ]; then exit 1; fi
 fi
+echo 'Orange check > release build' >&2
 cargo build --release --locked --target "$target" -p orange-streaming -p orange-avatar-worker -p orange-media-worker
 bin="$CARGO_TARGET_DIR/$target/release"
+echo 'Orange check > package layout' >&2
 mkdir -p target/installer
 out=$(mktemp -d "$PWD/target/installer/mac-$version-$arch.XXXXXXXX")
 app="$out/Orange Streaming.app"
@@ -64,6 +67,7 @@ cp docs/scene-studio.md docs/native-capture.md docs/native-media.md docs/sound-d
 cargo xtask notices "$target" "$app/Contents/Resources"
 test -s "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 test -s "$app/Contents/Resources/components.json"
+echo 'Orange check > app signing' >&2
 if [ "$distribute" = 1 ]; then
     sign_distribution
 else
@@ -73,12 +77,14 @@ else
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
 
+echo 'Orange check > profile round trip' >&2
 "$app/Contents/MacOS/orange-streaming" --check-notices
 ORANGE_TEST_PROFILE_EXE="$app/Contents/MacOS/orange-streaming" \
     cargo test --locked --target "$target" -p orange-streaming --test profile_package -- --ignored --nocapture
 
 # Exercise both packaged processes and the shared Unix-domain PCM endpoint.
 # The probe never enumerates, prompts for or opens a user device.
+echo 'Orange check > shared audio' >&2
 audio_ok=1
 if ! "$app/Contents/MacOS/orange-streaming" --check-audio "$out/audio-check.json"; then
     audio_ok=0
@@ -95,6 +101,7 @@ fi
 # Exercise the installed application layout with no user profile, account
 # or input device. Preserve a failing result, but let the separate local
 # rehearsal and recording checks run before enforcing the release gate.
+echo 'Orange check > synthetic programme' >&2
 programme_ok=1
 if ! "$app/Contents/MacOS/orange-streaming" --check-programme "$out/programme.json"; then
     programme_ok=0
@@ -106,6 +113,7 @@ if [ ! -s "$out/programme.json" ]; then programme_ok=0; fi
 
 # With a Windows handoff supplied, import and modify it in a clean native profile.
 # Without one this just generates a local fixture; neither case asserts a round trip.
+echo 'Orange check > scene exchange' >&2
 export ORANGE_EXCHANGE_OUT="$out/exchange"
 export ORANGE_EXCHANGE_WORKER="$app/Contents/MacOS/orange-avatar-worker"
 if [ "$#" -eq 0 ]; then
@@ -129,22 +137,29 @@ fi
 export ORANGE_OUTPUT_TEST_HOME="$out/output"
 mkdir "$ORANGE_OUTPUT_TEST_HOME"
 export ORANGE_TEST_MEDIA_WORKER="$app/Contents/MacOS/orange-media-worker"
+echo 'Orange check > local rehearsal' >&2
 mkdir "$out/rehearsal"
 ORANGE_OUTPUT_TEST_HOME="$out/rehearsal" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::only_record_then_restore_requires_a_fresh_launch -- --ignored --exact --nocapture
 test -s "$out/rehearsal/only-record/result.json"
+echo 'Orange check > deferred publishing' >&2
 mkdir "$out/deferred"
 ORANGE_OUTPUT_TEST_HOME="$out/deferred" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::deferred::record_then_select_routes_without_restarting_the_programme -- --ignored --exact --nocapture
 test -s "$out/deferred/staged/verified.json"
+echo 'Orange check > automatic scenes' >&2
 mkdir "$out/auto-take"
 ORANGE_OUTPUT_TEST_HOME="$out/auto-take" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::automatic::control_release_cover_and_dormant_presenter -- --ignored --exact --nocapture
 test -s "$out/auto-take/auto-operator/verified.json"
+echo 'Orange check > playlist controls' >&2
 sh tools/test-support/playlist-checks.sh controls "$out/rotation" "$target"
+echo 'Orange check > end timers' >&2
 mkdir "$out/timers"
 ORANGE_OUTPUT_TEST_HOME="$out/timers" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::timed:: -- --ignored --test-threads=1 --nocapture --skip detached_scene_seals_recording_and_both_outputs_without_a_desktop
 for trial in timer-cancel timed-external timed-paused; do
     test -s "$out/timers/$trial/verified.json"
 done
+echo 'Orange check > native encoding' >&2
 cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
+echo 'Orange check > recordings' >&2
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1
 test -s "$out/output/local/sync.json"
 test -s "$out/output/interrupted/result.json"
@@ -231,6 +246,7 @@ if [ "$distribute" = 1 ]; then
     notarize_distribution
     exit 0
 fi
+echo 'Orange check > archive' >&2
 archive="OrangeStreaming-SceneStudio-$version-$arch.zip"
 ditto -c -k --keepParent "$app" "$out/$archive"
 (cd "$out" && shasum -a 256 "$archive" > "$archive.sha256")

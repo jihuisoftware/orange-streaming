@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
       - run: cargo fmt --all -- --check
-      - run: node --test tools/test-support/native-trial-report.test.mjs
+      - run: node --test tools/test-support/native-trial-report.test.mjs tools/test-support/native-check.test.mjs
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --workspace --locked
       - run: dotnet tool install --tool-path target/packaging-tools wix --version 4.0.6 --allow-roll-forward
@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: |
           export ORANGE_TEST_MEDIA_WORKER="$ORANGE_PORTABLE/orange-media-worker.exe"
-          sh tools/test-support/playlist-checks.sh controls "$RUNNER_TEMP/orange-playlist"
+          node tools/test-support/native-check.mjs controls sh tools/test-support/playlist-checks.sh controls "$RUNNER_TEMP/orange-playlist"
       - name: Locate FFmpeg and FFprobe for the independent receiver checks
         run: |
           if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
@@ -124,7 +124,7 @@ jobs:
         shell: bash
         run: |
           export ORANGE_TEST_MEDIA_WORKER="$ORANGE_PORTABLE/orange-media-worker.exe"
-          sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers"
+          node tools/test-support/native-check.mjs receivers sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers"
       - name: Require a fresh operator release after reopening a Windows room
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -183,9 +183,7 @@ jobs:
       - name: Verify reserve and MP4 rollover faults with two RTMP receivers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
-          $report = cargo test --locked -p orange-media-worker --test interop recording::storage_volume:: -- --ignored --nocapture --test-threads=1
-          $report
-          if ($LASTEXITCODE -ne 0 -or !($report -match 'Storage isolation .*"fault":"reserve"') -or !($report -match 'Storage isolation .*"fault":"sync"')) { throw 'Missing storage verification' }
+          node tools/test-support/native-check.mjs windows-storage cargo test --locked -p orange-media-worker --test interop recording::storage_volume:: -- --ignored --nocapture --test-threads=1
 
       - name: Fetch the pinned pre-guard MSI source
         if: github.event_name != 'pull_request'
@@ -294,7 +292,7 @@ jobs:
           cargo clippy --target "$host" --locked --all-targets -p xtask -p orange-avatar -p orange-program -p orange-sessions -p orange-capture -p orange-streaming -p orange-media-worker -p orange-avatar-worker -p orange-team-server -p orange-youtube -- -D warnings
       - name: Build ad-hoc app and test native media without input devices
         if: success() || failure()
-        run: sh packaging/macos/build.sh
+        run: node tools/test-support/native-check.mjs app sh packaging/macos/build.sh
       - name: Verify playlist timing and final packets on two receivers
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         env:
@@ -309,7 +307,7 @@ jobs:
           bin=$(command -v ffmpeg)
           export FFMPEG_BIN="${bin%/*}"
           host=$(rustc -vV | awk '/^host:/ { print $2 }')
-          sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers" "$host"
+          node tools/test-support/native-check.mjs receivers sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers" "$host"
       - name: Verify programme measurements even if another check failed
         if: "!cancelled() && hashFiles('target/installer/mac-*/programme.json') != ''"
         run: |
@@ -374,11 +372,7 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           export ORANGE_TEST_PROGRAM_WORKER="$1"
-          set -o pipefail
-          report="$RUNNER_TEMP/storage.log"
-          cargo test --target "$host" --locked -p orange-media-worker --test interop recording::storage_volume::disk_image::isolated_full_volume_preserves_both_destinations -- --ignored --exact --nocapture | tee "$report"
-          grep -q 'Disposable volume reached ENOSPC' "$report"
-          grep -q 'Storage isolation ' "$report"
+          node tools/test-support/native-check.mjs storage cargo test --target "$host" --locked -p orange-media-worker --test interop recording::storage_volume::disk_image::isolated_full_volume_preserves_both_destinations -- --ignored --exact --nocapture
 
   send:
     name: Export Windows fixtures

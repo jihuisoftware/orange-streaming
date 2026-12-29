@@ -1,0 +1,171 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { NativeDiagnostics, lines } from "./native-check.mjs";
+
+const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)[1];
+const source = "apps/media-worker/tests/interop/storage_volume.rs";
+const launcher = "tools/test-support/native-check.mjs";
+
+test("link a Rust failure to a checked-in source without copying the assertion or thread", () => {
+    const d = new NativeDiagnostics("app");
+    const feed = lines(line => d.line(line));
+    feed("Orange check > shared au");
+    feed("dio\r\nthread 'private-room' (45) panicked at " + source.replaceAll("/", "\\"));
+    feed(":40:11:\nprivate assertion\nleft: 92304\n");
+    const [annotation] = d.annotations(101);
+    assert.equal(annotation,
+        `::error file=${source},line=40,title=Mac app::Mac app / shared audio at ${source}:40 (process exit 101)`);
+    assert.deepEqual(d.annotations(0), []);
+});
+
+test("exclude external locations, invented steps, invalid rows and command syntax", () => {
+    const d = new NativeDiagnostics("receivers");
+    d.line("Orange check > playlist execution");
+    for (const path of ["/Users/private/f.rs", "C:\\private\\f.rs", "apps/../private.rs",
+        "apps/invented.rs", "apps/a,title=x.rs", "apps/a%0A.rs"]) {
+        d.line("Orange check > private stage");
+        d.line("thread 'private' panicked at " + path + ":1:2:");
+    }
+    d.line(`thread 'private' panicked at ${source}:999999:1:`);
+    assert.deepEqual(d.annotations(1), [
+        "::error title=Playlist receivers::Playlist receivers / playlist execution (process exit 1)",
+    ]);
+});
+
+test("deduplicate failures, limit reports and retain a deferred build gate", () => {
+    const d = new NativeDiagnostics("app");
+    d.line("Orange check > workspace tests");
+    for (let i = 1; i <= 20; i++) {
+        d.line(`  --> ${source}:${i}:10`);
+        d.line(`  --> ${source}:${i}:10`);
+    }
+    d.line("Orange check > recordings");
+    d.line("Native regression suite failed");
+    const notes = d.annotations(1);
+    assert.equal(notes.length, 9);
+    assert.ok(notes.every(line => line.includes("workspace tests")));
+    assert.ok(notes[7].includes("line=8,"));
+});
+
+test("a long worker line cannot displace a later panic", () => {
+    const d = new NativeDiagnostics("storage");
+    const feed = lines(line => d.line(line));
+    feed("x".repeat(100000));
+    feed("\nOrange check > receiver sync\n");
+    feed(`thread 'temporary' panicked at ${source}:45:10:\n`);
+    assert.match(d.annotations(101)[0], /receiver sync at .*storage_volume.rs:45/);
+});
+
+const movie = { frames: 185, audio: 301, pairs: 7, abs_p95_ms: 20 };
+const reserve = {
+    version, os: "windows", arch: "x86_64", fault: "reserve", reserve_mib: 2048,
+    free_before_mib: 2060, free_under_pressure_mib: 2028, complete_parts: 3,
+    parts: 3, retries: 0, wide: movie, tall: movie, resumed: movie,
+};
+const sync = { ...reserve, fault: "sync", parts: 4, free_under_pressure_mib: 2050 };
+const image = { ...reserve, os: "macos", arch: "aarch64", fault: "disk_full",
+    free_before_mib: 92, reserve_mib: 32, free_under_pressure_mib: 0 };
+function proof(host, results, full = false) {
+    const d = new NativeDiagnostics(host, host === "storage" ? "aarch64" : "x86_64");
+    if (full) d.line("Disposable volume reached ENOSPC at 91373568 bytes of padding");
+    for (const result of results) d.line("Storage isolation " + JSON.stringify(result));
+    return d.annotations(0);
+}
+
+test("require both Windows faults, the tested version, healthy outputs and resumed recording", () => {
+    assert.deepEqual(proof("windows-storage", [sync, reserve]), []);
+    for (const pair of [[], [reserve], [sync, sync], [reserve, sync, reserve]]) {
+        assert.ok(proof("windows-storage", pair).length);
+    }
+    for (const bad of [{ os: "macos" }, { arch: "aarch64" }, { version: "older" },
+        { retries: 1 }, { free_under_pressure_mib: 2048 }, { complete_parts: 1 },
+        { resumed: null }, { wide: { ...movie, pairs: 4 } },
+        { tall: { ...movie, abs_p95_ms: 100.1 } }]) {
+        assert.ok(proof("windows-storage", [{ ...reserve, ...bad }, sync]).length);
+    }
+});
+
+test("a Mac image requires ENOSPC and a report, including when the reserve trips first", () => {
+    for (const fault of ["reserve", "disk_full"]) {
+        assert.deepEqual(proof("storage", [{ ...image, fault }], true), []);
+    }
+    assert.ok(proof("storage", [image]).length);
+    assert.ok(proof("storage", [], true).length);
+    assert.ok(proof("storage", [{ ...image, fault: "sync" }], true).length);
+    assert.ok(proof("storage", [{ ...image, reserve_mib: 0 }], true).length);
+});
+
+test("preserve child status and reject a zero-test storage command", () => {
+    const invoke = (name, code) => spawnSync(process.execPath,
+        [launcher, name, process.execPath, "-e", code], { encoding: "utf8" });
+    const success = invoke("controls", "console.log('ok')");
+    assert.equal(success.status, 0);
+    assert.equal(success.stdout.trim(), "ok");
+    const bad = invoke("receivers",
+        `console.error("thread 'sample' panicked at ${source}:27:1:"); process.exitCode=101`);
+    assert.equal(bad.status, 101);
+    assert.match(bad.stdout, /::error file=.*line=27/);
+    const empty = invoke("storage", "console.log('running 0 tests')");
+    assert.equal(empty.status, 1);
+    assert.match(empty.stdout, /missing ENOSPC evidence/);
+});
+
+function playlists(change = () => {}) {
+    const d = new NativeDiagnostics("receivers");
+    const list = [];
+    for (const fps of [25, 30]) {
+        const pictures = [false, true, false].map(tall => ({ frames: fps, tall }));
+        for (const manual of [false, true]) {
+            list.push([manual ? "Operator hold" : "Timed list", {
+                fps, background: true, outputs: pictures, manual, same_connections: true,
+                releases: manual ? 2 : 0, trigger_delay_ms: 13, private_title: "never publish",
+            }]);
+        }
+        for (const privateAudio of fps === 25 ? [false] : [false, true]) {
+            list.push(["Playlist end", {
+                version, fps, background: true, recording_sealed: true, reason: "playlist_stop",
+                recording_only_audio: privateAudio, stop: 48000,
+                outputs: pictures.map(({ frames }) => ({ frames, audio_samples: 48128, silent_peak: 0 })),
+            }]);
+        }
+    }
+    change(list);
+    for (const [name, result] of list) {
+        d.line("test module::case ... " + name + " evidence " + JSON.stringify(result));
+    }
+    return d;
+}
+
+test("require each receiver case once and publish only the peak delay", () => {
+    const d = playlists();
+    assert.deepEqual(d.annotations(0), []);
+    assert.deepEqual(d.notices(), [
+        "::notice title=Playlist receivers::Seven cases at 25 and 30 fps, peak scheduled delay 13 ms",
+    ]);
+    for (const change of [
+        list => list.pop(),
+        list => list.push(list[0]),
+        list => { list[1] = list[0]; },
+        list => { list[4][1].releases = 1; },
+        list => { list[2][1].outputs[2].audio_samples = 47104; },
+        list => { list[6][1].outputs[0].silent_peak = 40; },
+        list => { list[0][1].trigger_delay_ms = 501; },
+    ]) {
+        const bad = playlists(change);
+        assert.ok(bad.annotations(0).length);
+        assert.deepEqual(bad.notices(), []);
+    }
+});
+
+test("storage notices include only approved metrics", () => {
+    const d = new NativeDiagnostics("windows-storage", "x86_64");
+    for (const r of [sync, reserve]) {
+        d.line("Storage isolation " + JSON.stringify({ ...r, title: "never publish" }));
+    }
+    const notices = d.notices();
+    assert.equal(notices.length, 2);
+    assert.match(notices[0], /sync, 3\/4 parts sealed, 21 AV pairs/);
+    assert.ok(notices.every(line => !line.includes("never publish")));
+});
