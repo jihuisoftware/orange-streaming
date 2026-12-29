@@ -30,7 +30,7 @@ Use a dedicated PowerShell session with matching Windows portable workers and FF
 ```powershell
 cargo test --locked --workspace -- silence::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.181/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --locked --workspace --bin orange-streaming -- sustained_silence_is_scoped_to_each_bus room_silence_watch_ignores_a_paused_recorder --ignored --test-threads=1 --nocapture

@@ -24,14 +24,26 @@ fn inspect(file: &Path, rate: Rate, tall: bool, origin: u64, cuts: [u64; 4]) -> 
         spans[visit] += 1;
     }
     assert!(spans[0] > 40 && spans[4] > 15);
-    assert_eq!(spans[1..4], [rate.fps(); 3]);
+    for (i, pair) in cuts.windows(2).enumerate() {
+        assert_eq!(spans[i + 1] as u64 * step, pair[1] - pair[0]);
+    }
     json!({"tall":tall,"origin_48k":origin,"frames":counts[0],"spans":spans,"aac_packets":counts[1],"max_pts_error_us":gaps})
 }
 #[test]
 #[ignore = "packaged studio, isolated profiles, recording and two local RTMP receivers"]
 fn scheduled_playlist_runs_two_rounds_after_studio_detaches() {
+    scheduled_rounds(false);
+}
+
+#[test]
+#[ignore = "packaged workers, local MP4 and two loopback receivers"]
+fn operator_holds_survive_detachment_and_require_a_fresh_release_each_round() {
+    scheduled_rounds(true);
+}
+
+fn scheduled_rounds(operator: bool) {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        let (dir, _, mut panel) = prepare(&format!("clock-list-{}", rate.fps()));
+        let (dir, _, mut panel) = prepare(&format!("clock-list-{operator}-{}", rate.fps()));
         let _cleanup = background::Cleanup;
         let storage = dir.join("settings");
         fs::create_dir(&storage).unwrap();
@@ -73,7 +85,20 @@ fn scheduled_playlist_runs_two_rounds_after_studio_detaches() {
             preload::click_in(&ctx, p, e, label, &["studio-check"])
         };
         assert_eq!(first["scene"]["playlist_clock"], true);
-        for button in ["场景轮播", "定时开始轮播", "填入 5 秒后", "核对轮播…"] {
+        click(&mut panel, &mut red, "场景轮播");
+        if operator {
+            assert_eq!(first["scene"]["playlist_operator"], true);
+            click(&mut panel, &mut red, "等待手动切场");
+            click(&mut panel, &mut red, "保存本房间轮播");
+            assert_eq!(
+                Preset::read_room(&storage)
+                    .unwrap()
+                    .unwrap()
+                    .minimum_room_reader(),
+                "0.2.181"
+            );
+        }
+        for button in ["定时开始轮播", "填入 5 秒后", "核对轮播…"] {
             click(&mut panel, &mut red, button);
         }
         assert!(state(&current(&panel).state().snapshot).is_null());
@@ -102,6 +127,45 @@ fn scheduled_playlist_runs_two_rounds_after_studio_detaches() {
         drop(panel);
         thread::sleep(Duration::from_millis(remaining + 3600));
         let mut panel = background::reopen(&mut red);
+        if operator {
+            let first_hold = wait(current(&panel), |s| {
+                phase(s) == "ready" && state(s)["ready"] == true
+            });
+            assert_eq!(first_hold["scene"]["version"], 1);
+            assert_eq!(first_hold["scene"]["id"], 2);
+            assert!(state(&first_hold)["remaining_ms"].is_null());
+            assert!(
+                crate::production::playlist::summary(&first_hold)
+                    .unwrap()
+                    .contains("等待手动切场")
+            );
+            let stale = command(&first_hold, "release");
+            assert!(
+                current(&panel)
+                    .fixture_command(command(&first_hold, "next"))
+                    .is_err()
+            );
+            click(&mut panel, &mut red, "暂停轮播");
+            let paused = wait(current(&panel), |s| phase(s) == "paused");
+            assert!(
+                current(&panel)
+                    .fixture_command(command(&paused, "release"))
+                    .is_err()
+            );
+            click(&mut panel, &mut red, "继续轮播");
+            wait(current(&panel), |s| phase(s) == "resumed");
+            assert!(current(&panel).fixture_command(stale).is_err());
+            let old = command(&current(&panel).state().snapshot, "release");
+            click(&mut panel, &mut red, "确认切入下一项");
+            let again = wait(current(&panel), |s| {
+                s["scene"]["version"] == 3 && phase(s) == "ready"
+            });
+            assert_eq!(state(&again)["event"]["round"], 2);
+            assert!(current(&panel).fixture_command(old).is_err());
+            thread::sleep(Duration::from_millis(1480));
+            assert_eq!(current(&panel).state().snapshot["scene"]["version"], 3);
+            click(&mut panel, &mut red, "确认切入下一项");
+        }
         let done = wait(current(&panel), |s| phase(s) == "complete");
         assert_eq!(done["session_id"], session);
         assert_eq!(done["scene"]["version"], 4);
@@ -132,9 +196,28 @@ fn scheduled_playlist_runs_two_rounds_after_studio_detaches() {
             if i != 0 {
                 assert!(fired[i].get("start").is_none());
             }
-            assert_eq!(fired[i]["sample_48k"], initial + i as u64 * 48000);
-            initial + i as u64 * 48000
+            let sample = fired[i]["sample_48k"].as_u64().unwrap();
+            if !operator {
+                assert_eq!(sample, initial + i as u64 * 48000);
+            }
+            sample
         });
+        if operator {
+            assert!(cuts[1] - cuts[0] > 2 * 48000 && cuts[3] - cuts[2] > 48000);
+            assert_eq!(cuts[2] - cuts[1], 48000);
+            let releases = audit
+                .iter()
+                .filter(|e| e["phase"] == "released")
+                .collect::<Vec<_>>();
+            assert_eq!(releases.len(), 2);
+            for (i, event) in releases.iter().enumerate() {
+                assert_eq!(event["wait"]["kind"], "operator");
+                assert_eq!(event["round"], i + 1);
+                assert_eq!(event["index"], 2);
+                let when = event["sample_48k"].as_u64().unwrap();
+                assert!(when >= cuts[i * 2] && when <= cuts[i * 2 + 1]);
+            }
+        }
         let files = movies(&dir);
         assert_eq!(files.len(), 1);
         let origin = |i: usize| {
@@ -149,8 +232,13 @@ fn scheduled_playlist_runs_two_rounds_after_studio_detaches() {
             inspect(&files[0], rate, false, 0, cuts),
         ];
         eprintln!(
-            "Timed list evidence {}",
-            json!({"fps":rate.fps(),"start":start,"trigger_delay_ms":actual-target,
+            "{} {}",
+            if operator {
+                "Operator hold evidence"
+            } else {
+                "Timed list evidence"
+            },
+            json!({"manual":operator,"releases":audit.iter().filter(|e|e["phase"]=="released").count(),"fps":rate.fps(),"start":start,"trigger_delay_ms":actual-target,
             "remaining_ms_at_arm":remaining,"background":true,"same_connections":true,
             "pause_denied":true,"cuts_48k":cuts,"outputs":outputs})
         );

@@ -42,7 +42,7 @@ Use a dedicated PowerShell session, a matching portable build and FFmpeg. The [s
 ```powershell
 cargo test --locked -p orange-streaming --bin orange-streaming -- history::instant:: history::review::live::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.181/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --locked -p orange-streaming --bin orange-streaming -- saved_replay_stays_private_while_both_outputs_and_recording_continue windows_room_reviews_a_saved_clip_while_recording_is_paused --ignored --test-threads=1 --nocapture
@@ -58,7 +58,7 @@ Use a dedicated PowerShell session at the workspace root on Windows with FFmpeg 
 cargo test --workspace --locked --bin orange-media-worker -- recording::replay::
 cargo test --workspace --locked --bin orange-streaming -- history::instant::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.181/orange-media-worker.exe).Path
 $env:ORANGE_TEST_REPLAY_DIR = (New-Item -ItemType Directory -Path "target/replays-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --test interop -- routing::instant::instant_replays_span_recording_splits_and_keep_recording_audio_private --ignored --test-threads=1 --nocapture
 cargo test --workspace --locked --bin orange-streaming -- history::review::tests::reopen_saved_replay_from_archive_and_seek_past_the_first_split --ignored --exact --nocapture

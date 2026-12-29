@@ -1,10 +1,10 @@
-# Windows 0.2.180 beta
+# Windows 0.2.181 beta
 
-This unsigned x64 build brings the recent studio previews into a single desktop, media worker, avatar worker and team service release. The team database stays at schema 26. A local studio or room does not require the team database.
+This unsigned x64 build adds [operator holds](operator-holds.md), [recording-only comment rehearsal](comment-rehearsal.md) and [local viewer mutes](viewer-mutes.md). The team database stays at schema 26. A local studio or room does not require the team database.
 
 ## Try a show without an account
 
-1. Open `target/portable-0.2.180/orange-streaming.exe` for rooms or use `--scene-studio --output` for the independent studio. Keep the whole directory together. Back up your profile before changing versions and keep recordings outside the program directory.
+1. Open `target/portable-0.2.181/orange-streaming.exe` for rooms or use `--scene-studio --output` for the independent studio. Keep the whole directory together. Back up your profile before changing versions and keep recordings outside the program directory.
 2. Start with a recording and no network destinations. [Replace a repeated picture](image-replacement.md) in your draft. Check both layouts and the moving preview before the take.
 3. Schedule a [single scene change](clock-takes.md) or the [start of a playlist](timed-playlist.md). The local programme must already be running. A confirmed change can execute with the desk closed. Use standby to cancel a pending scene change or playlist.
 4. Check [audio](silence-watch.md) and [picture alerts](picture-watch.md) on the appropriate output. Both are opt-in. Inspect [the slowest frame](parallel-encoding.md) and the session history after an [encoder interruption](recording-encoder-recovery.md).
@@ -23,10 +23,10 @@ The packager holds the packaging lock across a single Cargo build, stages and ch
 
 | Output under the target directory | Use |
 | --- | --- |
-| `portable-0.2.180/` | Run without installing |
-| `installer/OrangeStreaming-0.2.180-x64.msi` | Internal per-user installation tests |
-| `installer/OrangeStreaming-Node-0.2.180-x64.zip` | [Team node deployment](team-upgrades.md) |
-| `installer/OrangeStreaming-0.2.180-x64.beta.json` | Match the two archives to the verified portable manifest |
+| `portable-0.2.181/` | Run without installing |
+| `installer/OrangeStreaming-0.2.181-x64.msi` | Internal per-user installation tests |
+| `installer/OrangeStreaming-Node-0.2.181-x64.zip` | [Team node deployment](team-upgrades.md) |
+| `installer/OrangeStreaming-0.2.181-x64.beta.json` | Match the two archives to the verified portable manifest |
 
 Keep both `.sha256` files beside the archives. The verifier reads the fixed paths for the current source version. It rechecks all portable payload hashes, both archives, both checksum files and the receipt, without executing or extracting the supplied packages. Other releases can coexist. If a build is interrupted, do not distribute a partial set. Use a fresh target directory for a retry. The command refuses to replace a same-version artifact.
 

@@ -42,7 +42,7 @@ cargo test --locked --workspace --lib -- mix::
 cargo test --locked --workspace --bin orange-streaming -- ducking --nocapture
 cargo test --locked --workspace --bin orange-media-worker -- ducking_settings
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.181/orange-media-worker.exe).Path
 cargo test --locked --workspace --test interop -- routing::ducking:: host::mixed_speech_live_faders_and_ducking_in_aac routing::mixed_speech_switches_between_stream_and_recording_while_monitor_solos routing::live_sends_split_aac_keep_video_and_allow_monitor_reconnects host::mixed_speech_stops_on_interrupt_and_cut_while_music_continues --ignored --test-threads=1 --nocapture
 ```
 

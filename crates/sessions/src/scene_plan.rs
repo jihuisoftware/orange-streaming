@@ -32,6 +32,7 @@ pub(super) fn summary(kind: &str, detail: &str) -> Option<String> {
                         | Phase::Paused
                         | Phase::Resumed
                         | Phase::Early
+                        | Phase::Released
                         | Phase::Triggered
                         | Phase::Applied
                         | Phase::FinalHold
@@ -49,12 +50,17 @@ pub(super) fn summary(kind: &str, detail: &str) -> Option<String> {
                 ""
             };
             Some(format!(
-                "场景轮播 · 第 {} 轮 · {}/{} · 场景 #{} · {}{}{stop}",
+                "场景轮播 · 第 {} 轮 · {}/{} · 场景 #{} · {}{}{}{stop}",
                 event.round,
                 event.index,
                 event.total,
                 event.target,
                 event.phase.label(),
+                if event.awaiting_operator {
+                    " · 等待手动切场"
+                } else {
+                    ""
+                },
                 event
                     .start
                     .filter(|s| s.fired_unix_ms.is_none())

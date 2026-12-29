@@ -521,6 +521,7 @@ fn snapshot(
             s["scene"]["take_version"] = 1.into();
             s["scene"]["playlist_version"] = 1.into();
             s["scene"]["playlist_clock"] = true.into();
+            s["scene"]["playlist_operator"] = true.into();
             s["scene"]["playlist_fade_version"] = 1.into();
         }
         if let Some(host) = &room.config.scene_host {

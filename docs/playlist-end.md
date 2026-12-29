@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.116 lets a finite scene playlist close all streams and finish the local recording. For example, use a timed closing slide, or let a closing video play to its selected [out point](media-trim.md). The default behaviour keeps the last scene on air.
 
+An [operator hold](operator-holds.md) can precede a timed closing scene. The worker waits for a separate release every round. With an operator hold on the last item you cannot arm playlist shutdown. A session timer still works.
+
 The last item can start a [media fade](playlist-audio.md). If you enable automatic shutdown, allow enough time for the fade within the last hold. A fade does not delay the stop.
 
 A [scheduled playlist start](timed-playlist.md) can be combined with a final stop. If the start is cancelled or missed, the final stop is cancelled as well. An independent session timer remains in effect.
@@ -54,7 +56,7 @@ A [playlist event](../crates/program/src/scene/playlist.rs) records the current 
 Run `cargo test --workspace --locked` for timing, finite-list validation, invalidation, scene changes, narration, session checks and one-run consent. On Windows use a new disposable profile with FFmpeg and the packaged worker.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.180/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.181/orange-media-worker.exe).Path
 $env:ORANGE_TEST_PROGRAM_WORKER = $env:ORANGE_TEST_MEDIA_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/interop/playlist-finish-$([guid]::NewGuid())").FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

@@ -11,7 +11,7 @@ pub fn delay_fits(seconds: u16, hold: Hold, transition: Transition, last: bool) 
         && (last
             || match hold {
                 Hold::Seconds { seconds: duration } => u32::from(seconds) < duration,
-                Hold::MediaEnd { .. } => true,
+                Hold::MediaEnd { .. } | Hold::Operator {} => true,
                 Hold::SlideshowEnd { duration_ms, .. } => {
                     u64::from(seconds) * 48_000 + transition.samples() < u64::from(duration_ms) * 48
                 }
@@ -28,14 +28,33 @@ pub const MAX_COMMAND: u64 = MAX_SCENES as u64 * 64 * 1024 + 8192;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Hold {
-    Seconds { seconds: u32 },
-    MediaEnd { layer: u32 },
-    SlideshowEnd { layer: u32, duration_ms: u32 },
-    Countdown { layer: u32, seconds: u32 },
+    /// No deadline. Only an explicit release of this prepared visit may advance.
+    Operator {},
+    Seconds {
+        seconds: u32,
+    },
+    MediaEnd {
+        layer: u32,
+    },
+    SlideshowEnd {
+        layer: u32,
+        duration_ms: u32,
+    },
+    Countdown {
+        layer: u32,
+        seconds: u32,
+    },
 }
 impl Hold {
+    pub fn operator(self) -> bool {
+        matches!(self, Self::Operator {})
+    }
+    pub fn can_finish(self) -> bool {
+        !self.operator() && self.valid()
+    }
     pub fn valid(self) -> bool {
         match self {
+            Self::Operator {} => true,
             Self::Seconds { seconds } => (1..=crate::end_timer::MAX_SECONDS).contains(&seconds),
             Self::MediaEnd { layer } => layer != 0,
             Self::SlideshowEnd { layer, duration_ms } => {
@@ -49,7 +68,7 @@ impl Hold {
     pub fn supports(self, scene: &Scene) -> bool {
         self.valid()
             && match self {
-                Self::Seconds { .. } => true,
+                Self::Seconds { .. } | Self::Operator {} => true,
                 Self::Countdown { layer, seconds } => {
                     scene.countdowns().any(|item| item == (layer, seconds))
                 }
@@ -72,6 +91,7 @@ impl Hold {
     }
     pub fn label(self) -> String {
         match self {
+            Self::Operator {} => "等待手动切场".into(),
             Self::Seconds { seconds } => format!("停留 {}", crate::end_timer::duration(seconds)),
             Self::MediaEnd { layer } => format!("图层 #{layer} 播完"),
             Self::SlideshowEnd { layer, duration_ms } => {
@@ -88,6 +108,7 @@ pub enum Operation {
     Pause,
     Resume,
     Next,
+    Release,
     KeepLive,
     Stop,
 }
@@ -100,6 +121,7 @@ pub enum Phase {
     Paused,
     Resumed,
     Early,
+    Released,
     Triggered,
     Applied,
     Complete,
@@ -123,6 +145,7 @@ impl Phase {
             Self::Paused => "已暂停轮播",
             Self::Resumed => "已继续轮播",
             Self::Early => "手动提前",
+            Self::Released => "已确认手动切场",
             Self::Triggered => "开始切换",
             Self::Applied => "切换完成",
             Self::Complete => "已切到最后一项，保留当前节目",
@@ -204,6 +227,10 @@ pub struct Event {
     pub transition: Transition,
     /// Time on the preceding scene. None for the first entry.
     pub wait: Option<Hold>,
+    /// A release is still needed. The historical wait alone is ambiguous
+    /// once the final visit has switched to its own shutdown deadline.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub awaiting_operator: bool,
     /// Per-run consent bound to the exact hold of the final visit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish_after: Option<Hold>,
@@ -221,7 +248,19 @@ impl Event {
             && self.transition.validate().is_ok()
             && self
                 .finish_after
-                .is_none_or(|hold| self.rounds > 0 && hold.valid())
+                .is_none_or(|hold| self.rounds > 0 && hold.can_finish())
+            && (!self.awaiting_operator
+                || self.wait.is_some_and(Hold::operator)
+                    && matches!(
+                        self.phase,
+                        Phase::Loading
+                            | Phase::Ready
+                            | Phase::Paused
+                            | Phase::Resumed
+                            | Phase::KeepLive
+                    ))
+            && (self.phase != Phase::Released || self.wait.is_some_and(Hold::operator))
+            && (self.phase != Phase::Early || !self.wait.is_some_and(Hold::operator))
             && (!matches!(self.phase, Phase::FinalHold | Phase::Stopping)
                 || self.finish_after.is_some()
                     && self.round == u64::from(self.rounds)
@@ -235,7 +274,7 @@ impl Event {
     }
     pub fn description(self) -> String {
         format!(
-            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}{}",
+            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}{}{}",
             self.phase.label(),
             self.round,
             self.index,
@@ -243,6 +282,11 @@ impl Event {
             self.target,
             self.transition.effect.label(),
             self.sample_48k as f64 / 48000.,
+            if self.awaiting_operator {
+                " · 等待手动切场"
+            } else {
+                ""
+            },
             self.start
                 .map(|s| format!(" · {}", s.description()))
                 .unwrap_or_default(),

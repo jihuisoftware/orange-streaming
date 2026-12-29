@@ -154,6 +154,8 @@ pub(super) fn summary(s: &Value) -> Option<String> {
     let last = list["final_hold"] == true;
     let progress = if list["taking"] == true {
         "正在转场".to_owned()
+    } else if list["immediate"] == true {
+        "已确认，等待切入".to_owned()
     } else if list["paused"] == true {
         "轮播暂停".to_owned()
     } else if list["slideshow_paused"] == true {
@@ -252,6 +254,9 @@ impl Panel {
         }
         let mut items = vec![];
         for step in &self.entries {
+            if step.hold.operator() && live["playlist_operator"] != true {
+                return Err("当前媒体进程不支持等待手动切场，请更新后再试");
+            }
             if matches!(step.hold, Hold::SlideshowEnd { .. })
                 && live["slideshows"]["end_trigger"] != true
             {
@@ -322,6 +327,9 @@ impl Panel {
             return Err("请使用支持自动下播的媒体进程，并设置有限轮数");
         }
         let last = self.entries.last().ok_or("请先添加场景")?;
+        if !last.hold.can_finish() {
+            return Err("末项等待手动切场时不能自动下播，请更换末项条件");
+        }
         if last.cue.is_some_and(|c| {
             !orange_program::scene::playlist::delay_fits(
                 c.delay_seconds,
@@ -390,8 +398,13 @@ impl Panel {
             }
             let paused = list["paused"] == true;
             let hold = if final_hold { e.finish_after } else { e.wait };
-            if !taking {
+            let manual = hold.is_some_and(Hold::operator);
+            if !taking && list["immediate"] != true {
                 match hold {
+                    Some(Hold::Operator {}) => {
+                        ui.strong("等待手动切场 · 当前场景继续播出");
+                        ui.weak("下一项就绪后，确认切入才会继续轮播。确认会结束当前随场朗读。暂停后须先继续轮播。");
+                    }
                     Some(Hold::MediaEnd { layer }) => {
                         ui.weak(format!("等待当前图层 #{layer} 播完。开启循环会停止轮播。"));
                     }
@@ -447,10 +460,10 @@ impl Panel {
                 }
                 let next = !changing && !paused && list["ready"] == true;
                 if !final_hold && ui
-                    .add_enabled(next, egui::Button::new(if scheduled{"立即开始轮播"}else{"提前切入下一项"}))
+                    .add_enabled(next, egui::Button::new(if manual {"确认切入下一项"}else if scheduled{"立即开始轮播"}else{"提前切入下一项"}))
                     .clicked()
                 {
-                    send(Operation::Next);
+                    send(if manual { Operation::Release } else { Operation::Next });
                 }
                 if ui.button("停止轮播").clicked() {
                     send(Operation::Stop);
@@ -526,6 +539,7 @@ impl Panel {
                         .suffix(" 秒"),
                 );
             }
+            ui.selectable_value(&mut entry.hold, Hold::Operator {}, "等待手动切场");
             if let Some(scene) = scenes.iter().find(|s| s.id == entry.id) {
                 for (layer, show) in scene.finite_slideshows() {
                     ui.selectable_value(
@@ -564,7 +578,15 @@ impl Panel {
         if matches!(entry.hold, Hold::Countdown { .. }) {
             ui.weak("计时从第一帧开始，包含切入转场。暂停轮播时画面继续计时。");
         }
-        if last {
+        if entry.hold.operator() {
+            if i + 1 == len && last {
+                ui.weak("本轮结束后保留末项，不能设置轮播自动下播。");
+            } else if i + 1 == len {
+                ui.weak("每次回到首项前等待确认。有限轮播结束后保留末项，不能设置轮播自动下播。");
+            } else {
+                ui.weak("当前场景持续播出，确认切入后才播放下一项。");
+            }
+        } else if last {
             ui.weak("默认切入末项后保留画面。若在核对时勾选自动下播，将按此条件结束本场。");
         }
         cards.row(ui, entry, last);
@@ -686,6 +708,14 @@ impl Panel {
         self.speech_options(ui, scenes);
         if self.entries.iter().any(|v| v.media_fade.is_some()) {
             ui.colored_label(ui.visuals().warn_fg_color,"轮播会按各项调整素材音量，最后的比例在轮播结束后保留。本次轮播内手动应用过的通路，后续以现场操作为准。");
+        }
+        if self
+            .entries
+            .iter()
+            .enumerate()
+            .any(|(i, e)| e.hold.operator() && (self.rounds != 1 || i + 1 < self.entries.len()))
+        {
+            ui.colored_label(ui.visuals().warn_fg_color, "含手动切场。离开中控后仍会等待确认。媒体、卡片与独立下播计时继续运行，下一项可能提前采集。");
         }
         let narrator = self.narrator();
         let mut sources = [0usize; 3];
@@ -865,7 +895,10 @@ impl Panel {
                             "部分场景与房间保存的版本不同。请重新核对本次将要使用的内容。",
                         );
                     }
-                    if self.rounds > 0 && snapshot["scene"]["playlist_finish"] == true {
+                    if self.entries.last().is_some_and(|e| e.hold.operator()) {
+                        self.end_after_last=false;
+                        ui.weak("末项等待手动切场，轮播结束时保留画面，不会自动下播。");
+                    } else if self.rounds > 0 && snapshot["scene"]["playlist_finish"] == true {
                         ui.checkbox(&mut self.end_after_last, "本次轮播末项播完后自动下播");
                     } else {
                         self.end_after_last = false;

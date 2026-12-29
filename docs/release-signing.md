@@ -10,7 +10,7 @@ Windows MSI、节点 ZIP、免安装目录和签名构建使用继承 release �
 
 需要同时生成桌面安装包、免安装目录和团队节点包时，请使用[内测版打包与核对](windows-beta.md)中的 `cargo xtask package-beta` 和 `cargo xtask verify-beta target`。这两条命令适用于未签名内测包。正式发布请按下方流程签名。
 
-执行 `cargo xtask package-portable` 生成 `target/portable-0.2.180`。四个程序、五份操作手册和两份组件声明经核对后，连同 `portable.json` 一次性发布到新目录。若同名目录已存在则停止，保留原件。可将 `CARGO_TARGET_DIR` 指向其他目录以另建同版本副本。
+执行 `cargo xtask package-portable` 生成 `target/portable-0.2.181`。四个程序、五份操作手册和两份组件声明经核对后，连同 `portable.json` 一次性发布到新目录。若同名目录已存在则停止，保留原件。可将 `CARGO_TARGET_DIR` 指向其他目录以另建同版本副本。
 
 使用同版本 `cargo xtask verify-portable 目录路径` 核对文件名、大小、SHA-256、组件清单和声明摘要。校验器不执行待检查的程序，也不根据清单里的路径读取其他文件。此检查能发现本机副本与随附清单的差异，无法证明发布者身份。正式对外发行仍需走下方签名与发布者验证。
 
@@ -26,7 +26,7 @@ Windows MSI、节点 ZIP、免安装目录和签名构建使用继承 release �
 
 ```powershell
 $env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.178-x64.msi).Path
-$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.180-x64.msi).Path
+$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.181-x64.msi).Path
 $env:ORANGE_TEST_PER_USER_INSTALL = '1'
 cargo test --locked -p xtask --test windows_msi per_user_install_upgrade_and_reinstall -- --ignored --exact --nocapture --test-threads=1
 ```

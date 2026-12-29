@@ -77,6 +77,18 @@ jobs:
           $child = Start-Process -FilePath $app -ArgumentList @('--check-programme', ('"' + $file + '"')) -WindowStyle Hidden -PassThru -Wait
           node tools/test-support/native-trial-report.mjs $file
           if ($LASTEXITCODE -ne 0 -or $child.ExitCode -ne 0) { throw 'The local programme did not pass' }
+      - name: Locate FFmpeg and FFprobe for the independent receiver checks
+        run: |
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot install test decoders' }
+          }
+          $bin = (Get-Command ffmpeg.exe -CommandType Application -ErrorAction Stop).Source | Split-Path -Parent
+          foreach ($tool in 'ffmpeg.exe','ffprobe.exe') {
+            & (Join-Path $bin $tool) -version | Select-Object -First 1 -Wait
+            if ($LASTEXITCODE -ne 0) { throw "Cannot run $tool" }
+          }
+          "FFMPEG_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Mark a video frame and audio onset in the local recording player
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -115,6 +127,14 @@ jobs:
           foreach ($dir in 'playlist-controls','playlist-full') {
             if (!(Test-Path -LiteralPath (Join-Path $env:ORANGE_OUTPUT_TEST_HOME "$dir/verified.json"))) { throw "Missing playlist report $dir" }
           }
+      - name: Require a fresh operator release after reopening a Windows room
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-operator-hold')).FullName
+          $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming relay::playlist::tests::operator::room_operator_hold_blocks_an_armed_ending_and_resumes_after_reattach -- --exact --ignored --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'room_operator_hold_blocks_an_armed_ending_and_resumes_after_reattach .*ok')) { throw 'Room operator hold regression' }
       - name: Check end timers on local and background programmes
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

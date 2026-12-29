@@ -41,7 +41,9 @@ fn requires_new_effect(t: Transition) -> bool {
 
 impl Preset {
     fn version_for(items: &[Reference]) -> u8 {
-        if items.iter().any(|i| i.entry.transition.effect.is_slide()) {
+        if items.iter().any(|i| i.entry.hold.operator()) {
+            6
+        } else if items.iter().any(|i| i.entry.transition.effect.is_slide()) {
             5
         } else if items
             .iter()
@@ -89,6 +91,9 @@ impl Preset {
         }
     }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self.version == 6 {
+            return "0.2.181";
+        }
         if self.version == 5 {
             return "0.2.175";
         }
@@ -438,7 +443,10 @@ impl Panel {
             .iter()
             .any(|e| e.transition.effect.palette().is_some());
         let slides = self.entries.iter().any(|e| e.transition.effect.is_slide());
-        if slides {
+        let manual = self.entries.iter().any(|e| e.hold.operator());
+        if manual {
+            ui.weak("含手动切场的轮播、房间包和备份需要 0.2.181 或更新版本。");
+        } else if slides {
             ui.weak("含覆盖或移出转场的轮播、房间包和备份需要 0.2.175 或更新版本。");
         } else if colored {
             ui.weak("含自选色转场的轮播、房间包和备份需要 0.2.168 或更新版本。");
@@ -449,7 +457,8 @@ impl Panel {
             ui.weak(
                 "随场卡需要 0.2.104 或更新版本。轮播仅保存卡片摘要和延时，请另行导出配套卡组。",
             );
-        } else if !colored
+        } else if !manual
+            && !colored
             && !slides
             && self
                 .entries

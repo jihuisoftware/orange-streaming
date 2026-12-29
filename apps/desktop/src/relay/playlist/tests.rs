@@ -1,6 +1,7 @@
 //! Exercise the real Windows room playlist panel and the packaged worker.
 //! All assets, room state, receivers and captures are local to this test.
 use super::*;
+mod operator;
 mod timing;
 use crate::{
     production::{

@@ -100,7 +100,9 @@ impl Request {
             return Err(INVALID);
         }
         if self.finish_after.is_some_and(|hold| {
-            self.rounds == 0 || self.items.last().is_none_or(|item| item.hold != hold)
+            !hold.can_finish()
+                || self.rounds == 0
+                || self.items.last().is_none_or(|item| item.hold != hold)
         }) {
             return Err(INVALID);
         }
@@ -166,7 +168,7 @@ impl Run {
         self.early = false;
         self.deadline = match hold {
             Hold::Seconds { seconds } => Some(sample.saturating_add(u64::from(seconds) * 48000)),
-            Hold::MediaEnd { .. } => None,
+            Hold::MediaEnd { .. } | Hold::Operator {} => None,
             Hold::SlideshowEnd { duration_ms, .. } => {
                 Some(scene_start.saturating_add(u64::from(duration_ms) * 48))
             }
@@ -284,7 +286,16 @@ impl Playlist {
 
 impl Switcher {
     fn log_playlist(&self, s: &mut State, phase: Phase) {
-        let event = &mut s.playlist.active.as_mut().unwrap().event;
+        let run = s.playlist.active.as_mut().unwrap();
+        let awaiting_operator = run.hold().is_some_and(Hold::operator)
+            && !run.taking
+            && !run.early
+            && matches!(
+                phase,
+                Phase::Loading | Phase::Ready | Phase::Paused | Phase::Resumed | Phase::KeepLive
+            );
+        let event = &mut run.event;
+        event.awaiting_operator = awaiting_operator;
         event.revision += 1;
         event.phase = phase;
         event.sample_48k = s.automation.clock;
@@ -311,7 +322,7 @@ impl Switcher {
             || s.slides.pending()
             || request.finish_after.is_some_and(|hold| {
                 request.rounds == 0
-                    || !hold.valid()
+                    || !hold.can_finish()
                     || request.items.last().is_none_or(|i| i.hold != hold)
             })
             || s.automation.active()
@@ -354,6 +365,7 @@ impl Switcher {
             sample_48k: sample,
             transition: first.transition,
             wait: None,
+            awaiting_operator: false,
             finish_after: request.finish_after,
         };
         s.playlist
@@ -439,11 +451,21 @@ impl Switcher {
                 }
                 Phase::Resumed
             }
-            Operation::Next
+            Operation::Next | Operation::Release
                 if !active.final_hold && active.ready.is_some() && active.paused.is_none() =>
             {
+                // A normal early take must never acknowledge an operator hold,
+                // and a delayed release must not cut through a timed step.
+                let manual = active.hold().is_some_and(Hold::operator);
+                if manual != (operation == Operation::Release) {
+                    return Err(CHANGED);
+                }
                 active.early = true;
-                Phase::Early
+                if manual {
+                    Phase::Released
+                } else {
+                    Phase::Early
+                }
             }
             _ => return Err(CHANGED),
         };

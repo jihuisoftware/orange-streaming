@@ -364,6 +364,45 @@ fn transition_rehearsal_preserves_order_holds_and_confirmed_versions() {
 }
 
 #[test]
+fn operator_hold_is_versioned_and_cannot_authorize_an_automatic_shutdown() {
+    let scenes = orange_program::scene::Deck::default().scenes;
+    let mut p = Panel::default();
+    p.slide_tour(&scenes).unwrap();
+    p.entries[0].hold = Hold::Operator {};
+    let snap = preset::Preset::snapshot(&p, &scenes).unwrap();
+    assert_eq!(snap.minimum_room_reader(), "0.2.181");
+    assert_eq!(snap.minimum_with_cards(), "0.2.181");
+    let mut value = serde_json::to_value(&snap).unwrap();
+    let parse = |v: &Value| preset::Preset::parse(&serde_json::to_vec(v).unwrap());
+    assert_eq!(value["version"], 6);
+    assert_eq!(parse(&value).unwrap(), snap);
+    value["version"] = 5.into();
+    assert!(parse(&value).is_err());
+    value["version"] = 6.into();
+    value["items"][0]["entry"]["hold"]["seconds"] = 2.into();
+    assert!(parse(&value).is_err());
+    let mut s = live();
+    assert!(p.freeze(&scenes, &s).is_err());
+    s["scene"]["playlist_operator"] = true.into();
+    s["scene"]["playlist_finish"] = true.into();
+    p.review = Some(p.freeze(&scenes, &s).unwrap());
+    p.entries[0].hold = Hold::Seconds { seconds: 3 };
+    assert_eq!(
+        preset::Preset::snapshot(&p, &scenes)
+            .unwrap()
+            .minimum_room_reader(),
+        "0.2.175"
+    );
+    assert!(
+        p.submit(&scenes, &s, |_| panic!("edited list sent"))
+            .is_err()
+    );
+    p.entries.last_mut().unwrap().hold = Hold::Operator {};
+    p.end_after_last = true;
+    assert!(p.finish_condition(&s).is_err());
+}
+
+#[test]
 fn slide_tour_is_versioned_without_upgrading_earlier_presets() {
     use orange_program::scene::{Deck, transition::Effect};
     let deck = Deck::default();

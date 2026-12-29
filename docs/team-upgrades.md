@@ -65,6 +65,6 @@ Use a fresh temporary PostgreSQL cluster and the previous schema 25 build. The [
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178-series/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.180/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.181/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_database_preflight_and_controlled_upgrade --ignored --test-threads=1 --nocapture
 ```

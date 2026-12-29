@@ -30,7 +30,7 @@ Run from a dedicated PowerShell session with the matching Windows portable build
 ```powershell
 cargo test --locked --workspace -- reconnect:: timeline::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.180/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.181/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --locked --workspace --bin orange-streaming -- restart_one_live_publisher_without_restarting_the_studio_or_relay room_reconnect_recovers_decodable_video_after_the_listener_returns --ignored --test-threads=1 --nocapture

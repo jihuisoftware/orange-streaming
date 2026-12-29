@@ -378,6 +378,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Recording-only comment rehearsal](comment-rehearsal.md) covers local moderation, question cards and reviewed presenter replies. Live provider checks remain separate.
 
+**0.2.181** · [Operator holds](operator-holds.md) let a presenter finish a product demonstration or audience Q&A before advancing a scene playlist. The worker waits for a new confirmation on each visit, including after the desk reconnects.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

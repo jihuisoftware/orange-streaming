@@ -108,6 +108,10 @@ Use [independent publishing windows](publishing-windows.md) to let two platforms
 
 In a deferred session, [schedule a route change](timed-publishing.md) while the recorder continues. Check the permit against the original programme. If a scheduled scene change invalidates it, review the new picture before confirming another start.
 
+## Hold a scene for a presenter
+
+A playlist entry can use an [operator hold](operator-holds.md) instead of a duration or layer clock. Once the entry has aired, the worker prepares one successor and waits without a deadline. A release names the active run and revision. The worker checks readiness, pause state and standby generation again. The session records the release separately from an early take. A saved playlist includes the hold and omits release authority.
+
 ## Start a whole playlist at a fixed time
 
 Prepare a holding scene and [schedule the first playlist entry](timed-playlist.md). After the first cut, verify the remaining transitions and repeat timing against the programme clock.

@@ -274,6 +274,53 @@ fn playlist_fade_survives_room_handoff_without_saving_permissions() {
 }
 
 #[test]
+fn operator_handoff_keeps_the_hold_and_drops_run_specific_state() {
+    let files = tempfile::tempdir().unwrap();
+    let base = files.path().join("base.orange-room");
+    original(files.path()).export(&base, true, &RUN).unwrap();
+    let sender = tempfile::tempdir().unwrap();
+    let mut studio = open(sender.path(), &base);
+    let scenes = studio.editor.saved_scenes();
+    let list = Preset::playback(
+        &scenes,
+        &[json!({
+            "id":scenes[0].id,"hold":{"kind":"operator"},
+            "transition":{"effect":"cut","duration_ms":0},
+            "media_fade":{"fade_ms":500,"targets":{"monitor":75,"stream":0}}
+        })],
+    );
+    assert_eq!(list.minimum_with_cards(), "0.2.181");
+    studio
+        .production
+        .store_playlist(list.clone(), &scenes)
+        .unwrap();
+    let path = files.path().join("operator.orange-room");
+    Outgoing::studio(&studio)
+        .unwrap()
+        .export(&path, true, &RUN)
+        .unwrap();
+    let receiver = tempfile::tempdir().unwrap();
+    let imported = open(receiver.path(), &path);
+    assert_eq!(
+        imported
+            .production
+            .playlist_copy(&imported.editor.saved_scenes())
+            .unwrap(),
+        list
+    );
+    assert!(!imported.production.busy());
+    let bytes = fs::read(path).unwrap();
+    for field in [
+        "awaiting_operator",
+        "finish_after",
+        "start_at",
+        "fade_revision",
+    ] {
+        assert!(!bytes.windows(field.len()).any(|b| b == field.as_bytes()));
+    }
+}
+
+#[test]
 fn new_effects_survive_room_handoff_without_changing_the_original_format() {
     use orange_program::scene::transition::{Effect, Transition};
     let files = tempfile::tempdir().unwrap();
