@@ -53,7 +53,7 @@ Use the workspace root. The standard suite exercises the shared parser, conflict
 cargo test --locked --workspace --lib -- materials::
 cargo test --locked --workspace --bin orange-streaming -- programme::materials::revision:: catalogue_and_matching_script
 cargo xtask package-portable
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.172/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.173/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = Split-Path -Parent (Get-Command ffmpeg.exe).Source
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path "target/catalogue-$([guid]::NewGuid())").FullName
 cargo test --workspace --locked --bin orange-streaming -- production::host::tests::catalogue:: --ignored --nocapture --test-threads=1

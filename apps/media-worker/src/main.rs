@@ -2,6 +2,7 @@
 mod apple_speech;
 mod background;
 use orange_program::captions;
+mod caption_control;
 mod cards;
 mod config;
 mod encode;
@@ -100,6 +101,9 @@ enum Command {
     },
     MediaCue {
         edit: orange_program::scene::media::cue::Edit,
+    },
+    LiveCaptions {
+        edit: captions::live::Edit,
     },
     InputMute {
         edit: orange_program::mix::input_mute::Edit,
@@ -354,6 +358,9 @@ fn snapshot(
     let standby = room.local_standby.then(|| room.standby.snapshot());
     let handoff = room.local_handoff.then(|| room.handoff.snapshot());
     let mut s = monitor::snapshot(preview, canvas);
+    if let Some(live) = &room.live_captions {
+        s["live_captions"] = serde_json::json!(live.snapshot());
+    }
     if let Some(outputs) = s["destinations"].as_array_mut() {
         for output in outputs {
             if output["state"] == "retrying"
@@ -724,6 +731,18 @@ fn control(
             {
                 Ok(revision) => serde_json::json!({"media_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::LiveCaptions { edit } => {
+            let result = room
+                .live_captions
+                .as_ref()
+                .filter(|_| !*stop.borrow())
+                .ok_or("caption layout unavailable")
+                .and_then(|c| c.queue(edit));
+            match result {
+                Ok(n) => serde_json::json!({"caption_revision":n}),
+                Err(e) => serde_json::json!({"error":e}),
             }
         }
         Command::InputMute { edit } => {
@@ -1949,6 +1968,21 @@ async fn worker() -> io::Result<()> {
         recorder.start(spec).map_err(io::Error::other)?;
     }
     let room = Arc::new(Room {
+        live_captions: config
+            .speaking_host()
+            .filter(|host| {
+                !supervised
+                    && !config.preview_only()
+                    && config.control_token.is_some()
+                    && config.session.is_some()
+                    && host.rundown.show_captions
+            })
+            .map(|host| {
+                caption_control::Controller::new(
+                    host.rundown.caption_layout,
+                    history.as_ref().map(|h| h.reporter()),
+                )
+            }),
         gestures: Default::default(),
         cards: (!supervised
             && config.session.is_some()

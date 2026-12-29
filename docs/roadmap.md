@@ -322,6 +322,8 @@
 
 **0.2.172** · [Multi-layer editing](layer-arrangement.md) can position a selection as a unit, line up individual layers and distribute gaps on both layouts. The editor stages each change in a temporary scene until the operator applies or cancels it.
 
+**0.2.173** · [Live captions](live-captions.md) support per-canvas speech and product heading visibility, restyling during a phrase and restoration of launch settings. A single session-scoped edit applies both views at the same programme time.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

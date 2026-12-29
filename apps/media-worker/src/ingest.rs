@@ -16,6 +16,7 @@ use tokio::sync::{Semaphore, watch};
 use tokio::time::timeout;
 
 pub struct Room {
+    pub live_captions: Option<crate::caption_control::Controller>,
     pub gestures: crate::gestures::Controller,
     pub cards: Option<crate::cards::Controller>,
     pub end_timer: Option<crate::end_timer::Timer>,

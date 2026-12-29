@@ -11,6 +11,8 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+#[cfg(test)]
+mod caption_tests;
 mod comments;
 mod handoff;
 #[cfg(test)]
@@ -66,6 +68,7 @@ enum StartSource {
 
 enum Action {
     Gesture(orange_program::gesture::Edit),
+    LiveCaptions(orange_program::captions::live::Edit),
     EndTimer(orange_program::end_timer::Edit),
     LayerMix(orange_program::scene::live_layers::Edit),
     InputMute(orange_program::mix::input_mute::Edit),
@@ -157,6 +160,8 @@ impl Output {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    live_captions: Option<orange_program::captions::live::Status>,
     #[serde(default)]
     gesture: Option<orange_program::gesture::Status>,
     #[serde(default)]
@@ -338,6 +343,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "slideshow changed" | "slideshow unavailable" => "图片轮播状态已变化，请核对后重试",
             "scene timer changed" | "scene timer unavailable" => {
                 "画面计时器已变化或不可用，请核对后重试"
+            }
+            "caption layout changed" | "caption layout unavailable" => {
+                "本场字幕设置已变化或不可用，请刷新后核对"
             }
             "presenter gesture changed" | "presenter gesture unavailable" => {
                 "形象或动作已改变，请核对当前播出状态"
@@ -553,6 +561,7 @@ impl Manager {
             _ => None,
         };
         let mut message = match action {
+            Action::LiveCaptions(edit) => json!({"command":"live_captions","edit":edit}),
             Action::Gesture(edit) => json!({"command":"presenter_gesture","edit":edit}),
             Action::LayerMix(edit) => json!({"command":"layer_mix","edit":edit}),
             Action::InputMute(edit) => json!({"command":"input_mute","edit":edit}),
@@ -671,6 +680,7 @@ pub struct Relay {
     media_desk: crate::production::media_desk::Panel,
     layer_mix: crate::production::scene_levels::Panel,
     media_fade: crate::production::media_fade::Panel,
+    captions: crate::programme::captions::live::Panel,
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
     scene_timers: crate::production::scene_timers::Panel,
@@ -795,6 +805,7 @@ impl Relay {
             media_desk: crate::production::media_desk::Panel::expanded(),
             layer_mix: Default::default(),
             media_fade: Default::default(),
+            captions: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
             scene_timers: Default::default(),
@@ -1205,6 +1216,18 @@ impl Relay {
                             && action.is_none(),
                     )
                 });
+            if let Some(edit) = self.captions.show(
+                ui,
+                snapshot.session_id.as_deref(),
+                snapshot.live_captions,
+                !self.busy
+                    && !self.closing
+                    && self.end.is_none()
+                    && action.is_none()
+                    && snapshot.received.elapsed() < Duration::from_secs(3),
+            ) {
+                action = Some(Action::LiveCaptions(edit));
+            }
             crate::production::gestures::script(ui, snapshot.gesture_cue);
             if let (Some(session), Some(gesture)) =
                 (snapshot.session_id.as_deref(), snapshot.gesture)

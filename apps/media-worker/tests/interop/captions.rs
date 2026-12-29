@@ -1,5 +1,7 @@
 //! Measure the edges of the light caption backgrounds independently of
 //! the renderer. The avatar is confined to a small central rectangle.
+#[path = "captions/live.rs"]
+mod live;
 use super::{
     pattern::{start_local, wait_exit},
     profiles::{ID, wait, worker},
@@ -227,7 +229,7 @@ fn measure(file: &Path, origin: u64, portrait: bool, profile: &Profile, times: [
         "speech_bottom_px":bottom,"title_top_px":top})
 }
 
-fn trial(id: &str, rate: Rate, resolution: Resolution) -> Value {
+fn trial(id: &str, rate: Rate, resolution: Resolution, change: Option<bool>) -> Value {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let profile = Profile {
@@ -297,7 +299,7 @@ fn trial(id: &str, rate: Rate, resolution: Resolution) -> Value {
             "scene_host":{"asset":asset,"name":id,"rundown":{"show_captions":true,"caption_layout":layout,
                 "items":[{"title":"春季限定随行保温水杯","kind":"product","text":speech}]}},
             "session":{"id":ID,"room_id":1,"revision":1,"title":"Caption positions","actor_key":id},
-            "recording":{"directory":root,"canvas":"portrait","container":"mp4","segment_seconds":60}}),
+            "recording":{"directory":root,"canvas":"portrait","container":"mp4","segment_seconds":60,"clean":change.unwrap_or(false)}}),
         true,
     );
     let cursor = |s: &Value| s["rundown"]["cursor_samples"].as_u64().unwrap_or(0);
@@ -314,6 +316,17 @@ fn trial(id: &str, rate: Rate, resolution: Resolution) -> Value {
                 .as_array()
                 .is_some_and(|v| v.len() == 2 && v.iter().all(|d| d["state"] == "sending"))
     });
+    if let Some(clean) = change {
+        return live::Trial {
+            root,
+            child,
+            addr,
+            sinks,
+            profile,
+            clean,
+        }
+        .run(id, &before, layout);
+    }
     let (_, lower) = show(&addr, Position::Lower, 1);
     std::thread::sleep(Duration::from_millis(620));
     let (key, upper) = show(&addr, Position::Upper, 2);
@@ -383,7 +396,7 @@ fn caption_layout_avoids_cards_and_follows_handoff_on_both_canvases() {
         ("studio-fox", Rate::Fps30, Resolution::P540),
         ("seed-san", Rate::Fps30, Resolution::P720),
     ] {
-        let data = trial(id, rate, res);
+        let data = trial(id, rate, res, None);
         eprintln!("Caption layout evidence {data}");
     }
 }

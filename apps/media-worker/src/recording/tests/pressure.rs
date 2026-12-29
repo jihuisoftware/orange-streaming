@@ -233,6 +233,7 @@ fn setup(root: &Path, db: &Path, encoder: Option<String>) -> Fixture {
     );
     let rec = Arc::new(Recorder::new(Some(journal.reporter())));
     let room = Arc::new(Room {
+        live_captions: None,
         gestures: Default::default(),
         cards: None,
         end_timer: None,

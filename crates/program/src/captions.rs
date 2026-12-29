@@ -1,6 +1,7 @@
 //! Presenter speech and product titles. Both the desk rehearsal and native
 //! programme use the same layout, font, page clock and card exclusion area.
 use crate::{canvas::Canvas, scene::card::Graphic, video::Resolution};
+pub mod live;
 use ab_glyph::{Font, FontArc, ScaleFont, point};
 #[cfg(test)]
 mod tests;
@@ -265,6 +266,7 @@ pub struct Overlay {
     font: FontArc,
     size: (u32, u32),
     style: Style,
+    show_speech: bool,
     speech: Panel,
     title: Panel,
 }
@@ -275,9 +277,21 @@ impl Overlay {
             font: system_font()?,
             size: resolution.size(canvas),
             style,
+            show_speech: true,
             speech: Panel::default(),
             title: Panel::default(),
         })
+    }
+    /// Invalidate both raster caches when the same phrase is restyled.
+    pub fn configure(&mut self, view: live::View) -> Result<(), &'static str> {
+        if self.style != view.style || self.show_speech != view.speech {
+            view.style.validate()?;
+            self.style = view.style;
+            self.show_speech = view.speech;
+            self.speech = Panel::default();
+            self.title = Panel::default();
+        }
+        Ok(())
     }
     /// Page numbers for the local rehearsal. An empty cue has no page.
     pub fn page(&self) -> Option<(usize, usize)> {
@@ -299,17 +313,19 @@ impl Overlay {
         let left = w * usize::from(s.left) / 100;
         let width = w * (100 - usize::from(s.left) - usize::from(s.right)) / 100;
         let limit = width - 2 * PAD;
-        self.speech.prepare(
-            &cue.text,
-            cue,
-            &self.font,
-            Format {
-                size: f32::from(s.size) * scale,
-                limit,
-                lines: usize::from(s.lines),
-                alignment: s.alignment,
-            },
-        );
+        if self.show_speech {
+            self.speech.prepare(
+                &cue.text,
+                cue,
+                &self.font,
+                Format {
+                    size: f32::from(s.size) * scale,
+                    limit,
+                    lines: usize::from(s.lines),
+                    alignment: s.alignment,
+                },
+            );
+        }
         let title = s.show_title && !cue.title.is_empty();
         if title {
             self.title.prepare(
@@ -349,15 +365,19 @@ impl Overlay {
                 y = occupied.start.saturating_sub(gap + speech_height);
             }
         }
-        self.speech.draw(
-            rgba,
-            w,
-            left + s.alignment.offset(width - self.speech.width),
-            y + speech_height - self.speech.height,
-            s.theme,
-        );
+        if self.show_speech {
+            self.speech.draw(
+                rgba,
+                w,
+                left + s.alignment.offset(width - self.speech.width),
+                y + speech_height - self.speech.height,
+                s.theme,
+            );
+        }
         if title {
-            top = top.min(y.saturating_sub(gap + self.title.height));
+            if self.show_speech && self.speech.selected.is_some() {
+                top = top.min(y.saturating_sub(gap + self.title.height));
+            }
             self.title.draw(rgba, w, left, top, s.theme);
         }
     }

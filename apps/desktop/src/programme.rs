@@ -1,7 +1,7 @@
 #[cfg(windows)]
 use crate::room::{Room, RoomStore};
 use eframe::egui;
-mod captions;
+pub(crate) mod captions;
 pub(crate) mod gestures;
 mod materials;
 pub(crate) mod reuse;

@@ -145,6 +145,7 @@ pub(crate) struct Panel {
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
     input_mute: input_mute::Panel,
+    captions: crate::programme::captions::live::Panel,
     media_fade: media_fade::Panel,
     slides: slideshow::Panel,
     scene_text: scene_text::Panel,
@@ -304,6 +305,7 @@ impl Panel {
             media_desk: Default::default(),
             layer_mix: Default::default(),
             input_mute: Default::default(),
+            captions: Default::default(),
             media_fade: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
@@ -1494,6 +1496,14 @@ impl Panel {
         let text_gate = (standby["active"] == false && standby["pending"] == false)
             .then(|| standby["revision"].as_u64())
             .flatten();
+        if let Some(edit) = self.captions.show(
+            ui,
+            s["session_id"].as_str(),
+            serde_json::from_value(s["live_captions"].clone()).ok(),
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(json!({"command":"live_captions","edit":edit}));
+        }
         gestures::script(ui, serde_json::from_value(s["gesture_cue"].clone()).ok());
         if let Some(session) = s["session_id"].as_str()
             && let Ok(gesture) = serde_json::from_value(s["gesture"].clone())

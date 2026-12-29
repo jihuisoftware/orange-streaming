@@ -632,10 +632,17 @@ async fn produce<const N: usize>(
             .as_ref()
             .and_then(|b| b.caption.as_ref())
             .or(track.caption.as_ref());
+        let layout = room
+            .live_captions
+            .as_ref()
+            .map(|c| c.frame(pose.sample_48k));
         for v in &mut variants {
             if renderer.is_some()
                 && let (Some(cue), Some(overlay)) = (caption, &mut v.captions)
             {
+                if let Some(layout) = layout {
+                    overlay.configure(layout.view(v.canvas))?;
+                }
                 overlay.paint(cue, &mut v.rgba, None);
             }
             v.cover(covered);
@@ -951,6 +958,7 @@ async fn broadcast_scene<const N: usize>(
             .as_ref()
             .and_then(|b| b.caption.as_ref())
             .or(track.caption.as_ref());
+        let layout = room.live_captions.as_ref().map(|c| c.frame(sample));
         let paint_start = Instant::now();
         for variant in &mut variants {
             if !standby.active {
@@ -966,6 +974,9 @@ async fn broadcast_scene<const N: usize>(
                         graphic.paint(variant.canvas, &mut variant.rgba);
                     }
                     if ready && let (Some(cue), Some(overlay)) = (caption, &mut variant.captions) {
+                        if let Some(layout) = layout {
+                            overlay.configure(layout.view(variant.canvas))?;
+                        }
                         overlay.paint(
                             cue,
                             &mut variant.rgba,

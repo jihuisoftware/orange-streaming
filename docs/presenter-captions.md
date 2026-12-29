@@ -35,7 +35,7 @@ With [clean recording](clean-recording.md) selected, the network programme still
 
 ## Room and worker compatibility
 
-The layout travels with the rundown. In the independent studio, it is saved with the presenter notebook. In classic Windows rooms it is saved in the room database. The running show keeps the settings frozen at launch. Rehearsal choices, the sample text and the simulated card are local. A standalone scene package excludes the presenter notebook.
+The layout travels with the rundown. In the independent studio, it is saved with the presenter notebook. In classic Windows rooms it is saved in the room database. Editing the saved plan does not change a running show. From 0.2.173 an operator can [adjust the current session](live-captions.md) when captions were enabled at launch. Rehearsal choices, the sample text and the simulated card are local. A standalone scene package excludes the presenter notebook.
 
 The optional `caption_layout` field contains `landscape` and `portrait` styles. Old rundowns without this field retain the default positioning and colours. Updating a custom layout requires a matching worker. To share with an older strict reader, reset both canvases to their defaults before exporting the rundown. Closing the settings or disabling captions preserves custom styles.
 
@@ -47,7 +47,7 @@ Use the matching Windows portable workers, a local Mandarin voice and FFmpeg. Th
 cargo test --locked --workspace -- captions::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.172/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.173/orange-media-worker.exe).Path
 cargo test --locked --workspace --test interop -- captions::caption_layout --ignored --test-threads=1 --nocapture
 ```
 

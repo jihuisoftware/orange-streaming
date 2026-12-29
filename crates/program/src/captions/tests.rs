@@ -65,6 +65,63 @@ mod raster {
     }
 
     #[test]
+    fn live_changes_reflow_an_identical_phrase_at_the_current_cursor() {
+        use crate::captions::live::View;
+        let canvas = Canvas::Portrait;
+        let resolution = Resolution::P720;
+        let (w, h) = resolution.size(canvas);
+        let blank = || BG.repeat((w * h) as usize);
+        let mut overlay = Overlay::new(canvas, resolution, Style::default()).unwrap();
+        let cue = Cue::new(&text(), "春季水杯", 72, 100);
+        let mut first = blank();
+        overlay.paint(&cue, &mut first, None);
+        let mut view = View {
+            speech: true,
+            style: Style {
+                size: 55,
+                lines: 2,
+                left: 25,
+                bottom: 30,
+                alignment: Alignment::Right,
+                theme: Theme::Paper,
+                ..Style::default()
+            },
+        };
+        overlay.configure(view).unwrap();
+        let mut revised = blank();
+        overlay.paint(&cue, &mut revised, None);
+        let mut reference = Overlay::new(canvas, resolution, view.style).unwrap();
+        let mut expected = blank();
+        reference.paint(&cue, &mut expected, None);
+        assert!(first != revised && expected == revised);
+        assert!(overlay.page().unwrap().0 > 1);
+        assert_eq!(reference.page(), overlay.page());
+        view.speech = false;
+        overlay.configure(view).unwrap();
+        let mut title = blank();
+        overlay.paint(&cue, &mut title, None);
+        assert_eq!(overlay.page(), None);
+        let half = title.len() / 2;
+        assert!(title[half..] == blank()[half..]);
+        assert!(title[..half] != blank()[..half]);
+        view.style.show_title = false;
+        overlay.configure(view).unwrap();
+        let mut empty = blank();
+        overlay.paint(&cue, &mut empty, None);
+        assert!(empty == blank());
+        view.speech = true;
+        overlay.configure(view).unwrap();
+        let mut speech = blank();
+        overlay.paint(&cue, &mut speech, None);
+        assert!(speech[..half] == blank()[..half] && speech[half..] == expected[half..]);
+        view.style.size = 0;
+        assert!(overlay.configure(view).is_err());
+        let mut unchanged = blank();
+        overlay.paint(&cue, &mut unchanged, None);
+        assert!(unchanged == speech);
+    }
+
+    #[test]
     fn caption_pages_follow_audio_and_rewind_cleanly_after_a_short_last_page() {
         let mut layout = Overlay::new(
             Canvas::Portrait,

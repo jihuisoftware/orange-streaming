@@ -726,6 +726,12 @@ impl Entry {
                 "交还角色"
             };
             Some(("handoff".into(), format!("{name} · {} ms", sample / 48)))
+        } else if let Some(revision) = v["caption_event"]["revision"].as_u64() {
+            let at = v["caption_event"]["sample_48k"].as_u64()?;
+            Some((
+                "caption_layout".into(),
+                format!("v{revision} · {} ms", at / 48),
+            ))
         } else if let Some(state) = v["recording_event"].as_str() {
             Some(("recording".into(), state.into()))
         } else if let Some(id) = v["scene_event"]["id"].as_u64() {

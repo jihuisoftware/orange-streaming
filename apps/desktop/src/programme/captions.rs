@@ -1,5 +1,6 @@
 //! Silent local rehearsal with the programme renderer. Sample wording, card
 //! position and the page cursor stay in the editor, outside the frozen show.
+pub(crate) mod live;
 use eframe::egui;
 use orange_program::{
     canvas::Canvas,
@@ -188,10 +189,22 @@ impl Editor {
                 .text("播报进度")
                 .suffix("%"),
         );
-        self.compare(ui, sheet, text, title);
+        self.compare(
+            ui,
+            orange_program::captions::live::Settings::launch(sheet.caption_layout),
+            text,
+            title,
+        );
+        ui.weak("细线标出左右边距，仅预览可见。字幕会让开信息卡。修改保存在节目单草稿中，下次开播生效。");
     }
 
-    fn compare(&mut self, ui: &mut egui::Ui, sheet: &Rundown, text: &str, title: &str) {
+    fn compare(
+        &mut self,
+        ui: &mut egui::Ui,
+        settings: orange_program::captions::live::Settings,
+        text: &str,
+        title: &str,
+    ) {
         let mut page_labels = Vec::new();
         let height = ((ui.available_width() - ui.spacing().item_spacing.x) / (16. / 9. + 9. / 16.))
             .clamp(1., 272.);
@@ -200,7 +213,9 @@ impl Editor {
                 .into_iter()
                 .enumerate()
             {
-                let style = sheet.caption_layout.style(canvas);
+                let view = settings.view(canvas);
+                let style = view.style;
+                let text = if view.speech { text } else { "" };
                 if self.previews[i].as_ref().is_none_or(|p| {
                     p.style != style
                         || p.progress != self.progress
@@ -234,7 +249,6 @@ impl Editor {
             }
         });
         ui.label(page_labels.join(" · "));
-        ui.weak("细线标出左右边距，仅预览可见。字幕会让开信息卡。修改保存在节目单草稿中，下次开播生效。");
     }
 }
 
@@ -243,6 +257,7 @@ fn controls(ui: &mut egui::Ui, style: &mut Style) {
         ui.label("预设");
         if ui.small_button("大字双行").clicked() {
             *style = Style {
+                show_title: style.show_title,
                 size: 50,
                 lines: 2,
                 theme: Theme::Yellow,
@@ -251,6 +266,7 @@ fn controls(ui: &mut egui::Ui, style: &mut Style) {
         }
         if ui.small_button("留出右下角").clicked() {
             *style = Style {
+                show_title: style.show_title,
                 left: 7,
                 right: 24,
                 bottom: 26,

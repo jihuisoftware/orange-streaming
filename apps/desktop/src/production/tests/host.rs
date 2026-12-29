@@ -1,5 +1,6 @@
 //! The independent desk controls a real local recorder with no device bindings.
 use super::*;
+mod captions;
 mod gestures;
 #[cfg(windows)]
 mod push_to_talk;
