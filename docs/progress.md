@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-29 · 0.2.171 Search and preview saved scenes on two canvases
+
+[Source f307556](https://github.com/jihuisoftware/orange-streaming/commit/f307556e1a1a24ee5a63b3f63cfd66c9e181b63e) · [Scene overview and checks](scene-overview.md) · [Windows measurements and hashes](evidence/windows-0.2.171-scene-overview.json)
+
+- The independent studio and Windows room editor display up to six saved scenes per page. Each tile pairs landscape and portrait layouts. Search by name or ID, filter by source and select by pointer or page position. Selection goes through the normal draft editor. F9 is suppressed while browsing. A previously scheduled switch can still run.
+- The overview replaces captures, avatars and video with colored blocks, removes audio-only clips and uses one background worker per editor. Tests covered a late render after a page change, missing images, text focus, held and simultaneous keys, room revision changes, undo and redo. The scene format remains unchanged.
+- A live test selected the blue scene in preview while the red programme continued. F9 while browsing left the programme untouched. After closing the overview, a separate F9 command applied the cut at sample 115200 on the 48 kHz clock. The two loopback receivers and the local MP4 stayed on their original connections and recording run.
+- FFmpeg decoded each frame at 25 fps and checked its area-averaged color against the timeline. Both receiver files and the recording contained 60 red frames followed by 39 blue frames. No preview frame was observed before the take.
+- Windows x64 passed 945 default Rust tests (294 ignored), 4 Node tests and 91 additional integration test executions. Formatting, strict Windows and macOS cross-target Clippy, the portable manifest and the node package checks passed.
+- The overview shows static layouts. Actual preview after selection can acquire bound sources. Local tests used synthetic media. Physical capture devices, public accounts, sustained cross-machine operation, signed deployment and native Mac keyboard and permissions checks remain pending.
+
 ## 2026-12-29 · 0.2.170 Keep selected files during rolling recording
 
 [Source 5af5d44](https://github.com/jihuisoftware/orange-streaming/commit/5af5d447a64fdbf41370695c0bb3547c84d0e105) · [Operator guide and test commands](rolling-retention.md) · [Windows measurements and hashes](evidence/windows-0.2.170-rolling-retention.json)
