@@ -1,0 +1,678 @@
+{
+  "schema": 1,
+  "version": "0.2.182",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "22e2917877a54a20de512be56a09d4df3ba23865",
+  "portable": "target/portable-0.2.182-dual-trial",
+  "build": "Dual-output local trial development preview",
+  "sha256": {
+    "orange-media-worker.exe": "0f7334b5db8e82be755dad4f8b8983bf7f1e0f2a8725650d36f4134c004639c1",
+    "orange-avatar-worker.exe": "55a3a8c14f04faeb7691bd4bbf1f70a6d75b381607752cbf64880bd976064d21",
+    "orange-streaming.exe": "0787112c29036be07b201403c8fcb599573a7f505bd55c3037b77f1fcb74e81d",
+    "orange-team-server.exe": "827ae5e517b787046810da247dec813203c14446408835c178785ced2db04f3e",
+    "portable.json": "b5d6a49bd4fceb6fca642350294e968972d2ac3288c103d0fe0416cf93b0cb6c",
+    "studio.md": "f3f7590bb3114be7bf5082616bf5b2230eeff7c377bfa9973e276e056e157dab"
+  },
+  "scope": "Local RTMP receivers, disposable profiles and synthetic test signals only. No physical devices, signed media, remote platforms or native Mac acceptance.",
+  "method": "Drove both quick-trial modes from the desktop. Cancelled after the first preview and checked temporary file cleanup, then completed and saved a fresh sample without overwriting. Ran the packaged CLI with two loopback targets, kept all three files and decoded them independently with FFmpeg. Checked dimensions, frame and packet cadence, matching flash-tone events, report privacy, profile isolation and output collisions. A separate run with only a JSON report checked cleanup.",
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1124,
+      "failed": 0,
+      "ignored": 380,
+      "threads": 2
+    },
+    "format_checked": true,
+    "documentation_paths": 349,
+    "node": 14,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "groups": {
+      "quick": {
+        "passed": 2,
+        "filters": [
+          "dual_trial_runs_and_cancels_through_the_desk",
+          "quick_start_records_reports_and_cancels"
+        ]
+      },
+      "interactive": {
+        "passed": 2,
+        "filters": [
+          "pet_street_runoff_and_repeat_keep_original_scene_links",
+          "room_runoff_recounts_both_chats_and_matches_both_canvases"
+        ]
+      },
+      "mix": {
+        "passed": 2,
+        "filters": [
+          "session_mix_memories_restore_three_buses_after_handoff",
+          "frozen_delay_survives_detach_and_resumes_on_both_canvases"
+        ]
+      },
+      "studio": {
+        "passed": 1,
+        "filters": [
+          "parallel_encoding_keeps_both_canvases_and_private_frames_in_step"
+        ]
+      },
+      "relay": {
+        "passed": 1,
+        "filters": [
+          "relay_cutoff_can_shorten_but_not_extend_after_upstream_loss"
+        ]
+      },
+      "recording": {
+        "passed": 2,
+        "filters": [
+          "studio_arms_and_cancels_low_space_then_moves_while_detached",
+          "windows_room_plans_one_timed_recording_move"
+        ]
+      }
+    },
+    "additional": 10
+  },
+  "native": [
+    {
+      "arch": "x86_64",
+      "canvas": "landscape",
+      "capture_wall_ms": 10095,
+      "checks": 6,
+      "external_target_count": 0,
+      "fps_samples": [
+        25.31657648610008,
+        24.998567389791894,
+        24.835573601414477,
+        25.277149359758972,
+        24.707497816351346,
+        25.16159550838423,
+        24.864626453935124,
+        25.045754258187625,
+        24.951076696538863
+      ],
+      "frame_work": {
+        "composition_us": 274399,
+        "frames": 233,
+        "inputs_us": 67884,
+        "over_budget": 0,
+        "peak_us": 15973,
+        "publish_us": 691456
+      },
+      "issue": null,
+      "last_preview_sample": 480000,
+      "loopback": [
+        {
+          "abs_p95_ms": 0,
+          "audio_packets": 473,
+          "canvas": "landscape",
+          "connections": 1,
+          "decoded_portrait": false,
+          "duration_ms": 10091,
+          "frames": 252,
+          "lagged_packets": 0,
+          "longest_audio_interval_us": 21334,
+          "longest_video_interval_us": 40000,
+          "missing": 0,
+          "pairs": 9,
+          "passed": true,
+          "recording_bytes": 352640,
+          "retries": 0,
+          "skipped_frames": 0
+        },
+        {
+          "abs_p95_ms": 0,
+          "audio_packets": 473,
+          "canvas": "portrait",
+          "connections": 1,
+          "decoded_portrait": true,
+          "duration_ms": 10091,
+          "frames": 252,
+          "lagged_packets": 0,
+          "longest_audio_interval_us": 21334,
+          "longest_video_interval_us": 40000,
+          "missing": 0,
+          "pairs": 9,
+          "passed": true,
+          "recording_bytes": 372241,
+          "retries": 0,
+          "skipped_frames": 0
+        }
+      ],
+      "max_write_ms": 0,
+      "mean_fps": 25.017601952273626,
+      "os": "windows",
+      "passed": true,
+      "peak_frame": {
+        "composition_us": 3282,
+        "frame": 0,
+        "inputs_us": 2283,
+        "publish_us": 10407
+      },
+      "peak_queued_bytes": 4722,
+      "preview_pictures": 51,
+      "recording_bytes": 352640,
+      "recording_ms": 10069,
+      "source": "synthetic_bars_tone",
+      "sync": {
+        "abs_p95_ms": 0,
+        "change_ms": 0,
+        "duration_ms": 10091,
+        "flashes": 11,
+        "median_ms": 0,
+        "minutes": [
+          {
+            "abs_p95_ms": 0,
+            "beyond_100ms": 0,
+            "max_ms": 0,
+            "median_ms": 0,
+            "min_ms": 0,
+            "minute": 0,
+            "missed": 0,
+            "pairs": 9
+          }
+        ],
+        "missing": 0,
+        "pairs": [
+          {
+            "flash_sample": 48000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 96000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 144000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 192000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 240000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 288000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 336000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 384000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 432000,
+            "offset_ms": 0
+          }
+        ],
+        "tones": 11,
+        "truncated": false
+      },
+      "target_count": 2,
+      "total_ms": 14667,
+      "version": "0.2.182",
+      "video": {
+        "bitrate_kbps": 2500,
+        "encoder": null,
+        "rate": "fps25",
+        "resolution": "p720"
+      },
+      "warnings": []
+    },
+    {
+      "arch": "x86_64",
+      "canvas": "portrait",
+      "capture_wall_ms": 10083,
+      "checks": 6,
+      "external_target_count": 0,
+      "fps_samples": [
+        30.73070376979491,
+        29.818900869350177,
+        30.087511954933177,
+        29.793699486644623,
+        30.263034581862488,
+        29.70437316693076,
+        30.234112485917972,
+        29.791915387782495,
+        30.12952195528546
+      ],
+      "frame_work": {
+        "composition_us": 408941,
+        "frames": 276,
+        "inputs_us": 58703,
+        "over_budget": 0,
+        "peak_us": 23840,
+        "publish_us": 1265968
+      },
+      "issue": null,
+      "last_preview_sample": 480000,
+      "loopback": [
+        {
+          "abs_p95_ms": 0,
+          "audio_packets": 472,
+          "canvas": "landscape",
+          "connections": 1,
+          "decoded_portrait": false,
+          "duration_ms": 10070,
+          "frames": 302,
+          "lagged_packets": 0,
+          "longest_audio_interval_us": 21334,
+          "longest_video_interval_us": 33334,
+          "missing": 0,
+          "pairs": 9,
+          "passed": true,
+          "recording_bytes": 448394,
+          "retries": 0,
+          "skipped_frames": 0
+        },
+        {
+          "abs_p95_ms": 0,
+          "audio_packets": 472,
+          "canvas": "portrait",
+          "connections": 1,
+          "decoded_portrait": true,
+          "duration_ms": 10070,
+          "frames": 302,
+          "lagged_packets": 0,
+          "longest_audio_interval_us": 21334,
+          "longest_video_interval_us": 33334,
+          "missing": 0,
+          "pairs": 9,
+          "passed": true,
+          "recording_bytes": 426986,
+          "retries": 0,
+          "skipped_frames": 0
+        }
+      ],
+      "max_write_ms": 4,
+      "mean_fps": 30.06153040650023,
+      "os": "windows",
+      "passed": true,
+      "peak_frame": {
+        "composition_us": 4917,
+        "frame": 0,
+        "inputs_us": 2243,
+        "publish_us": 16678
+      },
+      "peak_queued_bytes": 11669,
+      "preview_pictures": 51,
+      "recording_bytes": 426986,
+      "recording_ms": 10048,
+      "source": "synthetic_bars_tone",
+      "sync": {
+        "abs_p95_ms": 0,
+        "change_ms": 0,
+        "duration_ms": 10070,
+        "flashes": 11,
+        "median_ms": 0,
+        "minutes": [
+          {
+            "abs_p95_ms": 0,
+            "beyond_100ms": 0,
+            "max_ms": 0,
+            "median_ms": 0,
+            "min_ms": 0,
+            "minute": 0,
+            "missed": 0,
+            "pairs": 9
+          }
+        ],
+        "missing": 0,
+        "pairs": [
+          {
+            "flash_sample": 48000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 96000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 144000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 192000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 240000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 288000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 336000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 384000,
+            "offset_ms": 0
+          },
+          {
+            "flash_sample": 432000,
+            "offset_ms": 0
+          }
+        ],
+        "tones": 11,
+        "truncated": false
+      },
+      "target_count": 2,
+      "total_ms": 20481,
+      "version": "0.2.182",
+      "video": {
+        "bitrate_kbps": 5000,
+        "encoder": null,
+        "rate": "fps30",
+        "resolution": "p1080"
+      },
+      "warnings": []
+    }
+  ],
+  "independent": {
+    "version": "0.2.182",
+    "cases": [
+      {
+        "fps": 25,
+        "mean_fps": 25.017601952273626,
+        "master": {
+          "width": 1280,
+          "height": 720,
+          "frames": 252,
+          "samples": 484352,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        },
+        "receivers": [
+          {
+            "width": 1280,
+            "height": 720,
+            "frames": 252,
+            "samples": 484352,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          {
+            "width": 720,
+            "height": 1280,
+            "frames": 252,
+            "samples": 484352,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          }
+        ]
+      },
+      {
+        "fps": 30,
+        "mean_fps": 30.06153040650023,
+        "master": {
+          "width": 1080,
+          "height": 1920,
+          "frames": 302,
+          "samples": 483328,
+          "pairs": 9,
+          "abs_p95_ms": 0
+        },
+        "receivers": [
+          {
+            "width": 1920,
+            "height": 1080,
+            "frames": 302,
+            "samples": 483328,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          },
+          {
+            "width": 1080,
+            "height": 1920,
+            "frames": 302,
+            "samples": 483328,
+            "pairs": 9,
+            "abs_p95_ms": 0
+          }
+        ]
+      }
+    ],
+    "private_profile_preserved": true,
+    "no_clobber": true
+  },
+  "desk": [
+    {
+      "abs_p95_ms": 0,
+      "audio_packets": 473,
+      "canvas": "landscape",
+      "connections": 1,
+      "decoded_portrait": false,
+      "duration_ms": 10091,
+      "frames": 252,
+      "lagged_packets": 0,
+      "longest_audio_interval_us": 21334,
+      "longest_video_interval_us": 40000,
+      "missing": 0,
+      "pairs": 9,
+      "passed": true,
+      "recording_bytes": 352640,
+      "retries": 0,
+      "skipped_frames": 0
+    },
+    {
+      "abs_p95_ms": 0,
+      "audio_packets": 473,
+      "canvas": "portrait",
+      "connections": 1,
+      "decoded_portrait": true,
+      "duration_ms": 10091,
+      "frames": 252,
+      "lagged_packets": 0,
+      "longest_audio_interval_us": 21334,
+      "longest_video_interval_us": 40000,
+      "missing": 0,
+      "pairs": 9,
+      "passed": true,
+      "recording_bytes": 372241,
+      "retries": 0,
+      "skipped_frames": 0
+    }
+  ],
+  "single": {
+    "mean_fps": 25.06221123034335,
+    "fps_samples": [
+      25.25734073036652,
+      25.40854993796405,
+      24.72252916615656,
+      24.898438312491106,
+      25.290138684311664,
+      24.699535095470615,
+      25.262386318047035,
+      24.75221547179802,
+      25.268767356484577
+    ],
+    "sample_count": 9,
+    "recording_ms": 10112,
+    "capture_wall_ms": 10119,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 232,
+      "over_budget": 0,
+      "peak_us": 16115,
+      "inputs_us": 63186,
+      "composition_us": 147897,
+      "publish_us": 555440
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 3153,
+      "composition_us": 2283,
+      "publish_us": 10677
+    }
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52639020218",
+  "report_only": {
+    "arch": "x86_64",
+    "canvas": "landscape",
+    "capture_wall_ms": 10087,
+    "checks": 6,
+    "external_target_count": 0,
+    "fps_samples": [
+      30.60065230719541,
+      29.68704870897729,
+      30.184258344535586,
+      30.28319673332226,
+      29.64868971074837,
+      30.189052612020134,
+      30.083482634746343,
+      29.754663869992747,
+      30.104642767141073
+    ],
+    "frame_work": {
+      "composition_us": 256836,
+      "frames": 278,
+      "inputs_us": 56571,
+      "over_budget": 0,
+      "peak_us": 16149,
+      "publish_us": 708686
+    },
+    "issue": null,
+    "last_preview_sample": 480000,
+    "loopback": [
+      {
+        "abs_p95_ms": 0,
+        "audio_packets": 472,
+        "canvas": "landscape",
+        "connections": 1,
+        "decoded_portrait": false,
+        "duration_ms": 10070,
+        "frames": 302,
+        "lagged_packets": 0,
+        "longest_audio_interval_us": 21334,
+        "longest_video_interval_us": 33334,
+        "missing": 0,
+        "pairs": 9,
+        "passed": true,
+        "recording_bytes": 333631,
+        "retries": 0,
+        "skipped_frames": 0
+      },
+      {
+        "abs_p95_ms": 0,
+        "audio_packets": 472,
+        "canvas": "portrait",
+        "connections": 1,
+        "decoded_portrait": true,
+        "duration_ms": 10070,
+        "frames": 302,
+        "lagged_packets": 0,
+        "longest_audio_interval_us": 21334,
+        "longest_video_interval_us": 33334,
+        "missing": 0,
+        "pairs": 9,
+        "passed": true,
+        "recording_bytes": 306218,
+        "retries": 0,
+        "skipped_frames": 0
+      }
+    ],
+    "max_write_ms": 0,
+    "mean_fps": 30.05952085429769,
+    "os": "windows",
+    "passed": true,
+    "peak_frame": {
+      "composition_us": 3330,
+      "frame": 0,
+      "inputs_us": 2500,
+      "publish_us": 10318
+    },
+    "peak_queued_bytes": 4716,
+    "preview_pictures": 51,
+    "recording_bytes": 333631,
+    "recording_ms": 10048,
+    "source": "synthetic_bars_tone",
+    "sync": {
+      "abs_p95_ms": 0,
+      "change_ms": 0,
+      "duration_ms": 10070,
+      "flashes": 11,
+      "median_ms": 0,
+      "minutes": [
+        {
+          "abs_p95_ms": 0,
+          "beyond_100ms": 0,
+          "max_ms": 0,
+          "median_ms": 0,
+          "min_ms": 0,
+          "minute": 0,
+          "missed": 0,
+          "pairs": 9
+        }
+      ],
+      "missing": 0,
+      "pairs": [
+        {
+          "flash_sample": 48000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 96000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 144000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 192000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 240000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 288000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 336000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 384000,
+          "offset_ms": 0
+        },
+        {
+          "flash_sample": 432000,
+          "offset_ms": 0
+        }
+      ],
+      "tones": 11,
+      "truncated": false
+    },
+    "target_count": 2,
+    "total_ms": 15367,
+    "version": "0.2.182",
+    "video": {
+      "bitrate_kbps": 2500,
+      "encoder": null,
+      "rate": "fps30",
+      "resolution": "p720"
+    },
+    "warnings": []
+  },
+  "report_only_observation": "The first wrapper checked for an empty parent except for the report. Windows created empty Microsoft/Windows/Caches directories in the disposable LOCALAPPDATA we placed there. Recursive inspection confirmed that the report was the only file left and no trial or Orange Streaming profile directory remained."
+}

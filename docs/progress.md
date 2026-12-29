@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Dual-output quick trial (0.2.182 development preview)
+
+[Source 22e2917](https://github.com/jihuisoftware/orange-streaming/commit/22e2917877a54a20de512be56a09d4df3ba23865) · [Instructions](dual-trial.md) · [Native and independent playback results](evidence/windows-0.2.182-dual-trial.json)
+
+- Enable **同时试推横竖屏到本机** in the ten-second trial or add `--dual-loopback` to the command line. The studio sends a synthetic programme to two private RTMP receivers and records the selected orientation. The standard trial remains recording-only. No saved account, device, room or remote destination is required.
+- At 720p25 all three files decoded 252 frames each. At 1080p30 each decoded 302 frames. Each file had nine matched flash and tone pairs. Each receiver recorded a single connection with no retries, skipped frames or lost packets. An independent FFmpeg pass verified dimensions, packet cadence, signal timing, existing file protection and profile isolation. A report-only run left no MP4 files.
+- Both desktop modes passed cancellation and completion exercises. Windows passed formatting, strict Clippy, 1,124 default Rust tests, ten packaged cases and 14 Node tests. Both Apple targets passed cross-target Clippy. The [hosted run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52639020218) was pending when inspected. Local tests do not establish public delivery or native Mac acceptance.
+- Run `target/portable-0.2.182-dual-trial/orange-streaming.exe` with its entire directory. The released 0.2.182 MSI remains unchanged.
+
 ## 2026-12-30 · Native frame conversion and encoder timing (0.2.182 development preview)
 
 [Source 092b8ae](https://github.com/jihuisoftware/orange-streaming/commit/092b8aec190c46b1e5899140006181faff626091) · [Operator guide](recording-encoder-recovery.md#scope-and-timing) · [Conversion and concurrent trial evidence](evidence/windows-0.2.182-encoder-timing.json)
