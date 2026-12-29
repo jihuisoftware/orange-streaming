@@ -3,7 +3,7 @@
 use super::{Prepared, State, Switcher, Value, json};
 use orange_program::scene::automation::{Event, Phase, Request, Trigger};
 use std::sync::Arc;
-mod clock;
+pub(super) mod clock;
 
 const CHANGED: &str = "automatic take changed";
 

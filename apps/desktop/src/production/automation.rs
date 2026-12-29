@@ -9,7 +9,7 @@ use orange_program::scene::{
 };
 use serde_json::{Value, json};
 
-mod clock;
+pub(super) mod clock;
 #[cfg(test)]
 mod tests;
 #[derive(Clone, PartialEq, Eq)]

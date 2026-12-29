@@ -100,6 +100,10 @@ The [team desk](team-multiview.md) shows multiple active schedules without switc
 
 The [opt-in overview](room-multiview.md) shows recent landscape and portrait programme pictures. Each room keeps its own session identity, scene version and standby revision. A hidden scene change invalidates an outstanding restore confirmation. External RTMP relays report status without decoding the upstream video.
 
+## Start a whole playlist at a fixed time
+
+Prepare a holding scene and [schedule the first playlist entry](timed-playlist.md). After the first cut, verify the remaining transitions and repeat timing against the programme clock.
+
 ## Start a transition at a fixed time
 
 Use [指定时刻](clock-takes.md) for an announced start time. Verify the displayed date and UTC offset, then approve the prepared copy. The worker records the clock decision and the programme sample for both orientations.

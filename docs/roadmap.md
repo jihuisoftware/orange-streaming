@@ -366,6 +366,8 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Local-time scene changes](clock-takes.md) let a running studio or room session start a reviewed transition at a fixed local time. The worker retains the absolute deadline after the desk detaches and cancels a missed cue.
 
+[Timed scene playlists](timed-playlist.md) can start a reviewed sequence at a fixed local time within a running studio or room session. Only the first visit uses the wall clock. Later entries follow the programme clock.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

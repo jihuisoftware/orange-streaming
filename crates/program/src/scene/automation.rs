@@ -73,6 +73,19 @@ impl Trigger {
             None
         }
     }
+    pub(super) fn valid_fire(self, observed: u64, early: bool) -> bool {
+        let Some(target) = self.target_ms() else {
+            return false;
+        };
+        if early {
+            observed <= target.saturating_add(CLOCK_GRACE_MS)
+                && target.saturating_sub(observed) <= CLOCK_WINDOW_MS
+        } else {
+            observed
+                .checked_sub(target)
+                .is_some_and(|d| d <= CLOCK_GRACE_MS)
+        }
+    }
     pub fn upcoming(self, now_ms: u64) -> bool {
         self.valid()
             && self
@@ -205,21 +218,13 @@ impl Event {
     }
     fn clock_valid(self) -> bool {
         let clock_only = matches!(self.phase, Phase::Missed | Phase::ClockChanged);
-        let Some(target) = self.trigger.target_ms() else {
+        if self.trigger.target_ms().is_none() {
             return !clock_only && self.triggered_unix_ms.is_none();
-        };
+        }
         match (self.triggered_48k, self.triggered_unix_ms) {
             (None, None) => !self.early,
             (Some(_), Some(observed)) => {
-                !clock_only
-                    && if self.early {
-                        observed <= target.saturating_add(CLOCK_GRACE_MS)
-                            && target.saturating_sub(observed) <= CLOCK_WINDOW_MS
-                    } else {
-                        observed
-                            .checked_sub(target)
-                            .is_some_and(|d| d <= CLOCK_GRACE_MS)
-                    }
+                !clock_only && self.trigger.valid_fire(observed, self.early)
             }
             _ => false,
         }

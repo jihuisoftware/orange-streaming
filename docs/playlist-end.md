@@ -4,6 +4,8 @@ Orange Streaming 0.2.116 lets a finite scene playlist close all streams and fini
 
 The last item can start a [media fade](playlist-audio.md). If you enable automatic shutdown, allow enough time for the fade within the last hold. A fade does not delay the stop.
 
+A [scheduled playlist start](timed-playlist.md) can be combined with a final stop. If the start is cancelled or missed, the final stop is cancelled as well. An independent session timer remains in effect.
+
 ## Set up the ending
 
 If an ending follows a file, a [confirmed jump](live-media-cues.md) changes the remaining playback time. A prepared position has no effect until confirmed.

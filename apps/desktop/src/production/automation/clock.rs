@@ -7,7 +7,7 @@ use chrono::{
 };
 
 #[derive(Default)]
-pub(super) struct Picker {
+pub(in crate::production) struct Picker {
     day: Option<NaiveDate>,
     text: String,
 }
@@ -61,7 +61,7 @@ fn resolve<T: TimeZone>(
     }
     Ok(trigger)
 }
-pub(super) fn label(trigger: Trigger) -> String {
+pub(in crate::production) fn label(trigger: Trigger) -> String {
     if let Trigger::AtTime {
         unix_seconds,
         offset_minutes,
@@ -79,11 +79,11 @@ pub(super) fn label(trigger: Trigger) -> String {
     trigger.label()
 }
 impl Picker {
-    pub(super) fn set(&mut self, datetime: NaiveDateTime) {
+    pub(in crate::production) fn set(&mut self, datetime: NaiveDateTime) {
         self.day = Some(datetime.date());
         self.text = datetime.format("%H:%M:%S").to_string();
     }
-    pub(super) fn trigger(&self) -> Result<Trigger, &'static str> {
+    pub(in crate::production) fn trigger(&self) -> Result<Trigger, &'static str> {
         let day = self.day.ok_or("请先选择日期。")?;
         let time = parse(&self.text).ok_or("请按 24 小时制输入 HH:MM 或 HH:MM:SS。")?;
         resolve(
@@ -91,7 +91,7 @@ impl Picker {
             Local::now().timestamp_millis(),
         )
     }
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) {
+    pub(in crate::production) fn show(&mut self, ui: &mut egui::Ui) {
         let now = Local::now();
         let local = now.naive_local();
         let today = local.date();

@@ -16,7 +16,7 @@ pub(in crate::scenes) struct Deadline {
     anchor: u64,
 }
 impl Deadline {
-    pub(super) fn arm(trigger: Trigger) -> Result<Option<Self>, &'static str> {
+    pub(in crate::scenes) fn arm(trigger: Trigger) -> Result<Option<Self>, &'static str> {
         let Trigger::AtTime { .. } = trigger else {
             return Ok(None);
         };
@@ -32,13 +32,13 @@ impl Deadline {
         }))
     }
     #[cfg(test)]
-    pub(super) fn expire(&mut self) {
+    pub(in crate::scenes) fn expire(&mut self) {
         self.target = 1;
     }
-    pub(super) fn remaining(&self) -> u64 {
+    pub(in crate::scenes) fn remaining(&self) -> u64 {
         self.target.saturating_sub(now_ms())
     }
-    pub(super) fn poll(&self) -> Result<(u64, bool), Phase> {
+    pub(in crate::scenes) fn poll(&self) -> Result<(u64, bool), Phase> {
         self.check(now_ms(), self.started.elapsed().as_millis() as u64)
     }
     fn check(&self, now: u64, elapsed: u64) -> Result<(u64, bool), Phase> {

@@ -7,6 +7,7 @@ mod room;
 mod speech;
 #[cfg(test)]
 mod tests;
+mod timing;
 use super::{Editor, worker::Run};
 use eframe::egui;
 use orange_program::scene::{
@@ -110,6 +111,7 @@ pub(crate) struct Panel {
     cards: cue::Library,
     text_confirmed: bool,
     end_after_last: bool,
+    start: Option<timing::Choice>,
     speech: speech::Permission,
     room: Option<room::Room>,
     rounds: u32,
@@ -123,6 +125,7 @@ impl Default for Panel {
             cards: Default::default(),
             text_confirmed: false,
             end_after_last: false,
+            start: None,
             speech: Default::default(),
             room: None,
             rounds: 1,
@@ -170,6 +173,11 @@ pub(super) fn summary(s: &Value) -> Option<String> {
         format!("剩余 {} 秒", ms.div_ceil(1000))
     } else {
         (if last { e.finish_after } else { e.wait }).map_or_else(|| "即将切入".into(), Hold::label)
+    };
+    let progress = if let Some(date) = timing::waiting(e) {
+        format!("{date} · {progress}")
+    } else {
+        progress
     };
     let ending = if e.finish_after.is_some() {
         " · 末项后自动下播"
@@ -283,6 +291,9 @@ impl Panel {
             .ok_or("请等待现场素材音量确认后重新核对")?;
             payload["playlist"]["fade_revision"] = status.revision.into();
         }
+        if let Some(at) = self.start_time(s)? {
+            payload["playlist"]["start_at"] = json!(at);
+        }
         self.attach(s, &mut payload)?;
         if serde_json::to_vec(&payload)
             .map_err(|_| "无法核对轮播内容")?
@@ -343,6 +354,7 @@ impl Panel {
         if let Some(hold) = ending {
             approved.payload["playlist"]["finish_after"] = json!(hold);
         }
+        self.start = None;
         if !send(approved.payload) {
             return Err("控制通路忙，请稍后重试");
         }
@@ -353,6 +365,7 @@ impl Panel {
         let list = &s["scene"]["playlist"];
         self.clear_review();
         self.note.clear();
+        self.start = None;
         ui.group(|ui| {
             ui.strong(summary(s).unwrap_or_default());
             let name = list["target_name"].as_str().unwrap_or("待切场景");
@@ -391,6 +404,10 @@ impl Panel {
                     _ => ()
                 }
             }
+            let scheduled=timing::waiting(e).is_some();
+            if scheduled{
+                ui.weak("定时等待期间可提前开始或停止轮播。切入后可暂停。");
+            }
             let changing = taking || list["immediate"] == true;
             let mut send = |op: Operation| {
                 run.send(json!({
@@ -419,7 +436,7 @@ impl Panel {
                     "暂停轮播"
                 };
                 if ui
-                    .add_enabled(!changing, egui::Button::new(pause))
+                    .add_enabled(!changing&&!scheduled, egui::Button::new(pause))
                     .clicked()
                 {
                     send(if paused {
@@ -430,7 +447,7 @@ impl Panel {
                 }
                 let next = !changing && !paused && list["ready"] == true;
                 if !final_hold && ui
-                    .add_enabled(next, egui::Button::new("提前切入下一项"))
+                    .add_enabled(next, egui::Button::new(if scheduled{"立即开始轮播"}else{"提前切入下一项"}))
                     .clicked()
                 {
                     send(Operation::Next);
@@ -768,9 +785,7 @@ impl Panel {
                     }
                 }
             });
-        ui.weak(
-            "第一项就绪后立即切入。预览修改不影响已确认内容。后台继续执行，进入备用将停止轮播。",
-        );
+        self.describe_start(ui);
     }
 
     /// Return true while a playlist owns the switcher or is being reviewed.
@@ -802,6 +817,7 @@ impl Panel {
         mut control: Control<'_>,
     ) -> bool {
         self.cards.update(cards);
+        self.reset_stale_start(live);
         let run = &mut control;
         if let Some(s) = live {
             cue::live(ui, s, run);
@@ -836,7 +852,7 @@ impl Panel {
                     && self.freeze(&scenes, snapshot).ok() != self.review
                 {
                     self.clear_review();
-                    self.note = "场景、设备、素材音量或随场卡片状态发生变化，请重新核对。".into();
+                    self.note = "时间、场景、设备、素材音量或随场卡片状态发生变化，请重新核对。".into();
                 }
                 if let (Some(snapshot), true) = (live, self.review.is_some()) {
                     #[cfg(windows)]
@@ -873,7 +889,7 @@ impl Panel {
                         ui.colored_label(ui.visuals().warn_fg_color, message);
                     }
                     let ready = self.confirm_speech(ui, snapshot) && display && end.is_ok();
-                    let confirm = if self.end_after_last {
+                    let confirm = if self.start.is_some()&&self.end_after_last {"确认定时轮播并自动下播"}else if self.start.is_some(){"确认定时轮播"}else if self.end_after_last {
                         "确认轮播并自动下播"
                     } else {
                         "确认开始轮播"
@@ -902,6 +918,7 @@ impl Panel {
                     self.edit(ui, &scenes, editor.ready().map(|s| s.id), live.is_none());
                     self.storage(ui, &scenes,run);
                     if let Some(snapshot) = live {
+                        self.choose_start(ui,snapshot);
                         if ui
                             .add_enabled(
                                 enabled && !self.entries.is_empty(),

@@ -1,6 +1,6 @@
 //! Runtime playlist metadata. Device bindings are transmitted separately
 //! over the local control channel, never in these types or their event log.
-use super::{MAX_SCENES, Scene, transition::Transition};
+use super::{MAX_SCENES, Scene, automation::Trigger, transition::Transition};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_ROUNDS: u32 = 999;
@@ -109,6 +109,8 @@ pub enum Phase {
     Cancelled,
     Covered,
     SourceChanged,
+    Missed,
+    ClockChanged,
     NarrationFailed,
     Failed,
     Ended,
@@ -129,6 +131,8 @@ impl Phase {
             Self::Stopping => "已触发轮播下播",
             Self::Cancelled => "已停止轮播",
             Self::Covered => "已进入备用，轮播停止",
+            Self::Missed => "已错过首项时刻，轮播已取消",
+            Self::ClockChanged => "系统时间发生变化，定时轮播已取消",
             Self::SourceChanged => "原媒体循环或失效，轮播停止",
             Self::NarrationFailed => "随场朗读准备失败，请检查本机中文语音。尚未切场。",
             Self::Failed => "待切场景或来源不可用，轮播停止",
@@ -139,7 +143,53 @@ impl Phase {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Start {
+    pub at: Trigger,
+    pub fired_unix_ms: Option<u64>,
+    pub early: bool,
+}
+impl Start {
+    fn valid(self, phase: Phase) -> bool {
+        if !self.at.valid() || self.at.target_ms().is_none() {
+            return false;
+        }
+        if let Some(actual) = self.fired_unix_ms {
+            !matches!(
+                phase,
+                Phase::Loading | Phase::Ready | Phase::Early | Phase::Missed | Phase::ClockChanged
+            ) && self.at.valid_fire(actual, self.early)
+        } else {
+            !self.early
+                && !matches!(
+                    phase,
+                    Phase::Triggered
+                        | Phase::Applied
+                        | Phase::FinalHold
+                        | Phase::Stopping
+                        | Phase::Complete
+                        | Phase::Paused
+                        | Phase::Resumed
+                )
+        }
+    }
+    pub fn description(self) -> String {
+        let at = self.at.label();
+        match (self.at.target_ms(), self.fired_unix_ms) {
+            (_, Some(_)) if self.early => format!("{at} · 手动提前"),
+            (Some(target), Some(fired)) => {
+                format!("{at} · 触发偏差 +{} ms", fired.saturating_sub(target))
+            }
+            _ => at,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Event {
+    /// Session-only receipt for the first visit. Never stored in a preset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<Start>,
     pub run: u64,
     pub revision: u64,
     pub phase: Phase,
@@ -176,12 +226,16 @@ impl Event {
                 || self.finish_after.is_some()
                     && self.round == u64::from(self.rounds)
                     && self.index == self.total)
+            && self.start.map_or(
+                !matches!(self.phase, Phase::Missed | Phase::ClockChanged),
+                |s| self.wait.is_none() && s.valid(self.phase),
+            )
             && self.wait.is_none_or(Hold::valid)
             && self.wait.is_none() == (self.round == 1 && self.index == 1)
     }
     pub fn description(self) -> String {
         format!(
-            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}",
+            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}{}",
             self.phase.label(),
             self.round,
             self.index,
@@ -189,10 +243,15 @@ impl Event {
             self.target,
             self.transition.effect.label(),
             self.sample_48k as f64 / 48000.,
+            self.start
+                .map(|s| format!(" · {}", s.description()))
+                .unwrap_or_default(),
             self.finish_after
                 .filter(|_| !matches!(
                     self.phase,
                     Phase::Cancelled
+                        | Phase::Missed
+                        | Phase::ClockChanged
                         | Phase::Covered
                         | Phase::SourceChanged
                         | Phase::Failed

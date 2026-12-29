@@ -1,5 +1,6 @@
 //! Bounded scene rotation. Keep an immutable script and only one prepared
 //! successor. Asset decoding and device startup never run on the frame loop.
+use super::automation::clock::Deadline;
 use super::{Prepared, Scene, State, Switcher, Transition, Value, json};
 use crate::Room;
 use orange_program::mix::media_fade::{Origin, Scheduled, Spec};
@@ -7,6 +8,10 @@ use orange_program::scene::{
     MAX_SCENES,
     capture::Bindings,
     playlist::{Event, Hold, MAX_ROUNDS, Operation, Phase},
+};
+use orange_program::scene::{
+    automation::{Phase as TakePhase, Trigger},
+    playlist::Start,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -65,6 +70,8 @@ pub(crate) struct Request {
     pub fade_revision: Option<u64>,
     pub rounds: u32,
     #[serde(default)]
+    start_at: Option<Trigger>,
+    #[serde(default)]
     finish_after: Option<Hold>,
     items: Vec<Item>,
     #[serde(default)]
@@ -80,7 +87,15 @@ pub(crate) struct Request {
 }
 
 impl Request {
+    fn launch_deadline(&self) -> Result<Option<Deadline>, &'static str> {
+        match self.start_at {
+            None => Ok(None),
+            Some(at @ Trigger::AtTime { .. }) => Deadline::arm(at).map_err(|_| CHANGED),
+            Some(_) => Err(INVALID),
+        }
+    }
     pub fn validate(&mut self, actor: Option<&str>) -> Result<(), &'static str> {
+        let _ = self.launch_deadline()?;
         if !(1..=MAX_SCENES).contains(&self.items.len()) || self.rounds > MAX_ROUNDS {
             return Err(INVALID);
         }
@@ -126,6 +141,7 @@ struct Run {
     ticket: Arc<()>,
     ready: Option<Box<Prepared>>,
     deadline: Option<u64>,
+    launch: Option<Deadline>,
     paused: Option<u64>,
     early: bool,
     taking: bool,
@@ -173,6 +189,7 @@ impl Run {
         } else {
             self.event.index += 1;
         }
+        self.event.start = None;
         self.event.wait = Some(wait);
         self.event.transition = self.item().transition;
         self.event.target = self.item().scene.id;
@@ -254,8 +271,12 @@ impl Playlist {
             } else {
                 sample
             };
-            view["remaining_ms"] =
-                json!(run.deadline.map(|d| d.saturating_sub(clock).div_ceil(48)));
+            view["remaining_ms"] = json!(
+                run.launch
+                    .as_ref()
+                    .map(Deadline::remaining)
+                    .or_else(|| run.deadline.map(|d| d.saturating_sub(clock).div_ceil(48)))
+            );
         }
         view
     }
@@ -310,10 +331,17 @@ impl Switcher {
         {
             return Err(CHANGED);
         }
+        // The review might have expired while rasterising linked cards.
+        let launch = request.launch_deadline()?;
         let items: Arc<[Item]> = request.items.into();
         let first = items.first().ok_or(INVALID)?;
         let sample = s.automation.clock;
         let event = Event {
+            start: request.start_at.map(|at| Start {
+                at,
+                fired_unix_ms: None,
+                early: false,
+            }),
             run: request.prior + 1,
             revision: request.prior,
             phase: Phase::Loading,
@@ -339,7 +367,8 @@ impl Switcher {
             event,
             ticket: Arc::new(()),
             ready: None,
-            deadline: Some(sample),
+            deadline: launch.is_none().then_some(sample),
+            launch,
             paused: None,
             early: false,
             taking: false,
@@ -396,7 +425,7 @@ impl Switcher {
         }
         let mut shift = 0;
         let phase = match operation {
-            Operation::Pause if active.paused.is_none() => {
+            Operation::Pause if active.paused.is_none() && active.launch.is_none() => {
                 active.paused = Some(clock);
                 Phase::Paused
             }
@@ -444,6 +473,28 @@ impl Switcher {
         if run.taking {
             return;
         }
+        // Poll even during loading, narration synthesis and pending media
+        // operations. A late result must never re-arm a missed first visit.
+        let mut observed = None;
+        if let Some(deadline) = &run.launch {
+            match deadline.poll() {
+                Ok((now, due)) => {
+                    observed = Some(now);
+                    run.deadline = due.then_some(sample);
+                }
+                Err(reason) => {
+                    self.end_playlist(
+                        s,
+                        if reason == TakePhase::Missed {
+                            Phase::Missed
+                        } else {
+                            Phase::ClockChanged
+                        },
+                    );
+                    return;
+                }
+            }
+        }
         if let Some(prepared) = &run.ready {
             prepared.warm_host(sample, &mut run.last_pose);
         }
@@ -484,6 +535,11 @@ impl Switcher {
         let Some(ready) = run.ready.take() else {
             return;
         };
+        if let Some(start) = &mut run.event.start {
+            start.fired_unix_ms = observed;
+            start.early = run.early;
+            run.launch = None;
+        }
         run.taking = true;
         s.pending = Some(*ready);
         self.log_playlist(s, Phase::Triggered);
