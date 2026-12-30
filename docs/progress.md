@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.187 beta and capture bindings
+
+[Source 917f4b8](https://github.com/jihuisoftware/orange-streaming/commit/917f4b89263094f2818aaecbe1be6fe769635195) · [Operator guide](capture-bindings.md) · [Packages](windows-beta.md) · [Measurements and hashes](evidence/windows-0.2.187-beta-and-bindings.json)
+
+- The new checklist locates capture layers across scenes. An operator can review a preview source once and apply it to selected compatible, unbound layers in the draft. The Windows test window exercised two destinations, a resize during review, mask and size protection, undo and revocation. A separate worker check observed the same protected interval in landscape, portrait and recording.
+- The Windows handoff rehearsal reopened a four-scene room with and without a playlist. Both camera slots retained 1280 × 720 locks, a mask, loss protection and 120 ms delay. Neither slot carried a device identity.
+- Verified the unsigned portable build, MSI payload, 0.2.186 upgrade codes and node archive. The packaged synthetic 720p25 check averaged 25.07 fps over 10.112 s with nine matched markers and an absolute P95 of 0 ms. Independent playback measured a two-sample offset on the separate recording review. Older MP4 recovery preserved all 114 video and 214 audio packets.
+- Rechecked layout recall at 25 and 30 fps, three presenters, held speech, room votes, maintenance conflicts and two local failover receivers. The Rust workspace passed 1,209 tests with 414 ignored by default. All 16 Node checks passed. Strict Clippy passed on Windows and for affected crates targeting both Mac architectures.
+- The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52703734589) was pending at review. Native Mac timing, cross-system exchange, physical sources, real destinations, long runs, production recovery, installation and upgrade remain open.
+
 ## 2026-12-30 · Explicit AAC timing in fragmented MP4 (0.2.186 development preview)
 
 [Source 379fb20](https://github.com/jihuisoftware/orange-streaming/commit/379fb2088b8d356fb583e807efd2ede6eb58f022) · [Upgrade an older copy](recording-timing.md#check-the-aac-start-of-an-older-mp4) · [Packet and playback results](evidence/windows-0.2.186-aac-timeline.json)
