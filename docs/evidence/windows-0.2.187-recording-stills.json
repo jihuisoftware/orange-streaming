@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.187",
+  "revision": "47ccc4ec0eebe12a06fed83d77214b795961de4d",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned portable development preview. Retains 0.2.187 and ships separately from its MSI and original portable build.",
+  "portable": "target/portable-0.2.187-stills",
+  "sha256": {
+    "orange-media-worker.exe": "04ba4d3ff90f926271598d660dc8213fd0ebc371f52d0fb43d16b92bc75f7e4f",
+    "orange-avatar-worker.exe": "2046942bc18ba0ad0261a18fbf1a4896211e1f4fbe11974bddb9263b09bb0225",
+    "orange-streaming.exe": "f2358345694710e39b9987db361918b334ecebfef2ce1fda58a8c89d92bdc328",
+    "orange-team-server.exe": "3bb030f8f36c1df097de3e08ae5aaa5ee2227432aeedd228b4068d27b93acb00",
+    "portable.json": "cc3add2f320b8e52fd3b57533366fa756a9982840f9e68da2589a811202cacbc",
+    "studio.md": "43f059de012fe4071969c69591d42ab2a16f3069af4c285b5873aaf56e4cdb72"
+  },
+  "method": [
+    "The portable desktop ran --check-programme with isolated settings. The package manifest was verified again in its final directory.",
+    "In the desktop harness, recorded the 25 fps landscape and 30 fps portrait programmes with the matching packaged worker, created MP4 review copies and opened the alignment UI without a speaker. Selected the two frames across a white flash, inspected their native dimensions and used the save handler with disposable paths.",
+    "Decoded both PNGs in Rust and compared every channel to the selected native pixels. Preserved source bytes, frame selection, pause state and the alignment report. The live replay controls did not offer PNG export.",
+    "Compared the two frames with FFmpeg 9.0.2 using presentation order, reduced luma and full-size RGB. RGB error is the mean absolute channel difference on the 0–255 scale against a BT.601 decode. System color error uses the native default on the flash frame. These values describe this synthetic recording and host.",
+    "A separate negative check exchanged the two PNGs from a rehearsal with the prior 0.2.187 worker and updated the reported byte counts. The independent comparison rejected the switched frames."
+  ],
+  "synthetic": {
+    "version": "0.2.187",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "landscape_25": {
+    "audio_packets": 364,
+    "copy_registered": true,
+    "frames": 194,
+    "original_preserved": true,
+    "os": "windows",
+    "playback": {
+      "alignment": {
+        "bins": 2000,
+        "cancelled": true,
+        "frames": 50,
+        "paused": true,
+        "report": {
+          "abs_p95_ms": 0,
+          "beyond_100ms": 0,
+          "change_ms": null,
+          "marks": [
+            {
+              "audio_sample": 144000,
+              "offset_ms": 0,
+              "video_sample": 144000
+            }
+          ],
+          "median_ms": 0,
+          "sample_rate": 48000,
+          "source": "manual_recording_marks"
+        },
+        "stills": [
+          {
+            "at_48k": 142080,
+            "bytes": 21896,
+            "height": 720,
+            "pixel_round_trip": true,
+            "width": 1280
+          },
+          {
+            "at_48k": 144000,
+            "bytes": 19755,
+            "height": 720,
+            "pixel_round_trip": true,
+            "width": 1280
+          }
+        ]
+      },
+      "decoded_peak": 4163,
+      "duration_48k": 372768,
+      "height": 405,
+      "native_device_clock": false,
+      "output_gain": 0,
+      "paused_48k": 24670,
+      "released": true,
+      "restarted_48k": 2585,
+      "seek_48k": 264000,
+      "seek_mean_absolute_error": 0,
+      "width": 720
+    },
+    "version": "0.2.187",
+    "decoded_both": true,
+    "stills": [
+      {
+        "frame": 74,
+        "mean_rgb_error": 0.8777047164351852,
+        "mean_luma_error": 0.38979166666666665,
+        "neighbor_error": 27.146319444444444,
+        "flash_luma": 15
+      },
+      {
+        "frame": 75,
+        "mean_rgb_error": 1.0016507523148148,
+        "mean_luma_error": 0.40819444444444447,
+        "neighbor_error": 27.16347222222222,
+        "flash_luma": 225
+      }
+    ],
+    "system_color_error": 7.542275752314815,
+    "tracks": {
+      "video": {
+        "matched_packets": 194,
+        "max_delta_us": 0
+      },
+      "audio": {
+        "matched_packets": 364,
+        "max_delta_us": 667
+      }
+    },
+    "audio_timing": {
+      "groups": 39,
+      "packets": 364,
+      "media_time": 0,
+      "roll_distance": -1
+    },
+    "independent_mark": {
+      "video_sample": 144000,
+      "audio_sample": 144002,
+      "offset_ms": 0.041666666666666664
+    }
+  },
+  "portrait_30": {
+    "audio_packets": 365,
+    "copy_registered": true,
+    "frames": 233,
+    "original_preserved": true,
+    "os": "windows",
+    "playback": {
+      "alignment": {
+        "bins": 2000,
+        "cancelled": true,
+        "frames": 60,
+        "paused": true,
+        "report": {
+          "abs_p95_ms": 0,
+          "beyond_100ms": 0,
+          "change_ms": null,
+          "marks": [
+            {
+              "audio_sample": 144000,
+              "offset_ms": 0,
+              "video_sample": 144000
+            }
+          ],
+          "median_ms": 0,
+          "sample_rate": 48000,
+          "source": "manual_recording_marks"
+        },
+        "stills": [
+          {
+            "at_48k": 142400,
+            "bytes": 22614,
+            "height": 1280,
+            "pixel_round_trip": true,
+            "width": 720
+          },
+          {
+            "at_48k": 144000,
+            "bytes": 22608,
+            "height": 1280,
+            "pixel_round_trip": true,
+            "width": 720
+          }
+        ]
+      },
+      "decoded_peak": 4163,
+      "duration_48k": 373776,
+      "height": 720,
+      "native_device_clock": false,
+      "output_gain": 0,
+      "paused_48k": 24809,
+      "released": true,
+      "restarted_48k": 2675,
+      "seek_48k": 264000,
+      "seek_mean_absolute_error": 0.6391203703703704,
+      "width": 405
+    },
+    "version": "0.2.187",
+    "decoded_both": true,
+    "stills": [
+      {
+        "frame": 89,
+        "mean_rgb_error": 0.8770572916666667,
+        "mean_luma_error": 0.5490277777777778,
+        "neighbor_error": 27.29423611111111,
+        "flash_luma": 15
+      },
+      {
+        "frame": 90,
+        "mean_rgb_error": 1.0021122685185184,
+        "mean_luma_error": 0.348125,
+        "neighbor_error": 27.095694444444444,
+        "flash_luma": 225
+      }
+    ],
+    "system_color_error": 7.541987847222222,
+    "tracks": {
+      "video": {
+        "matched_packets": 233,
+        "max_delta_us": 667
+      },
+      "audio": {
+        "matched_packets": 365,
+        "max_delta_us": 667
+      }
+    },
+    "audio_timing": {
+      "groups": 31,
+      "packets": 365,
+      "media_time": 0,
+      "roll_distance": -1
+    },
+    "independent_mark": {
+      "video_sample": 144000,
+      "audio_sample": 144002,
+      "offset_ms": 0.041666666666666664
+    }
+  },
+  "limits": [
+    "Native Mac playback and export require separate verification. Local cross-target checks do not establish native behavior.",
+    "The trial supplied a destination path to the save handler. It did not exercise the interactive OS file picker. External relay colorimetry and physical cameras were not measured.",
+    "No real account, device, extended run, installation or upgrade trial."
+  ],
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1212,
+      "failed": 0,
+      "ignored": 415,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "orange-capture and orange-streaming for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "node_tests": 16,
+    "extra": [
+      "local_recording_review",
+      "portrait_recording_still_review",
+      "tools/test-support/recording-review.mjs for both orientations",
+      "mismatched adjacent frame negative control"
+    ]
+  }
+}

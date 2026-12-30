@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Export a recording frame as PNG (0.2.187 development preview)
+
+[Source 47ccc4e](https://github.com/jihuisoftware/orange-streaming/commit/47ccc4ec0eebe12a06fed83d77214b795961de4d) · [Operator guide](recording-stills.md) · [Measurements and hashes](evidence/windows-0.2.187-recording-stills.json)
+
+- The archived frame viewer reopens the selected presentation timestamp, verifies the thumbnail and displays a full-size picture for inspection. The save handler publishes a new PNG without overwriting an existing file. Live replay has no export control.
+- Verified the separate unsigned Windows preview in `target/portable-0.2.187-stills`. The packaged desktop completed a synthetic 720p25 check with nine matched markers. The desktop test harness and packaged worker exported adjacent frames 74–75 at 1280 × 720 and 89–90 at 720 × 1280. FFmpeg confirmed the flash boundary in each pair and rejected a swapped pair.
+- For the synthetic flash frame, the default Windows conversion differed from a BT.601 reference by 7.54 levels per RGB channel on average. Selecting the local programme color option reduced the error to 1.00 in each orientation. The system conversion remains the default for external footage.
+- Rust passed 1,212 tests with 415 ignored by default. All 16 Node checks passed. Strict Clippy passed on Windows and for the affected crates targeting both Mac architectures. Native Mac playback, the OS file picker, physical devices, accounts, long runs and installation remain open.
+
 ## 2026-12-30 · Windows 0.2.187 beta and capture bindings
 
 [Source 917f4b8](https://github.com/jihuisoftware/orange-streaming/commit/917f4b89263094f2818aaecbe1be6fe769635195) · [Operator guide](capture-bindings.md) · [Packages](windows-beta.md) · [Measurements and hashes](evidence/windows-0.2.187-beta-and-bindings.json)
