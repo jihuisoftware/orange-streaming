@@ -15,6 +15,8 @@ use std::{
     ptr::{self, NonNull},
 };
 
+mod calibrate;
+
 const NEED_INPUT: i32 = i32::from_be_bytes(*b"wait");
 struct Pull<'a> {
     remaining: &'a [i16],
@@ -77,7 +79,18 @@ pub struct AudioEncoder {
 }
 impl AudioEncoder {
     pub fn new() -> Result<Self> {
-        let mut input = AudioStreamBasicDescription {
+        // Measure once, before opening the first live encoder. All branches
+        // and reconstructed tails use this one fixed AAC-LC configuration.
+        let measured = calibrate::delay();
+        let (mut encoder, reported) = Self::configured()?;
+        let leading = measured.or(reported).unwrap_or(0);
+        encoder.priming = crate::encode::priming::Priming::new(leading)?;
+        encoder.pcm.resize(encoder.priming.prefix(), 0);
+        Ok(encoder)
+    }
+
+    fn formats() -> (AudioStreamBasicDescription, AudioStreamBasicDescription) {
+        let input = AudioStreamBasicDescription {
             mSampleRate: RATE as f64,
             mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
@@ -88,7 +101,7 @@ impl AudioEncoder {
             mBitsPerChannel: 16,
             mReserved: 0,
         };
-        let mut output = AudioStreamBasicDescription {
+        let output = AudioStreamBasicDescription {
             mSampleRate: RATE as f64,
             mFormatID: kAudioFormatMPEG4AAC,
             mFormatFlags: 0,
@@ -99,6 +112,11 @@ impl AudioEncoder {
             mBitsPerChannel: 0,
             mReserved: 0,
         };
+        (input, output)
+    }
+
+    fn configured() -> Result<(Self, Option<u32>)> {
+        let (mut input, mut output) = Self::formats();
         unsafe {
             let mut raw = ptr::null_mut();
             check(
@@ -138,14 +156,6 @@ impl AudioEncoder {
                 NonNull::from(&mut info).cast(),
             ) == 0
                 && size == expected;
-            // Leave the timeline alone if a codec reports no priming data.
-            let leading = if reported { info.leadingFrames } else { 0 };
-            let priming = crate::encode::priming::Priming::new(leading)?;
-            #[cfg(test)]
-            eprintln!(
-                "Core Audio AAC prime reported={reported} leading={leading} prefix={}",
-                priming.prefix()
-            );
             let mut bytes = 4u32;
             let mut maximum = 0u32;
             check(
@@ -160,18 +170,17 @@ impl AudioEncoder {
             if bytes != 4 || !(1..=65536).contains(&maximum) {
                 return Err("无效的 AAC 包容量".into());
             }
-            Ok(Self {
-                converter,
-                pcm: {
-                    let mut pcm = Vec::with_capacity(4864);
-                    pcm.resize(priming.prefix(), 0);
-                    pcm
+            Ok((
+                Self {
+                    converter,
+                    pcm: Vec::with_capacity(4864),
+                    priming: crate::encode::priming::Priming::new(0)?,
+                    audio_sample: 0,
+                    held: Box::new([0; 1024]),
+                    capacity: maximum as usize,
                 },
-                priming,
-                audio_sample: 0,
-                held: Box::new([0; 1024]),
-                capacity: maximum as usize,
-            })
+                reported.then_some(info.leadingFrames),
+            ))
         }
     }
     pub fn header(&self) -> Result<Message> {

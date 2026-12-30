@@ -392,9 +392,9 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Node maintenance checks](node-maintenance.md) show current playout, transfers and the next 24 hours of bookings on the team's registered routes. The desk suggests distinct eligible spare nodes for sending shows. Only the existing transfer workflow can change a publisher.
 
-**Development preview** · [Layout memories](layout-memories.md) let an operator return to a wide shot, close-up or presenter inset with a single reviewed change. Each shot includes both position and picture strength.
+**0.2.186** · [Layout memories](layout-memories.md) let an operator return to a wide shot, close-up or presenter inset with a single reviewed change. Each shot includes both position and picture strength.
 
-**Development preview** · [Combined placement and strength](live-placement.md#move-and-fade-on-the-same-frame) uses one confirmation and one frame boundary for both canvases. The move and fade can be reversed together after reconnecting the desk.
+**0.2.186** · [Combined placement and strength](live-placement.md#move-and-fade-on-the-same-frame) uses one confirmation and one frame boundary for both canvases. The move and fade can be reversed together after reconnecting the desk.
 
 [Live placement](live-placement.md) lets local operators move and resize several on-air layers in one reviewed change. Each canvas has independent targets. Masks, authored opacity, running audio and the clean recording rules remain in force.
 
@@ -500,9 +500,9 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 ### 5. 平台互动与团队播出
 
-**Development preview** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.
+**0.2.186** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.
 
-**Development preview** · [Saved room verification](booking-checks.md#verify-a-saved-rooms-packages) lets the operator check the complete primary, backup and actor packages before booking. It can detect a same-length substitution that the quick scheduling check cannot.
+**0.2.186** · [Saved room verification](booking-checks.md#verify-a-saved-rooms-packages) lets the operator check the complete primary, backup and actor packages before booking. It can detect a same-length substitution that the quick scheduling check cannot.
 
 - 维护[平台能力矩阵](../packaging/windows/platforms.md)，分别记录推流、开播确认、观看、评论权限和实测日期。优先用已获授权的平台完成真实试播。
 - 实现评论去重、筛选、待答队列、人工选答、审批和播后追溯。授权失效或接口限流时提示并允许恢复，媒体输出不依赖评论服务。

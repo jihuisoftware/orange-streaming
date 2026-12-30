@@ -1,6 +1,7 @@
 //! Align a new AAC encoder's first real sample to the start of an access
 //! unit. Raw AAC in FLV has no sample-accurate edit list. This applies to
 //! new public, private and recording-tail encoders alike.
+pub(super) mod probe;
 const PACKET: u32 = 1024;
 
 pub(super) struct Priming {

@@ -33,7 +33,7 @@ Use a disposable profile and a matching packaged worker. These commands use loop
 ```powershell
 cargo test --locked --workspace --bin orange-media-worker -- recorder_deadline first_packet_after_expiry end_timer::
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.185/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.186/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --locked --workspace --bin orange-streaming -- --ignored --nocapture --test-threads=1 production::tests::timed::recording:: windows_room_stops_only_the_current_recording_on_deadline

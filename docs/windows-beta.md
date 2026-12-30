@@ -1,4 +1,4 @@
-# Windows 0.2.185 beta
+# Windows 0.2.186 beta
 
 This unsigned Windows x64 beta includes the latest local studio, room and team previews. Install only on a trusted test system. The team service still uses database schema 26. Local production works without a team database, an AI model or OBS.
 
@@ -12,7 +12,13 @@ This unsigned Windows x64 beta includes the latest local studio, room and team p
 
 Opening the independent studio does not start an output. Use a fresh recording folder outside the application directory.
 
-## What changed since 0.2.184
+## What changed since 0.2.185
+
+- [Move and fade layers](live-placement.md#move-and-fade-on-the-same-frame) on the same frame in the independent studio or a local Windows scene room. Review landscape and portrait targets together. The operation leaves audio and capture running.
+- [Save four shots](layout-memories.md) for the current scene visit. Keep one for the opening and another for a demonstration. Recall either after reconnecting the desk. Leaving the scene clears the slots.
+- [Verify a saved room](booking-checks.md#verify-a-saved-rooms-packages) before scheduling. [Recheck a queued show](booking-checks.md#recheck-a-queued-show) against its frozen packages and current node capabilities. These checks do not start a show or reserve capacity.
+
+## Also available from 0.2.185
 
 - [Answer on screen](live-cards.md#reply-on-screen-without-speech) from one moderated comment. Type a response or use approved facts. Confirm the public text separately from the original question. No model or voice is required.
 - [Compare loudness](mix-loudness.md) for stream, recorder and monitor. [Inspect input pictures](native-capture.md#check-an-input-under-the-overlays) under moving overlays.
@@ -30,7 +36,7 @@ Keep the desktop and workers from the same build. Back up your profile before ch
 
 ## Try a show without an account
 
-1. Open `target/portable-0.2.185/orange-streaming.exe` for rooms or use `--scene-studio --output` for the independent studio. Keep the whole directory together. Back up your profile before changing versions and keep recordings outside the program directory.
+1. Open `target/portable-0.2.186/orange-streaming.exe` for rooms or use `--scene-studio --output` for the independent studio. Keep the whole directory together. Back up your profile before changing versions and keep recordings outside the program directory.
 2. In **房间管理 → 从示例新建…** choose a room and review both layouts. Start with a recording and no network destinations. [Replace a repeated picture](image-replacement.md) in your draft. Check both layouts and the moving preview before the take.
 3. Schedule a [single scene change](clock-takes.md) or the [start of a playlist](timed-playlist.md). The local programme must already be running. A confirmed change can execute with the desk closed. Use standby to cancel a pending scene change or playlist.
 4. Check [audio](silence-watch.md) and [picture alerts](picture-watch.md) on the appropriate output. Both are opt-in. Inspect [the slowest frame](parallel-encoding.md) and the session history after an [encoder interruption](recording-encoder-recovery.md).
@@ -41,8 +47,8 @@ Keep the desktop and workers from the same build. Back up your profile before ch
 The [Windows MSI tests](../tools/xtask/tests/windows_msi.rs) check the shortcut destinations, names, launch arguments, working directories, payload hashes and embedded guard. Run with a matching build directory. Keep each MSI checksum file next to its installer.
 
 ```powershell
-$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.185-x64.msi).Path
-$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.184-x64.msi).Path
+$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.186-x64.msi).Path
+$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.185-x64.msi).Path
 cargo test --locked -p xtask --test windows_msi -- --ignored --test-threads=1 verify_packaged_release_without_installing verify_staged_upgrade_without_installing
 ```
 
@@ -61,10 +67,10 @@ The packager holds the packaging lock across a single Cargo build, stages and ch
 
 | Output under the target directory | Use |
 | --- | --- |
-| `portable-0.2.185/` | Run without installing |
-| `installer/OrangeStreaming-0.2.185-x64.msi` | Internal per-user installation tests |
-| `installer/OrangeStreaming-Node-0.2.185-x64.zip` | [Team node deployment](team-upgrades.md) |
-| `installer/OrangeStreaming-0.2.185-x64.beta.json` | Match the two archives to the verified portable manifest |
+| `portable-0.2.186/` | Run without installing |
+| `installer/OrangeStreaming-0.2.186-x64.msi` | Internal per-user installation tests |
+| `installer/OrangeStreaming-Node-0.2.186-x64.zip` | [Team node deployment](team-upgrades.md) |
+| `installer/OrangeStreaming-0.2.186-x64.beta.json` | Match the two archives to the verified portable manifest |
 
 Keep both `.sha256` files beside the archives. The verifier reads the fixed paths for the current source version. It rechecks all portable payload hashes, both archives, both checksum files and the receipt, without executing or extracting the supplied packages. Other releases can coexist. If a build is interrupted, do not distribute a partial set. Use a fresh target directory for a retry. The command refuses to replace a same-version artifact.
 

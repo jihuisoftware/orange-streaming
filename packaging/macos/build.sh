@@ -154,6 +154,10 @@ sh tools/test-support/playlist-checks.sh controls "$out/rotation" "$target"
 echo 'Orange check > end timers' >&2
 sh tools/test-support/timer-checks.sh local "$out/timers" "$target"
 echo 'Orange check > native encoding' >&2
+if ! cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::apple::audio::calibrate::raw_aac_timing -- --exact --ignored --nocapture; then
+    suite_ok=0
+    if [ "$distribute" = 1 ]; then exit 1; fi
+fi
 cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
 echo 'Orange check > recordings' >&2
 cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming -- production::tests::independent_local_recording production::tests::independent_owner_loss production::tests::independent_portable_assets production::tests::interrupted_studio_history_and_copy --ignored --nocapture --test-threads=1

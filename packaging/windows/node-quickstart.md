@@ -2,7 +2,7 @@
 
 节点依赖及角色署名见同目录的 `THIRD-PARTY-NOTICES.txt` 和 `components.json`。两份文件均在 `manifest.json` 的 SHA-256 清单内，随节点版本一起更新。
 
-**0.2.185 节点需要团队数据库版本 26。** 先运行 `orange-team-server --version`，核对输出与 `manifest.json` 中的版本和 `database_schema`。升级数据库前请备份并安排停播窗口。详见同目录 `team-service.md`。
+**0.2.186 节点需要团队数据库版本 26。** 先运行 `orange-team-server --version`，核对输出与 `manifest.json` 中的版本和 `database_schema`。升级数据库前请备份并安排停播窗口。详见同目录 `team-service.md`。
 
 本包用于部署团队服务或受信任的播出工作站。需要独立 PostgreSQL 数据库、Windows 媒体组件和中文字体。使用角色语音时还需在运行账号下安装对应音色。纯场景播出可以不配置角色、语音或模型。
 

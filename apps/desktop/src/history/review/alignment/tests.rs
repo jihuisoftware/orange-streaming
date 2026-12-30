@@ -203,7 +203,12 @@ pub(in crate::history::review) fn review_reference(ctx: &Context, p: &mut Player
     button(ctx, p, "记录这组标记");
     let result = copy(ctx, p);
     assert_eq!(result["marks"][0]["video_sample"], w.frames[index].0);
-    assert!(result["abs_p95_ms"].as_f64().unwrap() <= 8.);
+    let offset = result["marks"][0]["offset_ms"].as_f64().unwrap();
+    eprintln!("\n::notice title=Recording alignment::Flash and tone offset {offset:.3} ms");
+    assert!(
+        result["abs_p95_ms"].as_f64().unwrap() <= 8.,
+        "recording offset {offset:.3} ms"
+    );
     button(ctx, p, "返回静音回放");
     let paused = reach(p, |frame| frame.image.is_some());
     assert_eq!(paused.at, w.frames[index].0);
