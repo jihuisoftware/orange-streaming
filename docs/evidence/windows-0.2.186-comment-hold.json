@@ -1,0 +1,469 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "version": "0.2.186",
+  "revision": "7c39b6a6f069222c272d91b21810e5121fceea66",
+  "portable": "target/portable-0.2.186-comment-hold",
+  "build": "Unsigned portable development preview. The 0.2.186 beta installer and node archive are unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "9c9b5ee517362c816a24e763b01cc874d6efeb666a2cf68b308b47a88a7c1fb2",
+    "orange-avatar-worker.exe": "8e5de12b0232ec949f3ad708f3e0107cb5888ab345efbbc93e77aac9550b558b",
+    "orange-streaming.exe": "ac4f609362fac7618cd95bfac0fdee81df9994cc7e3b3b42e61dff3b15c686a0",
+    "orange-team-server.exe": "59a3242fa29b651e210de1bc5faf18a4be3e1ad953efdec813a41da0aac7a8c5",
+    "portable.json": "caaebb120df758b7a817052f5d2c90756679f0ebd33bc797b04fb7357bf8145d",
+    "studio.md": "b8c68a8735722786a83d7b5e36e077ba9ee8946fc6d09d35d827ceb1ba3732f7"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52688600379",
+    "status_at_check": "pending",
+    "conclusion_at_check": null
+  },
+  "scope": "Synthetic chat, local recording and loopback receivers. No service sign-in, platform publishing, public chat moderation or live account acceptance. The hold list is local to a studio or room desk. No change to team moderation.",
+  "method": [
+    "Build the staged tree without unrelated working changes. Drive desktop controls with the packaged workers and an isolated profile.",
+    "Enter a Mandarin phrase in the recording-only studio. Check that a matching rehearsal question cannot enter the pending list. Cancel a release, dismiss the first row, then release a new row. Withdraw its selection before approving another answer. Decode speech and picture in the private recording.",
+    "Hold all new comments on the second fixture source. Remove one during review. Release another through the desk controls and approve a separate visual reply. Withdraw the original question and tally votes while the rule is active. Decode landscape and portrait receiver files and the recording. Check session export privacy."
+  ],
+  "speech_environment": "Windows speech synthesis failed in the sandbox. Both voice cases passed with the local Windows speech engine outside the sandbox, using only synthetic rehearsal data.",
+  "studio": {
+    "approved_start_sample": 94080,
+    "destinations": 0,
+    "held_review": true,
+    "lost": 0,
+    "output": {
+      "approved_peak": 14256,
+      "frames": 184,
+      "preapproval_peak": 0
+    },
+    "platform_answers": 0,
+    "questions": 2,
+    "stale_review_rejected": true,
+    "withdrawn": 1
+  },
+  "room": {
+    "counts": [
+      1,
+      2,
+      0,
+      0
+    ],
+    "events": 6,
+    "first_hidden_sample": 266880,
+    "held_review": true,
+    "inputs": 2,
+    "outputs": [
+      {
+        "frames": 502,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            247,
+            29
+          ],
+          [
+            245,
+            30
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            337,
+            60
+          ],
+          [
+            337,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 502,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            247,
+            29
+          ],
+          [
+            245,
+            30
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            337,
+            60
+          ],
+          [
+            337,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 502,
+        "origin_48k": 0,
+        "portrait": true,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            237,
+            57
+          ],
+          [
+            237,
+            57
+          ],
+          [
+            280,
+            60
+          ],
+          [
+            280,
+            60
+          ],
+          [
+            334,
+            101
+          ],
+          [
+            334,
+            100
+          ]
+        ]
+      }
+    ],
+    "poll": {
+      "choices": 4,
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "inputs": 2
+    },
+    "recording_first": true,
+    "redacted": true,
+    "reply": true,
+    "scene_version_unchanged": true,
+    "start_samples": [
+      88320,
+      314880,
+      744960
+    ]
+  },
+  "regression": {
+    "without_hold": {
+      "approved_start_sample": 80640,
+      "destinations": 0,
+      "held_review": false,
+      "lost": 0,
+      "output": {
+        "approved_peak": 14337,
+        "frames": 179,
+        "preapproval_peak": 0
+      },
+      "platform_answers": 0,
+      "questions": 2,
+      "stale_review_rejected": true,
+      "withdrawn": 1
+    },
+    "mute": {
+      "cleared_on_cover": true,
+      "controller_expired": true,
+      "events": 8,
+      "fps": 25,
+      "grouped_accounts": 2,
+      "grouped_original_selected": true,
+      "local_mute": true,
+      "lost": 0,
+      "model": false,
+      "os": "windows",
+      "privacy_checked": true,
+      "recording": {
+        "expiry_frames": 7,
+        "frames": 407,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 11,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            144,
+            47
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            82,
+            48
+          ]
+        ]
+      },
+      "reply": false,
+      "retries": 0,
+      "role": false,
+      "shortlist_scoped": true,
+      "starts_48k": [
+        78720,
+        236160,
+        453120,
+        564480
+      ],
+      "tall": {
+        "expiry_frames": 7,
+        "frames": 407,
+        "origin_sample": 0,
+        "portrait": true,
+        "quiet_checks": 11,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            153,
+            46
+          ],
+          [
+            141,
+            67
+          ],
+          [
+            156,
+            45
+          ],
+          [
+            72,
+            67
+          ]
+        ]
+      },
+      "version": "0.2.186",
+      "wide": {
+        "expiry_frames": 7,
+        "frames": 407,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 11,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            144,
+            47
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            82,
+            48
+          ]
+        ]
+      },
+      "withdrawal_scoped": true
+    },
+    "reply": {
+      "cleared_on_cover": true,
+      "controller_expired": true,
+      "events": 8,
+      "fps": 25,
+      "grouped_accounts": 2,
+      "grouped_original_selected": true,
+      "local_mute": true,
+      "lost": 0,
+      "model": false,
+      "os": "windows",
+      "privacy_checked": true,
+      "recording": {
+        "expiry_frames": 7,
+        "frames": 401,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 11,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            115,
+            59
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            132,
+            59
+          ]
+        ]
+      },
+      "reply": true,
+      "retries": 0,
+      "role": false,
+      "shortlist_scoped": true,
+      "starts_48k": [
+        76800,
+        234240,
+        453120,
+        564480
+      ],
+      "tall": {
+        "expiry_frames": 7,
+        "frames": 401,
+        "origin_sample": 0,
+        "portrait": true,
+        "quiet_checks": 11,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            153,
+            46
+          ],
+          [
+            109,
+            74
+          ],
+          [
+            156,
+            45
+          ],
+          [
+            116,
+            76
+          ]
+        ]
+      },
+      "version": "0.2.186",
+      "wide": {
+        "expiry_frames": 7,
+        "frames": 401,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 11,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            115,
+            59
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            132,
+            59
+          ]
+        ]
+      },
+      "withdrawal_scoped": true
+    }
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1193,
+      "failed": 0,
+      "ignored": 409,
+      "threads": 2
+    },
+    "focused": [
+      "comment_hold_caps_memory_preserves_the_existing_queue_and_expires_in_place",
+      "comment_hold_is_local_keeps_questions_out_of_approval_and_rechecks_connection",
+      "comment_hold_normalizes_literals_and_never_reinterprets_pending_or_held_rows",
+      "comment_hold_preserves_ballots_pacing_mutes_and_provider_removals",
+      "comment_hold_withdrawal_cannot_redirect_review_or_reset_filters_on_retry"
+    ],
+    "worker_groups": [
+      {
+        "cases": [
+          "comment_hold_rehearsal_releases_only_one_approved_voice"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "room_comment_hold_releases_a_reply_and_keeps_poll_votes_independent"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "local_rehearsal_withdraws_reviews_and_records_only_approved_speech"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "on_screen_replies_follow_one_viewer_and_never_start_speech",
+          "muting_a_viewer_retires_exactly_their_live_comment_card"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "room_graphics_two_feeds_moderation_and_poll",
+          "room_visual_reply_follows_the_origin_then_yields_to_a_poll"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "room_rehearsal_publishes_reviewed_facts_as_a_reply_and_withdraws_it",
+          "rehearsal_reply_expires_on_pause_and_cannot_be_replayed"
+        ],
+        "passed": 2
+      }
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for the desktop"
+    ],
+    "documentation_paths": 422,
+    "recording_only": {
+      "version": "0.2.186",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10112,
+      "mean_fps": 25.03,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}

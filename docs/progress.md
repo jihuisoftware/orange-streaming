@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Hold comments before selection (0.2.186 development preview)
+
+[Source 7c39b6a](https://github.com/jihuisoftware/orange-streaming/commit/7c39b6a6f069222c272d91b21810e5121fceea66) · [Operator guide](comment-hold.md) · [Windows results](evidence/windows-0.2.186-comment-hold.json)
+
+- Open **评论暂存** on a local studio or Windows room source. Hold all new questions or match up to 12 phrases on that source. The separate 40-row list preserves the provider expiry. Confirming a release makes the question eligible for selection. Cards and spoken answers still require their own approval.
+- In a recording-only rehearsal, the operator entered a Chinese phrase, cancelled a release, dismissed one match and released another. The first selection was withdrawn. The decoded peak before approval was 0 and reached 14,256 after approval. Both voice cases required the local Windows speech service outside the sandbox.
+- In the room test, one of two simulated chat sources held all new questions. The operator released a question and confirmed a visual reply. Removing the original withdrew the graphic. A subsequent poll still counted 1 / 2 / 0 / 0 votes. Both local receivers and the recording decoded 502 frames each. The export checks found no private comment content.
+- Windows passed 1,193 workspace tests with 409 ignored by default and nine additional desktop cases. Formatting, strict workspace Clippy and desktop Clippy for both Mac targets passed. Run `target/portable-0.2.186-comment-hold/orange-streaming.exe` for the unsigned preview. The existing installer is unchanged. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52688600379) was pending at report time. No real account, public channel, physical device or native Mac acceptance is claimed.
+
 ## 2026-12-30 · Windows 0.2.186 beta and AAC timing
 
 [Source b4236f6](https://github.com/jihuisoftware/orange-streaming/commit/b4236f6cc8cd45a2c86ba9e0a754fe4b77fd4e59) · [Windows guide](windows-beta.md) · [Package hashes and measurements](evidence/windows-0.2.186-beta-and-aac.json)
