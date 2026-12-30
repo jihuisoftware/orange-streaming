@@ -15,6 +15,7 @@ pub(super) struct Bank {
     pub(super) queued: Option<Edit>,
     active: BTreeMap<(u32, Canvas), Move>,
     previous: Vec<Change>,
+    pub(super) undo_levels: bool,
     last: Option<Event>,
 }
 
@@ -78,8 +79,14 @@ impl Switcher {
         }
     }
 
+    pub(in crate::scenes) fn placement_undo_levels(s: &State) -> bool {
+        s.levels.placement.undo_levels
+    }
+
     pub(crate) fn place_layers(&self, edit: Edit, gate: u64) -> Result<u64, &'static str> {
-        if !valid(&edit.changes, edit.duration_ms) {
+        if !valid(&edit.changes, edit.duration_ms)
+            || (!edit.levels.is_empty() && !super::valid_batch(&edit.levels, edit.duration_ms))
+        {
             return Err("invalid placement");
         }
         let mut s = self.state.lock().unwrap();
@@ -104,8 +111,15 @@ impl Switcher {
                 return Err(CHANGED);
             }
         }
+        // Validate both parts and reserve both revisions under the same
+        // lock. No rejected command can consume either revision.
+        let revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
+        if !edit.levels.is_empty() {
+            self.validate_levels(&s, &edit.levels)?;
+            s.levels.revision = edit.mix_revision.checked_add(1).ok_or(CHANGED)?;
+        }
         let bank = &mut s.levels.placement;
-        bank.revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
+        bank.revision = revision;
         bank.queued = Some(edit);
         Ok(bank.revision)
     }
@@ -116,9 +130,14 @@ impl Switcher {
         sample: u64,
         gate: Option<u64>,
         edit: Edit,
-    ) -> Event {
+    ) -> (Event, Option<super::Event>) {
+        let linked = !edit.levels.is_empty();
         let eligible = Self::can_adjust(s, edit.version, edit.gate, gate)
-            && s.levels.revision == edit.mix_revision;
+            && edit.mix_revision.checked_add(u64::from(linked)) == Some(s.levels.revision)
+            && edit
+                .levels
+                .iter()
+                .all(|change| current.scene.layers.iter().any(|l| l.id == change.layer));
         let elapsed = sample.saturating_sub(s.scene_start);
         let bank = &mut s.levels.placement;
         // Resolve every start pose before touching either compositor. An
@@ -133,6 +152,7 @@ impl Switcher {
             .collect();
         let applied = eligible && starts.is_some();
         if let Some(starts) = starts.filter(|_| eligible) {
+            bank.undo_levels = linked;
             bank.previous.clear();
             for (&change, start) in edit.changes.iter().zip(starts) {
                 let goal = bank.target(change.layer, change.canvas);
@@ -155,6 +175,21 @@ impl Switcher {
             changes: edit.changes,
         };
         bank.last = Some(event.clone());
-        event
+        let levels = linked.then(|| {
+            Self::apply_levels(
+                s,
+                current,
+                sample,
+                super::Edit {
+                    version: edit.version,
+                    gate: edit.gate,
+                    revision: edit.mix_revision,
+                    fade_ms: edit.duration_ms,
+                    changes: edit.levels,
+                },
+                applied,
+            )
+        });
+        (event, levels)
     }
 }

@@ -98,8 +98,15 @@ impl Switcher {
         {
             return Err(CHANGED);
         }
+        self.validate_levels(&s, &edit.changes)?;
+        s.levels.revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
+        s.levels.queued = Some(edit);
+        Ok(s.levels.revision)
+    }
+
+    fn validate_levels(&self, s: &State, changes: &[Change]) -> Result<(), &'static str> {
         let scene = &s.active.as_ref().ok_or(CHANGED)?.0;
-        for change in &edit.changes {
+        for change in changes {
             let layer = scene
                 .layers
                 .iter()
@@ -109,32 +116,23 @@ impl Switcher {
             for canvas in CANVASES {
                 if let Some(value) = change.value(canvas)
                     && self
-                        .level(&s, layer, canvas)
+                        .level(s, layer, canvas)
                         .is_none_or(|level| level.target == value)
                 {
                     return Err(CHANGED);
                 }
             }
         }
-        s.levels.revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
-        s.levels.queued = Some(edit);
-        Ok(s.levels.revision)
+        Ok(())
     }
 
-    pub(crate) fn commit_layers(&self, current: &mut Prepared, sample: u64, gate: Option<u64>) {
-        let mut s = self.state.lock().unwrap();
-        if let Some(edit) = s.levels.placement.queued.take() {
-            let event = Self::apply_placement(&mut s, current, sample, gate, edit);
-            drop(s);
-            if let Some(history) = &self.reporter {
-                history.observe(&serde_json::json!({"placement_event":event}));
-            }
-            return;
-        }
-        let Some(edit) = s.levels.queued.take() else {
-            return;
-        };
-        let applied = Self::can_adjust(&s, edit.version, edit.gate, gate);
+    fn apply_levels(
+        s: &mut State,
+        current: &mut Prepared,
+        sample: u64,
+        edit: Edit,
+        applied: bool,
+    ) -> Event {
         if applied {
             let elapsed = sample.saturating_sub(s.scene_start);
             let bank = &mut s.levels;
@@ -169,9 +167,35 @@ impl Switcher {
             changes: edit.changes,
         };
         s.levels.last = Some(event.clone());
+        event
+    }
+
+    pub(crate) fn commit_layers(&self, current: &mut Prepared, sample: u64, gate: Option<u64>) {
+        let mut s = self.state.lock().unwrap();
+        let (position, levels) = if let Some(edit) = s.levels.placement.queued.take() {
+            let (position, levels) = Self::apply_placement(&mut s, current, sample, gate, edit);
+            (Some(position), levels)
+        } else if let Some(edit) = s.levels.queued.take() {
+            let applied = Self::can_adjust(&s, edit.version, edit.gate, gate);
+            // Never undo a newer independent fade with an older layout.
+            if applied {
+                s.levels.placement.undo_levels = false;
+            }
+            (
+                None,
+                Some(Self::apply_levels(&mut s, current, sample, edit, applied)),
+            )
+        } else {
+            return;
+        };
         drop(s);
         if let Some(history) = &self.reporter {
-            history.observe(&serde_json::json!({"layer_mix_event":event}));
+            if let Some(event) = position {
+                history.observe(&serde_json::json!({"placement_event":event}));
+            }
+            if let Some(event) = levels {
+                history.observe(&serde_json::json!({"layer_mix_event":event}));
+            }
         }
     }
 }

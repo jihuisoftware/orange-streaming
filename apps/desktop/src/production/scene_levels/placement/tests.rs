@@ -35,6 +35,7 @@ fn draft() -> Draft {
         mix_revision: 4,
         selected: (1, Canvas::Landscape),
         goals: Default::default(),
+        levels: Default::default(),
         diagram: Default::default(),
         duration: 600,
         review: None,
@@ -69,6 +70,59 @@ fn placement_review_keeps_the_two_canvases_independent_and_omits_unchanged_views
         (e.version, e.revision, e.mix_revision, e.gate, e.duration_ms),
         (7, 3, 4, 5, 600)
     );
+}
+
+#[test]
+fn linked_placement_groups_two_sides_and_discards_stale_undo_levels() {
+    let mut d = draft();
+    let mut status = status();
+    d.goals
+        .insert(d.selected, Goal::Fixed { bounds: Rect::FULL });
+    d.levels.insert(d.selected, 50);
+    d.levels.insert((1, Canvas::Portrait), 0);
+    let combined = d.prepare(&status);
+    assert_eq!(combined.levels.len(), 1);
+    let level = combined.levels[0];
+    assert_eq!((level.landscape, level.portrait), (Some(50), Some(0)));
+    assert_eq!(combined.changes.len(), 1);
+    let wire = json!(combined);
+    assert_eq!(wire["levels"][0]["portrait"], 0);
+    status.previous = combined.changes.clone();
+    d.undo(&status, &[level]);
+    assert_eq!(d.prepare(&status), combined);
+    d.undo(&status, &[]);
+    let plain = d.prepare(&status);
+    assert!(plain.levels.is_empty());
+    assert!(json!(plain).get("levels").is_none());
+    assert_eq!(serde_json::from_value::<Edit>(json!(plain)).unwrap(), plain);
+    let mut unknown = json!(combined);
+    unknown["levels"][0]["text"] = "private".into();
+    assert!(serde_json::from_value::<Edit>(unknown).is_err());
+}
+
+#[test]
+fn linked_placement_does_not_downgrade_a_review_when_support_disappears() {
+    let mut d = draft();
+    d.goals
+        .insert(d.selected, Goal::Fixed { bounds: Rect::FULL });
+    d.levels.insert(d.selected, 50);
+    d.review = Some(d.prepare(&status()));
+    let mut panel = Panel {
+        open: true,
+        draft: Some(d),
+    };
+    let scene = json!({"version":7,"pending":false,"placement":status()});
+    let _ = egui::Context::default().run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            assert!(
+                panel
+                    .show(ui, Some("studio"), &scene, Some(5), true)
+                    .is_none()
+            );
+        });
+    });
+    let draft = panel.draft.unwrap();
+    assert!(draft.review.is_none() && draft.levels.is_empty() && draft.goals.is_empty());
 }
 
 #[test]

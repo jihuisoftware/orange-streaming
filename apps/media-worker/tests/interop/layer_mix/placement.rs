@@ -23,8 +23,16 @@ fn command(revision: u64, ms: u16, restore: bool) -> Value {
     }
     json!({"command":"place_layers","session_id":ID,"edit":{"version":0,"gate":0,"revision":revision,"mix_revision":0,"duration_ms":ms,"changes":changes}})
 }
-fn send(addr: &str, rev: u64, ms: u16, restore: bool) -> Placement {
-    let cmd = command(rev, ms, restore);
+fn send(addr: &str, rev: u64, ms: u16, restore: bool, linked: bool) -> Placement {
+    let mut cmd = command(rev, ms, restore);
+    if linked {
+        cmd["edit"]["mix_revision"] = rev.into();
+        cmd["edit"]["levels"] = if restore {
+            json!([{"layer":1,"landscape":100,"portrait":100},{"layer":2,"landscape":100,"portrait":100}])
+        } else {
+            json!([{"layer":1,"landscape":0,"portrait":50},{"layer":2,"landscape":50,"portrait":0}])
+        };
+    }
     let ack = admin(addr, cmd.clone());
     assert_eq!(ack["placement_revision"], rev + 1, "{ack}");
     assert_eq!(admin(addr, cmd)["error"], "placement changed");
@@ -34,6 +42,14 @@ fn send(addr: &str, rev: u64, ms: u16, restore: bool) -> Placement {
     let event: Placement = serde_json::from_value(s["scene"]["placement"]["last"].clone()).unwrap();
     assert!(event.valid() && event.applied);
     assert_eq!(event.changes.len(), 4);
+    assert_eq!(s["scene"]["placement_levels"]["undo_levels"], linked);
+    if linked {
+        let level = &s["scene"]["layer_mix"]["last"];
+        assert_eq!(level["applied"], true);
+        assert_eq!(level["sample_48k"], event.sample_48k);
+        assert_eq!(level["fade_ms"], ms);
+        assert_eq!(level["revision"], rev + 1);
+    }
     assert_eq!(s["scene"]["media_revision"], 0);
     event
 }
@@ -43,7 +59,15 @@ fn smooth(at: u64, start: u64, duration: u64) -> f64 {
     t * t * (3. - 2. * t)
 }
 
-fn check(path: &Path, origin: u64, rate: Rate, tall: bool, clean: bool, times: [u64; 5]) -> Value {
+fn check(
+    path: &Path,
+    origin: u64,
+    rate: Rate,
+    tall: bool,
+    clean: bool,
+    times: [u64; 5],
+    linked: bool,
+) -> Value {
     let [start, reverse, instant, cut, again] = times;
     let (video, raw) = raw_video(path);
     let step = rate.samples() as u64;
@@ -72,15 +96,28 @@ fn check(path: &Path, origin: u64, rate: Rate, tall: bool, clean: bool, times: [
         } else {
             smooth(t.min(reverse), start, 48000) * (1. - smooth(t, reverse, 28800))
         };
-        let alpha = if tall { 0.8 } else { 1. };
+        // Independent linear envelopes use the same programme samples as
+        // the smoothstep geometry, including the interrupted first move.
+        let level = |target: f64| {
+            if !linked || t >= again {
+                1.
+            } else if t >= instant {
+                target
+            } else {
+                let from = ramp(1., target, start, 48000, t.min(reverse));
+                ramp(from, 1., reverse, 28800, t)
+            }
+        };
+        let alpha = level(if tall { 0.5 } else { 0. }) * if tall { 0.8 } else { 1. };
+        let overlay = blend(BLUE, GREEN, level(if tall { 0. } else { 0.5 }));
         // The first channel has a black source mask over its left quarter.
         // Ignore only pixels within a resampling footprint of a moving edge.
         for (x, graphic, color) in [
             (10, false, blend(BLUE, [0; 3], alpha)),
             (36, false, blend(BLUE, RED, alpha)),
             (66, false, blend(BLUE, RED, alpha)),
-            (94, true, GREEN),
-            (120, true, GREEN),
+            (94, true, overlay),
+            (120, true, overlay),
         ] {
             let top = if tall == graphic { 0.58 } else { 0.06 } * weight;
             let bottom = top + 1. - 0.64 * weight;
@@ -130,7 +167,7 @@ fn check(path: &Path, origin: u64, rate: Rate, tall: bool, clean: bool, times: [
         "audio_packets":packets.len(),"min_audio_peak":minimum,"portrait":tall,"clean":clean})
 }
 
-fn trial(rate: Rate, studio: bool) -> Value {
+fn trial(rate: Rate, studio: bool, linked: bool) -> Value {
     let Setup {
         mut child,
         mut sinks,
@@ -160,12 +197,25 @@ fn trial(rate: Rate, studio: bool) -> Value {
     bad["edit"]["changes"][3]["goal"]["bounds"]["x"] = 999.into();
     assert_eq!(admin(&addr, bad)["error"], "invalid placement");
     let hold = |ms| std::thread::sleep(Duration::from_millis(ms));
-    let a = send(&addr, 0, 1000, false);
+    if linked {
+        let mut bad = fresh.clone();
+        bad["edit"]["levels"] = json!([{"layer":1,"landscape":50},{"layer":3,"portrait":0}]);
+        assert_eq!(admin(&addr, bad)["error"], "layer mix changed");
+        let mut bad = fresh.clone();
+        bad["edit"]["levels"] = json!([{"layer":1,"portrait":101}]);
+        assert_eq!(admin(&addr, bad)["error"], "invalid placement");
+        let snapshot = admin(&addr, json!({"command":"snapshot"}));
+        for bank in ["placement", "layer_mix"] {
+            assert_eq!(snapshot["scene"][bank]["revision"], 0);
+            assert_eq!(snapshot["scene"][bank]["pending"], false);
+        }
+    }
+    let a = send(&addr, 0, 1000, false, linked);
     hold(350);
-    let b = send(&addr, 1, 600, true);
+    let b = send(&addr, 1, 600, true, linked);
     assert!(b.sample_48k - a.sample_48k < 48000);
     hold(1000);
-    let c = send(&addr, 2, 0, false);
+    let c = send(&addr, 2, 0, false, linked);
     hold(580);
     let take = |expected: u64, scene: &Scene| {
         let r = admin(
@@ -175,6 +225,8 @@ fn trial(rate: Rate, studio: bool) -> Value {
         assert_eq!(r["accepted"], expected + 1);
         let s = wait(&addr, |s| s["scene"]["version"] == expected + 1);
         assert_eq!(s["scene"]["placement"]["revision"], 0);
+        assert_eq!(s["scene"]["layer_mix"]["revision"], 0);
+        assert_eq!(s["scene"]["placement_levels"]["undo_levels"], false);
         s["scene"]["sample_48k"].as_u64().unwrap()
     };
     let cut = take(0, &next);
@@ -205,6 +257,20 @@ fn trial(rate: Rate, studio: bool) -> Value {
         })
         .collect::<Vec<_>>();
     assert_eq!(events, [a, b, c]);
+    let fades = text
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter_map(|v| v.get("layer_mix").cloned())
+        .map(|v| serde_json::from_value::<Event>(v).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(fades.len(), if linked { 3 } else { 0 });
+    for (position, fade) in events.iter().zip(&fades) {
+        assert!(fade.applied && fade.valid());
+        assert_eq!(
+            (position.sample_48k, position.duration_ms),
+            (fade.sample_48k, fade.fade_ms)
+        );
+    }
     let record = orange_sessions::record(&profile, 1, ID).unwrap();
     assert!(
         record.lost == 0
@@ -233,6 +299,7 @@ fn trial(rate: Rate, studio: bool) -> Value {
             i == 1,
             false,
             times,
+            linked,
         ));
     }
     outputs.push(check(
@@ -242,14 +309,23 @@ fn trial(rate: Rate, studio: bool) -> Value {
         studio,
         true,
         times,
+        linked,
     ));
-    json!({"fps":rate.fps(),"studio":studio,"samples_48k":times,"events":events.len(),"same_connections":true,"history_redacted":true,"outputs":outputs})
+    json!({"fps":rate.fps(),"studio":studio,"samples_48k":times,"events":events.len(),"fade_events":fades.len(),"same_connections":true,"history_redacted":true,"outputs":outputs})
 }
 
 #[test]
 #[ignore = "packaged worker, two FFmpeg receivers and clean MP4"]
 fn live_placement_batch_matches_masked_frames_and_clean_audio() {
     for (rate, studio) in [(Rate::Fps25, true), (Rate::Fps30, false)] {
-        eprintln!("Placement output evidence {}", trial(rate, studio));
+        eprintln!("Placement output evidence {}", trial(rate, studio, false));
+    }
+}
+
+#[test]
+#[ignore = "packaged worker, two local RTMP receivers and clean MP4"]
+fn linked_placement_matches_opacity_and_bounds_on_every_decoded_frame() {
+    for (rate, studio) in [(Rate::Fps25, true), (Rate::Fps30, false)] {
+        eprintln!("Linked placement evidence {}", trial(rate, studio, true));
     }
 }

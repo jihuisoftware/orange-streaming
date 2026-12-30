@@ -9,6 +9,7 @@ fn inspect(
     origin: u64,
     times: [u64; 3],
     moving: bool,
+    linked: bool,
 ) -> Value {
     let (video, raw) = raw_video(file);
     // At 540p the name plate is only a few rows high in the scaled
@@ -73,7 +74,9 @@ fn inspect(
             }
         }
         let count = halves[0] + halves[1];
-        if moving && (phase == 1 || phase == 2) {
+        if linked && phase == if portrait { 2 } else { 1 } {
+            assert_eq!(count, 0, "presenter still visible at {at}");
+        } else if moving && (phase == 1 || phase == 2) {
             let expected = usize::from((phase == 1) == portrait);
             assert!(
                 halves[expected] > 80 && halves[1 - expected] == 0,
@@ -116,16 +119,22 @@ fn inspect(
 #[test]
 #[ignore = "packaged media and avatar workers, local receiver and clean recording"]
 fn hides_one_presenter_view_while_the_other_keeps_running() {
-    exercise(false);
+    exercise(false, false);
 }
 
 #[test]
 #[ignore = "packaged media and avatar workers, local receiver and clean recording"]
 fn moves_presenter_between_sides_on_both_canvases_without_a_restart() {
-    exercise(true);
+    exercise(true, false);
 }
 
-fn move_actor(addr: &str, revision: u64) -> u64 {
+#[test]
+#[ignore = "packaged media and avatar workers, local RTMP receiver and clean recording"]
+fn linked_placement_moves_and_crossfades_presenter_views() {
+    exercise(true, true);
+}
+
+fn move_actor(addr: &str, revision: u64, fade: Option<Value>) -> u64 {
     let changes = [Canvas::Landscape, Canvas::Portrait].map(|canvas| {
         let right = (revision == 0) == (canvas == Canvas::Portrait);
         let goal = if revision == 2 {
@@ -135,22 +144,31 @@ fn move_actor(addr: &str, revision: u64) -> u64 {
         };
         json!({"layer":1,"canvas":canvas,"goal":goal})
     });
-    let ack = admin(
-        addr,
-        json!({"command":"place_layers","session_id":ID,"edit":{
-            "version":0,"gate":0,"revision":revision,"mix_revision":0,"duration_ms":200,"changes":changes
-        }}),
-    );
+    let mut cmd = json!({"command":"place_layers","session_id":ID,"edit":{
+        "version":0,"gate":0,"revision":revision,"mix_revision":0,"duration_ms":200,"changes":changes
+    }});
+    let linked = fade.is_some();
+    if let Some(change) = fade {
+        cmd["edit"]["levels"] = json!([change]);
+        cmd["edit"]["mix_revision"] = revision.into();
+    }
+    let ack = admin(addr, cmd);
     assert_eq!(ack["placement_revision"], revision + 1, "{ack}");
     let s = wait(addr, |s| {
         s["scene"]["placement"]["last"]["revision"] == revision + 1
     });
     let event = &s["scene"]["placement"]["last"];
     assert_eq!(event["applied"], true);
+    if linked {
+        assert_eq!(
+            s["scene"]["layer_mix"]["last"]["sample_48k"],
+            event["sample_48k"]
+        );
+    }
     event["sample_48k"].as_u64().unwrap()
 }
 
-fn exercise(moving: bool) {
+fn exercise(moving: bool, linked: bool) {
     for name in ["orange-duck", "studio-fox", "seed-san"] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -207,7 +225,7 @@ fn exercise(moving: bool) {
         .enumerate()
         {
             times[i] = if moving {
-                move_actor(&addr, i as u64)
+                move_actor(&addr, i as u64, linked.then_some(change))
             } else {
                 send(&addr, i as u64, 200, json!([change])).sample_48k
             };
@@ -245,6 +263,7 @@ fn exercise(moving: bool) {
             origin,
             times,
             moving,
+            linked,
         );
         let recording = inspect(
             Path::new(&record.recordings[0].path),
@@ -253,10 +272,13 @@ fn exercise(moving: bool) {
             0,
             times,
             moving,
+            linked,
         );
         eprintln!(
             "{} {}",
-            if moving {
+            if linked {
+                "Linked actor evidence"
+            } else if moving {
                 "Placement actor evidence"
             } else {
                 "Layer presenter evidence"

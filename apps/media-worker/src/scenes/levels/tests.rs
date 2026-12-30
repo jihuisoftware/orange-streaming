@@ -142,6 +142,125 @@ fn layer_mix_checks_revision_standby_at_commit_and_resets_on_a_new_take() {
 }
 
 #[test]
+fn linked_placement_validates_both_banks_and_never_consumes_half_a_revision() {
+    use orange_program::scene::live_layers::placement::{self, Goal};
+    let (s, mut current) = setup();
+    let mut edit = placement::Edit {
+        version: 0,
+        gate: 3,
+        revision: 0,
+        mix_revision: 0,
+        duration_ms: 400,
+        changes: vec![placement::Change {
+            layer: 1,
+            canvas: Canvas::Landscape,
+            goal: Goal::Fixed {
+                bounds: Rect {
+                    x: 400,
+                    y: 0,
+                    w: 600,
+                    h: 1000,
+                },
+            },
+        }],
+        levels: command().changes,
+    };
+    assert_eq!(s.status()["placement_levels"]["version"], 1);
+    assert!(s.snapshot(false)["placement_levels"].is_null());
+    for change in [
+        Change {
+            layer: 3,
+            landscape: Some(0),
+            portrait: None,
+        },
+        Change {
+            layer: 2,
+            landscape: Some(101),
+            portrait: None,
+        },
+        Change {
+            layer: 1,
+            landscape: None,
+            portrait: Some(20),
+        },
+        Change {
+            layer: 2,
+            landscape: None,
+            portrait: Some(100),
+        },
+        Change {
+            layer: 0,
+            landscape: None,
+            portrait: Some(70),
+        },
+    ] {
+        let mut bad = edit.clone();
+        bad.levels[1] = change;
+        assert!(s.place_layers(bad, 3).is_err());
+        assert_eq!(s.status()["placement"]["revision"], 0);
+        assert_eq!(status(&s).revision, 0);
+    }
+    let mut duplicate = edit.clone();
+    duplicate.levels.push(duplicate.levels[0]);
+    assert!(s.place_layers(duplicate, 3).is_err());
+    edit.revision = u64::MAX;
+    assert!(s.place_layers(edit.clone(), 3).is_err());
+    assert_eq!(status(&s).revision, 0);
+    edit.revision = 0;
+    s.state.lock().unwrap().levels.revision = u64::MAX;
+    edit.mix_revision = u64::MAX;
+    assert!(s.place_layers(edit.clone(), 3).is_err());
+    assert_eq!(s.status()["placement"]["revision"], 0);
+    s.state.lock().unwrap().levels.revision = 0;
+    edit.mix_revision = 0;
+    s.place_layers(edit.clone(), 3).unwrap();
+    assert_eq!(status(&s).revision, 1);
+    assert!(status(&s).pending && s.edit_layers(command(), 3).is_err());
+    let initial = current.scene.clone();
+    s.commit_layers(&mut current, 73920, None);
+    let cancelled = status(&s);
+    assert!(!cancelled.last.unwrap().applied);
+    assert!(cancelled.previous.is_empty());
+    assert_eq!(s.status()["placement"]["last"]["applied"], false);
+    assert!(
+        !s.status()["placement_levels"]["undo_levels"]
+            .as_bool()
+            .unwrap()
+    );
+    assert_eq!(current.scene, initial);
+    assert!(s.place_layers(edit.clone(), 3).is_err());
+    edit.revision = 1;
+    edit.mix_revision = 1;
+    assert_eq!(s.place_layers(edit, 3), Ok(2));
+    s.commit_layers(&mut current, 96000, Some(3));
+    s.advance_auto(105600, Some(3), 0);
+    let v = s.status();
+    let read = status(&s);
+    assert_eq!(v["placement_levels"]["undo_levels"], true);
+    assert_eq!(v["placement"]["last"]["sample_48k"], 96000);
+    assert_eq!(read.last.unwrap().sample_48k, 96000);
+    assert_eq!(read.rows[1].landscape.unwrap().current, 5000);
+    assert_eq!(read.rows[0].portrait.unwrap().current, 7500);
+    assert_eq!(read.previous[1].portrait, Some(100));
+    let view = serde_json::from_value::<placement::Status>(v["placement"].clone()).unwrap();
+    let left = view.views.iter().find(|v| v.layer == 1).unwrap();
+    assert_eq!(left.current.x, 200);
+    assert_eq!(left.remaining_ms, 200);
+    // A rejected independent edit cannot detach the paired undo.
+    assert!(s.edit_layers(command(), 3).is_err());
+    assert_eq!(s.status()["placement_levels"]["undo_levels"], true);
+    let mut independent = command();
+    independent.revision = 2;
+    independent.changes.truncate(1);
+    independent.changes[0].landscape = Some(20);
+    s.edit_layers(independent, 3).unwrap();
+    s.commit_layers(&mut current, 105600, Some(3));
+    assert_eq!(s.status()["placement_levels"]["undo_levels"], false);
+    assert_eq!(status(&s).rows[1].landscape.unwrap().current, 5000);
+    assert_eq!(current.scene, initial);
+}
+
+#[test]
 fn live_placement_is_atomic_scoped_and_reversible_per_canvas() {
     use orange_program::scene::live_layers::placement::{self, Goal};
     let (mut s, mut current) = setup();
@@ -168,6 +287,7 @@ fn live_placement_is_atomic_scoped_and_reversible_per_canvas() {
         revision: 0,
         gate: 3,
         mix_revision: 0,
+        levels: vec![],
         duration_ms: 400,
         changes: vec![change, tall],
     };

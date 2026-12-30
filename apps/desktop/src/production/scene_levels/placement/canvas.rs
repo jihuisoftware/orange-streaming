@@ -98,7 +98,9 @@ pub(super) fn review(ui: &mut egui::Ui, status: &super::Status, review: &super::
     let height = (ui.available_width() / 2.55).clamp(70., 146.);
     ui.horizontal_wrapped(|ui| {
         for canvas in super::CANVASES {
-            if !review.changes.iter().any(|c| c.canvas == canvas) {
+            if !review.changes.iter().any(|c| c.canvas == canvas)
+                && !review.levels.iter().any(|c| c.value(canvas).is_some())
+            {
                 continue;
             }
             let size = match canvas {
@@ -120,17 +122,28 @@ pub(super) fn review(ui: &mut egui::Ui, status: &super::Status, review: &super::
                     min,
                     egui::vec2(size.x * f32::from(b.w), size.y * f32::from(b.h)) / 1000.,
                 );
-                let color = if target.is_some() {
+                let fade = review
+                    .levels
+                    .iter()
+                    .find(|c| c.layer == v.layer)
+                    .and_then(|c| c.value(canvas));
+                let highlight = target.is_some() || fade.is_some();
+                let color = if fade == Some(0) {
+                    egui::Color32::from_rgb(241, 108, 87)
+                } else if highlight {
                     egui::Color32::from_rgb(255, 169, 54)
                 } else {
                     egui::Color32::GRAY
                 };
                 p.rect_stroke(rect, 0., (1.5, color), egui::StrokeKind::Inside);
-                if target.is_some() {
+                if highlight {
                     p.text(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
-                        format!("#{}", v.layer),
+                        fade.map_or_else(
+                            || format!("#{}", v.layer),
+                            |n| format!("#{} · {n}%", v.layer),
+                        ),
                         egui::FontId::monospace(12.),
                         color,
                     );
@@ -142,6 +155,9 @@ pub(super) fn review(ui: &mut egui::Ui, status: &super::Status, review: &super::
         .id_salt("placement-review")
         .max_height(148.)
         .show(ui, |ui| {
+            for change in &review.levels {
+                ui.strong(format!("强度 · {}", change.description()));
+            }
             for change in &review.changes {
                 if let Some(v) = status
                     .views

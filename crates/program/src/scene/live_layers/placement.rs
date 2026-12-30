@@ -1,5 +1,5 @@
 //! Runtime placement is a per-visit transform. It never alters a stored
-//! scene, source crop, effect, audio route, opacity or keyframe track.
+//! scene, source crop, effect, audio route or keyframe track.
 use super::{MAX_LAYERS, MAX_MS, Source};
 use crate::{
     canvas::Canvas,
@@ -128,6 +128,10 @@ pub struct Edit {
     pub gate: u64,
     pub revision: u64,
     pub mix_revision: u64,
+    /// Optional live multipliers committed with this move. Absent on
+    /// position-only commands, including those from older desks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<super::Change>,
     pub duration_ms: u16,
     pub changes: Vec<Change>,
 }

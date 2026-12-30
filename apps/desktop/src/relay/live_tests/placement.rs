@@ -5,9 +5,23 @@ use orange_program::scene::Input;
 #[test]
 #[ignore = "packaged Windows room worker, generated scene and private recording"]
 fn room_placement_stays_local_until_review_and_resets_both_targets() {
+    exercise(false)
+}
+
+#[test]
+#[ignore = "packaged room, isolated profile, local video and two loopback receivers"]
+fn room_linked_placement_reviews_two_fades_and_both_targets() {
+    exercise(true)
+}
+
+fn exercise(linked: bool) {
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(home, path("LOCALAPPDATA"));
-    let dir = home.join("room-placement");
+    let dir = home.join(if linked {
+        "room-place-fade"
+    } else {
+        "room-placement"
+    });
     std::fs::create_dir(&dir).unwrap();
     let m = manager();
     let mut scene = super::super::Scene::new(1, "private-room-placement".into());
@@ -52,10 +66,17 @@ fn room_placement_stays_local_until_review_and_resets_both_targets() {
             run.send(Action::PlaceLayers(edit)).unwrap();
         }
     };
-    for label in ["现场布局", "左上角", "竖屏 9:16", "右下角", "核对布局调整…"]
-    {
-        press(label);
+    press("现场布局");
+    press("左上角");
+    if linked {
+        press("淡出隐藏");
     }
+    press("竖屏 9:16");
+    press("右下角");
+    if linked {
+        press("降到一半");
+    }
+    press("核对布局调整…");
     assert_eq!(run.snapshot().scene["placement"]["revision"], 0);
     press("确认调整播出布局");
     let first = run.wait(|s| {
@@ -65,7 +86,20 @@ fn room_placement_stays_local_until_review_and_resets_both_targets() {
     let views = &first.scene["placement"]["views"];
     assert_eq!(views[0]["current"]["x"], 50);
     assert_eq!(views[1]["current"]["x"], 650);
-    for label in ["全部跟随原布局", "核对布局调整…", "确认调整播出布局"] {
+    if linked {
+        let levels = &first.scene["layer_mix"]["rows"][0];
+        assert_eq!(levels["landscape"]["current"], 0);
+        assert_eq!(levels["portrait"]["current"], 5000);
+    }
+    for label in [
+        if linked {
+            "撤回上次布局"
+        } else {
+            "全部跟随原布局"
+        },
+        "核对布局调整…",
+        "确认调整播出布局",
+    ] {
         press(label);
     }
     let restored = run.wait(|s| {
@@ -80,6 +114,14 @@ fn room_placement_stays_local_until_review_and_resets_both_targets() {
         restored.scene["placement"]["views"][1]["current"]["w"],
         1000
     );
+    if linked {
+        for key in ["landscape", "portrait"] {
+            assert_eq!(
+                restored.scene["layer_mix"]["rows"][0][key]["current"],
+                10000
+            );
+        }
+    }
     for i in 0..2 {
         assert_eq!(
             initial.destinations[i].connection,
@@ -95,8 +137,12 @@ fn room_placement_stays_local_until_review_and_resets_both_targets() {
     let log = orange_sessions::record(&db, 1, &id).unwrap();
     assert!(log.recordings[0].complete && log.lost == 0);
     assert_eq!(log.events.iter().filter(|e| e.2 == "placement").count(), 2);
+    assert_eq!(
+        log.events.iter().filter(|e| e.2 == "layer_mix").count(),
+        if linked { 2 } else { 0 }
+    );
     eprintln!(
         "Placement room evidence {}",
-        json!({"confirmed":2,"first_left":[50,650],"connections_kept":true,"restored":true,"sealed":true,"lost":log.lost})
+        json!({"linked":linked,"confirmed":2,"first_left":[50,650],"connections_kept":true,"restored":true,"sealed":true,"lost":log.lost})
     );
 }

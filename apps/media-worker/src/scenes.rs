@@ -837,6 +837,8 @@ impl Switcher {
         if local {
             out["recent"] = json!(state.recent.visits());
             out["placement"] = json!(self.placement_status(&state, active));
+            out["placement_levels"] =
+                json!({"version":1,"undo_levels":Self::placement_undo_levels(&state)});
         }
         out
     }

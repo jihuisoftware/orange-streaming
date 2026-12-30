@@ -392,6 +392,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Node maintenance checks](node-maintenance.md) show current playout, transfers and the next 24 hours of bookings on the team's registered routes. The desk suggests distinct eligible spare nodes for sending shows. Only the existing transfer workflow can change a publisher.
 
+**Development preview** · [Combined placement and strength](live-placement.md#move-and-fade-on-the-same-frame) uses one confirmation and one frame boundary for both canvases. The move and fade can be reversed together after reconnecting the desk.
+
 [Live placement](live-placement.md) lets local operators move and resize several on-air layers in one reviewed change. Each canvas has independent targets. Masks, authored opacity, running audio and the clean recording rules remain in force.
 
 [Guided presenter answers](guided-answers.md) cover one-off product and knowledge questions without a provider feed. The local operator chooses launch materials and reviews a manual or model draft. This path leaves ongoing conversation memory and platform answer counts unchanged.

@@ -250,6 +250,10 @@ A compatible live presenter can speak an [operator-written answer](team-replies.
 
 [Prepare a jump during a show](live-media-cues.md) and review the layer and original time before playing or holding it. The worker stages one decoder independently of draft navigation and scene preloading. Applied jumps preserve per-file gain, repeat and routing and update media-end automation. The cross-platform scene file is unchanged.
 
+## Move and fade together
+
+Use [a single layout review](live-placement.md#move-and-fade-on-the-same-frame) for live position and opacity targets. Check both canvases, the clean recording and the presenter's credit before and after a reversal. Moving or fading a layer leaves the capture and audio routes running.
+
 ## Live placement on both canvases
 
 [Move and resize on-air layers](live-placement.md) without reloading the active scene. Each scene visit keeps its own targets, previous targets and revision. The compositor remaps source masks when bounds change. Restoring a layout samples the original keyframes on the running clock. The scene file and bound device are unchanged.

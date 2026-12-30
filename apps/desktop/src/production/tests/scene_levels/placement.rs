@@ -8,7 +8,17 @@ use orange_program::scene::{
 #[test]
 #[ignore = "packaged worker and disposable studio profile"]
 fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
-    let (dir, _, mut p) = prepare("place-ui");
+    studio(false)
+}
+
+#[test]
+#[ignore = "packaged studio, isolated room and local MP4"]
+fn linked_placement_review_and_undo_restore_brightness_after_handoff() {
+    studio(true)
+}
+
+fn studio(linked: bool) {
+    let (dir, _, mut p) = prepare(if linked { "place-fade-ui" } else { "place-ui" });
     let _cleanup = background::Cleanup;
     let mut deck = Deck::default();
     let mut scene = Scene::new(1, "private-live-layout".into());
@@ -47,6 +57,9 @@ fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
         click(&mut p, &mut editor, label);
     }
     check(&p, 0, Rect::FULL);
+    if linked {
+        click(&mut p, &mut editor, "降到一半");
+    }
     for label in ["右下角", "核对布局调整…"] {
         click(&mut p, &mut editor, label);
     }
@@ -59,6 +72,12 @@ fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
         h: 300,
     };
     check(&p, 1, target);
+    let s = run(&p).state().snapshot;
+    assert_eq!(s["scene"]["placement_levels"]["undo_levels"], linked);
+    assert_eq!(
+        s["scene"]["layer_mix"]["rows"][0]["landscape"]["target"],
+        if linked { 50 } else { 100 }
+    );
     assert_eq!(editor.ready().unwrap(), &scene);
     background::detach(&mut p);
     drop(p);
@@ -76,6 +95,10 @@ fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
         click(&mut p, &mut editor, label);
     }
     check(&p, 2, Rect::FULL);
+    assert_eq!(
+        run(&p).state().snapshot["scene"]["layer_mix"]["rows"][0]["landscape"]["target"],
+        100
+    );
     thread::sleep(Duration::from_millis(950));
     stop(&mut p);
     let mut data = Vec::new();
@@ -91,6 +114,23 @@ fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
         })
         .collect::<Vec<_>>();
     assert_eq!(events.len(), 2);
+    let levels = raw
+        .lines()
+        .filter_map(|l| {
+            serde_json::from_str::<Value>(l)
+                .unwrap()
+                .get("layer_mix")
+                .cloned()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(levels.len(), if linked { 2 } else { 0 });
+    if linked {
+        assert_eq!(levels[0]["changes"][0]["landscape"], 50);
+        assert_eq!(levels[1]["changes"][0]["landscape"], 100);
+        for (m, p) in levels.iter().zip(&events) {
+            assert_eq!(m["sample_48k"], p.sample_48k);
+        }
+    }
     assert_eq!(events[0].duration_ms, 300);
     assert_eq!(events[0].changes[0].goal, Goal::Fixed { bounds: target });
     assert_eq!(events[1].duration_ms, 0);
@@ -108,11 +148,17 @@ fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
     };
     let at = events[0].sample_48k + 24000;
     assert!(colour(events[0].sample_48k - 14400, 40, 20) > 160);
-    assert!(colour(at, 40, 20) < 40 && colour(at, 250, 140) > 160);
+    assert!(colour(at, 40, 20) < 40);
+    let moved_red = colour(at, 250, 140);
+    if linked {
+        assert!((93..=124).contains(&moved_red), "red channel {moved_red}");
+    } else {
+        assert!(moved_red > 160);
+    }
     assert!(colour(events[1].sample_48k + 24000, 40, 20) > 160);
     eprintln!(
         "Placement desk evidence {}",
-        json!({"events":events,"frames":decoded.counts[0],
+        json!({"events":events,"levels":levels,"moved_red":moved_red,"frames":decoded.counts[0],
         "cancelled_review_excluded":true,"draft_preserved":true,"reattached":true,"decoded":true})
     );
 }

@@ -20,6 +20,7 @@ struct Draft {
     mix_revision: u64,
     selected: Key,
     goals: BTreeMap<Key, Goal>,
+    levels: BTreeMap<Key, u8>,
     diagram: Diagram,
     duration: u16,
     review: Option<Edit>,
@@ -67,17 +68,24 @@ impl Panel {
             self.draft = None;
             return None;
         }
+        // Legacy workers still support position-only edits. Never silently
+        // discard a staged fade to make a stale review into a plain move.
+        let mix = (scene["placement_levels"]["version"] == 1)
+            .then(|| serde_json::from_value::<super::Status>(scene["layer_mix"].clone()).ok())
+            .flatten()
+            .filter(|m| !m.pending && m.revision == status.mix_revision);
+        let undo_levels = scene["placement_levels"]["undo_levels"] == true;
         let target = Target {
             session: session.into(),
             version,
             gate,
             revision: status.revision,
         };
-        if self
-            .draft
-            .as_ref()
-            .is_some_and(|d| d.target != target || d.mix_revision != status.mix_revision)
-        {
+        if self.draft.as_ref().is_some_and(|d| {
+            d.target != target
+                || d.mix_revision != status.mix_revision
+                || (!d.levels.is_empty() && mix.is_none())
+        }) {
             self.draft = None;
         }
         let draft = self.draft.get_or_insert_with(|| {
@@ -87,6 +95,7 @@ impl Panel {
                 mix_revision: status.mix_revision,
                 selected: (first.layer, first.canvas),
                 goals: BTreeMap::new(),
+                levels: BTreeMap::new(),
                 diagram: Default::default(),
                 duration: 300,
                 review: None,
@@ -95,7 +104,10 @@ impl Panel {
         let send = ui
             .push_id(
                 ("on-air-placement", session, version, gate, status.revision),
-                |ui| ui.group(|ui| draft.controls(ui, &status)).inner,
+                |ui| {
+                    ui.group(|ui| draft.controls(ui, &status, mix.as_ref(), undo_levels))
+                        .inner
+                },
             )
             .inner;
         if send.is_some() {
@@ -126,17 +138,86 @@ impl Draft {
             })
             .collect()
     }
+    fn level_controls(&mut self, ui: &mut egui::Ui, mix: &super::Status) {
+        let (layer, canvas) = self.selected;
+        let Some(level) = mix
+            .rows
+            .iter()
+            .find(|r| r.layer == layer)
+            .and_then(|r| r.level(canvas))
+        else {
+            return;
+        };
+        let mut value = self
+            .levels
+            .get(&self.selected)
+            .copied()
+            .unwrap_or(level.target);
+        ui.horizontal_wrapped(|ui| {
+            ui.label("同步强度");
+            ui.weak(format!(
+                "原不透明度 {}% · 当前强度 {}%",
+                level.original,
+                (level.current + 50) / 100
+            ));
+            ui.add(egui::DragValue::new(&mut value).range(0..=100).suffix("%"));
+            for (n, label) in [(0, "淡出隐藏"), (50, "降到一半"), (100, "恢复原强度")]
+            {
+                ui.selectable_value(&mut value, n, label);
+            }
+            if value != level.target && ui.small_button("取消此处强度").clicked() {
+                value = level.target;
+            }
+        });
+        if value == level.target {
+            self.levels.remove(&self.selected);
+        } else {
+            self.levels.insert(self.selected, value);
+        }
+    }
+
+    fn undo(&mut self, status: &Status, levels: &[super::Change]) {
+        self.goals = status
+            .previous
+            .iter()
+            .map(|c| ((c.layer, c.canvas), c.goal))
+            .collect();
+        self.levels.clear();
+        for c in levels {
+            for side in CANVASES {
+                if let Some(value) = c.value(side) {
+                    self.levels.insert((c.layer, side), value);
+                }
+            }
+        }
+    }
+
     fn prepare(&self, status: &Status) -> Edit {
+        let mut levels = BTreeMap::<u32, super::Change>::new();
+        for (&(layer, canvas), &value) in &self.levels {
+            let change = levels.entry(layer).or_insert_with(|| super::Change {
+                layer,
+                ..Default::default()
+            });
+            change.set(canvas, value);
+        }
         Edit {
             version: self.target.version,
             gate: self.target.gate,
             revision: self.target.revision,
             mix_revision: self.mix_revision,
             duration_ms: self.duration,
+            levels: levels.into_values().collect(),
             changes: self.changes(status),
         }
     }
-    fn controls(&mut self, ui: &mut egui::Ui, status: &Status) -> Option<Edit> {
+    fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        status: &Status,
+        mix: Option<&super::Status>,
+        undo_levels: bool,
+    ) -> Option<Edit> {
         if let Some(review) = &self.review {
             ui.strong(format!(
                 "核对现场布局 · {} 处 · {} ms",
@@ -144,6 +225,10 @@ impl Draft {
                 review.duration_ms
             ));
             ui.weak("坐标和宽高均为画布千分比。确认后横竖屏同时应用，仅影响本次出场。");
+            if !review.levels.is_empty() {
+                ui.strong("位置和强度将在同一帧开始变化");
+                ui.weak("强度按原画面不透明度叠加计算。0% 隐藏画面，声音和采集继续。");
+            }
             canvas::review(ui, status, review);
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -227,6 +312,9 @@ impl Draft {
         if let Some(next) = canvas::edit(ui, selected, goal, &others, &mut self.diagram) {
             self.goals.insert(self.selected, next);
         }
+        if let Some(mix) = mix {
+            self.level_controls(ui, mix);
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label("移动时长");
             for (ms, label) in [
@@ -251,13 +339,13 @@ impl Draft {
                 )
                 .clicked()
             {
-                self.goals = status
-                    .previous
-                    .iter()
-                    .map(|c| ((c.layer, c.canvas), c.goal))
-                    .collect();
+                let previous = mix
+                    .filter(|_| undo_levels)
+                    .map_or(&[][..], |m| m.previous.as_slice());
+                self.undo(status, previous);
             }
             if ui.button("全部跟随原布局").clicked() {
+                self.levels.clear();
                 self.goals = status
                     .views
                     .iter()
@@ -266,9 +354,19 @@ impl Draft {
             }
             if ui.button("放弃布局草稿").clicked() {
                 self.goals.clear();
+                self.levels.clear();
             }
         });
+        if undo_levels && mix.is_some() {
+            ui.weak("撤回上次布局时，同时还原该次调整前的强度。");
+        }
         let edit = self.prepare(status);
+        if !edit.levels.is_empty() {
+            ui.label(format!("待同步 {} 处强度", self.levels.len()));
+            if edit.changes.is_empty() {
+                ui.weak("请至少调整一处位置或大小。只改强度可使用「现场图层」。");
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("待调整 {} 处", edit.changes.len()));
             if ui
