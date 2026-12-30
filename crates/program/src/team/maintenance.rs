@@ -49,6 +49,29 @@ pub struct Entry {
     pub pending_target: bool,
 }
 
+/// Simultaneous demand for distinct alternate nodes in [starts, ends).
+/// No slot is booked. This is a snapshot of eligibility at checked_at.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Gap {
+    pub starts: i64,
+    pub ends: i64,
+    pub demand: usize,
+    /// Shortfall if the current live suggestions are followed.
+    pub missing: usize,
+    /// Best possible shortfall if the live suggestions are reconsidered.
+    pub minimum_missing: usize,
+    pub without_candidate: usize,
+    /// Unmatched shows and the shows competing for their viable nodes.
+    pub involved: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Coverage {
+    pub peak_demand: usize,
+    pub excluded: usize,
+    pub gaps: Vec<Gap>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Report {
     pub room: i64,
@@ -59,6 +82,9 @@ pub struct Report {
     pub active_total: i64,
     pub queued_total: i64,
     pub entries: Vec<Entry>,
+    /// Absent for partial snapshots and servers without overlap analysis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Coverage>,
 }
 impl Report {
     pub fn truncated(&self) -> bool {

@@ -2,6 +2,8 @@
 //! registration and lease observations here. The optional transfer exercise
 //! runs the same impact checks against two actual local playout processes.
 use super::*;
+#[path = "maintenance/coverage.rs"]
+mod coverage;
 use orange_program::team::maintenance::{Report, State};
 use std::path::Path;
 use tokio_postgres::Client as Db;
@@ -180,6 +182,7 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
     assert_eq!(first.with_model, Some(1));
     assert_eq!(first.suggestion.as_ref().unwrap().node, two);
     assert_eq!(second.suggestion.as_ref().unwrap().node, one);
+    assert!(data.coverage.as_ref().unwrap().gaps.is_empty());
     assert_eq!(data.entries[2].state, State::Upcoming);
     assert!(data.entries[2].suggestion.is_none() && data.entries[2].with_model.is_none());
     let foreign = json!({"room":rooms[2],"operation":"node_impact","node":main,"revision":1});
@@ -229,6 +232,14 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
             .contains(&orange_program::team::preflight::Obstacle::Full)
     );
     assert!(full.entries.iter().all(|e| e.show != ids[2]));
+    assert_eq!(full.coverage.as_ref().unwrap().gaps[0].missing, 1);
+    assert!(
+        full.coverage
+            .unwrap()
+            .gaps
+            .iter()
+            .all(|g| !g.involved.contains(&ids[2]))
+    );
     db.execute(
         "UPDATE os_schedules SET node=$1 WHERE id=$2",
         &[&main, &ids[2]],
@@ -308,6 +319,7 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
         FROM os_schedules CROSS JOIN generate_series(1,128) g WHERE id=$1",&[&ids[0],&(now+12000)]).await.unwrap();
     let bounded = inspect(c, url, owner, &updated).await;
     assert!(bounded.truncated());
+    assert!(bounded.coverage.is_none());
     assert_eq!(
         (
             bounded.active_total,
@@ -357,6 +369,7 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
         "distinct_spares":2,"after_capability_change":1,"after_voice_loss":0,"lost_lease":true,
         "cross_team_hidden":true,"shared_capacity":true,"admin_only":true,"concurrent_downgrade":true,"queued_total":129,"queued_shown":128,"stale_refused":true,"read_only":true,"native":native})
     );
+    coverage::verify(dsn, &db, c, url).await;
     drop(db);
     task.await.unwrap().unwrap();
     preflight::verify(dsn, c, url, outsider).await;

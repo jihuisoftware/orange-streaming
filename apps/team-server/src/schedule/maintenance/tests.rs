@@ -1,3 +1,4 @@
+use super::coverage::assign;
 use super::*;
 fn targets(ids: &[i64]) -> Vec<Suggestion> {
     ids.iter()
@@ -12,14 +13,14 @@ fn targets(ids: &[i64]) -> Vec<Suggestion> {
 #[test]
 fn spread_uses_augmenting_paths_and_never_counts_processes_as_nodes() {
     let edges = [targets(&[1, 2]), targets(&[2, 3]), targets(&[1, 2]), vec![]];
-    let plan = assign(&edges);
+    let plan = assign(&edges, &[true; 4]);
     assert_eq!(plan.len(), 3);
     assert_eq!(plan.values().copied().collect::<BTreeSet<_>>().len(), 3);
     for (&node, &index) in &plan {
         assert!(edges[index].iter().any(|t| t.node == node));
     }
     let shared = [targets(&[8]), targets(&[8])];
-    assert_eq!(assign(&shared), BTreeMap::from([(8, 0)]));
+    assert_eq!(assign(&shared, &[true; 2]), BTreeMap::from([(8, 0)]));
 }
 
 #[test]
@@ -50,6 +51,6 @@ fn all_small_candidate_graphs_match_the_exhaustive_coverage_count() {
                 }
             }
         }
-        assert_eq!(assign(&edges).len(), best, "mask {mask}");
+        assert_eq!(assign(&edges, &[true; 3]).len(), best, "mask {mask}");
     }
 }

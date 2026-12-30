@@ -94,6 +94,16 @@ fn maintenance_check_is_not_a_transfer_or_a_drain_and_clears_on_change() {
 #[test]
 #[ignore = "temporary PostgreSQL service and an isolated team admin"]
 fn native_operator_inspects_node_impact_without_changing_policy() {
+    operator(false)
+}
+
+#[test]
+#[ignore = "isolated PostgreSQL maintenance overlap fixture and packaged team service"]
+fn native_operator_compares_maintenance_windows() {
+    operator(true)
+}
+
+fn operator(overlap: bool) {
     let url =
         super::super::super::endpoint(&std::env::var("ORANGE_TEST_TEAM_BASE").unwrap()).unwrap();
     let key = std::env::var("ORANGE_TEST_TEAM_MEMBER").unwrap();
@@ -126,6 +136,30 @@ fn native_operator_inspects_node_impact_without_changing_policy() {
     let Reply::NodeImpact(data) = api(action) else {
         panic!("missing impact")
     };
+    if overlap {
+        assert_eq!((data.active_total, data.queued_total), (1, 3));
+        assert!(!data.draining && e.receive_impact(data));
+        let labels = |e: &mut Editor| {
+            frame(&ctx, e, &room, Role::Admin, vec![])
+                .0
+                .into_iter()
+                .map(|(s, _)| s)
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert!(labels(&mut e).contains("最多同时 4 场"));
+        assert!(press(&mut e, "最大缺口").is_none());
+        let worst = labels(&mut e);
+        assert!(worst.contains("还缺 2 个独立节点") && worst.contains("最少还缺 1 个"));
+        assert!(press(&mut e, "只看相关场次").is_none());
+        assert_eq!(labels(&mut e).matches(" · 场次 #").count(), 3);
+        assert!(press(&mut e, "下一时段").is_none());
+        assert_eq!(labels(&mut e).matches(" · 场次 #").count(), 2);
+        assert!(
+            matches!(press(&mut e,"定位本场"),Some(Action::BrowseCalendar{room,..}) if room==id)
+        );
+        return;
+    }
     assert_eq!(data.active_total, 2);
     assert_eq!(data.queued_total, 1);
     assert!(!data.draining && e.receive_impact(data));
@@ -137,4 +171,66 @@ fn native_operator_inspects_node_impact_without_changing_policy() {
             .any(|(s, _)| s.contains("独立备用节点建议 · 2/2"))
     );
     assert!(press(&mut e, "收起检查结果").is_none());
+}
+
+#[test]
+fn maintenance_overlap_navigation_filters_the_right_shows_and_expires() {
+    let room = selected();
+    let mut e = Editor::default();
+    e.apply(calendar(3));
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let press = |e: &mut Editor, label: &str| act_as(&ctx, e, &room, Role::Admin, label);
+    let labels = |e: &mut Editor| {
+        frame(&ctx, e, &room, Role::Admin, vec![])
+            .0
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    press(&mut e, "播出节点与维护");
+    press(&mut e, "检查维护影响");
+    let mut r = report();
+    assert!(r.coverage.is_none());
+    for id in [94, 95] {
+        let mut entry = r.entries[0].clone();
+        entry.show = id;
+        entry.state = orange_program::team::maintenance::State::Upcoming;
+        entry.suggestion = None;
+        entry.starts = if id == 94 { 1010 } else { 1060 };
+        entry.ends = 1120;
+        r.entries.push(entry);
+    }
+    r.queued_total = 2;
+    r.coverage=Some(serde_json::from_value(json!({"peak_demand":3,"excluded":0,"gaps":[
+        {"starts":1010,"ends":1060,"demand":2,"missing":1,"minimum_missing":0,"without_candidate":0,"involved":[93,94]},
+        {"starts":1060,"ends":1120,"demand":3,"missing":2,"minimum_missing":1,"without_candidate":1,"involved":[93,94,95]}
+    ]})).unwrap());
+    assert!(e.receive_impact(r.clone()));
+    let initial = labels(&mut e);
+    assert!(initial.contains("最多同时 3 场") && initial.contains("本时段最少还缺 0 个"));
+    assert!(press(&mut e, "只看相关场次").is_none());
+    let first = labels(&mut e);
+    assert!(first.contains("场次 #94") && !first.contains("场次 #95"));
+    assert!(press(&mut e, "最大缺口").is_none());
+    let worst = labels(&mut e);
+    assert!(worst.contains("时段 2 / 2") && worst.contains("场次 #95"));
+    press(&mut e, "上一时段");
+    assert!(labels(&mut e).contains("时段 1 / 2"));
+    press(&mut e, "下一时段");
+    assert!(labels(&mut e).contains("时段 2 / 2"));
+    press(&mut e, "上一时段");
+    e.maintenance.expire();
+    let expired = labels(&mut e);
+    assert!(
+        expired.contains("快照已过期")
+            && !expired.contains("最大缺口")
+            && expired.contains("场次 #95")
+    );
+    press(&mut e, "刷新维护检查");
+    r.queued_total = 129;
+    assert!(e.receive_impact(r));
+    let partial = labels(&mut e);
+    assert!(partial.contains("结果不完整") && !partial.contains("最多同时"));
 }

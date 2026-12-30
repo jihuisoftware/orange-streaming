@@ -1,5 +1,6 @@
 //! An advisory snapshot. Nothing in this panel can drain a node,
 //! issue a transfer or supply an acknowledgement on behalf of a worker.
+mod coverage;
 use super::{check, local_time};
 use eframe::egui;
 use orange_program::team::{
@@ -13,6 +14,7 @@ pub(super) struct Panel {
     pending: Option<(i64, i64, i64, Instant)>,
     current: Option<(Report, Instant)>,
     reveal: bool,
+    overlaps: coverage::View,
 }
 
 fn matches_calendar(report: &Report, calendar: &Calendar) -> bool {
@@ -70,7 +72,11 @@ impl Panel {
         let mut choice = None;
         let mut close = false;
         let elapsed = started.elapsed();
-        let stale = elapsed >= Duration::from_secs(15);
+        let ttl = Duration::from_secs(15);
+        let stale = elapsed >= ttl;
+        if !stale {
+            ui.ctx().request_repaint_after(ttl - elapsed);
+        }
         let response = ui.group(|ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.strong(format!("维护影响 · {}", node.name));
@@ -126,11 +132,19 @@ impl Panel {
             if eligible > 0 && !stale {
                 ui.strong(format!("独立备用节点建议 · {assigned}/{eligible} 场"));
             }
+            let selected = if stale || report.truncated() || report.entries.is_empty() {
+                None
+            } else {
+                self.overlaps.show(ui, report)
+            };
             egui::ScrollArea::vertical()
-                .id_salt(("maintenance", node.node))
+                .id_salt(("maintenance", node.node, selected.map(|gap| gap.starts)))
                 .max_height(310.)
                 .show(ui, |ui| {
                     for entry in &report.entries {
+                        if selected.is_some_and(|gap| !gap.involved.contains(&entry.show)) {
+                            continue;
+                        }
                         ui.push_id(entry.show, |ui| {
                             ui.separator();
                             if row(ui, entry, cal.room, stale) {

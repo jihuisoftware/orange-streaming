@@ -394,6 +394,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Node maintenance checks](node-maintenance.md) show current playout, transfers and the next 24 hours of bookings on the team's registered routes. The desk suggests distinct eligible spare nodes for sending shows. Only the existing transfer workflow can change a publisher.
 
+**Development preview** · [Overlapping shows](node-maintenance.md#compare-overlapping-shows) compare demand on the same spare nodes throughout the next 24 hours. Inspect the maximum shortfall and the shows involved, then compare the proposed live transfers with the best possible reassignment for that interval.
+
 **0.2.186** · [Layout memories](layout-memories.md) let an operator return to a wide shot, close-up or presenter inset with a single reviewed change. Each shot includes both position and picture strength.
 
 **0.2.186** · [Combined placement and strength](live-placement.md#move-and-fade-on-the-same-frame) uses one confirmation and one frame boundary for both canvases. The move and fade can be reversed together after reconnecting the desk.

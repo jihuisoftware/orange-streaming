@@ -6,6 +6,7 @@ use orange_program::team::{
     preflight::ModelState,
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod coverage;
 #[cfg(test)]
 mod tests;
 
@@ -73,43 +74,6 @@ fn options(
     list
 }
 
-// Use one alternate node per live show, including on a multi-slot machine.
-// An augmenting path can move an earlier suggestion so a constrained show
-// does not lose its only choice. This is a spread plan, not a slot estimate.
-fn assign(choices: &[Vec<Suggestion>]) -> BTreeMap<i64, usize> {
-    fn place(
-        i: usize,
-        choices: &[Vec<Suggestion>],
-        assigned: &mut BTreeMap<i64, usize>,
-        seen: &mut BTreeSet<i64>,
-    ) -> bool {
-        for candidate in &choices[i] {
-            let id = candidate.node;
-            if !seen.insert(id) {
-                continue;
-            }
-            if assigned
-                .get(&id)
-                .copied()
-                .is_none_or(|other| place(other, choices, assigned, seen))
-            {
-                assigned.insert(id, i);
-                return true;
-            }
-        }
-        false
-    }
-    let mut order: Vec<_> = (0..choices.len())
-        .filter(|&i| !choices[i].is_empty())
-        .collect();
-    order.sort_by_key(|&i| choices[i].len());
-    let mut assignments = BTreeMap::new();
-    for i in order {
-        place(i, choices, &mut assignments, &mut BTreeSet::new());
-    }
-    assignments
-}
-
 pub(crate) async fn inspect(
     tx: &Transaction<'_>,
     team: i64,
@@ -158,6 +122,7 @@ pub(crate) async fn inspect(
         active_total: 0,
         queued_total: 0,
         entries: vec![],
+        coverage: None,
     };
     let mut requirements = Vec::new();
     let mut positions = Vec::new();
@@ -196,13 +161,8 @@ pub(crate) async fn inspect(
     let mut choices = vec![vec![]; rows.len()];
     for (i, workers) in positions.into_iter().zip(batches) {
         let entry = &mut report.entries[i];
-        let targets = options(entry, node, &busy, workers);
-        if entry.state == State::Sending {
-            choices[i] = targets;
-        }
+        choices[i] = options(entry, node, &busy, workers);
     }
-    for (target, i) in assign(&choices) {
-        report.entries[i].suggestion = choices[i].iter().find(|c| c.node == target).cloned();
-    }
+    coverage::calculate(&mut report, &choices);
     Ok(report)
 }
