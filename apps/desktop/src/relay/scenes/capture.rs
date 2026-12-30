@@ -4,6 +4,10 @@ use orange_program::scene::{
     Input, Scene,
     capture::{Kind, Target},
 };
+use orange_program::{
+    scene::capture::health::Reading,
+    video::watch::{Mode, WINDOWS},
+};
 use std::sync::mpsc;
 
 pub(super) fn label(kind: Kind) -> &'static str {
@@ -254,16 +258,79 @@ pub(crate) fn on_air_health(ui: &mut egui::Ui, scene: &serde_json::Value) {
     }
 }
 
-fn health_panel(
-    ui: &mut egui::Ui,
-    title: &str,
-    items: impl Iterator<Item = orange_program::scene::capture::health::Reading>,
-) {
+#[derive(Clone, Copy)]
+struct InputNotice {
+    mode: Mode,
+    seconds: u8,
+}
+
+impl Default for InputNotice {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Off,
+            seconds: 5,
+        }
+    }
+}
+
+impl InputNotice {
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("来源提醒");
+            ui.selectable_value(&mut self.mode, Mode::Off, "关闭");
+            ui.selectable_value(&mut self.mode, Mode::Black, "仅近黑");
+            ui.selectable_value(&mut self.mode, Mode::Still, "近黑或未变");
+        });
+        if self.mode != Mode::Off {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("持续");
+                for seconds in WINDOWS {
+                    ui.selectable_value(&mut self.seconds, seconds, format!("{seconds} 秒"));
+                }
+            });
+            ui.weak("按本栏所有图层的当前读数提示，收起统计仍可见。本次打开软件期间有效。不会切场或静音。");
+        }
+    }
+
+    fn message(self, r: &Reading) -> Option<String> {
+        if !r.available || self.mode == Mode::Off {
+            return None;
+        }
+        let c = r.content?;
+        let threshold = u64::from(self.seconds) * 1000;
+        let issue = if c.near_black && c.black_ms >= threshold {
+            format!("取样近黑 {:.1} 秒", c.black_ms as f64 / 1000.)
+        } else if self.mode == Mode::Still && c.unchanged_ms >= threshold {
+            format!(
+                "取样未变 {:.1} 秒，期间更新 {} 帧",
+                c.unchanged_ms as f64 / 1000.,
+                c.repeated_updates
+            )
+        } else {
+            return None;
+        };
+        Some(format!("{} #{} · {issue}", label(r.kind), r.layer))
+    }
+}
+
+fn health_panel(ui: &mut egui::Ui, title: &str, items: impl Iterator<Item = Reading>) {
+    let values = items.collect::<Vec<_>>();
+    let key = ui.make_persistent_id(("source-notice", title));
+    let mut notice = ui
+        .data(|d| d.get_temp::<InputNotice>(key))
+        .unwrap_or_default();
     ui.collapsing(title,|ui|{
-        let values=items.collect::<Vec<_>>();
+        if values.iter().any(|r| r.content.is_some()) {
+            notice.controls(ui);
+            ui.separator();
+        }
         for r in &values{
             if r.available{
                 ui.strong(r.label());
+                if let Some(c) = r.content {
+                    ui.label(format!("取样未变 {} ms · 期间更新 {} 帧 · {}",c.unchanged_ms,c.repeated_updates,
+                        if c.near_black { format!("近黑 {} ms",c.black_ms) } else { "非近黑".into() }));
+                }
             }else{
                 ui.colored_label(ui.visuals().warn_fg_color,r.label());
             }
@@ -273,7 +340,7 @@ fn health_panel(
             }
             ui.separator();
         }
-        ui.weak("按图层统计延迟处理前取到的新帧。同一来源可对应多个图层。静止画面可保持可用，更新率不代表设备标称帧率。");
+        ui.weak("取样在延迟、裁切、遮挡和合成之前。更新表示收到新帧，取样只比较部分像素。静止画面也可正常，更新率不代表设备帧率。");
         if ui.small_button("复制采集统计").on_hover_text("只复制场景和图层编号、来源类型及数值，不包含设备名、窗口标题或画面").clicked()
             && let Ok(text)=serde_json::to_string_pretty(&serde_json::json!({
                 "version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"arch":std::env::consts::ARCH,
@@ -282,6 +349,12 @@ fn health_panel(
             ui.ctx().copy_text(text);
         }
     });
+    ui.data_mut(|d| d.insert_temp(key, notice));
+    for r in &values {
+        if let Some(message) = notice.message(r) {
+            ui.colored_label(ui.visuals().warn_fg_color, format!("{title} · {message}"));
+        }
+    }
 }
 
 pub(crate) fn timing_status(
@@ -311,8 +384,71 @@ pub(crate) fn timing_status(
 mod tests {
     use super::*;
     #[test]
+    fn input_notices_follow_the_selected_threshold_and_clear_on_loss() {
+        let mut scene = Scene::new(1, "test".into());
+        let id = scene
+            .add(Input::Capture {
+                source: Kind::Camera,
+                target: Some(Target::Camera {
+                    group: "group".into(),
+                    stream: "stream".into(),
+                    fps: 25,
+                    max_width: 640,
+                }),
+                standby_on_loss: false,
+                stretch: false,
+            })
+            .unwrap();
+        let mut sample = Snapshot::default();
+        sample
+            .frames
+            .insert(id, std::sync::Arc::new(image::RgbaImage::new(2, 2)));
+        let mut tracker = orange_capture::quality::Tracker::default();
+        tracker.sample(&scene, &sample);
+        let mut reading = tracker.readings().next().unwrap();
+        let mut c = reading.content.unwrap();
+        c.unchanged_ms = 5000;
+        c.black_ms = 0;
+        c.near_black = false;
+        c.repeated_updates = 125;
+        reading.content = Some(c);
+        let mut notice = InputNotice::default();
+        assert!(notice.message(&reading).is_none());
+        notice.mode = Mode::Black;
+        assert!(notice.message(&reading).is_none());
+        notice.mode = Mode::Still;
+        assert!(
+            notice
+                .message(&reading)
+                .unwrap()
+                .contains("期间更新 125 帧")
+        );
+        c.near_black = true;
+        c.unchanged_ms = 200;
+        c.black_ms = 4999;
+        assert!(
+            notice
+                .message(&Reading {
+                    content: Some(c),
+                    ..reading
+                })
+                .is_none()
+        );
+        c.black_ms = 5000;
+        reading.content = Some(c);
+        assert!(notice.message(&reading).unwrap().contains("取样近黑"));
+        notice.seconds = 10;
+        assert!(notice.message(&reading).is_none());
+        notice.seconds = 3;
+        reading.available = false;
+        assert!(notice.message(&reading).is_none());
+        reading.available = true;
+        reading.content = None;
+        assert!(notice.message(&reading).is_none());
+    }
+
+    #[test]
     fn copy_uses_only_typed_video_statistics() {
-        use orange_program::scene::capture::health::Reading;
         use serde_json::json;
         let mut scene = Scene::new(2, "private-scene".into());
         let layer = scene
@@ -335,12 +471,21 @@ mod tests {
             .frames
             .insert(layer, std::sync::Arc::new(image::RgbaImage::new(80, 45)));
         tracker.sample(&scene, &sample);
+        let mut live = tracker.readings().next().unwrap();
+        live.elapsed_ms = 3500;
+        let c = live.content.as_mut().unwrap();
+        c.black_ms = 3500;
+        c.unchanged_ms = 3500;
+        c.longest_black_ms = 3500;
+        c.longest_unchanged_ms = 3500;
+        let live_status = json!({"capture_health":[live]});
+        let connected = std::cell::Cell::new(false);
         sample.frames.clear();
         sample.issues.insert(layer, "摄像头中断，正在重连原设备");
         tracker.sample(&scene, &sample);
         let reading = tracker.readings().next().unwrap();
         let mut malformed = json!(reading);
-        malformed["name"] = json!("private-title");
+        malformed["content"]["pixels"] = json!("private-title");
         let status = json!({"name":"private-scene","capture_health":[reading,malformed],"capture_issues":{"1":"private-error"}});
         let ctx = egui::Context::default();
         ctx.style_mut(|s| s.animation_time = 0.);
@@ -351,7 +496,17 @@ mod tests {
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| on_air_health(ui, &status));
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        on_air_health(
+                            ui,
+                            if connected.get() {
+                                &live_status
+                            } else {
+                                &status
+                            },
+                        );
+                        health_panel(ui, "预览采集统计", std::iter::once(live));
+                    });
                 },
             )
         };
@@ -396,8 +551,34 @@ mod tests {
         let result: serde_json::Value = serde_json::from_str(&copied).unwrap();
         assert_eq!(result["scope"], "节目采集统计");
         assert_eq!(result["readings"][0]["problem"], "reconnecting");
+        assert_eq!(result["readings"][0]["content"]["black_ms"], 0);
         let data: Vec<Reading> = serde_json::from_value(result["readings"].clone()).unwrap();
         assert_eq!(data, [reading]);
+
+        connected.set(true);
+        let banners = || {
+            draw(vec![])
+                .shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text.contains("取样近黑") => {
+                        Some(t.galley.job.text.clone())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(banners().is_empty());
+        click("仅近黑");
+        assert!(banners().is_empty());
+        click("3 秒");
+        click("节目采集统计");
+        assert_eq!(
+            banners(),
+            [format!("节目采集统计 · 摄像头 #{layer} · 取样近黑 3.5 秒")]
+        );
+        connected.set(false);
+        assert!(banners().is_empty());
     }
 
     fn pending() -> (

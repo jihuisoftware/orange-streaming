@@ -16,6 +16,35 @@ const folder=prefix=>{
 const read=file=>JSON.parse(readFileSync(file,"utf8"));
 const fields=["scene","layer","elapsed_ms","width","height","polls","available_polls","updates","longest_poll_ms",
     "interruptions","recoveries","current_loss_ms","longest_loss_ms","resizes","producer_changes"];
+function content(reading, previous) {
+    if (reading.first_frame_ms === null) {
+        assert.equal(reading.content, undefined);
+        return;
+    }
+    const c = reading.content;
+    assert.equal(typeof c.near_black, "boolean");
+    const counts = ["changes", "repeated_updates", "black_ms", "unchanged_ms",
+        "longest_black_ms", "longest_unchanged_ms"];
+    assert.deepEqual(Object.keys(c).sort(), [...counts, "near_black"].sort());
+    for (const k of counts) assert.ok(Number.isSafeInteger(c[k]) && c[k] >= 0, k);
+    assert.ok(c.changes + c.repeated_updates < reading.updates);
+    for (const k of ["black_ms", "unchanged_ms"]) {
+        const peak = "longest_" + k;
+        assert.ok(c[k] <= c[peak] && c[peak] <= reading.elapsed_ms);
+        if (!reading.available) assert.equal(c[k], 0);
+    }
+    if (!reading.available) {
+        assert.equal(c.near_black, false);
+        assert.equal(c.repeated_updates, 0);
+    }
+    if (!c.near_black) assert.equal(c.black_ms, 0);
+    if (previous) {
+        for (const k of ["changes", "longest_black_ms", "longest_unchanged_ms"]) {
+            assert.ok(previous[k] <= c[k], k);
+        }
+    }
+    return c;
+}
 function validate(events){
     const totals=new Map();
     let previous=-1;
@@ -42,6 +71,7 @@ function validate(events){
             }
         }else assert.equal(e.change,"start");
         totals.set(key,{start_48k:e.start_48k,ended:e.change==="end",available:r.available,problem:r.problem,
+            content:content(r,old?.content),
             ...Object.fromEntries(fields.map(k=>[k,r[k]])),merged_changes:e.suppressed});
     }
     const rows=[...totals.values()];
@@ -78,6 +108,8 @@ const switched=validate(read(join(root,"window-quality.json")));
 assert.equal(switched.length,2);
 const last=switched.at(-1);
 assert.ok(!last.available && last.interruptions>=4 && last.resizes>=6 && last.current_loss_ms>=250);
+assert.ok(last.content.longest_black_ms >= 3000 && last.content.longest_unchanged_ms >= 3000);
+assert.ok(last.content.changes >= 2);
 const shared=validate(diagnostic(folder("standby-shared-window-")));
 assert.equal(shared.length,2);
 const delay=[];

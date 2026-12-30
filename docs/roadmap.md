@@ -416,6 +416,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.184** · The [Windows beta](windows-beta.md) includes [built-in room examples](starter-rooms.md) for guided Pet Street rehearsal, an editable product presentation and a corner zoom playlist. Each preview renders both orientations before the operator creates a new local room.
 
+**Development preview** · [Input picture checks](native-capture.md#check-an-input-under-the-overlays) distinguish new frames from changed content in camera, window and display layers. The operator can monitor a source underneath moving overlays and review peak times per take.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

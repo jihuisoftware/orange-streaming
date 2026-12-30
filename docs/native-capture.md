@@ -62,6 +62,16 @@ Windows 使用本机命名管道，Mac 使用用户私有目录下的 Unix 域�
 
 下播后到「场次与录像」或「场次记录」展开「视频采集复盘」。合计对每一段只取最新记录，列表展示最近 200 段。JSONL 诊断保留所有已写入的 `kind=video_input` 事件，按 `start_48k`、场景编号和图层编号区分各段。事件时间 `sample_48k` 使用节目时钟，中断时长采用本机单调时钟。每段保留首次观察、节目分钟边界与结束汇总，每个图层每个节目分钟最多单独记录 8 次可用性变化，超过的次数仍计入累计值，并在 `suppressed` 中累计。程序被强制结束时可能缺少尾段。未收到结束汇总、写入队列丢失或不可读的记录均需另行核实。
 
+### Check an input under the overlays
+
+Open **预览采集统计** in the editor or **节目采集统计** in the programme monitor. A camera can keep sending fresh frames of the same picture. Look at **取样未变** for elapsed time and **期间更新** for the number of additional frames received during that interval. Zero additional frames can be normal for a static window. **近黑** tracks a continuous dark interval even if the sampled levels fluctuate.
+
+**来源提醒** is off by default. Select **仅近黑** for slides, or **近黑或未变** for moving subjects. Set a threshold of 3, 5, 10 or 30 seconds. This applies to all layers listed in that panel. A matching layer appears below the heading even when the statistics are collapsed. Preview and programme use separate local settings. The banner reflects the latest reported reading, so an existing interval can trigger immediately. It clears when the reading recovers or is lost. Closing the application discards the settings. No new source is opened and no automatic take, mute or standby action follows.
+
+The [same sampling grid as output alerts](picture-watch.md#how-the-check-works) examines an input **before** video delay, cropping, privacy masks, filters and overlays. Even a change outside the visible crop can reset the still timer. Small changes between points can be missed. A new binding or take starts a new series. A missing frame, a producer or size change, or a gap over one second between polls breaks both intervals. The timers use local monotonic time. An unchanged frame object advances time without another grid scan.
+
+Copied readings and session history use the optional `content` object. It contains counts of sampled changes and repeated updates, near-black state, current spans and peak durations in milliseconds. **视频采集复盘** shows peaks for each series, including those that ended during an outage. Samples stay local to the tracker. No pixels, image fingerprints or device identifiers enter the measurements. Older history without these fields remains readable.
+
 ### 用专用测试窗口复验
 
 以下测试仅采集自己创建的窗口，不访问摄像头、麦克风或其他应用。Windows 上准备好 FFmpeg 和 FFprobe，使用一个新的结果目录。以下测试生成一组短录像、回环收流文件和脱敏诊断，核对后可清理该目录。

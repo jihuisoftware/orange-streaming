@@ -32,6 +32,20 @@ impl Problem {
     }
 }
 
+/// Sampled input content, before layer transforms and composition. Current
+/// spans reset on a break in observation. Peaks cover this binding only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Content {
+    pub changes: u64,
+    pub repeated_updates: u64,
+    pub near_black: bool,
+    pub unchanged_ms: u64,
+    pub black_ms: u64,
+    pub longest_unchanged_ms: u64,
+    pub longest_black_ms: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reading {
@@ -56,6 +70,8 @@ pub struct Reading {
     pub longest_loss_ms: u64,
     pub resizes: u64,
     pub producer_changes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<Content>,
 }
 
 impl Reading {
@@ -81,7 +97,7 @@ impl Reading {
         format!("{who} · {} × {} · {rate}", self.width, self.height)
     }
     pub fn summary(self) -> String {
-        format!(
+        let mut line = format!(
             "可用 {}/{} 次 · 更新 {} 次 · 中断 {} 次 · 恢复 {} 次 · 最长中断 {} ms · 变更尺寸 {} 次 · 采集实例更换 {} 次",
             self.available_polls,
             self.polls,
@@ -91,7 +107,14 @@ impl Reading {
             self.longest_loss_ms,
             self.resizes,
             self.producer_changes
-        )
+        );
+        if let Some(c) = self.content {
+            line.push_str(&format!(
+                " · 取样变化 {} 次 · 最长未变 {} ms · 最长近黑 {} ms",
+                c.changes, c.longest_unchanged_ms, c.longest_black_ms
+            ));
+        }
+        line
     }
 }
 

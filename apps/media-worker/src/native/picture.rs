@@ -5,7 +5,7 @@ use crate::{config::Config, monitor};
 use orange_program::{
     canvas::Canvas,
     monitor_feed::Tap,
-    video::watch::{Edit, Event, Kind, Lane, Mode, Output, Phase, Status, WINDOWS},
+    video::watch::{Edit, Event, Kind, Lane, Mode, Output, Phase, PictureGrid, Status, WINDOWS},
 };
 use std::sync::Mutex;
 
@@ -20,7 +20,7 @@ struct Picture<'a> {
 
 struct Track {
     lane: Lane,
-    previous: Vec<[u8; 3]>,
+    previous: PictureGrid,
     epoch: Option<Tap>,
     since: u64,
 }
@@ -36,7 +36,7 @@ impl Track {
                 elapsed_ms: 0,
                 incidents: 0,
             },
-            previous: Vec::new(),
+            previous: PictureGrid::default(),
             epoch: None,
             since: 0,
         }
@@ -67,31 +67,6 @@ impl Track {
         self.reset(phase);
         event
     }
-    // Never copy a full frame. Use the same spatial positions at all three
-    // resolutions. The alpha byte is not part of the video signal.
-    fn compare(&mut self, frame: Picture<'_>) -> (bool, bool) {
-        let (w, h) = (frame.size.0 as usize, frame.size.1 as usize);
-        let (cols, rows) = if w > h { (48, 27) } else { (27, 48) };
-        let mut same = !self.previous.is_empty();
-        self.previous.resize(cols * rows, [0; 3]);
-        let mut black = true;
-        for y in 0..rows {
-            let start = (2 * y + 1) * h / (2 * rows) * w;
-            for x in 0..cols {
-                let offset = 4 * (start + (2 * x + 1) * w / (2 * cols));
-                let rgb = [
-                    frame.pixels[offset],
-                    frame.pixels[offset + 1],
-                    frame.pixels[offset + 2],
-                ];
-                let cell = &mut self.previous[y * cols + x];
-                black &= rgb.iter().all(|&v| v <= 12);
-                same &= *cell == rgb;
-                *cell = rgb;
-            }
-        }
-        (black, same)
-    }
     fn inspect(&mut self, start: u64, end: u64, frame: Picture<'_>) -> Option<Event> {
         let interrupted = if self.epoch != Some(frame.epoch) {
             let event = self.suspend(Phase::Inactive, start);
@@ -100,7 +75,9 @@ impl Track {
         } else {
             None
         };
-        let (black, same) = self.compare(frame);
+        let Some((black, same)) = self.previous.compare(frame.size, frame.pixels) else {
+            return self.suspend(Phase::Inactive, start).or(interrupted);
+        };
         // Consecutive near-black frames count even with small level changes.
         // A change from a static slide to black must start a fresh incident.
         let continuing = self.lane.elapsed_ms > 0 && self.lane.black == black && (black || same);

@@ -13,7 +13,7 @@ The worker samples the centres of a 48 by 27 grid on each landscape frame and a 
 
 The timer uses the 48 kHz programme clock. It runs independently of desktop polling and continues while the desk is detached. Standby suspends observation. The publisher check waits for a current sending connection for that canvas. An inactive recorder, a pause or a new recording epoch breaks the recording interval. The worker retains a small comparison grid for each running check. No image bytes enter alert events, exports or configuration.
 
-A moving clock can hide a stalled camera. Small details between grid points may be missed. An intentional black fade or an unchanged shot can trigger an alert. If the programme clock itself stops, the timer cannot advance. Check the transport and worker status separately. External compressed RTMP relay, preview-only sessions and remotely supervised workers do not expose this control.
+A moving clock can hide a stalled camera. Open [input statistics](native-capture.md#check-an-input-under-the-overlays) to check the camera, display or window independently. The local **来源提醒** setting uses the current source reading and has no effect on the output alert settings or acknowledgements. Small details between grid points may be missed. An intentional black fade or an unchanged shot can trigger an alert. If the programme clock itself stops, the timer cannot advance. Check the transport and worker status separately. External compressed RTMP relay, preview-only sessions and remotely supervised workers do not expose this control.
 
 ## Reproduce locally
 

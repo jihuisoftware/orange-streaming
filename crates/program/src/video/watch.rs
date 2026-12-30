@@ -3,6 +3,69 @@
 use crate::canvas::Canvas;
 use serde::{Deserialize, Serialize};
 
+/// Local scratch space only. One RGB sample per cell, independent of frame
+/// size. Never include this grid in status, logging or serialized history.
+#[derive(Default)]
+pub struct PictureGrid {
+    cells: Vec<[u8; 3]>,
+    size: (u32, u32),
+}
+
+impl PictureGrid {
+    pub fn clear(&mut self) {
+        self.cells.clear();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
+    /// Returns (near black, unchanged) for packed RGBA. Ignore alpha.
+    pub fn compare(&mut self, size: (u32, u32), pixels: &[u8]) -> Option<(bool, bool)> {
+        let (w, h) = (size.0 as usize, size.1 as usize);
+        if w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(4)) != Some(pixels.len())
+        {
+            self.clear();
+            return None;
+        }
+        let mut same = !self.is_empty() && self.size == size;
+        self.size = size;
+        let (cols, rows) = if w > h { (48, 27) } else { (27, 48) };
+        self.cells.resize(cols * rows, [0; 3]);
+        let mut black = true;
+        for y in 0..rows {
+            let start = (2 * y + 1) * h / (2 * rows) * w;
+            for x in 0..cols {
+                let offset = 4 * (start + (2 * x + 1) * w / (2 * cols));
+                let rgb = [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
+                let cell = &mut self.cells[y * cols + x];
+                black &= rgb.iter().all(|&v| v <= 12);
+                same &= *cell == rgb;
+                *cell = rgb;
+            }
+        }
+        Some((black, same))
+    }
+}
+
+#[test]
+fn grid_checks_centres_in_both_orientations_and_forgets_bad_frames() {
+    let mut grid = PictureGrid::default();
+    let mut pixels = vec![12; 48 * 27 * 4];
+    for size in [(48, 27), (27, 48)] {
+        assert_eq!(grid.compare(size, &pixels), Some((true, false)));
+        pixels[3] = 255;
+        assert_eq!(grid.compare(size, &pixels), Some((true, true)));
+        pixels[2] = 13;
+        assert_eq!(grid.compare(size, &pixels), Some((false, false)));
+        pixels[2] = 12;
+    }
+    assert_eq!(grid.compare((48, 27), &pixels[..4]), None);
+    assert!(grid.is_empty());
+    assert_eq!(grid.compare((0, 0), &[]), None);
+    assert_eq!(grid.compare((1, 1), &pixels[..4]), Some((true, false)));
+}
+
 pub const WINDOWS: [u8; 4] = [3, 5, 10, 30];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

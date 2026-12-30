@@ -108,6 +108,33 @@ fn selected_window_resize_hide_restore_close_and_record() {
         assert!(Instant::now() < end);
         std::thread::sleep(Duration::from_millis(40));
     }
+    // Keep the surrounding programme visible while the raw source goes
+    // black. This must never trigger availability loss or protection.
+    window.change(7);
+    let black = wait_colour(&addr, [0, 0, 0], false);
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        let status = admin(&addr, json!({"command":"snapshot"}));
+        let reading = &status["scene"]["capture_health"][0];
+        let c = &reading["content"];
+        if c["black_ms"].as_u64().unwrap_or_default() >= 3000 {
+            assert_eq!(reading["available"], true);
+            assert_eq!(c["near_black"], true);
+            assert!(c["unchanged_ms"].as_u64().unwrap() >= 3000);
+            eprintln!("Black input with visible programme background {c}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "missing black source {reading}");
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    window.change(6);
+    let clear = wait_colour(&addr, [220, 32, 32], false);
+    assert!(red < black && black < clear);
+    let recovered = admin(&addr, json!({"command":"snapshot"}));
+    let content = &recovered["scene"]["capture_health"][0]["content"];
+    assert_eq!(content["near_black"], false);
+    assert_eq!(content["black_ms"], 0);
+    assert!(content["changes"].as_u64().unwrap() >= 2);
     window.change(1);
     let green = wait_colour(&addr, [40, 220, 40], false);
     for _ in 0..3 {
@@ -190,6 +217,10 @@ fn selected_window_resize_hide_restore_close_and_record() {
     let tail = series.last().unwrap();
     assert_eq!(tail["change"], "end");
     assert_eq!(tail["reading"]["interruptions"], metrics["interruptions"]);
+    assert_eq!(tail["reading"]["content"], metrics["content"]);
+    assert!(metrics["content"]["longest_black_ms"].as_u64().unwrap() >= 3000);
+    assert_eq!(metrics["content"]["unchanged_ms"], 0);
+    assert_eq!(metrics["content"]["black_ms"], 0);
     assert_eq!(tail["reading"]["available"], false);
     assert!(tail["reading"]["current_loss_ms"].as_u64().unwrap() >= 250);
     if let Some(root) = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE") {
@@ -227,6 +258,8 @@ fn selected_window_resize_hide_restore_close_and_record() {
     assert_eq!(frames.len(), video.len());
     for (sample, colour) in [
         (red, [220, 32, 32]),
+        (black, [0, 0, 0]),
+        (clear, [220, 32, 32]),
         (green, [40, 220, 40]),
         (hidden, [45, 52, 63]),
         (restored, [40, 220, 40]),
@@ -960,6 +993,7 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
             "polls",
             "updates",
             "available_polls",
+            "content",
             "width",
             "height",
             "available",

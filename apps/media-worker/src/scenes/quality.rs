@@ -162,6 +162,10 @@ mod tests {
             }
             log.observe(&scene, &snap, n * 1920);
         }
+        let mut image = image::RgbaImage::new(16, 8);
+        image.put_pixel(8, 4, image::Rgba([0, 0, 255, 255]));
+        snap.frames.insert(id, std::sync::Arc::new(image));
+        log.observe(&scene, &snap, MINUTE - 1920);
         log.observe(&scene, &snap, MINUTE);
         snap.frames.clear();
         snap.issues.insert(id, "private-driver-label");
@@ -195,5 +199,14 @@ mod tests {
         assert_eq!(events[11].suppressed, 13);
         assert_eq!(events[11].reading.interruptions, 11);
         assert_eq!(events[11].reading.recoveries, 10);
+        assert!(events[0].reading.content.is_none());
+        assert!(events[1].reading.content.unwrap().near_black);
+        assert_eq!(events[9].reading.content.unwrap().changes, 1);
+        assert!(!events[9].reading.content.unwrap().near_black);
+        assert_eq!(events[11].reading.content.unwrap().changes, 1);
+        assert!(events[11].description().contains("取样变化 1 次"));
+        let mut invalid = serde_json::json!(events[9]);
+        invalid["reading"]["content"]["grid"] = serde_json::json!("private");
+        assert!(serde_json::from_value::<Event>(invalid).is_err());
     }
 }

@@ -17,10 +17,10 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                 let hdc = BeginPaint(hwnd, &mut ps);
                 let mut area = RECT::default();
                 let _ = GetClientRect(hwnd, &mut area);
-                let colour = if GetWindowLongPtrW(hwnd, GWLP_USERDATA) == 0 {
-                    0x2020dc
-                } else {
-                    0x28dc28
+                let colour = match GetWindowLongPtrW(hwnd, GWLP_USERDATA) {
+                    0 => 0x2020dc,
+                    2 => 0,
+                    _ => 0x28dc28,
                 };
                 let brush = CreateSolidBrush(COLORREF(colour));
                 FillRect(hdc, &area, brush);
@@ -44,8 +44,13 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                         );
                         let _ = InvalidateRect(Some(hwnd), None, true);
                     }
-                    5 | 6 => {
-                        SetWindowLongPtrW(hwnd, GWLP_USERDATA, isize::from(w.0 == 5));
+                    5..=7 => {
+                        let colour = match w.0 {
+                            5 => 1,
+                            7 => 2,
+                            _ => 0,
+                        };
+                        SetWindowLongPtrW(hwnd, GWLP_USERDATA, colour);
                         let _ = InvalidateRect(Some(hwnd), None, true);
                     }
                     2 => {

@@ -42,6 +42,8 @@ Open [批量换图…](image-replacement.md), choose the affected layers and sli
 
 ## Diagnose a black or still picture
 
+Check [source content](native-capture.md#check-an-input-under-the-overlays) before a take. Compare new frame counts with changes in the underlying picture. Hold a black test window under a visible overlay, restore its colour and check the longest near-black interval in session history.
+
 Enable [picture alerts](picture-watch.md) on a single output while publishing landscape and portrait. If an overlay masks a black source, compare the full programme with the clean recording. Acknowledge one alert, take a moving scene and inspect the recovery times in session history.
 
 ## Keep the healthy picture on air
