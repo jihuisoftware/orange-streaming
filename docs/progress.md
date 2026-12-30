@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Studio viewport and Mac encoder timing (0.2.184 development preview)
+
+[Source bfc5b20](https://github.com/jihuisoftware/orange-streaming/commit/bfc5b2046abd64b43c2af161032e446af3136103) · [Studio layout](scene-studio.md#small-windows-and-wrapped-controls) · [Timer groups](native-playlists.md#session-and-recording-deadlines) · [Windows measurements](evidence/windows-0.2.184-adaptive-preview.json)
+
+- Reproduced the [Mac layout failure](https://github.com/jihuisoftware/orange-streaming/actions/runs/52660641803/job/162972488670) in a Windows fixture with the same capture notice. At 720 × 480 the preview extended 15 points below its clip. After measuring the actual viewport it ended 3 points above the edge. Both notice settings passed six resize steps each.
+- Separated four local timer cases from three requiring FFmpeg. Both groups passed with the packaged Windows worker. The four playlist receiver cases returned all nine measurements. Windows passed 1,174 workspace tests and 15 Node tests. Strict Clippy passed on Windows and for both Mac targets.
+- [Apple encoder changes](parallel-encoding.md#apple-encoder-timing) align reported AAC priming to complete packets and request immediate video delivery. The skipped-frame and decoded audio assertions remain unchanged. The previous job's annotations identified failing lines but gave no timing values. New failure diagnostics report bounded numeric measurements. The [new native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52671022496) was pending at report time. Mac playback, Intel disk-image isolation, physical devices and installation remain open.
+
 ## 2026-12-30 · Live playlist timing (0.2.184 development preview)
 
 [Source a4fd6de](https://github.com/jihuisoftware/orange-streaming/commit/a4fd6def81c1c8838335f56abd43547b288b353d) · [Operator guide](live-hold-timing.md) · [Windows measurements](evidence/windows-0.2.184-hold-timing.json)

@@ -1,0 +1,481 @@
+{
+  "schema": 1,
+  "version": "0.2.184",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "bfc5b2046abd64b43c2af161032e446af3136103",
+  "portable": "target/portable-0.2.184-adaptive-preview",
+  "build": "Unsigned Windows development preview. Existing beta installer unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "951b26769f15847208130cb1a045932edfa7c30fea138456f61a1a31f391600a",
+    "orange-avatar-worker.exe": "3068b0abf9dabdb6b7ca95c47091656a2879af80309445c6e578ff85d0b68e67",
+    "orange-streaming.exe": "8ec53924b6b95146618530c694295823e036352b8594978e88539db6c7e7ba4b",
+    "orange-team-server.exe": "2dcc48666161248d625f9c456fd7322cdeeed3a3d1e58769f6d095b1939c75b9",
+    "portable.json": "3d2b30cdb63dee9c9507107495f1ce928394d7046e1c43360fe6c6f0b1d6e3c9",
+    "studio.md": "11bceaedaab18e7ed3ce97fc798ac1285e13a15d8d6d9a97d8579a9b8896ee6c"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52671022496",
+    "status_at_check": "pending"
+  },
+  "scope": "Windows layout fixtures, deterministic priming arithmetic, packaged Windows worker and local receivers. Mac runtime, installation, physical devices, platform accounts and endurance remain open.",
+  "baseline": {
+    "revision": "5ce6d0a14c632adf420235886ad853c56eaf844f",
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52660641803/job/162972488670",
+    "findings": [
+      "Compact canvas clipped with the Mac notice. Reproduced in the Windows layout fixture before the change.",
+      "The original Mac timer step ran two recording receiver cases before FFmpeg discovery. The first receiver helper required a missing environment variable.",
+      "Skipped frame and decoded AAC boundary assertions failed. Public source annotations identify the lines. Exact values and causes were unavailable.",
+      "A separate Intel Mac disk-image recording check was marked failed during run 185. This change does not establish its cause or clear that check."
+    ]
+  },
+  "layout": {
+    "method": "Run cargo test --locked --bin orange-streaming -- dock_resize --nocapture. Exercise both capture notice settings, including repeat resize. Bounds are in logical points.",
+    "before": {
+      "size": [
+        720,
+        480
+      ],
+      "notice": true,
+      "image_y": [
+        365,
+        490
+      ],
+      "clip_y": [
+        129,
+        475
+      ]
+    },
+    "after": [
+      {
+        "size": [
+          1120,
+          740
+        ],
+        "notice": true,
+        "image_y": [
+          261,
+          631.1
+        ],
+        "clip_y": [
+          105,
+          735
+        ]
+      },
+      {
+        "size": [
+          720,
+          530
+        ],
+        "notice": true,
+        "image_y": [
+          365,
+          522
+        ],
+        "clip_y": [
+          129,
+          525
+        ]
+      },
+      {
+        "size": [
+          720,
+          480
+        ],
+        "notice": true,
+        "image_y": [
+          365,
+          472
+        ],
+        "clip_y": [
+          129,
+          475
+        ]
+      },
+      {
+        "size": [
+          920,
+          630
+        ],
+        "notice": true,
+        "image_y": [
+          283,
+          574.4
+        ],
+        "clip_y": [
+          105,
+          625
+        ]
+      },
+      {
+        "size": [
+          1600,
+          900
+        ],
+        "notice": true,
+        "image_y": [
+          261,
+          702.6
+        ],
+        "clip_y": [
+          105,
+          895
+        ]
+      },
+      {
+        "size": [
+          1120,
+          740
+        ],
+        "notice": true,
+        "image_y": [
+          261,
+          664.9
+        ],
+        "clip_y": [
+          105,
+          735
+        ]
+      },
+      {
+        "size": [
+          1120,
+          740
+        ],
+        "notice": false,
+        "image_y": [
+          243,
+          613.1
+        ],
+        "clip_y": [
+          87,
+          735
+        ]
+      },
+      {
+        "size": [
+          720,
+          530
+        ],
+        "notice": false,
+        "image_y": [
+          347,
+          522
+        ],
+        "clip_y": [
+          111,
+          525
+        ]
+      },
+      {
+        "size": [
+          720,
+          480
+        ],
+        "notice": false,
+        "image_y": [
+          347,
+          472
+        ],
+        "clip_y": [
+          111,
+          475
+        ]
+      },
+      {
+        "size": [
+          920,
+          630
+        ],
+        "notice": false,
+        "image_y": [
+          265,
+          556.4
+        ],
+        "clip_y": [
+          87,
+          625
+        ]
+      },
+      {
+        "size": [
+          1600,
+          900
+        ],
+        "notice": false,
+        "image_y": [
+          243,
+          684.6
+        ],
+        "clip_y": [
+          87,
+          895
+        ]
+      },
+      {
+        "size": [
+          1120,
+          740
+        ],
+        "notice": false,
+        "image_y": [
+          243,
+          646.9
+        ],
+        "clip_y": [
+          87,
+          735
+        ]
+      }
+    ]
+  },
+  "priming": {
+    "method": "Simulate marked samples and encoder delay. Verify that discarded packets contain padding only, every programme sample survives in sequence and only the last access unit needs zero fill.",
+    "input_blocks": [
+      1600,
+      1920
+    ],
+    "tested_leading_samples": [
+      0,
+      1,
+      64,
+      1023,
+      1024,
+      1025,
+      2048,
+      2112,
+      4096
+    ],
+    "core_audio_executed": false,
+    "video_toolbox_executed": false
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1174,
+      "failed": 0,
+      "ignored": 391,
+      "threads": 2
+    },
+    "node": 15,
+    "documentation_paths": 146,
+    "format_checked": true,
+    "recording_only": {
+      "version": "0.2.184",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10112,
+      "mean_fps": 24.99,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    },
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for capture, programme, sessions, desktop and media worker"
+    ]
+  },
+  "timer_groups": {
+    "local": {
+      "without_ffmpeg_bin": true,
+      "passed": 4,
+      "idle_end_ms": 3002,
+      "operator_cancel_continued_ms": 3265,
+      "reattached_end_ms": 6009,
+      "paused_end_ms": 6002
+    },
+    "receivers": {
+      "passed": 3,
+      "unattended_end_ms": 6004,
+      "recording_deadline": {
+        "connections_preserved": true,
+        "detached": true,
+        "elapsed_ms": 4001,
+        "end_timer_preserved": true,
+        "local": {
+          "audio_end_ms": 6251,
+          "audio_packets": 293,
+          "frames": 156,
+          "video_end_ms": 6240
+        },
+        "streams": [
+          {
+            "audio_end_ms": 7850,
+            "audio_packets": 368,
+            "frames": 196,
+            "video_end_ms": 7840
+          },
+          {
+            "audio_end_ms": 7850,
+            "audio_packets": 368,
+            "frames": 196,
+            "video_end_ms": 7840
+          }
+        ]
+      },
+      "late_publisher": {
+        "files": 0,
+        "published_after_expiry": true,
+        "receiver": {
+          "audio_end_ms": 3498,
+          "audio_packets": 164,
+          "frames": 87,
+          "video_end_ms": 3480
+        },
+        "version": "0.2.184"
+      }
+    }
+  },
+  "playlist_receivers": {
+    "tests": 4,
+    "measurements": 9,
+    "peak_start_delay_ms": 34,
+    "endings": [
+      {
+        "fps": 25,
+        "recording_only": false,
+        "stop": 316800,
+        "second": 222720,
+        "outputs": [
+          {
+            "audio_samples": 317440,
+            "frames": 165,
+            "tone_last": 315057,
+            "tone_start": 222715
+          },
+          {
+            "audio_samples": 317440,
+            "frames": 165,
+            "tone_last": 315057,
+            "tone_start": 222715
+          },
+          {
+            "audio_samples": 317440,
+            "frames": 165,
+            "tone_last": 315057,
+            "tone_start": 222715
+          }
+        ]
+      },
+      {
+        "fps": 30,
+        "recording_only": false,
+        "stop": 315200,
+        "second": 222400,
+        "outputs": [
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315019,
+            "tone_start": 222394
+          },
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315019,
+            "tone_start": 222394
+          },
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315019,
+            "tone_start": 222394
+          }
+        ]
+      },
+      {
+        "fps": 30,
+        "recording_only": true,
+        "stop": 315200,
+        "second": 222400,
+        "outputs": [
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "silent_peak": 0
+          },
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "silent_peak": 0
+          },
+          {
+            "audio_samples": 315392,
+            "frames": 197,
+            "tone_last": 315018,
+            "tone_start": 222394
+          }
+        ]
+      }
+    ],
+    "takes": [
+      {
+        "case": "Operator hold",
+        "fps": 25,
+        "trigger_delay_ms": 11,
+        "same_connections": true,
+        "frames": [
+          404,
+          404,
+          404
+        ]
+      },
+      {
+        "case": "Operator hold",
+        "fps": 30,
+        "trigger_delay_ms": 13,
+        "same_connections": true,
+        "frames": [
+          479,
+          479,
+          479
+        ]
+      },
+      {
+        "case": "Retimed list",
+        "fps": 25,
+        "trigger_delay_ms": 34,
+        "same_connections": true,
+        "frames": [
+          455,
+          455,
+          455
+        ]
+      },
+      {
+        "case": "Retimed list",
+        "fps": 30,
+        "trigger_delay_ms": 10,
+        "same_connections": true,
+        "frames": [
+          552,
+          552,
+          552
+        ]
+      },
+      {
+        "case": "Timed list",
+        "fps": 25,
+        "trigger_delay_ms": 4,
+        "same_connections": true,
+        "frames": [
+          311,
+          311,
+          311
+        ]
+      },
+      {
+        "case": "Timed list",
+        "fps": 30,
+        "trigger_delay_ms": 0,
+        "same_connections": true,
+        "frames": [
+          393,
+          393,
+          393
+        ]
+      }
+    ],
+    "trim_ms": 1923
+  }
+}
