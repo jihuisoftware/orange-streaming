@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Move and fade live layers together (0.2.185 development preview)
+
+[Source dc5bee1](https://github.com/jihuisoftware/orange-streaming/commit/dc5bee1c280701749fc470041dc9dfccb8ad5a50) · [Operator guide](live-placement.md#move-and-fade-on-the-same-frame) · [Windows results](evidence/windows-0.2.185-linked-placement.json)
+
+- Use **现场布局** in the studio or a Windows scene room to review positions and **同步强度** together. One confirmation starts both changes at the same programme sample. Undo restores both after reconnecting. An independent fade made later keeps its new target when the layout is undone.
+- The packaged worker drove two local RTMP receivers and a clean recording at 25 and 30 fps. Across 615 decoded frames, 17,633 geometry and colour checks found a maximum channel error of 3. The tests covered interrupted movement, immediate changes, masks, continuous audio and stale edits. All three bundled presenters (2D, GLB and VRM) kept the same renderer and connection.
+- Windows passed 1,184 workspace tests with 403 ignored by default. Ten additional desktop and worker tests passed. The portable recording check measured 25.02 fps over 10.112 seconds. Formatting and strict Clippy passed for the Windows workspace, with cross-target Clippy for both Mac architectures on the affected crates.
+- Run `target/portable-0.2.185-move-fade/orange-streaming.exe` for this unsigned preview. The beta installer is unchanged. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52681747747) was pending at report time. Physical capture, platform accounts, endurance, installer upgrades and native Mac acceptance remain open.
+
 ## 2026-12-30 · Verify a queued broadcast (0.2.185 development preview)
 
 [Source 8e31e2e](https://github.com/jihuisoftware/orange-streaming/commit/8e31e2e9ad85814abdfcee4f7c10159d49c73f0b) · [Calendar instructions](booking-checks.md#recheck-a-queued-show) · [PostgreSQL and playout results](evidence/windows-0.2.185-queued-show-check.json)

@@ -1,0 +1,440 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "version": "0.2.185",
+  "revision": "dc5bee1c280701749fc470041dc9dfccb8ad5a50",
+  "portable": "target/portable-0.2.185-move-fade",
+  "build": "Unsigned development preview. Existing beta MSI and node archive unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "6d218c887c19ee489ab483e124ea79a9e9b7c6c6df19f26de0c964318a7d899e",
+    "orange-avatar-worker.exe": "0a56f89856d9a0787955df95d73c9e9533d5784cff9ebd2cecdfb9d55c5abf49",
+    "orange-streaming.exe": "b320615e47935b67a7a4e5c9652bff2048a691efb855bb83f6746994d821f1d7",
+    "orange-team-server.exe": "71ff15d611ff2665fdfd3bbbfaf426825607f45b48ddeb507477f4925065d429",
+    "portable.json": "700d6d9c1f13995ce39cd13269f619e078e25717ba0a854127d8dfa4cdaa4cc8",
+    "studio.md": "c54d63fa97bf9d446bbdbb06dac1b687fedf08f86f51a2c32da1fcc2da786c3a"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52681747747",
+    "status_at_check": "pending",
+    "conclusion_at_check": null
+  },
+  "scope": "Synthetic scenes, local receivers and bundled presenters only. Physical capture, platform accounts, long broadcasts, installer upgrades and native macOS acceptance remain pending.",
+  "method": [
+    "Test the staged revision in an isolated source directory without local changes to unrelated features.",
+    "Drive the studio and room controls with the packaged worker. Check review, cancellation, reconnect and undo.",
+    "Decode both local RTMP outputs and the clean recording. Compare movement and opacity by programme sample. Check masks, audio and the paired event timestamps.",
+    "Exercise both presenter canvases with 2D, GLB and VRM assets. Repeat independent placement and fade regressions."
+  ],
+  "output": [
+    {
+      "events": 3,
+      "fade_events": 3,
+      "fps": 25,
+      "history_redacted": true,
+      "outputs": [
+        {
+          "audio_packets": 175,
+          "checks": 2674,
+          "clean": false,
+          "frames": 93,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "phases": [
+            14,
+            10,
+            26,
+            15,
+            14,
+            14
+          ],
+          "portrait": false
+        },
+        {
+          "audio_packets": 175,
+          "checks": 2666,
+          "clean": false,
+          "frames": 93,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "phases": [
+            14,
+            10,
+            26,
+            15,
+            14,
+            14
+          ],
+          "portrait": true
+        },
+        {
+          "audio_packets": 175,
+          "checks": 2666,
+          "clean": true,
+          "frames": 93,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "phases": [
+            14,
+            10,
+            26,
+            15,
+            14,
+            14
+          ],
+          "portrait": true
+        }
+      ],
+      "same_connections": true,
+      "samples_48k": [
+        26880,
+        46080,
+        96000,
+        124800,
+        151680
+      ],
+      "studio": true
+    },
+    {
+      "events": 3,
+      "fade_events": 3,
+      "fps": 30,
+      "history_redacted": true,
+      "outputs": [
+        {
+          "audio_packets": 175,
+          "checks": 3212,
+          "clean": false,
+          "frames": 112,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "phases": [
+            17,
+            12,
+            31,
+            19,
+            17,
+            16
+          ],
+          "portrait": false
+        },
+        {
+          "audio_packets": 175,
+          "checks": 3203,
+          "clean": false,
+          "frames": 112,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "phases": [
+            17,
+            12,
+            31,
+            19,
+            17,
+            16
+          ],
+          "portrait": true
+        },
+        {
+          "audio_packets": 175,
+          "checks": 3212,
+          "clean": true,
+          "frames": 112,
+          "max_rgb_error": 3,
+          "min_audio_peak": 4106,
+          "phases": [
+            17,
+            12,
+            31,
+            19,
+            17,
+            16
+          ],
+          "portrait": false
+        }
+      ],
+      "same_connections": true,
+      "samples_48k": [
+        27200,
+        46400,
+        96000,
+        126400,
+        153600
+      ],
+      "studio": false
+    }
+  ],
+  "presenters": [
+    {
+      "asset": "orange-duck",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          11,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": true,
+        "visible_min_pixels": 443,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          11,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": false,
+        "visible_min_pixels": 717,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        92160
+      ]
+    },
+    {
+      "asset": "studio-fox",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          10,
+          11
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": true,
+        "visible_min_pixels": 367,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          10,
+          11
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": false,
+        "visible_min_pixels": 570,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        90240
+      ]
+    },
+    {
+      "asset": "seed-san",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 42,
+        "frames": 62,
+        "portrait": true,
+        "visible_min_pixels": 761,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 42,
+        "frames": 62,
+        "portrait": false,
+        "visible_min_pixels": 1178,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        90240
+      ]
+    }
+  ],
+  "studio": {
+    "cancelled_review_excluded": true,
+    "decoded": true,
+    "draft_preserved": true,
+    "events": [
+      {
+        "applied": true,
+        "changes": [
+          {
+            "canvas": "landscape",
+            "goal": {
+              "bounds": {
+                "h": 300,
+                "w": 300,
+                "x": 650,
+                "y": 650
+              },
+              "mode": "fixed"
+            },
+            "layer": 1
+          }
+        ],
+        "duration_ms": 300,
+        "revision": 1,
+        "sample_48k": 55680,
+        "version": 0
+      },
+      {
+        "applied": true,
+        "changes": [
+          {
+            "canvas": "landscape",
+            "goal": {
+              "mode": "authored"
+            },
+            "layer": 1
+          }
+        ],
+        "duration_ms": 0,
+        "revision": 2,
+        "sample_48k": 122880,
+        "version": 0
+      }
+    ],
+    "frames": 97,
+    "levels": [
+      {
+        "applied": true,
+        "changes": [
+          {
+            "landscape": 50,
+            "layer": 1
+          }
+        ],
+        "fade_ms": 300,
+        "revision": 1,
+        "sample_48k": 55680,
+        "version": 0
+      },
+      {
+        "applied": true,
+        "changes": [
+          {
+            "landscape": 100,
+            "layer": 1
+          }
+        ],
+        "fade_ms": 0,
+        "revision": 2,
+        "sample_48k": 122880,
+        "version": 0
+      }
+    ],
+    "moved_red": 107,
+    "reattached": true
+  },
+  "room": {
+    "confirmed": 2,
+    "connections_kept": true,
+    "first_left": [
+      50,
+      650
+    ],
+    "linked": true,
+    "lost": 0,
+    "restored": true,
+    "sealed": true
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1184,
+      "failed": 0,
+      "ignored": 403,
+      "threads": 2
+    },
+    "worker_groups": [
+      {
+        "cases": [
+          "linked_placement_matches_opacity_and_bounds_on_every_decoded_frame"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "linked_placement_moves_and_crossfades_presenter_views"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "linked_placement_review_and_undo_restore_brightness_after_handoff"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "room_linked_placement_reviews_two_fades_and_both_targets"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "live_placement_batch_matches_masked_frames_and_clean_audio"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "moves_presenter_between_sides_on_both_canvases_without_a_restart",
+          "hides_one_presenter_view_while_the_other_keeps_running"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "on_air_layout_confirm_cancel_and_undo_survive_reconnection",
+          "room_placement_stays_local_until_review_and_resets_both_targets",
+          "layer_mix_panel_applies_only_on_confirmation_and_reverses_after_background_handoff"
+        ],
+        "passed": 3
+      }
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "documentation_paths": 156,
+    "recording_only": {
+      "version": "0.2.185",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10112,
+      "mean_fps": 25.02,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}
