@@ -7,11 +7,14 @@ use orange_program::scene::{
     motion::Clock,
 };
 
+mod memory;
+
 const CHANGED: &str = "placement changed";
 
 #[derive(Default)]
 pub(super) struct Bank {
     revision: u64,
+    memories: orange_program::scene::live_layers::placement::memory::Bank,
     pub(super) queued: Option<Edit>,
     active: BTreeMap<(u32, Canvas), Move>,
     previous: Vec<Change>,
@@ -84,13 +87,16 @@ impl Switcher {
     }
 
     pub(crate) fn place_layers(&self, edit: Edit, gate: u64) -> Result<u64, &'static str> {
+        self.queue_placement(&mut self.state.lock().unwrap(), edit, gate)
+    }
+
+    fn queue_placement(&self, s: &mut State, edit: Edit, gate: u64) -> Result<u64, &'static str> {
         if !valid(&edit.changes, edit.duration_ms)
             || (!edit.levels.is_empty() && !super::valid_batch(&edit.levels, edit.duration_ms))
         {
             return Err("invalid placement");
         }
-        let mut s = self.state.lock().unwrap();
-        if !Self::can_adjust(&s, edit.version, edit.gate, Some(gate))
+        if !Self::can_adjust(s, edit.version, edit.gate, Some(gate))
             || s.levels.pending()
             || s.levels.revision != edit.mix_revision
             || s.levels.placement.revision != edit.revision
@@ -105,7 +111,7 @@ impl Switcher {
                 .find(|l| l.id == change.layer)
                 .ok_or(CHANGED)?;
             if Source::for_layer(layer).is_none()
-                || self.level(&s, layer, change.canvas).is_none()
+                || self.level(s, layer, change.canvas).is_none()
                 || s.levels.placement.target(change.layer, change.canvas) == change.goal
             {
                 return Err(CHANGED);
@@ -115,7 +121,7 @@ impl Switcher {
         // lock. No rejected command can consume either revision.
         let revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
         if !edit.levels.is_empty() {
-            self.validate_levels(&s, &edit.levels)?;
+            self.validate_levels(s, &edit.levels)?;
             s.levels.revision = edit.mix_revision.checked_add(1).ok_or(CHANGED)?;
         }
         let bank = &mut s.levels.placement;

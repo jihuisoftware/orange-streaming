@@ -8,17 +8,29 @@ use orange_program::scene::{
 #[test]
 #[ignore = "packaged worker and disposable studio profile"]
 fn on_air_layout_confirm_cancel_and_undo_survive_reconnection() {
-    studio(false)
+    studio(false, false)
 }
 
 #[test]
 #[ignore = "packaged studio, isolated room and local MP4"]
 fn linked_placement_review_and_undo_restore_brightness_after_handoff() {
-    studio(true)
+    studio(true, false)
 }
 
-fn studio(linked: bool) {
-    let (dir, _, mut p) = prepare(if linked { "place-fade-ui" } else { "place-ui" });
+#[test]
+#[ignore = "packaged studio with a temporary profile and recording"]
+fn layout_memory_recall_after_handoff_matches_the_recording() {
+    studio(true, true)
+}
+
+fn studio(linked: bool, memory: bool) {
+    let (dir, _, mut p) = prepare(if memory {
+        "layout-memory-ui"
+    } else if linked {
+        "place-fade-ui"
+    } else {
+        "place-ui"
+    });
     let _cleanup = background::Cleanup;
     let mut deck = Deck::default();
     let mut scene = Scene::new(1, "private-live-layout".into());
@@ -57,6 +69,20 @@ fn studio(linked: bool) {
         click(&mut p, &mut editor, label);
     }
     check(&p, 0, Rect::FULL);
+    if memory {
+        for label in ["本次出场的布局记忆", "保存布局 A…", "取消记忆操作"] {
+            click(&mut p, &mut editor, label);
+        }
+        assert_eq!(
+            run(&p).state().snapshot["scene"]["layout_memory"]["revision"],
+            0
+        );
+        for label in ["保存布局 A…", "确认保存布局 A"] {
+            click(&mut p, &mut editor, label);
+        }
+        wait(run(&p), |s| s["scene"]["layout_memory"]["revision"] == 1);
+        check(&p, 0, Rect::FULL);
+    }
     if linked {
         click(&mut p, &mut editor, "降到一半");
     }
@@ -85,20 +111,55 @@ fn studio(linked: bool) {
     let mut p = background::reopen(&mut editor);
     p.open = true;
     check(&p, 1, target);
-    for label in [
-        "现场布局",
-        "撤回上次布局",
-        "立即到位",
-        "核对布局调整…",
-        "确认调整播出布局",
-    ] {
-        click(&mut p, &mut editor, label);
+    if memory {
+        for label in [
+            "现场布局",
+            "本次出场的布局记忆",
+            "保存布局 B…",
+            "确认保存布局 B",
+        ] {
+            click(&mut p, &mut editor, label);
+        }
+        wait(run(&p), |s| s["scene"]["layout_memory"]["revision"] == 2);
+        for label in ["立即到位", "调用布局 A…", "取消记忆操作", "调用布局 A…"]
+        {
+            click(&mut p, &mut editor, label);
+        }
+        check(&p, 1, target);
+        click(&mut p, &mut editor, "确认调用布局 A");
+    } else {
+        for label in [
+            "现场布局",
+            "撤回上次布局",
+            "立即到位",
+            "核对布局调整…",
+            "确认调整播出布局",
+        ] {
+            click(&mut p, &mut editor, label);
+        }
     }
     check(&p, 2, Rect::FULL);
     assert_eq!(
         run(&p).state().snapshot["scene"]["layer_mix"]["rows"][0]["landscape"]["target"],
         100
     );
+    if memory {
+        thread::sleep(Duration::from_millis(680));
+        for label in [
+            "本次出场的布局记忆",
+            "600 ms",
+            "调用布局 B…",
+            "确认调用布局 B",
+        ] {
+            click(&mut p, &mut editor, label);
+        }
+        check(&p, 3, target);
+        assert_eq!(
+            run(&p).state().snapshot["scene"]["layer_mix"]["rows"][0]["landscape"]["target"],
+            50
+        );
+        assert_eq!(editor.ready().unwrap(), &scene);
+    }
     thread::sleep(Duration::from_millis(950));
     stop(&mut p);
     let mut data = Vec::new();
@@ -113,7 +174,8 @@ fn studio(linked: bool) {
                 .map(|e| serde_json::from_value::<Position>(e.clone()).unwrap())
         })
         .collect::<Vec<_>>();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), if memory { 3 } else { 2 });
+    assert!(!raw.contains("layout_memory"));
     let levels = raw
         .lines()
         .filter_map(|l| {
@@ -123,7 +185,7 @@ fn studio(linked: bool) {
                 .cloned()
         })
         .collect::<Vec<_>>();
-    assert_eq!(levels.len(), if linked { 2 } else { 0 });
+    assert_eq!(levels.len(), if linked { events.len() } else { 0 });
     if linked {
         assert_eq!(levels[0]["changes"][0]["landscape"], 50);
         assert_eq!(levels[1]["changes"][0]["landscape"], 100);
@@ -156,9 +218,16 @@ fn studio(linked: bool) {
         assert!(moved_red > 160);
     }
     assert!(colour(events[1].sample_48k + 24000, 40, 20) > 160);
+    if memory {
+        assert_eq!(events[2].duration_ms, 600);
+        assert_eq!(levels[2]["changes"][0]["landscape"], 50);
+        let at = events[2].sample_48k + 38400;
+        assert!(colour(at, 40, 20) < 40);
+        assert!((93..=124).contains(&colour(at, 250, 140)));
+    }
     eprintln!(
         "Placement desk evidence {}",
-        json!({"events":events,"levels":levels,"moved_red":moved_red,"frames":decoded.counts[0],
+        json!({"memory":memory,"events":events,"levels":levels,"moved_red":moved_red,"frames":decoded.counts[0],
         "cancelled_review_excluded":true,"draft_preserved":true,"reattached":true,"decoded":true})
     );
 }

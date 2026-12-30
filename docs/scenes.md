@@ -254,6 +254,8 @@ A compatible live presenter can speak an [operator-written answer](team-replies.
 
 Use [a single layout review](live-placement.md#move-and-fade-on-the-same-frame) for live position and opacity targets. Check both canvases, the clean recording and the presenter's credit before and after a reversal. Moving or fading a layer leaves the capture and audio routes running.
 
+[Layout memories](layout-memories.md) store up to four complete sets of targets per active scene visit. The worker keeps them across desktop handoffs. A confirmed recall schedules only the changed views on the programme clock. A new visit starts empty.
+
 ## Live placement on both canvases
 
 [Move and resize on-air layers](live-placement.md) without reloading the active scene. Each scene visit keeps its own targets, previous targets and revision. The compositor remaps source masks when bounds change. Restoring a layout samples the original keyframes on the running clock. The scene file and bound device are unchanged.

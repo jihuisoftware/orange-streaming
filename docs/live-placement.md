@@ -2,6 +2,8 @@
 
 Use **现场布局** in the independent studio or in a Windows room running a local scene. This control changes live pictures without restarting the source, reloading the scene or changing audio sends. A recording-only session works. External RTMP relay, full-screen avatars outside a scene and supervised team shows do not use this panel.
 
+To switch repeatedly between two shots without leaving the scene, [save up to four layouts](layout-memories.md). One recall can restore positions and strength on both canvases.
+
 ## Try a product close-up
 
 1. Prepare a scene with a background, a product photo and a presenter or camera. Leave the layers you want to move unlocked. Start a recording with the intended canvas. To see both controls, run a session with both canvases in use.

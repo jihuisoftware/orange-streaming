@@ -130,6 +130,9 @@ enum Command {
     MediaFade {
         edit: orange_program::mix::media_fade::Edit,
     },
+    LayoutMemory {
+        edit: orange_program::scene::live_layers::placement::memory::Request,
+    },
     PlaceLayers {
         edit: orange_program::scene::live_layers::placement::Edit,
     },
@@ -667,6 +670,7 @@ fn control(
             | Command::PresenterGesture { .. }
             | Command::MixMemory { .. }
             | Command::MediaFade { .. }
+            | Command::LayoutMemory { .. }
             | Command::PlaceLayers { .. }
             | Command::LayerMix { .. }
             | Command::MediaCue { .. }
@@ -828,6 +832,19 @@ fn control(
                 .and_then(|permit| room.mixer.request_fade(edit, permit.revision()));
             match result {
                 Ok(revision) => serde_json::json!({"media_fade_revision":revision}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::LayoutMemory { edit } => {
+            let result = room
+                .scenes
+                .as_ref()
+                .filter(|_| room.local_standby && room.config.session.is_some() && !*stop.borrow())
+                .zip(standby_permit.as_ref())
+                .ok_or("placement unavailable")
+                .and_then(|(s, p)| s.layout_memory(edit, p.revision()));
+            match result {
+                Ok(revision) => serde_json::json!({"layout_memory_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
             }
         }

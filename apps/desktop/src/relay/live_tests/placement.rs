@@ -5,19 +5,27 @@ use orange_program::scene::Input;
 #[test]
 #[ignore = "packaged Windows room worker, generated scene and private recording"]
 fn room_placement_stays_local_until_review_and_resets_both_targets() {
-    exercise(false)
+    exercise(false, false)
 }
 
 #[test]
 #[ignore = "packaged room, isolated profile, local video and two loopback receivers"]
 fn room_linked_placement_reviews_two_fades_and_both_targets() {
-    exercise(true)
+    exercise(true, false)
 }
 
-fn exercise(linked: bool) {
+#[test]
+#[ignore = "local Windows scene with two receivers and disposable storage"]
+fn room_layout_memory_restores_both_canvases_without_reconnecting() {
+    exercise(true, true)
+}
+
+fn exercise(linked: bool, memory: bool) {
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(home, path("LOCALAPPDATA"));
-    let dir = home.join(if linked {
+    let dir = home.join(if memory {
+        "room-memory"
+    } else if linked {
         "room-place-fade"
     } else {
         "room-placement"
@@ -62,11 +70,20 @@ fn exercise(linked: bool) {
             (frame, edit)
         });
         if let Some(edit) = action {
-            assert_eq!(label, "确认调整播出布局");
+            assert!(matches!(
+                label,
+                "确认调整播出布局" | "确认保存布局 A" | "确认调用布局 A" | "确认清除布局 A"
+            ));
             run.send(Action::PlaceLayers(edit)).unwrap();
         }
     };
     press("现场布局");
+    if memory {
+        for label in ["本次出场的布局记忆", "保存布局 A…", "确认保存布局 A"] {
+            press(label);
+        }
+        run.wait(|s| s.scene["layout_memory"]["revision"] == 1);
+    }
     press("左上角");
     if linked {
         press("淡出隐藏");
@@ -91,16 +108,28 @@ fn exercise(linked: bool) {
         assert_eq!(levels["landscape"]["current"], 0);
         assert_eq!(levels["portrait"]["current"], 5000);
     }
-    for label in [
-        if linked {
-            "撤回上次布局"
-        } else {
-            "全部跟随原布局"
-        },
-        "核对布局调整…",
-        "确认调整播出布局",
-    ] {
-        press(label);
+    if memory {
+        for label in [
+            "本次出场的布局记忆",
+            "覆盖布局 A…",
+            "取消记忆操作",
+            "调用布局 A…",
+            "确认调用布局 A",
+        ] {
+            press(label);
+        }
+    } else {
+        for label in [
+            if linked {
+                "撤回上次布局"
+            } else {
+                "全部跟随原布局"
+            },
+            "核对布局调整…",
+            "确认调整播出布局",
+        ] {
+            press(label);
+        }
     }
     let restored = run.wait(|s| {
         s.scene["placement"]["last"]["revision"] == 2
@@ -121,6 +150,14 @@ fn exercise(linked: bool) {
                 10000
             );
         }
+    }
+    if memory {
+        for label in ["本次出场的布局记忆", "清除布局 A…", "确认清除布局 A"] {
+            press(label);
+        }
+        let cleared = run.wait(|s| s.scene["layout_memory"]["revision"] == 2);
+        assert!(cleared.scene["layout_memory"]["slots"][0].is_null());
+        assert_eq!(cleared.scene["placement"]["revision"], 2);
     }
     for i in 0..2 {
         assert_eq!(
@@ -143,6 +180,6 @@ fn exercise(linked: bool) {
     );
     eprintln!(
         "Placement room evidence {}",
-        json!({"linked":linked,"confirmed":2,"first_left":[50,650],"connections_kept":true,"restored":true,"sealed":true,"lost":log.lost})
+        json!({"memory":memory,"linked":linked,"confirmed":2,"first_left":[50,650],"connections_kept":true,"restored":true,"sealed":true,"lost":log.lost})
     );
 }

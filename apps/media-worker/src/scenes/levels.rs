@@ -88,17 +88,20 @@ impl Switcher {
             && !s.playlist.stopping()
     }
     pub(crate) fn edit_layers(&self, edit: Edit, gate: u64) -> Result<u64, &'static str> {
+        self.queue_levels(&mut self.state.lock().unwrap(), edit, gate)
+    }
+
+    fn queue_levels(&self, s: &mut State, edit: Edit, gate: u64) -> Result<u64, &'static str> {
         if !valid_batch(&edit.changes, edit.fade_ms) {
             return Err("invalid layer mix");
         }
-        let mut s = self.state.lock().unwrap();
-        if !Self::can_adjust(&s, edit.version, edit.gate, Some(gate))
+        if !Self::can_adjust(s, edit.version, edit.gate, Some(gate))
             || s.levels.pending()
             || edit.revision != s.levels.revision
         {
             return Err(CHANGED);
         }
-        self.validate_levels(&s, &edit.changes)?;
+        self.validate_levels(s, &edit.changes)?;
         s.levels.revision = edit.revision.checked_add(1).ok_or(CHANGED)?;
         s.levels.queued = Some(edit);
         Ok(s.levels.revision)

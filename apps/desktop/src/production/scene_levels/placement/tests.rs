@@ -39,6 +39,7 @@ fn draft() -> Draft {
         diagram: Default::default(),
         duration: 600,
         review: None,
+        memory: None,
     }
 }
 
@@ -292,4 +293,90 @@ fn placement_drag_stages_only_on_release_and_escape_aborts() {
         assert!(frame(vec![Event::PointerMoved(end)]).0.is_none());
         assert_eq!(frame(vec![button(end, false)]).0, Some(expected));
     }
+}
+
+#[test]
+fn layout_memory_confirmation_expires_on_slot_replacement_or_lost_capability() {
+    use orange_program::scene::live_layers::{
+        Level, Row,
+        placement::memory::{Action, Bank, Request, Shot},
+    };
+    let level = Level {
+        original: 80,
+        current: 7500,
+        target: 50,
+        remaining_ms: 100,
+    };
+    let mix = super::super::Status {
+        revision: 4,
+        rows: vec![Row {
+            layer: 1,
+            source: Source::Camera,
+            overlay: false,
+            landscape: Some(level),
+            portrait: Some(level),
+        }],
+        ..Default::default()
+    };
+    let mut bank = Bank::default();
+    let current = Shot::capture(&status(), &mix).unwrap();
+    let mut moved = status();
+    moved.views[0].target = Goal::Fixed {
+        bounds: Rect {
+            x: 20,
+            y: 0,
+            w: 980,
+            h: 1000,
+        },
+    };
+    bank.slots[0] = Shot::capture(&moved, &mix);
+    let req = Request {
+        version: 7,
+        gate: 5,
+        revision: 3,
+        mix_revision: 4,
+        memory_revision: 0,
+        slot: 0,
+        operation: Action::Recall { duration_ms: 600 },
+    };
+    let diff = bank.slots[0]
+        .as_ref()
+        .unwrap()
+        .recall(&current, req)
+        .unwrap();
+    assert_eq!(diff.changes.len(), 1);
+    assert!(diff.levels.is_empty());
+    let scene = json!({"version":7,"pending":false,"placement":status(),"layer_mix":mix,"placement_levels":{"version":1},"layout_memory":bank});
+    let ctx = egui::Context::default();
+    let reviewed = |scene: &Value| {
+        let mut d = draft();
+        d.memory = Some(req);
+        let mut panel = Panel {
+            open: true,
+            draft: Some(d),
+        };
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                assert!(
+                    panel
+                        .show(ui, Some("studio"), scene, Some(5), true)
+                        .is_none()
+                )
+            });
+        });
+        panel.draft.and_then(|d| d.memory)
+    };
+    assert_eq!(reviewed(&scene), Some(req));
+    let mut changed = scene.clone();
+    changed["layout_memory"]["revision"] = 1.into();
+    assert!(reviewed(&changed).is_none());
+    for key in ["layout_memory", "placement_levels", "layer_mix"] {
+        let mut old = scene.clone();
+        old[key] = Value::Null;
+        assert!(reviewed(&old).is_none());
+    }
+    let mut mismatched = status();
+    mismatched.views.pop();
+    let partial = Shot::capture(&mismatched, &mix).unwrap();
+    assert!(partial.recall(&current, req).is_none());
 }

@@ -1678,7 +1678,7 @@ impl Panel {
             text_gate,
             !self.ending && !run.stopping(),
         ) {
-            run.send(json!({"command":"place_layers","edit":edit}));
+            run.send(edit.command());
         }
         if let Some(edit) = self.scene_text.show(
             ui,

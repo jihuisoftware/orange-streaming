@@ -1,5 +1,7 @@
 //! Stage position changes without opening devices or mutating the deck.
 mod canvas;
+mod memory;
+pub(crate) use memory::Command;
 #[cfg(test)]
 mod tests;
 use super::{BTreeMap, CANVASES, Canvas, MAX_MS, Target, Value, egui};
@@ -24,6 +26,7 @@ struct Draft {
     diagram: Diagram,
     duration: u16,
     review: Option<Edit>,
+    memory: Option<memory::Request>,
 }
 impl Panel {
     pub(crate) fn show(
@@ -33,7 +36,7 @@ impl Panel {
         scene: &Value,
         gate: Option<u64>,
         enabled: bool,
-    ) -> Option<Edit> {
+    ) -> Option<Command> {
         let (Some(session), Some(version), Some(gate), Ok(status)) = (
             session,
             scene["version"].as_u64(),
@@ -99,18 +102,36 @@ impl Panel {
                 diagram: Default::default(),
                 duration: 300,
                 review: None,
+                memory: None,
             }
         });
         let send = ui
             .push_id(
                 ("on-air-placement", session, version, gate, status.revision),
                 |ui| {
-                    ui.group(|ui| draft.controls(ui, &status, mix.as_ref(), undo_levels))
-                        .inner
+                    ui.group(|ui| {
+                        if draft.review.is_none() {
+                            if let Some(shelf) = memory::Shelf::read(scene, &status, mix.as_ref()) {
+                                if draft.memory.is_some() {
+                                    return shelf.confirm(ui, draft, &status).map(Command::Memory);
+                                }
+                                shelf.show(ui, draft, &status);
+                                if draft.memory.is_some() {
+                                    return None;
+                                }
+                            } else {
+                                draft.memory = None;
+                            }
+                        }
+                        draft
+                            .controls(ui, &status, mix.as_ref(), undo_levels)
+                            .map(Command::Move)
+                    })
+                    .inner
                 },
             )
             .inner;
-        if send.is_some() {
+        if matches!(send, Some(Command::Move(_))) {
             self.draft = None;
         }
         send

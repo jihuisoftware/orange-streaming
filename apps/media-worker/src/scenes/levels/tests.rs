@@ -361,3 +361,250 @@ fn live_placement_is_atomic_scoped_and_reversible_per_canvas() {
     assert_eq!(read(&s), placement::Status::default());
     assert!(s.place_layers(edit, 3).is_err());
 }
+
+#[test]
+fn layout_memory_is_guarded_local_and_resets_on_the_next_visit() {
+    use orange_program::scene::live_layers::placement::memory::{Action, Request};
+    let (s, mut current) = setup();
+    let save = Request {
+        version: 0,
+        gate: 3,
+        revision: 0,
+        mix_revision: 0,
+        memory_revision: 0,
+        slot: 0,
+        operation: Action::Save,
+    };
+    assert!(s.snapshot(false)["layout_memory"].is_null());
+    assert!(s.layout_memory(save, 4).is_err());
+    for bad in [
+        Request { slot: 4, ..save },
+        Request { version: 1, ..save },
+        Request {
+            revision: 1,
+            ..save
+        },
+        Request {
+            mix_revision: 1,
+            ..save
+        },
+        Request {
+            operation: Action::Replace,
+            ..save
+        },
+        Request {
+            operation: Action::Clear,
+            ..save
+        },
+    ] {
+        assert!(s.layout_memory(bad, 3).is_err());
+    }
+    assert_eq!(s.layout_memory(save, 3), Ok(1));
+    assert!(s.layout_memory(save, 3).is_err());
+    let before = s.status()["layout_memory"].clone();
+    assert_eq!(before["slots"][0].as_array().unwrap().len(), 3);
+    assert!(!before.to_string().contains("private"));
+    let recall = Request {
+        memory_revision: 1,
+        operation: Action::Recall { duration_ms: 300 },
+        ..save
+    };
+    assert!(s.layout_memory(recall, 3).is_err());
+    assert!(
+        s.layout_memory(
+            Request {
+                memory_revision: 1,
+                ..save
+            },
+            3
+        )
+        .is_err()
+    );
+    s.edit_layers(command(), 3).unwrap();
+    let recall = Request {
+        mix_revision: 1,
+        ..recall
+    };
+    assert!(s.layout_memory(recall, 3).is_err());
+    s.commit_layers(&mut current, 73920, Some(3));
+    let replace = Request {
+        operation: Action::Replace,
+        ..recall
+    };
+    assert!(
+        s.layout_memory(
+            Request {
+                operation: Action::Recall { duration_ms: 5001 },
+                ..recall
+            },
+            3
+        )
+        .is_err()
+    );
+    assert_eq!(s.layout_memory(recall, 3), Ok(1));
+    assert!(s.layout_memory(replace, 3).is_err());
+    s.commit_layers(&mut current, 75840, Some(3));
+    let levels = status(&s);
+    assert_eq!(levels.revision, 2);
+    assert_eq!(levels.rows[0].portrait.unwrap().target, 100);
+    assert_eq!(levels.rows[1].landscape.unwrap().target, 100);
+    assert_eq!(levels.last.unwrap().fade_ms, 300);
+    assert_eq!(s.status()["placement"]["revision"], 0);
+    assert_eq!(s.status()["layout_memory"], before);
+    let clear = Request {
+        mix_revision: 2,
+        operation: Action::Clear,
+        ..recall
+    };
+    assert_eq!(s.layout_memory(clear, 3), Ok(2));
+    assert!(s.status()["layout_memory"]["slots"][0].is_null());
+    assert_eq!(
+        s.layout_memory(
+            Request {
+                slot: 3,
+                mix_revision: 2,
+                memory_revision: 2,
+                ..save
+            },
+            3
+        ),
+        Ok(3)
+    );
+    let other = Scene::new(3, "Other".into());
+    s.request(0, other.clone(), Transition::default()).unwrap();
+    assert!(s.begin_frame(96000).is_some());
+    s.published(&other, 96000);
+    let fresh = s.status();
+    assert_eq!(fresh["layout_memory"]["revision"], 0);
+    assert!(
+        fresh["layout_memory"]["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(serde_json::Value::is_null)
+    );
+    assert!(s.layout_memory(save, 3).is_err());
+}
+
+#[test]
+fn layout_memory_keeps_motion_targets_and_refuses_a_changed_slot_or_standby() {
+    use orange_program::scene::live_layers::placement::{
+        self, Goal,
+        memory::{Action, Request},
+    };
+    let (s, mut current) = setup();
+    let save = Request {
+        version: 0,
+        gate: 3,
+        revision: 0,
+        mix_revision: 0,
+        memory_revision: 0,
+        slot: 0,
+        operation: Action::Save,
+    };
+    s.layout_memory(save, 3).unwrap();
+    let goal = Goal::Fixed {
+        bounds: Rect {
+            x: 200,
+            y: 100,
+            w: 500,
+            h: 500,
+        },
+    };
+    s.place_layers(
+        placement::Edit {
+            version: 0,
+            gate: 3,
+            revision: 0,
+            mix_revision: 0,
+            duration_ms: 1000,
+            changes: vec![placement::Change {
+                layer: 1,
+                canvas: Canvas::Landscape,
+                goal,
+            }],
+            levels: command().changes,
+        },
+        3,
+    )
+    .unwrap();
+    s.commit_layers(&mut current, 73920, Some(3));
+    s.advance_auto(75840, Some(3), 0);
+    let b = Request {
+        revision: 1,
+        mix_revision: 1,
+        memory_revision: 1,
+        slot: 1,
+        ..save
+    };
+    assert_eq!(s.layout_memory(b, 3), Ok(2));
+    let first = Request {
+        slot: 0,
+        memory_revision: 2,
+        operation: Action::Recall { duration_ms: 0 },
+        ..b
+    };
+    assert_eq!(
+        s.layout_memory(
+            Request {
+                slot: 2,
+                memory_revision: 2,
+                ..b
+            },
+            3
+        ),
+        Ok(3)
+    );
+    assert!(s.layout_memory(first, 3).is_err());
+    let first = Request {
+        memory_revision: 3,
+        ..first
+    };
+    s.layout_memory(first, 3).unwrap();
+    s.commit_layers(&mut current, 77760, None);
+    assert_eq!(s.status()["placement"]["last"]["applied"], false);
+    assert_eq!(s.status()["layer_mix"]["last"]["applied"], false);
+    assert_eq!(status(&s).rows[1].landscape.unwrap().target, 0);
+    s.layout_memory(
+        Request {
+            revision: 2,
+            mix_revision: 2,
+            ..first
+        },
+        3,
+    )
+    .unwrap();
+    s.commit_layers(&mut current, 79680, Some(3));
+    assert_eq!(status(&s).rows[1].landscape.unwrap().target, 100);
+    let second = Request {
+        revision: 3,
+        mix_revision: 3,
+        slot: 1,
+        ..first
+    };
+    let replace = Request {
+        slot: 2,
+        operation: Action::Replace,
+        ..second
+    };
+    assert_eq!(s.layout_memory(replace, 3), Ok(4));
+    assert!(s.layout_memory(second, 3).is_err());
+    s.layout_memory(
+        Request {
+            memory_revision: 4,
+            ..second
+        },
+        3,
+    )
+    .unwrap();
+    s.commit_layers(&mut current, 81600, Some(3));
+    let v = s.status();
+    assert_eq!(v["placement"]["last"]["sample_48k"], 81600);
+    assert_eq!(v["layer_mix"]["last"]["sample_48k"], 81600);
+    assert_eq!(status(&s).rows[1].landscape.unwrap().target, 0);
+    assert_eq!(status(&s).rows[0].portrait.unwrap().target, 50);
+    assert_eq!(
+        v["placement"]["last"]["changes"][0]["goal"],
+        serde_json::json!(goal)
+    );
+}

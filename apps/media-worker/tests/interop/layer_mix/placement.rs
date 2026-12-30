@@ -36,6 +36,10 @@ fn send(addr: &str, rev: u64, ms: u16, restore: bool, linked: bool) -> Placement
     let ack = admin(addr, cmd.clone());
     assert_eq!(ack["placement_revision"], rev + 1, "{ack}");
     assert_eq!(admin(addr, cmd)["error"], "placement changed");
+    read_placement(addr, rev, ms, linked)
+}
+
+fn read_placement(addr: &str, rev: u64, ms: u16, linked: bool) -> Placement {
     let s = wait(addr, |s| {
         s["scene"]["placement"]["last"]["revision"] == rev + 1
     });
@@ -167,7 +171,34 @@ fn check(
         "audio_packets":packets.len(),"min_audio_peak":minimum,"portrait":tall,"clean":clean})
 }
 
-fn trial(rate: Rate, studio: bool, linked: bool) -> Value {
+fn save_shot(addr: &str, slot: u64) {
+    let save = json!({"command":"layout_memory","session_id":ID,"edit":{
+        "slot":slot,"version":0,"gate":0,"revision":slot,"mix_revision":slot,
+        "memory_revision":slot,"operation":{"action":"save"}}});
+    let mut stale = save.clone();
+    stale["session_id"] = "wrong-session".into();
+    assert_eq!(admin(addr, stale)["error"], "stale session");
+    assert_eq!(
+        admin(addr, save.clone())["layout_memory_revision"],
+        slot + 1
+    );
+    assert_eq!(admin(addr, save)["error"], "placement changed");
+}
+
+fn recall_shot(addr: &str, rev: u64, ms: u16) -> Placement {
+    let recall = json!({"command":"layout_memory","session_id":ID,"edit":{
+        "slot":rev-1,"version":0,"gate":0,"revision":rev,"mix_revision":rev,
+        "memory_revision":2,"operation":{"action":"recall","duration_ms":ms}}});
+    let mut stale = recall.clone();
+    stale["edit"]["memory_revision"] = 1.into();
+    assert_eq!(admin(addr, stale)["error"], "placement changed");
+    let ack = admin(addr, recall.clone());
+    assert_eq!(ack["layout_memory_revision"], 2, "{ack}");
+    assert_eq!(admin(addr, recall)["error"], "placement changed");
+    read_placement(addr, rev, ms, true)
+}
+
+fn trial(rate: Rate, studio: bool, linked: bool, memory: bool) -> Value {
     let Setup {
         mut child,
         mut sinks,
@@ -210,12 +241,28 @@ fn trial(rate: Rate, studio: bool, linked: bool) -> Value {
             assert_eq!(snapshot["scene"][bank]["pending"], false);
         }
     }
+    if memory {
+        save_shot(&addr, 0);
+    }
     let a = send(&addr, 0, 1000, false, linked);
+    // Capture B before the first move finishes. It must later come back
+    // at its destination, not at a sampled point along the trajectory.
+    if memory {
+        save_shot(&addr, 1);
+    }
     hold(350);
-    let b = send(&addr, 1, 600, true, linked);
+    let b = if memory {
+        recall_shot(&addr, 1, 600)
+    } else {
+        send(&addr, 1, 600, true, linked)
+    };
     assert!(b.sample_48k - a.sample_48k < 48000);
     hold(1000);
-    let c = send(&addr, 2, 0, false, linked);
+    let c = if memory {
+        recall_shot(&addr, 2, 0)
+    } else {
+        send(&addr, 2, 0, false, linked)
+    };
     hold(580);
     let take = |expected: u64, scene: &Scene| {
         let r = admin(
@@ -227,6 +274,11 @@ fn trial(rate: Rate, studio: bool, linked: bool) -> Value {
         assert_eq!(s["scene"]["placement"]["revision"], 0);
         assert_eq!(s["scene"]["layer_mix"]["revision"], 0);
         assert_eq!(s["scene"]["placement_levels"]["undo_levels"], false);
+        if memory {
+            let bank = &s["scene"]["layout_memory"];
+            assert_eq!(bank["revision"], 0);
+            assert_eq!(bank["slots"], json!([null, null, null, null]));
+        }
         s["scene"]["sample_48k"].as_u64().unwrap()
     };
     let cut = take(0, &next);
@@ -245,6 +297,7 @@ fn trial(rate: Rate, studio: bool, linked: bool) -> Value {
     orange_sessions::export(&profile, 1, ID, &mut bytes).unwrap();
     let text = std::str::from_utf8(&bytes).unwrap();
     assert!(!text.contains("private-mix-image"));
+    assert!(!text.contains("layout_memory"));
     for digest in first.layers[0].image_digests() {
         assert!(!text.contains(digest) && !initial.to_string().contains(digest));
     }
@@ -311,14 +364,17 @@ fn trial(rate: Rate, studio: bool, linked: bool) -> Value {
         times,
         linked,
     ));
-    json!({"fps":rate.fps(),"studio":studio,"samples_48k":times,"events":events.len(),"fade_events":fades.len(),"same_connections":true,"history_redacted":true,"outputs":outputs})
+    json!({"memory":memory,"fps":rate.fps(),"studio":studio,"samples_48k":times,"events":events.len(),"fade_events":fades.len(),"same_connections":true,"history_redacted":true,"outputs":outputs})
 }
 
 #[test]
 #[ignore = "packaged worker, two FFmpeg receivers and clean MP4"]
 fn live_placement_batch_matches_masked_frames_and_clean_audio() {
     for (rate, studio) in [(Rate::Fps25, true), (Rate::Fps30, false)] {
-        eprintln!("Placement output evidence {}", trial(rate, studio, false));
+        eprintln!(
+            "Placement output evidence {}",
+            trial(rate, studio, false, false)
+        );
     }
 }
 
@@ -326,6 +382,17 @@ fn live_placement_batch_matches_masked_frames_and_clean_audio() {
 #[ignore = "packaged worker, two local RTMP receivers and clean MP4"]
 fn linked_placement_matches_opacity_and_bounds_on_every_decoded_frame() {
     for (rate, studio) in [(Rate::Fps25, true), (Rate::Fps30, false)] {
-        eprintln!("Linked placement evidence {}", trial(rate, studio, true));
+        eprintln!(
+            "Linked placement evidence {}",
+            trial(rate, studio, true, false)
+        );
+    }
+}
+
+#[test]
+#[ignore = "packaged worker, two local RTMP receivers and clean MP4"]
+fn layout_memory_reverses_a_move_and_recalls_its_destination_on_every_output() {
+    for (rate, studio) in [(Rate::Fps25, true), (Rate::Fps30, false)] {
+        eprintln!("Layout memory evidence {}", trial(rate, studio, true, true));
     }
 }
