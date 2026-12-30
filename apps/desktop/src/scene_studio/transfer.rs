@@ -1,4 +1,5 @@
 //! Explicit room handoff. The wire format is an allow-list, not a database dump.
+mod starters;
 use super::{
     Asset, BUILTINS, Deck, Draft, ImageStore, Pack, Path, PathBuf, Studio, egui, fs, mpsc, rooms,
     team,
@@ -313,38 +314,50 @@ impl Outgoing {
     }
 }
 struct Incoming {
-    path: PathBuf,
+    package: starters::Package,
+    preview: Option<starters::Preview>,
     size: u64,
     header: Header,
     name: String,
 }
 impl Incoming {
-    fn preview(path: PathBuf) -> Result<Self> {
-        if !crate::profile::exists(&path, false)? {
-            return Err("房间包不存在".into());
+    fn describe_package(&self, ui: &mut egui::Ui) {
+        self.header.describe(ui);
+        if let Some(deck) = &self.header.cards {
+            describe_cards(ui, deck, self.header.playlist.as_ref());
         }
-        let file = fs::File::open(&path)?;
-        let size = file.metadata()?.len();
-        let header = Header::read(&mut BufReader::new(file))?;
+        if let Some(list) = &self.header.playlist {
+            list.describe(ui, &self.header.deck.scenes);
+            ui.weak("轮播将保存在新房间中，打开后不会自动启动。");
+        }
+        ui.label(format!(
+            "文件大小 {:.2} MiB · 包内自定义角色 {} 个 · 需确认本机音色 {} 个",
+            self.size as f64 / 1048576.,
+            self.header.actors.len(),
+            self.header.presenter.confirm_voice.len()
+        ));
+    }
+    fn preview(path: PathBuf) -> Result<Self> {
+        let package = starters::Package::File(path);
+        let (mut file, size) = package.open()?;
+        let header = package.read(&mut file)?;
         let name = header.title.chars().take(48).collect();
         Ok(Self {
-            path,
+            package,
             header,
             name,
             size,
+            preview: None,
         })
     }
     fn install(self, root: &Path, cancel: &AtomicBool) -> Result<i64> {
-        if !crate::profile::exists(&self.path, false)? {
-            return Err("房间包不存在".into());
-        }
         rooms::Catalog::read(root)?.check_new(&self.name)?;
-        let file = fs::File::open(&self.path)?;
-        if file.metadata()?.len() != self.size {
+        let (file, size) = self.package.open()?;
+        if size != self.size {
             return Err("确认后房间包大小已变化，请重新选择".into());
         }
-        let mut input = Stream(BufReader::new(file), cancel);
-        let header = Header::read(&mut input)?;
+        let mut input = Stream(file, cancel);
+        let header = self.package.read(&mut input)?;
         if self.header != header {
             return Err("确认后房间清单已变化，请重新选择".into());
         }
@@ -585,6 +598,7 @@ pub(crate) struct Panel {
     include_playlist: bool,
     include_cards: bool,
     incoming: Option<Box<Incoming>>,
+    installed: Option<i64>,
     embed: bool,
     note: String,
 }
@@ -603,6 +617,7 @@ impl Panel {
         self.visible = true;
         self.embed = false;
         self.outgoing = None;
+        self.installed = None;
         self.include_cards = false;
         self.note.clear();
         match source {
@@ -650,6 +665,7 @@ impl Panel {
         let flag = Arc::new(AtomicBool::new(false));
         let stop = flag.clone();
         let ctx = ctx.clone();
+        self.installed = None;
         self.busy = Some(Work { stop, response });
         self.note.clear();
         std::thread::spawn(move || {
@@ -673,8 +689,10 @@ impl Panel {
             Err(mpsc::TryRecvError::Disconnected) => Err("文件任务中断，请核对本机资料".to_owned()),
             Ok(r) => r,
         };
+        let job_cancelled = job.stop.load(Ordering::Acquire);
         self.busy = None;
         self.note = match reply {
+            Ok(Done::Read(_)) if job_cancelled => "已取消预览。".into(),
             Ok(Done::Read(package)) => {
                 self.incoming = Some(package);
                 String::new()
@@ -685,9 +703,10 @@ impl Panel {
             Ok(Done::Installed(id)) => {
                 if let Some(studio) = studio {
                     studio.rooms.refresh();
+                    self.installed = Some(id);
                 }
                 format!(
-                    "已新建本机房间 #{id}。请关闭此窗口，在「房间管理」中打开。核对角色、采集设备和本机音色后再输出。"
+                    "已新建本机房间 #{id}，当前房间保持不变。请先核对内容、设备和音色，再开始输出。"
                 )
             }
             Err(e) => e,
@@ -707,6 +726,7 @@ impl Panel {
             .open(&mut open)
             .collapsible(false)
             .default_width(490.)
+            .default_height(600.)
             .vscroll(true)
             .show(ctx, |ui| self.content(ui, studio));
         if self.busy() {
@@ -812,41 +832,79 @@ impl Panel {
         let Some(desk) = studio else {
             return;
         };
+        if let Some(id) = self.installed {
+            if ui.button("在房间管理中打开…").clicked() {
+                desk.rooms.review(id);
+                *self = Self::default();
+                return;
+            }
+            ui.separator();
+        }
         if let Some(import) = &mut self.incoming {
-            import.header.describe(ui);
-            if let Some(deck) = &import.header.cards {
-                describe_cards(ui, deck, import.header.playlist.as_ref());
+            let builtin = import.preview.is_some();
+            if builtin {
+                ui.heading(&import.header.title);
+                ui.weak("确认后新建本机房间，保留当前草稿。不启动录制、推流、朗读或采集。");
+            } else {
+                import.describe_package(ui);
+                ui.weak("仅预读了清单。请只导入可信来源。校验通过后会新建房间，不改动当前房间，不启动采集和输出。");
             }
-            if let Some(list) = &import.header.playlist {
-                list.describe(ui, &import.header.deck.scenes);
-                ui.weak("轮播将保存在新房间中，打开后不会自动启动。");
-            }
-            ui.label(format!(
-                "文件大小 {:.2} MiB · 包内自定义角色 {} 个 · 需确认本机音色 {} 个",
-                import.size as f64 / 1048576.,
-                import.header.actors.len(),
-                import.header.presenter.confirm_voice.len()
-            ));
-            ui.weak("仅预读了清单。请只导入可信来源。校验通过后会新建房间，不改动当前房间，不启动采集和输出。");
-            ui.label("新房间名称");
-            ui.add(egui::TextEdit::singleline(&mut import.name).char_limit(48));
-            if ui
-                .add_enabled(
-                    !import.name.trim().is_empty(),
-                    egui::Button::new("校验并创建新房间"),
-                )
-                .clicked()
-            {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("新房间名称");
+                ui.add(egui::TextEdit::singleline(&mut import.name).char_limit(48));
+            });
+            let (create, cancel) = ui
+                .horizontal_wrapped(|ui| {
+                    let create = ui
+                        .add_enabled(
+                            !import.name.trim().is_empty(),
+                            egui::Button::new("校验并创建新房间"),
+                        )
+                        .clicked();
+                    let cancel = ui
+                        .button(if builtin {
+                            "返回示例列表"
+                        } else {
+                            "放弃导入"
+                        })
+                        .clicked();
+                    (create, cancel)
+                })
+                .inner;
+            if create {
                 let package = self.incoming.take().unwrap();
                 let root = desk.rooms.root.clone();
                 self.run(ui.ctx(), move |stop| {
                     Ok(Done::Installed(package.install(&root, stop)?))
                 });
-            } else if ui.button("放弃导入").clicked() {
+            } else if cancel {
                 self.incoming = None;
+            } else if let Some(preview) = &mut import.preview {
+                ui.separator();
+                preview.show(ui);
+                ui.collapsing("房间内容与轮播详情", |ui| {
+                    import.describe_package(ui)
+                });
             }
             return;
         }
+        ui.strong("从内置示例新建");
+        ui.weak("可离线查看横竖屏布局。选择示例只会预览，确认后才会新建房间。");
+        for example in starters::Example::ALL {
+            ui.group(|ui| {
+                ui.set_width(ui.available_width());
+                if ui.button(example.label()).clicked() {
+                    let root = desk.rooms.root.clone();
+                    self.run(ui.ctx(), move |stop| {
+                        Ok(Done::Read(Box::new(starters::Preview::load(
+                            &root, example, stop,
+                        )?)))
+                    });
+                }
+                ui.weak(example.description());
+            });
+        }
+        ui.separator();
         ui.label("可接收旧 Windows 房间或独立工作台的房间包。导入后要重新绑定采集和音色。");
         ui.horizontal_wrapped(|ui| {
             if ui.button("导出当前房间").clicked() {

@@ -1,6 +1,7 @@
 //! Exercise the shipped room via the normal operator and authenticated worker.
 //! The listeners and archive live in a disposable profile.
 use super::*;
+mod product;
 use std::path::Path;
 
 fn pixels(file: &Path, portrait: bool, origin: u64, applied: &[u64]) -> Value {
@@ -58,13 +59,13 @@ fn pixels(file: &Path, portrait: bool, origin: u64, applied: &[u64]) -> Value {
 #[test]
 #[ignore = "shipped example, two local FFmpeg listeners and the packaged studio worker"]
 fn shipped_pet_street_room_times_four_cards_after_confirmed_takes() {
-    exercise(false);
+    exercise(false, false);
 }
 
 #[test]
 #[ignore = "Windows or Mac speech, two local FFmpeg receivers and the packaged worker"]
 fn read_the_pet_street_cards_without_a_presenter_or_model() {
-    exercise(true);
+    exercise(true, false);
 }
 
 fn audio(file: &Path, origin: u64, starts: &[u64], spoken: bool) -> Value {
@@ -101,14 +102,28 @@ fn audio(file: &Path, origin: u64, starts: &[u64], spoken: bool) -> Value {
     json!({"samples":samples.len(),"before_and_during_peak":voice})
 }
 
-fn exercise(spoken: bool) {
-    let (dir, _, mut p) = prepare(if spoken {
+#[test]
+#[ignore = "built-in product presentation, two FFmpeg receivers and a simultaneous recording"]
+fn built_in_product_tour_confirms_and_seals_three_illustrated_scenes() {
+    exercise(false, true);
+}
+
+fn exercise(spoken: bool, product: bool) {
+    let (dir, _, mut p) = prepare(if product {
+        "product-starter"
+    } else if spoken {
         "spoken-street"
     } else {
         "scene-cards"
     });
     let home = background::root();
-    let (room, deck) = crate::scene_studio::transfer::tests::install_pet_street(&home);
+    let (room, deck) = if spoken {
+        crate::scene_studio::transfer::tests::install_pet_street(&home)
+    } else {
+        crate::scene_studio::transfer::tests::install_starter(&home, product)
+    };
+    let street_guide = !spoken && !product;
+    let count = if product { 3 } else { 4 };
     assert_eq!(room, 2);
     let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(&home))).independent();
     p.bind_room(room, &home.join("rooms/2"));
@@ -165,7 +180,7 @@ fn exercise(spoken: bool) {
     let run = p.active.as_ref().unwrap();
     let guide = egui::Context::default();
     guide.style_mut(|s| s.animation_time = 0.);
-    if !spoken {
+    if street_guide {
         p.prompter.load_street_guide(editor.saved_layouts());
         let _ = guide.run(Default::default(), |ctx| {
             p.prompter.show(
@@ -180,11 +195,11 @@ fn exercise(spoken: bool) {
     let mut applied = vec![];
     let mut starts = vec![];
     let mut stale = None;
-    for i in 1..=4 {
+    for i in 1..=count {
         let state = wait(run, |s| {
             s["scene"]["version"] == i && s["scene"]["playlist"]["card"]["visible"] == true
         });
-        if !spoken {
+        if street_guide {
             p.prompter
                 .verify_street_stop(&guide, editor.saved_layouts(), &run.state(), i as usize);
         }
@@ -239,6 +254,10 @@ fn exercise(spoken: bool) {
         "欢迎来到宠物街",
         "下次见",
         "给小家伙起个名字",
+        "虚构的演示水杯",
+        "雾青色，容量",
+        "CUP-DEMO",
+        "今天的桌面好物",
         "studio-check",
         "127.0.0.1",
         "card_sha256",
@@ -251,7 +270,7 @@ fn exercise(spoken: bool) {
         .filter(|e| e.2 == "scene_card")
         .map(|e| e.3.clone())
         .collect::<Vec<_>>();
-    assert_eq!(notes.len(), if spoken { 20 } else { 12 });
+    assert_eq!(notes.len(), if spoken { 20 } else { count as usize * 3 });
     for action in ["开始朗读", "朗读完毕"] {
         assert_eq!(
             notes.iter().filter(|s| s.contains(action)).count(),
@@ -266,8 +285,9 @@ fn exercise(spoken: bool) {
             .unwrap()
             * 48
     };
+    let pixels = if product { product::pixels } else { pixels };
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"room":room,"applied_48k":applied,
-        "due_48k":starts,"guide_sections":if spoken{0}else{4},"spoken":spoken,"events":notes,
+        "due_48k":starts,"guide_sections":if street_guide{4}else{0},"built_in":!spoken,"product":product,"spoken":spoken,"events":notes,
         "audio":{"recording":audio(&clips[0],0,&starts,spoken),
         "landscape":audio(&dir.join("wide.flv"),origin(0),&starts,spoken),
         "portrait":audio(&dir.join("tall.flv"),origin(1),&starts,spoken)},"stale_dismiss_rejected":true,"confirmation_required":true,

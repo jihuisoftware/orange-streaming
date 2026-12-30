@@ -85,6 +85,22 @@ impl Catalog {
         Self::commit(root, rename, name, None)
     }
     #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn unused_name(&self, base: &str) -> String {
+        let used: HashSet<_> = self.names.iter().map(|v| v.to_lowercase()).collect();
+        if !used.contains(&base.to_lowercase()) {
+            return base.into();
+        }
+        // Only fixed, short built-in titles are used here.
+        let mut suffix = 2;
+        loop {
+            let candidate = format!("{base} ({suffix})");
+            if !used.contains(&candidate.to_lowercase()) {
+                return candidate;
+            }
+            suffix += 1;
+        }
+    }
+    #[cfg(any(windows, target_os = "macos"))]
     pub(super) fn check_new(mut self, name: &str) -> Checked<()> {
         self.names.push(name.trim().to_owned());
         self.validate()
@@ -252,6 +268,8 @@ pub(super) struct Panel {
     confirm: Option<i64>,
     message: String,
     title_changed: bool,
+    #[cfg(any(windows, target_os = "macos"))]
+    examples: bool,
 }
 impl Panel {
     pub fn open(root: &Path, id: i64) -> Result<(Self, PathBuf)> {
@@ -270,6 +288,8 @@ impl Panel {
                 confirm: None,
                 message: String::new(),
                 title_changed: true,
+                #[cfg(any(windows, target_os = "macos"))]
+                examples: false,
             },
             path,
         ))
@@ -309,6 +329,22 @@ impl Panel {
     pub fn visible(&self) -> bool {
         self.visible
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn take_examples(&mut self) -> bool {
+        if !std::mem::take(&mut self.examples) {
+            return false;
+        }
+        self.closed();
+        true
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn review(&mut self, id: i64) {
+        self.refresh();
+        self.visible = true;
+        if self.catalog.ids().contains(&id) && id != self.id {
+            self.confirm = Some(id);
+        }
+    }
     pub fn closed(&mut self) {
         self.visible = false;
         self.confirm = None;
@@ -346,6 +382,8 @@ impl Panel {
                         Err(e)=>self.error(&e.to_string()),
                     }
                 }
+                #[cfg(any(windows,target_os="macos"))]
+                if ui.button("从示例新建…").clicked(){self.examples=true;}
                 if ui.button("刷新列表").clicked(){self.refresh();}
             });
             if !can_switch{
@@ -377,7 +415,7 @@ impl Panel {
                         }
                     });
                     if self.confirm==Some(id) && !self.activity.rows.contains_key(&id){
-                        ui.label("切换将释放当前预览，清空本窗口的设备绑定、推流目标和临时输出设置。");
+                        ui.label("切换将释放当前预览，清空本窗口的设备绑定、推流目标、临时输出设置及未另存的提词稿。");
                         ui.horizontal(|ui|{
                             if ui.button("确认切换").clicked(){switch=Some(id);}
                             if ui.button("取消切换").clicked(){self.confirm=None;}

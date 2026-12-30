@@ -2,6 +2,10 @@
 
 本文描述场景与采集的开发目标。Windows 0.2.0 内测版已接入窗口及显示器画面、静态图文、测试信号与本地录像。0.2.1 增加摄像头和三路节目混音，实机验收仍在进行。0.2.2 接入本地视频、音乐和独立播放控制。0.2.3 增加 2D、GLB、VRM 透明角色图层，已用本地录像核对插播、打断和切场。多画幅真人交接、设备恢复与长播仍待实测。逐项实测结果见[开发进度](progress.md)。
 
+## Start without external files
+
+[Create a new example room](starter-rooms.md) for a Pet Street tour, a product demonstration or a two-layout transition rehearsal. Inspect the wide and tall compositions before creating a copy. Starting output and confirming any playlist remain separate actions.
+
 ## Private presenter notes
 
 [Link sections of a local script](prompter.md) to saved scenes for a human presenter. Save the script separately as an `.orange-prompt` file to restore the links in a matching room. The reader follows confirmed programme visits, including returns to the same shot. Changing the draft preview or preparing a take leaves the current section unchanged.

@@ -1,6 +1,20 @@
 use super::*;
 mod pet_street;
 pub(crate) use pet_street::install_pet_street;
+
+pub(crate) fn install_starter(root: &Path, product: bool) -> (i64, Deck) {
+    drop(Studio::new(root).unwrap());
+    let kind = if product {
+        starters::Example::Product
+    } else {
+        starters::Example::Street
+    };
+    let example = starters::Preview::load(root, kind, &RUN).unwrap();
+    let id = example.install(root, &RUN).unwrap();
+    let folder = rooms::Catalog::read(root).unwrap().path(root, id).unwrap();
+    let deck = Draft::read(&folder.join("draft.json")).unwrap();
+    (id, deck)
+}
 mod playlist;
 use crate::scene_studio::tests::{duck, edit, fixture, local_camera, no_native_data};
 use orange_program::{

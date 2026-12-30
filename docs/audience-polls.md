@@ -10,7 +10,7 @@ The feature is available in local scene programmes from 0.2.105. It uses the exi
 
 ![The Pet Street rehearsal shows the dog shot and the simulated result after the operator takes it to air](evidence/windows-0.2.105-poll-rehearsal.png)
 
-1. Download [PetStreet.orange-room](../assets/templates/PetStreet.orange-room). In **独立场景制作 → 房间移交**, choose **选择房间包** and then **校验并创建新房间**. Open **宠物街 · 午后散步**.
+1. Open **房间管理 → 从示例新建… → 宠物街 · 午后散步** in the independent studio and [create a local copy](starter-rooms.md). Alternatively use **房间移交** to import [PetStreet.orange-room](../assets/templates/PetStreet.orange-room).
 2. In **录制与推流**, start a [local recording](studio-output.md#从本机录像开始) without any streaming destinations. Leave the separate scene playlist and card rotation off for this rehearsal.
 3. Expand **观众投票** under the programme monitor. Click **宠物街示例**, expand **关联预览场景（可选）** and choose **按场景顺序关联**. Check the four assignments. You can change them individually.
 4. Choose **预览投票**, inspect the two layouts and press **确认上屏并开始投票**. The lower card asks “下一站去看谁？” and is marked **模拟投票**.
@@ -65,7 +65,7 @@ The [poll board](../crates/program/src/scene/card/poll.rs) validates the prompt 
 Run the default regressions with `cargo test --locked --workspace`. For the two opt-in playback checks, build a Windows portable package and use a fresh disposable directory. Adjust the FFmpeg location to your installation.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.182/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.184/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/polls-105).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::poll:: production::tests::audience_poll:: --include-ignored --test-threads=1 --nocapture

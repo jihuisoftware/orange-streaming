@@ -414,6 +414,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [The operator prompter](prompter.md) can open and save local scripts, match each section to a saved scene and follow confirmed takes. The [four-stop Pet Street guide](prompter.md#present-the-pet-street-tour) works alongside the existing scene cards. No model or voice service is required.
 
+**0.2.184** · The [Windows beta](windows-beta.md) includes [built-in room examples](starter-rooms.md) for guided Pet Street rehearsal, an editable product presentation and a corner zoom playlist. Each preview renders both orientations before the operator creates a new local room.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

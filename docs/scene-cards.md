@@ -6,6 +6,8 @@ A playlist item can show a saved card when its scene reaches the programme. A ho
 
 ## Try the room
 
+In 0.2.184 or later, choose **房间管理 → 从示例新建… → 宠物街 · 午后散步** in the independent studio. [Preview and create a new room](starter-rooms.md) without a download. The built-in version adds six draft entries for rehearsal. The file-based route below is still supported.
+
 Download [PetStreet.orange-room](../assets/templates/PetStreet.orange-room) and open Orange Streaming 0.2.104 or later. The room includes four views of one illustration, four [saved cards](../assets/templates/PetStreet.orange-cards) and a single round of scene changes. It needs no camera, microphone, avatar or external service. The questions are scripted. This example does not read comments, reply or connect to the Pet Street app.
 
 1. Open **独立场景制作 → 房间移交 → 选择房间包**. Inspect the file and choose **校验并创建新房间**. Open **宠物街 · 午后散步**. Importing creates a separate room and leaves outputs off.
@@ -71,7 +73,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a fresh profile for each case. Both tests import the same room name and expect the first imported room to be number 2. Adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.183-prompter-files/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.184/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $cases = @(
     'shipped_pet_street_room_times_four_cards_after_confirmed_takes',

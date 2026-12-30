@@ -300,6 +300,12 @@ impl Preset {
         scenes: &[Scene],
         deck: &orange_program::scene::card::deck::Deck,
     ) -> Self {
+        Self::linked_starter(scenes, deck).unwrap()
+    }
+    pub(crate) fn linked_starter(
+        scenes: &[Scene],
+        deck: &orange_program::scene::card::deck::Deck,
+    ) -> Result<Self, &'static str> {
         let mut list = Panel::default();
         list.cards.update(&deck.cards);
         let effects = [
@@ -325,7 +331,7 @@ impl Preset {
                 }),
             });
         }
-        Self::snapshot(&list, scenes).unwrap()
+        Self::snapshot(&list, scenes)
     }
     #[cfg(test)]
     pub(crate) fn fixture(scenes: &[Scene], ids: &[u32], rounds: u32) -> Self {

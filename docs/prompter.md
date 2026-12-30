@@ -31,7 +31,7 @@ The [version 1 format](../apps/desktop/src/production/prompter/file.rs) is plain
 
 ## Present the Pet Street tour
 
-1. Import [PetStreet.orange-room](../assets/templates/PetStreet.orange-room) as described in [Scene cards](scene-cards.md#try-the-room). Open **宠物街 · 午后散步**.
+1. Choose **房间管理 → 从示例新建… → 宠物街 · 午后散步** and [open a local copy](starter-rooms.md). You can also import [PetStreet.orange-room](../assets/templates/PetStreet.orange-room) as described in [Scene cards](scene-cards.md#try-the-room).
 2. Choose **提词器 → 宠物街四站导览** or open [PetStreet.orange-prompt](../assets/templates/PetStreet.orange-prompt). Check that all four sections match. This is a separate script from **填入宠物街示例**, which supplies three unlinked paragraphs for any room.
 3. Confirm, enter the reader and choose **跟随切场**. Start a recording and confirm the room playlist separately. The local reader follows the flower shop, dog, rabbit and farewell scenes. Check the public card text separately. Leave narration off when reading the guide yourself. The template does not connect to the Pet Street app or any chat account.
 
@@ -59,7 +59,7 @@ The reader keeps its working copy and cursor in this window. Only an explicit fi
 ```powershell
 cargo test --workspace --locked --bin orange-streaming -- prompter:: dock_resize_keeps_preview
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.183-prompter-files/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.184/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --workspace --locked --bin orange-streaming -- --ignored --nocapture --test-threads=1 prompter_tracks_only_live_takes windows_room_prompt_reads_a_local_copy shipped_pet_street_room_times_four_cards_after_confirmed_takes

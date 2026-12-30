@@ -389,6 +389,11 @@ impl Studio {
                 return;
             }
         }
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.rooms.take_examples() && !self.handoff.visible() && !self.closing {
+            self.handoff.open();
+            ctx.request_repaint();
+        }
         if ctx.input(|i| i.viewport().close_requested())
             && !self.discard
             && (self.editor.pending()
