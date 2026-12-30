@@ -539,6 +539,10 @@ Windows 工作台和媒体进程使用同一个房间内的视频来源时，由
 - 结束本场或单独停录需要二次确认。切换场次时清除旧确认。停止本场后，中控等待录制线程收尾和场次记录关闭，未确认会提示复查。场次正常结束不能代替录像文件检查。
 - 诊断 JSONL v2 按场次使用目标代号，保留发送字节、重试、漏发帧、队列峰值、积压丢包、最近一次码率与帧率，以及各段容器、画幅、时长、字节数、完成和过期标记。旧记录缺失质量统计时返回空值。每个目标累计一行质量统计。观看核验只导出时间、连接、接收端类型和画面声音结果，不含请求号、凭据、路径或证据哈希。
 
+## Explicit audio start in fragmented MP4
+
+[Inspect and upgrade a recording copy](recording-timing.md#check-the-aac-start-of-an-older-mp4) before using it to diagnose scene timing. Capture offsets and the outgoing programme clock are independent of the playback container.
+
 ## 0.2.11 录像容器与恢复
 
 FLV 和分片 MP4 共用录制队列、关键帧分段、暂停恢复和低空间处理。独立写入线程从 H.264 和 AAC 载荷组装录像，不改动网络分支。MP4 从视频序列参数读取画面尺寸与裁剪，保留外部 B 帧的显示偏移，按音频采样率记录 AAC 时长。每个文件包含多个短片段，正常结束时写入随机访问索引和总时长。

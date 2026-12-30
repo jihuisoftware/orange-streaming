@@ -344,6 +344,61 @@ fn interrupted_files_recover_into_distinct_playable_copies_without_mutating_orig
     }
 }
 
+#[test]
+#[ignore = "legacy packaged Orange media worker and FFmpeg, generated local recording only"]
+fn legacy_aac_recovery_preserves_every_encoded_packet_and_native_review() {
+    let old = PathBuf::from(std::env::var_os("ORANGE_TEST_LEGACY_MP4_WORKER").unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (mut process, addr) = start_executable(
+        &old,
+        root,
+        json!([]),
+        json!({"session":session(),"test_pattern":{"tone":true},"recording":spec(root,"landscape",60)}),
+    );
+    wait(&addr, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 4500
+    });
+    command(&addr, json!({"command":"shutdown"}));
+    wait_exit(&mut process);
+    let history = orange_sessions::record(&root.join(crate::WORKER_PROFILE), 1, ID).unwrap();
+    assert_eq!(history.recordings.len(), 1);
+    let source = Path::new(&history.recordings[0].path);
+    let before = std::fs::read(source).unwrap();
+    let report = recovery::inspect(source).unwrap();
+    assert!(report.legacy_aac_timing && report.indexed);
+    let copy = recovery::save_copy(source, root).unwrap();
+    assert_eq!(before, std::fs::read(source).unwrap());
+    let current = recovery::inspect(&copy.path).unwrap();
+    assert!(current.indexed && !current.legacy_aac_timing);
+    assert_eq!(current.timing, report.timing);
+    for stream in ["v", "a"] {
+        let original = packets(source, stream);
+        let updated = packets(&copy.path, stream);
+        assert_eq!(original.len(), updated.len());
+        assert!(original.len() > 100);
+        for (a, b) in original.iter().zip(&updated) {
+            assert!(
+                a["data_hash"].is_string()
+                    && a["pts_time"].is_string()
+                    && a["dts_time"].is_string()
+            );
+            assert_eq!(a["data_hash"], b["data_hash"]);
+            assert_eq!(a["pts_time"], b["pts_time"]);
+            assert_eq!(a["dts_time"], b["dts_time"]);
+            assert_eq!(a["flags"], b["flags"]);
+        }
+    }
+    let result = check_file(&copy.path, "1280,720", 25);
+    reopen_as_source(&copy.path, result["end"].as_f64().unwrap());
+    let sync = orange_capture::player::measure_sync(&copy.path, |_| true).unwrap();
+    assert!(sync.pairs.len() >= 3 && sync.missing == 0 && sync.abs_p95_ms <= 8.);
+    eprintln!(
+        "AAC upgrade evidence {}",
+        json!({"video":current.frames,"audio":current.audio_packets,"packet_hashes_and_times_equal":true,"preserved_original":true,"pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms})
+    );
+}
+
 // The generated upstream has a non-periodic white square and a short
 // sound before or after it. Compare native PTS to independent presentation
 // times, not the H.264 decoding order of the incoming packets.

@@ -168,6 +168,13 @@ impl Panel {
                         if info.container == Container::Mp4 && !info.indexed {
                             ui.label("缺少完整的 MP4 索引，保存副本时将重新生成。");
                         }
+                        if info.legacy_aac_timing{
+                            if out.copy.is_some(){
+                                ui.label("副本已补充 AAC 时间信息。原文件保留，请回放核对音画。");
+                            }else{
+                                ui.label("旧版 MP4 未明确标记 AAC 起点，部分播放器可能提前播放声音。可另存副本补充时间信息，保留原文件。");
+                            }
+                        }
                         timing::detail(ui, review, &out.source, info);
                         ui.weak("检查无法修复已损坏的画面或补回未写入的数据。请回放核对音画。");
                         if let Some(copy) = &out.copy {

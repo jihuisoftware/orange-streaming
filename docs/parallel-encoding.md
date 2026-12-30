@@ -14,6 +14,8 @@ A disposable encoder processes two short synthetic markers in memory using the p
 
 To align the first programme sample, the encoder adds just enough initial silence to reach a complete access unit and discards the resulting priming units. For example, 2,112 leading samples require 960 extra samples and three discarded 1,024-sample units. Discarded units do not advance the audio clock.
 
+The [MP4 timing metadata](recording-timing.md#check-the-aac-start-of-an-older-mp4) tells a player that the source starts at the existing packet timestamps. The decoder preroll describes a dependency between packets and must not introduce a second fixed shift.
+
 The Mac build checks the corrected raw path and separately exercises the desktop recording review. The raw check requires both markers to return to sample alignment. The operator test still requires a flash and tone within 8 ms. Numeric diagnostics distinguish the raw measurement from the signed recording offset. Both Mac architectures require a native run before acceptance.
 
 Use the [native playlist receiver cases](native-playlists.md) to measure actual decoded onset and tail against the programme. The arithmetic test uses a synthetic packet model. It cannot verify what a particular system encoder reports or how it sounds.

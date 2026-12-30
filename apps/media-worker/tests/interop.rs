@@ -168,7 +168,7 @@ fn packets(file: &Path, track: &str) -> Vec<Value> {
             track,
             "-show_packets",
             "-show_entries",
-            "packet=dts_time,flags,data_hash",
+            "packet=pts_time,dts_time,flags,data_hash",
             "-show_data_hash",
             "SHA256",
             "-of",

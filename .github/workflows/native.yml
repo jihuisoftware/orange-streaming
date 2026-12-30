@@ -99,6 +99,8 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::local_recording_review -- --exact --ignored --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'manual_recording_marks')) { throw 'Missing frame alignment verification' }
+          node tools/test-support/recording-review.mjs (Join-Path $env:ORANGE_OUTPUT_TEST_HOME 'review')
+          if ($LASTEXITCODE -ne 0) { throw 'Independent MP4 timing verification failed' }
       - name: Rehearse without publishing before restoring the target
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -364,6 +366,12 @@ jobs:
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         timeout-minutes: 15
         run: sh tools/test-support/mac-receiver-tools.sh
+      - name: Cross-check the native recording against encoded packets
+        if: "!cancelled() && hashFiles('target/installer/mac-*/output/review/verified.json') != ''"
+        run: |
+          set -- "$PWD"/target/installer/mac-*/output/review
+          test "$#" -eq 1
+          node tools/test-support/recording-review.mjs "$1"
       - name: Verify playlist timing and final packets on two receivers
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

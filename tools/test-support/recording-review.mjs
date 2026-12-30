@@ -4,6 +4,7 @@ import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { verifyAudioTiming } from "./mp4-audio-timing.mjs";
 
 const folder = process.argv[2];
 const report = JSON.parse(readFileSync(join(folder, "verified.json"), "utf8"));
@@ -22,6 +23,7 @@ function packets(file) {
         "-of", "json", path], { encoding: "utf8", windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
     return JSON.parse(text).packets;
 }
+const audio_timing = verifyAudioTiming(join(folder, copy), report.audio_packets);
 const left = packets(original);
 const right = packets(copy);
 assert.equal(left.length, right.length);
@@ -70,4 +72,4 @@ assert.ok(onset<video[edge]+24000);
 assert.ok(Math.abs(mark.audio_sample-onset)<=4*48);
 assert.equal(mark.offset_ms,(mark.audio_sample-mark.video_sample)/48);
 assert.equal(summary.abs_p95_ms,Math.abs(mark.offset_ms));
-console.log(JSON.stringify({ ...report, decoded_both: true, tracks, independent_mark:{video_sample:video[edge],audio_sample:onset,offset_ms:(onset-video[edge])/48} }));
+console.log(JSON.stringify({ ...report, decoded_both: true, tracks, audio_timing, independent_mark:{video_sample:video[edge],audio_sample:onset,offset_ms:(onset-video[edge])/48} }));

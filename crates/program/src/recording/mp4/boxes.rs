@@ -80,7 +80,29 @@ impl Boxes {
         self.end(esds);
         self.end(audio);
     }
-    fn track(&mut self, id: u32, cfg: &Config<'_>) {
+    fn audio_edit(&mut self) {
+        // One open-ended, unit-rate edit. Packet zero belongs at media
+        // time zero. A fragmented movie need not know its duration yet.
+        let edts = self.start(b"edts");
+        let elst = self.full(b"elst", 0);
+        self.u32(1);
+        self.u32(0);
+        self.u32(0);
+        self.u32(1 << 16);
+        self.end(elst);
+        self.end(edts);
+    }
+    fn audio_roll_description(&mut self) {
+        // One AAC access unit of decoder preroll, not another request to
+        // trim the already timestamped audio. Index 1 is track-wide.
+        let sgpd = self.full(b"sgpd", 1 << 24);
+        self.bytes(b"roll");
+        self.u32(2);
+        self.u32(1);
+        self.bytes(&(-1i16).to_be_bytes());
+        self.end(sgpd);
+    }
+    fn track(&mut self, id: u32, cfg: &Config<'_>, explicit: bool) {
         let video = id == 1;
         let trak = self.start(b"trak");
         let tkhd = self.full(b"tkhd", 7);
@@ -98,6 +120,9 @@ impl Boxes {
             0
         });
         self.end(tkhd);
+        if !video && explicit {
+            self.audio_edit();
+        }
         let mdia = self.start(b"mdia");
         let mdhd = self.full(b"mdhd", 0);
         self.zero(8);
@@ -146,6 +171,15 @@ impl Boxes {
             self.u32(0);
             self.end(child);
         }
+        if !video && explicit {
+            self.audio_roll_description();
+            // The initial sample table is empty. The mapping for each
+            // nonempty audio run follows its trun, inside the same traf.
+            let sbgp = self.full(b"sbgp", 0);
+            self.bytes(b"roll");
+            self.u32(0);
+            self.end(sbgp);
+        }
         self.end(stbl);
         self.end(minf);
         self.end(mdia);
@@ -177,12 +211,23 @@ impl Boxes {
             }
         }
         self.end(trun);
+        if id == 2 {
+            self.bytes(&audio_group(track.samples.len() as u32));
+        }
         self.end(traf);
         Some(offset)
     }
 }
 
-pub(super) fn init(cfg: &Config<'_>, out: &mut Vec<u8>) -> usize {
+/// Group every AAC packet in this fragment under track description 1.
+/// Do not use a fragment-local description index or alter packet timing.
+pub(in crate::recording) fn audio_group(count: u32) -> [u8; 28] {
+    let mut bytes = *b"\x00\x00\x00\x1csbgp\0\0\0\0roll\0\0\0\x01\0\0\0\0\0\0\0\x01";
+    bytes[20..24].copy_from_slice(&count.to_be_bytes());
+    bytes
+}
+
+pub(super) fn init(cfg: &Config<'_>, out: &mut Vec<u8>, explicit: bool) -> usize {
     let mut b = Boxes::default();
     let ftyp = b.start(b"ftyp");
     b.bytes(b"iso6");
@@ -201,8 +246,8 @@ pub(super) fn init(cfg: &Config<'_>, out: &mut Vec<u8>) -> usize {
     b.zero(24);
     b.u32(3);
     b.end(mvhd);
-    b.track(1, cfg);
-    b.track(2, cfg);
+    b.track(1, cfg, explicit);
+    b.track(2, cfg, explicit);
     let mvex = b.start(b"mvex");
     let mehd = b.full(b"mehd", 0);
     let duration = b.0.len();

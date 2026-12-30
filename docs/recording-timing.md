@@ -13,6 +13,26 @@ Inspection is read-only. The operator must request a recovery or remux separatel
 
 To keep a short passage after reviewing a recording, use [highlight export](recording-highlights.md). The clip starts at an independently decodable picture within the marked range. Check the exported file separately if the source contains timing gaps.
 
+## Check the AAC start of an older MP4
+
+Choose **检查结构与时间戳** in recording history. A legacy MP4 from Orange Streaming can lack an explicit audio start even when all packet timestamps and index entries are valid. If the panel offers a timing upgrade, use **选择目录并另存副本**. Keep enough free space for the entire copy. Check the saved copy against a flash and tone or another known sound. The original stays in place. Earlier versions of the Orange recovery reader may reject the new header.
+
+The [recorder](../crates/program/src/recording/mp4/boxes.rs) treats an incoming AAC access unit as starting on its packet clock. Orange's native encoders handle [encoder delay](parallel-encoding.md#apple-encoder-timing) before dispatch. The MP4 writer marks media time zero, keeps the original packet times and describes a one-packet decoder dependency. The edit has unit rate and spans all subsequent fragments. This follows [Apple's explicit delay signalling](https://developer.apple.com/documentation/quicktime-file-format/using_track_structures_to_represent_encode_delay_explictly) and the [fragmented edit convention](https://www.w3.org/TR/2024/NOTE-mse-byte-stream-format-isobmff-20240718/#initialization-segments). The initial sample table is empty. Each audio fragment maps all its packets to the track's roll description.
+
+The same writer handles new recordings, FLV review copies, highlights and instant replay. External inputs keep the supplied audio timing. This operation cannot infer an upstream capture delay, fix damaged media or make a real microphone line up with a camera.
+
+The [legacy copy path](../crates/program/src/recording/recovery/legacy.rs) handles older Orange fragments only. It rewrites the container metadata and data offsets for complete fragments, streams the original media payloads to a temporary file, rebuilds the seek index and duration, and rechecks the packet timing and counts before publication. Partial tails are excluded. Existing files with the current timing metadata keep the normal recovery path.
+
+### Reproduce the timing upgrade
+
+Run `cargo test --workspace --locked --lib recording::recovery::audio_tests` to check both layouts, broken mappings and truncated inputs. For an independent comparison use a prior Orange worker that produced MP4 without explicit timing. The ignored test generates a separate synthetic file, compares packet hashes, timestamps and flags for both tracks, and reopens the copy for native review.
+
+```powershell
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_LEGACY_MP4_WORKER = (Resolve-Path target/portable-0.2.186/orange-media-worker.exe).Path
+cargo test --workspace --locked --test interop -- legacy_aac_recovery_preserves_every_encoded_packet_and_native_review --ignored --test-threads=1 --nocapture
+```
+
 ## Reading the measurements
 
 All positions are segment-local. The report uses signed microseconds for presentation positions and the tail difference. The desktop displays clock times and milliseconds.

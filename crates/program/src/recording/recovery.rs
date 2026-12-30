@@ -1,5 +1,6 @@
 //! Read-only inspection and recovery into a separate, newly created file.
 pub mod clip;
+mod legacy;
 mod remux;
 mod timing;
 use super::{Container, mp4};
@@ -19,6 +20,9 @@ pub struct Inspection {
     pub frames: u64,
     pub audio_packets: u64,
     pub indexed: bool,
+    /// This recorder's older fragment format lacked explicit AAC roll groups.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub legacy_aac_timing: bool,
     pub timing: Timing,
 }
 impl Inspection {
@@ -153,29 +157,34 @@ struct Fragment {
     audio: u64,
     data_len: u64,
     key_time: Option<u64>,
+    // Offsets within the moof body for reconstructing old-format copies.
+    data_offsets: [Option<usize>; 2],
+    audio_traf: usize,
 }
 // Only accept the bounded single-run tracks emitted by our recorder.
 // Check all offsets and sample sizes before committing a moof/mdat pair.
 fn fragment(
     mut src: &[u8],
     sequence: u32,
-    rate: u32,
+    header: &mp4::Header,
     scan: &mut timing::Scan,
     mut visit: impl FnMut(clip::Packet),
 ) -> Option<Fragment> {
-    let data_start = src.len() as u64 + 16;
+    let len = src.len();
+    let data_start = len as u64 + 16;
     let mfhd = child(&mut src, b"mfhd")?;
     if mfhd.len() != 8 || number(&mfhd[4..]) != sequence {
         return None;
     }
     let mut f = Fragment::default();
     while !src.is_empty() {
+        let track_start = len - src.len();
         let mut traf = child(&mut src, b"traf")?;
         let head = child(&mut traf, b"tfhd")?;
         let time = child(&mut traf, b"tfdt")?;
+        let run_start = len - src.len() - traf.len();
         let run = child(&mut traf, b"trun")?;
-        if !traf.is_empty()
-            || head.len() != 8
+        if head.len() != 8
             || time.len() != 12
             || run.len() < 12
             || number(head) != 0x20000
@@ -188,6 +197,13 @@ fn fragment(
         if !(1..=256).contains(&count) || u64::from(number(&run[8..])) != data_start + f.data_len {
             return None;
         }
+        if id == 2 && !header.legacy {
+            if traf != mp4::boxes::audio_group(count as u32) {
+                return None;
+            }
+        } else if !traf.is_empty() {
+            return None;
+        }
         let stride = match (id, number(run)) {
             (1, 0x01000f01) if f.video == 0 && f.audio == 0 => {
                 f.video = count as u64;
@@ -195,6 +211,7 @@ fn fragment(
             }
             (2, 0x701) if f.audio == 0 => {
                 f.audio = count as u64;
+                f.audio_traf = track_start;
                 12
             }
             _ => return None,
@@ -202,8 +219,14 @@ fn fragment(
         if run.len() != 12 + stride * count {
             return None;
         }
+        // trun size, type, version/flags and sample count precede data_offset.
+        f.data_offsets[id as usize - 1] = Some(run_start + 16);
         let mut dts = u64::from_be_bytes(time[4..].try_into().ok()?);
-        let scale = if id == 1 { 90000 } else { u64::from(rate) };
+        let scale = if id == 1 {
+            90000
+        } else {
+            u64::from(header.rate)
+        };
         for (i, item) in run[12..].chunks_exact(stride).enumerate() {
             let size = number(&item[4..]);
             if number(item) == 0 || size == 0 || size > 2 * 1024 * 1024 {
@@ -242,6 +265,9 @@ fn fragment(
 }
 fn sample_description(mut track: &[u8], video: bool) -> Option<&[u8]> {
     child(&mut track, b"tkhd")?;
+    if !video && track.get(4..8) == Some(b"edts") {
+        child(&mut track, b"edts")?;
+    }
     let mut mdia = child(&mut track, b"mdia")?;
     child(&mut mdia, b"mdhd")?;
     child(&mut mdia, b"hdlr")?;
@@ -268,10 +294,29 @@ fn descriptions(header: &[u8]) -> Option<(&[u8], &[u8])> {
     let asc = sample_description(child(&mut moov, b"trak")?, false)?;
     Some((avcc, asc))
 }
-fn valid_header(header: &[u8]) -> Option<(usize, u32)> {
+fn valid_header(header: &[u8]) -> Option<mp4::Header> {
     let (avcc, asc) = descriptions(header)?;
     mp4::matches_header(header, avcc, asc)
 }
+fn read_init(file: &mut File, size: u64) -> io::Result<(mp4::Header, Vec<u8>)> {
+    let head = read_at::<40>(file, 0)?;
+    let moov = number(&head[32..]) as u64;
+    if number(&head) != 32
+        || &head[4..12] != b"ftypiso6"
+        || &head[36..] != b"moov"
+        || !(400..=131072).contains(&moov)
+        || 32 + moov > size
+    {
+        return Err(invalid());
+    }
+    let pos = 32 + moov;
+    let mut body = vec![0; pos as usize];
+    file.rewind()?;
+    file.read_exact(&mut body)?;
+    let format = valid_header(&body).ok_or_else(invalid)?;
+    Ok((format, body))
+}
+
 fn scan_mp4(
     file: &mut File,
     plan: &mut Plan,
@@ -279,23 +324,12 @@ fn scan_mp4(
     mut selection: Option<&mut clip::Selection>,
 ) -> io::Result<()> {
     let info = &mut plan.report;
-    let head = read_at::<40>(file, 0)?;
-    let moov = number(&head[32..]) as u64;
-    if number(&head) != 32
-        || &head[4..12] != b"ftypiso6"
-        || &head[36..] != b"moov"
-        || !(400..=131072).contains(&moov)
-        || 32 + moov > info.file_bytes
-    {
-        return Err(invalid());
-    }
-    let mut pos = 32 + moov;
+    let (format, mut body) = read_init(file, info.file_bytes)?;
+    let mut pos = body.len() as u64;
     let mut seq = 1;
-    let mut body = vec![0; pos as usize];
-    file.rewind()?;
-    file.read_exact(&mut body)?;
-    let (offset, rate) = valid_header(&body).ok_or_else(invalid)?;
-    plan.duration.offset = offset;
+    let rate = format.rate;
+    plan.duration.offset = format.duration;
+    info.legacy_aac_timing = format.legacy;
     if let Some(s) = selection.as_deref_mut() {
         s.configure(&body, rate)?;
     }
@@ -332,7 +366,7 @@ fn scan_mp4(
         let mut candidate = scan.clone();
         // A selection is provisional until the entire recording and seek
         // index have passed the same checks as ordinary recovery.
-        let Some(f) = fragment(&body, seq, rate, &mut candidate, |mut packet| {
+        let Some(f) = fragment(&body, seq, &format, &mut candidate, |mut packet| {
             if let Some(s) = selection.as_deref_mut() {
                 packet.offset += pos;
                 s.include(packet);
@@ -400,9 +434,11 @@ fn select(
             frames: 0,
             audio_packets: 0,
             indexed: false,
+            legacy_aac_timing: false,
             timing: Timing::default(),
         },
         prefix: 0,
+
         seek_points: vec![],
     };
     match container {
@@ -485,19 +521,25 @@ pub fn save_copy(source: &Path, directory: &Path) -> io::Result<Copy> {
     let plan = plan(&mut input, &mut || false)?;
     input.rewind()?;
     let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
-    if io::copy(
-        &mut Read::by_ref(&mut input).take(plan.prefix),
-        tmp.as_file_mut(),
-    )? != plan.prefix
-        || input.metadata()?.len() != plan.report.file_bytes
-    {
-        return Err(io::Error::other("录像仍在变化，请等录制停止后重试"));
+    if plan.report.legacy_aac_timing {
+        legacy::upgrade(&mut input, &plan, tmp.as_file_mut())?;
+    } else {
+        if io::copy(
+            &mut Read::by_ref(&mut input).take(plan.prefix),
+            tmp.as_file_mut(),
+        )? != plan.prefix
+        {
+            return Err(io::Error::other("录像仍在变化，请等录制停止后重试"));
+        }
+        if plan.report.container == Container::Mp4 {
+            let mut index = Vec::new();
+            mp4::boxes::index(&plan.seek_points, &mut index);
+            tmp.write_all(&index)?;
+            plan.duration.apply(tmp.as_file_mut())?;
+        }
     }
-    if plan.report.container == Container::Mp4 {
-        let mut index = Vec::new();
-        mp4::boxes::index(&plan.seek_points, &mut index);
-        tmp.write_all(&index)?;
-        plan.duration.apply(tmp.as_file_mut())?;
+    if input.metadata()?.len() != plan.report.file_bytes {
+        return Err(invalid());
     }
     tmp.as_file().sync_all()?;
     let bytes = tmp.as_file().metadata()?.len();
@@ -521,6 +563,9 @@ pub fn save_copy(source: &Path, directory: &Path) -> io::Result<Copy> {
     }
     Err(io::Error::other("恢复副本重名过多，请更换目录"))
 }
+
+#[cfg(test)]
+mod audio_tests;
 
 #[cfg(test)]
 mod tests {

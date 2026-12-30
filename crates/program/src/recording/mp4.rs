@@ -11,16 +11,43 @@ const VIDEO_SCALE: u32 = 90_000;
 const MAX_FRAGMENT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SAMPLES: usize = 256;
 pub(super) const MAX_INDEX: usize = 86_400;
-pub(super) fn matches_header(header: &[u8], avcc: &[u8], asc: &[u8]) -> Option<(usize, u32)> {
+pub(super) struct Header {
+    pub duration: usize,
+    pub rate: u32,
+    pub legacy: bool,
+}
+pub(super) fn header_for(avcc: &[u8], asc: &[u8], legacy: bool) -> Option<(Header, Vec<u8>)> {
     let mut video = vec![0x17, 0, 0, 0, 0];
     let mut audio = vec![0xaf, 0];
     video.extend_from_slice(avcc);
     audio.extend_from_slice(asc);
     let cfg = Config::read(&video, &audio).ok()?;
-    let mut expected = Vec::new();
-    let duration = boxes::init(&cfg, &mut expected);
-    expected[duration..duration + 4].copy_from_slice(header.get(duration..duration + 4)?);
-    (expected == header).then_some((duration, cfg.rate))
+    let mut bytes = Vec::new();
+    let duration = boxes::init(&cfg, &mut bytes, !legacy);
+    Some((
+        Header {
+            duration,
+            rate: cfg.rate,
+            legacy,
+        },
+        bytes,
+    ))
+}
+
+pub(super) fn matches_header(header: &[u8], avcc: &[u8], asc: &[u8]) -> Option<Header> {
+    // Only the final mehd value may differ from either canonical header.
+    for layout in [false, true] {
+        let (format, mut expected) = header_for(avcc, asc, layout)?;
+        if expected.len() != header.len() {
+            continue;
+        }
+        let range = format.duration..format.duration + 4;
+        expected[range.clone()].copy_from_slice(header.get(range)?);
+        if expected == header {
+            return Some(format);
+        }
+    }
+    None
 }
 
 #[derive(Default)]
@@ -108,7 +135,7 @@ impl Mux {
     pub fn open(video: &[u8], audio: &[u8], out: &mut Vec<u8>) -> Result<Self> {
         let cfg = Config::read(video, audio)?;
         let at = out.len();
-        let offset = boxes::init(&cfg, out);
+        let offset = boxes::init(&cfg, out, true);
         Ok(Self {
             duration: DurationPatch { offset, millis: 0 },
             video: Track {

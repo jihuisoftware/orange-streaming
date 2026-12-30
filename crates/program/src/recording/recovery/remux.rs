@@ -19,6 +19,7 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
         frames: 0,
         audio_packets: 0,
         indexed: false,
+        legacy_aac_timing: false,
         timing: Timing::default(),
     };
     let mut tmp = tempfile::NamedTempFile::new_in(directory)?;

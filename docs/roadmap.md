@@ -216,6 +216,8 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.118** · [Recording timing checks](recording-timing.md) support local review after an interrupted or completed show. The desktop flags large intervals, reversed or duplicate timestamps, missing audio and unusual differences in track endings. Operators can prioritize affected segments for playback. Real capture and platform acceptance remain open.
 
+**Development preview** · [Explicit MP4 audio timing](recording-timing.md#check-the-aac-start-of-an-older-mp4) carries the packet timeline into recording review. Legacy Orange recordings can be saved as separate copies with the same encoded media and a rebuilt index.
+
 **0.2.119** · [Media layer fades](media-fades.md) follow the playback clock of a full file or a selected excerpt. Separate sound and picture settings travel with the scene and apply to rehearsal, recording and publication. Hardware and platform gates remain open.
 
 **0.2.120** · [Scene layer motion](layer-motion.md) adds keyframes for position, size and opacity. Both layouts run on the scene clock, including the overlapping portion of a transition. Operators can rehearse and edit the first pass without changing the live programme. Device and platform gates remain open.
