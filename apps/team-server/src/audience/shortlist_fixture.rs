@@ -64,6 +64,19 @@ async fn shortlist_collector_page() {
     };
     let events = match phase.as_str() {
         "initial" => (0..4).map(msg).collect(),
+        "topics" => (0..4)
+            .map(|n| Event::Text {
+                id: format!("q{n}"),
+                author_id: format!("a{}", n.min(2)),
+                author: "private-reader".into(),
+                text: if n % 2 == 0 {
+                    "private-legacy？".into()
+                } else {
+                    "private-legacy".into()
+                },
+                at: Utc::now(),
+            })
+            .collect(),
         "withdrawal_set" => (0..24).map(msg).collect(),
         "remove_zero" => vec![Event::Remove("q0".into())],
         "ban_one" => vec![Event::Ban {

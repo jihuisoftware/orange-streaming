@@ -3,6 +3,7 @@ use orange_program::team::{Comment, replies::Desk};
 
 fn feed() -> AudienceFeed {
     AudienceFeed {
+        topics: None,
         replies: Some(Desk {
             can_approve: true,
             draft: None,

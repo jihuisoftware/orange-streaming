@@ -587,6 +587,8 @@ pub enum AudienceOp {
 #[derive(Serialize, Deserialize)]
 pub struct AudienceFeed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topics: Option<shortlist::topics::Index>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replies: Option<replies::Desk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shortlist: Option<shortlist::Order>,

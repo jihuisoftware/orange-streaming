@@ -49,6 +49,7 @@ pub(crate) struct Desk {
     page: usize,
     only_focused: bool,
     only_shortlist: bool,
+    topics: crate::shortlist::topics::Browser<(RowId, u64)>,
     filter: String,
     mute_review: Option<moderation::Review>,
     number: u64,
@@ -371,6 +372,7 @@ impl Desk {
             source.watch_stopped = false;
         }
         self.only_shortlist = false;
+        self.topics = Default::default();
         self.filter.clear();
         self.note.clear();
     }
@@ -472,6 +474,7 @@ impl Desk {
             self.page = 0;
             self.only_focused = false;
             self.only_shortlist = false;
+            self.topics = Default::default();
         }
         self.refresh_mute(s, stopping);
         self.polls.tick(&mut self.sources, s, stopping, &mut send);

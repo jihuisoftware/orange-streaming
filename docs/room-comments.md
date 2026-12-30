@@ -9,6 +9,8 @@ Orange Streaming 0.2.158 brings the YouTube Live and Twitch inbox to local Windo
 3. Filter by target, name or text. Use **加入候选** to keep questions near the top and **只看候选** to focus on them. The desk holds up to 80 pending comments per source and [20 shortlisted questions](comment-shortlists.md) in total. A question expires after ten minutes. The optional pace filter limits repeated messages from the same account.
 4. Check each channel's status separately. You can [watch the selected platform](platform-watch.md) while the comment panel is collapsed. Disconnecting one collector leaves the other collector and the video outputs running. Platform status and connection progress cannot establish what viewers heard or saw.
 
+Use [多人同问](repeated-questions.md) to rank matching questions across both targets or within the current filters. Choose **查看原文** before taking an action.
+
 Reading and sorting a comment does not request a response. From 0.2.159 a [Windows scene room](room-graphics.md) also supports moderated on-screen questions and polls.
 
 Use [屏蔽此观众…](viewer-mutes.md) to remove one account’s questions and request withdrawal of its current selection. This is local to the connected chat. A platform ban is separate.

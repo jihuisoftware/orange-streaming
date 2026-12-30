@@ -16,12 +16,18 @@ use eframe::egui;
 use orange_program::team::{Action, AudienceFeed, AudienceOp, Console, LiveCue, Show};
 
 #[derive(Default)]
+struct Queue {
+    only_shortlist: bool,
+    topics: crate::shortlist::topics::Browser<i64>,
+}
+
+#[derive(Default)]
 pub struct Panel {
     viewer: crate::viewing::Editor,
     programme: programme::Controls,
     media_fade: media_fade::Panel,
     forget: bool,
-    only_shortlist: bool,
+    queue: Queue,
     replies: replies::Panel,
     current: Option<Console>,
     text: String,
@@ -66,8 +72,17 @@ impl Panel {
             .current
             .as_ref()
             .is_none_or(|old| (old.show, old.generation) != (c.show, c.generation));
+        if changed
+            || self
+                .current
+                .as_ref()
+                .and_then(|old| old.audience.as_ref())
+                .map(|v| &v.video)
+                != c.audience.as_ref().map(|v| &v.video)
+        {
+            self.queue = Default::default();
+        }
         if changed {
-            self.only_shortlist = false;
             self.programme = Default::default();
         } else if self
             .current
@@ -335,7 +350,7 @@ impl Panel {
                     "",
                     0,
                     &mut self.forget,
-                    &mut self.only_shortlist,
+                    &mut self.queue,
                     &mut self.replies,
                 )
             {
@@ -402,7 +417,7 @@ impl Panel {
                 &self.model,
                 c.remaining_calls,
                 &mut self.forget,
-                &mut self.only_shortlist,
+                &mut self.queue,
                 &mut self.replies,
             )
         {
@@ -543,7 +558,7 @@ fn audience(
     model: &str,
     remaining: i64,
     forget: &mut bool,
-    only_shortlist: &mut bool,
+    queue: &mut Queue,
     replies: &mut replies::Panel,
 ) -> Option<AudienceOp> {
     let mut action = None;
@@ -630,19 +645,52 @@ fn audience(
         if let Some(op) = replies.show(ui, feed) {
             action = Some(op);
         }
+        let only_shortlist = &mut queue.only_shortlist;
         if let Some(order) = &feed.shortlist {
-            crate::shortlist::filter(ui, only_shortlist, order.ids.len(), true);
+            if crate::shortlist::filter(ui, only_shortlist, order.ids.len(), true) {
+                queue.topics.reset_filter();
+            }
             if *only_shortlist && order.ids.is_empty() {
                 ui.weak("没有待处理的候选评论。取消「只看候选」可以查看其他评论。");
             }
         } else {
             *only_shortlist = false;
         }
+        let mut visible = None;
+        if let Some(index) = &feed.topics {
+            queue.topics.toggle(ui);
+            if queue.topics.enabled {
+                let groups = if *only_shortlist {
+                    &index.shortlisted
+                } else {
+                    &index.pending
+                };
+                visible = Some(
+                    queue
+                        .topics
+                        .show(ui, groups, |id| {
+                            feed.pending
+                                .iter()
+                                .find(|v| v.id == id)
+                                .map(|r| r.body.as_str())
+                        })
+                        .unwrap_or_default(),
+                );
+            }
+        } else {
+            queue.topics = Default::default();
+        }
         egui::ScrollArea::vertical()
-            .id_salt(("audience-queue", *only_shortlist))
+            .id_salt(("audience-queue", *only_shortlist, queue.topics.opened))
             .max_height(240.)
             .show(ui, |ui| {
                 for comment in &feed.pending {
+                    if visible
+                        .as_ref()
+                        .is_some_and(|ids| !ids.contains(&comment.id))
+                    {
+                        continue;
+                    }
                     let at = feed
                         .shortlist
                         .as_ref()
@@ -681,7 +729,12 @@ fn audience(
                         if let Some(order) = &feed.shortlist
                             && let Some(change) = ui
                                 .push_id((order.revision, &order.ids), |ui| {
-                                    crate::shortlist::buttons(ui, at, order.ids.len(), false)
+                                    crate::shortlist::buttons(
+                                        ui,
+                                        at,
+                                        order.ids.len(),
+                                        queue.topics.enabled,
+                                    )
                                 })
                                 .inner
                         {
@@ -994,6 +1047,7 @@ mod tests {
             draft: None,
             requests: vec![],
             audience: Some(AudienceFeed {
+                topics: None,
                 replies: None,
                 shortlist: None,
                 video: "fixture_123".into(),
@@ -1016,6 +1070,38 @@ mod tests {
         assert!(
             matches!(select(&mut panel,&show),Action::Audience{show:9,generation:4,operation:AudienceOp::Answer{comment:71,model}} if model=="local-model")
         );
+        // The legacy feed above had no index. A ranked group exposes only
+        // the original operations and cannot grant a reply on its own.
+        let feed = panel.current.as_mut().unwrap().audience.as_mut().unwrap();
+        feed.pending.push(Comment {
+            id: 72,
+            author: "另一个读者".into(),
+            body: "杯子是什么颜色?".into(),
+            posted_utc: "12:01".into(),
+        });
+        feed.topics = Some(orange_program::team::shortlist::topics::Index {
+            pending: vec![orange_program::team::shortlist::topics::Group {
+                accounts: 2,
+                ids: vec![71, 72],
+            }],
+            shortlisted: vec![],
+        });
+        assert!(click(&mut panel, &show, "多人同问").is_none());
+        assert!(click(&mut panel, &show, "查看原文").is_none());
+        assert_eq!(panel.queue.topics.opened, Some(71));
+        assert!(matches!(
+            select(&mut panel, &show),
+            Action::Audience {
+                show: 9,
+                generation: 4,
+                operation: AudienceOp::Answer { comment: 71, .. }
+            }
+        ));
+        assert!(click(&mut panel, &show, "返回同问列表").is_none());
+        assert!(click(&mut panel, &show, "多人同问").is_none());
+        let feed = panel.current.as_mut().unwrap().audience.as_mut().unwrap();
+        feed.pending.pop();
+        feed.topics = None;
         let order = orange_program::team::shortlist::Order {
             revision: 3,
             ids: vec![],

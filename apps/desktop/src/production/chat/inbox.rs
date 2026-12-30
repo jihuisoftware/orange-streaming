@@ -53,6 +53,23 @@ fn key(room: &str, s: &str) -> Key {
         .finalize()
         .into()
 }
+/// Account markers stay inside the inbox. One account has one vote in
+/// the ranking per destination, independent of its display name.
+pub(super) fn topics(
+    rows: &[(super::RowId, &Row)],
+    sources: &std::collections::BTreeMap<usize, super::Source>,
+    now: i64,
+) -> Vec<orange_program::team::shortlist::topics::Group<(super::RowId, u64)>> {
+    orange_program::team::shortlist::topics::group(rows.iter().filter_map(|&(id, row)| {
+        let source = sources.get(&id.target)?;
+        (source.connected() && row.at >= now - MAX_AGE).then_some((
+            (id, source.poll_epoch),
+            (id.target, row.key.author),
+            row.text.as_str(),
+        ))
+    }))
+}
+
 impl Inbox {
     pub fn available(&self, serial: u64, now: i64) -> bool {
         self.pending

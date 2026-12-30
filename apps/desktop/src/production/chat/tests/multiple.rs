@@ -7,6 +7,8 @@ use tokio::sync::mpsc;
 mod moderation;
 #[path = "shortlist.rs"]
 mod shortlist;
+#[path = "topics.rs"]
+mod topics;
 
 fn routes() -> Value {
     json!({"destinations":[

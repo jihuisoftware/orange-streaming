@@ -123,9 +123,23 @@ pub(super) async fn verify(dsn: &str) {
         team,
         show,
     };
-    collector.page("initial");
+    assert_eq!(
+        initial["audience"]["topics"],
+        json!({"pending":[],"shortlisted":[]})
+    );
+    collector.page("topics");
     let state = ok(&c, &url, op, console()).await;
     let [_, a, b, d, e]: [i64; 5] = ids(&state).try_into().unwrap();
+    let index = &state["audience"]["topics"];
+    assert_eq!(
+        index,
+        &json!({"pending":[{"accounts":3,"ids":[a,b,d,e]}],"shortlisted":[]})
+    );
+    assert!(!state.to_string().contains("author_hash"));
+    assert_eq!(
+        call(&c, &url, other, console()).await.0,
+        StatusCode::NOT_FOUND
+    );
     let pin = act(decision(a, "add", &order(&state)));
     assert_eq!(
         call(&c, &url, view, pin.clone()).await.0,
@@ -171,12 +185,21 @@ pub(super) async fn verify(dsn: &str) {
     let (_current, url) = start(dsn);
     let restored = ok(&c, &url, owner, console()).await;
     assert_eq!(order(&restored), order(&state));
+    assert_eq!(restored["audience"]["topics"], state["audience"]["topics"]);
+    assert_eq!(
+        restored["audience"]["topics"]["shortlisted"],
+        json!([{"accounts":3,"ids":[missing,a,winner]}])
+    );
     collector.page("traffic");
     let full = ok(&c, &url, op, console()).await;
     assert_eq!(ids(&full).len(), 80);
     assert_eq!(&ids(&full)[..3], &[missing, a, winner]);
     assert!(!ids(&full).contains(&legacy) && !ids(&full).contains(&e));
     assert_eq!(full["audience"]["received"], 125);
+    assert_eq!(
+        full["audience"]["topics"]["pending"],
+        json!([{"accounts":3,"ids":[missing,a,winner]}])
+    );
     let next = ids(&full)[3];
     let before_deletion = act(decision(next, "add", &order(&full)));
     collector.page("withdraw");
@@ -187,6 +210,14 @@ pub(super) async fn verify(dsn: &str) {
     let clean = ok(&c, &url, op, console()).await;
     assert_eq!(order(&clean)["ids"], json!([d]));
     assert!(!ids(&clean).contains(&a) && !ids(&clean).contains(&b));
+    assert_eq!(
+        clean["audience"]["topics"],
+        json!({"pending":[],"shortlisted":[]})
+    );
+    eprintln!(
+        "Team topic evidence {}",
+        json!({"accounts":3,"messages":4,"retained_after_flood":3,"after_withdrawal":0,"restart":true,"tenant_blocked":true})
+    );
     db.execute("UPDATE os_schedules SET heartbeat=floor(extract(epoch FROM clock_timestamp())) WHERE id=$1",&[&show]).await.unwrap();
     let answer = act(json!({"kind":"answer","comment":d,"model":"local"}));
     let chosen = ok(&c, &url, op, answer.clone()).await;

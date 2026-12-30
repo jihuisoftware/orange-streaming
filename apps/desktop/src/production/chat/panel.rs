@@ -184,6 +184,7 @@ impl Desk {
                         .changed()
                         && self.only_focused
                     {
+                        self.topics.reset_filter();
                         self.page = 0;
                     }
                 }
@@ -352,6 +353,7 @@ impl Desk {
                     .changed()
             {
                 self.page = 0;
+                self.topics.reset_filter();
             }
             if ui
                 .add(
@@ -362,18 +364,38 @@ impl Desk {
                 .changed()
             {
                 self.page = 0;
+                self.topics.reset_filter();
             }
         });
         let mut edit = None;
         let order = self.shortlist();
         if crate::shortlist::filter(ui, &mut self.only_shortlist, order.len(), false) {
             self.page = 0;
+            self.topics.reset_filter();
         }
-        let filtered = self.only_focused || !self.filter.trim().is_empty();
+        if self.topics.toggle(ui) {
+            self.page = 0;
+        }
+        let filtered = self.topics.enabled || self.only_focused || !self.filter.trim().is_empty();
         let ready = speaker.is_some_and(|v| v.revision.is_some()) && !self.busy();
         let model = !self.model.trim().is_empty() && self.model.trim().len() <= 256;
         let mut page = self.page;
-        let rows = self.rows();
+        let mut topics = self.topics;
+        let mut rows = self.rows();
+        if topics.enabled {
+            let groups = inbox::topics(&rows, &self.sources, now());
+            if self.sources.len() > 1 && !self.only_focused {
+                ui.weak("各目标分别统计账号，跨平台不合并。");
+            }
+            let Some(ids) = topics.show(ui, &groups, |(id, _)| {
+                rows.iter().find(|r| r.0 == id).map(|r| r.1.text.as_str())
+            }) else {
+                self.topics = topics;
+                self.page = 0;
+                return None;
+            };
+            rows.retain(|(id, _)| ids.contains(&(*id, self.sources[&id.target].poll_epoch)));
+        }
         if self.only_shortlist && rows.is_empty() {
             ui.weak("当前没有符合条件的候选评论。取消「只看候选」可以查看其他评论。");
         }
@@ -402,6 +424,7 @@ impl Desk {
             .max_height(260.)
             .id_salt((
                 "studio-audience",
+                topics.opened,
                 self.only_shortlist,
                 self.only_focused.then_some(self.focused),
                 page,

@@ -2,10 +2,12 @@
 
 An operator can save a place for a viewer's question before choosing how to answer it. For example, a presenter can cover questions about a cat together and keep the dog questions for the next scene. The studio can do this without a presenter or model.
 
+Use [多人同问](repeated-questions.md) to find repeated questions across the current queue or the shortlist. Open an original comment to take an action.
+
 ## Working the queue
 
 1. In the independent studio or a [Windows room](room-comments.md), open **观众评论**. Choose **加入候选** on a YouTube or Twitch message. In the team console use the same button on a pending YouTube comment while the show is sending.
-2. The first addition is first in the queue. Choose **只看候选** to focus on the shortlist. **置顶** moves a question to the front. **前移** and **后移** swap adjacent questions. Clear the destination and text filters before reordering in the studio. Rank numbers describe the complete shortlist.
+2. The first addition is first in the queue. Choose **只看候选** to focus on the shortlist. **置顶** moves a question to the front. **前移** and **后移** swap adjacent questions. Leave the group view and clear the destination and text filters before reordering. Rank numbers describe the complete shortlist.
 3. **移出候选** returns a message to normal arrival order. **略过** removes it from consideration. Uncheck **只看候选** to see the other messages.
 4. Choose the next action explicitly. In the studio, [prepare a card](live-cards.md), [write a reply](operator-replies.md), [pick approved material](answer-sources.md) or request a model draft. A card still needs preview and approval. Displaying it leaves the question available for a reply. In the team console, [write and review a shared reply](team-replies.md) or request a model draft before approving speech.
 

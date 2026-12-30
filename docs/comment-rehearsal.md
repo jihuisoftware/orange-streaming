@@ -2,6 +2,8 @@
 
 Practice moderation, question graphics and presenter replies with three simulated viewers in the independent studio or a Windows scene room. The inbox runs in memory. No chat account, RTMP server, OBS, microphone, presenter or model is needed to record a question card.
 
+Try the [repeated question rehearsal](repeated-questions.md#local-rehearsal) with two different simulated viewers and the same example.
+
 ## Record a question
 
 1. Select a native scene and a recording folder. Leave every output destination empty. In the independent studio, a local rehearsal that omits all saved destinations also works. A session with reserved destinations, including **先录像，手动开始推流**, cannot use simulated comments.

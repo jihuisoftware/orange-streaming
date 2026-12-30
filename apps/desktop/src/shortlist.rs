@@ -1,5 +1,6 @@
 //! A shortlist changes review order only. Answer and on-air actions
 //! always use the original, independently checked controls.
+pub(crate) mod topics;
 use eframe::egui;
 use orange_program::team::shortlist::{Change, LIMIT};
 
@@ -44,7 +45,7 @@ pub(crate) fn buttons(
         if let Some(i) = index {
             ui.strong(format!("候选第 {} 位", i + 1));
             let tip = if filtered {
-                "取消昵称、正文和目标筛选后可调整全场顺序"
+                "退出多人同问并清除昵称、正文和目标筛选后，可调整全场顺序"
             } else {
                 "已在队列边界"
             };

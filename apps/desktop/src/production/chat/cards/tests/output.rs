@@ -204,9 +204,18 @@ fn live_cards(mute: bool) {
     assert!(desk.reorder(pin(1), Change::First));
     assert_eq!(desk.shortlist(), [pin(1), pin(2)]);
     assert_eq!(run.state().snapshot["card"]["revision"], 2);
-    desk.cards
-        .select(&desk.sources, &expired, desk.shortlist()[0])
-        .unwrap();
+    for label in ["多人同问", "查看原文"] {
+        assert!(desk.click_question(&ctx, &expired, label, 0).is_none());
+    }
+    assert_eq!(run.state().snapshot["card"]["revision"], 2);
+    assert!(desk.cards.draft.is_none());
+    let Some((chosen, crate::production::chat::AudienceAction::Card)) =
+        desk.click_question(&ctx, &expired, "编辑上屏", 0)
+    else {
+        panic!("missing selection from repeated questions");
+    };
+    assert_eq!(chosen, desk.shortlist()[0]);
+    desk.cards.select(&desk.sources, &expired, chosen).unwrap();
     let draft = desk.cards.draft.as_mut().unwrap();
     draft.spec.position = Position::Upper;
     draft.spec.accent = Accent::Jade;
@@ -340,7 +349,7 @@ fn live_cards(mute: bool) {
         assert!(!diag.contains(content));
     }
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"local_mute":mute,"starts_48k":marks,"events":cards,"role":false,"model":false,
-        "retries":0,"lost":0,"withdrawal_scoped":true,"shortlist_scoped":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
+        "retries":0,"lost":0,"withdrawal_scoped":true,"shortlist_scoped":true,"grouped_accounts":2,"grouped_original_selected":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
         "recording":inspect(&video[0],false,0,marks),"wide":inspect(&dir.join("wide.flv"),false,origin(0),marks),"tall":inspect(&dir.join("tall.flv"),true,origin(1),marks)});
     fs::write(
         dir.join("verified.json"),

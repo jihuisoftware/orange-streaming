@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use deadpool_postgres::Pool;
 use orange_program::team::{
     AudienceFeed, AudienceOp, Comment, LiveCue, Selection,
-    shortlist::{Change, LIMIT, Order},
+    shortlist::{Change, LIMIT, Order, topics},
 };
 pub use orange_youtube::{Event, Failure, Lease, Page};
 use sha2::{Digest, Sha256};
@@ -31,14 +31,14 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
     let Some(r) = source else { return Ok(None) };
     let rows = tx
         .query(
-            "SELECT id,author,body,to_char(posted AT TIME ZONE 'UTC',$2),shortlist_rank FROM os_chat_messages
+            "SELECT id,author,body,to_char(posted AT TIME ZONE 'UTC',$2),shortlist_rank,author_hash FROM os_chat_messages
          WHERE schedule=$1 AND state='pending' AND posted>=clock_timestamp()-interval '10 minutes'
          ORDER BY shortlist_rank NULLS LAST,id LIMIT 80",
             &[&id, &UTC_FMT],
         )
         .await
         .map_err(|_| DB)?;
-    let pending = rows
+    let pending: Vec<Comment> = rows
         .iter()
         .map(|r| Comment {
             id: r.get(0),
@@ -47,6 +47,21 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
             posted_utc: r.get(3),
         })
         .collect();
+    // Derive both views from exactly the pending rows returned in this
+    // response. Legacy rows without account markers stay in the normal queue.
+    let collect = |shortlist: bool| {
+        topics::group(rows.iter().zip(&pending).filter_map(|(row, comment)| {
+            if shortlist && row.get::<_, Option<i16>>(4).is_none() {
+                return None;
+            }
+            let hash = row.get::<_, Option<&[u8]>>(5).filter(|h| h.len() == 32)?;
+            Some((comment.id, hash, comment.body.as_str()))
+        }))
+    };
+    let topics = Some(topics::Index {
+        pending: collect(false),
+        shortlisted: collect(true),
+    });
     let selected = tx
         .query(
             "SELECT m.id,q.id,q.state,q.reply_draft,q.reply_author,q.creator,q.reply_finished,
@@ -79,6 +94,7 @@ pub async fn feed(tx: &Transaction<'_>, id: i64) -> Api<Option<AudienceFeed>> {
         })
         .collect();
     Ok(Some(AudienceFeed {
+        topics,
         replies: replies::read(tx, id).await?,
         shortlist: can_edit(r.get(9), r.get(1)).then(|| Order {
             revision: r.get(8),

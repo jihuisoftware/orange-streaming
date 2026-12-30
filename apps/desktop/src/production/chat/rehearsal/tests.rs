@@ -71,6 +71,30 @@ fn local_input_admission_and_manual_review_are_scoped_to_one_recording_epoch() {
     assert_eq!(desk.sources[&0].practice.as_ref().unwrap().link, 43);
 }
 #[test]
+fn repeated_practice_questions_are_local_and_bound_to_one_recording() {
+    let mut desk = Desk::default();
+    let mut s = state();
+    desk.poll(&s, false, reject);
+    let source = desk.sources.get_mut(&0).unwrap();
+    for viewer in [1, 1, 2, 3] {
+        source.practice.as_mut().unwrap().viewer = viewer;
+        source.simulate("小猫在哪？").unwrap();
+    }
+    let groups = super::super::inbox::topics(&desk.rows(), &desk.sources, now());
+    assert_eq!((groups[0].accounts, groups[0].ids.len()), (3, 4));
+    let ctx = egui::Context::default();
+    for label in ["多人同问", "查看原文", "加入候选"] {
+        assert!(desk.click_question(&ctx, &s, label, 0).is_none());
+    }
+    assert_eq!(desk.shortlist().len(), 1);
+    assert!(!desk.busy() && desk.sources[&0].feed.is_none());
+    s["card"]["practice"]["link"] = 43.into();
+    desk.poll(&s, false, reject);
+    assert!(desk.rows().is_empty() && desk.shortlist().is_empty());
+    assert!(!desk.topics.enabled && desk.topics.opened.is_none());
+}
+
+#[test]
 fn local_mutes_and_shortlist_leave_the_real_collector_absent() {
     let mut desk = Desk::default();
     let s = state();

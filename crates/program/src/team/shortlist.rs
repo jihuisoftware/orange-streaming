@@ -1,5 +1,6 @@
 //! Ordering shared by the local inbox and team console. The queue stores
 //! only references to pending rows. It never holds a second copy of text.
+pub mod topics;
 use serde::{Deserialize, Serialize};
 
 pub const LIMIT: usize = 20;

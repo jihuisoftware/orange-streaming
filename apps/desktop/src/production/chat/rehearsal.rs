@@ -196,6 +196,7 @@ impl Desk {
         self.page = 0;
         self.only_focused = false;
         self.only_shortlist = false;
+        self.topics = Default::default();
         self.filter.clear();
     }
     pub(super) fn practice_controls(&mut self, ui: &mut egui::Ui, s: &Value) {
