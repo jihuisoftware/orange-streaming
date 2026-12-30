@@ -1,0 +1,520 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "version": "0.2.186",
+  "revision": "abf1064f82f7aa78e5f057d0e547e23e66f41428",
+  "portable": "target/portable-0.2.186-capture-size",
+  "build": "Unsigned portable development preview. The beta installer and node archive are unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "300e530220d4eac8b5eda4154fe0d3cb44fe1215dd8d9e79c7402ae50f076a80",
+    "orange-avatar-worker.exe": "e1f5b061712f68b6131b838829b285d287e0fc14406184e2d5e6ce793f625ae3",
+    "orange-streaming.exe": "eb73a14951dfdbfcf121646dcfbf60a9850273dae42ae4033394767c087fd3eb",
+    "orange-team-server.exe": "f78497689d600418a0ed76ad4d0ea4eea59c06848a79da2fb6689da1c516308e",
+    "portable.json": "51359fc252ab98a815c3b44435af9bd0f14e954f05acda2fad95dc8633e95f77",
+    "studio.md": "19e9f3d0ad94f02313fceab385d5325c2a5f8ee77ca698006db8d6d713dae5c7"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52696974854",
+    "status_at_check": "pending",
+    "conclusion_at_check": null
+  },
+  "scope": "Only the dedicated colour window was acquired. Display and camera cases use synthetic snapshots. No physical device, external platform, endurance, installation or native Mac acceptance.",
+  "method": [
+    "Run the desktop lock controls, size validation, scene and layout transfer, camera alias and capture health cases with generated images.",
+    "Read the shared preview before starting the worker. The original test assumed a 320 by 180 window would yield the same pixel dimensions. The guard correctly rejected that assumption. Use the captured dimensions for the test instead.",
+    "Reject a take with a mismatched width. Resize the protected portrait-only input while a 200 ms video delay and blackout are configured. Verify silent standby in the local monitor, both 30 fps receivers and the MP4, including the mask on portrait frames before standby. Require a manual return after restoring size and taking a valid scene.",
+    "Run the size case once on its own and again in the full capture group. Observation time measures the wait for both acknowledged standby and a size mismatch in the snapshot. A temporary loss can trigger cover before the resized image arrives. These waits are not viewer latency."
+  ],
+  "size_trials": [
+    {
+      "cover_sample": 67200,
+      "delay_ms": 200,
+      "expected": [
+        400,
+        225
+      ],
+      "landscape": {
+        "aac": 211,
+        "end_frame": 96,
+        "frames": 135,
+        "middle_peak": 0,
+        "start_frame": 42
+      },
+      "manual_return_required": true,
+      "mask_checked": true,
+      "mismatch_rejected": true,
+      "observation_ms": 112,
+      "portrait": {
+        "aac": 211,
+        "end_frame": 96,
+        "frames": 135,
+        "middle_peak": 0,
+        "start_frame": 42
+      },
+      "recording": {
+        "aac": 211,
+        "end_frame": 96,
+        "frames": 135,
+        "middle_peak": 0,
+        "start_frame": 42
+      },
+      "resized": [
+        450,
+        275
+      ],
+      "return_sample": 153600,
+      "silent_monitor_blocks": 28
+    },
+    {
+      "cover_sample": 68800,
+      "delay_ms": 200,
+      "expected": [
+        400,
+        225
+      ],
+      "landscape": {
+        "aac": 211,
+        "end_frame": 96,
+        "frames": 135,
+        "middle_peak": 0,
+        "start_frame": 43
+      },
+      "manual_return_required": true,
+      "mask_checked": true,
+      "mismatch_rejected": true,
+      "observation_ms": 638,
+      "portrait": {
+        "aac": 211,
+        "end_frame": 96,
+        "frames": 135,
+        "middle_peak": 0,
+        "start_frame": 43
+      },
+      "recording": {
+        "aac": 211,
+        "end_frame": 96,
+        "frames": 135,
+        "middle_peak": 0,
+        "start_frame": 43
+      },
+      "resized": [
+        450,
+        275
+      ],
+      "return_sample": 153600,
+      "silent_monitor_blocks": 28
+    }
+  ],
+  "standalone": {
+    "version": "0.2.186",
+    "size_lock": {
+      "summary": {
+        "start_48k": 0,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 1363,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 0
+        },
+        "scene": 6,
+        "layer": 2,
+        "elapsed_ms": 3129,
+        "width": 400,
+        "height": 225,
+        "polls": 95,
+        "available_polls": 43,
+        "updates": 2,
+        "longest_poll_ms": 42,
+        "interruptions": 1,
+        "recoveries": 1,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 1731,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      },
+      "hide_to_observation_ms": 112,
+      "silent_blocks": 28,
+      "manual_return": true,
+      "video": {
+        "landscape": {
+          "frames": 135,
+          "aac": 211,
+          "middle_peak": 0
+        },
+        "portrait": {
+          "frames": 135,
+          "aac": 211,
+          "middle_peak": 0
+        },
+        "recording": {
+          "frames": 135,
+          "aac": 211,
+          "middle_peak": 0
+        }
+      }
+    }
+  },
+  "capture_report": {
+    "version": "0.2.186",
+    "os": "windows",
+    "source": "dedicated synthetic test window",
+    "physical_camera": false,
+    "public_stream": false,
+    "video_packets": 240,
+    "switched": [
+      {
+        "start_48k": 0,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 49,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 49
+        },
+        "scene": 1,
+        "layer": 2,
+        "elapsed_ms": 49,
+        "width": 400,
+        "height": 225,
+        "polls": 2,
+        "available_polls": 2,
+        "updates": 1,
+        "longest_poll_ms": 49,
+        "interruptions": 0,
+        "recoveries": 0,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 0,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      },
+      {
+        "start_48k": 3840,
+        "ended": true,
+        "available": false,
+        "problem": "closed",
+        "content": {
+          "black_ms": 0,
+          "changes": 2,
+          "longest_black_ms": 3082,
+          "longest_unchanged_ms": 3082,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 0
+        },
+        "scene": 1,
+        "layer": 2,
+        "elapsed_ms": 9478,
+        "width": 450,
+        "height": 275,
+        "polls": 238,
+        "available_polls": 129,
+        "updates": 13,
+        "longest_poll_ms": 53,
+        "interruptions": 11,
+        "recoveries": 10,
+        "current_loss_ms": 432,
+        "longest_loss_ms": 599,
+        "resizes": 9,
+        "producer_changes": 0,
+        "merged_changes": 13
+      }
+    ],
+    "shared": [
+      {
+        "start_48k": 0,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 1118,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 1118
+        },
+        "scene": 1,
+        "layer": 1,
+        "elapsed_ms": 1118,
+        "width": 400,
+        "height": 225,
+        "polls": 29,
+        "available_polls": 29,
+        "updates": 1,
+        "longest_poll_ms": 53,
+        "interruptions": 0,
+        "recoveries": 0,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 0,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      },
+      {
+        "start_48k": 55680,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 883,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 883
+        },
+        "scene": 2,
+        "layer": 2,
+        "elapsed_ms": 883,
+        "width": 400,
+        "height": 225,
+        "polls": 23,
+        "available_polls": 23,
+        "updates": 1,
+        "longest_poll_ms": 54,
+        "interruptions": 0,
+        "recoveries": 0,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 0,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      }
+    ],
+    "delay": [
+      {
+        "fps": 25,
+        "frames": 91,
+        "offset_frames": 10,
+        "lost_together": true
+      },
+      {
+        "fps": 30,
+        "frames": 109,
+        "offset_frames": 12,
+        "lost_together": true
+      }
+    ],
+    "builtin": {
+      "summary": {
+        "start_48k": 0,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 1333,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 0
+        },
+        "scene": 6,
+        "layer": 2,
+        "elapsed_ms": 2533,
+        "width": 400,
+        "height": 225,
+        "polls": 77,
+        "available_polls": 42,
+        "updates": 2,
+        "longest_poll_ms": 38,
+        "interruptions": 1,
+        "recoveries": 1,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 1166,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      },
+      "hide_to_observation_ms": 38,
+      "silent_blocks": 28,
+      "manual_return": true,
+      "video": {
+        "landscape": {
+          "frames": 133,
+          "aac": 208,
+          "middle_peak": 0
+        },
+        "portrait": {
+          "frames": 133,
+          "aac": 208,
+          "middle_peak": 0
+        },
+        "recording": {
+          "frames": 133,
+          "aac": 208,
+          "middle_peak": 0
+        }
+      }
+    },
+    "custom": {
+      "summary": {
+        "start_48k": 0,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 1365,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 32
+        },
+        "scene": 6,
+        "layer": 2,
+        "elapsed_ms": 5664,
+        "width": 400,
+        "height": 225,
+        "polls": 171,
+        "available_polls": 44,
+        "updates": 2,
+        "longest_poll_ms": 49,
+        "interruptions": 1,
+        "recoveries": 1,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 4234,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      },
+      "hide_to_observation_ms": 38,
+      "silent_blocks": 103,
+      "manual_return": true,
+      "video": {
+        "landscape": {
+          "frames": 211,
+          "aac": 330,
+          "middle_peak": 0
+        },
+        "portrait": {
+          "frames": 211,
+          "aac": 330,
+          "middle_peak": 0
+        },
+        "recording": {
+          "frames": 211,
+          "aac": 330,
+          "middle_peak": 0
+        }
+      }
+    },
+    "size_lock": {
+      "summary": {
+        "start_48k": 0,
+        "ended": true,
+        "available": true,
+        "problem": null,
+        "content": {
+          "black_ms": 0,
+          "changes": 0,
+          "longest_black_ms": 0,
+          "longest_unchanged_ms": 1399,
+          "near_black": false,
+          "repeated_updates": 0,
+          "unchanged_ms": 0
+        },
+        "scene": 6,
+        "layer": 2,
+        "elapsed_ms": 3129,
+        "width": 400,
+        "height": 225,
+        "polls": 95,
+        "available_polls": 44,
+        "updates": 2,
+        "longest_poll_ms": 36,
+        "interruptions": 1,
+        "recoveries": 1,
+        "current_loss_ms": 0,
+        "longest_loss_ms": 1698,
+        "resizes": 0,
+        "producer_changes": 0,
+        "merged_changes": 0
+      },
+      "hide_to_observation_ms": 638,
+      "silent_blocks": 28,
+      "manual_return": true,
+      "video": {
+        "landscape": {
+          "frames": 135,
+          "aac": 211,
+          "middle_peak": 0
+        },
+        "portrait": {
+          "frames": 135,
+          "aac": 211,
+          "middle_peak": 0
+        },
+        "recording": {
+          "frames": 135,
+          "aac": 211,
+          "middle_peak": 0
+        }
+      }
+    }
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1203,
+      "failed": 0,
+      "ignored": 412,
+      "threads": 2
+    },
+    "focused": [
+      "scene::assets::bundle::tests::exported_capture_is_layout_only_never_a_live_permission",
+      "scene::blueprint::tests::transfer_has_no_source_names_identifiers_messages_cues_or_device_handles",
+      "scene::capture::size_tests::capture_size_blocks_peer_views_before_delay_without_crossing_device_identity",
+      "scene::capture::size_tests::capture_size_is_opt_in_serializable_and_requires_standby",
+      "tests::capture_size_rejects_a_live_resize_on_a_healthy_producer_and_clears_on_return",
+      "relay::scenes::capture::tests::capture_size_buttons_arm_loss_protection_and_keep_it_after_unlock",
+      "relay::scenes::tests::selecting_a_logical_capture_layer_requires_explicit_binding"
+    ],
+    "worker_cases": [
+      "capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_standby",
+      "capture_size_lock_rejects_wrong_take_and_covers_before_delayed_frames",
+      "closing_outgoing_window_during_dissolve_blocks_restoration_until_cut_finishes",
+      "planned_take_rechecks_the_window_and_never_uses_a_stale_picture",
+      "playlist_stops_on_window_loss_and_requires_a_fresh_run",
+      "protected_window_mutes_both_canvases_and_holds_until_manual_return",
+      "protected_window_uses_silent_loop_until_manual_return",
+      "selected_window_resize_hide_restore_close_and_record",
+      "shared_preview_and_live_keep_one_source_through_detach_and_take",
+      "window_key_is_preview_only_until_the_take_and_does_not_hide_a_lost_capture"
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for programme, capture, media worker and desktop"
+    ],
+    "documentation_paths": 415,
+    "recording_only": {
+      "version": "0.2.186",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10069,
+      "mean_fps": 25,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}

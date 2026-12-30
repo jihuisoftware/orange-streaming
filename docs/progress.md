@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Lock the reviewed capture size (0.2.186 development preview)
+
+[Source abf1064](https://github.com/jihuisoftware/orange-streaming/commit/abf1064f82f7aa78e5f057d0e547e23e66f41428) · [Operator guide](native-capture.md#lock-the-reviewed-capture-size) · [Windows results](evidence/windows-0.2.186-capture-size.json)
+
+- Use **锁定采集尺寸** after reviewing the crop and masks in a bound preview. The worker checks the delivered pixel dimensions before video delay, including both sides of a transition. A bad take keeps the old scene. A protected change during playout engages silent standby. Restoring the source still requires operator confirmation. The lock cannot detect content changes at the same resolution.
+- The first test used the requested window size and was rejected because the delivered size differed. The corrected fixture reads the shared preview. Resizing from 400 × 225 to 450 × 275 with 200 ms of video delay put both local receivers and the recording on standby at frame 42 in the focused run and frame 43 in the full run. Both trials returned at frame 96. Each decoded file had 135 frames and a silent middle interval. The wait to observe both the mismatch and standby acknowledgement was 112 ms and 638 ms respectively.
+- Windows passed 1,203 workspace tests with 412 ignored by default. All ten dedicated window cases and the independent report check passed. The camera and display checks used generated frames. Formatting, strict Windows Clippy and cross-target checks for both Mac architectures passed. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52696974854) was pending at report time.
+- Run `target/portable-0.2.186-capture-size/orange-streaming.exe` with its matching workers. This unsigned preview saves the optional size without the device identity. An older reader may reject a scene using the new field. The existing installer is unchanged. Physical device, public platform and Mac acceptance remain open.
+
 ## 2026-12-30 · Check overlapping shows before maintenance (0.2.186 development preview)
 
 [Source 7eb19d4](https://github.com/jihuisoftware/orange-streaming/commit/7eb19d4a05eda4bd76f24212530ac14137ff19df) · [Operator guide](node-maintenance.md#compare-overlapping-shows) · [Windows and PostgreSQL results](evidence/windows-0.2.186-maintenance-overlap.json)
