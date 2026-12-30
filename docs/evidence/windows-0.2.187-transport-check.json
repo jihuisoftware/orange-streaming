@@ -1,0 +1,418 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "version": "0.2.187",
+  "system": "Windows x64, build 26300",
+  "revision": "f260b1ff8beb28f55efd616f8295bce9b930565a",
+  "build": "Isolated development snapshot, unsigned. The original portable beta and MSI are unchanged.",
+  "portable": "target/portable-0.2.187-connection",
+  "sha256": {
+    "orange-media-worker.exe": "7e0c5652d7b66f7df6a0430b1021c12f06f02ea336dfb5ea2856ca2c7355b594",
+    "orange-avatar-worker.exe": "4cf402faf98e795fce4ce2f8498f3005510aff92c092c0be12a412c87b911203",
+    "orange-streaming.exe": "6a59e7c3fedda2a8fedc4eb5d601e01467772044b139ab726c7dd144752d3ef8",
+    "orange-team-server.exe": "9f7478982a53935beeb5f34ab3bf1b8a4793d0e2a885de9e470a7cb5899bcc7d",
+    "portable.json": "34f90c9092b3b082ede462934be1fce2a7218afeee5594d10e73cdbb1f2ba6d8",
+    "studio.md": "93167bf504cfc9f50cda8a6239ab798a77b4f2590634a263d78aa100f614b19b"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1217,
+      "failed": 0,
+      "ignored": 416,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "orange-rtmp, orange-streaming, orange-media-worker and orange-capture targeting both Apple silicon and Intel macOS"
+    ],
+    "node_tests": 16,
+    "additional_tests": [
+      "route_test_verifies_private_ca_before_any_publish_command",
+      "signed_link_and_private_ca_work_end_to_end",
+      "scoped_tls_rejects_untrusted_peers_and_recovers_on_a_keyframe",
+      "native_reserve_stops_only_the_recording",
+      "failed_duration_patch_preserves_the_next_segment",
+      "manual_retry_is_one_shot_and_keeps_the_healthy_connection",
+      "relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream"
+    ]
+  },
+  "studio_handshake": {
+    "application_bytes_after_handshake": 0,
+    "attempts": [
+      {
+        "rtmp_ms": null,
+        "succeeded": false,
+        "tcp_ms": 2036,
+        "tls_ms": null,
+        "total_ms": 2091
+      },
+      {
+        "rtmp_ms": null,
+        "succeeded": false,
+        "tcp_ms": 2014,
+        "tls_ms": null,
+        "total_ms": 2033
+      },
+      {
+        "rtmp_ms": 3,
+        "succeeded": true,
+        "tcp_ms": 2034,
+        "tls_ms": 10,
+        "total_ms": 2047
+      }
+    ],
+    "name_mismatch_rejected": true,
+    "published": false,
+    "stale_removed": true,
+    "untrusted_rejected": true
+  },
+  "studio_publish": {
+    "abs_p95_ms": 0,
+    "arch": "x86_64",
+    "audio": 374,
+    "canvas": "portrait",
+    "connections": 1,
+    "connections_before_confirm": 0,
+    "frames": 199,
+    "os": "windows",
+    "pairs": 7,
+    "redacted": true,
+    "retries": 1,
+    "saved_targets_reopened": true,
+    "scoped_ca_verified": true,
+    "signed_name_verified": true,
+    "untrusted_application_sessions": 0,
+    "version": "0.2.187"
+  },
+  "recovery": {
+    "hostname_mismatch_attempts": 2,
+    "recovery_seconds": 5.9943837,
+    "scope": "loopback RTMPS to TLS terminators and independent FFmpeg RTMP receivers",
+    "system_only_attempts": 7,
+    "tracks": [
+      {
+        "healthy_max_gap_ms": 40.00000000000625,
+        "healthy_secure_packets": 840,
+        "recovered_packets": 102,
+        "track": "v:0"
+      },
+      {
+        "healthy_max_gap_ms": 22.00000000000557,
+        "healthy_secure_packets": 1575,
+        "recovered_packets": 191,
+        "track": "a:0"
+      }
+    ],
+    "unexpected_application_sessions": 0,
+    "wrong_chain_attempts": 2
+  },
+  "manual_retry": {
+    "arch": "x86_64",
+    "duplicate_rejected": true,
+    "healthy_skipped": 0,
+    "local": {
+      "peak": 4163,
+      "pictures": 288
+    },
+    "os": "windows",
+    "remaining_ms": 3875,
+    "retries": 3,
+    "send_ms": 64,
+    "tall": {
+      "peak": 4161,
+      "pictures": 57
+    },
+    "version": "0.2.187",
+    "wide": {
+      "peak": 4163,
+      "pictures": 288
+    },
+    "wrong_session_rejected": true
+  },
+  "relay": {
+    "abrupt_input": "error",
+    "arch": "x86_64",
+    "intentional_video_packets": [
+      35,
+      36,
+      35
+    ],
+    "lost_events": 0,
+    "operator_stop_ms": 51,
+    "os": "windows",
+    "segments_decoded": 4,
+    "version": "0.2.187"
+  },
+  "storage": [
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "sync",
+      "os": "windows",
+      "parts": 4,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7411,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 863,
+        "change_ms": 0,
+        "duration_ms": 18411,
+        "frames": 460,
+        "pairs": 17
+      },
+      "version": "0.2.187",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 863,
+        "change_ms": 0,
+        "duration_ms": 18411,
+        "frames": 460,
+        "pairs": 17
+      }
+    },
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "reserve",
+      "os": "windows",
+      "parts": 3,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7405,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      },
+      "version": "0.2.187",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      }
+    }
+  ],
+  "trial": {
+    "version": "0.2.187",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.04,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "method": [
+    "Ran the studio controls in the desktop test harness with an isolated user profile. Before confirmation a plain listener received no connection. Cancelling or editing the server closed the socket. The certificate fixture used a local CA and temporary loopback servers.",
+    "In order, the three RTMPS checks used system trust with an untrusted CA, a scoped CA with a mismatched certificate name, then the scoped CA with the correct name. Successful RTMP negotiation ended before application commands.",
+    "Ran a separate signed publishing rehearsal with the packaged worker. The recovery clock in the independent FFmpeg receiver test measures restoration of the test certificate to reported local sending. Recovered media was decoded separately.",
+    "The reserve and sync-failure runs used controlled storage pressure and local receivers on Windows. Neither run filled the host volume. The packaged desktop ran --check-programme using synthetic sources."
+  ],
+  "mac_receiver_tools": {
+    "source": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+    "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
+    "checked_components": 36,
+    "verification": "Inspected the pinned format, codec, parser and filter registrations. Ran the shell syntax check, verified the capabilities of FFmpeg 9.0.2 on Windows and confirmed that a missing tool directory fails. Native fallback build pending."
+  },
+  "earlier_revision": {
+    "commit": "379fb2088b8d356fb583e807efd2ede6eb58f022",
+    "run": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612",
+    "windows_verified": "success",
+    "results": [
+      {
+        "platform": "Native Mac app (macos-26)",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163106364778",
+        "app": "success",
+        "volume": "failure",
+        "annotations": [
+          "Playlist receivers / decoder lookup (process exit 1)",
+          "Mac recording isolation / recording restart at apps/media-worker/tests/interop/storage_volume.rs:80 (process exit 101) · parts 1, skipped 3, lagged 0, encoder skips 3, late 1, peak dispatch 118721 us + encode 87264 us",
+          "Flash and tone offset 0.000 ms",
+          "BGRA source, pool true",
+          "48 kHz mono, reported Some(2112), measured Some(2112), residual Some(0) samples"
+        ]
+      },
+      {
+        "platform": "Native Mac app (macos-15-intel)",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163106364792",
+        "app": "success",
+        "volume": "failure",
+        "annotations": [
+          "Playlist receivers / decoder lookup (process exit 1)",
+          "Mac recording isolation / recording restart at apps/media-worker/tests/interop/storage_volume.rs:80 (process exit 101) · parts 1, skipped 2, lagged 0, encoder skips 2, late 1, peak dispatch 58201 us + encode 13169 us",
+          "Flash and tone offset 0.000 ms",
+          "420v source, pool true",
+          "48 kHz mono, reported Some(2112), measured Some(2112), residual Some(0) samples"
+        ]
+      }
+    ],
+    "jobs": [
+      {
+        "job": "Export Windows fixtures",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163104124185",
+        "status": "completed",
+        "result": "success",
+        "steps": []
+      },
+      {
+        "job": "Windows x64 tests and packages",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163104124575",
+        "status": "completed",
+        "result": "success",
+        "steps": [
+          {
+            "name": "Exercise clean installation, busy upgrade, rollback and removal",
+            "status": "completed",
+            "result": "success"
+          }
+        ]
+      },
+      {
+        "job": "Native Mac app (macos-26)",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163106364778",
+        "status": "completed",
+        "result": "failure",
+        "steps": [
+          {
+            "name": "Edit Windows scene and legacy room",
+            "status": "completed",
+            "result": "success"
+          },
+          {
+            "name": "Build ad-hoc app and test native media without input devices",
+            "status": "completed",
+            "result": "success"
+          },
+          {
+            "name": "Verify recording isolation on a full 96 MiB disposable image",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Locate tools for the independent receiver checks",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Cross-check the native recording against encoded packets",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Verify playlist timing and final packets on two receivers",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Verify recording and session timers with receivers",
+            "status": "completed",
+            "result": "failure"
+          }
+        ]
+      },
+      {
+        "job": "Native Mac app (macos-15-intel)",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163106364792",
+        "status": "completed",
+        "result": "failure",
+        "steps": [
+          {
+            "name": "Edit Windows scene and legacy room",
+            "status": "completed",
+            "result": "success"
+          },
+          {
+            "name": "Build ad-hoc app and test native media without input devices",
+            "status": "completed",
+            "result": "success"
+          },
+          {
+            "name": "Verify recording isolation on a full 96 MiB disposable image",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Locate tools for the independent receiver checks",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Cross-check the native recording against encoded packets",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Verify playlist timing and final packets on two receivers",
+            "status": "completed",
+            "result": "failure"
+          },
+          {
+            "name": "Verify recording and session timers with receivers",
+            "status": "completed",
+            "result": "failure"
+          }
+        ]
+      },
+      {
+        "job": "Reopen aarch64 edit on Windows",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163135062956",
+        "status": "in_progress",
+        "result": null,
+        "steps": [
+          {
+            "name": "Run node tools/test-support/native-handoff.mjs verify aarch64 target/exchange",
+            "status": "in_progress",
+            "result": null
+          }
+        ]
+      },
+      {
+        "job": "Reopen x86_64 edit on Windows",
+        "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612/job/163135062969",
+        "status": "in_progress",
+        "result": null,
+        "steps": [
+          {
+            "name": "Run node tools/test-support/native-handoff.mjs verify x86_64 target/exchange",
+            "status": "in_progress",
+            "result": null
+          }
+        ]
+      }
+    ]
+  },
+  "native_workflow_at_check": {
+    "id": 52711589950,
+    "run_number": 204,
+    "head_sha": "f260b1ff8beb28f55efd616f8295bce9b930565a",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52711589950"
+  },
+  "limits": [
+    "Hosted observations refer to the earlier commit indicated. That run failed both full-image receiver continuity assertions and could not set up the independent receiver tools. Scheduling and decoder configuration changes need fresh native checks.",
+    "No platform acceptance, real user devices, extended endurance, production deployment, or current-version upgrade was tested."
+  ]
+}

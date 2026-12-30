@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Check an RTMP destination without publishing (0.2.187 development preview)
+
+[Source f260b1f](https://github.com/jihuisoftware/orange-streaming/commit/f260b1ff8beb28f55efd616f8295bce9b930565a) · [Operator guide](route-check.md) · [Measurements and hashes](evidence/windows-0.2.187-transport-check.json)
+
+- The independent studio and local Windows room editor can test one selected server after confirmation. The desk separates connection, TLS and RTMP times. The test uses the publishing handshake and stops before the application command. It has no stream key or programme input. Ordinary setup checks remain offline.
+- Verified the unsigned preview in `target/portable-0.2.187-connection`. The desktop rejected an unknown CA and a mismatched hostname in separate loopback tests. A valid scoped certificate allowed the handshake with zero subsequent application bytes. Changing the server or cancelling discarded pending work. An independent publishing test verified a saved signed link and seven flash/tone pairs.
+- Restoring the correct certificate in a separate receiver test returned the sender to sending in 5.99 seconds. FFmpeg decoded the recovered output. The healthy secure route had maximum video and audio packet gaps of 40 and 22 ms. Both Windows storage fault runs preserved both receivers. The desktop synthetic trial averaged 25.04 fps at 720p25.
+- Windows passed 1,217 Rust tests, with 416 ignored by default, and 16 Node checks. Strict Clippy passed on the Windows workspace and on affected crates targeting both Mac architectures.
+- In [the earlier native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612), Windows package and installer tests passed. Both Mac app steps measured a flash/tone offset of 0.000 ms. The full-volume checks failed with three skipped pictures on Apple silicon and two on Intel. Both runners failed independent decoder setup. Dedicated Mac encoders now request user-initiated scheduling. The minimal receiver build selects the PCM muxer by its registered name and includes PNG decoding and frame selection. The checks still require zero skipped frames. [Fresh native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52711589950) pending at review.
+
 ## 2026-12-30 · Export a recording frame as PNG (0.2.187 development preview)
 
 [Source 47ccc4e](https://github.com/jihuisoftware/orange-streaming/commit/47ccc4ec0eebe12a06fed83d77214b795961de4d) · [Operator guide](recording-stills.md) · [Measurements and hashes](evidence/windows-0.2.187-recording-stills.json)
