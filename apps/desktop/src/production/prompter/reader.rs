@@ -2,13 +2,16 @@ use super::*;
 use egui::{Color32, FontId, Pos2};
 use std::time::Duration;
 
+pub(super) const FONT: std::ops::RangeInclusive<u32> = 20..=64;
+pub(super) const RATE: std::ops::RangeInclusive<u32> = 4..=120;
+
 pub(super) struct Scroll {
     running: bool,
     last: Option<f64>,
     line: f32,
     starts: Vec<usize>,
-    size: u32,
-    rate: u32,
+    pub(super) size: u32,
+    pub(super) rate: u32,
 }
 impl Default for Scroll {
     fn default() -> Self {
@@ -232,7 +235,31 @@ impl Panel {
         let follow = self.mode == Mode::Scenes;
         let count = self.sections.len();
         ui.horizontal_wrapped(|ui| {
-            ui.strong(format!("第 {} / {count} 段", self.index + 1));
+            let current = format!("第 {} / {count} 段", self.index + 1);
+            if follow || count == 1 {
+                ui.strong(current);
+            } else {
+                let mut section = self.index;
+                egui::ComboBox::from_id_salt("prompt-jump")
+                    .selected_text(current)
+                    .width(108.)
+                    .show_ui(ui, |ui| {
+                        for (i, part) in self.sections.iter().enumerate() {
+                            let label = part
+                                .text
+                                .lines()
+                                .next()
+                                .unwrap_or_default()
+                                .chars()
+                                .take(16)
+                                .collect::<String>();
+                            ui.selectable_value(&mut section, i, format!("{} · {}", i + 1, label));
+                        }
+                    });
+                if section != self.index {
+                    self.jump(section);
+                }
+            }
             if ui
                 .add_enabled(!follow && self.index > 0, egui::Button::new("上一段"))
                 .clicked()
@@ -278,11 +305,11 @@ impl Panel {
                 self.scroll.reset();
             }
             ui.label("字号");
-            ui.add(egui::DragValue::new(&mut self.scroll.size).range(20..=64));
+            ui.add(egui::DragValue::new(&mut self.scroll.size).range(FONT));
             ui.label("速度");
             ui.add(
                 egui::DragValue::new(&mut self.scroll.rate)
-                    .range(4..=120)
+                    .range(RATE)
                     .suffix(" 行/分"),
             );
         });

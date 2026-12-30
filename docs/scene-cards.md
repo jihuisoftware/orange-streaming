@@ -24,6 +24,10 @@ Times below are seconds relative to the first completed take. They assume each n
 
 The playlist completes on the last take. The final card still appears and expires. The last shot and recording continue until you change or stop them.
 
+## Follow the pictures as a human presenter
+
+Open [the four-stop prompter guide](prompter.md#present-the-pet-street-tour) to read one local paragraph per scene. The accompanying [script file](../assets/templates/PetStreet.orange-prompt) is separate from the room and its public information cards. Follow the playlist without enabling narration if the presenter will speak.
+
 ## Add narration
 
 Version 0.2.107 or later can [read the four cards aloud](scene-narration.md). Choose the lines during review and confirm speech separately. Without that approval the room still plays the visual cards silently.
@@ -67,7 +71,7 @@ The [room test](../apps/desktop/src/scene_studio/transfer/tests/pet_street.rs) i
 The [playback fixture](../apps/desktop/src/production/tests/scene_cards.rs) uses a packaged Windows worker, a temporary profile and two local FFmpeg listeners. Use a fresh profile for each case. Both tests import the same room name and expect the first imported room to be number 2. Adjust the FFmpeg location if needed.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.182/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.183-prompter-files/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $cases = @(
     'shipped_pet_street_room_times_four_cards_after_confirmed_takes',

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "text": "花店刚开门，橘猫已经占了最暖和的座位。你们找到它了吗？\n\n小狗把球推到你脚边了。你会把球扔远一点，还是先摸摸它的头？\n\n花篮旁边露出两只长耳朵。给这只小兔起个名字吧，我来读几条留言。\n\n今天就逛到这个街角。下次想去谁家做客？把你想见的小动物留在评论里吧。",
+  "font_size": 34,
+  "lines_per_minute": 18,
+  "links": [
+    {
+      "section": 1,
+      "scene_id": 1,
+      "scene_sha256": "576fa36b3c9ad63ab8d3ee1aaa14c61153c49d7a9c9db814d1bdf7535fd7da60"
+    },
+    {
+      "section": 2,
+      "scene_id": 2,
+      "scene_sha256": "1aaec792b1e4c2f7ff512ad2b97288c57316f651f1383115a4e8e44391ae3074"
+    },
+    {
+      "section": 3,
+      "scene_id": 3,
+      "scene_sha256": "57657364eb6664532e7869c5d51366eae2b0bd4a7cc470c274bd57180dd76851"
+    },
+    {
+      "section": 4,
+      "scene_id": 4,
+      "scene_sha256": "973554cae1b3073eb484c4cf06e36b0c9c03d60faa85346b98f80bec3f9c9747"
+    }
+  ]
+}

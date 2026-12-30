@@ -1,5 +1,7 @@
 //! Operator-only prompter. The inputs are read-only. Neither the manuscript
 //! nor the reading position belongs to a worker command or room document.
+mod exchange;
+mod file;
 mod reader;
 #[cfg(test)]
 mod tests;
@@ -139,11 +141,15 @@ pub(crate) struct Panel {
     note: &'static str,
     clear: bool,
     generation: u64,
+    task: Option<exchange::Task>,
+    preview: Option<exchange::Preview>,
 }
 
 impl Panel {
     pub(crate) fn dismiss(&mut self) {
         self.visible = false;
+        self.task = None;
+        self.preview = None;
         self.clear = false;
         self.scroll.pause();
     }
@@ -180,7 +186,7 @@ impl Panel {
         Ok(())
     }
     fn editor(&mut self, ui: &mut egui::Ui, sheet: Option<(&str, &Rundown)>) {
-        ui.weak("临时稿只保留在当前房间窗口。空行分段，单换行保留。编辑正文会重置关联和进度。");
+        ui.weak("稿件不自动保存。空行分段，单换行保留。编辑正文会重置关联和进度。");
         ui.horizontal_wrapped(|ui| {
             if self.draft.trim().is_empty() {
                 if ui.button("填入宠物街示例").clicked() {
@@ -323,7 +329,7 @@ impl Panel {
                 ui.weak("只供主播阅读。若在采集屏幕或工作台窗口，请将提词移出采集范围。");
                 if self.reading {
                     self.reader(ui, scenes, feed);
-                } else {
+                } else if !self.files(ui, scenes) {
                     self.editor(ui, sheet);
                 }
             });

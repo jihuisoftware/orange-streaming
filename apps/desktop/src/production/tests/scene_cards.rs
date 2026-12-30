@@ -163,6 +163,20 @@ fn exercise(spoken: bool) {
         preload::click_in(&ctx, &mut p, &mut editor, name, &["studio-check"]);
     }
     let run = p.active.as_ref().unwrap();
+    let guide = egui::Context::default();
+    guide.style_mut(|s| s.animation_time = 0.);
+    if !spoken {
+        p.prompter.load_street_guide(editor.saved_layouts());
+        let _ = guide.run(Default::default(), |ctx| {
+            p.prompter.show(
+                ctx,
+                room,
+                editor.saved_layouts(),
+                None,
+                crate::production::prompter::Feed::studio(&run.state()),
+            );
+        });
+    }
     let mut applied = vec![];
     let mut starts = vec![];
     let mut stale = None;
@@ -170,6 +184,10 @@ fn exercise(spoken: bool) {
         let state = wait(run, |s| {
             s["scene"]["version"] == i && s["scene"]["playlist"]["card"]["visible"] == true
         });
+        if !spoken {
+            p.prompter
+                .verify_street_stop(&guide, editor.saved_layouts(), &run.state(), i as usize);
+        }
         let card = &state["scene"]["playlist"]["card"];
         assert_eq!(card["index"], i);
         assert_eq!(card["reading"]["started"] == true, spoken);
@@ -214,6 +232,10 @@ fn exercise(spoken: bool) {
     let diag = String::from_utf8(diag).unwrap();
     for private in [
         "猫咪晒太阳",
+        "花店刚开门",
+        "小狗把球",
+        "花篮旁边",
+        "今天就逛到",
         "欢迎来到宠物街",
         "下次见",
         "给小家伙起个名字",
@@ -245,7 +267,7 @@ fn exercise(spoken: bool) {
             * 48
     };
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"room":room,"applied_48k":applied,
-        "due_48k":starts,"spoken":spoken,"events":notes,
+        "due_48k":starts,"guide_sections":if spoken{0}else{4},"spoken":spoken,"events":notes,
         "audio":{"recording":audio(&clips[0],0,&starts,spoken),
         "landscape":audio(&dir.join("wide.flv"),origin(0),&starts,spoken),
         "portrait":audio(&dir.join("tall.flv"),origin(1),&starts,spoken)},"stale_dismiss_rejected":true,"confirmation_required":true,

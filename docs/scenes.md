@@ -4,7 +4,7 @@
 
 ## Private presenter notes
 
-[Link sections of a local script](prompter.md) to saved scenes for a human presenter. The reader follows confirmed programme visits, including returns to the same shot. Changing the draft preview or preparing a take leaves the current section unchanged.
+[Link sections of a local script](prompter.md) to saved scenes for a human presenter. Save the script separately as an `.orange-prompt` file to restore the links in a matching room. The reader follows confirmed programme visits, including returns to the same shot. Changing the draft preview or preparing a take leaves the current section unchanged.
 
 ## 第一场演示直播
 

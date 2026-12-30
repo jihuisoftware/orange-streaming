@@ -26,7 +26,7 @@ struct Reference {
     scene_sha256: String,
 }
 
-fn digest(scene: &Scene) -> Result<String, &'static str> {
+pub(crate) fn digest(scene: &Scene) -> Result<String, &'static str> {
     // Scene serialization deliberately omits bound device targets.
     let data = serde_json::to_vec(scene).map_err(|_| "场景内容无效")?;
     Ok(format!("{:x}", Sha256::digest(&data)))

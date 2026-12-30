@@ -123,6 +123,65 @@ fn layouts(dir: &Path) -> Editor {
     Editor::with_assets(deck, Ok(ImageStore::new(dir))).independent()
 }
 #[test]
+fn review_keeps_the_previous_draft_until_confirmation_and_supports_plain_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = layouts(dir.path());
+    let desk = Desk::new(&mut editor).unwrap();
+    let mut w = Window::new(desk, editor);
+    w.setup();
+    w.click("返回编辑");
+    w.click("宠物街四站导览");
+    assert!(w.desk.prompter.preview.is_some());
+    w.click("确认载入提词稿");
+    assert!(w.desk.prompter.preview.is_some());
+    assert_eq!(w.desk.prompter.draft, EXAMPLE);
+    w.click("取消载入");
+    assert_eq!(w.desk.prompter.sections[0].scene, Some(1));
+    w.click("宠物街四站导览");
+    w.click("仅载入文字");
+    assert!(w.desk.prompter.sections.iter().all(|v| v.scene.is_none()));
+    w.click("进入提词");
+    w.click("第 1 / 4 段");
+    w.click("4 · 今天就逛到这个街角。下次想去谁家");
+    w.check(3, "今天就逛到这个街角");
+    assert!(!w.desk.prompter.scroll.playing());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn four_station_guide_loads_by_decision_and_stays_out_of_the_room() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, deck) = crate::scene_studio::transfer::tests::install_pet_street(tmp.path());
+    let original = deck.clone();
+    let mut editor = Editor::with_assets(deck, Ok(ImageStore::new(tmp.path()))).independent();
+    let desk = Desk::new(&mut editor).unwrap();
+    let mut w = Window::new(desk, editor);
+    for label in ["提词器", "宠物街四站导览"] {
+        w.click(label);
+    }
+    assert!(w.desk.prompter.draft.is_empty());
+    w.click("确认载入提词稿");
+    assert!(w.desk.prompter.preview.is_none());
+    assert_eq!(
+        w.desk
+            .prompter
+            .sections
+            .iter()
+            .map(|v| v.scene)
+            .collect::<Vec<_>>(),
+        [Some(1), Some(2), Some(3), Some(4)]
+    );
+    assert_eq!(
+        (w.desk.prompter.scroll.size, w.desk.prompter.scroll.rate),
+        (34, 18)
+    );
+    assert_eq!(w.editor.saved_layouts(), original.scenes);
+    assert!(!w.desk.busy());
+    w.click("进入提词");
+    w.check(0, "花店刚开门");
+}
+
+#[test]
 fn prompting_is_local_and_keeps_the_launch_request_unchanged() {
     let tmp = tempfile::tempdir().unwrap();
     let mut editor = layouts(tmp.path());
@@ -230,6 +289,20 @@ fn prompter_tracks_only_live_takes_and_never_enters_the_programme() {
     let mut tall = listen(&dir, &b, "tall");
     let mut w = Window::new(desk, editor);
     w.setup();
+    w.click("返回编辑");
+    let file = dir.join("本地提词.orange-prompt");
+    let saved = file::encode(&w.desk.prompter, w.editor.saved_layouts(), false).unwrap();
+    file::save(&file, &saved, false).unwrap();
+    w.click("清空稿件…");
+    w.click("确认清空稿件");
+    assert!(w.desk.prompter.draft.is_empty());
+    let blob = file::Import::read(&file).unwrap();
+    w.desk.prompter.preview = Some(exchange::Preview::new(blob, w.editor.saved_layouts()));
+    w.click("确认载入提词稿");
+    assert!(w.desk.prompter.mode == Mode::Single && !w.desk.prompter.reading);
+    assert_eq!(w.desk.prompter.sections[1].scene, Some(2));
+    w.click("进入提词");
+    w.click("跟随切场");
     w.desk.open = true;
     begin(&mut w.desk, &w.editor);
     let initial = wait(w.desk.active.as_ref().unwrap(), |s| {
@@ -298,7 +371,7 @@ fn prompter_tracks_only_live_takes_and_never_enters_the_programme() {
     };
     eprintln!(
         "Prompter evidence {}",
-        serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"cut_48k":cut,"preview_held":true,"connections_kept":true,"diagnostics_clean":true,
+        serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"cut_48k":cut,"preview_held":true,"connections_kept":true,"diagnostics_clean":true,"file_round_trip":true,
         "wide":inspect(&dir.join("wide.flv"),origin(0),cut),"tall":inspect(&dir.join("tall.flv"),origin(1),cut),"recording":inspect(&files[0],0,cut)})
     );
 }

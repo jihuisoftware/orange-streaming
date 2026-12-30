@@ -412,7 +412,7 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Repeated audience questions](repeated-questions.md) rank matching pending messages by distinct accounts on the studio and team desks. Operators inspect original comments before any individual action. Local recording rehearsal can exercise the view without a platform or model.
 
-[The operator prompter](prompter.md) shows temporary scripts or a copy of the room rundown. It supports independent reading speed, hands-free progression and section changes on confirmed scene takes. No model or voice service is required.
+[The operator prompter](prompter.md) can open and save local scripts, match each section to a saved scene and follow confirmed takes. The [four-stop Pet Street guide](prompter.md#present-the-pet-street-tour) works alongside the existing scene cards. No model or voice service is required.
 
 ## 已有基础与缺口
 
