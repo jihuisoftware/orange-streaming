@@ -3,6 +3,7 @@ pub mod answers;
 pub mod maintenance;
 pub mod media_fade;
 pub mod multiview;
+pub mod package_check;
 pub mod preflight;
 pub mod programme;
 pub mod recovery;

@@ -3,6 +3,8 @@ use rand::{RngCore, rngs::OsRng};
 mod assets;
 #[path = "tenancy/maintenance.rs"]
 mod maintenance;
+#[path = "tenancy/packages.rs"]
+mod packages;
 #[path = "tenancy/preflight.rs"]
 mod preflight;
 #[path = "tenancy/scheduling.rs"]
@@ -204,7 +206,14 @@ async fn postgres_node_maintenance_impact_is_scoped_and_read_only() {
     isolated_database(Exercise::Maintenance).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "disposable PostgreSQL, packaged team server and optional desktop"]
+async fn postgres_saved_package_check_is_read_only_and_scoped() {
+    isolated_database(Exercise::Packages).await;
+}
+
 enum Exercise {
+    Packages,
     Maintenance,
     Database,
     SeriesPlayout,
@@ -299,6 +308,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::Packages) {
+        packages::verify(&dsn).await;
+        return;
+    }
     if matches!(exercise, Exercise::Maintenance) {
         maintenance::verify(&dsn, dir.path()).await;
         return;

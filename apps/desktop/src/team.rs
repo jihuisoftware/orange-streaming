@@ -5,6 +5,7 @@ mod assets;
 mod billing;
 mod calendar;
 mod console;
+mod integrity;
 mod nodes;
 mod preview;
 mod quality;
@@ -298,6 +299,7 @@ pub struct Panel {
     saved: Option<Draft>,
     presenter: crate::presenter::Editor,
     library: assets::Library,
+    integrity: integrity::Panel,
     scenes: scenes::Library,
     billing: billing::Panel,
     schedule: calendar::Editor,
@@ -327,6 +329,7 @@ impl Default for Panel {
             saved: None,
             presenter: Default::default(),
             library: Default::default(),
+            integrity: Default::default(),
             scenes: Default::default(),
             billing: Default::default(),
             schedule: Default::default(),
@@ -703,6 +706,7 @@ impl Panel {
         let role = s.member.role;
         let mut op = None;
         let mut copy = None;
+        let mut access_changed = false;
         if self.library.busy() {
             ui.label("正在传输并校验角色版本…");
         }
@@ -872,6 +876,7 @@ impl Panel {
                     {
                         copy = Some(Box::new(r.clone()));
                     }
+                    access_changed = self.integrity.show(ui, s, r, &self.base, self.token.trim());
                     self.schedule
                         .draft_changed(self.saved.as_ref() != Some(&r.draft));
                     if let Some(next) =
@@ -1001,6 +1006,11 @@ impl Panel {
                 });
             },
         );
+        if access_changed {
+            self.clear();
+            self.status = "成员权限已变化，请重新连接团队。".into();
+            return None;
+        }
         if let Some((room, show)) = self.schedule.alert_review.take() {
             self.alerts.open_review(s.id, room, show);
             ctx.request_repaint();

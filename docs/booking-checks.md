@@ -23,12 +23,34 @@ For maintenance of an existing node, [inspect the affected shows and alternate n
 | Team capacity | The existing peak inside the window already reaches the configured limit. Shorten or move the window, or review the limit with an administrator. |
 | Budget | The estimate uses the team's current rates, output count and per-show model allowance. It rounds the time charges up to the next whole fen and uses the UTC month of the effective start. A hard limit blocks an over-budget booking. A warning-only policy still allows it. |
 | Room content | The service checks the saved presenter version, scene compatibility and frozen rundown. A graphics-only scene omits unrelated presenter material. |
-| Package storage | The service checks actor payload length and the order, continuity and combined length of stored scene chunks. This cannot detect a same-length substitution. Full digest checks and media loading still happen at playout. |
+| Package storage | The service checks actor payload length and the order, continuity and combined length of stored scene chunks. For same-length substitutions use the [full package check](#verify-a-saved-rooms-packages). Full digest checks and media loading still happen at playout. |
 | Worker availability | The service checks the route, heartbeat, maintenance policy, active runner and node slot availability. A missing heartbeat means the reported capabilities are no longer current. |
 | Capture and voice | For protected capture, the scene protocol, grant and any named voice must be present on the same execution process. A node's aggregate list of voices cannot prove this. A grant does not prove that the device can still be opened. |
 | Model tag | An eligible worker can report the tag as present, missing, unavailable, stale or unconfigured. A tag check cannot verify inference quality, warm-up time or GPU headroom. |
 
 A missing primary candidate is operational information. Future availability can change. Scene and capture admission checks, overlap, capacity and budget are checked again by the server at submission. A model check by itself leaves dispatch unchanged. Starting with 0.2.109, operators can [opt in for a single booking](model-dispatch.md). The node and media worker still run their normal startup checks and [recovery procedures](team-scenes.md).
+
+## Verify a saved room’s packages
+
+After selecting **a saved room** as an operator or administrator, choose **校验已保存素材包**. A scan reads all selected primary, backup and team actor bytes, including an actor selection the current scene may not use. The local desk remains available during the scan. **取消校验** drops the local request and its result. Changing the room, its revision or the active membership clears the report. Check again after restoring data. A missing row means that package was not selected.
+
+The server opens a read-only database snapshot. It checks scene chunk numbers, individual lengths and the SHA-256 digest over the entire ordered stream. A scene page holds at most four 1 MiB parts. PostgreSQL hashes the stored actor bundle directly. The result distinguishes missing data, changed contents and invalid version metadata. No asset bytes, filenames, model tags, routes or endpoints enter the response.
+
+The authenticated `POST /v1/team/package-check` endpoint accepts only team ID, room ID and revision. It resolves each package from that room. The membership lock is released before scanning. A fresh transaction rechecks the operator and room after every 32 full scene chunks and before returning the report. At most two scans run per service process, each with a 15-minute time limit. A proxy may need the new route and a suitable timeout. Use matching service and desktop builds.
+
+A scan reads the current selection without changing a booking, starting a node or reserving capacity. It cannot verify the route's default actor on a node, physical device access, decoding or playback. Check an older frozen booking separately. The quick scheduling check and the worker's own integrity checks still apply.
+
+### Reproduce locally
+
+Use a disposable PostgreSQL cluster and a matching packaged service. The fixture creates its own database and injects faults only into that database.
+
+```powershell
+$env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.185-package-check/orange-team-server.exe).Path
+cargo test --workspace --locked --test tenancy -- postgres_saved_package_check_is_read_only_and_scoped --exact --ignored --test-threads=1 --nocapture
+```
+
+To include an operator click through the desktop, set `ORANGE_TEST_PACKAGE_DESK` to the matching compiled `orange_streaming` test executable. The fixture verifies all three selected versions, changes bytes without changing package length, removes and renumbers chunks, and downgrades the member while a scan is waiting for its first page.
 
 ## Node configuration and upgrade
 

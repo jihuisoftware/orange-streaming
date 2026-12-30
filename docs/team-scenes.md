@@ -12,6 +12,10 @@
 
 场景开播后，管理员和运营人员可在[团队直播中控调整素材音量](../packaging/windows/team-service.md#团队素材音量)。无需主持角色。从备用恢复主场景时，可以[选择沿用现有音量、保持素材静音或从零淡入](../packaging/windows/team-service.md#恢复主场景时选择素材音量)。详见[控制协议与本地复验](team-media-fades.md)。
 
+## Check stored packages
+
+Use [saved room verification](booking-checks.md#verify-a-saved-rooms-packages) before a booking or after a database restore. The operator can check the primary scene, backup and team actor in one pass. Any mismatch is shown separately from scheduling and device readiness.
+
 ## 团队场景包续传
 
 发布或下载时可在当前任务中暂停和继续。短时断线会自动重试。已提交的版本不受取消操作影响，请刷新团队库确认。详见[工作台操作](../packaging/windows/studio.md#发布团队场景)、[代理与临时空间](../packaging/windows/team-service.md#团队场景包续传)和[传输协议及复验](team-transfers.md)。

@@ -4,6 +4,7 @@ mod audience;
 mod billing;
 mod control;
 mod nodes;
+mod package_check;
 mod playout;
 mod preview;
 mod quality;
@@ -305,6 +306,10 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .route("/v1/team/usage.csv", post(billing::download))
                 .route("/v1/team/quality.csv", post(quality::download))
                 .route("/v1/team/alerts.csv", post(alerts::export::download))
+                .route(
+                    orange_program::team::package_check::PATH,
+                    post(package_check::handle),
+                )
                 .route("/v1/team", post(api))
                 .layer(DefaultBodyLimit::max(512 * 1024))
                 .with_state(pool);

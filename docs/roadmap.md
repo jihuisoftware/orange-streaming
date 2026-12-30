@@ -496,6 +496,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 ### 5. 平台互动与团队播出
 
+**Development preview** · [Saved room verification](booking-checks.md#verify-a-saved-rooms-packages) lets the operator check the complete primary, backup and actor packages before booking. It can detect a same-length substitution that the quick scheduling check cannot.
+
 - 维护[平台能力矩阵](../packaging/windows/platforms.md)，分别记录推流、开播确认、观看、评论权限和实测日期。优先用已获授权的平台完成真实试播。
 - 实现评论去重、筛选、待答队列、人工选答、审批和播后追溯。授权失效或接口限流时提示并允许恢复，媒体输出不依赖评论服务。
 - 团队共享场景模板、角色、素材和节目版本。排期前检查执行节点是否有对应设备、文件、音色和模型。接管时，本机摄像头或窗口不可用就切换到事先指定的备用节目。
