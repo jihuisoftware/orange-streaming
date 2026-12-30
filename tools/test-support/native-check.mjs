@@ -101,6 +101,7 @@ export class NativeDiagnostics {
     #full = false;
     #reports = [];
     #trials = [];
+    #observations = new Map();
     #arch;
     #version;
 
@@ -138,6 +139,16 @@ export class NativeDiagnostics {
                     this.#trials.push(null);
                 }
             }
+        }
+        // Publish only bounded numeric observations from these two fixtures.
+        // A missing counter (-1) must remain distinguishable from zero.
+        if (this.#job === "receivers") {
+            const audio = line.match(/(?:^| \.\.\. )Receiver audio boundary (25|30) (-?\d{1,7}) (-?\d{1,7})$/);
+            const gap = line.match(/(?:^| \.\.\. )Receiver frame gap (25|30) ([01]) (-1|\d{1,6}) (-1|\d{1,6}) (\d{1,6}) (\d{1,6}) (\d{1,9})$/);
+            if (audio) this.#observations.set("finish.rs",
+                `AAC ${audio[1]} fps, start ${audio[2]}, end ${audio[3]} samples from target`);
+            if (gap) this.#observations.set("timing.rs",
+                `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us`);
         }
         const at = location(line);
         if (at && this.#issues.size < 8) {
@@ -203,7 +214,9 @@ export class NativeDiagnostics {
             // Include the line in the message too. Consumers without access
             // to job logs can retrieve the same details from check annotations.
             const source = file ? ` at ${file}:${row}` : "";
-            return `::error ${position}title=${title}::${title}${point}${source} (${reason})`;
+            const extra = file?.startsWith("apps/desktop/src/production/tests/rotation/")
+                ? this.#observations.get(file.split("/").pop()) : null;
+            return `::error ${position}title=${title}::${title}${point}${source} (${reason})${extra ? " · " + extra : ""}`;
         });
     }
 }

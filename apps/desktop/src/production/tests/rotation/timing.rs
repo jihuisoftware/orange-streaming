@@ -222,7 +222,28 @@ fn scheduled_rounds(trial: Trial) {
                 done["destinations"][i]["connection"],
                 first["destinations"][i]["connection"]
             );
-            assert_eq!(done["destinations"][i]["quality"]["skipped_frames"], 0);
+            let quality = &done["destinations"][i]["quality"];
+            if quality["skipped_frames"] != 0 {
+                let max = |key: &str| {
+                    done["programme"]["encoder_health"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|lane| lane.pointer(key)?.as_u64())
+                        .max()
+                        .unwrap_or_default()
+                };
+                let skips = quality["skipped_frames"].as_i64().unwrap_or(-1);
+                let lag = quality["lagged_packets"].as_i64().unwrap_or(-1);
+                eprintln!(
+                    "Receiver frame gap {} {i} {skips} {lag} {} {} {}",
+                    rate.fps(),
+                    max("/skipped"),
+                    max("/timing/late"),
+                    max("/timing/peak/encode_us")
+                );
+            }
+            assert_eq!(quality["skipped_frames"], 0);
         }
         thread::sleep(Duration::from_millis(1600));
         stop(&mut panel);

@@ -169,6 +169,13 @@ impl VideoEncoder {
                 )
             };
             set(kVTCompressionPropertyKey_RealTime, CFBoolean::new(true))?;
+            // Ask for immediate frame delivery on encoders that support it.
+            // The programme dispatch deadline remains shared by all outputs.
+            let _ = VTSessionSetProperty(
+                &session.0,
+                kVTCompressionPropertyKey_MaxFrameDelayCount,
+                Some(&CFNumber::new_i32(0)),
+            );
             set(
                 kVTCompressionPropertyKey_AllowFrameReordering,
                 CFBoolean::new(false),
@@ -298,6 +305,11 @@ impl VideoEncoder {
                 ),
                 "提交 H.264 视频帧",
             )?;
+            // A synchronous callback has already copied the entire access
+            // unit. Avoid a redundant session-wide drain on that fast path.
+            if let Ok(result) = rx.try_recv() {
+                return result;
+            }
             check(self.session.0.complete_frames(pts), "等待 H.264 视频帧")?;
         }
         rx.recv_timeout(Duration::from_secs(3))

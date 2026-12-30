@@ -14,6 +14,8 @@
 
 当前开发与实测以 Windows 为主。macOS 桌面端是长期目标的必交项，两个平台分别验收和发布。建议优先用 Apple 芯片 Mac 验证，最低 macOS 版本与 Intel Mac 覆盖范围待实机评估。
 
+The development build adapts the [preview to the measured viewport](scene-studio.md#small-windows-and-wrapped-controls) and separates [local timer checks from receiver checks](native-playlists.md#session-and-recording-deadlines). [Apple encoder timing](parallel-encoding.md#apple-encoder-timing) needs native verification on both architectures.
+
 1. **从场景工作台起共用核心。** 同一 Rust 工作区维护场景、图层、动作、节目时钟、混音规则、推流协议和团队接口。用相同测试素材在两端核对布局、音画时序与节目行为。新增设备和系统调用放在平台适配层。
 2. **Windows 先交付单机能力。** 阶段 1 在两端运行共享场景与时钟测试。阶段 2 用 Mac 实机提前验证窗口采集、系统音频、设备时钟和授权恢复，记录不可用能力。完成阶段 1–3 后，再用相同的普通直播流程在 Mac 上验证混音、预览、录制和双路推流。普通直播启动时不要求角色或语音引擎可用。
 3. **macOS 独立发行。** 补齐 2D、GLB、VRM 混播、中文语音、AI 对话、场景切换、外部转推与团队工作台。交付签名、公证的 Mac 应用和安装说明，覆盖首次安装、权限引导、升级和数据恢复。两端均能独立开播，无需另一平台的电脑协助。

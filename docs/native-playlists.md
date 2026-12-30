@@ -18,6 +18,19 @@ sh tools/test-support/playlist-checks.sh receivers "$PWD/target/playlist-receive
 
 The script compares Cargo's ignored test inventory against all three groups and checks the pass count. Each run writes `inventory.txt` and `tests.log`. A missing tool, omitted test or missing report fails the corresponding check. The local worker and receivers use synthetic media and loopback addresses. No platform account or input device is needed.
 
+## Session and recording deadlines
+
+Run the [timer script](../tools/test-support/timer-checks.sh) with the packaged worker and fresh absolute directories. The local group runs cancellation, idle expiry, input reconnection and pause without external decoders. The receiver group requires FFmpeg and FFprobe. It verifies an unattended end of the whole programme, a recording-only deadline while both destinations continue and a recording deadline before a late external input. The script checks the complete ignored test inventory and rejects missing or unassigned cases.
+
+```sh
+export ORANGE_TEST_MEDIA_WORKER
+sh tools/test-support/timer-checks.sh local "$PWD/target/timer-local"
+export FFMPEG_BIN
+sh tools/test-support/timer-checks.sh receivers "$PWD/target/timer-receivers"
+```
+
+Mac packaging runs the local group before FFmpeg provisioning. The optional loopback build and the hosted receiver step run the second group after tool discovery. A third argument selects a Cargo target for a native build.
+
 ## Packaging and automation
 
 The default [Mac build](../packaging/macos/build.sh) runs controls. Set `ORANGE_TEST_STUDIO_LOOPBACK=1` with Node, FFmpeg and FFprobe available to include receivers and the extended audit. The build passes its Rust target as the script's third argument to reuse the native build directory.
@@ -30,9 +43,11 @@ Check each job's commit and conclusion before recording acceptance. Local Window
 
 The [native check runner](../tools/test-support/native-check.mjs) annotates failed app, playlist and storage checks in GitHub Actions. Start with the run's commit, job and stage. A Rust failure can also link to the file and line that raised it. An annotation identifies where the check stopped. Use the full job log to establish the cause. Only fixed stage names, workspace source locations and selected measurements go into generated annotations. The normal log still contains the original tool output.
 
+For a failed receiver check, the annotation can also report signed AAC start and end errors in samples or video gap counters. The encoder numbers are maxima over the active lanes. A missing output counter appears as −1. The message excludes raw assertion text, paths outside the source tree and run data such as destination addresses.
+
 The runner preserves failing process exits. It also rejects incomplete evidence after a successful exit.
 
-- **Playlist receivers** requires seven distinct receipts. Both frame rates need a scheduled start, an operator hold and a trimmed ending. The recording-only 30 fps case must keep the live tone silent. The success notice reports the largest scheduled trigger delay.
+- **Playlist receivers** requires nine distinct receipts. Both frame rates need a scheduled start, an operator hold, a live timing adjustment and a trimmed ending. The recording-only 30 fps case must keep the live tone silent. The success notice reports the largest scheduled trigger delay.
 - **Windows storage** requires both the reserve and locked rollover cases. Run it after compiling other targets. The reserve test starts with 12 MiB of headroom above its artificial threshold, then uses at most 32 MiB of temporary padding on a volume with at least 1 GiB free. Other writes during startup can use up that margin before the test applies pressure. Record that failure and rerun on a quiet volume.
 - **Mac storage** requires an actual ENOSPC result from the bounded disk image and a valid recording isolation report. The reserve may stop the writer before the padding reaches the end of the image. Leave the image checks intact. Never substitute a host directory.
 - Both storage jobs require a matching platform, architecture and version, zero retries, sealed parts and passing sync measurements for both receivers and the restarted recording. The success notices include the worst of the three P95 readings.

@@ -344,6 +344,9 @@ impl Editor {
         save: impl FnOnce(&Deck) -> Result<(), Box<dyn std::error::Error>>,
     ) {
         let origin = ui.next_widget_position();
+        // Anchor to the editor's content origin so scrolling cannot resize
+        // the canvas under a pointer. Account for the actual dock viewport.
+        let bottom = origin.y + ui.clip_rect().height() - ui.spacing().item_spacing.y * 2.;
         let before = self.deck.clone();
         if self.host.independent {
             self.media.audition.desk_controls(
@@ -384,7 +387,7 @@ impl Editor {
                 }
                 Outcome::Stay => {}
             }
-            self.preview_scene(ui, &before, canvas_before);
+            self.preview_scene(ui, &before, canvas_before, bottom);
             return;
         }
         let mut restoring = false;
@@ -432,7 +435,9 @@ impl Editor {
         if let Some(panel) = &mut self.replacement {
             match panel.show(ui, &self.deck, self.media.image_store()) {
                 replace::Action::Review => {
-                    ui.add_enabled_ui(false, |ui| self.preview_scene(ui, &before, canvas_before));
+                    ui.add_enabled_ui(false, |ui| {
+                        self.preview_scene(ui, &before, canvas_before, bottom)
+                    });
                     return;
                 }
                 replace::Action::Cancel => self.replacement = None,
@@ -453,7 +458,9 @@ impl Editor {
         if let Some(pick) = &mut self.reuse {
             match reuse::show(ui, &self.deck, pick) {
                 reuse::Action::Review => {
-                    ui.add_enabled_ui(false, |ui| self.preview_scene(ui, &before, canvas_before));
+                    ui.add_enabled_ui(false, |ui| {
+                        self.preview_scene(ui, &before, canvas_before, bottom)
+                    });
                     return;
                 }
                 reuse::Action::Cancel => {
@@ -773,14 +780,16 @@ impl Editor {
                 let mut monitor = panel(ui, left);
                 card.show(&mut details, |ui| self.details_card(ui, false));
                 card.show(&mut monitor, |ui| {
-                    self.canvas_card(ui, &before, canvas_before, false)
+                    self.canvas_card(ui, &before, canvas_before, false, bottom)
                 });
                 ui.advance_cursor_after_rect(details.min_rect().union(monitor.min_rect()));
             } else {
                 // The output dock can narrow the edit area. Keep the draft
                 // canvas above the expandable inspector even for tall forms.
                 let jump = card
-                    .show(ui, |ui| self.canvas_card(ui, &before, canvas_before, true))
+                    .show(ui, |ui| {
+                        self.canvas_card(ui, &before, canvas_before, true, bottom)
+                    })
                     .inner;
                 ui.add_space(4.);
                 let rendered = self.deck.current().clone();
@@ -802,7 +811,7 @@ impl Editor {
             }
         } else {
             self.inspector(ui);
-            self.preview_scene(ui, &before, canvas_before);
+            self.preview_scene(ui, &before, canvas_before, bottom);
         }
         // A missing image response (for example, a compositor failure)
         // must not leave an abandoned drag blocking future scene changes.
@@ -885,6 +894,7 @@ impl Editor {
         before: &Deck,
         canvas_before: Canvas,
         stacked: bool,
+        bottom: f32,
     ) -> bool {
         let mut jump = false;
         ui.set_width(ui.available_width());
@@ -901,7 +911,7 @@ impl Editor {
             }
         });
         ui.add_space(4.);
-        self.preview_scene(ui, before, canvas_before);
+        self.preview_scene(ui, before, canvas_before, bottom);
         jump
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
@@ -1012,7 +1022,13 @@ impl Editor {
             scene.tone = false;
         }
     }
-    fn preview_scene(&mut self, ui: &mut egui::Ui, before: &Deck, canvas_before: Canvas) {
+    fn preview_scene(
+        &mut self,
+        ui: &mut egui::Ui,
+        before: &Deck,
+        canvas_before: Canvas,
+        bottom: f32,
+    ) {
         if before != &self.deck || canvas_before != self.canvas {
             self.placement.cancel();
             self.preview = None;
@@ -1021,7 +1037,7 @@ impl Editor {
         let preview_sample = self.start.elapsed().as_millis() as u64 / 40 * 1920;
         self.capture.sample(ui, self.deck.current(), preview_sample);
         if self.media.resolve(ui, self.deck.current()) {
-            self.draw(ui);
+            self.draw(ui, bottom);
         } else {
             self.placement.cancel();
             self.crop.cancel(Some("素材已变化，裁剪已取消。"));
@@ -1037,7 +1053,7 @@ impl Editor {
         }
     }
 
-    fn draw(&mut self, ui: &mut egui::Ui) {
+    fn draw(&mut self, ui: &mut egui::Ui, bottom: f32) {
         let i = self.deck.selected_index();
         let scene = &mut self.deck.scenes[i];
         ui.horizontal_wrapped(|ui| {
@@ -1195,9 +1211,10 @@ impl Editor {
             } else {
                 455.
             };
-            // Preserve space for the compact toolbar in short docked windows.
-            let viewport_limit = (ui.ctx().content_rect().height() - 355.).clamp(112., 455.);
-            viewport_limit.min(height) / size.y
+            // Toolbars can wrap differently with local fonts, the Mac
+            // capture notice and the current set of layer controls.
+            let room = bottom - ui.next_widget_position().y;
+            room.clamp(88., height) / size.y
         } else {
             1.5
         };

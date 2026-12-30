@@ -152,11 +152,7 @@ test -s "$out/auto-take/auto-operator/verified.json"
 echo 'Orange check > playlist controls' >&2
 sh tools/test-support/playlist-checks.sh controls "$out/rotation" "$target"
 echo 'Orange check > end timers' >&2
-mkdir "$out/timers"
-ORANGE_OUTPUT_TEST_HOME="$out/timers" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::timed:: -- --ignored --test-threads=1 --nocapture --skip detached_scene_seals_recording_and_both_outputs_without_a_desktop
-for trial in timer-cancel timed-external timed-paused; do
-    test -s "$out/timers/$trial/verified.json"
-done
+sh tools/test-support/timer-checks.sh local "$out/timers" "$target"
 echo 'Orange check > native encoding' >&2
 cargo test --release --locked --target "$target" -p orange-media-worker --bin orange-media-worker encode::tests::produces_avc_aac_headers_and_periodic_keyframes -- --exact --ignored
 echo 'Orange check > recordings' >&2
@@ -182,6 +178,7 @@ if [ "${ORANGE_TEST_STUDIO_SPEECH:-0}" = 1 ]; then
 fi
 if [ "${ORANGE_TEST_STUDIO_LOOPBACK:-0}" = 1 ]; then
     test -x "$FFMPEG_BIN/ffmpeg"
+    sh tools/test-support/timer-checks.sh receivers "$out/timer-receivers" "$target"
     sh tools/test-support/playlist-checks.sh receivers "$out/rotation-receivers" "$target"
     ORANGE_OUTPUT_TEST_HOME="$out/auto-take" cargo test --locked --target "$target" -p orange-streaming --bin orange-streaming production::tests::automatic::dual_outputs_follow_the_programme_clock_and_real_media_end -- --ignored --exact --nocapture
     node tools/test-support/automatic-scenes.mjs "$out/auto-take" > "$out/automatic-scenes.json"

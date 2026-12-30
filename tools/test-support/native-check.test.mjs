@@ -49,6 +49,21 @@ test("deduplicate failures, limit reports and retain a deferred build gate", () 
     assert.ok(notes[7].includes("line=8,"));
 });
 
+test("receiver failure annotations attach only the matching numeric measurements", () => {
+    const d = new NativeDiagnostics("receivers");
+    const root = "apps/desktop/src/production/tests/rotation";
+    d.line("Receiver audio boundary 30 2112 -1025");
+    d.line("Receiver audio boundary 30 1 2 private-file");
+    d.line("Receiver frame gap 25 1 3 0 3 1 71234");
+    d.line("Receiver frame gap 25 1 0 0 0 0 0%0A::warning");
+    d.line("thread 'private' panicked at " + root + "/finish.rs:20:9:");
+    d.line("thread 'private' panicked at " + root + "/timing.rs:30:9:");
+    const [audio, video] = d.annotations(1);
+    assert.match(audio, /start 2112, end -1025 samples/);
+    assert.match(video, /skipped 3, lagged 0, max encoder skips 3, late 1, peak encode 71234 us/);
+    assert.doesNotMatch(audio + video, /private|warning|%/);
+});
+
 test("a long worker line cannot displace a later panic", () => {
     const d = new NativeDiagnostics("storage");
     const feed = lines(line => d.line(line));

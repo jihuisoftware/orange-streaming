@@ -790,6 +790,15 @@ fn release_two_studio_windows_hold_separate_drafts() {
 
 #[test]
 fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() {
+    exercise_dock(cfg!(target_os = "macos"));
+}
+
+#[test]
+fn dock_resize_accounts_for_the_extra_capture_notice() {
+    exercise_dock(!cfg!(target_os = "macos"));
+}
+
+fn exercise_dock(show_notice: bool) {
     let dir = tempfile::tempdir().unwrap();
     let mut studio = Studio::new(dir.path()).unwrap();
     let ctx = egui::Context::default();
@@ -802,7 +811,7 @@ fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() 
                 events,
                 ..Default::default()
             },
-            |ctx| studio.draw(ctx),
+            |ctx| studio.draw_with_capture_notice(ctx, show_notice),
         );
         let mut labels = std::collections::BTreeMap::new();
         let mut images = Vec::new();
@@ -847,6 +856,7 @@ fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() 
             .find(|(area, _)| area.width() > 150.)
             .unwrap_or_else(|| panic!("missing draft texture at {w}x{h}: {images:?}"));
         let setup = text["节目源"];
+        eprintln!("Dock {w}x{h} notice={show_notice} canvas={canvas:?} viewport={clip:?}");
         assert!(
             canvas.right() < setup.left() && setup.right() < w,
             "{canvas:?} {setup:?} at {w}"

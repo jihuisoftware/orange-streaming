@@ -1,6 +1,8 @@
 //! Shared stream/recording AAC routing. Platform transforms live on the
 //! programme thread and emit timestamped AVC/AAC messages in the same format.
 use crate::rtmp::Message;
+#[cfg(any(target_os = "macos", test))]
+mod priming;
 mod tail;
 pub(crate) use tail::RecordingTail;
 #[cfg(windows)]

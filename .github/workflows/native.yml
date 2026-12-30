@@ -137,10 +137,10 @@ jobs:
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-timers')).FullName
-          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --test-threads=1 --nocapture --skip detached_scene_seals_recording_and_both_outputs_without_a_desktop production::tests::timed:: relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --test-threads=1 --nocapture production::tests::timed:: relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
           $report
           if ($LASTEXITCODE -ne 0) { throw 'End timer regression' }
-          foreach ($marker in 'Cancelled timer .*"operator_stop"', 'Idle timer .*"timer_stop"', 'External timer .*"timer_stop"', 'Paused timer .*"deferred_connections":0', 'desktop_standby_reattaches_and_waits_for_final_recording .*ok') {
+          foreach ($marker in 'Cancelled timer .*"operator_stop"', 'Idle timer .*"timer_stop"', 'External timer .*"timer_stop"', 'Paused timer .*"deferred_connections":0', 'Detached timer .*"timer_expired_without_controller":true', 'Recording deadline evidence .*"connections_preserved":true', 'Idle recording deadline .*"published_after_expiry":true', 'desktop_standby_reattaches_and_waits_for_final_recording .*ok') {
             if (!($report -match $marker)) { throw "Missing timer evidence: $marker" }
           }
       - name: Check full publishing links and destination-specific RTMPS trust
@@ -360,21 +360,33 @@ jobs:
           node tools/test-support/native-check.mjs storage cargo test --target "$host" --locked -p orange-media-worker --test interop recording::storage_volume::disk_image::isolated_full_volume_preserves_both_destinations -- --ignored --exact --nocapture
       # Native checks use the packaged worker and Apple decoders. Keep
       # them independent of FFmpeg provisioning on the hosted runner.
-      - name: Verify playlist timing and final packets on two receivers
+      - name: Locate tools for the independent receiver checks
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
-          test "$#" -eq 1
-          export ORANGE_TEST_MEDIA_WORKER="$1"
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             brew install ffmpeg
           fi
           bin=$(command -v ffmpeg)
-          export FFMPEG_BIN="${bin%/*}"
+          test -x "${bin%/*}/ffprobe"
+          echo "FFMPEG_BIN=${bin%/*}" >> "$GITHUB_ENV"
+      - name: Verify playlist timing and final packets on two receivers
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        run: |
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          export ORANGE_TEST_MEDIA_WORKER="$1"
           host=$(rustc -vV | awk '/^host:/ { print $2 }')
           node tools/test-support/native-check.mjs receivers sh tools/test-support/playlist-checks.sh receivers "$RUNNER_TEMP/orange-playlist-receivers" "$host"
+      - name: Verify recording and session timers with receivers
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        run: |
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-media-worker"
+          test "$#" -eq 1
+          export ORANGE_TEST_MEDIA_WORKER="$1"
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          sh tools/test-support/timer-checks.sh receivers "$RUNNER_TEMP/orange-timer-receivers" "$host"
 
   send:
     name: Export Windows fixtures

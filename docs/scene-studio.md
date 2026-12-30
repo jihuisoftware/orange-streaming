@@ -31,6 +31,12 @@ cargo test --locked -p xtask --test windows_msi extracted_profile_manager_and_of
 
 Use [room image replacement](image-replacement.md) to change selected stills and individual slideshow pages in one reversible edit. Review both layouts before taking a changed draft live.
 
+## Small windows and wrapped controls
+
+The independent editor measures the space left below the preview controls in the scrolling viewport. A second toolbar row or the Mac capture notice reduces the preview height without changing the selected aspect ratio or the programme resolution. Scrolling moves the editor as a unit. In a crowded scene you can still scroll to the canvas and use **转到图层属性** and **返回画布**.
+
+Run `cargo test --locked --bin orange-streaming -- dock_resize --nocapture` to exercise both notice states on either desktop. The test checks the actual image bounds against the clipping rectangle and keeps the recording and destination controls usable.
+
 ## 制作与监看
 
 在当前场景点[复用图层](../packaging/windows/studio.md#复用场景中的图层)，可从同一房间里的场景批量加入图层。选择当前场景可原位复制。

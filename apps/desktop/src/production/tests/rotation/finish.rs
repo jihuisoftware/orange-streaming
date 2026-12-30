@@ -236,6 +236,14 @@ fn inspect(file: &Path, rate: Rate, first: u64, second: u64, stop: u64, silent: 
     }
     let onset = samples.iter().position(|p| level(p) > 100).unwrap() as u64;
     let tail = samples.iter().rposition(|p| level(p) > 100).unwrap() as u64;
+    let start_error = onset as i64 - second as i64;
+    let end_error = tail as i64 - (second as i64 + 1923 * 48);
+    if start_error.unsigned_abs() > 4800 || end_error.unsigned_abs() > 1024 {
+        eprintln!(
+            "Receiver audio boundary {} {start_error} {end_error}",
+            rate.fps()
+        );
+    }
     assert!(
         onset.abs_diff(second) <= 4800 && tail.abs_diff(second + 1923 * 48) <= 1024,
         "audio {onset}..{tail}, expected {second}..{stop}"

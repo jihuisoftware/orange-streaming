@@ -1,9 +1,9 @@
 use super::{Message, RATE, Result, check};
 use objc2_audio_toolbox::{
     AudioConverterDispose, AudioConverterFillComplexBuffer, AudioConverterGetProperty,
-    AudioConverterNew, AudioConverterRef, AudioConverterSetProperty, kAudioConverterEncodeBitRate,
-    kAudioConverterPrimeMethod, kAudioConverterPropertyMaximumOutputPacketSize,
-    kConverterPrimeMethod_None,
+    AudioConverterNew, AudioConverterPrimeInfo, AudioConverterRef, AudioConverterSetProperty,
+    kAudioConverterEncodeBitRate, kAudioConverterPrimeInfo,
+    kAudioConverterPropertyMaximumOutputPacketSize,
 };
 use objc2_core_audio_types::{
     AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioStreamPacketDescription,
@@ -73,6 +73,7 @@ pub struct AudioEncoder {
     pub(in crate::encode) audio_sample: u64,
     held: Box<[i16; 1024]>,
     capacity: usize,
+    priming: crate::encode::priming::Priming,
 }
 impl AudioEncoder {
     pub fn new() -> Result<Self> {
@@ -122,8 +123,29 @@ impl AudioEncoder {
                 ),
                 "AAC 码率",
             )?;
-            // Some system encoders do not expose a configurable prime method.
-            let _ = set(kAudioConverterPrimeMethod, &kConverterPrimeMethod_None);
+            // Query the configured AAC encoder. A converter's input
+            // pre-roll policy does not remove delay from encoded packets.
+            let mut info = AudioConverterPrimeInfo {
+                leadingFrames: 0,
+                trailingFrames: 0,
+            };
+            let expected = size_of::<AudioConverterPrimeInfo>() as u32;
+            let mut size = expected;
+            let reported = AudioConverterGetProperty(
+                raw,
+                kAudioConverterPrimeInfo,
+                NonNull::from(&mut size),
+                NonNull::from(&mut info).cast(),
+            ) == 0
+                && size == expected;
+            // Leave the timeline alone if a codec reports no priming data.
+            let leading = if reported { info.leadingFrames } else { 0 };
+            let priming = crate::encode::priming::Priming::new(leading)?;
+            #[cfg(test)]
+            eprintln!(
+                "Core Audio AAC prime reported={reported} leading={leading} prefix={}",
+                priming.prefix()
+            );
             let mut bytes = 4u32;
             let mut maximum = 0u32;
             check(
@@ -140,7 +162,12 @@ impl AudioEncoder {
             }
             Ok(Self {
                 converter,
-                pcm: Vec::with_capacity(3840),
+                pcm: {
+                    let mut pcm = Vec::with_capacity(4864);
+                    pcm.resize(priming.prefix(), 0);
+                    pcm
+                },
+                priming,
                 audio_sample: 0,
                 held: Box::new([0; 1024]),
                 capacity: maximum as usize,
@@ -211,6 +238,9 @@ impl AudioEncoder {
                 || end > list.mBuffers[0].mDataByteSize as usize
             {
                 return Err("AAC 编码器返回无效音频包".into());
+            }
+            if self.priming.discard() {
+                continue;
             }
             let mut packet = vec![0xaf, 1];
             packet.extend_from_slice(&storage[start..end]);

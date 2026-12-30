@@ -288,6 +288,9 @@ impl Studio {
         Ok(())
     }
     fn draw(&mut self, ctx: &egui::Context) {
+        self.draw_with_capture_notice(ctx, cfg!(target_os = "macos"));
+    }
+    fn draw_with_capture_notice(&mut self, ctx: &egui::Context, show_notice: bool) {
         self.production
             .find_background(&self.rooms.root, ctx, &mut self.editor);
         if self.production.background_exit().1 {
@@ -318,8 +321,9 @@ impl Studio {
                     && let Err(e)=crate::profile::manager::launch(){self.message=format!("无法打开资料管理。{e}");}
                 ui.weak("独立草稿 · 自动保存到本机");
             });
-            #[cfg(target_os="macos")]
-            ui.label("Mac 场景制作 · 选择采集来源时才请求系统授权。关闭或移交场景后请在使用的电脑上重新绑定。");
+            if show_notice {
+                ui.label("Mac 场景制作 · 选择采集来源时才请求系统授权。关闭或移交场景后请在使用的电脑上重新绑定。");
+            }
             self.actor_picker(ui);
             ui.horizontal_wrapped(|ui|{
                 self.production.toolbar(ui);
