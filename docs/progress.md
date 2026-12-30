@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.185 beta and on-screen replies
+
+[Source 4b33c39](https://github.com/jihuisoftware/orange-streaming/commit/4b33c39f722d5d2c4dc3571d9ba959b5d3534c78) · [Windows packages](windows-beta.md) · [Reply controls](live-cards.md#reply-on-screen-without-speech) · [Hashes and results](evidence/windows-0.2.185-on-screen-replies.json)
+
+- Choose **回复上屏** on a pending comment. The original question stays on the operator desk. Review the typed reply or approved facts in both layouts before showing it. The desk marks the source row after observing the start of the reply. A withdrawal, viewer mute or loss of the controller can retire the graphic. This works without a model or presenter.
+- The studio and Windows room tests decoded both local receivers and the recording. Each output had 403 frames in the studio exercise and 491 in the room exercise. The recording-only rehearsals verified removal on pause or withdrawal. The tests used synthetic messages and checked redacted session exports.
+- The unsigned Windows x64 beta bundles the recent loudness, input monitoring, playlist timing and viewport changes. The portable directory, MSI, node archive, checksums and receipt passed verification before and after moving into the local target directory. The installer guard and upgrade family from 0.2.184 passed inspection without installation. Team schema remains 26.
+- Windows passed 1,178 workspace tests, 12 additional worker cases, two installer checks and 15 Node tests. Strict Clippy passed for Windows and both Mac targets. [Native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52673786118) were pending at report time. Public platforms, physical hardware, endurance, installation and rollback, release signing and native Mac verification remain open.
+
 ## 2026-12-30 · Studio viewport and Mac encoder timing (0.2.184 development preview)
 
 [Source bfc5b20](https://github.com/jihuisoftware/orange-streaming/commit/bfc5b2046abd64b43c2af161032e446af3136103) · [Studio layout](scene-studio.md#small-windows-and-wrapped-controls) · [Timer groups](native-playlists.md#session-and-recording-deadlines) · [Windows measurements](evidence/windows-0.2.184-adaptive-preview.json)
