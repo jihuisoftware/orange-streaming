@@ -14,7 +14,7 @@ pub(super) struct Receiver {
 
 pub(super) struct Capture {
     pub(super) canvas: Canvas,
-    pub(super) file: PathBuf,
+    pub(super) files: Vec<PathBuf>,
     pub(super) report: Value,
     pub(super) passed: bool,
 }
@@ -77,7 +77,7 @@ pub(super) fn start(
 }
 
 impl Receiver {
-    pub(super) fn seal(&mut self, stop: &AtomicBool) -> Result<()> {
+    pub(super) fn seal(&mut self, options: Options, stop: &AtomicBool) -> Result<()> {
         let deadline = Instant::now() + Duration::from_secs(6);
         loop {
             cancelled(stop)?;
@@ -89,6 +89,14 @@ impl Receiver {
                 ));
             }
             if s["source"] == "idle" && s["ingest"]["connections"].as_u64().is_some_and(|n| n > 0) {
+                let expected = if options.reconnect == Some(self.canvas) {
+                    2
+                } else {
+                    1
+                };
+                if s["ingest"]["connections"] != expected {
+                    return Err(format!("{}本机接收连接次数异常", self.canvas.label()));
+                }
                 break;
             }
             if Instant::now() >= deadline {
@@ -105,6 +113,7 @@ impl Receiver {
         self,
         options: Options,
         outputs: &[orange_sessions::Stats],
+        request: Option<i64>,
         stop: &AtomicBool,
         mut progress: impl FnMut(u8),
     ) -> Result<Capture> {
@@ -113,50 +122,166 @@ impl Receiver {
         if !history.outputs.is_empty() || history.lost != 0 {
             return Err("回环接收记录异常".into());
         }
-        let file = complete_movie(&history, &self.folder)?;
-        let info = recovery::inspect_cancellable(&file, || stop.load(Ordering::Acquire))
-            .map_err(|_| "无法检查回环样片的时间戳")?;
-        cancelled(stop)?;
-        let portrait = orientation(&file)?;
-        let sync = orange_capture::player::measure_sync_span(&file, Span::Full, |n| {
-            progress(n.min(100));
-            !stop.load(Ordering::Acquire)
-        })?;
-        cancelled(stop)?;
+        let restart = options.reconnect == Some(self.canvas);
+        let count = if restart { 2 } else { 1 };
+        if history.recordings.len() != count {
+            return Err(format!(
+                "{}应有 {count} 段完整的本机收流录像",
+                self.canvas.label()
+            ));
+        }
         let output = outputs
             .iter()
             .find(|d| d.id == route(self.canvas))
             .ok_or("缺少回环推流记录")?;
         let skipped = output.minutes.iter().map(|m| m.skipped_frames).sum::<u64>();
         let lagged = output.minutes.iter().map(|m| m.lagged_packets).sum::<u64>();
-        let timing = &info.timing;
-        let passed = portrait == (self.canvas == Canvas::Portrait)
-            && output.connections.total == 1
+        let mut passed = output.connections.total == count as u64
             && output.retries == 0
             && !output.minutes.is_empty()
-            && skipped == 0
             && lagged == 0
-            && output.bytes > 0
-            && info.indexed
-            && info.discarded() == 0
-            && valid(&sync, timing, info.frames, options.rate);
-        let report = json!({
-            "canvas":self.canvas,"passed":passed,"decoded_portrait":portrait,
-            "connections":output.connections.total,"retries":output.retries,
-            "skipped_frames":skipped,"lagged_packets":lagged,"frames":info.frames,
-            "audio_packets":info.audio_packets,"recording_bytes":info.file_bytes,
-            "longest_video_interval_us":timing.video.longest_interval_us,
-            "longest_audio_interval_us":timing.audio.longest_interval_us,
-            "duration_ms":sync.duration_ms,"pairs":sync.pairs.len(),"missing":sync.missing,
-            "abs_p95_ms":sync.abs_p95_ms
+            && output.bytes > 0;
+        let mut report = json!({
+            "canvas":self.canvas,"connections":output.connections.total,"retries":output.retries,
+            "skipped_frames":skipped,"lagged_packets":lagged,
         });
+        if restart {
+            let old = request.ok_or("未触发重连演练")?;
+            let gap = resumed(output, old).ok_or("无法核对本机单路重连与恢复记录")?;
+            // The counter includes the intentional wait for the next IDR.
+            passed &= skipped <= u64::from(options.rate.fps()) + 2 && gap <= 1500;
+            report["gap_ms"] = json!(gap);
+        } else {
+            passed &= skipped == 0 && output.interruptions.is_empty();
+        }
+        let mut files = Vec::new();
+        let mut segments = Vec::new();
+        for (i, item) in history.recordings.iter().enumerate() {
+            let file = checked_movie(item, &self.folder)?;
+            if files.contains(&file) {
+                return Err("本机收流录像分段重复".into());
+            }
+            cancelled(stop)?;
+            let portrait = orientation(&file)?;
+            let sync = orange_capture::player::measure_sync_span(&file, Span::Full, |n| {
+                progress(((i * 100 + usize::from(n.min(100))) / count) as u8);
+                !stop.load(Ordering::Acquire)
+            })?;
+            let mut data = inspect_movie(
+                &file,
+                options,
+                &sync,
+                options.duration_ms() / count as u64,
+                stop,
+            )?;
+            data["decoded_portrait"] = json!(portrait);
+            let ok = data["passed"] == true && portrait == (self.canvas == Canvas::Portrait);
+            passed &= ok;
+            if restart {
+                data["passed"] = json!(ok);
+                segments.push(data);
+            } else {
+                report
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(data.as_object().unwrap().clone());
+            }
+            files.push(file);
+        }
+        if restart {
+            report["segments"] = Value::Array(segments);
+        }
+        report["passed"] = json!(passed);
         Ok(Capture {
             canvas: self.canvas,
-            file,
+            files,
             report,
             passed,
         })
     }
+}
+
+fn offer(snapshot: &Value, canvas: Canvas) -> Option<i64> {
+    let routes = snapshot["destinations"].as_array()?;
+    let d = routes.iter().find(|d| d["destination"] == route(canvas))?;
+    let current = crate::production::watch::connection(d)?;
+    (d["reconnect_for"] == current).then_some(current)
+}
+
+pub(super) fn restart(
+    control: &super::super::Connection,
+    snapshot: &Value,
+    canvas: Canvas,
+) -> Result<i64> {
+    let old = offer(snapshot, canvas).ok_or("本机试推尚未稳定，无法进行重连演练")?;
+    let reply =
+        control.call(json!({"command":"reconnect_output","id":route(canvas),"connection":old}))?;
+    if reply["reconnecting"] != old {
+        return Err("本机重连请求未得到确认".into());
+    }
+    Ok(old)
+}
+
+fn resumed(output: &orange_sessions::Stats, old: i64) -> Option<u64> {
+    let [after, before] = output.connections.recent.as_slice() else {
+        return None;
+    };
+    let [gap] = output.interruptions.as_slice() else {
+        return None;
+    };
+    if before.connection != old
+        || after.connection <= old
+        || before.media_bytes == 0
+        || after.media_bytes == 0
+        || before.closed_ms? > after.first_report_ms?
+        || gap.operator_connection != Some(old)
+        || !gap.was_sending
+        || gap.retries != 0
+        || gap.outcome != orange_sessions::timeline::Outcome::Resumed
+    {
+        return None;
+    }
+    gap.end_ms?.checked_sub(gap.start_ms)
+}
+
+pub(super) fn check_master(
+    file: &Path,
+    options: Options,
+    sync: &Report,
+    stop: &AtomicBool,
+) -> Result<Value> {
+    let mut data = inspect_movie(file, options, sync, options.duration_ms(), stop)?;
+    let portrait = orientation(file)?;
+    data["decoded_portrait"] = json!(portrait);
+    if portrait != (options.canvas == Canvas::Portrait) {
+        data["passed"] = json!(false);
+    }
+    Ok(data)
+}
+
+fn inspect_movie(
+    file: &Path,
+    options: Options,
+    sync: &Report,
+    target: u64,
+    stop: &AtomicBool,
+) -> Result<Value> {
+    cancelled(stop)?;
+    let info = recovery::inspect_cancellable(file, || stop.load(Ordering::Acquire))
+        .map_err(|_| "无法检查试录样片的时间戳")?;
+    cancelled(stop)?;
+    let timing = &info.timing;
+    let passed = info.indexed
+        && info.discarded() == 0
+        && valid(sync, timing, info.frames, options.rate, target);
+    Ok(json!({
+        "passed":passed,"frames":info.frames,
+        "audio_packets":info.audio_packets,"recording_bytes":info.file_bytes,
+        "longest_video_interval_us":timing.video.longest_interval_us,
+        "longest_audio_interval_us":timing.audio.longest_interval_us,
+        "duration_ms":sync.duration_ms,"pairs":sync.pairs.len(),"missing":sync.missing,
+        "abs_p95_ms":sync.abs_p95_ms
+    }))
 }
 
 fn orientation(file: &Path) -> Result<bool> {
@@ -172,16 +297,17 @@ fn orientation(file: &Path) -> Result<bool> {
     Err("无法核对本机收流画幅".into())
 }
 
-fn valid(sync: &Report, timing: &recovery::Timing, frames: u64, rate: Rate) -> bool {
+fn valid(sync: &Report, timing: &recovery::Timing, frames: u64, rate: Rate, target: u64) -> bool {
     let fps = u64::from(rate.fps());
+    let seconds = target / 1000;
     // One initial GOP may elapse before a receiver obtains its first IDR.
     !sync.truncated
-        && sync.duration_ms.abs_diff(TARGET_MS) <= 1000
+        && sync.duration_ms.abs_diff(target) <= 1000
         && sync.missing == 0
-        && sync.pairs.len() >= 8
+        && sync.pairs.len() + 2 >= seconds as usize
         && (0.0..=100.).contains(&sync.abs_p95_ms)
-        && frames >= fps * 9
-        && frames <= fps * 11
+        && frames >= fps * (seconds - 1)
+        && frames <= fps * (seconds + 1)
         && timing.audio_rate == Some(48000)
         && [&timing.video, &timing.audio]
             .iter()
@@ -193,6 +319,29 @@ fn valid(sync: &Report, timing: &recovery::Timing, frames: u64, rate: Rate) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn restart_only_targets_a_current_publishing_connection() {
+        let mut s = json!({"destinations":[
+            {"destination":"target-2","enabled":true,"state":"sending","connection":3,"reconnect_for":3,"progress_age_ms":0},
+            {"destination":"target-1","enabled":true,"state":"sending","connection":6,"reconnect_for":6,"progress_age_ms":0}
+        ]});
+        assert_eq!(offer(&s, Canvas::Landscape), Some(6));
+        assert_eq!(offer(&s, Canvas::Portrait), Some(3));
+        for (field, invalid) in [
+            ("enabled", json!(false)),
+            ("state", json!("retrying")),
+            ("reconnect_for", json!(2)),
+            ("progress_age_ms", json!(90000)),
+            ("connection", Value::Null),
+        ] {
+            let orig = s["destinations"][0][field].take();
+            s["destinations"][0][field] = invalid;
+            assert!(offer(&s, Canvas::Portrait).is_none());
+            assert_eq!(offer(&s, Canvas::Landscape), Some(6));
+            s["destinations"][0][field] = orig;
+        }
+    }
+
     #[test]
     fn timing_gate_fails_on_irregular_or_incomplete_receiver_tracks() {
         use recovery::{Timing, TrackTiming};
@@ -225,20 +374,23 @@ mod tests {
             audio_rate: Some(48000),
             ..Default::default()
         };
-        assert!(valid(&report, &timing, 250, Rate::Fps25));
-        assert!(!valid(&report, &timing, 250, Rate::Fps30));
-        assert!(!valid(&report, &timing, 150, Rate::Fps25));
+        assert!(valid(&report, &timing, 250, Rate::Fps25, TARGET_MS));
+        assert!(!valid(&report, &timing, 250, Rate::Fps30, TARGET_MS));
+        assert!(!valid(&report, &timing, 150, Rate::Fps25, TARGET_MS));
+        // Neither a good half nor a short peer file proves continuity.
+        assert!(!valid(&report, &timing, 250, Rate::Fps25, HALF_MS * 2));
+        assert!(valid(&report, &timing, 250, Rate::Fps25, HALF_MS));
         report.missing = 1;
-        assert!(!valid(&report, &timing, 250, Rate::Fps25));
+        assert!(!valid(&report, &timing, 250, Rate::Fps25, TARGET_MS));
         report.missing = 0;
         timing.video.longest_interval_us = 80000;
-        assert!(!valid(&report, &timing, 250, Rate::Fps25));
+        assert!(!valid(&report, &timing, 250, Rate::Fps25, TARGET_MS));
         timing.video.longest_interval_us = 34000;
-        assert!(valid(&report, &timing, 300, Rate::Fps30));
+        assert!(valid(&report, &timing, 300, Rate::Fps30, TARGET_MS));
         timing.audio.reversals = 1;
-        assert!(!valid(&report, &timing, 300, Rate::Fps30));
+        assert!(!valid(&report, &timing, 300, Rate::Fps30, TARGET_MS));
         timing.audio.reversals = 0;
         timing.audio.longest_interval_us = 44000;
-        assert!(!valid(&report, &timing, 300, Rate::Fps30));
+        assert!(!valid(&report, &timing, 300, Rate::Fps30, TARGET_MS));
     }
 }

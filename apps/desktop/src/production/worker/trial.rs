@@ -1,4 +1,4 @@
-//! A ten-second local programme. The check does not accept a room ID,
+//! A local programme trial. The check does not accept a room ID,
 //! a device, an external source, a user draft or a user-chosen destination.
 mod dual;
 mod panel;
@@ -27,15 +27,30 @@ use std::{
 
 type Result<T> = std::result::Result<T, String>;
 const TARGET_MS: u64 = 10000;
+const HALF_MS: u64 = 11000;
 const CANCELLED: &str = "已取消本机试录";
 #[derive(Default, Clone, Copy)]
 struct Options {
     dual: bool,
+    reconnect: Option<Canvas>,
     canvas: Canvas,
     resolution: Resolution,
     rate: Rate,
 }
 impl Options {
+    fn duration_ms(self) -> u64 {
+        if self.reconnect.is_some() {
+            2 * HALF_MS
+        } else {
+            TARGET_MS
+        }
+    }
+    fn validate(self) -> Result<()> {
+        if self.reconnect.is_some() && !self.dual {
+            return Err("单路重连演练需要启用双路本机试推 (--dual-loopback)".into());
+        }
+        Ok(())
+    }
     fn profile(self) -> Profile {
         Profile {
             resolution: self.resolution,
@@ -49,6 +64,7 @@ impl Options {
         }
     }
     fn config(self, dir: &Path, session: &str) -> Result<Value> {
+        self.validate()?;
         if !dir.is_absolute() || dir.to_str().is_none() {
             return Err("请选择有效的本机试录目录".into());
         }
@@ -157,17 +173,22 @@ impl Metrics {
         self.fps.iter().sum::<f64>() / self.fps.len().max(1) as f64
     }
     fn verdict(&self, options: Options, sync: &Report) -> Option<&'static str> {
-        if self.pictures < 5 || self.last_preview.is_none_or(|at| at < 8 * 48000) {
+        let seconds = options.duration_ms() / 1000;
+        if self.pictures < 5
+            || self
+                .last_preview
+                .is_none_or(|at| at < (seconds - 2) * 48000)
+        {
             Some("未取得足够的实时测试画面，请检查媒体进程并重试")
         } else if sync.truncated
-            || sync.duration_ms.abs_diff(TARGET_MS) > 1000
-            || sync.pairs.len() < 9
+            || sync.duration_ms.abs_diff(options.duration_ms()) > 1000
+            || sync.pairs.len() + 1 < seconds as usize
             || sync.missing != 0
         {
-            Some("未取得完整的十秒同步测试，检查磁盘和编码负载后重试")
+            Some("未取得完整的音画同步测试，检查磁盘和编码负载后重试")
         } else if !sync.abs_p95_ms.is_finite() || sync.abs_p95_ms > 100. {
             Some("音画偏差超过 100 ms，请降低视频规格后重试")
-        } else if self.fps.len() < 7
+        } else if self.fps.len() + 3 < seconds as usize
             || !self.average().is_finite()
             || self.average() < f64::from(options.rate.fps()) * 0.95
         {
@@ -227,6 +248,9 @@ fn complete_movie(record: &orange_sessions::Record, folder: &Path) -> Result<Pat
     let [item] = record.recordings.as_slice() else {
         return Err("试录没有生成单个完整的 MP4".into());
     };
+    checked_movie(item, folder)
+}
+fn checked_movie(item: &orange_sessions::RecordingFile, folder: &Path) -> Result<PathBuf> {
     let movie = PathBuf::from(&item.path);
     if !item.complete
         || item.expired
@@ -240,8 +264,13 @@ fn complete_movie(record: &orange_sessions::Record, folder: &Path) -> Result<Pat
     Ok(movie)
 }
 
-fn received_path(report: &Path, canvas: Canvas) -> PathBuf {
-    report.with_extension(format!("{}.mp4", canvas.key()))
+fn received_path(report: &Path, canvas: Canvas, index: usize) -> PathBuf {
+    let suffix = if index == 0 {
+        String::new()
+    } else {
+        format!(".{}", index + 1)
+    };
+    report.with_extension(format!("{}{suffix}.mp4", canvas.key()))
 }
 
 fn run(
@@ -282,19 +311,28 @@ fn run(
     let control = connect(&mut child, &config)?;
     let recording = Instant::now();
     let mut metrics = Metrics::default();
+    let target = options.duration_ms();
+    let mut request = None;
     loop {
         cancelled(stop)?;
-        if recording.elapsed() > Duration::from_secs(35) {
+        if recording.elapsed() > Duration::from_millis(target + 25000) {
             return Err("试录超时，请检查本机编码和磁盘写入速度".into());
         }
         let snapshot =
             control.call(json!({"command":"snapshot","preview":true,"canvas":options.canvas}))?;
         let ms = metrics.observe(&snapshot)?;
+        if let Some(canvas) = options.reconnect
+            && ms >= HALF_MS
+            && request.is_none()
+        {
+            cancelled(stop)?;
+            request = Some(dual::restart(&control, &snapshot, canvas)?);
+        }
         progress(
-            10 + (ms.min(TARGET_MS) * 70 / TARGET_MS) as u8,
+            10 + (ms.min(target) * 70 / target) as u8,
             metrics.preview(&snapshot, options.canvas),
         );
-        if ms >= TARGET_MS {
+        if ms >= target {
             cancelled(stop)?;
             break;
         }
@@ -307,7 +345,7 @@ fn run(
     cancelled(stop)?;
     progress(82, None);
     for receiver in &mut receivers {
-        receiver.seal(stop)?;
+        receiver.seal(options, stop)?;
     }
     let record = read_history(&home, &session)?;
     if record.outputs.len() != receivers.len() || (options.dual && record.lost != 0) {
@@ -322,9 +360,18 @@ fn run(
     })?;
     cancelled(stop)?;
     let mut issue = metrics.verdict(options, &sync);
+    let continuity = if options.reconnect.is_some() {
+        let summary = dual::check_master(&movie, options, &sync, stop)?;
+        if summary["passed"] != true && issue.is_none() {
+            issue = Some("重连演练期间主录像不连续，请检查编码和磁盘负载。");
+        }
+        Some(summary)
+    } else {
+        None
+    };
     let mut received = Vec::new();
     for (i, receiver) in receivers.into_iter().enumerate() {
-        let sample = receiver.inspect(options, &record.outputs, stop, |n| {
+        let sample = receiver.inspect(options, &record.outputs, request, stop, |n| {
             progress(88 + i as u8 * 5 + n / 20, None);
         })?;
         if !sample.passed && issue.is_none() {
@@ -338,7 +385,7 @@ fn run(
         .filter(|i| i.status == Status::Warning)
         .map(|i| &i.label)
         .collect();
-    let report = json!({
+    let mut report = json!({
         "version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
         "source":"synthetic_bars_tone","target_count":received.len(),"external_target_count":0,
         "loopback":received.iter().map(|c|&c.report).collect::<Vec<_>>(),
@@ -349,6 +396,10 @@ fn run(
         "fps_samples":metrics.fps,"mean_fps":metrics.average(),"frame_work":metrics.work,"peak_frame":metrics.peak,"peak_queued_bytes":metrics.peak_bytes,
         "max_write_ms":metrics.max_write_ms,"sync":sync,"passed":issue.is_none(),"issue":issue,
     });
+    if let Some(continuity) = continuity {
+        report["master_continuity"] = continuity;
+        report["reconnect"] = json!(options.reconnect);
+    }
     progress(100, None);
     Ok(Sample {
         _dir: dir,
@@ -381,17 +432,21 @@ fn cli(args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
             Some("--30fps")=>options.rate=Rate::Fps30,
             Some("--1080p")=>options.resolution=Resolution::P1080,
             Some("--dual-loopback")=>options.dual=true,
+            Some("--reconnect-landscape") if options.reconnect.is_none()=>options.reconnect=Some(Canvas::Landscape),
+            Some("--reconnect-portrait") if options.reconnect.is_none()=>options.reconnect=Some(Canvas::Portrait),
             Some("--keep-sample")=>keep=true,
-            _=>return Err("用法 orange-streaming --check-programme NEW.json [--portrait] [--30fps] [--1080p] [--dual-loopback] [--keep-sample]".into())
+            _=>return Err("用法 orange-streaming --check-programme NEW.json [--portrait] [--30fps] [--1080p] [--dual-loopback [--reconnect-landscape | --reconnect-portrait]] [--keep-sample]".into())
         }
     }
+    options.validate()?;
     let sample = path.with_extension("mp4");
     if keep
         && (sample.exists()
             || options.dual
-                && [Canvas::Landscape, Canvas::Portrait]
-                    .into_iter()
-                    .any(|c| received_path(&path, c).exists()))
+                && [Canvas::Landscape, Canvas::Portrait].into_iter().any(|c| {
+                    received_path(&path, c, 0).exists()
+                        || (options.reconnect == Some(c) && received_path(&path, c, 1).exists())
+                }))
     {
         return Err("同名 MP4 已存在".into());
     }
@@ -408,10 +463,12 @@ fn cli(args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
             if keep {
                 v.save_movie(&sample)?;
                 for capture in &v.received {
-                    save(&received_path(&path, capture.canvas), |out| {
-                        io::copy(&mut File::open(&capture.file)?, out)?;
-                        Ok(())
-                    })?;
+                    for (i, file) in capture.files.iter().enumerate() {
+                        save(&received_path(&path, capture.canvas, i), |out| {
+                            io::copy(&mut File::open(file)?, out)?;
+                            Ok(())
+                        })?;
+                    }
                 }
             }
             save_report(&path, &v.report)?;

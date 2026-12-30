@@ -116,7 +116,26 @@ impl Panel {
         ui.weak("不读取现有房间，不启用摄像头或麦克风，不连接平台或模型。试录会占用编码资源，请避开正式播出。");
         ui.checkbox(&mut self.options.dual, "同时试推横竖屏到本机");
         if self.options.dual {
-            ui.weak("两路 RTMP 只发往本机。额外生成横屏、竖屏两份临时收流录像，逐份检查音画和时间戳。下方画幅用于主录像。");
+            ui.weak("两路 RTMP 只发往本机。逐份检查收流录像的音画和时间戳。下方画幅用于主录像。");
+            ui.horizontal_wrapped(|ui| {
+                ui.label("重连演练");
+                ui.selectable_value(&mut self.options.reconnect, None, "不重连");
+                ui.selectable_value(
+                    &mut self.options.reconnect,
+                    Some(Canvas::Landscape),
+                    "重连横屏",
+                );
+                ui.selectable_value(
+                    &mut self.options.reconnect,
+                    Some(Canvas::Portrait),
+                    "重连竖屏",
+                );
+            });
+            if self.options.reconnect.is_some() {
+                ui.weak("试录延长到 22 秒。第 11 秒重连所选线路一次，检查另一路和主录像是否连续。共生成四份临时录像。");
+            }
+        } else {
+            self.options.reconnect = None;
         }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
@@ -169,6 +188,7 @@ impl Panel {
         let label = match percent {
             0..=7 => "检查目录和编码器",
             8..=9 => "启动本机媒体进程",
+            45..=79 if self.options.reconnect.is_some() => "重连演练 · 继续录制两路信号",
             10..=79 => "试录测试信号",
             80..=82 => "完成录像分段",
             _ => "回读画面与声音",
@@ -256,57 +276,6 @@ impl Panel {
                 );
             });
         }
-        if !sample.received.is_empty() {
-            ui.separator();
-            ui.strong("双路本机回环");
-            for capture in &sample.received {
-                let data = &capture.report;
-                let state = if capture.passed {
-                    "通过"
-                } else {
-                    "需检查"
-                };
-                ui.group(|ui| {
-                    ui.label(format!(
-                        "{} · {state} · {} 帧 · {} 对 · P95 {:.2} ms",
-                        capture.canvas.label(),
-                        data["frames"],
-                        data["pairs"],
-                        number(&data["abs_p95_ms"])
-                    ));
-                    ui.label(format!(
-                        "重试 {} · 跳帧 {} · 积压丢包 {} · 缺失 {} 对",
-                        data["retries"],
-                        data["skipped_frames"],
-                        data["lagged_packets"],
-                        data["missing"]
-                    ));
-                    ui.weak(format!(
-                        "最长包间隔 · 视频 {:.2} ms · 音频 {:.2} ms",
-                        number(&data["longest_video_interval_us"]) / 1000.,
-                        number(&data["longest_audio_interval_us"]) / 1000.
-                    ));
-                    if ui
-                        .button(format!("另存{}收流样片", capture.canvas.label()))
-                        .clicked()
-                        && let Some(mut path) = rfd::FileDialog::new()
-                            .add_filter("MP4", &["mp4"])
-                            .set_file_name(format!("Orange-{}.mp4", capture.canvas.key()))
-                            .save_file()
-                    {
-                        if path.extension().is_none() {
-                            path.set_extension("mp4");
-                        }
-                        let result = save(&path, |out| {
-                            io::copy(&mut File::open(&capture.file)?, out)?;
-                            Ok(())
-                        });
-                        self.note =
-                            result.map_or_else(|e| e, |()| format!("已保存 {}", path.display()));
-                    }
-                });
-            }
-        }
         if r["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -342,6 +311,71 @@ impl Panel {
             }
             again = ui.button("重新选择规格").clicked();
         });
+        if !sample.received.is_empty() {
+            ui.separator();
+            ui.strong("双路本机回环");
+            for capture in &sample.received {
+                let data = &capture.report;
+                let state = if capture.passed {
+                    "通过"
+                } else {
+                    "需检查"
+                };
+                ui.group(|ui| {
+                    ui.label(format!(
+                        "{} · {state} · 重试 {} · 跳帧 {} · 积压丢包 {}",
+                        capture.canvas.label(),
+                        data["retries"],
+                        data["skipped_frames"],
+                        data["lagged_packets"]
+                    ));
+                    if let Some(gap) = data["gap_ms"].as_u64() {
+                        ui.label(format!("重连至恢复发送 {gap} ms · 跳帧含等待关键帧"));
+                    }
+                    for (i, file) in capture.files.iter().enumerate() {
+                        let (part, tag) = if capture.files.len() == 1 {
+                            (data, "")
+                        } else {
+                            (
+                                &data["segments"][i],
+                                if i == 0 { "重连前" } else { "重连后" },
+                            )
+                        };
+                        ui.label(format!(
+                            "{tag}{} 帧 · {} 对 · 缺失 {} 对 · P95 {:.2} ms",
+                            part["frames"],
+                            part["pairs"],
+                            part["missing"],
+                            number(&part["abs_p95_ms"])
+                        ));
+                        ui.weak(format!(
+                            "最长包间隔 · 视频 {:.2} ms · 音频 {:.2} ms",
+                            number(&part["longest_video_interval_us"]) / 1000.,
+                            number(&part["longest_audio_interval_us"]) / 1000.
+                        ));
+                        let name = received_path(Path::new("Orange"), capture.canvas, i);
+                        if ui
+                            .button(format!("另存{}{tag}收流样片", capture.canvas.label()))
+                            .clicked()
+                            && let Some(mut path) = rfd::FileDialog::new()
+                                .add_filter("MP4", &["mp4"])
+                                .set_file_name(name.to_string_lossy())
+                                .save_file()
+                        {
+                            if path.extension().is_none() {
+                                path.set_extension("mp4");
+                            }
+                            let result = save(&path, |out| {
+                                io::copy(&mut File::open(file)?, out)?;
+                                Ok(())
+                            });
+                            self.note = result
+                                .map_or_else(|e| e, |()| format!("已保存 {}", path.display()));
+                        }
+                    }
+                });
+            }
+        }
         if again {
             self.sample = None;
             self.note.clear();
@@ -447,21 +481,31 @@ mod tests {
         assert!(!p.options.dual);
         click(&mut p, &ctx, "同时试推横竖屏到本机");
         assert!(p.options.dual);
+        click(&mut p, &ctx, "重连横屏");
+        assert_eq!(p.options.reconnect, Some(Canvas::Landscape));
+        click(&mut p, &ctx, "同时试推横竖屏到本机");
+        assert!(p.options.reconnect.is_none());
         assert!(p.job.is_none() && p.sample.is_none());
     }
     #[test]
     #[ignore = "release media worker, isolated trial folder, internal test bars only"]
     fn quick_start_records_reports_and_cancels() {
-        exercise(false);
+        exercise(false, false);
     }
 
     #[test]
     #[ignore = "packaged worker, two local RTMP receivers and temporary recordings"]
     fn dual_trial_runs_and_cancels_through_the_desk() {
-        exercise(true);
+        exercise(true, false);
     }
 
-    fn exercise(dual: bool) {
+    #[test]
+    #[ignore = "packaged worker and two loopback receivers, one controlled reconnect"]
+    fn reconnect_trial_runs_and_cancels_through_the_desk() {
+        exercise(true, true);
+    }
+
+    fn exercise(dual: bool, reconnect: bool) {
         assert!(std::env::var_os("ORANGE_TEST_MEDIA_WORKER").is_some());
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().join("本机测试 with spaces");
@@ -477,13 +521,20 @@ mod tests {
                 click(&mut p, &ctx, "同时试推横竖屏到本机");
             }
             assert_eq!(p.options.dual, dual);
+            if reconnect && p.options.reconnect.is_none() {
+                click(&mut p, &ctx, "重连竖屏");
+            }
+            assert_eq!(p.options.reconnect, reconnect.then_some(Canvas::Portrait));
             click(&mut p, &ctx, "开始本机试录");
             assert!(p.job.is_some());
             let until = Instant::now() + Duration::from_secs(75);
             let mut live = false;
             while p.job.is_some() {
                 draw(&mut p, &ctx, vec![]);
-                if !live && p.picture.is_some() {
+                if !live
+                    && p.picture.is_some()
+                    && (!reconnect || p.job.as_ref().unwrap().view.lock().unwrap().percent >= 50)
+                {
                     live = true;
                     if cancel {
                         click(&mut p, &ctx, "取消试录");
@@ -506,11 +557,17 @@ mod tests {
                 assert_eq!(sample.report["external_target_count"], 0);
                 for capture in &sample.received {
                     assert!(
-                        capture.passed && capture.file.is_file(),
+                        capture.passed && capture.files.iter().all(|f| f.is_file()),
                         "{}",
                         capture.report
                     );
-                    assert_eq!(capture.report["connections"], 1);
+                    let count = if reconnect && capture.canvas == Canvas::Portrait {
+                        2
+                    } else {
+                        1
+                    };
+                    assert_eq!(capture.report["connections"], count);
+                    assert_eq!(capture.files.len(), count);
                     assert_eq!(capture.report["retries"], 0);
                 }
                 if dual {

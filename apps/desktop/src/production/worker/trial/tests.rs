@@ -134,11 +134,35 @@ fn trial_only_writes_to_fresh_paths_and_rejects_unexpected_arguments() {
 }
 
 #[test]
+fn reconnect_requires_dual_one_choice_and_unused_second_segment() {
+    let root = tempfile::tempdir().unwrap();
+    let report = root.path().join("trial.json");
+    let second = received_path(&report, Canvas::Portrait, 1);
+    assert_eq!(second, root.path().join("trial.portrait.2.mp4"));
+    fs::write(&second, b"retain").unwrap();
+    for args in [
+        "--reconnect-landscape",
+        "--dual-loopback --reconnect-landscape --reconnect-portrait",
+        "--dual-loopback --reconnect-portrait --reconnect-portrait",
+        "--dual-loopback --reconnect-portrait --keep-sample",
+    ] {
+        assert!(
+            cli(std::iter::once(report.clone().into_os_string())
+                .chain(args.split_whitespace().map(Into::into)))
+            .is_err()
+        );
+        assert!(!report.exists());
+    }
+    assert_eq!(fs::read(second).unwrap(), b"retain");
+    assert_eq!(root.path().read_dir().unwrap().count(), 1);
+}
+
+#[test]
 fn dual_cli_requires_fresh_paths_for_all_three_samples() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("test.json");
     for canvas in [Canvas::Landscape, Canvas::Portrait] {
-        let other = received_path(&path, canvas);
+        let other = received_path(&path, canvas, 0);
         fs::write(&other, b"existing").unwrap();
         assert!(
             cli([

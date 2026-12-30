@@ -102,7 +102,7 @@ node tools/test-support/end-timer.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 排练按实际场景、录像混音和设备设置执行，可练习切场、字幕和角色插播。未使用的推流地址和密钥不会交给检查程序或媒体进程。已选择的设备、声音及可选的模型服务仍会按设置运行。只想用合成信号检查电脑时，请改用「本机试录 10 秒」。
 
-[Check both orientations locally](dual-trial.md) with a synthetic programme, two loopback RTMP receivers and a simultaneous MP4. The default quick trial remains recording-only.
+[Check both orientations locally](dual-trial.md) with a synthetic programme, two loopback RTMP receivers and a simultaneous MP4. The default quick trial remains recording-only. With dual output enabled, you can rehearse a single reconnect on either orientation, inspect its sender gap and save both parts alongside the continuous peer and main recordings.
 
 点「结束本场」并确认，在「场次与录像」回放 MP4。推流目标不会自动恢复。点「恢复推流设置」后仍需重新检查本场设置并确认。请核对推流混音，必要时再次启用虚拟主持。切换模式会清除旧检查结果和自动删除分段的选择。暂存仅在本窗口和本房间有效。关闭窗口或换房间后请重新填写，Windows 也可手动读取单独保存的目标。
 
