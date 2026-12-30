@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Independent mix loudness (0.2.184 development preview)
+
+[Source 742aa4b](https://github.com/jihuisoftware/orange-streaming/commit/742aa4b90081383f051456169c20cf206c9b03a2) · [Operator guide](mix-loudness.md) · [Windows measurements](evidence/windows-0.2.184-mix-loudness.json)
+
+- Compare momentary, short-term, gated cumulative and maximum short-term loudness for stream, recording and monitor. Rehearsal can reset the three readings during a WAV trial. The live mixer keeps measuring while the desk is detached and writes minute and closing reports to session history.
+- The largest difference from FFmpeg across 517 comparisons on generated mono samples was 0.050 LU. At 25 and 30 fps the largest difference between the exported mix reading and independently decoded AAC from the two local receivers and recording was 0.026 LU. The readings describe the mix even when an output is paused or disconnected.
+- Windows passed 1,167 workspace tests, four additional cases and 14 Node tests. Strict Clippy passed on Windows and for both Mac targets. [Native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52665752667) were pending when this report was recorded. The unsigned preview leaves the beta installer unchanged. Physical audio devices, public platforms and Mac runtime remain open.
+
 ## 2026-12-30 · Input picture monitoring (0.2.184 development preview)
 
 [Source d46932b](https://github.com/jihuisoftware/orange-streaming/commit/d46932b0cf2b3d75a2046f5a1fbeecceb7223396) · [Operator guide](native-capture.md#check-an-input-under-the-overlays) · [Windows results](evidence/windows-0.2.184-source-health.json)

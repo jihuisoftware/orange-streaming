@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "version": "0.2.184",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "742aa4b90081383f051456169c20cf206c9b03a2",
+  "portable": "target/portable-0.2.184-mix-loudness",
+  "build": "Unsigned development preview with 11 verified portable files. The existing beta installer is unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "13911fcec37cb91b020be3c8fb3e9b1fde2af55cf0eda6540f9916571ab1029a",
+    "orange-avatar-worker.exe": "1b712b5f57f7e9b78c55b2dd2703fd212fa8b2087d7dd28a53424c7ca40da914",
+    "orange-streaming.exe": "9b1d9fa39e69b11fa49210c5172f76dadc2b03ba31b87d90c8c03148191947d8",
+    "orange-team-server.exe": "87f82d79541e27009b5e3be888b043375b2739ea598c79c1070660e3d57d0c45",
+    "portable.json": "ed58e2a7b4dc7e0839a05d38e138f75e373a5b6e02b22d21fff04acb4b6f35b9",
+    "studio.md": "4727d779df275ac30610f45cedbea2d21fdc60c082f9b0ac007ebb3ada0f5628"
+  },
+  "scope": "Generated PCM, packaged worker, two local RTMP receivers and recording. No physical audio endpoints, private media, public platform, installation, long-run or native Mac acceptance.",
+  "method": "See docs/mix-loudness.md for the commands. Use the packaged worker for the local desk cases and FFmpeg 9.0.2 for reference readings. Input levels use tenths of a LUFS. Each reported time step is 100 ms.",
+  "reference": {
+    "sample_rate": 48000,
+    "channels": 1,
+    "format": "s16le",
+    "seconds": 20,
+    "measurement": "FFmpeg ebur128 with metadata every 100 ms. Compare complete windows at or above -100 LUFS. Check warm-up and the final silent tail separately. Non-finite reference readings are accepted only in that silent tail with a matching silent local measurement.",
+    "intervals": [
+      {
+        "window": "M",
+        "compared": 160,
+        "max_absolute_error_lu": 0.048
+      },
+      {
+        "window": "S",
+        "compared": 160,
+        "max_absolute_error_lu": 0.05
+      },
+      {
+        "window": "I",
+        "compared": 197,
+        "max_absolute_error_lu": 0.049
+      }
+    ]
+  },
+  "live": {
+    "measurement": "Two receivers and the recording were independently decoded and measured. Compare each result with the closing pre-encode mix reading in the session export. Each test disables first the public send and then the recording send, leaves the desk, reconnects and ends in master mute.",
+    "rates": [
+      {
+        "fps": 25,
+        "after_reattaching": {
+          "recording": {
+            "integrated": -215,
+            "max_short": -215,
+            "momentary": -215,
+            "short": -215,
+            "tenths": 52
+          },
+          "stream": {
+            "integrated": -222,
+            "max_short": -247,
+            "momentary": null,
+            "short": null,
+            "tenths": 52
+          }
+        },
+        "session_export": {
+          "finished": true,
+          "monitor": {
+            "integrated": -216,
+            "max_short": -215,
+            "momentary": null,
+            "short": null,
+            "tenths": 127
+          },
+          "recording": {
+            "integrated": -219,
+            "max_short": -215,
+            "momentary": null,
+            "short": null,
+            "tenths": 127
+          },
+          "stream": {
+            "integrated": -220,
+            "max_short": -215,
+            "momentary": null,
+            "short": null,
+            "tenths": 127
+          }
+        },
+        "decoded_lufs": {
+          "landscape": -22.026,
+          "portrait": -22.026,
+          "recording": -21.912
+        },
+        "max_absolute_error_lu": 0.026
+      },
+      {
+        "fps": 30,
+        "after_reattaching": {
+          "recording": {
+            "integrated": -215,
+            "max_short": -215,
+            "momentary": -215,
+            "short": -215,
+            "tenths": 51
+          },
+          "stream": {
+            "integrated": -220,
+            "max_short": -248,
+            "momentary": null,
+            "short": null,
+            "tenths": 51
+          }
+        },
+        "session_export": {
+          "finished": true,
+          "monitor": {
+            "integrated": -216,
+            "max_short": -215,
+            "momentary": null,
+            "short": null,
+            "tenths": 127
+          },
+          "recording": {
+            "integrated": -219,
+            "max_short": -215,
+            "momentary": null,
+            "short": null,
+            "tenths": 127
+          },
+          "stream": {
+            "integrated": -219,
+            "max_short": -215,
+            "momentary": null,
+            "short": null,
+            "tenths": 127
+          }
+        },
+        "decoded_lufs": {
+          "landscape": -21.887,
+          "portrait": -21.887,
+          "recording": -21.909
+        },
+        "max_absolute_error_lu": 0.013
+      }
+    ],
+    "connections_preserved": [
+      {
+        "fps": 25,
+        "same_connections": true,
+        "mute_suppressed": true,
+        "decoded_peaks": [
+          [
+            0,
+            4100,
+            0
+          ],
+          [
+            0,
+            4100,
+            0
+          ],
+          [
+            4100,
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "fps": 30,
+        "same_connections": true,
+        "mute_suppressed": true,
+        "decoded_peaks": [
+          [
+            0,
+            4100,
+            0
+          ],
+          [
+            0,
+            4100,
+            0
+          ],
+          [
+            4100,
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "room": {
+      "events": 5,
+      "held": {
+        "recording": {
+          "elapsed_ms": 0,
+          "incidents": 1,
+          "phase": "muted",
+          "seconds": 3
+        },
+        "revision": 3,
+        "stream": {
+          "elapsed_ms": 0,
+          "incidents": 1,
+          "phase": "muted",
+          "seconds": 3
+        }
+      },
+      "parts": 2,
+      "paused": {
+        "recording": {
+          "elapsed_ms": 0,
+          "incidents": 0,
+          "phase": "inactive",
+          "seconds": 3
+        },
+        "revision": 2,
+        "stream": {
+          "elapsed_ms": 3000,
+          "incidents": 1,
+          "phase": "alert",
+          "seconds": 3
+        }
+      },
+      "resumed": {
+        "recording": {
+          "elapsed_ms": 3000,
+          "incidents": 1,
+          "phase": "alert",
+          "seconds": 3
+        },
+        "revision": 3,
+        "stream": {
+          "elapsed_ms": 6840,
+          "incidents": 1,
+          "phase": "acknowledged",
+          "seconds": 3
+        }
+      },
+      "same_connections": true
+    },
+    "mix_memory": [
+      {
+        "fps": 25,
+        "locks_preserved": true,
+        "connections_kept": true,
+        "reattached": true,
+        "output_rms": [
+          [
+            0,
+            2890,
+            0
+          ],
+          [
+            0,
+            2890,
+            0
+          ],
+          [
+            1446,
+            2890,
+            1446
+          ],
+          [
+            0,
+            2896,
+            0
+          ]
+        ]
+      },
+      {
+        "fps": 30,
+        "locks_preserved": true,
+        "connections_kept": true,
+        "reattached": true,
+        "output_rms": [
+          [
+            0,
+            2890,
+            0
+          ],
+          [
+            0,
+            2890,
+            0
+          ],
+          [
+            1446,
+            2890,
+            1446
+          ],
+          [
+            0,
+            2896,
+            0
+          ]
+        ]
+      }
+    ]
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1167,
+      "failed": 0,
+      "ignored": 390,
+      "threads": 2
+    },
+    "additional": [
+      "sustained_silence_is_scoped_to_each_bus_and_logged_without_a_desk",
+      "room_silence_watch_ignores_a_paused_recorder_and_suspends_during_cover",
+      "session_mix_memories_restore_three_buses_after_handoff",
+      "mono_loudness_matches_independent_ffmpeg_windows"
+    ],
+    "node": 14,
+    "documentation_paths": 154,
+    "format_checked": true,
+    "recording_only": {
+      "version": "0.2.184",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10069,
+      "mean_fps": 25.05,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    },
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ]
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52665752667",
+    "status_at_check": "pending"
+  }
+}
