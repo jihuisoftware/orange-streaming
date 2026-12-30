@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Single-output reconnect rehearsal (0.2.182 development preview)
+
+[Source e5fb571](https://github.com/jihuisoftware/orange-streaming/commit/e5fb571f468463415260cc25bde942369ec4dc1d) · [Instructions](dual-trial.md#rehearse-one-reconnect) · [Measurements](evidence/windows-0.2.182-reconnect-trial.json)
+
+- Enable both local receivers and choose **重连横屏** or **重连竖屏**. The studio requests one connection replacement at 11 seconds and continues recording to 22 seconds. The selected receiver produces two clips. The other receiver and the main file must remain continuous. Disabling dual output clears the selection.
+- The 720p25 portrait restart took 20 ms to resume local sending. Both the main file and landscape receiver decoded 552 frames. The 1080p30 landscape restart took 44 ms with 663 frames on both continuous files. Both peers kept one connection with no retries or skipped frames. A report-only test left no media files. These timings cover controlled local restarts. Public playback and recovery from internet outages remain unverified.
+- FFmpeg independently decoded 14 files across four runs. Windows passed 1,126 default Rust tests, three desk tests including cancellation after the restart, the nested relay reconnect test, 14 Node tests, formatting and strict Clippy. Apple silicon and Intel targets passed cross-target Clippy. The [hosted workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52642261939) was pending when inspected.
+- Run `target/portable-0.2.182-reconnect/orange-streaming.exe` with the rest of its folder. The MSI is unchanged.
+
 ## 2026-12-30 · Dual-output quick trial (0.2.182 development preview)
 
 [Source 22e2917](https://github.com/jihuisoftware/orange-streaming/commit/22e2917877a54a20de512be56a09d4df3ba23865) · [Instructions](dual-trial.md) · [Native and independent playback results](evidence/windows-0.2.182-dual-trial.json)
