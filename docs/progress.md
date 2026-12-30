@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Native video input and receiver checks (0.2.186 development preview)
+
+[Source 25ec818](https://github.com/jihuisoftware/orange-streaming/commit/25ec8187f8a1a356de304736649cb6cd088b7365) · [Video input](parallel-encoding.md#native-frame-preparation) · [Windows measurements](evidence/windows-0.2.186-video-input.json)
+
+- The [earlier Intel Mac job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52674637808/job/163017310652) failed the single-part deferred recording and zero-skipped-frame storage checks, then reached its 90-minute limit during receiver setup. New diagnostics report dispatch and codec time for the same peak frame, recording parts, frame skips and transport lag. The 55 ms deadline and existing assertions remain intact.
+- Intel Mac workers with AVX2 can write limited-range NV12 directly into the VideoToolbox source pool. Setup checks the first compressed picture before choosing this path. BGRA remains the fallback and the default on Apple silicon. On this Windows host, packed 1920 × 1080 conversion took 0.599 ms median and 0.682 ms P95 over 41 runs. Separate padded-plane tests matched every visible output byte against the scalar reference.
+- Windows passed 1,195 workspace tests with 409 ignored by default, five additional worker cases, an optimized CPU comparison and 16 reporting tests. Independent decoding matched five files during deferred publishing, with one uninterrupted local file. Both destination skip counters stayed at zero in the storage checks. Landscape, portrait and clean outputs each decoded 167 frames at 25 fps and 200 frames at 30 fps.
+- The [receiver tool setup](native-playlists.md#independent-mac-receiver-tools) checks existing tools first and limits setup to 15 minutes. The official source checksum, shell syntax and Windows decoder capabilities were verified. Strict Clippy passed on Windows and for both Mac targets. The [native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52691243643) was pending at report time. The Mac source build, pixel readback, hardware measurements, disk image and native app checks still require a Mac. The unsigned Windows preview is at `target/portable-0.2.186-video-input/orange-streaming.exe`. The beta installer is unchanged.
+
 ## 2026-12-30 · Hold comments before selection (0.2.186 development preview)
 
 [Source 7c39b6a](https://github.com/jihuisoftware/orange-streaming/commit/7c39b6a6f069222c272d91b21810e5121fceea66) · [Operator guide](comment-hold.md) · [Windows results](evidence/windows-0.2.186-comment-hold.json)
