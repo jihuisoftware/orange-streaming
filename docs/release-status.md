@@ -1,8 +1,10 @@
-# Orange Streaming · 0.2.184 交付状态
+# Orange Streaming · 0.2.185 交付状态
 
 2026-12-30 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
-[Windows 0.2.184](windows-beta.md) includes three [built-in starter rooms](starter-rooms.md), portable prompter scripts, corner zooms, recording deadlines, repeated questions and a local reconnect rehearsal. It keeps team database schema 26. The Windows packages are unsigned test builds. Physical device, real platform, production upgrade, signing and Mac acceptance remain open.
+[Windows 0.2.185](windows-beta.md) adds [on-screen replies](live-cards.md#reply-on-screen-without-speech), [three independent loudness meters](mix-loudness.md), [input monitoring](native-capture.md#check-an-input-under-the-overlays), [single-visit playlist adjustments](live-hold-timing.md) and a preview that adapts to the available workspace. The unsigned beta keeps team database schema 26.
+
+Windows 0.2.184 includes three [built-in starter rooms](starter-rooms.md), portable prompter scripts, corner zooms, recording deadlines, repeated questions and a local reconnect rehearsal. It keeps team database schema 26. The Windows packages are unsigned test builds. Physical device, real platform, production upgrade, signing and Mac acceptance remain open.
 
 Windows 0.2.182 bundles the independent studio, rooms and team tools. The Start menu now includes **Orange Streaming 独立工作台** for direct access to scene production and output controls. The beta also includes live placement, microphone timers, mixer memories, publishing and recording adjustments, guided replies, poll follow-ups and node maintenance checks. Public signing, real accounts, physical devices and native Mac delivery remain separate.
 

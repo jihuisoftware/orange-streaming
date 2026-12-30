@@ -336,7 +336,7 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.176** · [Switch recording folders at a keyframe](recording-relocation.md) during local recording and simultaneous streaming. The same run retains its audio, canvas, container, reserve and rolling policy. The writer can keep recording to the original directory if the new one fails its initial write.
 
-**Development preview** · [Mix loudness](mix-loudness.md) follows the stream, recorder and monitor independently. Rehearsal can reset measurements without interrupting the trial. The live worker continues through desk handoff and records minute and closing readings.
+**0.2.185** · [Mix loudness](mix-loudness.md) follows the stream, recorder and monitor independently. Rehearsal can reset measurements without interrupting the trial. The live worker continues through desk handoff and records minute and closing readings.
 
 **0.2.177** · [Speech compression](speech-compression.md) controls microphone and presenter dynamics independently on the 48 kHz programme clock. Each stream, recording and monitor mix uses only its own routed signal to compute gain reduction.
 
@@ -382,7 +382,9 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Recording-only comment rehearsal](comment-rehearsal.md) covers local moderation, question cards and reviewed presenter replies. Live provider checks remain separate.
 
-**Development preview** · [Live hold timing](live-hold-timing.md) lets an operator extend or shorten one fixed playlist visit in a studio or local Windows room. The worker retains the preloaded scene, card timing and reviewed duration for the next round.
+**0.2.185** · [Live hold timing](live-hold-timing.md) lets an operator extend or shorten one fixed playlist visit in a studio or local Windows room. The worker retains the preloaded scene, card timing and reviewed duration for the next round.
+
+**0.2.185** · [On-screen replies](live-cards.md#reply-on-screen-without-speech) let operators respond to a selected question with approved facts or custom text. The source stays linked for moderation and withdrawal in both the studio and Windows scene rooms.
 
 **0.2.181** · [Operator holds](operator-holds.md) let a presenter finish a product demonstration or audience Q&A before advancing a scene playlist. The worker waits for a new confirmation on each visit, including after the desk reconnects.
 
@@ -422,7 +424,7 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.184** · The [Windows beta](windows-beta.md) includes [built-in room examples](starter-rooms.md) for guided Pet Street rehearsal, an editable product presentation and a corner zoom playlist. Each preview renders both orientations before the operator creates a new local room.
 
-**Development preview** · [Input picture checks](native-capture.md#check-an-input-under-the-overlays) distinguish new frames from changed content in camera, window and display layers. The operator can monitor a source underneath moving overlays and review peak times per take.
+**0.2.185** · [Input picture checks](native-capture.md#check-an-input-under-the-overlays) distinguish new frames from changed content in camera, window and display layers. The operator can monitor a source underneath moving overlays and review peak times per take.
 
 ## 已有基础与缺口
 

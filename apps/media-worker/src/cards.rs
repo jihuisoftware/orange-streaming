@@ -33,9 +33,10 @@ pub struct Show {
 // Preserve the original single-card wire format. A deck is never a
 // moderation lease and cannot carry a viewer identity.
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 enum Content {
     One(Spec),
+    Reply { reply: Spec },
     Rotation(Deck),
     Poll(Board),
 }
@@ -43,6 +44,7 @@ impl Content {
     fn validate(&self, origin: Option<Origin>) -> Result<()> {
         match self {
             Self::One(spec) => spec.validate(origin),
+            Self::Reply { reply } => reply.validate_reply(origin),
             Self::Rotation(d) if origin.is_none() => d.validate(),
             Self::Poll(board) if origin.is_none() => board.graphic().map(|_| ()),
             Self::Poll(_) | Self::Rotation(_) => Err("live comments cannot be scheduled"),
@@ -85,6 +87,7 @@ struct Poll {
 
 struct Active {
     poll: Option<Poll>,
+    reply: bool,
     id: String,
     origin: Option<Origin>,
     gate: u64,
@@ -133,7 +136,7 @@ impl State {
             });
             monitor::report(
                 json!({"card_event":{"item":item,"action":action,"revision":self.revision,
-                "sample_48k":self.sample,"origin":card.origin,"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
+                "sample_48k":self.sample,"origin":card.origin,"reply":card.reply,"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
     }
@@ -195,10 +198,14 @@ impl Controller {
         value["room_lease"] = self.room_outputs.into();
         value["deck_version"] = json!(1);
         value["poll_version"] = json!(1);
+        value["reply_version"] = json!(1);
         value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
             value["origin"] = json!(c.origin);
+            if c.reply {
+                value["reply"] = true.into();
+            }
             if let Some(poll) = &c.poll {
                 value["poll"] = json!(poll.summary);
             }
@@ -251,6 +258,7 @@ impl Controller {
         }) {
             return Err("card source changed");
         }
+        let reply = matches!(&edit.spec, Content::Reply { .. });
         let poll = if let Content::Poll(board) = &edit.spec {
             if board.sources.is_empty() != room.config.destinations.is_empty()
                 || !board.sources.iter().copied().all(eligible)
@@ -274,7 +282,9 @@ impl Controller {
         let (images, rotation) = tokio::task::spawn_blocking(move || -> Result<_> {
             let _permit = permit;
             match edit.spec {
-                Content::One(spec) => Ok((Arc::new(Self::prepare(&spec, resolution)?), None)),
+                Content::One(spec) | Content::Reply { reply: spec } => {
+                    Ok((Arc::new(Self::prepare(&spec, resolution)?), None))
+                }
                 Content::Poll(board) => Ok((
                     Arc::new(Self::prepare(&board.graphic()?, resolution)?),
                     None,
@@ -329,6 +339,7 @@ impl Controller {
         s.last = None;
         s.current = Some(Active {
             poll,
+            reply,
             id: edit.id,
             origin: edit.origin,
             scene: edit.scene,
@@ -494,6 +505,33 @@ impl Controller {
 mod tests {
     use super::*;
     #[test]
+    fn screen_reply_requires_an_explicit_operation_and_origin() {
+        let spec = Spec {
+            text: "test".into(),
+            title: "主播回复".into(),
+            ..Default::default()
+        };
+        let origin = Some(Origin {
+            target: 1,
+            connection: 7,
+        });
+        let message = serde_json::from_value::<Content>(json!({"reply":spec})).unwrap();
+        assert!(message.validate(origin).is_ok());
+        assert!(message.validate(None).is_err());
+        assert!(
+            message
+                .validate(Some(Origin {
+                    target: 0,
+                    connection: 7
+                }))
+                .is_err()
+        );
+        assert!(Content::One(spec.clone()).validate(origin).is_err());
+        assert!(
+            serde_json::from_value::<Content>(json!({"reply":spec,"author":"private"})).is_err()
+        );
+    }
+    #[test]
     fn room_cards_resolve_the_exact_destination_namespace() {
         let slot = Origin {
             target: 2,
@@ -528,6 +566,7 @@ mod tests {
                 revision: 1,
                 current: Some(Active {
                     poll: None,
+                    reply: false,
                     id: "first".into(),
                     origin: Some(Origin {
                         target: 1,

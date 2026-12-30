@@ -43,13 +43,20 @@ pub struct Origin {
     pub connection: i64,
 }
 impl Origin {
-    /// Reserved solely for an operator-rehearsed question. Never valid for
+    /// Reserved solely for rehearsed questions and replies. Never valid for
     /// a platform vote, publication target or real destination.
     pub fn practice(self) -> bool {
         self.target == 0 && self.connection > 0
     }
     pub fn valid(self) -> bool {
         (1..=16).contains(&self.target) && self.connection > 0
+    }
+    pub fn reply_title(self) -> &'static str {
+        if self.practice() {
+            "模拟回复"
+        } else {
+            "主播回复"
+        }
     }
     pub fn destination(self) -> String {
         format!("target-{}", self.target)
@@ -105,6 +112,18 @@ impl Spec {
         }
         Ok(())
     }
+    /// A visual reply stays tied to the moderated comment. A regular
+    /// question cannot silently change its heading into a host endorsement.
+    pub fn validate_reply(&self, origin: Option<Origin>) -> Result<(), &'static str> {
+        self.validate(None)?;
+        if !(3..=30).contains(&self.seconds)
+            || !origin.is_some_and(|o| (o.valid() || o.practice()) && self.title == o.reply_title())
+        {
+            return Err("请重新选择评论，以固定标题回复 3 至 30 秒");
+        }
+        Ok(())
+    }
+
     pub fn duration(&self) -> Option<u64> {
         (self.seconds > 0).then_some(u64::from(self.seconds) * 48000)
     }
@@ -310,6 +329,48 @@ mod tests {
         spec.title = PRACTICE_QUESTION.into();
         assert!(spec.validate(origin).is_err());
         assert!(spec.validate(Some(practice)).is_ok());
+    }
+    #[test]
+    fn reply_title_is_bound_to_the_source_and_always_expires() {
+        let public = Origin {
+            target: 2,
+            connection: 8,
+        };
+        let local = Origin {
+            target: 0,
+            connection: 2,
+        };
+        let mut spec = Spec {
+            title: "主播回复".into(),
+            text: "橙色款有货。".into(),
+            ..Default::default()
+        };
+        assert!(spec.validate_reply(Some(public)).is_ok());
+        assert!(spec.validate(Some(public)).is_err());
+        for origin in [
+            None,
+            Some(local),
+            Some(Origin {
+                target: 17,
+                ..public
+            }),
+            Some(Origin {
+                connection: 0,
+                ..public
+            }),
+        ] {
+            assert!(spec.validate_reply(origin).is_err());
+        }
+        for seconds in [0, 2, 31, 120] {
+            spec.seconds = seconds;
+            assert!(spec.validate_reply(Some(public)).is_err());
+        }
+        spec.seconds = 30;
+        spec.title = "模拟回复".into();
+        assert!(spec.validate_reply(Some(public)).is_err());
+        assert!(spec.validate_reply(Some(local)).is_ok());
+        spec.text = "".into();
+        assert!(spec.validate_reply(Some(local)).is_err());
     }
     #[test]
     fn entry_and_exit_use_the_programme_clock() {

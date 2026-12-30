@@ -354,6 +354,12 @@ impl Entry {
                 "complete" => "信息卡轮播结束",
                 _ => return None,
             };
+            let reply = msg.get("reply").map_or(Some(false), Value::as_bool)?;
+            if reply
+                && (msg["origin"].is_null() || !msg["item"].is_null() || !msg["poll"].is_null())
+            {
+                return None;
+            }
             let origin = if !msg["poll"].is_null() {
                 let summary: orange_program::scene::card::poll::Summary =
                     serde_json::from_value(msg["poll"].clone()).ok()?;
@@ -375,9 +381,15 @@ impl Entry {
                 let tag: orange_program::scene::card::Origin =
                     serde_json::from_value(msg["origin"].clone()).ok()?;
                 if tag.practice() {
-                    "模拟提问 · 仅录像".into()
+                    if reply {
+                        "模拟回复 · 仅录像"
+                    } else {
+                        "模拟提问 · 仅录像"
+                    }
+                    .into()
                 } else if tag.valid() {
-                    format!("评论 · 目标 {} · 连接 #{}", tag.target, tag.connection)
+                    let kind = if reply { "主播回复" } else { "评论" };
+                    format!("{kind} · 目标 {} · 连接 #{}", tag.target, tag.connection)
                 } else {
                     return None;
                 }

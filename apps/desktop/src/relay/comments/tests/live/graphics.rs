@@ -72,7 +72,9 @@ fn vote(id: &str, author: &str, value: &str) -> Message {
 enum Scenario {
     Recording,
     Practice,
+    PracticeReply,
     Chat,
+    Reply,
     Runoff,
     Rotation,
 }
@@ -80,9 +82,10 @@ fn exercise_graphics(scenario: Scenario) {
     let runoff = matches!(scenario, Scenario::Runoff);
     let live = matches!(
         scenario,
-        Scenario::Chat | Scenario::Runoff | Scenario::Rotation
+        Scenario::Chat | Scenario::Reply | Scenario::Runoff | Scenario::Rotation
     );
-    let practice = matches!(scenario, Scenario::Practice);
+    let practice = matches!(scenario, Scenario::Practice | Scenario::PracticeReply);
+    let reply = matches!(scenario, Scenario::Reply | Scenario::PracticeReply);
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
@@ -90,6 +93,10 @@ fn exercise_graphics(scenario: Scenario) {
         "graphics-runoff"
     } else if rotation {
         "graphics-rotation"
+    } else if practice && reply {
+        "graphics-practice-reply"
+    } else if reply {
+        "graphics-reply"
     } else if practice {
         "graphics-practice"
     } else if live {
@@ -201,17 +208,28 @@ fn exercise_graphics(scenario: Scenario) {
 
     if practice {
         assert!(initial.card["practice"]["link"].is_i64());
-        for button in [
-            "模拟评论排练 · 0 条待选",
-            "模拟提问 · 小狗",
-            "编辑上屏",
-            "预览横竖屏",
-            "确认上屏",
-        ] {
-            desk.click(&run, button);
+        desk.click(&run, "模拟评论排练 · 0 条待选");
+        desk.click(&run, "模拟提问 · 小狗");
+        if reply {
+            for button in [
+                "回复上屏",
+                "从已审核商品或知识填入…",
+                "商品 · cup · 试播杯",
+                "橙色",
+                "预览横竖屏",
+            ] {
+                desk.click(&run, button);
+            }
+            assert!(run.snapshot().card["id"].is_null());
+            desk.click(&run, "确认回复上屏");
+        } else {
+            for button in ["编辑上屏", "预览横竖屏", "确认上屏"] {
+                desk.click(&run, button);
+            }
         }
         let shown = visible(&mut desk, &run);
         assert_eq!(shown.card["origin"]["target"], 0);
+        assert_eq!(shown.card["reply"] == true, reply);
         let start = shown.card["start_sample_48k"].as_u64().unwrap();
         pump(&mut desk, &run, |s| through(s) > start + 48000);
         desk.click(&run, "撤回全部模拟评论");
@@ -237,12 +255,19 @@ fn exercise_graphics(scenario: Scenario) {
         let mut bytes = Vec::new();
         orange_sessions::export(&db, 1, &id, &mut bytes).unwrap();
         let export = String::from_utf8(bytes).unwrap();
-        for private in ["小狗", "模拟观众", "practice-1"] {
+        if reply {
+            assert!(
+                log.events
+                    .iter()
+                    .any(|e| e.2 == "live_card" && e.3.contains("模拟回复"))
+            );
+        }
+        for private in ["小狗", "模拟观众", "practice-1", "试播杯", "三百毫升"] {
             assert!(!export.contains(private));
         }
         eprintln!(
             "Rehearsal room evidence {}",
-            json!({"frames":frames,"pixel_counts":counts,"start_sample":start,
+            json!({"reply":reply,"frames":frames,"pixel_counts":counts,"start_sample":start,
             "withdrawn_by_sample":through(&off),"destinations":log.outputs.len(),"private_export_checked":true})
         );
         return;
@@ -256,7 +281,18 @@ fn exercise_graphics(scenario: Scenario) {
         y(Message::Remove("missing".into()));
         t(text("private-row"));
         desk.click(&run, "观众评论 · 1 条");
-        desk.click(&run, "编辑上屏");
+        if reply {
+            for label in [
+                "回复上屏",
+                "从已审核商品或知识填入…",
+                "商品 · cup · 试播杯",
+                "橙色",
+            ] {
+                desk.click(&run, label);
+            }
+        } else {
+            desk.click(&run, "编辑上屏");
+        }
     } else {
         desk.click(&run, "编辑上屏文字…");
         desk.click(&run, "从已审核商品或知识填入…");
@@ -265,8 +301,16 @@ fn exercise_graphics(scenario: Scenario) {
     }
     desk.click(&run, "预览横竖屏");
     assert!(desk.panel.editing_card() && run.snapshot().card["id"].is_null());
-    desk.click(&run, "确认上屏");
+    desk.click(
+        &run,
+        if reply {
+            "确认回复上屏"
+        } else {
+            "确认上屏"
+        },
+    );
     let first = visible(&mut desk, &run);
+    assert_eq!(first.card["reply"] == true, reply);
     if live {
         assert_eq!(first.card["origin"]["target"], 2);
         let output = initial
@@ -431,6 +475,15 @@ fn exercise_graphics(scenario: Scenario) {
         .map(|e| &e.3)
         .collect::<Vec<_>>();
     assert_eq!(events.len(), if runoff { 8 } else { 6 });
+    if reply {
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e.contains("主播回复 · 目标 2"))
+                .count(),
+            2
+        );
+    }
     if runoff {
         assert!(
             events
@@ -460,7 +513,7 @@ fn exercise_graphics(scenario: Scenario) {
         } else {
             "Room graphics evidence"
         },
-        json!({"inputs":inputs,"counts":counts,"poll":result.card["poll"],"recording_first":true,"start_samples":marks,"first_hidden_sample":through(&off),"events":events.len(),"outputs":outputs,"scene_version_unchanged":true,"redacted":true})
+        json!({"reply":reply,"inputs":inputs,"counts":counts,"poll":result.card["poll"],"recording_first":true,"start_samples":marks,"first_hidden_sample":through(&off),"events":events.len(),"outputs":outputs,"scene_version_unchanged":true,"redacted":true})
     );
 }
 
@@ -484,6 +537,16 @@ fn room_runoff_recounts_both_chats_and_matches_both_canvases() {
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_two_feeds_moderation_and_poll() {
     exercise_graphics(Scenario::Chat);
+}
+#[test]
+#[ignore = "isolated Windows recording, packaged worker and FFmpeg"]
+fn room_rehearsal_publishes_reviewed_facts_as_a_reply_and_withdraws_it() {
+    exercise_graphics(Scenario::PracticeReply);
+}
+#[test]
+#[ignore = "isolated Windows room, packaged worker and two local receivers"]
+fn room_visual_reply_follows_the_origin_then_yields_to_a_poll() {
+    exercise_graphics(Scenario::Reply);
 }
 #[test]
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]

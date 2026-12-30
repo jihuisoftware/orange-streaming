@@ -384,6 +384,10 @@ A [linked playlist](scene-cards.md) stores a card fingerprint and delay per item
 
 A saved [card deck](card-decks.md) lives in `card-deck.json`, independently of the scene playlist. An explicit handoff including the deck uses `ORROOM03`, with or without a scene playlist. Without a deck, the existing `ORROOM01` and `ORROOM02` formats remain unchanged. The portable data carries no chat references or active output state.
 
+## Answer a viewer without a presenter
+
+[Prepare a visual reply](live-cards.md#reply-on-screen-without-speech) for one selected comment. Check that only the reviewed answer appears on the two programme canvases and ordinary recording. Withdraw the source message and verify that the reply disappears while the programme keeps running.
+
 ## 0.2.102 Live cards
 
 [Live cards](live-cards.md) are applied after the two scenes are composited and before speech captions and actor credits. The worker uses one frame decision for both canvases. No temporary card text or chat identity is stored in a scene or room package.

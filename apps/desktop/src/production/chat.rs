@@ -77,6 +77,7 @@ enum AudienceAction {
     Skip,
     Mute,
     Card,
+    ReplyCard,
 }
 struct Source {
     platform: Platform,
@@ -478,7 +479,7 @@ impl Desk {
         }
         self.refresh_mute(s, stopping);
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
-        self.cards.tick(&self.sources, s, &mut send);
+        self.cards.tick(&mut self.sources, s, &mut send);
         self.refresh_picker(s, stopping);
         if let Err(reason) = self.withdraw(send) {
             self.refresh_answer(s);

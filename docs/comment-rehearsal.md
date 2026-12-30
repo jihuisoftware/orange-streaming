@@ -12,6 +12,10 @@ Try the [repeated question rehearsal](repeated-questions.md#local-rehearsal) wit
 4. Choose **编辑上屏**, check the wording and use **预览横竖屏**. Click **确认上屏**. The recording shows **模拟提问** for the selected duration (3–30 seconds). Use **撤回全部模拟评论** to clear the queue and request removal of the linked display and cancellation of any selected reply.
 5. Stop recording and inspect the local video. Withdrawal cannot erase frames or sound already recorded. Keep rehearsal files separate from material intended for publication.
 
+## Rehearse a visual reply
+
+Choose **模拟提问 · 小猫** and then **回复上屏**. Enter a fictional answer, preview both layouts and confirm. Verify **模拟回复** in the recording. Withdraw the source row or pause the recording, then resume and check that the graphic stays off. See [reply cards](live-cards.md#reply-on-screen-without-speech).
+
 ## Rehearse a spoken answer
 
 Add a presenter with a configured voice to the programme scene. Select **人工拟答** for a new simulated question. Type the reply or use an approved script. Check the draft, then approve playback in the presenter controls. To test cancellation, withdraw the questions before approving. See [operator replies](operator-replies.md) for voice setup and review. Choosing model drafting explicitly sends the selected question to the configured local model.

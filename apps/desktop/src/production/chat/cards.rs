@@ -127,13 +127,16 @@ impl Preview {
                 );
             }
         });
-        ui.label("示意背景 · 信息卡会叠加到所有节目画幅、录像和推流，包括稍后启用的目标。切场后继续显示。");
+        ui.label("示意背景 · 信息卡会出现在所有节目画幅、普通录像和推流中，包括稍后启用的目标。净版录像不显示信息卡。切场后继续显示。");
     }
 }
 
 struct Draft {
     spec: Spec,
     pin: Option<Pin>,
+    // Operator reference only. Never include the original question in
+    // the public spec, rendered textures, worker request or history.
+    reply_to: Option<String>,
     preview: Option<Preview>,
     note: String,
 }
@@ -142,6 +145,7 @@ impl Draft {
         Self {
             spec,
             pin,
+            reply_to: None,
             preview: None,
             note: String::new(),
         }
@@ -150,7 +154,14 @@ impl Draft {
         let stamp = Stamp::read(s).ok_or("请等待场景切换完成并退出备用")?;
         self.spec.text = self.spec.text.trim().to_owned();
         self.spec.title = self.spec.title.trim().to_owned();
-        self.spec.validate(self.pin.map(Pin::origin))?;
+        if self.reply_to.is_some() {
+            if s["card"]["reply_version"] != 1 {
+                return Err("当前媒体进程不支持回复上屏");
+            }
+            self.spec.validate_reply(self.pin.map(Pin::origin))?;
+        } else {
+            self.spec.validate(self.pin.map(Pin::origin))?;
+        }
         self.preview = Some(Preview::prepare(ctx, stamp, &self.spec)?);
         Ok(())
     }
@@ -162,19 +173,30 @@ impl Draft {
         if self.pin.is_some_and(|p| !p.present(sources, s)) {
             return Err("评论来源已变化");
         }
+        let spec = if self.reply_to.is_some() {
+            if s["card"]["reply_version"] != 1 {
+                return Err("回复上屏已不可用");
+            }
+            review.spec.validate_reply(self.pin.map(Pin::origin))?;
+            json!({"reply": review.spec})
+        } else {
+            json!(review.spec)
+        };
         let issued = s["card"]["now_ms"].as_u64().ok_or("请等待本场信息刷新")?;
         Ok(
             json!({"command":"show_card","edit":{"id":id,"scene":review.stamp.scene,"gate":review.stamp.gate,
-            "expected":review.stamp.version,"issued_ms":issued,"origin":self.pin.map(Pin::origin),"spec":review.spec}}),
+            "expected":review.stamp.version,"issued_ms":issued,"origin":self.pin.map(Pin::origin),"spec":spec}}),
         )
     }
     // Copy only the two fields visible to the editor. Never include private
     // aliases, product codes, script notes or the unedited catalogue record.
     fn material(&mut self, item: &orange_program::materials::Card) -> bool {
-        if !item.approved || self.pin.is_some() {
+        if !item.approved || (self.pin.is_some() && self.reply_to.is_none()) {
             return false;
         }
-        self.spec.title = item.title.split_whitespace().collect::<Vec<_>>().join(" ");
+        if self.reply_to.is_none() {
+            self.spec.title = item.title.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
         self.spec.text = item.facts.split_whitespace().collect::<Vec<_>>().join(" ");
         self.preview = None;
         self.note.clear();
@@ -186,8 +208,29 @@ impl Draft {
         materials: &[orange_program::materials::Card],
         timed: bool,
     ) {
+        if (self.pin.is_none() || self.reply_to.is_some())
+            && materials.iter().any(|item| item.approved)
+        {
+            egui::ComboBox::from_id_salt("approved-card-material")
+                .selected_text("从已审核商品或知识填入…")
+                .show_ui(ui, |ui| {
+                    for item in materials.iter().filter(|c| c.approved) {
+                        if ui
+                            .selectable_label(
+                                false,
+                                format!("{} · {} · {}", item.kind.label(), item.code, item.title),
+                            )
+                            .clicked()
+                        {
+                            self.material(item);
+                        }
+                    }
+                });
+        }
         if let Some(pin) = self.pin {
-            if pin.row.target == 0 {
+            if self.reply_to.is_some() {
+                ui.weak("仅在节目中显示答复，不向聊天室发消息，也不会触发语音。");
+            } else if pin.row.target == 0 {
                 ui.strong("模拟提问 · 仅本机录像");
             } else {
                 ui.strong(format!(
@@ -197,28 +240,6 @@ impl Draft {
             }
             ui.weak("只上屏核对后的正文，昵称不会自动加入。请删除隐私、链接或不适合直播的内容。");
         } else {
-            if materials.iter().any(|item| item.approved) {
-                egui::ComboBox::from_id_salt("approved-card-material")
-                    .selected_text("从已审核商品或知识填入…")
-                    .show_ui(ui, |ui| {
-                        for item in materials.iter().filter(|c| c.approved) {
-                            if ui
-                                .selectable_label(
-                                    false,
-                                    format!(
-                                        "{} · {} · {}",
-                                        item.kind.label(),
-                                        item.code,
-                                        item.title
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                self.material(item);
-                            }
-                        }
-                    });
-            }
             ui.horizontal_wrapped(|ui| {
                 for label in ["公告", "商品推荐", "嘉宾介绍"] {
                     if ui.button(label).clicked() {
@@ -230,7 +251,11 @@ impl Draft {
         }
         ui.add(
             egui::TextEdit::singleline(&mut self.spec.text)
-                .hint_text("输入要展示的文字")
+                .hint_text(if self.reply_to.is_some() {
+                    "填写给观众的回复"
+                } else {
+                    "输入要展示的文字"
+                })
                 .desired_width(f32::INFINITY),
         );
         let n = self.spec.text.chars().count();
@@ -300,6 +325,15 @@ impl Panel {
         self.draft.is_none() && self.pending.is_none() && Stamp::read(s).is_some()
     }
     pub fn select(&mut self, sources: &Sources, s: &Value, id: RowId) -> Result<()> {
+        self.comment(sources, s, id, false)
+    }
+    pub fn reply(&mut self, sources: &Sources, s: &Value, id: RowId) -> Result<()> {
+        if s["card"]["reply_version"] != 1 {
+            return Err("当前媒体进程不支持回复上屏");
+        }
+        self.comment(sources, s, id, true)
+    }
+    fn comment(&mut self, sources: &Sources, s: &Value, id: RowId, reply: bool) -> Result<()> {
         if !self.can_draft(s) {
             return Err("请先完成当前信息卡编辑并等待节目就绪");
         }
@@ -316,24 +350,29 @@ impl Panel {
             .iter()
             .find(|v| v.serial == id.serial)
             .ok_or("评论已移除")?;
-        let spec = Spec {
-            title: if id.target == 0 {
+        let question = row.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut draft = Draft::new(Spec::default(), Some(pin));
+        if reply {
+            draft.reply_to = Some(question);
+            draft.spec.title = pin.origin().reply_title().into();
+            draft.spec.accent = Accent::Jade;
+        } else {
+            draft.spec.title = if id.target == 0 {
                 orange_program::scene::card::PRACTICE_QUESTION
             } else {
                 QUESTION
             }
-            .into(),
-            text: row.text.split_whitespace().collect::<Vec<_>>().join(" "),
-            ..Default::default()
-        };
-        self.draft = Some(Draft::new(spec, Some(pin)));
+            .into();
+            draft.spec.text = question;
+        }
+        self.draft = Some(draft);
         self.message.clear();
         Ok(())
     }
     pub fn release(&mut self) {
         *self = Self::default();
     }
-    pub fn tick(&mut self, sources: &Sources, s: &Value, mut send: impl FnMut(Value) -> bool) {
+    pub fn tick(&mut self, sources: &mut Sources, s: &Value, mut send: impl FnMut(Value) -> bool) {
         if self
             .draft
             .as_ref()
@@ -371,6 +410,20 @@ impl Panel {
                 // A hide queued behind an in-flight show still addresses just
                 // this card. The worker also expires the lease without us.
                 return !send(json!({"command":"hide_card","id":lease.id}));
+            }
+            if visible
+                && card["reply"] == true
+                && card["start_sample_48k"].is_u64()
+                && card["origin"]["target"].as_u64() == Some(lease.pin.row.target as u64)
+                && card["origin"]["connection"].as_i64() == Some(lease.pin.link)
+                && let Some(row) = sources.get_mut(&lease.pin.row.target).and_then(|src| {
+                    src.inbox
+                        .pending
+                        .iter_mut()
+                        .find(|r| r.serial == lease.pin.row.serial)
+                })
+            {
+                row.screen_reply = true;
             }
             if visible
                 && lease
@@ -439,6 +492,12 @@ impl Panel {
                     "投票中"
                 } else if card["rotation"].is_object() {
                     "卡组"
+                } else if card["reply"] == true {
+                    if card["origin"]["target"] == 0 {
+                        "模拟回复"
+                    } else {
+                        "主播回复"
+                    }
                 } else if card["origin"]["target"] == 0 {
                     "模拟提问"
                 } else if card["origin"].is_object() {
@@ -484,6 +543,19 @@ impl Panel {
             .default_width(560.)
             .vscroll(true)
             .show(ui.ctx(), |ui| {
+                if let Some(question) = &d.reply_to
+                    && let Some(pin) = d.pin
+                {
+                    ui.strong(if pin.row.target == 0 {
+                        "模拟回复 · 仅本机录像".to_owned()
+                    } else {
+                        format!("主播回复 · 来自目标 {} · 所有节目画幅可见", pin.row.target)
+                    });
+                    ui.group(|ui| {
+                        ui.weak("原问题 · 仅供核对，不随回复上屏");
+                        ui.label(question);
+                    });
+                }
                 if let Some(preview) = &d.preview {
                     preview.draw(ui);
                     ui.label(format!("{}  {}", d.spec.title, d.spec.text));
@@ -496,7 +568,13 @@ impl Panel {
                     if ui.button("返回修改").clicked() {
                         d.preview = None;
                     } else if ui
-                        .button(if card["id"].is_string() {
+                        .button(if d.reply_to.is_some() {
+                            if card["id"].is_string() {
+                                "确认用回复替换当前信息卡"
+                            } else {
+                                "确认回复上屏"
+                            }
+                        } else if card["id"].is_string() {
                             "确认替换当前信息卡"
                         } else {
                             "确认上屏"

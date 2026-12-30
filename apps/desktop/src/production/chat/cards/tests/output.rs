@@ -173,17 +173,29 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
 #[test]
 #[ignore = "packaged local worker, system text font and two local FFmpeg listeners"]
 fn manual_and_moderated_cards_share_the_programme_clock() {
-    live_cards(false)
+    live_cards(false, false)
 }
 
 #[test]
 #[ignore = "packaged worker and two local FFmpeg receivers"]
 fn muting_a_viewer_retires_exactly_their_live_comment_card() {
-    live_cards(true)
+    live_cards(true, false)
 }
 
-fn live_cards(mute: bool) {
-    let (dir, _, mut panel) = prepare(if mute { "muted-cards" } else { "live-cards" });
+#[test]
+#[ignore = "packaged worker, isolated studio and two local FFmpeg receivers"]
+fn on_screen_replies_follow_one_viewer_and_never_start_speech() {
+    live_cards(true, true)
+}
+
+fn live_cards(mute: bool, reply: bool) {
+    let (dir, _, mut panel) = prepare(if reply {
+        "screen-replies"
+    } else if mute {
+        "muted-cards"
+    } else {
+        "live-cards"
+    });
     let mut deck = Deck::default();
     deck.scenes[0].layers.clear();
     deck.scenes[0].tone = false;
@@ -238,19 +250,43 @@ fn live_cards(mute: bool) {
     }
     assert_eq!(run.state().snapshot["card"]["revision"], 2);
     assert!(desk.cards.draft.is_none());
-    let Some((chosen, crate::production::chat::AudienceAction::Card)) =
-        desk.click_question(&ctx, &expired, "编辑上屏", 0)
-    else {
-        panic!("missing selection from repeated questions");
+    use crate::production::chat::AudienceAction;
+    let label = if reply {
+        "回复上屏"
+    } else {
+        "编辑上屏"
+    };
+    let chosen = match desk.click_question(&ctx, &expired, label, 0) {
+        Some((id, AudienceAction::ReplyCard)) if reply => {
+            desk.cards.reply(&desk.sources, &expired, id).unwrap();
+            id
+        }
+        Some((id, AudienceAction::Card)) if !reply => {
+            desk.cards.select(&desk.sources, &expired, id).unwrap();
+            id
+        }
+        _ => panic!("missing selection from repeated questions"),
     };
     assert_eq!(chosen, desk.shortlist()[0]);
-    desk.cards.select(&desk.sources, &expired, chosen).unwrap();
     let draft = desk.cards.draft.as_mut().unwrap();
     draft.spec.position = Position::Upper;
     draft.spec.accent = Accent::Jade;
-    draft.spec.text = "Which colour is available?".into();
+    if reply {
+        assert_eq!(draft.reply_to.as_deref(), Some("private-question"));
+        assert!(draft.spec.text.is_empty());
+        draft.spec.text = "Available in orange.".into();
+    } else {
+        draft.spec.text = "Which colour is available?".into();
+    }
     let approved = confirm(desk, &expired, &ctx, run);
+    assert!(!approved.to_string().contains("private-"));
+    assert!(!desk.sources[&1].inbox.pending[0].screen_reply);
     let two = shown(run, 3);
+    desk.tick(&two, run);
+    assert_eq!(two["card"]["reply"] == true, reply);
+    assert_eq!(desk.sources[&1].inbox.pending[0].screen_reply, reply);
+    assert!(!desk.sources[&2].inbox.pending[0].screen_reply);
+    assert!(!two.to_string().contains("Available in orange"));
     assert_eq!(
         two["card"]["origin"]["connection"],
         connection(&initial, 1).unwrap()
@@ -317,16 +353,16 @@ fn live_cards(mute: bool) {
         now(),
     );
     let s = run.state().snapshot;
-    desk.cards
-        .select(
-            &desk.sources,
-            &s,
-            RowId {
-                target: 1,
-                serial: 1,
-            },
-        )
-        .unwrap();
+    let final_row = RowId {
+        target: 1,
+        serial: 1,
+    };
+    if reply {
+        desk.cards.reply(&desk.sources, &s, final_row).unwrap();
+        desk.cards.draft.as_mut().unwrap().spec.text = "The next stop is the cat.".into();
+    } else {
+        desk.cards.select(&desk.sources, &s, final_row).unwrap();
+    }
     let draft = desk.cards.draft.as_mut().unwrap();
     draft.spec.position = Position::Upper;
     draft.spec.accent = Accent::Jade;
@@ -363,6 +399,13 @@ fn live_cards(mute: bool) {
     );
     let cards = log.events.iter().filter(|e| e.2 == "live_card").count();
     assert_eq!(cards, 8);
+    assert_eq!(
+        log.events
+            .iter()
+            .filter(|e| e.2 == "live_card" && e.3.contains("主播回复"))
+            .count(),
+        if reply { 4 } else { 0 }
+    );
     let mut diag = Vec::new();
     orange_sessions::export(&root, 1, &id, &mut diag).unwrap();
     let diag = String::from_utf8(diag).unwrap();
@@ -371,13 +414,15 @@ fn live_cards(mute: bool) {
         "fixture-",
         "Preview only",
         "Which colour",
+        "Available in orange",
+        "The next stop is the cat",
         "studio-check",
         "127.0.0.1",
         approved["edit"]["id"].as_str().unwrap(),
     ] {
         assert!(!diag.contains(content));
     }
-    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"local_mute":mute,"starts_48k":marks,"events":cards,"role":false,"model":false,
+    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"local_mute":mute,"reply":reply,"starts_48k":marks,"events":cards,"role":false,"model":false,
         "retries":0,"lost":0,"withdrawal_scoped":true,"shortlist_scoped":true,"grouped_accounts":2,"grouped_original_selected":true,"cleared_on_cover":true,"controller_expired":true,"privacy_checked":true,
         "recording":inspect(&video[0],false,0,marks),"wide":inspect(&dir.join("wide.flv"),false,origin(0),marks),"tall":inspect(&dir.join("tall.flv"),true,origin(1),marks)});
     fs::write(
@@ -385,7 +430,9 @@ fn live_cards(mute: bool) {
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .unwrap();
-    if mute {
+    if reply {
+        println!("Screen reply evidence {report}");
+    } else if mute {
         println!("Mute card evidence {report}");
     } else {
         println!("Live cards {report}");
@@ -395,7 +442,21 @@ fn live_cards(mute: bool) {
 #[test]
 #[ignore = "packaged scene recorder with two local MP4 parts"]
 fn rehearsal_card_records_only_after_review_and_dies_on_pause() {
-    let (dir, _, mut panel) = prepare("practice-card");
+    rehearsal_card(false)
+}
+
+#[test]
+#[ignore = "packaged worker and two MP4 parts in a disposable profile"]
+fn rehearsal_reply_expires_on_pause_and_cannot_be_replayed() {
+    rehearsal_card(true)
+}
+
+fn rehearsal_card(reply: bool) {
+    let (dir, _, mut panel) = prepare(if reply {
+        "practice-reply"
+    } else {
+        "practice-card"
+    });
     let mut deck = Deck::default();
     deck.scenes[0].layers.clear();
     deck.scenes[0].tone = false;
@@ -414,18 +475,21 @@ fn rehearsal_card_records_only_after_review_and_dies_on_pause() {
         .unwrap()
         .simulate("本地模拟问题")
         .unwrap();
-    desk.cards
-        .select(
-            &desk.sources,
-            &initial,
-            RowId {
-                target: 0,
-                serial: 0,
-            },
-        )
-        .unwrap();
+    let id = RowId {
+        target: 0,
+        serial: 0,
+    };
+    if reply {
+        desk.cards.reply(&desk.sources, &initial, id).unwrap();
+        let draft = desk.cards.draft.as_mut().unwrap();
+        assert_eq!(draft.spec.title, "模拟回复");
+        assert!(draft.spec.text.is_empty());
+        draft.spec.text = "下一站是猫咪小屋。".into();
+    } else {
+        desk.cards.select(&desk.sources, &initial, id).unwrap();
+        assert_eq!(desk.cards.draft.as_ref().unwrap().spec.title, "模拟提问");
+    }
     let draft = desk.cards.draft.as_mut().unwrap();
-    assert_eq!(draft.spec.title, "模拟提问");
     draft.spec.position = Position::Upper;
     draft.spec.accent = Accent::Jade;
     draft.spec.seconds = 25;
@@ -434,6 +498,8 @@ fn rehearsal_card_records_only_after_review_and_dies_on_pause() {
     let visible = shown(run, 1);
     let start = visible["card"]["start_sample_48k"].as_u64().unwrap();
     assert_eq!(visible["card"]["origin"]["target"], 0);
+    assert_eq!(visible["card"]["reply"] == true, reply);
+    assert!(!replay.to_string().contains("本地模拟问题") || !reply);
     assert!(!visible.to_string().contains("本地模拟问题"));
     pump_for(desk, run, 1300);
     // No desktop tick after this point until the worker itself revokes the card.
@@ -473,7 +539,7 @@ fn rehearsal_card_records_only_after_review_and_dies_on_pause() {
     assert_eq!(clear, [0, 0]);
     eprintln!(
         "Rehearsal card evidence {}",
-        json!({"frames":[first,second],"before":before,
+        json!({"reply":reply,"frames":[first,second],"before":before,
         "visible":on,"resumed":clear,"stale_edit_rejected":true,"start_sample":start})
     );
 }

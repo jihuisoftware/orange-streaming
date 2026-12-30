@@ -155,6 +155,11 @@ impl Desk {
                                 self.note = e.into();
                             }
                         }
+                        AudienceAction::ReplyCard => {
+                            if let Err(e) = self.cards.reply(&self.sources, s, id) {
+                                self.note = e.into();
+                            }
+                        }
                         AudienceAction::Card => {
                             if let Err(e) = self.cards.select(&self.sources, s, id) {
                                 self.note = e.into();
@@ -462,6 +467,15 @@ impl Desk {
                                     .clicked()
                             {
                                 action = Some((id, AudienceAction::Sources));
+                            }
+                            if row.screen_reply {
+                                ui.weak("已回复上屏").on_hover_text("本机已确认这条评论的答复曾进入节目。仍可再次回复或交给主持人。");
+                            }
+                            if s["card"]["reply_version"] == 1 && ui.add_enabled(
+                                self.cards.can_draft(s) && source.connected() && connection(s, id.target).is_some(),
+                                egui::Button::new("回复上屏"),
+                            ).on_hover_text("写一张答复卡，原问题与昵称不会自动上屏。无需主持人或模型。").clicked() {
+                                action = Some((id, AudienceAction::ReplyCard));
                             }
                             if s["card"].is_object()
                                 && ui

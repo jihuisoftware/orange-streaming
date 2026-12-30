@@ -20,6 +20,10 @@ From 0.2.160, choose **直播中控 → 场景制作** and open **信息卡编�
 - **暂停信息卡** stops the card timer while the programme continues. Text stays fully visible even if paused during a fade. Pausing during a gap keeps the screen clear. Resume or advance from the desk that started the rotation. Returning to a room does not restart a list.
 - Profile backups contain saved text. The export window offers the saved version when you explicitly opt in. The independent studio can import the resulting room package. A single scene file and the default room export omit the deck.
 
+## Reply to a comment on screen
+
+Select **回复上屏** to start with an empty reply and keep the message private. A room without a presenter can still use approved local product facts. Review the two layouts before confirming. The [reply workflow](live-cards.md#reply-on-screen-without-speech) also works in a recording-only rehearsal.
+
 ## Use an authorized chat
 
 Follow [Room comments](room-comments.md) to verify the video or channel for each target. The operator can edit a comment before displaying it. The editor omits the nickname, but the message itself may include private details. Check the wording before confirmation. Removing a comment, banning its author or losing the original connection withdraws the pinned question.

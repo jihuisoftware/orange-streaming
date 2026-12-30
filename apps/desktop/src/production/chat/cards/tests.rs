@@ -92,13 +92,13 @@ fn no_nickname_or_unapproved_text_and_no_lease_for_a_stale_destination() {
         0,
         now(),
     );
-    card.tick(&desk.sources, &s, |cmd| {
+    card.tick(&mut desk.sources, &s, |cmd| {
         actions.push(cmd);
         true
     });
     assert_eq!(actions[0]["command"], "renew_card");
     desk.sources.get_mut(&1).unwrap().inbox.choose(0, 1);
-    card.tick(&desk.sources, &s, |cmd| {
+    card.tick(&mut desk.sources, &s, |cmd| {
         assert_ne!(cmd["command"], "hide_card");
         true
     });
@@ -107,17 +107,118 @@ fn no_nickname_or_unapproved_text_and_no_lease_for_a_stale_destination() {
         0,
         now(),
     );
-    card.tick(&desk.sources, &s, |cmd| {
+    card.tick(&mut desk.sources, &s, |cmd| {
         assert_eq!(cmd["command"], "hide_card");
         false
     });
-    card.tick(&desk.sources, &s, |cmd| {
+    card.tick(&mut desk.sources, &s, |cmd| {
         actions.push(cmd);
         true
     });
     assert_eq!(actions[1]["command"], "hide_card");
     assert_eq!(actions[1]["id"], s["card"]["id"]);
     assert!(card.leases.is_empty());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn visual_reply_sends_only_approved_body_and_marks_only_a_confirmed_start() {
+    use crate::production::Platform;
+    let mut desk = Desk::from_platforms([(1, Platform::Youtube), (2, Platform::Twitch)], 0);
+    let _one = connect(&mut desk, 1);
+    let _two = connect(&mut desk, 2);
+    let mut s = synthetic();
+    let id = RowId {
+        target: 2,
+        serial: 0,
+    };
+    assert!(desk.cards.reply(&desk.sources, &s, id).is_err());
+    s["card"]["reply_version"] = 1.into();
+    desk.cards.reply(&desk.sources, &s, id).unwrap();
+    let ctx = egui::Context::default();
+    let d = desk.cards.draft.as_mut().unwrap();
+    assert_eq!(d.reply_to.as_deref(), Some("private-question"));
+    assert!(d.spec.text.is_empty() && d.review(&ctx, &s).is_err());
+    let mut item = orange_program::materials::Card {
+        approved: false,
+        kind: orange_program::materials::Type::Knowledge,
+        code: "private-code".into(),
+        title: "private-title".into(),
+        script: "private-script".into(),
+        aliases: "private-alias".into(),
+        facts: "Next stop\ncat cafe".into(),
+    };
+    assert!(!d.material(&item));
+    item.approved = true;
+    assert!(d.material(&item));
+    assert_eq!(d.spec.text, "Next stop cat cafe");
+    assert_eq!(d.spec.title, "主播回复");
+    d.review(&ctx, &s).unwrap();
+    let mut changed = s.clone();
+    changed["card"]["reply_version"] = Value::Null;
+    assert!(d.command(&desk.sources, &changed, "test").is_err());
+    changed = s.clone();
+    changed["destinations"][1]["connection"] = 29.into();
+    assert!(d.command(&desk.sources, &changed, "test").is_err());
+    d.spec.text.push('!');
+    assert!(d.command(&desk.sources, &s, "test").is_err());
+    d.review(&ctx, &s).unwrap();
+    let mut sent = Value::Null;
+    desk.cards
+        .submit(&desk.sources, &s, |cmd| {
+            sent = cmd;
+            true
+        })
+        .unwrap();
+    assert_eq!(sent["edit"]["origin"], json!({"target":2,"connection":23}));
+    assert_eq!(sent["edit"]["spec"]["reply"]["text"], "Next stop cat cafe!");
+    assert!(!sent.to_string().contains("private") && !sent.to_string().contains("fixture-"));
+    s["card"]["id"] = sent["edit"]["id"].clone();
+    s["card"]["origin"] = sent["edit"]["origin"].clone();
+    s["card"]["reply"] = true.into();
+    desk.poll(&s, false, |cmd| {
+        assert_eq!(cmd["command"], "renew_card");
+        true
+    });
+    assert!(!desk.sources[&2].inbox.pending[0].screen_reply);
+    s["card"]["start_sample_48k"] = 0.into();
+    desk.poll(&s, false, |_| true);
+    assert!(desk.sources[&2].inbox.pending[0].screen_reply);
+    assert!(!desk.sources[&1].inbox.pending[0].screen_reply);
+    assert!(desk.answer.is_none());
+    desk.sources.get_mut(&2).unwrap().inbox.apply(
+        vec![Event::Remove("fixture-id".into())],
+        0,
+        now(),
+    );
+    let mut hides = vec![];
+    desk.poll(&s, false, |v| {
+        hides.push(v);
+        true
+    });
+    assert_eq!(hides, [json!({"command":"hide_card","id":s["card"]["id"]})]);
+}
+
+#[test]
+fn visual_reply_draft_is_discarded_on_withdrawal_without_publishing() {
+    use crate::production::Platform;
+    let mut desk = Desk::from_platforms([(1, Platform::Youtube)], 0);
+    let _tx = connect(&mut desk, 1);
+    let mut s = synthetic();
+    s["card"]["reply_version"] = 1.into();
+    desk.cards
+        .reply(
+            &desk.sources,
+            &s,
+            RowId {
+                target: 1,
+                serial: 0,
+            },
+        )
+        .unwrap();
+    desk.sources.get_mut(&1).unwrap().inbox.clear();
+    desk.poll(&s, false, |_| panic!("unapproved reply must stay local"));
+    assert!(!desk.cards.editing());
 }
 
 #[test]
@@ -219,7 +320,7 @@ fn manual_review_binds_both_images_and_rejects_a_changed_session() {
         )),
         ..Default::default()
     };
-    let sources = Sources::new();
+    let mut sources = Sources::new();
     let draft = panel.draft.as_mut().unwrap();
     draft.review(&ctx, &s).unwrap();
     let review = draft.preview.as_ref().unwrap();
@@ -232,7 +333,7 @@ fn manual_review_binds_both_images_and_rejects_a_changed_session() {
     assert_eq!(cmd["edit"]["spec"]["seconds"], 0);
     s["session_id"] = "another-session".into();
     assert!(draft.command(&sources, &s, "request").is_err());
-    panel.tick(&sources, &s, |_| {
+    panel.tick(&mut sources, &s, |_| {
         panic!("manual draft cannot publish itself")
     });
     assert!(panel.draft.as_ref().unwrap().preview.is_none());

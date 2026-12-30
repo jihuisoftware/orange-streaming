@@ -39,7 +39,7 @@ The report identifies the requested orientation in `reconnect`. The selected rec
 
 ```powershell
 cargo test --workspace --locked --bin orange-streaming -- worker::trial::
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.184/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.185/orange-media-worker.exe).Path
 cargo test --workspace --locked --bin orange-streaming -- dual_trial_runs_and_cancels_through_the_desk reconnect_trial_runs_and_cancels_through_the_desk --ignored --nocapture --test-threads=1
 ```
 

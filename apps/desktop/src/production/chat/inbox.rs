@@ -20,6 +20,7 @@ struct Identity {
 pub(super) struct Row {
     pub serial: u64,
     pub priority: Option<usize>,
+    pub screen_reply: bool,
     pub received: std::time::Instant,
     key: Identity,
     pub author: String,
@@ -190,6 +191,7 @@ impl Inbox {
                         self.pending.push_back(Row {
                             serial: self.accepted,
                             priority: None,
+                            screen_reply: false,
                             received: std::time::Instant::now(),
                             key: k,
                             author,
