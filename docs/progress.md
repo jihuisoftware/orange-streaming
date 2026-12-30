@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Explicit AAC timing in fragmented MP4 (0.2.186 development preview)
+
+[Source 379fb20](https://github.com/jihuisoftware/orange-streaming/commit/379fb2088b8d356fb583e807efd2ede6eb58f022) · [Upgrade an older copy](recording-timing.md#check-the-aac-start-of-an-older-mp4) · [Packet and playback results](evidence/windows-0.2.186-aac-timeline.json)
+
+- The [previous Apple silicon run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52686382191/job/163061231034) measured zero residual delay on raw AAC but a −44 ms offset during MP4 playback. The recorder now writes an explicit audio edit and roll groups. The 8 ms playback limit and the raw encoder checks are unchanged. The [new native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612) was pending at report time. Both Mac architectures still require playback verification.
+- In **场次记录**, inspect an older Orange MP4 and choose **选择目录并另存副本**. A Windows test using the previous beta worker preserved the original and matched all 114 H.264 and 214 AAC packet hashes, timestamps and flags in the recovered copy. The new recovery reader also accepts interrupted legacy files. Older Orange readers may reject the new metadata.
+- Independent Windows review matched 193 video packets and 362 audio packets between FLV and MP4. All 38 audio fragment mappings passed inspection. The player measured 0 ms and FFmpeg measured a two-sample difference at 48 kHz. Four deliberately malformed timing variants were rejected. Separate 25 and 30 fps calibration runs detected the intentional ±200 ms shifts.
+- Windows passed 1,206 workspace tests with 413 ignored by default, plus eight desktop and worker cases including stereo, reordered video, interrupted files, segmentation and storage faults. Formatting, strict Windows Clippy and cross-target checks for both Mac architectures passed. Run `target/portable-0.2.186-aac-timeline/orange-streaming.exe` for the unsigned preview. The beta installer and node archive are unchanged.
+
 ## 2026-12-30 · Lock the reviewed capture size (0.2.186 development preview)
 
 [Source abf1064](https://github.com/jihuisoftware/orange-streaming/commit/abf1064f82f7aa78e5f057d0e547e23e66f41428) · [Operator guide](native-capture.md#lock-the-reviewed-capture-size) · [Windows results](evidence/windows-0.2.186-capture-size.json)

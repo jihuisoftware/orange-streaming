@@ -1,0 +1,572 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "version": "0.2.186",
+  "revision": "379fb2088b8d356fb583e807efd2ede6eb58f022",
+  "portable": "target/portable-0.2.186-aac-timeline",
+  "build": "Unsigned development preview from isolated sources. Beta installer and node archive unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "0c37f0e26204431ff84822482df8200fbf0935c914d1e1513182987e99e7a14b",
+    "orange-avatar-worker.exe": "ebcec7e9b2512bf6d22333ab5efae1447ab618661b3b6a3f028426ab3ef72d07",
+    "orange-streaming.exe": "12be449963ba3775cee71fe7d22ce134606c80381c22864be02603fe62d90122",
+    "orange-team-server.exe": "b2b1b476c76711b3428c6d0f2ecc41922f1db90f59d25b535d18f76f36c472d8",
+    "portable.json": "2e3acd0d3cf2ff2595a64d103bd8a49df38696ae37c7b8122f8239e425eb4f5d",
+    "studio.md": "19e9f3d0ad94f02313fceab385d5325c2a5f8ee77ca698006db8d6d713dae5c7"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612",
+    "status_at_check": "pending",
+    "conclusion_at_check": null
+  },
+  "previous_mac": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52686382191/job/163061231034",
+    "system": "macos-26",
+    "aac_48k": {
+      "reported_leading_samples": 2112,
+      "raw_measured_samples": 2112,
+      "raw_residual_samples": 0
+    },
+    "native_mp4_mark_ms": -44,
+    "limit_ms": 8
+  },
+  "scope": "Local synthetic recordings and receivers only. The new MP4 timeline requires native playback testing on both Mac architectures. No platform, device, installation, endurance or migration acceptance claimed.",
+  "method": [
+    "Write a zero-origin, open-ended AAC edit with one track-level roll description. Check the audio mapping against the sample count in each fragment. The media clock and encoded payload are unchanged.",
+    "Compare a FLV recording with the review copy. Check both streams using FFprobe hashes, timestamps and independent FFmpeg decoding. Compare the studio mark with the decoded flash and tone. Reject four temporary files with mutated edit, roll distance, group sample count or description index.",
+    "Generate an old-style MP4 with the preserved 0.2.186 beta worker. Rebuild into a new file, check the original bytes, compare each packet hash, timestamp and flag, and reopen the result in the native player.",
+    "Check interrupted MP4 and FLV recovery, 44.1 kHz stereo relay, reordered clips, instant replay and recording splits. Deliberately switch between zero, positive 200 ms and negative 200 ms offsets for both frame rates. The injected offsets are separate from the reference timing test."
+  ],
+  "legacy_worker_sha256": "b1de464d30940a15ae26fecbdeb65fd55f6a9a99480056ba42b9d2bd1c55c4e8",
+  "legacy": {
+    "abs_p95_ms": 0,
+    "audio": 214,
+    "packet_hashes_and_times_equal": true,
+    "pairs": 4,
+    "preserved_original": true,
+    "video": 114
+  },
+  "review": {
+    "audio_packets": 362,
+    "copy_registered": true,
+    "frames": 193,
+    "original_preserved": true,
+    "os": "windows",
+    "playback": {
+      "alignment": {
+        "bins": 2000,
+        "cancelled": true,
+        "frames": 50,
+        "paused": true,
+        "report": {
+          "abs_p95_ms": 0,
+          "beyond_100ms": 0,
+          "change_ms": null,
+          "marks": [
+            {
+              "audio_sample": 144000,
+              "offset_ms": 0,
+              "video_sample": 144000
+            }
+          ],
+          "median_ms": 0,
+          "sample_rate": 48000,
+          "source": "manual_recording_marks"
+        }
+      },
+      "decoded_peak": 4163,
+      "duration_48k": 370704,
+      "height": 405,
+      "native_device_clock": false,
+      "output_gain": 0,
+      "paused_48k": 25134,
+      "released": true,
+      "restarted_48k": 2565,
+      "seek_48k": 264000,
+      "seek_mean_absolute_error": 0,
+      "width": 720
+    },
+    "version": "0.2.186",
+    "decoded_both": true,
+    "tracks": {
+      "video": {
+        "matched_packets": 193,
+        "max_delta_us": 0
+      },
+      "audio": {
+        "matched_packets": 362,
+        "max_delta_us": 667
+      }
+    },
+    "audio_timing": {
+      "groups": 38,
+      "packets": 362,
+      "media_time": 0,
+      "roll_distance": -1
+    },
+    "independent_mark": {
+      "video_sample": 144000,
+      "audio_sample": 144002,
+      "offset_ms": 0.041666666666666664
+    }
+  },
+  "interrupted": [
+    {
+      "fixed_bytes": 54024,
+      "format": "mp4",
+      "frames": 37,
+      "original_bytes": 53938,
+      "playable_ms": 3480,
+      "reported_ms": 3584,
+      "trimmed_frames": 31,
+      "truncated_tail": 7502
+    },
+    {
+      "fixed_bytes": 55416,
+      "format": "flv",
+      "frames": 40,
+      "original_bytes": 55416,
+      "playable_ms": 3600,
+      "reported_ms": 3544,
+      "trimmed_frames": 40,
+      "truncated_tail": 266
+    }
+  ],
+  "reordered": [
+    {
+      "all_packet_hashes_match": true,
+      "bytes": 26027,
+      "connection": 0,
+      "matched_decode_and_presentation_times": true,
+      "native_blocks_with_video": 20,
+      "range": {
+        "audio_delay": 4494,
+        "audio_end": 38286,
+        "audio_packets": 33,
+        "audio_rate": 44100,
+        "decode_start_90k": 90000,
+        "end_90k": 169200,
+        "frames": 20,
+        "from_ms": 531,
+        "last_picture_90k": 165600,
+        "payload_bytes": 23293,
+        "previous_key_90k": 7200,
+        "start_90k": 97200,
+        "to_ms": 1945
+      },
+      "stereo_44100": true
+    },
+    {
+      "all_packet_hashes_match": true,
+      "bytes": 27593,
+      "connection": 1,
+      "matched_decode_and_presentation_times": true,
+      "native_blocks_with_video": 20,
+      "range": {
+        "audio_delay": 4494,
+        "audio_end": 38286,
+        "audio_packets": 33,
+        "audio_rate": 44100,
+        "decode_start_90k": 90000,
+        "end_90k": 169200,
+        "frames": 20,
+        "from_ms": 531,
+        "last_picture_90k": 165600,
+        "payload_bytes": 24859,
+        "previous_key_90k": 7200,
+        "start_90k": 97200,
+        "to_ms": 1945
+      },
+      "stereo_44100": true
+    }
+  ],
+  "stereo_replay": [
+    {
+      "all_video_hashes_match": true,
+      "cleared_on_disconnect": true,
+      "decoded_frames": 14,
+      "duration_ms": 660,
+      "first_audio_delay_us": 21995,
+      "part": 1,
+      "stereo_44100": true,
+      "tail_us": 19274
+    },
+    {
+      "all_video_hashes_match": true,
+      "cleared_on_disconnect": true,
+      "decoded_frames": 13,
+      "duration_ms": 615,
+      "first_audio_delay_us": 0,
+      "part": 2,
+      "stereo_44100": true,
+      "tail_us": 14059
+    }
+  ],
+  "stereo_marks": [
+    {
+      "frames": 50,
+      "mark": {
+        "audio_sample": 40800,
+        "offset_ms": -230,
+        "video_sample": 51840
+      },
+      "reference": {
+        "audio_sample": 40810,
+        "offset_ms": -229.79166666666666,
+        "video_sample": 51840
+      }
+    },
+    {
+      "frames": 50,
+      "mark": {
+        "audio_sample": 62880,
+        "offset_ms": 230,
+        "video_sample": 51840
+      },
+      "reference": {
+        "audio_sample": 62890,
+        "offset_ms": 230.20833333333334,
+        "video_sample": 51840
+      }
+    }
+  ],
+  "parts": [
+    {
+      "audio_packets": 94,
+      "end": 2,
+      "end_delta_ms": 5.333333333333319,
+      "first_audio": 0,
+      "frames": 50,
+      "last_audio": 1.984,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "2.000000",
+          "height": 1280,
+          "r_frame_rate": "25/1",
+          "width": 720
+        },
+        {
+          "channels": 1,
+          "codec_name": "aac",
+          "duration": "2.005333",
+          "r_frame_rate": "0/0",
+          "sample_rate": "48000"
+        }
+      ]
+    },
+    {
+      "audio_packets": 56,
+      "end": 1.2,
+      "end_delta_ms": 0.3336666666665482,
+      "first_audio": 0.005,
+      "frames": 30,
+      "last_audio": 1.178333,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "1.200000",
+          "height": 1280,
+          "r_frame_rate": "25/1",
+          "width": 720
+        },
+        {
+          "channels": 1,
+          "codec_name": "aac",
+          "duration": "1.199667",
+          "r_frame_rate": "0/0",
+          "sample_rate": "48000"
+        }
+      ]
+    },
+    {
+      "audio_packets": 64,
+      "end": 1.36,
+      "end_delta_ms": 15.333333333333327,
+      "first_audio": 0.01,
+      "frames": 34,
+      "last_audio": 1.354,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "1.360000",
+          "height": 1280,
+          "r_frame_rate": "25/1",
+          "width": 720
+        },
+        {
+          "channels": 1,
+          "codec_name": "aac",
+          "duration": "1.375333",
+          "r_frame_rate": "0/0",
+          "sample_rate": "48000"
+        }
+      ]
+    },
+    {
+      "audio_packets": 94,
+      "end": 2.0000003333333334,
+      "end_delta_ms": 5.332999999999939,
+      "first_audio": 0,
+      "frames": 60,
+      "last_audio": 1.984,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "2.000000",
+          "height": 1280,
+          "r_frame_rate": "30/1",
+          "width": 720
+        },
+        {
+          "channels": 1,
+          "codec_name": "aac",
+          "duration": "2.005333",
+          "r_frame_rate": "0/0",
+          "sample_rate": "48000"
+        }
+      ]
+    },
+    {
+      "audio_packets": 56,
+      "end": 1.2000003333333333,
+      "end_delta_ms": 0.33399999999992813,
+      "first_audio": 0.005,
+      "frames": 36,
+      "last_audio": 1.178333,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "1.200000",
+          "height": 1280,
+          "r_frame_rate": "30/1",
+          "width": 720
+        },
+        {
+          "channels": 1,
+          "codec_name": "aac",
+          "duration": "1.199667",
+          "r_frame_rate": "0/0",
+          "sample_rate": "48000"
+        }
+      ]
+    },
+    {
+      "audio_packets": 61,
+      "end": 1.3000003333333334,
+      "end_delta_ms": 11.332999999999943,
+      "first_audio": 0.01,
+      "frames": 39,
+      "last_audio": 1.29,
+      "streams": [
+        {
+          "codec_name": "h264",
+          "duration": "1.300000",
+          "height": 1280,
+          "r_frame_rate": "30/1",
+          "width": 720
+        },
+        {
+          "channels": 1,
+          "codec_name": "aac",
+          "duration": "1.311333",
+          "r_frame_rate": "0/0",
+          "sample_rate": "48000"
+        }
+      ]
+    }
+  ],
+  "calibration": [
+    {
+      "fps": 25,
+      "first_minute_missed": 1,
+      "offsets_ms": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        -200,
+        -200,
+        -200,
+        -200,
+        -200
+      ]
+    },
+    {
+      "fps": 30,
+      "first_minute_missed": 1,
+      "offsets_ms": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        -200,
+        -200,
+        -200,
+        -200,
+        -200
+      ]
+    }
+  ],
+  "storage": [
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "sync",
+      "free_before_mib": 503690,
+      "free_under_pressure_mib": 503690,
+      "os": "windows",
+      "parts": 4,
+      "reserve_mib": 32,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 349,
+        "change_ms": null,
+        "duration_ms": 7454,
+        "frames": 186,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 865,
+        "change_ms": 0,
+        "duration_ms": 18454,
+        "frames": 461,
+        "pairs": 17
+      },
+      "version": "0.2.186",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 865,
+        "change_ms": 0,
+        "duration_ms": 18454,
+        "frames": 461,
+        "pairs": 17
+      }
+    },
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "reserve",
+      "free_before_mib": 503689,
+      "free_under_pressure_mib": 503642,
+      "os": "windows",
+      "parts": 3,
+      "reserve_mib": 503681,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7405,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      },
+      "version": "0.2.186",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      }
+    }
+  ],
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1206,
+      "failed": 0,
+      "ignored": 413,
+      "threads": 2
+    },
+    "additional": [
+      {
+        "cases": [
+          "local_recording_review"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "legacy_aac_recovery_preserves_every_encoded_packet_and_native_review"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "interrupted_files_recover_into_distinct_playable_copies_without_mutating_originals"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "external_avc_muxes_stereo_44100_and_preserves_composition_offsets"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "fragmented_mp4_switches_segments_and_resumes_on_a_keyframe"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "mp4_reference_measures_both_directions_and_live_adjustment"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "native_reserve_stops_only_the_recording",
+          "failed_duration_patch_preserves_the_next_segment"
+        ],
+        "passed": 2
+      }
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for programme, capture, worker and desktop"
+    ],
+    "documentation_paths": 415,
+    "rejected_mutations": 4,
+    "recording_only": {
+      "version": "0.2.186",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10026,
+      "mean_fps": 24.72,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}
