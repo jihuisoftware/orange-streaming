@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "version": "0.2.185",
+  "system": "Windows x64",
+  "date": "2026-12-30",
+  "revision": "7954d30573cb67996c60b7883701511b6095c469",
+  "portable": "target/portable-0.2.185-package-check",
+  "build": "Unsigned development preview of the matching team service and desktop. The 0.2.185 beta MSI and node archive are unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "204187aa55ac30fcc0e60ca5b6432101d4aa99cc067b98ecee808584e2ad0ff8",
+    "orange-avatar-worker.exe": "ef5769d7473c79ea5603c6a300be0d25b5b2c83224bc6f77d57a414dec448474",
+    "orange-streaming.exe": "a507c8300ba61cce0f8c2667ab5b0f24f839312922f5eb8256dc04458e42dac5",
+    "orange-team-server.exe": "8474327be9f80b6c1eee430a8848aba9216d725eb77229f5648deaa2e85c814d",
+    "portable.json": "5913a306d54caebf47617e0cb45139656aa0fcc2c55c62b737fc3e77cb1bab92",
+    "studio.md": "926d7b6322550bd00a3b47b1800ee5aaf758b19713366365a69c24436c37e21a",
+    "team-service.md": "2c82527ee52af7c65a9fa996d716871a53e9a78fcdbe68613f2a755f5ebc340f"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52676822128",
+    "status_at_check": "pending"
+  },
+  "scope": "Temporary PostgreSQL on loopback, desktop test controls, packaged executables and two local RTMP receivers on one Windows host. No live platform, production database, physical nodes, hardware capture, endurance, installation or Mac runtime acceptance.",
+  "method": [
+    "Run the package-check case in docs/booking-checks.md using the preview service, a disposable cluster and the matching desktop test executable. Publish real scene and actor packages, including six chunks of generated media, then select the three packages and click the desktop control.",
+    "In the disposable database, alter one byte in the fifth primary chunk and one in the actor package. Compare the scheduling check with a new full scan. Remove a backup chunk and renumber a primary chunk. Compare calendar, room, reservation and event counters before and after.",
+    "Pause two scans on a test database lock. Check capacity and the workspace API, then change the saved revision. Repeat with a role downgrade before releasing the lock. No old report may reach the affected operator.",
+    "Run the membership fixture with the 0.2.177 service for the old schema and the 0.2.185 preview for the upgrade, FFmpeg 9.0.2 in ORANGE_TEST_SCENE_TOOLS, and no physical capture. Inspect both receiver outputs before and after a simulated worker loss."
+  ],
+  "verification": {
+    "actor_only": true,
+    "concurrent_scans": 2,
+    "excess_scan_rejected": true,
+    "gap_detected": true,
+    "membership_rechecked": true,
+    "missing_backup": true,
+    "native": true,
+    "parts": 6,
+    "postgres": "17.12",
+    "primary_bytes": 5243889,
+    "quick_length_check_still_passed": true,
+    "read_only": true,
+    "room_change_rechecked": true,
+    "same_size_mismatches": 2,
+    "stale_rejected": true,
+    "verified": 3,
+    "viewer_denied": true,
+    "wrong_team_denied": true
+  },
+  "booking": {
+    "schema": 26,
+    "preflight_writes": 0,
+    "opened_output": false,
+    "conflicts": [
+      "room_conflict",
+      "target_conflict",
+      "capacity",
+      "budget"
+    ],
+    "idempotent_booking": true,
+    "reserved_fen": 135,
+    "after_cancellation_fen": 0
+  },
+  "playout": {
+    "preflight": {
+      "backup_complete": true,
+      "idle_workers": 2,
+      "logical_nodes": 2,
+      "outputs": 2,
+      "primary_complete": true
+    },
+    "generations": 2,
+    "metered_generations": 2,
+    "old_worker_blocked": true,
+    "primary_frames": [
+      197,
+      197
+    ],
+    "backup_frames": [
+      172,
+      172
+    ],
+    "damaged_package_fallback_frames": [
+      104,
+      104
+    ],
+    "owner_exit_to_decoded_ms": [
+      10110,
+      10109
+    ],
+    "observed_sending_after_ms": 10423
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1180,
+      "failed": 0,
+      "ignored": 397,
+      "threads": 2
+    },
+    "additional": [
+      "postgres_saved_package_check_is_read_only_and_scoped",
+      "native_operator_verifies_saved_packages",
+      "postgres_membership_revocation_and_draft_isolation"
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks including team server and desktop"
+    ],
+    "documentation_paths": 155,
+    "recording_only": {
+      "version": "0.2.185",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10069,
+      "mean_fps": 25.02,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}

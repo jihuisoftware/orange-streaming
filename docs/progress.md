@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Team package verification (0.2.185 development preview)
+
+[Source 7954d30](https://github.com/jihuisoftware/orange-streaming/commit/7954d30573cb67996c60b7883701511b6095c469) · [Operator guide](booking-checks.md#verify-a-saved-rooms-packages) · [Windows and PostgreSQL results](evidence/windows-0.2.185-team-package-check.json)
+
+- Open a saved team room as an operator or administrator and choose **校验已保存素材包**. The service reads the primary scene, backup and team actor from a single database snapshot. Each receives a separate result. The scan leaves the normal booking and live control paths available. Use the matching desktop and service preview. Database schema 26 is unchanged.
+- On PostgreSQL 17.12 the desktop confirmed all three published packages. After same-length edits to the primary and actor, the quick length check still accepted the primary. The full scan caught both changes. A missing backup and a numbering gap were also detected. Two blocked scans left the workspace available. A third scan was refused, and a room change or role downgrade invalidated the affected pending responses.
+- The separate tenancy regression exercised an upgrade from 0.2.177 and checked access isolation, booking reservations and local failover. After the test worker exited, the two receivers decoded the replacement after 10,110 and 10,109 ms. These are two logical nodes on one machine.
+- Windows passed 1,180 workspace tests, two additional PostgreSQL cases and a desktop operator fixture. Strict Clippy passed on Windows and for both Mac targets. [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52676822128) were pending at report time. Physical node separation, production upgrades, endurance, public platforms and native Mac verification remain open.
+
 ## 2026-12-30 · Windows 0.2.185 beta and on-screen replies
 
 [Source 4b33c39](https://github.com/jihuisoftware/orange-streaming/commit/4b33c39f722d5d2c4dc3571d9ba959b5d3534c78) · [Windows packages](windows-beta.md) · [Reply controls](live-cards.md#reply-on-screen-without-speech) · [Hashes and results](evidence/windows-0.2.185-on-screen-replies.json)
