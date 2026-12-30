@@ -1,5 +1,6 @@
 //! The independent workspace and legacy rooms share the same address rules.
 //! Do not put a complete publishing URL or its query in a label or an error.
+pub(crate) mod check;
 use eframe::egui;
 use orange_credentials::rtmps::TrustAnchor;
 use orange_program::output::server_url;

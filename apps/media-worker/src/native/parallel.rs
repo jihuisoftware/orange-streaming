@@ -197,7 +197,11 @@ impl Lane {
         let (results, replies) = mpsc::sync_channel(1);
         thread::Builder::new()
             .name("programme-video".into())
-            .spawn(move || run(open, init, requests, results))?;
+            .spawn(move || {
+                #[cfg(target_os = "macos")]
+                orange_capture::schedule_media_thread();
+                run(open, init, requests, results)
+            })?;
         let header = ready
             .recv_timeout(Duration::from_secs(12))
             .map_err(|_| "video encoder did not start")??;

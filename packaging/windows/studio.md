@@ -169,6 +169,12 @@ Get-Content -Raw -Encoding UTF8 -LiteralPath $report | ConvertFrom-Json | Select
 
 ## 从独立窗口录制与推流
 
+### Check a server without publishing
+
+Enter a server and application path. You may leave the stream key blank for this check. Use **测试目标 1 连接…**, review the host, port and TLS trust, then choose **确认仅测试握手** within 30 seconds. The server can log this connection. The check closes after the RTMP handshake without sending an application path, stream key or media. Choose **取消测试** to stop.
+
+The result separates connection time including DNS, TLS verification for RTMPS and RTMP handshake time. It expires after one minute. A server response cannot confirm a signed URL, publishing permission or viewer playback. Complete the normal setup checks and confirm publication separately.
+
 常用平台可以按房间复用。填写后点「保存当前目标」并确认加密保存。下次在同一 Windows 用户的同一房间点「读取已存目标」，选择线路并确认载入。每次保存都会替换整组，未主动保存的修改在关窗时丢弃。平台临时推流码请按场次更新。参见[保存、载入和删除](platforms.md#windows-独立工作台保存与载入)。
 
 点击「录制与推流」，也可以用 `orange-streaming.exe --scene-studio --output` 打开输出设置。选录像目录可单独录制 MP4 或 FLV。每个推流目标分别填写服务器地址、推流码并选择横屏或竖屏。目标是可选的，只录制不需要平台账号。请先停止调音台试听、试录及模拟测试音，确认实际使用的画面和声音。

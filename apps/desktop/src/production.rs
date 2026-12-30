@@ -141,6 +141,7 @@ pub(crate) struct Panel {
     parked: Vec<Destination>,
     defer_publish: bool,
     publication: publication::Desk,
+    connection_checks: crate::publish_target::check::Desk,
     reconnect: dashboard::reconnect::Panel,
     #[cfg(windows)]
     saved_targets: saved_targets::Local,
@@ -308,6 +309,7 @@ impl Panel {
             parked: vec![],
             defer_publish: false,
             publication: Default::default(),
+            connection_checks: Default::default(),
             reconnect: Default::default(),
             #[cfg(windows)]
             saved_targets: Default::default(),
@@ -580,6 +582,9 @@ impl Panel {
         if self.unsaved_playlist() {
             ui.weak("轮播未保存")
                 .on_hover_text("在本机场景的「场景轮播」中保存到房间或撤销修改。");
+        }
+        if !self.open || self.active.is_some() || self.rehearsing() {
+            self.connection_checks.reset();
         }
         if !self.open {
             self.publication.cancel();
@@ -1039,6 +1044,8 @@ impl Panel {
     }
 
     fn destination_settings(&mut self, ui: &mut egui::Ui) {
+        self.connection_checks
+            .begin(self.target_revision, self.destinations.len());
         let mut remove = None;
         for (i, d) in self.destinations.iter_mut().enumerate() {
             // A replacement must not inherit the previous rows' edit history.
@@ -1088,10 +1095,18 @@ impl Panel {
                     &mut d.trust_anchor,
                     &mut self.note,
                 );
+                self.connection_checks.show(
+                    ui,
+                    i + 1,
+                    &d.server,
+                    !d.combined.is_empty(),
+                    d.trust_anchor.as_ref(),
+                );
             });
         }
         if let Some(i) = remove {
             self.destinations.remove(i);
+            self.connection_checks.reset();
             self.target_revision += 1;
         }
         ui.horizontal_wrapped(|ui| {

@@ -761,6 +761,7 @@ pub struct Relay {
     end: Option<standby::End>,
     closing: bool,
     handoff: handoff::Panel,
+    connection_checks: crate::publish_target::check::Desk,
     reconnect: crate::production::dashboard::reconnect::Panel,
     auto_host: bool,
     mixer: mixer::Panel,
@@ -890,6 +891,7 @@ impl Relay {
             end: None,
             closing: false,
             handoff: handoff::Panel::new(manager.address, manager.token.clone()),
+            connection_checks: Default::default(),
             reconnect: Default::default(),
             auto_host: false,
             recording: Default::default(),
@@ -1243,6 +1245,7 @@ impl Relay {
         }
         ui.separator();
         if let Some(snapshot) = &self.snapshot {
+            self.connection_checks.reset();
             let local_only = snapshot.destinations.is_empty();
             if !generated {
                 crate::production::external::integrity(
@@ -2118,6 +2121,8 @@ impl Relay {
             }
         } else {
             let streaming = self.recording.streaming();
+            self.connection_checks
+                .begin(0, if streaming { self.inputs.len() } else { 0 });
             if streaming {
                 ui.label("填写平台提供的服务器地址和推流码。可只填写一个目标。");
             }
@@ -2176,6 +2181,13 @@ impl Relay {
                         &target.server,
                         &mut target.trust_anchor,
                         &mut self.error,
+                    );
+                    self.connection_checks.show(
+                        ui,
+                        i + 1,
+                        &target.server,
+                        !target.combined.is_empty(),
+                        target.trust_anchor.as_ref(),
                     );
                 });
             }

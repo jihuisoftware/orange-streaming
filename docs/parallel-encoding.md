@@ -6,6 +6,8 @@ Try the [dual-output check](dual-trial.md) before a show to exercise both encode
 
 ## Apple encoder timing
 
+Dedicated Mac video encoder threads request the same user-initiated scheduling class as the capture audio threads. The request leaves higher inherited classes intact. It does not modify Tokio pool threads, change dispatch deadlines, extend a queue or allow late frames through. Watch both dispatch and encoding costs when testing recording failures. The full-volume check still requires zero skipped frames on both publishing connections.
+
 For H.264, the Mac backend asks VideoToolbox for zero frame delay. The setting is optional. When a callback has already returned its access unit, the encoder can forward it immediately. Otherwise it requests completion for that presentation time. The two-output dispatch deadline and loss accounting still apply.
 
 The Mac worker measures [AAC encoder delay](https://developer.apple.com/documentation/quicktime-file-format/appendix_g_audio_priming_handling_encoder_delay_in_aac) once before opening its first live AAC encoder. [AudioConverterPrimeInfo](https://developer.apple.com/documentation/audiotoolbox/audioconverterprimeinfo) describes conversion requirements. A reported value alone cannot verify the decoded timing of a raw packet stream.

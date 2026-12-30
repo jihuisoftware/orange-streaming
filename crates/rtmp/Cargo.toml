@@ -1,0 +1,15 @@
+[package]
+name = "orange-rtmp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+orange-credentials = { path = "../credentials" }
+rml_rtmp = "0.8"
+tokio = { version = "1", features = ["net", "io-util", "time"] }
+tokio-native-tls = "0.3"
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

@@ -3032,6 +3032,7 @@ dependencies = [
  "orange-credentials",
  "orange-dialogue",
  "orange-program",
+ "orange-rtmp",
  "orange-sessions",
  "orange-voice",
  "rml_rtmp",
@@ -3056,6 +3057,17 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "url",
+]
+
+[[package]]
+name = "orange-rtmp"
+version = "0.2.187"
+dependencies = [
+ "orange-credentials",
+ "rml_rtmp",
+ "tokio",
+ "tokio-native-tls",
  "url",
 ]
 
@@ -3098,6 +3110,7 @@ dependencies = [
  "orange-credentials",
  "orange-dialogue",
  "orange-program",
+ "orange-rtmp",
  "orange-sessions",
  "orange-voice",
  "orange-youtube",

@@ -490,6 +490,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 ### 3. 推流、录制与现场控制
 
+The development build adds an [explicit RTMP and RTMPS connection check](route-check.md). The desktop can distinguish network, TLS and RTMP failures without a stream key. Normal preflight stays offline. Confirmed publication and viewer verification remain separate.
+
 - 开播前检查设备、素材、推流参数、编码器与磁盘空间。选择输出画幅、帧率、码率和可用编码器。保留同规格编码复用、每路启停与独立重连。
 - 支持仅录制、仅推流、边播边录。可设置目录、容器、分段和保留规则。写入失败或磁盘满时停止受影响的录制并提示，推流继续。异常退出后可定位并播放已完成分段。
 - 中控显示当前场景、音量、帧率、丢帧、码率、连接状态、重试、录制时长和可用空间。提供紧急静音、备用画面、后台接管、结束确认与脱敏诊断。

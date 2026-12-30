@@ -322,7 +322,7 @@ pub async fn serve(raw: &str) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     if matches!(&spec.target, Input::Audio(_)) {
         // The dedicated broker's current-thread runtime serves all readers.
-        relay::schedule_audio_thread();
+        crate::schedule_media_thread();
     }
     run(spec, OnceLock::new()).await
 }

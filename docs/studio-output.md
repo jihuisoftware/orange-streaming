@@ -436,6 +436,8 @@ cargo test -p orange-streaming production::tests::passthrough::external_relay_re
 
 ## 确认各路服务器和证书
 
+For a live network check before publishing, use [测试目标连接](route-check.md) and confirm the server. It can run without a stream key. A successful handshake does not establish channel readiness.
+
 完整地址拆分前不会替换已填写的目标。若输入错误，可点「取消填写」保留旧值，或选择「仅录不推，保留目标」先做本机排练。确认推流前核对每个目标的主机、端口、平台和画幅。外部接流按上游原画输出。
 
 使用自建 RTMPS 服务时，可在该目标的「TLS 信任设置」中选择一个 PEM 或 DER 格式的 CA 公共证书。核对证书指纹后再开播。变更主机或端口时需要重新选择证书或点「恢复系统信任」。每路独立设置。Windows 可将专用 CA 随目标加密保存，未保存时需要重新选择。检查本场设置不会连接服务，开播后还需到实际播放器核验。

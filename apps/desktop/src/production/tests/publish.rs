@@ -557,3 +557,214 @@ fn signed_link_and_private_ca_work_end_to_end() {
     .unwrap();
     println!("Private RTMPS {result}");
 }
+
+// Render a full studio setup so the test also exercises the per-row
+// controls, pending link guard and the normal key masking.
+fn connection_labels(ctx: &egui::Context, panel: &mut Panel, editor: &mut Editor) -> String {
+    let output = ctx.run(
+        egui::RawInput {
+            focused: true,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280., 1850.),
+            )),
+            ..Default::default()
+        },
+        |ctx| {
+            assert!(panel.dock(ctx, editor, true));
+            egui::CentralPanel::default().show(ctx, |_| {});
+        },
+    );
+    let text = output
+        .shapes
+        .into_iter()
+        .filter_map(|it| match it.shape {
+            egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    for private in [
+        "private-key",
+        "private-value",
+        "sig=a/b",
+        "BEGIN CERTIFICATE",
+    ] {
+        assert!(!text.contains(private));
+    }
+    text
+}
+fn await_label(ctx: &egui::Context, panel: &mut Panel, editor: &mut Editor, label: &str) -> String {
+    let end = std::time::Instant::now() + Duration::from_secs(16);
+    loop {
+        let text = connection_labels(ctx, panel, editor);
+        if text.contains(label) {
+            return text;
+        }
+        assert!(std::time::Instant::now() < end, "missing {label}");
+        thread::sleep(Duration::from_millis(15));
+    }
+}
+
+#[test]
+fn route_test_requires_confirmation_and_cancels_on_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut editor = editor(tmp.path());
+    let mut panel = Panel::new(&mut editor).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let server = format!("rtmp://{}/live", listener.local_addr().unwrap());
+    panel.open = true;
+    panel.destinations.push(Destination {
+        server: server.clone(),
+        ..Default::default()
+    });
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let review = "测试目标 1 连接…";
+    let confirm = "确认仅测试握手";
+    click(&ctx, &mut panel, &mut editor, review);
+    assert!(listener.accept().is_err());
+    panel.destinations[0].combined = "rtmp://private-value/live/private-key".into();
+    let editing = connection_labels(&ctx, &mut panel, &mut editor);
+    assert!(!editing.contains(confirm) && !editing.contains(review));
+    panel.destinations[0].combined.clear();
+    click(&ctx, &mut panel, &mut editor, review);
+    click(&ctx, &mut panel, &mut editor, "取消测试");
+    assert!(listener.accept().is_err());
+    for manual in [false, true] {
+        click(&ctx, &mut panel, &mut editor, review);
+        click(&ctx, &mut panel, &mut editor, confirm);
+        let deadline = std::time::Instant::now() + Duration::from_secs(4);
+        let mut socket = loop {
+            if let Ok((socket, _)) = listener.accept() {
+                break socket;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        };
+        use std::io::Read;
+        socket.set_nonblocking(false).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut hello = [0; 1537];
+        socket.read_exact(&mut hello).unwrap();
+        assert_eq!(hello[0], 3);
+        if manual {
+            click(&ctx, &mut panel, &mut editor, "取消测试");
+        } else {
+            panel.destinations[0].server.push_str("-changed");
+        }
+        let idle = connection_labels(&ctx, &mut panel, &mut editor);
+        assert!(!idle.contains("正在测试目标") && !idle.contains("握手成功"));
+        assert_eq!(socket.read(&mut [0; 1]).unwrap(), 0);
+    }
+    assert!(panel.active.is_none() && panel.review.is_none());
+    assert!(panel.destinations[0].key.is_empty());
+    assert!(panel.config(&editor, &nonce().unwrap()).is_err());
+}
+
+#[test]
+#[ignore = "local temporary certificates and isolated TLS receiver"]
+fn route_test_verifies_private_ca_before_any_publish_command() {
+    use orange_rtmp::{PeerType, handshake};
+    use tokio::io::AsyncReadExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    gateway::authority(root, "route");
+    let valid = gateway::identity(root, "server", "localhost", "route", "21");
+    let wrong = gateway::identity(root, "mismatch", "another.invalid", "route", "22");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let listener = runtime
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = format!("rtmps://localhost:{}/live", address.port());
+    let mut editor = editor(root);
+    let mut panel = Panel::new(&mut editor).unwrap();
+    panel.open = true;
+    panel.destinations.push(Destination {
+        server: server.clone(),
+        key: "private-key?sig=a/b".into(),
+        ..Default::default()
+    });
+    let url = orange_program::output::server_url(&server, "check").unwrap();
+    let ca = TrustAnchor::import(&url, &root.join("route.pem")).unwrap();
+    let listener = Arc::new(listener);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let mut observations = vec![];
+    for (index, cert) in [valid.clone(), wrong, valid].into_iter().enumerate() {
+        let trusted = index == 2;
+        if index == 1 {
+            panel.destinations[0].trust_anchor = Some(ca.clone());
+            assert!(!connection_labels(&ctx, &mut panel, &mut editor).contains("TLS 握手失败"));
+        }
+        let listener = listener.clone();
+        let peer = runtime.spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut stream = match cert.accept(socket).await {
+                Ok(stream) => stream,
+                Err(_) if !trusted => return,
+                Err(e) => panic!("fixture TLS failed: {e}"),
+            };
+            if trusted {
+                let extra = handshake(&mut stream, PeerType::Server).await.unwrap();
+                assert!(extra.is_empty());
+            }
+            // Untrusted peers must never receive an RTMP byte. Trusted
+            // peers must see EOF without connect, publish or media.
+            match stream.read(&mut [0; 1]).await {
+                Ok(0) => (),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::UnexpectedEof
+                            | std::io::ErrorKind::ConnectionReset
+                            | std::io::ErrorKind::ConnectionAborted
+                            | std::io::ErrorKind::InvalidData
+                            | std::io::ErrorKind::Other
+                    ) => {}
+                result => panic!("unexpected application data: {result:?}"),
+            }
+        });
+        let id = nonce().unwrap();
+        let frozen = panel.config(&editor, &id).unwrap();
+        click(&ctx, &mut panel, &mut editor, "测试目标 1 连接…");
+        assert!(!peer.is_finished());
+        click(&ctx, &mut panel, &mut editor, "确认仅测试握手");
+        let expected = if trusted {
+            "握手成功"
+        } else {
+            "TLS 握手失败"
+        };
+        let labels = await_label(&ctx, &mut panel, &mut editor, expected);
+        assert!(labels.contains("总计") && labels.contains("连接 "));
+        if trusted {
+            assert!(labels.contains("未验证推流码") && labels.contains(" · RTMP "));
+        }
+        runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), peer)
+                .await
+                .unwrap()
+                .unwrap();
+        });
+        assert!(panel.active.is_none() && panel.review.is_none());
+        let after = panel.config(&editor, &id).unwrap();
+        assert!(frozen["destinations"] == after["destinations"]);
+        let result = panel.connection_checks.last(1).unwrap();
+        observations.push(json!({"tcp_ms":result.connect_ms,"tls_ms":result.tls_ms,"rtmp_ms":result.rtmp_ms,"total_ms":result.total_ms,"succeeded":result.failed.is_none()}));
+    }
+    panel.destinations[0].server = "rtmps://localhost:1/live".into();
+    let changed = connection_labels(&ctx, &mut panel, &mut editor);
+    assert!(!changed.contains("握手成功") && !changed.contains("测试目标 1 连接…"));
+    println!(
+        "Transport check evidence {}",
+        json!({"attempts":observations,"untrusted_rejected":true,"name_mismatch_rejected":true,"stale_removed":true,"published":false,"application_bytes_after_handshake":0})
+    );
+}

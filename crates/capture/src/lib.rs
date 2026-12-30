@@ -8,6 +8,24 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(target_os = "macos")]
+/// Request user-initiated scheduling on a dedicated media thread.
+/// Do not call from a shared thread pool. Higher inherited classes are preserved.
+pub fn schedule_media_thread() {
+    unsafe extern "C" {
+        fn qos_class_self() -> libc::c_uint;
+        fn pthread_set_qos_class_self_np(class: libc::c_uint, relative: libc::c_int)
+        -> libc::c_int;
+    }
+    // SAFETY: only the calling thread is affected. These threads perform
+    // dedicated media work for their lifetime. Preserve a higher inherited QoS.
+    unsafe {
+        let requested = dispatch2::DispatchQoS::UserInitiated.0;
+        if qos_class_self() < requested {
+            let _ = pthread_set_qos_class_self_np(requested, 0);
+        }
+    }
+}
 pub mod audio;
 #[cfg(any(target_os = "macos", test))]
 mod live_frames;

@@ -150,22 +150,6 @@ fn run_probe_clock(mut publish: impl FnMut() -> bool) -> io::Result<()> {
     }
     Ok(())
 }
-#[cfg(target_os = "macos")]
-pub(crate) fn schedule_audio_thread() {
-    unsafe extern "C" {
-        fn qos_class_self() -> libc::c_uint;
-        fn pthread_set_qos_class_self_np(class: libc::c_uint, relative: libc::c_int)
-        -> libc::c_int;
-    }
-    // SAFETY: only the calling thread is affected. These threads perform
-    // dedicated PCM work for their lifetime. Preserve a higher inherited QoS.
-    unsafe {
-        let requested = dispatch2::DispatchQoS::UserInitiated.0;
-        if qos_class_self() < requested {
-            let _ = pthread_set_qos_class_self_np(requested, 0);
-        }
-    }
-}
 fn launch(name: &str, run: impl FnOnce(Owner) + Send + 'static) -> Result<Track, &'static str> {
     let slot = Arc::new(Mutex::new(Buffer::default()));
     let owner = Arc::downgrade(&slot);
@@ -173,7 +157,7 @@ fn launch(name: &str, run: impl FnOnce(Owner) + Send + 'static) -> Result<Track,
         .name(name.into())
         .spawn(move || {
             #[cfg(target_os = "macos")]
-            schedule_audio_thread();
+            crate::schedule_media_thread();
             run(owner)
         })
         .map_err(|_| "无法创建共享音频线程")?;
