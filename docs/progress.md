@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Live playlist timing (0.2.184 development preview)
+
+[Source a4fd6de](https://github.com/jihuisoftware/orange-streaming/commit/a4fd6def81c1c8838335f56abd43547b288b353d) · [Operator guide](live-hold-timing.md) · [Windows measurements](evidence/windows-0.2.184-hold-timing.json)
+
+- In **场景轮播**, add or subtract 1, 5, 30 or 60 seconds from the current fixed hold. Restore the reviewed total while time remains. The worker preserves the prepared successor, elapsed time, pause state and card delay. A later round returns to its planned duration. The approved final shutdown hold stays fixed.
+- Two local receivers and the recording agreed on 4, 2 and 3 seconds after two live changes and desk handoff. That measured 100, 50 and 75 frames at 25 fps and 120, 60 and 90 frames at 30 fps. A second run confirmed the same spans. The Windows room also adjusted a paused visit, restored it and completed a separate linked-card list with automatic shutdown.
+- Windows passed 1,172 workspace tests, 14 Node tests and 12 distinct additional cases using the packaged worker. Strict Clippy passed for Windows and both Mac targets. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52668166472) was pending at report time. The unsigned preview is separate from the beta installer. Real device, public platform and native Mac trials remain open.
+
 ## 2026-12-30 · Independent mix loudness (0.2.184 development preview)
 
 [Source 742aa4b](https://github.com/jihuisoftware/orange-streaming/commit/742aa4b90081383f051456169c20cf206c9b03a2) · [Operator guide](mix-loudness.md) · [Windows measurements](evidence/windows-0.2.184-mix-loudness.json)
