@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.184 beta and built-in rooms
+
+[Release source e45d38b](https://github.com/jihuisoftware/orange-streaming/commit/e45d38b3f29c69f11d1ba8fb886a30727755f5ac) · [Regression update 5b8b679](https://github.com/jihuisoftware/orange-streaming/commit/5b8b679c67305719c202f9fb85d06b178f80ce0e) · [Starter rooms and previews](starter-rooms.md) · [Package and playback results](evidence/windows-0.2.184-starter-rooms.json)
+
+- Choose **房间管理 → 从示例新建…** in the independent studio. Compare landscape and portrait before creating a separate room. Pet Street includes four illustrated shots and six draft references. The editable mug presentation includes three scenes, cards and a rundown. The corner zoom rehearsal uses two test layouts. Creating a room leaves output off.
+- Two loopback receivers and a local recording each decoded 1,280 frames for Pet Street and 733 for the product demo. The four prompter visits followed the Pet Street playlist. The product cards appeared and cleared on both layouts. Each publisher stayed on one connection.
+- Windows passed 1,157 default Rust tests, 14 additional worker cases, two read-only MSI checks and 14 Node tests. The first viewer-mute check sampled a newly approved card 120 ms after it started. The revised test checks every frame between expiry and the next approval. Both runs passed after the fixture change. Strict Clippy passed on Windows and both Apple cross-targets. The [hosted run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52659627871) was pending when checked.
+- Verified the unsigned [Windows beta set](windows-beta.md) before and after moving the matched files into `target/portable-0.2.184` and `target/installer`. The MSI guard, 11 file hashes and upgrade family from 0.2.182 passed inspection without installation. Actual installation and rollback, signing, real devices and channels, separate physical nodes and native Mac acceptance remain open.
+
 ## 2026-12-30 · Reusable prompter files and Pet Street tour (0.2.183 development preview)
 
 [Source d95acee](https://github.com/jihuisoftware/orange-streaming/commit/d95aceece5d9ec580eb5ebb90a29b93540633488) · [How to use the tour](prompter.md#present-the-pet-street-tour) · [Companion manuscript](../assets/templates/PetStreet.orange-prompt) · [Playback measurements](evidence/windows-0.2.183-prompter-files.json)

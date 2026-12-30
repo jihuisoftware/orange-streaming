@@ -1,0 +1,638 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "version": "0.2.184",
+  "revision": "e45d38b3f29c69f11d1ba8fb886a30727755f5ac",
+  "test_revision": "5b8b679c67305719c202f9fb85d06b178f80ce0e",
+  "build": "Unsigned Windows x64 beta",
+  "portable": "target/portable-0.2.184",
+  "sha256": {
+    "orange-media-worker.exe": "3b344f4b6be7a70a0ef9bb3192b1b4ea19b17d05c93d9faef3302a096b122978",
+    "orange-avatar-worker.exe": "8dc68afbb157632726d53f8399bcd62222206636db9ff279e3c38ee5c982d8ba",
+    "orange-streaming.exe": "754d8365a5155ca70712028fc646a9fcfadc3a84279b7c21eaa39bdfbe56f831",
+    "orange-team-server.exe": "bfc0d6836f4f859ed768757b27ec80e09ffa42f030c70e868df9c2d1f0c7b882",
+    "portable.json": "b6da4ef8bfa8ad7cc753a6073293f984d5f7106e6930cd6d03a695f24a4d51ee",
+    "studio.md": "4629939e74dae2f6ca430a832db929920f51aff84d294605592b237da2b02106"
+  },
+  "receipt": {
+    "architecture": "windows-x64",
+    "archives": {
+      "OrangeStreaming-0.2.184-x64.msi": {
+        "bytes": 57143296,
+        "sha256": "78128d63bfa53011a8c9840a59110025a4c553c0d7c245ed86a6e1f5e9efec8d"
+      },
+      "OrangeStreaming-Node-0.2.184-x64.zip": {
+        "bytes": 36089358,
+        "sha256": "bd045b60162a5d9bffbe1ed8ae7448748c80ae39a0339116731215652cfc558a"
+      }
+    },
+    "database_schema": 26,
+    "format": "orange-windows-beta/1",
+    "portable_manifest_sha256": "b6da4ef8bfa8ad7cc753a6073293f984d5f7106e6930cd6d03a695f24a4d51ee",
+    "version": "0.2.184"
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52659627871",
+  "scope": "Packaged software and local synthetic programmes only. No system installation, upgrade, device capture, public channel, Pet Street app connection, signing, physical node or native Mac acceptance is claimed.",
+  "method": "Rendered the embedded rooms on both canvases, exercised the chooser and confirmation controls, reopened the new rooms and checked duplicate names, cancellation and stale inputs. The desktop binary contains the five expected assets. The local worker played the two built-in room playlists with their public cards and a separate zoom rehearsal. FFmpeg decoded the two receivers and simultaneous recording. The product exercise checked three background colours, the mug, lower card changes and the return to the base picture. The Pet Street run also checked four linked prompter sections. Both gallery runs left narration off.",
+  "embedded_bytes": {
+    "PetStreet.orange-room": 3599403,
+    "PetStreet.csv": 1272,
+    "PetStreet.orange-prompt": 1042,
+    "room-materials.csv": 382,
+    "ZoomTour.orange-playlist": 1687
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1157,
+      "failed": 0,
+      "ignored": 389,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "node": 14,
+    "documentation_paths": 980,
+    "packaged_cases": 14,
+    "groups": [
+      {
+        "cases": [
+          "shipped_pet_street_room_times_four_cards_after_confirmed_takes"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "built_in_product_tour_confirms_and_seals_three_illustrated_scenes"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "zoom_tour_executes_all_four_corner_moves_after_confirmation"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "prompter_tracks_only_live_takes_and_never_enters_the_programme",
+          "windows_room_prompt_reads_a_local_copy_and_waits_for_the_take"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+          "windows_room_stops_only_the_current_recording_on_deadline",
+          "recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input"
+        ],
+        "passed": 3
+      },
+      {
+        "cases": [
+          "manual_and_moderated_cards_share_the_programme_clock",
+          "muting_a_viewer_retires_exactly_their_live_comment_card",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause"
+        ],
+        "passed": 3
+      },
+      {
+        "cases": [
+          "dual_trial_runs_and_cancels_through_the_desk",
+          "quick_start_records_reports_and_cancels",
+          "reconnect_trial_runs_and_cancels_through_the_desk"
+        ],
+        "passed": 3
+      }
+    ],
+    "installer_checks": {
+      "previous": "0.2.182",
+      "current": "0.2.184",
+      "metadata_and_payload": true,
+      "payload_hashes": 11,
+      "guard_bytes": 140800,
+      "guard_sequence": 1399,
+      "staged_upgrade_family": true,
+      "verified_beta": true,
+      "installed": false
+    },
+    "single_trial": {
+      "passed": true,
+      "recording_ms": 10112,
+      "mean_fps": 25.030450581291134,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  },
+  "street": {
+    "applied_48k": [
+      84480,
+      650880,
+      1313280,
+      1975680
+    ],
+    "audio": {
+      "landscape": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2457600
+      },
+      "portrait": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2457600
+      },
+      "recording": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2457600
+      }
+    },
+    "built_in": true,
+    "confirmation_required": true,
+    "due_48k": [
+      132480,
+      698880,
+      1361280,
+      2023680
+    ],
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 计时结束 · 50160 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 显示 · 42160 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 已安排 · 41160 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 计时结束 · 38360 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 显示 · 28360 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 已安排 · 27360 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 计时结束 · 24560 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 14560 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 13560 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 计时结束 · 10760 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2760 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1760 ms"
+    ],
+    "fps": 25,
+    "guide_sections": 4,
+    "local": {
+      "before_during_after": [
+        [
+          38,
+          528,
+          41
+        ],
+        [
+          2,
+          520,
+          8
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1280,
+      "origin_48k": 0,
+      "portrait": false
+    },
+    "lost": 0,
+    "os": "windows",
+    "product": false,
+    "recording_continued": true,
+    "retries": 0,
+    "room": 2,
+    "spoken": false,
+    "stale_dismiss_rejected": true,
+    "tall": {
+      "before_during_after": [
+        [
+          5,
+          290,
+          3
+        ],
+        [
+          0,
+          285,
+          0
+        ],
+        [
+          0,
+          297,
+          0
+        ],
+        [
+          0,
+          289,
+          0
+        ]
+      ],
+      "frames": 1280,
+      "origin_48k": 0,
+      "portrait": true
+    },
+    "text_redacted": true,
+    "version": "0.2.184",
+    "wide": {
+      "before_during_after": [
+        [
+          38,
+          528,
+          41
+        ],
+        [
+          2,
+          520,
+          8
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1280,
+      "origin_48k": 0,
+      "portrait": false
+    }
+  },
+  "product": {
+    "applied_48k": [
+      90240,
+      560640,
+      1031040
+    ],
+    "audio": {
+      "landscape": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 1408000
+      },
+      "portrait": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 1408000
+      },
+      "recording": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 1408000
+      }
+    },
+    "built_in": true,
+    "confirmation_required": true,
+    "due_48k": [
+      138240,
+      608640,
+      1079040
+    ],
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 计时结束 · 28480 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 显示 · 22480 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 已安排 · 21480 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 计时结束 · 18680 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 12680 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 11680 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 计时结束 · 8880 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2880 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1880 ms"
+    ],
+    "fps": 25,
+    "guide_sections": 0,
+    "local": {
+      "card_pixels_during_and_after": [
+        [
+          1463,
+          0
+        ],
+        [
+          1452,
+          0
+        ],
+        [
+          1462,
+          0
+        ]
+      ],
+      "frames": 733,
+      "origin_48k": 0,
+      "portrait": false
+    },
+    "lost": 0,
+    "os": "windows",
+    "product": true,
+    "recording_continued": true,
+    "retries": 0,
+    "room": 2,
+    "spoken": false,
+    "stale_dismiss_rejected": true,
+    "tall": {
+      "card_pixels_during_and_after": [
+        [
+          1971,
+          0
+        ],
+        [
+          1920,
+          0
+        ],
+        [
+          1970,
+          0
+        ]
+      ],
+      "frames": 733,
+      "origin_48k": 0,
+      "portrait": true
+    },
+    "text_redacted": true,
+    "version": "0.2.184",
+    "wide": {
+      "card_pixels_during_and_after": [
+        [
+          1463,
+          0
+        ],
+        [
+          1452,
+          0
+        ],
+        [
+          1462,
+          0
+        ]
+      ],
+      "frames": 733,
+      "origin_48k": 0,
+      "portrait": false
+    }
+  },
+  "zoom": {
+    "no_destinations": true,
+    "requires_confirmation": true,
+    "sealed": true,
+    "takes": [
+      {
+        "at": 40320,
+        "effect": "cut",
+        "end": 40320,
+        "target": 2
+      },
+      {
+        "at": 136320,
+        "effect": "grow_bottom_left",
+        "end": 174720,
+        "target": 1
+      },
+      {
+        "at": 270720,
+        "effect": "shrink_bottom_left",
+        "end": 309120,
+        "target": 2
+      },
+      {
+        "at": 405120,
+        "effect": "grow_bottom_right",
+        "end": 443520,
+        "target": 1
+      },
+      {
+        "at": 539520,
+        "effect": "shrink_bottom_right",
+        "end": 577920,
+        "target": 2
+      }
+    ],
+    "version": "0.2.184"
+  },
+  "private_guide": {
+    "connections_kept": true,
+    "cut_48k": 92160,
+    "diagnostics_clean": true,
+    "file_round_trip": true,
+    "preview_held": true,
+    "recording": {
+      "after": 47,
+      "before": 48,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    },
+    "tall": {
+      "after": 47,
+      "before": 48,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    },
+    "version": "0.2.184",
+    "wide": {
+      "after": 47,
+      "before": 48,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    }
+  },
+  "record_timer": {
+    "connections_preserved": true,
+    "detached": true,
+    "elapsed_ms": 4009,
+    "end_timer_preserved": true,
+    "local": {
+      "audio_end_ms": 6379,
+      "audio_packets": 299,
+      "frames": 159,
+      "video_end_ms": 6360
+    },
+    "streams": [
+      {
+        "audio_end_ms": 7935,
+        "audio_packets": 372,
+        "frames": 198,
+        "video_end_ms": 7920
+      },
+      {
+        "audio_end_ms": 7935,
+        "audio_packets": 372,
+        "frames": 198,
+        "video_end_ms": 7920
+      }
+    ],
+    "timer_events": [
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "armed",
+            "seconds": 30
+          },
+          "elapsed_ms": 1970,
+          "revision": 1
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "cancelled"
+          },
+          "elapsed_ms": 2006,
+          "revision": 2
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "armed",
+            "seconds": 20
+          },
+          "elapsed_ms": 2008,
+          "revision": 3
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "armed",
+            "seconds": 4
+          },
+          "elapsed_ms": 2361,
+          "revision": 4
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "elapsed"
+          },
+          "elapsed_ms": 6370,
+          "revision": 4
+        }
+      }
+    ],
+    "version": "0.2.184"
+  },
+  "card_timing": {
+    "initial_assertion": "The mute fixture sampled at 4,760 ms and expected a blank picture. The first card had expired at 4,560 ms and the next approved card started at 4,640 ms. All three recordings had a blank interval before the replacement. The updated check examines every frame from expiry to the next approved start, with the right endpoint excluded. The production card renderer was unchanged.",
+    "subsequent_runs": [
+      {
+        "local_mute": false,
+        "expiry_frames": 7,
+        "wide": 406,
+        "tall": 406,
+        "local": 406,
+        "privacy_checked": true,
+        "retries": 0
+      },
+      {
+        "local_mute": true,
+        "expiry_frames": 6,
+        "wide": 406,
+        "tall": 406,
+        "local": 406,
+        "privacy_checked": true,
+        "retries": 0
+      }
+    ]
+  }
+}
