@@ -1,6 +1,7 @@
 //! The output thread consumes every source once per 48 kHz programme block.
 //! Endpoint handles are dropped when the programme stops, even on encoder failure.
 mod clock;
+mod loudness;
 mod memory;
 mod mutes;
 mod silence;
@@ -46,6 +47,7 @@ pub struct Sources<'a> {
     frame: Option<(u64, Levels, bool)>,
     input_gate: Option<u64>,
     router: Router,
+    loudness: loudness::Log,
 }
 impl Mixer {
     pub fn new(config: Option<&Mix>) -> Self {
@@ -100,6 +102,7 @@ impl Mixer {
             frame: None,
             input_gate: None,
             router: Router::default(),
+            loudness: loudness::Log::new(self.history.clone()),
         }
     }
     pub fn set(&self, expected: u64, levels: Levels) -> Result<u64, &'static str> {
@@ -285,6 +288,7 @@ impl Sources<'_> {
                 bus.meter.programme = std::mem::take(&mut bus.meter.presenter);
             }
         }
+        self.loudness.observe(&out);
         self.last = levels;
         let mic_status = status(&self.mic, sample, &mut self.mic_clock);
         let system_status = status(&self.system, sample, &mut self.system_clock);

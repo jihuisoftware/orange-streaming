@@ -115,6 +115,7 @@ impl<const N: usize> Outputs<N> {
 #[derive(Default)]
 struct Bus {
     mixer: SceneMix,
+    loudness: super::loudness::Analyzer,
     last: Option<Channels>,
     media_skip: usize,
     mic_skip: usize,
@@ -178,9 +179,10 @@ impl Bus {
         system
             .clock
             .mask(&mut desktop, &mut self.system_skip, system.consumed);
-        let (pcm, meter) =
+        let (pcm, mut meter) =
             self.mixer
                 .render_bus(l, &source, role.unwrap_or(&[0; N]), &microphone, &desktop);
+        meter.loudness = Some(self.loudness.push(&pcm));
         let role_enabled = if role.is_some() {
             !l.mute_all && l.presenter.gain() > 0
         } else {
@@ -201,6 +203,12 @@ pub struct Router {
     monitor: Bus,
 }
 impl Router {
+    /// Rehearsal only. Leave delays, gain envelopes and sends intact.
+    pub fn reset_loudness(&mut self) {
+        for bus in [&mut self.stream, &mut self.recording, &mut self.monitor] {
+            bus.loudness = Default::default();
+        }
+    }
     pub fn mix<const N: usize>(
         &mut self,
         levels: Levels,

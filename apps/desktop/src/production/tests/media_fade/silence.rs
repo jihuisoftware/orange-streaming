@@ -22,6 +22,42 @@ fn route(p: &Panel, s: &Value, stream: bool, record: bool, mute: bool) -> Value 
     wait(active(p), |s| s["mix"]["applied_version"] == expected + 1)
 }
 
+fn loudness(s: &Value, bus: &str) -> orange_program::mix::loudness::Reading {
+    serde_json::from_value(s["mix"]["outputs"][bus]["loudness"].clone()).unwrap()
+}
+
+// Compare the independently decoded AAC to the worker's pre-encode mix.
+// Packet padding and the first stream keyframe can move a gating block.
+fn decoded_lufs(file: &Path) -> f64 {
+    let output =
+        Command::new(path("FFMPEG_BIN").join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
+            .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+            .arg(file)
+            .args([
+                "-vn",
+                "-af",
+                "ebur128=metadata=1,ametadata=print:key=lavfi.r128.I:file=-",
+                "-f",
+                "null",
+                "-",
+            ])
+            .output()
+            .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("lavfi.r128.I="))
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
 fn verify(file: &Path, origin: u64, private: bool, markers: [u64; 3]) -> Value {
     measure_file(file, |pcm| {
         let peak = |start: u64| {
@@ -93,6 +129,13 @@ fn sustained_silence_is_scoped_to_each_bus_and_logged_without_a_desk() {
         let alert = wait(active(&p), |s| watch(s)["stream"]["phase"] == "alert");
         assert_eq!(alert["session_id"], session);
         assert_eq!(watch(&alert)["recording"]["phase"], "audible");
+        let private = loudness(&alert, "recording");
+        let public = loudness(&alert, "stream");
+        assert_eq!(private.tenths, public.tenths);
+        assert!(private.tenths >= loudness(&before, "recording").tenths + 30);
+        assert_eq!(public.momentary, None);
+        assert!(private.momentary.is_some() && private.short.is_some());
+        assert!(public.integrated.is_some());
         assert!(crate::production::dashboard::headline(&alert).1);
         click(&mut p, &mut desk, "知道了 · 推流");
         let ack = wait(active(&p), |s| {
@@ -107,6 +150,8 @@ fn sustained_silence_is_scoped_to_each_bus_and_logged_without_a_desk() {
         let second = split["mix"]["applied_sample"].as_u64().unwrap();
         let warning = wait(active(&p), |s| watch(s)["recording"]["phase"] == "alert");
         assert_eq!(watch(&warning)["stream"]["phase"], "audible");
+        assert!(loudness(&warning, "stream").momentary.is_some());
+        assert_eq!(loudness(&warning, "recording").momentary, None);
         assert!(
             active(&p)
                 .fixture_command(json!({"command":"silence_watch","edit":{
@@ -123,6 +168,9 @@ fn sustained_silence_is_scoped_to_each_bus_and_logged_without_a_desk() {
         });
         for key in ["stream", "recording"] {
             assert_eq!(watch(&done)[key]["phase"], "muted");
+            let r = loudness(&done, key);
+            assert_eq!((r.momentary, r.short), (None, None));
+            assert!(r.integrated.is_some() && r.max_short.is_some());
             assert_eq!(watch(&done)[key]["incidents"], 1);
         }
         for i in 0..2 {
@@ -153,6 +201,34 @@ fn sustained_silence_is_scoped_to_each_bus_and_logged_without_a_desk() {
         orange_sessions::export(&background::root(), 1, session, &mut log).unwrap();
         let text = std::str::from_utf8(&log).unwrap();
         assert!(!text.contains("studio-check"));
+        let reports = text
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .filter_map(|row| row.get("mix_loudness").cloned())
+            .map(|v| serde_json::from_value::<orange_program::mix::loudness::Report>(v).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(reports.len(), 1);
+        let report = reports[0];
+        assert!(report.valid() && report.finished);
+        assert!(report.stream.tenths >= loudness(&done, "stream").tenths);
+        let decoded = [
+            decoded_lufs(&dir.join("wide.flv")),
+            decoded_lufs(&dir.join("tall.flv")),
+            decoded_lufs(&files[0]),
+        ];
+        for (v, r) in decoded
+            .into_iter()
+            .zip([report.stream, report.stream, report.recording])
+        {
+            assert!(
+                (v - f64::from(r.integrated.unwrap()) / 10.).abs() < 0.7,
+                "{decoded:?} {report:?}"
+            );
+        }
+        eprintln!(
+            "Loudness evidence {}",
+            json!({"fps":rate.fps(),"report":report,"decoded":decoded,"during_detach":{"stream":public,"recording":private}})
+        );
         let events: Vec<Notice> = text
             .lines()
             .map(|l| serde_json::from_str::<Value>(l).unwrap())

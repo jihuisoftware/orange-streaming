@@ -10,6 +10,7 @@ mod ducking;
 mod history;
 #[cfg(any(windows, target_os = "macos"))]
 mod listening;
+mod loudness;
 #[cfg(windows)]
 mod microphone;
 #[cfg(any(windows, target_os = "macos"))]

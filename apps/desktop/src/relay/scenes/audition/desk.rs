@@ -508,6 +508,12 @@ impl Desk {
                         }
                     });
                 }
+                if crate::loudness::panel(ui, self.meters.map(|m| m.loudness), true) {
+                    self.router.reset_loudness();
+                    for meter in &mut self.meters {
+                        meter.loudness = None;
+                    }
+                }
                 ui.horizontal_wrapped(|ui| {
                     if self.trial.running {
                         if ui.button("结束并保留试录").clicked() {
@@ -589,6 +595,27 @@ mod tests {
         assert_eq!(d.meters[2].mic_compression_db10, 0);
         assert_eq!(d.trial.gaps, 0);
     }
+    #[test]
+    fn rehearsal_loudness_tracks_the_routed_pcm_and_reset_keeps_the_trial() {
+        let mut d = rig();
+        d.trial.start(0);
+        d.levels.routes.recording.system = false;
+        for tick in 0..75 {
+            d.mix(tick, &[[0; SAMPLES]; 3]);
+        }
+        let [stream, recording, monitor] = d.meters.map(|m| m.loudness.unwrap());
+        assert_eq!(stream.tenths, 30);
+        assert!(stream.short.unwrap() > recording.short.unwrap());
+        assert_eq!(monitor.short, None);
+        assert_eq!(monitor.integrated, None);
+        d.router.reset_loudness();
+        let next = d.mix(75, &[[0; SAMPLES]; 3]);
+        assert_eq!(next.recording.meter.loudness.unwrap().tenths, 0);
+        assert!(next.recording.meter.output > 4000);
+        assert_eq!(d.trial.pcm.len(), 76 * SAMPLES);
+        assert_eq!(d.trial.gaps, 0);
+    }
+
     #[test]
     fn only_explicit_monitor_routes_and_disconnect_is_terminal() {
         let mut d = rig();

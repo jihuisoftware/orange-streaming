@@ -762,6 +762,15 @@ impl History {
                         } else {
                             ui.weak("画面提醒记录不可读");
                         }
+                    } else if kind == "mix_loudness" {
+                        if let Ok(report) =
+                            serde_json::from_str::<orange_program::mix::loudness::Report>(detail)
+                            && report.valid()
+                        {
+                            ui.label(report.description());
+                        } else {
+                            ui.weak("混音响度记录不可读");
+                        }
                     } else if kind == "silence_watch" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::mix::silence::Event>(detail)
@@ -918,6 +927,7 @@ fn label(value: &str) -> &str {
         "placement" => "现场布局",
         "layer_mix" => "现场图层",
         "picture_watch" => "画面提醒",
+        "mix_loudness" => "混音响度",
         "silence_watch" => "无声提醒",
         "mix_memory" => "混音记忆",
         "input_mute" => "输入静音锁",

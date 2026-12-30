@@ -334,6 +334,8 @@
 
 **0.2.176** · [Switch recording folders at a keyframe](recording-relocation.md) during local recording and simultaneous streaming. The same run retains its audio, canvas, container, reserve and rolling policy. The writer can keep recording to the original directory if the new one fails its initial write.
 
+**Development preview** · [Mix loudness](mix-loudness.md) follows the stream, recorder and monitor independently. Rehearsal can reset measurements without interrupting the trial. The live worker continues through desk handoff and records minute and closing readings.
+
 **0.2.177** · [Speech compression](speech-compression.md) controls microphone and presenter dynamics independently on the 48 kHz programme clock. Each stream, recording and monitor mix uses only its own routed signal to compute gain reduction.
 
 **0.2.178** · [Watch platform status](platform-watch.md) at a one, three or five minute interval for a connected YouTube video or Twitch channel. The desk tracks status changes per destination and stops polling after an output connection change, revoked access or an ended broadcast.

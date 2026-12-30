@@ -226,6 +226,7 @@ impl Panel {
                         }
                     }
                 });
+                crate::loudness::live(ui, &s.mix["outputs"]);
                 if levels.routes.stream != levels.routes.recording
                     || levels.routes.monitor != levels.routes.stream
                 {
@@ -504,6 +505,7 @@ mod tests {
                 (frame, op)
             })
         };
+        assert!(press(&before, "节目混音响度 · LUFS").is_none());
         assert!(press(&before, "无声提醒").is_none());
         let Some(Action::SilenceWatch(edit)) = press(&before, "3 秒") else {
             panic!("missing watch edit")
@@ -534,6 +536,9 @@ mod tests {
         let alert = run.wait(|s| {
             s.recording["state"] == "paused" && s.mix["silence_watch"]["stream"]["phase"] == "alert"
         });
+        let paused = &alert.mix["outputs"]["recording"]["loudness"];
+        assert!(paused["tenths"].as_u64().unwrap() >= 30);
+        assert!(paused["integrated"].is_null());
         assert_eq!(alert.mix["silence_watch"]["recording"]["phase"], "inactive");
         assert_eq!(alert.mix["silence_watch"]["recording"]["incidents"], 0);
         let Some(Action::SilenceWatch(ack)) = press(&alert, "知道了 · 推流") else {
@@ -578,6 +583,15 @@ mod tests {
         let record =
             orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
         run.1.clear();
+        let reports = record
+            .events
+            .iter()
+            .filter(|(_, _, kind, _)| kind == "mix_loudness")
+            .collect::<Vec<_>>();
+        assert_eq!(reports.len(), 1);
+        let report: orange_program::mix::loudness::Report =
+            serde_json::from_str(&reports[0].3).unwrap();
+        assert!(report.valid() && report.finished && report.recording.integrated.is_none());
         assert_eq!(record.recordings.len(), 2);
         assert!(record.recordings.iter().all(|r| r.complete));
         let events = record

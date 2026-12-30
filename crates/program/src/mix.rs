@@ -7,6 +7,7 @@ pub use compression::Compressor;
 use compression::Envelope;
 mod ducking;
 pub mod input_mute;
+pub mod loudness;
 pub mod media_fade;
 pub mod memory;
 pub mod silence;
@@ -95,6 +96,8 @@ impl Mix {
 }
 #[derive(Default, Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Meter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<loudness::Reading>,
     #[serde(default)]
     pub mic_reduction_percent: u8,
     #[serde(default)]

@@ -40,6 +40,10 @@ Open [批量换图…](image-replacement.md), choose the affected layers and sli
 
 [Multi-layer arrangement](layer-arrangement.md) uses the current canvas and the selected start or keyframe. A temporary selection can span text, images, avatars, video and capture layers. Applying saves ordinary bounds and leaves layer order, masks, audio, timing and the other layout intact. A separate take is required to put the edit on air.
 
+## Compare speech and clip levels
+
+Use [three independent loudness readings](mix-loudness.md) to rehearse different stream and recording sends. Check short-term levels across a scene change and review the cumulative estimates in session history.
+
 ## Diagnose a black or still picture
 
 Check [source content](native-capture.md#check-an-input-under-the-overlays) before a take. Compare new frame counts with changes in the underlying picture. Hold a black test window under a visible overlay, restore its colour and check the longest near-black interval in session history.

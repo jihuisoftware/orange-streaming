@@ -12,6 +12,10 @@ Windows 选择「独立场景制作 → 调音台」，分别点击「测试音 
 4. 试录使用 25 fps 的预览时钟，每个声音块为 40 毫秒。重复重绘不会重复写入声音。编辑器卡顿或暂停刷新造成时钟跳变时，超出追赶上限的空档补静音，并显示补入的块数。正式长录请使用「录制与推流」或 Windows 直播中控。
 5. 增减输入或切换场景会停止本次试录，已取得的部分可继续另存。切换场景还会断开预览输入。收起调音台不会断开设备。点击「断开预览音频」结束预览设备输入和试听。音频设备选择、演练设置与试录均不写入场景包或房间。
 
+## Compare output levels
+
+Open [mix loudness](mix-loudness.md) to compare the last 400 ms, the last three seconds and the gated estimate for each output. You can start a new rehearsal measurement without interrupting a trial recording.
+
 ## Watch for silence
 
 [Watch the stream and recording mixes](silence-watch.md) independently. The media worker checks final peaks on the programme clock. Thresholds apply only to this session and survive detaching the desk. They do not change sends, gain or listening devices.

@@ -445,6 +445,13 @@ impl Entry {
                 return None;
             }
             Some(("picture_watch".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("mix_loudness") {
+            let report: orange_program::mix::loudness::Report =
+                serde_json::from_value(value.clone()).ok()?;
+            if !report.valid() {
+                return None;
+            }
+            Some(("mix_loudness".into(), serde_json::to_string(&report).ok()?))
         } else if let Some(value) = v.get("silence_event") {
             let event: orange_program::mix::silence::Event =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1622,6 +1629,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["picture_watch"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "画面提醒记录不可读".into();
+            }
+        } else if kind == "mix_loudness" {
+            if let Ok(report) =
+                serde_json::from_str::<orange_program::mix::loudness::Report>(&detail)
+                && report.valid()
+            {
+                row["detail"] = report.description().into();
+                row["mix_loudness"] = serde_json::to_value(report)?;
+            } else {
+                row["detail"] = "混音响度记录不可读".into();
             }
         } else if kind == "silence_watch" {
             if let Ok(event) = serde_json::from_str::<orange_program::mix::silence::Event>(&detail)

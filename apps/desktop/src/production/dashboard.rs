@@ -355,6 +355,7 @@ pub(super) fn sound(ui: &mut egui::Ui, s: &Value) {
             }
         }
     });
+    crate::loudness::live(ui, outputs);
     if s["history"]["online"] == false {
         ui.colored_label(
             ui.visuals().warn_fg_color,
