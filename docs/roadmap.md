@@ -496,6 +496,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 ### 5. 平台互动与团队播出
 
+**Development preview** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.
+
 **Development preview** · [Saved room verification](booking-checks.md#verify-a-saved-rooms-packages) lets the operator check the complete primary, backup and actor packages before booking. It can detect a same-length substitution that the quick scheduling check cannot.
 
 - 维护[平台能力矩阵](../packaging/windows/platforms.md)，分别记录推流、开播确认、观看、评论权限和实测日期。优先用已获授权的平台完成真实试播。

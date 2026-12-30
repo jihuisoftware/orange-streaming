@@ -11,7 +11,7 @@ use orange_program::{
 use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
 
-async fn publish(
+pub(super) async fn publish(
     client: &Client,
     url: &str,
     key: &str,
@@ -36,7 +36,7 @@ async fn publish(
     (digest, n)
 }
 
-async fn check(c: &Client, path: &str, key: &str, request: Selection) -> Report {
+pub(super) async fn check(c: &Client, path: &str, key: &str, request: Selection) -> Report {
     let response = c
         .post(path)
         .bearer_auth(key)
@@ -47,14 +47,14 @@ async fn check(c: &Client, path: &str, key: &str, request: Selection) -> Report 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()["cache-control"], "no-store");
     let body = response.text().await.unwrap();
-    assert!(!body.contains("private") && !body.contains(key) && body.len() < 512);
+    assert!(!body.contains("private") && !body.contains(key) && body.len() < 1024);
     let r: Report = serde_json::from_str(&body).unwrap();
     assert_eq!(r.selection, request);
     assert!(r.checked_at > 0);
     r
 }
 
-async fn fingerprint(db: &tokio_postgres::Client) -> String {
+pub(super) async fn fingerprint(db: &tokio_postgres::Client) -> String {
     db.query_one(
         "SELECT jsonb_build_array(
         (SELECT count(*) FROM os_schedules),(SELECT count(*) FROM os_events),
@@ -100,6 +100,7 @@ pub(super) async fn verify(dsn: &str) {
         team,
         room,
         revision: 1,
+        booking: None,
     };
     assert_eq!(
         call(c, &endpoint, key, json!(selection)).await.0,

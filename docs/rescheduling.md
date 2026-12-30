@@ -11,6 +11,10 @@ Open **团队工作台**, select a room and choose **查看或刷新开停播排
 - **查看同批次** on any [daily or weekly occurrence](booking-series.md) retrieves the original batch in its original order. The list includes cancelled and rescheduled entries. The service groups shows by team, room, creator and original submission. The client receives the occurrence number and never needs the original request key.
 - **返回常用排期** restores the default view, which prioritizes upcoming and active shows and displays up to 200 entries.
 
+## Verify an upcoming occurrence
+
+Choose [复查待播场次](booking-checks.md#recheck-a-queued-show) on a queued row before its first worker claim. This reads the frozen programme and reports current worker availability. Rescheduling invalidates the old result even if the occurrence later returns to the same time.
+
 ## Change one start time
 
 An operator or administrator can select **调整开播时间…** on a future booking with no prior execution attempts. Enter a new start in local time. Review the show ID, start, end and offsets, then click **确认本场改期**. Choose **放弃改期** to leave the schedule unchanged. A missing or ambiguous local time requires a different choice.

@@ -440,3 +440,52 @@ pub(super) async fn inspect_source(
         source,
     ))
 }
+
+// Reuse the same capability test as admission and transfer. Read here
+// after package verification, which can outlast a worker heartbeat.
+pub(crate) async fn booked_readiness(
+    tx: &Transaction<'_>,
+    team: i64,
+    room: i64,
+    id: i64,
+) -> Api<orange_program::team::package_check::Readiness> {
+    let row=tx.query_opt(
+        "SELECT s.team,s.room,s.route,s.asset_digest,s.default_actor_digest,s.scene_digest,s.preferred_model,
+        v.required_voice,coalesce(p.needs_capture,false) AS needs_capture,
+        (btrim(coalesce(s.draft->>'opening',''))<>'' OR coalesce(jsonb_array_length(s.draft #> '{rundown,items}'),0)>0) AS speech
+        FROM os_schedules s
+        LEFT JOIN os_scenes p ON p.team=s.team AND p.digest=s.scene_digest
+        LEFT JOIN os_show_voices v ON v.id=s.id
+        WHERE s.team=$1 AND s.room=$2 AND s.id=$3",
+        &[&team,&room,&id]).await.map_err(|_|DB)?.ok_or(StatusCode::NOT_FOUND)?;
+    let req = frozen_requirements(&row, row.get("speech"));
+    let checked_at = clock(tx).await?;
+    let mut nodes = std::collections::BTreeSet::new();
+    let mut ready_workers = 0;
+    let mut with_model = req.model.map(|_| 0usize);
+    let mut obstacles = Vec::new();
+    for candidate in candidates(tx, &req, checked_at).await.map_err(|_| DB)? {
+        let w = candidate.worker;
+        if w.obstacles.is_empty() {
+            ready_workers += 1;
+            nodes.insert(w.node);
+            if let Some(count) = &mut with_model
+                && w.model == Some(ModelState::Present)
+            {
+                *count += 1;
+            }
+        }
+        for reason in w.obstacles {
+            if !obstacles.contains(&reason) {
+                obstacles.push(reason);
+            }
+        }
+    }
+    Ok(orange_program::team::package_check::Readiness {
+        checked_at,
+        ready_workers,
+        ready_nodes: nodes.len(),
+        with_model,
+        obstacles,
+    })
+}

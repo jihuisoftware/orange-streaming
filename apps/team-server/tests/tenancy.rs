@@ -7,6 +7,8 @@ mod maintenance;
 mod packages;
 #[path = "tenancy/preflight.rs"]
 mod preflight;
+#[path = "tenancy/queued_check.rs"]
+mod queued_check;
 #[path = "tenancy/scheduling.rs"]
 mod scheduling;
 #[path = "tenancy/shortlist.rs"]
@@ -212,7 +214,14 @@ async fn postgres_saved_package_check_is_read_only_and_scoped() {
     isolated_database(Exercise::Packages).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "isolated PostgreSQL, packaged team service, optional desktop"]
+async fn postgres_queued_check_uses_frozen_packages_and_current_nodes() {
+    isolated_database(Exercise::QueuedCheck).await;
+}
+
 enum Exercise {
+    QueuedCheck,
     Packages,
     Maintenance,
     Database,
@@ -308,6 +317,10 @@ async fn isolated_database(exercise: Exercise) {
     assert!(psql.wait().unwrap().success());
     run(tool("createdb", "orange", &pw).args(["-O", "studio", "orange_live"]));
     let dsn = format!("postgresql://studio:{app_pw}@127.0.0.1:{port}/orange_live?sslmode=disable");
+    if matches!(exercise, Exercise::QueuedCheck) {
+        queued_check::verify(&dsn).await;
+        return;
+    }
     if matches!(exercise, Exercise::Packages) {
         packages::verify(&dsn).await;
         return;

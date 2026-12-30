@@ -1,4 +1,4 @@
-mod check;
+pub(super) mod check;
 mod maintenance;
 mod relocate;
 mod repeat;
@@ -46,6 +46,7 @@ pub struct Editor {
     start: String,
     minutes: u32,
     check: check::Panel,
+    booked: super::integrity::Booked,
     repeat: repeat::Panel,
     pub(super) last_series: Option<series::Receipt>,
     edited: bool,
@@ -74,6 +75,7 @@ impl Default for Editor {
                 .to_string(),
             minutes: 30,
             check: Default::default(),
+            booked: Default::default(),
             repeat: Default::default(),
             last_series: None,
             edited: false,
@@ -86,6 +88,9 @@ impl Default for Editor {
     }
 }
 impl Editor {
+    pub(super) fn check_access(&mut self, workspace: &Workspace) -> bool {
+        self.booked.reconcile(workspace, self.calendar.as_ref())
+    }
     pub fn default_actor(&self, room: i64) -> Option<&str> {
         self.calendar
             .as_ref()
@@ -589,6 +594,11 @@ impl Editor {
                     local_time(s.starts),
                     local_time(s.ends)
                 ));
+                if role != Role::Viewer {
+                    ui.push_id(("check-booking", s.id), |ui| {
+                        self.booked.row(ui, s, base, token)
+                    });
+                }
                 if let Some(op) = self.timing.row(ui, s, role) {
                     action = Some(op);
                 }

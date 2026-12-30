@@ -36,9 +36,20 @@ After selecting **a saved room** as an operator or administrator, choose **校�
 
 The server opens a read-only database snapshot. It checks scene chunk numbers, individual lengths and the SHA-256 digest over the entire ordered stream. A scene page holds at most four 1 MiB parts. PostgreSQL hashes the stored actor bundle directly. The result distinguishes missing data, changed contents and invalid version metadata. No asset bytes, filenames, model tags, routes or endpoints enter the response.
 
-The authenticated `POST /v1/team/package-check` endpoint accepts only team ID, room ID and revision. It resolves each package from that room. The membership lock is released before scanning. A fresh transaction rechecks the operator and room after every 32 full scene chunks and before returning the report. At most two scans run per service process, each with a 15-minute time limit. A proxy may need the new route and a suitable timeout. Use matching service and desktop builds.
+For a saved room, the authenticated `POST /v1/team/package-check` endpoint accepts team ID, room ID and revision. It resolves each package from that room. The membership lock is released before scanning. A fresh transaction rechecks the operator and room after every 32 full scene chunks and before returning the report. At most two scans run per service process, each with a 15-minute time limit. A proxy may need the new route and a suitable timeout. Use matching service and desktop builds.
 
-A scan reads the current selection without changing a booking, starting a node or reserving capacity. It cannot verify the route's default actor on a node, physical device access, decoding or playback. Check an older frozen booking separately. The quick scheduling check and the worker's own integrity checks still apply.
+A scan reads the current selection without changing a booking, starting a node or reserving capacity. It cannot verify the route's default actor on a node, physical device access, decoding or playback. Use the [queued show check](#recheck-a-queued-show) for a previously booked version. The quick scheduling check and the worker's own integrity checks still apply.
+
+## Recheck a queued show
+
+Use **团队工作台 → 查看或刷新开停播排期** as an operator or administrator. Locate the exact occurrence and choose **复查待播场次 #…**. The button is available before the first worker claim. Use it after an editor changes the room, a server is restored, or a worker goes offline.
+
+- The package scan follows the primary scene, silent backup and team actor frozen at booking. A newer room draft does not replace them. A show using a route's default actor has no team actor package to scan. The desk still checks which execution processes advertise that actor version.
+- After scanning, the service checks fresh heartbeats, drain status, free slots, running processes, scene protocol, capture grants, voice and preferred model for that booking. A worker must meet the requirements itself. Two matching processes on one node count as one node. A model preference is reported separately and does not veto an otherwise eligible process.
+- An unavailable voice or an occupied process can leave a booking with no matching worker. Review the reasons alongside the package results. If the room now uses different assets, a successful room check cannot clear an error in a frozen show. Fix the stored version or make a separate booking decision. The scan changes no bookings, leases or charges.
+- The storage and worker timestamps refer to separate observations. Recheck after changes. The desk flags worker readings after 15 seconds. No current worker count guarantees availability at the future start time, valid platform credentials or functioning equipment.
+
+The optional `booking` object contains `id`, `route`, `time_revision`, `starts` and `ends`. Use the booking's room revision in the outer request. The service checks the role and exact queued occurrence again before replying. Cancellation, claim or rescheduling invalidates an outstanding result, including a move away and back to the original time. Older saved-room requests continue to work unchanged. Use matching builds for this check.
 
 ### Reproduce locally
 
@@ -46,11 +57,11 @@ Use a disposable PostgreSQL cluster and a matching packaged service. The fixture
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.185-package-check/orange-team-server.exe).Path
-cargo test --workspace --locked --test tenancy -- postgres_saved_package_check_is_read_only_and_scoped --exact --ignored --test-threads=1 --nocapture
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.185-booking-check/orange-team-server.exe).Path
+cargo test --workspace --locked --test tenancy -- postgres_saved_package_check_is_read_only_and_scoped postgres_queued_check_uses_frozen_packages_and_current_nodes --exact --ignored --test-threads=1 --nocapture
 ```
 
-To include an operator click through the desktop, set `ORANGE_TEST_PACKAGE_DESK` to the matching compiled `orange_streaming` test executable. The fixture verifies all three selected versions, changes bytes without changing package length, removes and renumbers chunks, and downgrades the member while a scan is waiting for its first page.
+To include an operator click through the desktop, set `ORANGE_TEST_PACKAGE_DESK` to the matching compiled `orange_streaming` test executable. The fixture verifies all three selected versions, changes bytes without changing package length, removes and renumbers chunks, and downgrades the member while a scan is waiting for its first page. The queued case adds a real booking, changes the draft, simulates two workers on one host, tests a missing voice, reschedules twice and cancels while a scan waits for package data.
 
 ## Node configuration and upgrade
 

@@ -698,6 +698,7 @@ impl Panel {
         ));
         if self.alerts.show(ui, s, &self.base, self.token.trim())
             || self.wall.show(ui, s, &self.base, self.token.trim())
+            || self.schedule.check_access(s)
         {
             self.clear();
             self.status = "成员权限或连接已变化，请重新连接团队。".into();

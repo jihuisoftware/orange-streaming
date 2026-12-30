@@ -38,7 +38,7 @@ pub(super) fn issue(i: Issue) -> &'static str {
         Issue::Budget => "预计预留将超过预算，当前策略不允许提交。",
     }
 }
-pub(super) fn reason(o: Obstacle) -> &'static str {
+pub(in crate::team) fn reason(o: Obstacle) -> &'static str {
     match o {
         Obstacle::Offline => "离线",
         Obstacle::Draining => "维护中",
