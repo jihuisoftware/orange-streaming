@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Windows 0.2.186 beta and AAC timing
+
+[Source b4236f6](https://github.com/jihuisoftware/orange-streaming/commit/b4236f6cc8cd45a2c86ba9e0a754fe4b77fd4e59) · [Windows guide](windows-beta.md) · [Package hashes and measurements](evidence/windows-0.2.186-beta-and-aac.json)
+
+- The unsigned x64 beta combines [four live shots](layout-memories.md), [linked movement and fading](live-placement.md#move-and-fade-on-the-same-frame) and [saved and queued package checks](booking-checks.md). The portable folder, desktop MSI, node ZIP and receipt passed verification at their final paths. Both MSI tests passed without installation, including all 11 payload hashes and upgrade codes from 0.2.185. The service retains database schema 26.
+- Windows passed 1,188 workspace tests with 407 ignored by default, 12 additional cases and 15 native reporting tests. Strict Clippy passed on Windows and for both Mac cross-targets. Two local receivers and a clean recording yielded 609 decoded frames for layout recalls at 25 and 30 fps. Separate tests covered all three presenter types, recording restart, upstream relay shutdown and two PostgreSQL package checks.
+- The Windows recording review marked the flash and tone at the same millisecond. Independent decoding found a two-sample difference at 48 kHz. The separate FFmpeg AAC-LC probe measured 1,024 samples of delay and zero after correction. Neither result verifies Core Audio.
+- The [earlier native build](https://github.com/jihuisoftware/orange-streaming/actions/runs/52674637808) reported an Apple silicon failure at the 8 ms alignment check. Intel app and storage steps also failed, with no specific source line confirmed for Intel at report time. The [Mac worker](parallel-encoding.md#apple-encoder-timing) now measures two synthetic markers before opening its live encoder. The 8 ms limit is unchanged. The [new native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52686382191) was pending at this check. Both native retests, installation and rollback, production signing, real devices and platforms, endurance and cross-system migration remain open.
+
 ## 2026-12-30 · Four live layout memories (0.2.185 development preview)
 
 [Source 1bc7f7f](https://github.com/jihuisoftware/orange-streaming/commit/1bc7f7f8d83330fdc49e3c2a3f191def9dd073a4) · [Operator guide](layout-memories.md) · [Windows results](evidence/windows-0.2.185-layout-memory.json)
