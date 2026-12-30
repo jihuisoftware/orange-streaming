@@ -1,0 +1,639 @@
+{
+  "schema": 1,
+  "version": "0.2.183",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "3afc8f5110a93e368480540926b9897c3ee2ed69",
+  "portable": "target/portable-0.2.183-questions",
+  "build": "Repeated questions development preview",
+  "sha256": {
+    "orange-media-worker.exe": "4db3c4192cb419f1f3ec191d032acca561a9cb54af276878a9d15941865aef08",
+    "orange-avatar-worker.exe": "7e57c773b4ee78d4be5e464fafac536e1d6c9f511b36bfaf72022868245209ac",
+    "orange-streaming.exe": "09c5f8ab2d8d6b4b7cf67a71f104c92766d0788be4eff07dda3fd25db23c95ed",
+    "orange-team-server.exe": "84a2b975e231e292ab3ef2cb11e8fd5c7b128f99a88a2ecb769eb5b09bddacfb",
+    "portable.json": "45ac390b42be71363e5e7e4c5527f5def1b28902568f29c7bdaf06898b4c0a68",
+    "studio.md": "c05ee15036bdf35ac0dd8a54a9f0e8e5fe7f77b34e071c13dbe4bc4d4e4a3a79"
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52652090377",
+  "scope": "Synthetic comments, local RTMP receivers, recording and a disposable PostgreSQL cluster only. Live provider accounts, physical devices, long sessions and native Mac acceptance remain unverified.",
+  "method": "The desktop tests drove the group switch and opened original messages, checked filters, muting and expiry, and paged across 160 original comments. In each dual-output run the operator selected one original from a group containing two accounts. Both publishers and a simultaneous recording were decoded and sampled with FFmpeg. A single-source removal or mute left the other source independent. A temporary PostgreSQL 17.12 cluster loaded a previous schema through the 0.2.177 service, then used the current packaged service for synthetic collector events, concurrent operators, tenant isolation, restart and a capacity test.",
+  "regressions": {
+    "rust": {
+      "bins": 36,
+      "passed": 1138,
+      "failed": 0,
+      "ignored": 386,
+      "threads": 2
+    },
+    "additional": 9,
+    "groups": [
+      {
+        "tests": [
+          "manual_and_moderated_cards_share_the_programme_clock",
+          "muting_a_viewer_retires_exactly_their_live_comment_card",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause"
+        ],
+        "passed": 3
+      },
+      {
+        "tests": [
+          "room_graphics_recording_only_product_lease_and_simulated_poll",
+          "room_graphics_two_feeds_moderation_and_poll",
+          "room_comments_only_second_destination_without_a_presenter"
+        ],
+        "passed": 3
+      },
+      {
+        "tests": [
+          "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts"
+        ],
+        "passed": 1
+      },
+      {
+        "tests": [
+          "refresh_limit_cursor_loss_and_revocation"
+        ],
+        "passed": 1
+      },
+      {
+        "tests": [
+          "postgres_shortlist_upgrade_concurrency_and_moderation"
+        ],
+        "passed": 1
+      }
+    ],
+    "format_checked": true,
+    "node": 14,
+    "documentation_paths": 296,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ]
+  },
+  "grouped_cards": [
+    {
+      "cleared_on_cover": true,
+      "controller_expired": true,
+      "events": 8,
+      "fps": 25,
+      "grouped_accounts": 2,
+      "grouped_original_selected": true,
+      "local_mute": false,
+      "lost": 0,
+      "model": false,
+      "os": "windows",
+      "privacy_checked": true,
+      "recording": {
+        "frames": 403,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            147,
+            47
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            82,
+            48
+          ]
+        ]
+      },
+      "retries": 0,
+      "role": false,
+      "shortlist_scoped": true,
+      "starts_48k": [
+        78720,
+        238080,
+        445440,
+        556800
+      ],
+      "tall": {
+        "frames": 403,
+        "origin_sample": 0,
+        "portrait": true,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            153,
+            46
+          ],
+          [
+            140,
+            66
+          ],
+          [
+            156,
+            45
+          ],
+          [
+            72,
+            67
+          ]
+        ]
+      },
+      "version": "0.2.183",
+      "wide": {
+        "frames": 403,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            147,
+            47
+          ],
+          [
+            176,
+            24
+          ],
+          [
+            82,
+            48
+          ]
+        ]
+      },
+      "withdrawal_scoped": true
+    },
+    {
+      "cleared_on_cover": true,
+      "controller_expired": true,
+      "events": 8,
+      "fps": 25,
+      "grouped_accounts": 2,
+      "grouped_original_selected": true,
+      "local_mute": true,
+      "lost": 0,
+      "model": false,
+      "os": "windows",
+      "privacy_checked": true,
+      "recording": {
+        "frames": 410,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            147,
+            47
+          ],
+          [
+            174,
+            25
+          ],
+          [
+            74,
+            47
+          ]
+        ]
+      },
+      "retries": 0,
+      "role": false,
+      "shortlist_scoped": true,
+      "starts_48k": [
+        78720,
+        238080,
+        458880,
+        568320
+      ],
+      "tall": {
+        "frames": 410,
+        "origin_sample": 0,
+        "portrait": true,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            153,
+            46
+          ],
+          [
+            140,
+            66
+          ],
+          [
+            153,
+            46
+          ],
+          [
+            72,
+            66
+          ]
+        ]
+      },
+      "version": "0.2.183",
+      "wide": {
+        "frames": 410,
+        "origin_sample": 0,
+        "portrait": false,
+        "quiet_checks": 5,
+        "renewed_after_three_seconds": true,
+        "text_and_accent_pixels": [
+          [
+            174,
+            25
+          ],
+          [
+            147,
+            47
+          ],
+          [
+            174,
+            25
+          ],
+          [
+            74,
+            47
+          ]
+        ]
+      },
+      "withdrawal_scoped": true
+    }
+  ],
+  "rehearsal": {
+    "before": [
+      0,
+      0
+    ],
+    "frames": [
+      75,
+      36
+    ],
+    "resumed": [
+      0,
+      0
+    ],
+    "stale_edit_rejected": true,
+    "start_sample": 65280,
+    "visible": [
+      121,
+      50
+    ]
+  },
+  "team": {
+    "grouping": {
+      "accounts": 3,
+      "after_withdrawal": 0,
+      "messages": 4,
+      "restart": true,
+      "retained_after_flood": 3,
+      "tenant_blocked": true
+    },
+    "queue": {
+      "after_forget": 0,
+      "audit_edits": 28,
+      "busy_blocked": true,
+      "changed_scene_blocked": true,
+      "expired_and_dismissed": 2,
+      "generation_guard": true,
+      "inactive_text_or_rank": 0,
+      "limit": 20,
+      "no_worker_blocked": true,
+      "old_message_retained": true,
+      "outsider_not_found": true,
+      "pending_at_capacity": 80,
+      "prior_schema": 25,
+      "protected": 3,
+      "queued_answer_cancelled": true,
+      "queued_manual_cancelled": true,
+      "received": 125,
+      "restart_order_retained": true,
+      "schema": 26,
+      "selected_once": true,
+      "simultaneous_writers": 2,
+      "viewer_forbidden": true,
+      "winners": 1,
+      "withdrawn_or_banned": 2
+    }
+  },
+  "poll": {
+    "delay_window_seconds": 5,
+    "final": [
+      1,
+      3,
+      2,
+      0
+    ],
+    "fps": 25,
+    "history": [
+      "#3 · 手动撤下 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 18680 ms",
+      "#3 · 显示 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 17120 ms",
+      "#1 · 计时结束 · 观众投票 · 2 路 · 4 项 · 11920 ms",
+      "#1 · 显示 · 观众投票 · 2 路 · 4 项 · 1920 ms"
+    ],
+    "initial": [
+      1,
+      4,
+      1,
+      1
+    ],
+    "lost": 0,
+    "moderated": [
+      1,
+      3,
+      1,
+      0
+    ],
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 475,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          287,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    },
+    "rehearsal_on_live_refused": true,
+    "result_approval_required": true,
+    "retries": 0,
+    "starts_48k": [
+      92160,
+      821760
+    ],
+    "tall": {
+      "frames": 475,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          280,
+          57
+        ],
+        [
+          280,
+          60
+        ],
+        [
+          332,
+          101
+        ]
+      ]
+    },
+    "version": "0.2.183",
+    "wide": {
+      "frames": 475,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          287,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    }
+  },
+  "room": [
+    {
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "events": 6,
+      "first_hidden_sample": 374400,
+      "inputs": 0,
+      "outputs": [
+        {
+          "frames": 448,
+          "origin_48k": 0,
+          "portrait": false,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              248,
+              28
+            ],
+            [
+              245,
+              28
+            ],
+            [
+              253,
+              32
+            ],
+            [
+              253,
+              32
+            ],
+            [
+              325,
+              60
+            ],
+            [
+              337,
+              60
+            ]
+          ]
+        }
+      ],
+      "poll": {
+        "choices": 4,
+        "counts": [
+          1,
+          2,
+          0,
+          0
+        ],
+        "inputs": 0
+      },
+      "recording_first": true,
+      "redacted": true,
+      "scene_version_unchanged": true,
+      "start_samples": [
+        65280,
+        420480,
+        641280
+      ]
+    },
+    {
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "events": 6,
+      "first_hidden_sample": 243840,
+      "inputs": 2,
+      "outputs": [
+        {
+          "frames": 487,
+          "origin_48k": 0,
+          "portrait": false,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              272,
+              24
+            ],
+            [
+              269,
+              25
+            ],
+            [
+              286,
+              32
+            ],
+            [
+              287,
+              32
+            ],
+            [
+              325,
+              59
+            ],
+            [
+              337,
+              60
+            ]
+          ]
+        },
+        {
+          "frames": 487,
+          "origin_48k": 0,
+          "portrait": false,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              272,
+              24
+            ],
+            [
+              269,
+              25
+            ],
+            [
+              286,
+              32
+            ],
+            [
+              287,
+              32
+            ],
+            [
+              325,
+              59
+            ],
+            [
+              337,
+              60
+            ]
+          ]
+        },
+        {
+          "frames": 487,
+          "origin_48k": 0,
+          "portrait": true,
+          "quiet_checks": 4,
+          "text_and_accent_pixels": [
+            [
+              245,
+              49
+            ],
+            [
+              245,
+              49
+            ],
+            [
+              279,
+              60
+            ],
+            [
+              280,
+              60
+            ],
+            [
+              337,
+              99
+            ],
+            [
+              334,
+              100
+            ]
+          ]
+        }
+      ],
+      "poll": {
+        "choices": 4,
+        "counts": [
+          1,
+          2,
+          0,
+          0
+        ],
+        "inputs": 2
+      },
+      "recording_first": true,
+      "redacted": true,
+      "scene_version_unchanged": true,
+      "start_samples": [
+        63360,
+        291840,
+        716160
+      ]
+    },
+    {
+      "connection_kept": true,
+      "duplicate_filtered": true,
+      "local_mute": true,
+      "new_question_after_unmute": true,
+      "no_model": true,
+      "no_presenter": true,
+      "recording_complete": true,
+      "removed": true,
+      "replay_rejected": true,
+      "shortlisted": true,
+      "single_output": 2
+    }
+  ],
+  "recording_only": {
+    "passed": true,
+    "recording_ms": 10112,
+    "mean_fps": 25.02765321782114,
+    "pairs": 9
+  }
+}

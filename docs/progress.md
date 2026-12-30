@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Repeated audience questions (0.2.183 development preview)
+
+[Source 3afc8f5](https://github.com/jihuisoftware/orange-streaming/commit/3afc8f5110a93e368480540926b9897c3ee2ed69) · [Instructions and rehearsal](repeated-questions.md) · [Measurements](evidence/windows-0.2.183-repeated-questions.json)
+
+- Enable **多人同问** in the studio, a Windows room or the team console. Each group requires at least two accounts. The list follows current filters and source moderation. Choose **查看原文** to review and act on an individual message. Grouping alone cannot select a reply, spend a model call or publish a graphic.
+- In two tests with synthetic comments, the operator opened a group from two sources and chose one original. FFmpeg decoded 403 frames per output in the deletion case and 410 per output in the mute case, including each local recording. Only the selected source controlled the approved graphic. A separate rehearsal checked that pausing a recording clears a simulated card.
+- A disposable PostgreSQL 17.12 service counted three accounts across four messages, preserved the result through a restart and dropped the group after removal and a ban. The schema 25 to 26 exercise also verified the 80-row capacity, concurrent edits and cross-team isolation. This feature adds no migration.
+- Windows passed 1,138 default Rust tests, nine additional integration cases, 14 Node tests, formatting and strict Clippy. Both Apple targets passed cross-target Clippy. The [hosted run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52652090377) was pending when checked. Native Mac and real channel acceptance remain open.
+- Use the complete folder at `target/portable-0.2.183-questions`. The Windows MSI remains at 0.2.182.
+
 ## 2026-12-30 · Recording deadlines and compact output setup (0.2.183 development preview)
 
 [Timer fca75e3](https://github.com/jihuisoftware/orange-streaming/commit/fca75e3ecd009527a94d3936803ba2f669581c86) · [Studio and checks 5cd761f](https://github.com/jihuisoftware/orange-streaming/commit/5cd761fb898d9dc3d40e70be761c03f0c5d4ef71) · [Instructions](recording-timer.md) · [Measurements](evidence/windows-0.2.183-recording-timer.json)
