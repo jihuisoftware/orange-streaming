@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "version": "0.2.183",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "4fa6e6af9b9fb02af7669b6014faae5e33ef1726",
+  "portable": "target/portable-0.2.183-prompter",
+  "build": "Human presenter teleprompter development preview",
+  "sha256": {
+    "orange-media-worker.exe": "95a90e9ce5cd98cff42aae2c2a52b6d192c77be63e288e16d493c06519281884",
+    "orange-avatar-worker.exe": "451fe139100899b87e8b928d76d15b528ced5542ed97a15610f45a410b66b6f2",
+    "orange-streaming.exe": "9842a6a0b7dbc3ce52c5efa51226a4bad5ca7f2c3300f6e2b77b5b2446c2cf7d",
+    "orange-team-server.exe": "c61ae1794ef9fe8894ba5e6306887da066fe94c9672dda6604146af9cb65241e",
+    "portable.json": "7145215fbcc09e05fb1eabae0469833af8d5326e2d3e936aa8ba984b9d6cf267",
+    "studio.md": "626f9d0a6feed0a157a1e71683964345f5764908543ab3f999ea0b672b9429a3"
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52654858892",
+  "scope": "Windows local programme composition and synthetic loopback signals. No display capture, camera, real channel, physical device, long-run or native Mac acceptance. A capture of the operator interface can expose the reader.",
+  "method": "Drove the studio's prompter window, assigned sections to two saved layouts, changed preview, pressed F9 and read the result with the output dock closed. The Windows room exercise copied an opening and a rundown segment and followed the confirmed switch. FFmpeg checked each recorded and received frame against a red or blue reference on the programme clock. The independent studio also checked channel spread on a 64 by 36 grid in each frame and the peak of decoded 48 kHz mono PCM. Both tests checked the session diagnostics for script text. The reader unit checks include pause and restart, reflow, reading rates, automatic progression, invalid or late visits and unchanged launch configuration.",
+  "studio": {
+    "connections_kept": true,
+    "cut_48k": 94080,
+    "diagnostics_clean": true,
+    "preview_held": true,
+    "recording": {
+      "after": 46,
+      "before": 49,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    },
+    "tall": {
+      "after": 46,
+      "before": 49,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    },
+    "version": "0.2.183",
+    "wide": {
+      "after": 46,
+      "before": 49,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    }
+  },
+  "room": {
+    "clean_export": true,
+    "connections_kept": true,
+    "cut_48k": 65280,
+    "recording": {
+      "after": 30,
+      "before": 34,
+      "origin_ms": 0
+    },
+    "script_copied": true,
+    "tall": {
+      "after": 30,
+      "before": 34,
+      "origin_ms": 0
+    },
+    "version": "0.2.183",
+    "wide": {
+      "after": 30,
+      "before": 34,
+      "origin_ms": 0
+    }
+  },
+  "regressions": {
+    "rust": {
+      "bins": 36,
+      "passed": 1145,
+      "failed": 0,
+      "ignored": 388,
+      "threads": 2
+    },
+    "worker_groups": [
+      {
+        "filters": [
+          "prompter_tracks_only_live_takes_and_never_enters_the_programme"
+        ],
+        "passed": 1
+      },
+      {
+        "filters": [
+          "windows_room_prompt_reads_a_local_copy_and_waits_for_the_take"
+        ],
+        "passed": 1
+      },
+      {
+        "filters": [
+          "studio_recall_stays_in_preview_until_explicit_return",
+          "live_scene_overview_changes_only_the_preview_until_an_explicit_take"
+        ],
+        "passed": 2
+      },
+      {
+        "filters": [
+          "detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+          "windows_room_stops_only_the_current_recording_on_deadline",
+          "recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input"
+        ],
+        "passed": 3
+      },
+      {
+        "filters": [
+          "zoom_tour_executes_all_four_corner_moves_after_confirmation"
+        ],
+        "passed": 1
+      },
+      {
+        "filters": [
+          "manual_and_moderated_cards_share_the_programme_clock",
+          "muting_a_viewer_retires_exactly_their_live_comment_card",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause"
+        ],
+        "passed": 3
+      }
+    ],
+    "additional": 11,
+    "format_checked": true,
+    "node": 14,
+    "documentation_paths": 468,
+    "recording_only": {
+      "passed": true,
+      "mean_fps": 25.028620025897595,
+      "recording_ms": 10069,
+      "matched": 9
+    },
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ]
+  }
+}

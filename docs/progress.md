@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Presenter teleprompter (0.2.183 development preview)
+
+[Source 4fa6e6a](https://github.com/jihuisoftware/orange-streaming/commit/4fa6e6af9b9fb02af7669b6014faae5e33ef1726) · [Operator guide](prompter.md) · [Recorded and received frames](evidence/windows-0.2.183-prompter.json)
+
+- Open **提词器** on the studio toolbar or in a Windows live room. Paste text, try the Pet Street sample or copy the room rundown. Choose a single section, continuous reading or **跟随切场**. The reader uses the local clock and needs no model or voice. Copy any text you want to keep before leaving the room. Screen capture can expose the window.
+- The studio stayed on the original section during preview and followed the confirmed F9 take. The recording and both receivers each decoded 49 frames before the cut and 46 after. The sampled frames stayed uniform and all three decoded audio peaks were zero. The Windows room copied a rundown and switched at the same boundary in its recording and both receivers, with 34 frames before and 30 after. The desktop scripts were absent from the diagnostic exports.
+- Windows passed 1,145 default Rust tests, 11 additional worker cases, 14 Node tests, formatting and strict Clippy. Both Apple targets passed cross-target Clippy. The [hosted workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52654858892) was pending when inspected. Real devices, platforms and native Mac acceptance remain open.
+- Run `target/portable-0.2.183-prompter/orange-streaming.exe` with the rest of its folder. The beta MSI remains at 0.2.182.
+
 ## 2026-12-30 · Repeated audience questions (0.2.183 development preview)
 
 [Source 3afc8f5](https://github.com/jihuisoftware/orange-streaming/commit/3afc8f5110a93e368480540926b9897c3ee2ed69) · [Instructions and rehearsal](repeated-questions.md) · [Measurements](evidence/windows-0.2.183-repeated-questions.json)
